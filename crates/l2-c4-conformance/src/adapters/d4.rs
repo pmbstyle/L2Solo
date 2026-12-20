@@ -89,6 +89,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "restart.chaotic_point" => Some(restart_chaotic_point),
         "restart.revive_state" => Some(restart_revive_state),
         "restart.arena_death" => Some(restart_arena_death),
+        "zone.arena_giran" => Some(zone_arena_giran),
         "movement.validate_position" => Some(movement_validate_position),
         "movement.fall_damage" => Some(movement_fall_damage),
         "movement.underground_snap" => Some(movement_underground_snap),
@@ -3420,5 +3421,103 @@ fn restart_arena_death(vector: &Value) -> Outcome {
             "release": out.release,
             "pvpFlagAndTallySuppressed": out.pvp_flag_and_tally_suppressed,
         }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// zone.arena_giran
+// ---------------------------------------------------------------------------
+
+pub(crate) fn giran_arena_manager_audit() -> Result<&'static Value, String> {
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let path = d4_repo_root().join("data/Npcs/Spawns/spawns.json");
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read data/Npcs/Spawns/spawns.json: {err}"))?;
+        let groups: Value = serde_json::from_str(&raw)
+            .map_err(|err| format!("cannot parse data/Npcs/Spawns/spawns.json: {err}"))?;
+        let arr = groups
+            .as_array()
+            .ok_or_else(|| "spawns.json is not an array".to_string())?;
+        let group = arr
+            .iter()
+            .find(|g| {
+                g.get("selfId").and_then(Value::as_str)
+                    == Some(l2_world_data::zones::GIRAN_ARENA_MANAGER_SPAWN_GROUP)
+            })
+            .ok_or_else(|| "giran_arena_manager group missing in spawns.json".to_string())?;
+        let spawn = group
+            .get("spawns")
+            .and_then(Value::as_array)
+            .and_then(|s| s.first())
+            .ok_or_else(|| "giran_arena_manager has no spawns".to_string())?;
+        let npc_id = spawn
+            .get("selfId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "giran_arena_manager selfId missing".to_string())?;
+        let coord = spawn
+            .get("coords")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first())
+            .ok_or_else(|| "giran_arena_manager coord missing".to_string())?;
+        let loc_x = coord
+            .get("locX")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "giran_arena_manager locX missing".to_string())?;
+        let loc_y = coord
+            .get("locY")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "giran_arena_manager locY missing".to_string())?;
+        let loc_z = coord
+            .get("locZ")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| "giran_arena_manager locZ missing".to_string())?;
+        let b = l2_world_data::zones::GIRAN_ARENA_BOUNDS;
+        let (rx, ry, rz) = l2_world_data::restart::GIRAN_ARENA_RESTART;
+        Ok(json!({
+            "bounds": {
+                "minX": b.min_x,
+                "maxX": b.max_x,
+                "minY": b.min_y,
+                "maxY": b.max_y,
+                "minZ": b.min_z,
+                "maxZ": b.max_z,
+            },
+            "restart": { "locX": rx, "locY": ry, "locZ": rz },
+            "npc": { "locX": loc_x, "locY": loc_y, "locZ": loc_z },
+            "managerNpc": npc_id,
+            "managerSpawnGroup": l2_world_data::zones::GIRAN_ARENA_MANAGER_SPAWN_GROUP,
+        }))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn zone_arena_giran(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("zone.arena_giran: empty expected".to_string());
+    }
+    if inputs.get("source").is_some() {
+        let audit = match giran_arena_manager_audit() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        return finish_actual(expected, audit);
+    }
+    let (Some(x), Some(y), Some(z)) = (
+        inputs.get("x").and_then(Value::as_f64),
+        inputs.get("y").and_then(Value::as_f64),
+        inputs.get("z").and_then(Value::as_f64),
+    ) else {
+        return Outcome::Unsupported("zone.arena_giran: missing x/y/z".to_string());
+    };
+    finish_actual(
+        expected,
+        &json!({ "inside": l2_world_data::zones::is_in_giran_arena(x, y, z) }),
     )
 }

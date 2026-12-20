@@ -358,3 +358,64 @@ pub fn compute_drowning_params(max_hp: f64, breath_mul: f64, breath_add: f64) ->
         tick_ms: DROWNING_TICK_MS,
     }
 }
+
+/// Axis-aligned bounding box for the Giran Arena combat zone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ArenaBounds {
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_y: i32,
+    pub max_y: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+}
+
+/// Giran Arena combat zone bounds (`zone.arena_giran` / `arena.giran_zone`).
+pub const GIRAN_ARENA_BOUNDS: ArenaBounds = ArenaBounds {
+    min_x: 72_496,
+    max_x: 73_472,
+    min_y: 142_272,
+    max_y: 143_248,
+    min_z: -3_800,
+    max_z: -3_600,
+};
+
+/// Giran Arena manager spawn group identifier in `data/Npcs/Spawns/spawns.json`.
+pub const GIRAN_ARENA_MANAGER_SPAWN_GROUP: &str = "giran_arena_manager";
+
+/// Returns whether `(x, y, z)` lies inclusively within `GIRAN_ARENA_BOUNDS`.
+/// Non-finite coordinates always return `false`.
+#[inline]
+pub fn is_in_giran_arena(x: f64, y: f64, z: f64) -> bool {
+    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+        return false;
+    }
+    let b = GIRAN_ARENA_BOUNDS;
+    x >= b.min_x as f64
+        && x <= b.max_x as f64
+        && y >= b.min_y as f64
+        && y <= b.max_y as f64
+        && z >= b.min_z as f64
+        && z <= b.max_z as f64
+}
+
+#[cfg(test)]
+mod arena_tests {
+    use super::*;
+
+    #[test]
+    fn giran_arena_bounds_match_c4() {
+        assert!(is_in_giran_arena(72_496.0, 142_272.0, -3_800.0));
+        assert!(is_in_giran_arena(73_472.0, 143_248.0, -3_600.0));
+        assert!(is_in_giran_arena(73_000.0, 142_760.0, -3_700.0));
+        assert!(!is_in_giran_arena(73_473.0, 142_400.0, -3_700.0));
+        assert!(!is_in_giran_arena(72_495.0, 142_400.0, -3_700.0));
+        assert!(!is_in_giran_arena(73_000.0, 143_249.0, -3_700.0));
+        assert!(!is_in_giran_arena(73_000.0, 142_400.0, -3_599.0));
+        assert!(!is_in_giran_arena(73_000.0, 142_400.0, -3_801.0));
+        assert!(!is_in_giran_arena(f64::NAN, 142_400.0, -3_700.0));
+        let (rx, ry, rz) = crate::restart::GIRAN_ARENA_RESTART;
+        assert!(!is_in_giran_arena(rx as f64, ry as f64, rz as f64));
+        assert!(!is_in_giran_arena(73_579.0, 142_709.0, -3_768.0));
+    }
+}

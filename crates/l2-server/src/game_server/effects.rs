@@ -16,9 +16,10 @@ use l2_c4_rules_core::{
 use l2_cold_world_core::hit_rules::{dot_tick_damage, trait_resist_modifier};
 use l2_hot_world_core::FLAG_MOVING;
 use l2_hot_combat_core::{
-    abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, js_round,
-    limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order, select_slot_evictions,
-    EffectImpairments, EffectKind, EffectStackMeta, EffectStatModifiers, SELF_PACKET_LIMIT,
+    abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, is_effect_active,
+    js_round, limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order,
+    select_slot_evictions, EffectImpairments, EffectKind, EffectStackMeta, EffectStatModifiers,
+    SELF_PACKET_LIMIT,
 };
 use l2_quest_core::json::JsonValue as OutJson;
 use l2_skills_core::skill_rules::{resolve_rule, ResolvedTick, SkillSemantic, StatValue};
@@ -136,7 +137,7 @@ pub(super) fn prune_expired(effects: &mut Vec<ActiveEffect>, now_ms: u64) -> Vec
     let mut removed = Vec::new();
     let mut i = 0;
     while i < effects.len() {
-        if effects[i].expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+        if !is_effect_active(effects[i].expires_at_ms, now_ms) {
             removed.push(effects.swap_remove(i));
         } else {
             i += 1;

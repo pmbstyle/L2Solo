@@ -908,5 +908,48 @@ mod tests {
         assert_eq!(vamp.effective_absorb_dam(), 4.0);
         vamp.absorb_dam_mul = -2.0;
         assert_eq!(vamp.effective_absorb_dam(), 0.0);
+        assert!(is_effect_active(None, 1000));
+        assert!(!is_effect_active(Some(999), 1000));
+        assert!(!is_effect_active(Some(1000), 1000));
+        assert!(is_effect_active(Some(1001), 1000));
+        assert!(should_persist_effect_all(Some(1001), 1000));
+        assert!(!should_persist_effect_all(Some(1000), 1000));
     }
+}
+
+/// Whether an effect with optional expiry timestamp is active at `now_ms`.
+///
+/// Effects without an expiry (`None`, e.g., toggles) remain active; timed
+/// effects expire inclusively at `expires_at_ms <= now_ms`.
+#[inline]
+pub fn is_effect_active(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
+    expires_at_ms.is_none_or(|exp| exp > now_ms)
+}
+
+/// Canonical field order for persist-all serialized effect rows (`effect.expiry_persistence`).
+pub const PERSISTED_EFFECT_FIELDS: &[&str] = &[
+    "key",
+    "id",
+    "level",
+    "type",
+    "name",
+    "category",
+    "stackFamily",
+    "stackOrder",
+    "dispellable",
+    "toggle",
+    "toggleActive",
+    "toggleMpDrain",
+    "stats",
+    "conditionalStats",
+    "expiresAt",
+    "periodic",
+    "sequence",
+];
+
+/// Whether an effect is eligible for persist-all serialization at `now_ms`
+/// (`effect.expiry_persistence` target policy).
+#[inline]
+pub fn should_persist_effect_all(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
+    is_effect_active(expires_at_ms, now_ms)
 }

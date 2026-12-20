@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (185 rules): previous 181-rule set plus 4 party/command-channel/festival rules (aggro.festival_swarm, command_channel.membership_invariants, party.loot_allocation, party.non_hostility). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (190 rules): previous 185-rule set plus 5 arena/npc-skill rules (arena.buff_eligibility, arena.combat_isolation, arena.duel_state_machine, skill.npc_skill_execution, zone.arena_giran). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.festival_swarm",
@@ -9,6 +9,9 @@
     "aggro.target_validity",
     "aggro.town_guard",
     "alliance.identity_and_relations",
+    "arena.buff_eligibility",
+    "arena.combat_isolation",
+    "arena.duel_state_machine",
     "clan.creation_requirements",
     "clan.invite_acceptance",
     "clan.invite_conditions",
@@ -158,6 +161,7 @@
     "skill.item_skill_use",
     "skill.lethal_strike",
     "skill.mana_restore",
+    "skill.npc_skill_execution",
     "skill.recall_escape",
     "skillreq.weapon_mask_and_weapons_allowed",
     "sp.give_sp_skill",
@@ -185,6 +189,7 @@
     "warehouse.deposit_fee",
     "warehouse.deposit_withdraw_conservation",
     "warehouse.item_eligibility",
+    "zone.arena_giran",
     "zone.peace_attack_refusal",
     "zone.water_underwater"
   ]

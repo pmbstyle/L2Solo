@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "2645dde8524abdb64f82dd2f5f06608207bbabfdd73d77be284faa54fc5bfff2",
-        "bytes": 632738
+        "sha256": "8a41b34670a7595b35a04feb35e5951d910988efccf20c43ab3b0951fd790a7d",
+        "bytes": 632398
       },
       "adapter-results.json": {
-        "sha256": "80162dfd6389824cef4eb8babd27cfac1f5e11e3bd32c3e8adbd996f87224935",
-        "bytes": 233544
+        "sha256": "f15c7f778c20fa6f69c5a61a80ea91b0f485ca5cbc803dc4d7c4416f75cac41b",
+        "bytes": 234500
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "147d6e289302bfff4dad163f938413c3dfb681957a5e4741ee8bcc8d9e0c580b",
-        "bytes": 6412
+        "sha256": "152ed892f81cff8031355426e67af88a04f90d9dd71c8b589c5a8f7923d80a5f",
+        "bytes": 6560
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,21 +43,21 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 275,
-      "notExecuted": 41,
+      "executed": 283,
+      "notExecuted": 33,
       "byStatus": {
-        "pass": 185,
+        "pass": 190,
         "fail": 4,
-        "unsupported": 86,
-        "not-executed": 41
+        "unsupported": 89,
+        "not-executed": 33
       },
       "byConformanceClass": {
-        "vector-executable": 270,
-        "known-divergence": 15,
+        "vector-executable": 277,
+        "known-divergence": 13,
         "uncovered": 1,
         "runtime-path": 3,
         "data-only": 17,
-        "model-only": 10
+        "model-only": 5
       },
       "byDomain": {
         "D1": 51,
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6934,
-      "adapterSupported": 6363,
-      "adapterPass": 6353,
+      "adapterHandled": 7036,
+      "adapterSupported": 6461,
+      "adapterPass": 6451,
       "adapterFail": 10,
-      "adapterUnsupported": 571,
+      "adapterUnsupported": 575,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 6417,
-        "upperBound": 6417,
+        "lowerBound": 6515,
+        "upperBound": 6515,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 85.66,
-        "adapterHandledPct": 93.35,
+        "adapterVerdictPct": 86.98,
+        "adapterHandledPct": 94.72,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 86.39,
-        "combinedUpperBoundPct": 86.39
+        "combinedLowerBoundPct": 87.71,
+        "combinedUpperBoundPct": 87.71
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 272,
-      "rulesExecuted": 272,
-      "rulesSupported": 266,
-      "rulesFullyPassing": 182,
+      "rulesWithAdapter": 280,
+      "rulesExecuted": 280,
+      "rulesSupported": 273,
+      "rulesFullyPassing": 187,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 87,
-      "rulesAllUnsupported": 6,
+      "rulesWithUnsupported": 90,
+      "rulesAllUnsupported": 7,
       "vectors": 7428,
-      "executed": 6934,
-      "supported": 6363,
-      "rulesWithAdapterExecution": 266,
-      "pass": 6353,
+      "executed": 7036,
+      "supported": 6461,
+      "rulesWithAdapterExecution": 273,
+      "pass": 6451,
       "fail": 10,
-      "unsupported": 571
+      "unsupported": 575
     },
     "failures": {
       "adapter": 10,
@@ -159,14 +159,14 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 571,
-      "rules": 87,
-      "allUnsupportedRules": 6,
-      "allUnsupportedVectors": 148
+      "vectors": 575,
+      "rules": 90,
+      "allUnsupportedRules": 7,
+      "allUnsupportedVectors": 149
     },
     "uncovered": {
       "rules": 1,
-      "noExecutorRules": 41,
+      "noExecutorRules": 33,
       "mappingTotal": 1
     },
     "handoff": {
@@ -178,7 +178,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 185,
+      "rules": 190,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 131
+      "ruleCount": 126
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 185,
+      "ruleCount": 190,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -200,6 +200,9 @@
         "aggro.target_validity",
         "aggro.town_guard",
         "alliance.identity_and_relations",
+        "arena.buff_eligibility",
+        "arena.combat_isolation",
+        "arena.duel_state_machine",
         "clan.creation_requirements",
         "clan.invite_acceptance",
         "clan.invite_conditions",
@@ -349,6 +352,7 @@
         "skill.item_skill_use",
         "skill.lethal_strike",
         "skill.mana_restore",
+        "skill.npc_skill_execution",
         "skill.recall_escape",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
@@ -376,6 +380,7 @@
         "warehouse.deposit_fee",
         "warehouse.deposit_withdraw_conservation",
         "warehouse.item_eligibility",
+        "zone.arena_giran",
         "zone.peace_attack_refusal",
         "zone.water_underwater"
       ],
@@ -391,35 +396,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 270,
-      "executed": 270,
+      "rules": 277,
+      "executed": 277,
       "notExecuted": 0,
-      "passing": 185,
+      "passing": 190,
       "failing": 4,
-      "unsupported": 81,
+      "unsupported": 83,
       "byStatus": {
-        "pass": 185,
+        "pass": 190,
         "fail": 4,
-        "unsupported": 81,
+        "unsupported": 83,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6937,
+        "total": 7038,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6864,
-        "adapterSupported": 6363,
-        "unionLowerBound": 6417,
-        "unionUpperBound": 6417
+        "adapterHandled": 6965,
+        "adapterSupported": 6461,
+        "unionLowerBound": 6515,
+        "unionUpperBound": 6515
       },
       "adapter": {
-        "rulesWithAdapter": 267,
-        "rulesExecuted": 267,
-        "supported": 6363,
-        "executed": 6864,
-        "pass": 6353,
+        "rulesWithAdapter": 274,
+        "rulesExecuted": 274,
+        "supported": 6461,
+        "executed": 6965,
+        "pass": 6451,
         "fail": 10,
-        "unsupported": 501,
+        "unsupported": 504,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -430,39 +435,39 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 85.44
+      "percentOfRules": 87.66
     },
     "known-divergence": {
-      "rules": 15,
-      "executed": 3,
-      "notExecuted": 12,
+      "rules": 13,
+      "executed": 4,
+      "notExecuted": 9,
       "passing": 0,
       "failing": 0,
-      "unsupported": 3,
+      "unsupported": 4,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 3,
-        "not-executed": 12
+        "unsupported": 4,
+        "not-executed": 9
       },
       "oracleVectors": {
-        "total": 258,
+        "total": 240,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 47,
+        "adapterHandled": 48,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 3,
-        "rulesExecuted": 3,
+        "rulesWithAdapter": 4,
+        "rulesExecuted": 4,
         "supported": 0,
-        "executed": 47,
+        "executed": 48,
         "pass": 0,
         "fail": 0,
-        "unsupported": 47,
-        "allUnsupportedRules": 3
+        "unsupported": 48,
+        "allUnsupportedRules": 4
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -472,7 +477,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 4.75
+      "percentOfRules": 4.11
     },
     "uncovered": {
       "rules": 1,
@@ -601,9 +606,9 @@
       "percentOfRules": 5.38
     },
     "model-only": {
-      "rules": 10,
+      "rules": 5,
       "executed": 0,
-      "notExecuted": 10,
+      "notExecuted": 5,
       "passing": 0,
       "failing": 0,
       "unsupported": 0,
@@ -611,10 +616,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 0,
-        "not-executed": 10
+        "not-executed": 5
       },
       "oracleVectors": {
-        "total": 135,
+        "total": 52,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -640,7 +645,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 3.16
+      "percentOfRules": 1.58
     }
   },
   "byDomain": {
@@ -736,34 +741,34 @@
     },
     "D3": {
       "rules": 71,
-      "executed": 68,
-      "notExecuted": 3,
-      "passing": 41,
+      "executed": 70,
+      "notExecuted": 1,
+      "passing": 42,
       "failing": 0,
-      "unsupported": 27,
+      "unsupported": 28,
       "byStatus": {
-        "pass": 41,
+        "pass": 42,
         "fail": 0,
-        "unsupported": 27,
-        "not-executed": 3
+        "unsupported": 28,
+        "not-executed": 1
       },
       "oracleVectors": {
         "total": 2244,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 2203,
-        "adapterSupported": 2036,
-        "unionLowerBound": 2042,
-        "unionUpperBound": 2042
+        "adapterHandled": 2221,
+        "adapterSupported": 2052,
+        "unionLowerBound": 2058,
+        "unionUpperBound": 2058
       },
       "adapter": {
-        "rulesWithAdapter": 67,
-        "rulesExecuted": 67,
-        "supported": 2036,
-        "executed": 2203,
-        "pass": 2036,
+        "rulesWithAdapter": 69,
+        "rulesExecuted": 69,
+        "supported": 2052,
+        "executed": 2221,
+        "pass": 2052,
         "fail": 0,
-        "unsupported": 167,
+        "unsupported": 169,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -775,38 +780,38 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 67,
-        "known-divergence": 4
+        "vector-executable": 69,
+        "known-divergence": 2
       }
     },
     "D4": {
       "rules": 43,
-      "executed": 40,
-      "notExecuted": 3,
-      "passing": 25,
+      "executed": 41,
+      "notExecuted": 2,
+      "passing": 26,
       "failing": 1,
       "unsupported": 14,
       "byStatus": {
-        "pass": 25,
+        "pass": 26,
         "fail": 1,
         "unsupported": 14,
-        "not-executed": 3
+        "not-executed": 2
       },
       "oracleVectors": {
         "total": 864,
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
-        "adapterHandled": 803,
-        "adapterSupported": 749,
-        "unionLowerBound": 749,
-        "unionUpperBound": 749
+        "adapterHandled": 813,
+        "adapterSupported": 759,
+        "unionLowerBound": 759,
+        "unionUpperBound": 759
       },
       "adapter": {
-        "rulesWithAdapter": 40,
-        "rulesExecuted": 40,
-        "supported": 749,
-        "executed": 803,
-        "pass": 746,
+        "rulesWithAdapter": 41,
+        "rulesExecuted": 41,
+        "supported": 759,
+        "executed": 813,
+        "pass": 756,
         "fail": 3,
         "unsupported": 54,
         "allUnsupportedRules": 1
@@ -820,42 +825,41 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 39,
+        "vector-executable": 40,
         "known-divergence": 2,
-        "uncovered": 1,
-        "model-only": 1
+        "uncovered": 1
       }
     },
     "D5": {
       "rules": 20,
-      "executed": 16,
-      "notExecuted": 4,
-      "passing": 10,
+      "executed": 20,
+      "notExecuted": 0,
+      "passing": 13,
       "failing": 1,
-      "unsupported": 5,
+      "unsupported": 6,
       "byStatus": {
-        "pass": 10,
+        "pass": 13,
         "fail": 1,
-        "unsupported": 5,
-        "not-executed": 4
+        "unsupported": 6,
+        "not-executed": 0
       },
       "oracleVectors": {
         "total": 289,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 216,
-        "adapterSupported": 188,
-        "unionLowerBound": 188,
-        "unionUpperBound": 188
+        "adapterHandled": 289,
+        "adapterSupported": 260,
+        "unionLowerBound": 260,
+        "unionUpperBound": 260
       },
       "adapter": {
-        "rulesWithAdapter": 16,
-        "rulesExecuted": 16,
-        "supported": 188,
-        "executed": 216,
-        "pass": 187,
+        "rulesWithAdapter": 20,
+        "rulesExecuted": 20,
+        "supported": 260,
+        "executed": 289,
+        "pass": 259,
         "fail": 1,
-        "unsupported": 28,
+        "unsupported": 29,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -867,41 +871,40 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 16,
-        "model-only": 4
+        "vector-executable": 20
       }
     },
     "D6": {
       "rules": 54,
-      "executed": 41,
-      "notExecuted": 13,
+      "executed": 42,
+      "notExecuted": 12,
       "passing": 26,
       "failing": 0,
-      "unsupported": 15,
+      "unsupported": 16,
       "byStatus": {
         "pass": 26,
         "fail": 0,
-        "unsupported": 15,
-        "not-executed": 13
+        "unsupported": 16,
+        "not-executed": 12
       },
       "oracleVectors": {
         "total": 611,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 418,
+        "adapterHandled": 419,
         "adapterSupported": 362,
         "unionLowerBound": 362,
         "unionUpperBound": 362
       },
       "adapter": {
-        "rulesWithAdapter": 40,
-        "rulesExecuted": 40,
+        "rulesWithAdapter": 41,
+        "rulesExecuted": 41,
         "supported": 362,
-        "executed": 418,
+        "executed": 419,
         "pass": 362,
         "fail": 0,
-        "unsupported": 56,
-        "allUnsupportedRules": 0
+        "unsupported": 57,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -1013,11 +1016,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6934,
-    "adapterSupported": 6363,
-    "adapterPass": 6353,
+    "adapterHandled": 7036,
+    "adapterSupported": 6461,
+    "adapterPass": 6451,
     "adapterFail": 10,
-    "adapterUnsupported": 571,
+    "adapterUnsupported": 575,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1040,16 +1043,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 6417,
-      "upperBound": 6417,
+      "lowerBound": 6515,
+      "upperBound": 6515,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 85.66,
-      "adapterHandledPct": 93.35,
+      "adapterVerdictPct": 86.98,
+      "adapterHandledPct": 94.72,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 86.39,
-      "combinedUpperBoundPct": 86.39
+      "combinedLowerBoundPct": 87.71,
+      "combinedUpperBoundPct": 87.71
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1143,20 +1146,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 272,
-    "rulesExecuted": 272,
-    "rulesSupported": 266,
-    "rulesFullyPassing": 182,
+    "rulesWithAdapter": 280,
+    "rulesExecuted": 280,
+    "rulesSupported": 273,
+    "rulesFullyPassing": 187,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 87,
-    "rulesAllUnsupported": 6,
+    "rulesWithUnsupported": 90,
+    "rulesAllUnsupported": 7,
     "vectors": 7428,
-    "executed": 6934,
-    "supported": 6363,
-    "rulesWithAdapterExecution": 266,
-    "pass": 6353,
+    "executed": 7036,
+    "supported": 6461,
+    "rulesWithAdapterExecution": 273,
+    "pass": 6451,
     "fail": 10,
-    "unsupported": 571
+    "unsupported": 575
   },
   "failures": [
     {
@@ -1881,13 +1884,14 @@
     }
   },
   "unsupported": {
-    "vectors": 571,
-    "rules": 87,
-    "withMatchingDivergence": 63,
+    "vectors": 575,
+    "rules": 90,
+    "withMatchingDivergence": 66,
     "allUnsupported": {
-      "count": 6,
-      "vectors": 148,
+      "count": 7,
+      "vectors": 149,
       "ruleIds": [
+        "clan_war.period_and_cooldown",
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
         "exp.experience_table",
@@ -1900,6 +1904,7 @@
         "exp.experience_table"
       ],
       "notExecutableRuleIds": [
+        "clan_war.period_and_cooldown",
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
         "progression.level_up_skills",
@@ -3526,6 +3531,33 @@
         }
       },
       {
+        "ruleId": "effect.expiry_persistence",
+        "vectors": 2,
+        "messages": [
+          "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
+        ],
+        "matchingDivergenceIds": [
+          "effect.expiry_persistence#1"
+        ],
+        "divergences": [
+          {
+            "id": "effect.expiry_persistence#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "D3b-5: runtime persists only buffs; debuffs, toggles and DoT/HoT/mana tick state are not persisted across relogin. Goal v14 Lean completeness proves the persist-all model in C4Spec/Effects (activity/persist/prune, serialized schema roundtrip, restore stack/order/phase/fields; 84 new theorems); runtime persist-all implementation, SQLite/JSON wire, UserInfo packet order and tick scheduling remain Goal v15 one-pass clean-core runtime handoff #293/#331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1"
+        }
+      },
+      {
         "ruleId": "effect.impairment_gates",
         "vectors": 2,
         "messages": [
@@ -3711,6 +3743,33 @@
         }
       },
       {
+        "ruleId": "arena.giran_zone",
+        "vectors": 1,
+        "messages": [
+          "arena.giran_zone: external lisvusArenaZones XML list not in data/"
+        ],
+        "matchingDivergenceIds": [
+          "arena.giran_zone#1"
+        ],
+        "divergences": [
+          {
+            "id": "arena.giran_zone#1",
+            "classification": "feature_scope",
+            "severity": "medium",
+            "summary": "Geometry reference resolved by Lisvus arenaZones.xml 11010; arena/duel behavior is a final L2Solo-policy non-C4 extension (signed-off A10-06; extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v15 one-pass clean-core runtime; handoff #332). Duplicate pair with zone.arena_giran#1: merge or cross-reference to keep one geometry owner.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1"
+        }
+      },
+      {
         "ruleId": "clan.dissolve",
         "vectors": 1,
         "messages": [
@@ -3752,6 +3811,33 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1"
+        }
+      },
+      {
+        "ruleId": "clan_war.period_and_cooldown",
+        "vectors": 1,
+        "messages": [
+          "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime"
+        ],
+        "matchingDivergenceIds": [
+          "clan_war.period_and_cooldown#1"
+        ],
+        "divergences": [
+          {
+            "id": "clan_war.period_and_cooldown#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as a public divergence/enforcement layer (client/DB/server). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364). Final target (A1): runtime target = 24 h timeout with no server 5-day check; public 5-day rule = recorded public divergence (enforcement layer client/DB/server); bot timers simulation-only.",
+            "issue": "https://github.com/TON14/L2Solo/issues/334"
+          }
+        ],
+        "allUnsupported": true,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
+          "crosswalkApplied": false,
+          "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): clan_war.period_and_cooldown#1"
         }
       },
       {
@@ -4626,6 +4712,12 @@
         "message": "alliance.management: implementation gap/authority audit"
       },
       {
+        "ruleId": "arena.giran_zone",
+        "vectorId": "arena-data-audit",
+        "file": "arena-duel.json",
+        "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/"
+      },
+      {
         "ruleId": "clan.dissolve",
         "vectorId": "dissolve-leader-ok",
         "file": "clan-lifecycle.json",
@@ -4684,6 +4776,12 @@
         "vectorId": "declare-no-war-privilege",
         "file": "clan-war.json",
         "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)"
+      },
+      {
+        "ruleId": "clan_war.period_and_cooldown",
+        "vectorId": "policy-timers",
+        "file": "clan-war.json",
+        "message": "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime"
       },
       {
         "ruleId": "craft.material_and_limits",
@@ -5200,6 +5298,18 @@
         "vectorId": "skill-reflect-reflect-zero",
         "file": "effects.json",
         "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+      },
+      {
+        "ruleId": "effect.expiry_persistence",
+        "vectorId": "restore-before-userinfo-order",
+        "file": "effects.json",
+        "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
+      },
+      {
+        "ruleId": "effect.expiry_persistence",
+        "vectorId": "restore-persist-all-policy-audit",
+        "file": "effects.json",
+        "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
       },
       {
         "ruleId": "effect.impairment_gates",
@@ -8030,19 +8140,13 @@
         }
       }
     ],
-    "noExecutorCount": 41,
+    "noExecutorCount": 33,
     "noExecutorRules": [
-      "arena.buff_eligibility",
-      "arena.combat_isolation",
-      "arena.duel_state_machine",
-      "arena.giran_zone",
       "clan_hall.auction_and_rent",
       "clan_hall.functions",
-      "clan_war.period_and_cooldown",
       "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
-      "effect.expiry_persistence",
       "fishing.activity",
       "manor.order_and_trade",
       "noblesse.grant_and_status",
@@ -8070,9 +8174,7 @@
       "seven_signs.mammon_market_forge",
       "seven_signs.priest_blessing",
       "siege.structures_and_guards",
-      "skill.npc_skill_execution",
-      "summon.pet_cubic",
-      "zone.arena_giran"
+      "summon.pet_cubic"
     ]
   },
   "handoff": {
@@ -8314,6 +8416,9 @@
       "aggro.target_validity",
       "aggro.town_guard",
       "alliance.identity_and_relations",
+      "arena.buff_eligibility",
+      "arena.combat_isolation",
+      "arena.duel_state_machine",
       "clan.creation_requirements",
       "clan.invite_acceptance",
       "clan.invite_conditions",
@@ -8463,6 +8568,7 @@
       "skill.item_skill_use",
       "skill.lethal_strike",
       "skill.mana_restore",
+      "skill.npc_skill_execution",
       "skill.recall_escape",
       "skillreq.weapon_mask_and_weapons_allowed",
       "sp.give_sp_skill",
@@ -8490,6 +8596,7 @@
       "warehouse.deposit_fee",
       "warehouse.deposit_withdraw_conservation",
       "warehouse.item_eligibility",
+      "zone.arena_giran",
       "zone.peace_attack_refusal",
       "zone.water_underwater"
     ],
@@ -8526,6 +8633,21 @@
       },
       {
         "ruleId": "alliance.identity_and_relations",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "arena.buff_eligibility",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "arena.combat_isolation",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "arena.duel_state_machine",
         "status": "pass",
         "reasons": []
       },
@@ -9275,6 +9397,11 @@
         "reasons": []
       },
       {
+        "ruleId": "skill.npc_skill_execution",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "skill.recall_escape",
         "status": "pass",
         "reasons": []
@@ -9406,6 +9533,11 @@
       },
       {
         "ruleId": "warehouse.item_eligibility",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "zone.arena_giran",
         "status": "pass",
         "reasons": []
       },
@@ -18638,13 +18770,13 @@
       "ruleId": "effect.expiry_persistence",
       "domain": "D3",
       "title": "Effect expiry, logout persistence schema and restore behavior",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/16 vectors (pass 14, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -18656,19 +18788,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 16,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/effects.json"
@@ -18676,7 +18808,26 @@
       "referenceDivergenceIds": [
         "effect.expiry_persistence#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "effect.expiry_persistence#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1",
+        "divergences": [
+          {
+            "id": "effect.expiry_persistence#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "D3b-5: runtime persists only buffs; debuffs, toggles and DoT/HoT/mana tick state are not persisted across relogin. Goal v14 Lean completeness proves the persist-all model in C4Spec/Effects (activity/persist/prune, serialized schema roundtrip, restore stack/order/phase/fields; 84 new theorems); runtime persist-all implementation, SQLite/JSON wire, UserInfo packet order and tick scheduling remain Goal v15 one-pass clean-core runtime handoff #293/#331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18684,14 +18835,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 16,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 16,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {
@@ -22069,13 +22220,13 @@
       "ruleId": "skill.npc_skill_execution",
       "domain": "D3",
       "title": "NPC active skill execution and NPC-caster effect dispatch",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/343",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 2/2 vectors (pass 2, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -22084,20 +22235,20 @@
           "crates/l2-server/src/game_server/effects.rs::effect_target_land_info"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 2/2 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 2,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 2,
+        "adapterSupported": 2,
+        "unionLowerBound": 2,
+        "unionUpperBound": 2
       },
       "oracleFiles": [
         "oracle-vectors/skill-targets-summon.json"
@@ -22114,12 +22265,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 2,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 2,
+        "supported": 2,
+        "pass": 2,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -26536,31 +26687,31 @@
       "ruleId": "zone.arena_giran",
       "domain": "D4",
       "title": "Giran Arena cuboid zone (L2Solo extension; C4/Lisvus arenaZones 11010)",
-      "conformanceClass": "model-only",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 10 model/oracle vector(s) only (leanStatus=proven-component).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 10/10 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 10,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 10,
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/zones-water.json"
@@ -26576,12 +26727,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 10,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 10,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -26919,31 +27070,31 @@
       "ruleId": "arena.buff_eligibility",
       "domain": "D5",
       "title": "Automatic arena self-buff eligibility predicate (L2Solo extension)",
-      "conformanceClass": "model-only",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 14 model/oracle vector(s) only (leanStatus=proven-component).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 14/14 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 14,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/arena-duel.json"
@@ -26959,12 +27110,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 14,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 14,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -26984,31 +27135,31 @@
       "ruleId": "arena.combat_isolation",
       "domain": "D5",
       "title": "Giran Arena interaction isolation and consequence suppression (L2Solo extension)",
-      "conformanceClass": "model-only",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 15 model/oracle vector(s) only (leanStatus=proven-component).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 15/15 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 15,
+        "adapterSupported": 15,
+        "unionLowerBound": 15,
+        "unionUpperBound": 15
       },
       "oracleFiles": [
         "oracle-vectors/arena-duel.json"
@@ -27024,12 +27175,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 15,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 15,
+        "supported": 15,
+        "pass": 15,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -27049,31 +27200,31 @@
       "ruleId": "arena.duel_state_machine",
       "domain": "D5",
       "title": "Giran Arena duel state machine and timers (L2Solo extension)",
-      "conformanceClass": "model-only",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 32 model/oracle vector(s) only (leanStatus=proven-component).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 32/32 vectors (pass 32, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 32/32 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 32,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 32,
+        "adapterSupported": 32,
+        "unionLowerBound": 32,
+        "unionUpperBound": 32
       },
       "oracleFiles": [
         "oracle-vectors/arena-duel.json"
@@ -27089,12 +27240,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 32,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 32,
+        "supported": 32,
+        "pass": 32,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -27114,31 +27265,31 @@
       "ruleId": "arena.giran_zone",
       "domain": "D5",
       "title": "Giran Arena zone, restart point and manager data (L2Solo extension)",
-      "conformanceClass": "model-only",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 12 model/oracle vector(s) only (leanStatus=proven-component).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 11/12 vectors (pass 11, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 12,
+        "adapterSupported": 11,
+        "unionLowerBound": 11,
+        "unionUpperBound": 11
       },
       "oracleFiles": [
         "oracle-vectors/arena-duel.json"
@@ -27146,7 +27297,26 @@
       "referenceDivergenceIds": [
         "arena.giran_zone#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "arena.giran_zone#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1",
+        "divergences": [
+          {
+            "id": "arena.giran_zone#1",
+            "classification": "feature_scope",
+            "severity": "medium",
+            "summary": "Geometry reference resolved by Lisvus arenaZones.xml 11010; arena/duel behavior is a final L2Solo-policy non-C4 extension (signed-off A10-06; extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v15 one-pass clean-core runtime; handoff #332). Duplicate pair with zone.arena_giran#1: merge or cross-reference to keep one geometry owner.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27154,14 +27324,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 12,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 12,
+        "supported": 11,
+        "pass": 11,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -29735,22 +29905,22 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 1,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
+        "adapterHandled": 1,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
@@ -29761,7 +29931,26 @@
       "referenceDivergenceIds": [
         "clan_war.period_and_cooldown#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "clan_war.period_and_cooldown#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.period_and_cooldown#1",
+        "divergences": [
+          {
+            "id": "clan_war.period_and_cooldown#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as a public divergence/enforcement layer (client/DB/server). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364). Final target (A1): runtime target = 24 h timeout with no server 5-day check; public 5-day rule = recorded public divergence (enforcement layer client/DB/server); bot timers simulation-only.",
+            "issue": "https://github.com/TON14/L2Solo/issues/334"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29771,15 +29960,15 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 1,
-        "executed": 0,
+        "executed": 1,
         "supported": 0,
         "pass": 0,
         "fail": 0,
-        "unsupported": 0,
-        "allUnsupported": false
+        "unsupported": 1,
+        "allUnsupported": true
       },
       "existingTests": {
         "referenced": [],
