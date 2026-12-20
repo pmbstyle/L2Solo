@@ -13,6 +13,7 @@ use l2_c4_protocol::game_responses::{
 use l2_items_core::paperdoll::{
     is_drop_restricted, pickup_capacity_refusal, PickupRefusal,
 };
+use l2_party_core::PARTY_REWARD_RADIUS;
 
 use crate::persistence::AddItemSpec;
 
@@ -675,12 +676,82 @@ fn execute_pickup_now(
         return;
     };
 
+    // Resolve party loot recipient (`party.loot_allocation`) before checking
+    // capacity or claiming the item so a full inventory never consumes the drop
+    // or advances the turn cursor.
+    let party_alloc = state.sim.parties.group_for_char(char_id).and_then(|(pid, group)| {
+        if group.roster.len() <= 1 {
+            return None;
+        }
+        let dist = group.roster.distribution();
+        let mut eligible = Vec::with_capacity(group.roster.len());
+        for &member_id in group.roster.members() {
+            let Some(&mconn) = state.char_to_conn.get(&member_id) else {
+                continue;
+            };
+            let online = state
+                .sessions
+                .get(&mconn)
+                .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some());
+            if !online {
+                continue;
+            }
+            let Some(msnap) = state.hot_world.get_entity(member_id as u32) else {
+                continue;
+            };
+            if (msnap.flags & FLAG_ALIVE) == 0 {
+                continue;
+            }
+            let dx = f64::from(msnap.x) - f64::from(gx);
+            let dy = f64::from(msnap.y) - f64::from(gy);
+            let dz = f64::from(msnap.z) - f64::from(gz);
+            if dx * dx + dy * dy + dz * dz < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
+                eligible.push(member_id);
+            }
+        }
+        Some((pid, dist, eligible))
+    });
+    let (recipient_conn_id, recipient_char_id, rec_race, rec_expand_inv_level, rec_max_load, commit_cursor) =
+        if let Some((pid, dist, eligible)) = party_alloc {
+            let roll = if matches!(dist, 1 | 2) && eligible.len() > 1 {
+                let raw = state.npc_world.rng.next_f64();
+                let scaled = (raw.clamp(0.0, 1.0 - f64::EPSILON) * (eligible.len() as f64)).floor();
+                scaled as usize
+            } else {
+                0
+            };
+            let (cand_char_id, next_cursor) =
+                state
+                    .sim
+                    .parties
+                    .preview_party_loot(pid, false, &eligible, roll, char_id);
+            let cand_conn = state
+                .char_to_conn
+                .get(&cand_char_id)
+                .copied()
+                .and_then(|cid| {
+                    state
+                        .sessions
+                        .get(&cid)
+                        .filter(|s| s.phase == ConnPhase::InWorld)
+                        .and_then(|s| s.actor.as_ref().map(|a| (cid, a.char_id, a.race, a.expand_inventory_level, a.max_load)))
+                });
+            match cand_conn {
+                Some((rc, rchar, rrace, rexp, rmax)) => {
+                    (rc, rchar, rrace, rexp, rmax, Some((pid, next_cursor)))
+                }
+                None => (conn_id, char_id, race, expand_inv_level, max_load, None),
+            }
+        } else {
+            (conn_id, char_id, race, expand_inv_level, max_load, None)
+        };
+
     // Capacity check matching PickupCapacity.js before claiming the ground item.
     let refusal = {
         let Ok(st) = store.lock() else {
             return;
         };
-        let Some(ch) = st.character_by_id(char_id) else {
+        let Some(ch) = st.character_by_id(recipient_char_id) else {
             return;
         };
         let mut slots: usize = 0;
@@ -703,12 +774,12 @@ fn execute_pickup_now(
                 load += (item.amount as f64) * it_mass;
             }
         }
-        let limit = inventory_limit(race, expand_inv_level).max(0) as usize;
+        let limit = inventory_limit(rec_race, rec_expand_inv_level).max(0) as usize;
         pickup_capacity_refusal(
             slots,
             load,
             limit,
-            max_load,
+            rec_max_load,
             held_stack,
             g_stackable,
             g_mass,
@@ -724,7 +795,7 @@ fn execute_pickup_now(
         };
         let txt = encode_console_text(msg_id, &[]);
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        queue_send(&mut state.sessions, conn_id, &txt, outbound);
+        queue_send(&mut state.sessions, recipient_conn_id, &txt, outbound);
         return;
     }
 
@@ -760,7 +831,7 @@ fn execute_pickup_now(
             0
         };
         st.add_item(
-            char_id,
+            recipient_char_id,
             AddItemSpec {
                 self_id: claimed.self_id,
                 name: claimed.name.clone(),
@@ -774,18 +845,27 @@ fn execute_pickup_now(
     if add_res.is_err() {
         return;
     }
+    if let Some((pid, next_cursor)) = commit_cursor {
+        state.sim.parties.commit_party_loot_cursor(pid, next_cursor);
+    }
 
     refresh_actor_equipment_and_stats(
         world_data,
         store,
         state,
-        conn_id,
+        recipient_conn_id,
         true,
         false,
         true,
         outbound,
     );
-    transmit_pickup_console_text(state, conn_id, claimed.self_id, claimed.amount, outbound);
+    transmit_pickup_console_text(
+        state,
+        recipient_conn_id,
+        claimed.self_id,
+        claimed.amount,
+        outbound,
+    );
 }
 
 #[cfg(test)]
@@ -1152,5 +1232,125 @@ mod tests {
         assert!(heavy_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x25));
         assert!(heavy_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x64));
         assert!(state.ground_items.contains(heavy_id));
+    }
+
+    #[test]
+    fn party_loot_allocation_alternates_by_turn_and_guards_capacity_and_range() {
+        let (_dir, store, rt, mut state, ch1_id, ch2_id, x, y, z) =
+            setup_drop_world("party_loot");
+        // Place both party members at the drop location and form a By Turn (mode 3) party.
+        let _ = state
+            .hot_world
+            .set_position(ch2_id as u32, x as f32, y as f32, z as f32);
+        let pid = state.sim.parties.insert_test_party(
+            ch1_id,
+            3,
+            &[(ch1_id, "Alpha"), (ch2_id, "Beta")],
+        );
+
+        let count_item = |st: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32| -> i64 {
+            st.lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == self_id)
+                .map(|i| i.amount)
+                .sum()
+        };
+
+        // Positive control: two pickups by ch1 in mode 3 alternate ch1 -> ch2 (cursor 0 -> 1 -> 2).
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            let (gid, _) =
+                state
+                    .ground_items
+                    .spawn(57, "Adena".to_string(), 100, 0, true, 0.0, x, y, z);
+            state.sessions.get_mut(&1).unwrap().known_ground_items.insert(gid);
+            out.clear();
+            rt.on_action(&mut state, 1, gid as i32, &mut out);
+        }
+        assert_eq!(count_item(&store, ch1_id, 57), 100);
+        assert_eq!(count_item(&store, ch2_id, 57), 100);
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 2);
+
+        // Capacity refusal on next turn recipient (ch1) must not consume ground item or advance cursor.
+        let (heavy_id, _) = state.ground_items.spawn(
+            2369,
+            "Squire's Sword".to_string(),
+            1,
+            0,
+            false,
+            200_000.0,
+            x,
+            y,
+            z,
+        );
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(heavy_id);
+        out.clear();
+        rt.on_action(&mut state, 1, heavy_id as i32, &mut out);
+        assert!(state.ground_items.contains(heavy_id));
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 2);
+
+        // Cross-member capacity refusal: ch2 picks up when cursor points at ch1 (overweight).
+        // Picker (ch2) receives ActionFailed (0x25); recipient (ch1) receives ConsoleText (0x64).
+        state.sessions.get_mut(&2).unwrap().known_ground_items.insert(heavy_id);
+        out.clear();
+        rt.on_action(&mut state, 2, heavy_id as i32, &mut out);
+        let cross_pkts = packets_for(&out);
+        assert!(cross_pkts.iter().any(|(c, op, _)| *c == 2 && *op == 0x25));
+        assert!(cross_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x64));
+        assert!(state.ground_items.contains(heavy_id));
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 2);
+
+        // Vertically out-of-range member (ch2 at z + 2000) is excluded by 3-D radius check.
+        // Force an odd cursor (3) so ch2 would receive the drop if dz were ignored.
+        state.sim.parties.groups_mut_for_test(pid, 3, 3);
+        let _ = state
+            .hot_world
+            .set_position(ch2_id as u32, x as f32, y as f32, (z + 2000) as f32);
+        let (gid_z, _) =
+            state
+                .ground_items
+                .spawn(57, "Adena".to_string(), 10, 0, true, 0.0, x, y, z);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(gid_z);
+        out.clear();
+        rt.on_action(&mut state, 1, gid_z as i32, &mut out);
+        assert_eq!(count_item(&store, ch1_id, 57), 110);
+        assert_eq!(count_item(&store, ch2_id, 57), 100);
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 4);
+
+        // Horizontally out-of-range member (ch2) is excluded from eligible recipients; ch1 gets the drop.
+        // Reset to odd cursor (3) so ch2 would receive the drop if horizontal range were ignored.
+        state.sim.parties.groups_mut_for_test(pid, 3, 3);
+        let _ = state
+            .hot_world
+            .set_position(ch2_id as u32, (x + 5000) as f32, y as f32, z as f32);
+        let (gid_far, _) =
+            state
+                .ground_items
+                .spawn(57, "Adena".to_string(), 50, 0, true, 0.0, x, y, z);
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(gid_far);
+        out.clear();
+        rt.on_action(&mut state, 1, gid_far as i32, &mut out);
+        assert_eq!(count_item(&store, ch1_id, 57), 160);
+        assert_eq!(count_item(&store, ch2_id, 57), 100);
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 4);
+
+        // Negative control: Finder's Keepers (mode 0) keeps loot on picker and leaves cursor unchanged.
+        let _ = state
+            .hot_world
+            .set_position(ch2_id as u32, x as f32, y as f32, z as f32);
+        state.sim.parties.groups_mut_for_test(pid, 0, 0);
+        let (gid_fk, _) =
+            state
+                .ground_items
+                .spawn(57, "Adena".to_string(), 25, 0, true, 0.0, x, y, z);
+        state.sessions.get_mut(&2).unwrap().known_ground_items.insert(gid_fk);
+        out.clear();
+        rt.on_action(&mut state, 2, gid_fk as i32, &mut out);
+        assert_eq!(count_item(&store, ch2_id, 57), 125);
+        assert_eq!(state.sim.parties.group_for_char(ch1_id).unwrap().1.loot_cursor, 0);
     }
 }

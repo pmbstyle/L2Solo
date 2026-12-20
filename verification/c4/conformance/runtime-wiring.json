@@ -656,8 +656,13 @@
       ]
     },
     "hit.cast_break": {
-      "status": "core-only",
-      "reason": "cast_break_chance_pct / cast_break_rolls have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "cast_break_rolls"
+        }
+      ]
     },
     "hit.effect_land": {
       "status": "runtime-wired",
@@ -904,8 +909,17 @@
       ]
     },
     "party.loot_allocation": {
-      "status": "core-only",
-      "reason": "allocate_party_loot has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "allocate_party_loot"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "preview_party_loot"
+        }
+      ]
     },
     "party.non_hostility": {
       "status": "runtime-wired",

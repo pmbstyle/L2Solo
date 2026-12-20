@@ -6,9 +6,9 @@ use l2_c4_protocol::game_responses::{
     encode_die, encode_move_to_pawn, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, attack_times, critical_anger_proc, distance_2d, is_facing, is_within_range,
-    movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
-    resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
+    action_stop_coords, attack_times, cast_break_rolls, critical_anger_proc, distance_2d,
+    is_facing, is_within_range, movement_stop_radius, npc_collective_accur, npc_collective_evasion,
+    position_context, resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
 use l2_hot_world_core::{
     can_social_assist, evaluate_aggro_target_validity, evaluate_attack_request,
@@ -636,6 +636,24 @@ fn apply_damage_to_player(
     }
 
     if attacker_id != player_id {
+        if hp_lost > 0 {
+            let cast_stats = state.sessions.get(&target_conn).and_then(|s| {
+                // C4 `tryBreakCast` applies only to active, un-landed magic casts;
+                // physical casts and post-cast cool-time (`landed == true`) never break.
+                match s.combat.active_cast {
+                    Some(cast) if cast.magic_skill && !cast.landed => {
+                        s.actor.as_ref().map(|a| (a.combat.men, a.combat.cancel_add))
+                    }
+                    _ => None,
+                }
+            });
+            if let Some((men, cancel_add)) = cast_stats {
+                let roll = state.npc_world.rng.next_f64();
+                if cast_break_rolls(f64::from(hp_lost), men, cancel_add, roll) {
+                    let _ = super::skills::interrupt_player_cast(state, target_conn, outbound);
+                }
+            }
+        }
         enter_player_combat_stance(state, target_conn, now_ms, outbound);
     }
     hp_lost
@@ -5235,5 +5253,146 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             (pending2.damage as f64 * 0.5).floor() as i32,
             "50% reflectDam must match floor(raw * 0.5)"
         );
+    }
+
+    fn test_active_cast(target_id: u32) -> super::super::skills::PlayerActiveCast {
+        super::super::skills::PlayerActiveCast {
+            skill_id: 1177,
+            skill_level: 1,
+            target_id,
+            magic_skill: true,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 10.0,
+            base_crit_rate: 0.0,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            rolls_magic_level: true,
+            is_enemy_target: true,
+            is_damage_skill: true,
+            is_effect_skill: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            spoil_on_hit: false,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: 0,
+            cool_end_ms: 0,
+            landed: false,
+        }
+    }
+
+    #[test]
+    fn cast_break_interrupts_active_cast_and_respects_cancel_add_and_idle_controls() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(500.0);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+        {
+            let sess = state.sessions.get_mut(&1).unwrap();
+            let actor = sess.actor.as_mut().unwrap();
+            actor.combat.men = 25;
+            actor.combat.cancel_add = 0.0;
+            sess.combat.active_cast = Some(test_active_cast(gremlin_id));
+        }
+        // Choose a deterministic roll guaranteed to fall in [1%, 99%) (~0.50).
+        let seed_for_mid_roll = (1u64..1000)
+            .find(|&s| {
+                let mut r = l2_hot_combat_core::CombatRng::new(s);
+                let v = r.next_f64();
+                (0.05..0.50).contains(&v)
+            })
+            .expect("mid roll seed");
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+
+        // Positive control: high HP damage (200) against MEN 25 / cancelAdd 0 breaks cast.
+        let mut out = Vec::new();
+        let dealt = apply_damage(&mut state, gremlin_id, player_id, 200, t0, &mut out);
+        assert_eq!(dealt, 200);
+        assert!(
+            state.sessions[&1].combat.active_cast.is_none(),
+            "active cast should be interrupted on cast-break roll"
+        );
+        assert!(
+            outgoing_bodies(&out).iter().any(|b| b.first() == Some(&0x49)),
+            "MagicSkillCanceld (0x49) must be broadcast"
+        );
+
+        // Negative control 1: identical seed & damage with cancelAdd = -100 (clamped to 1%)
+        // does not break the cast.
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+        {
+            let sess = state.sessions.get_mut(&1).unwrap();
+            sess.actor.as_mut().unwrap().combat.cancel_add = -100.0;
+            sess.combat.active_cast = Some(test_active_cast(gremlin_id));
+        }
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+        out.clear();
+        let dealt2 = apply_damage(&mut state, gremlin_id, player_id, 200, t0 + 100, &mut out);
+        assert_eq!(dealt2, 200);
+        assert!(
+            state.sessions[&1].combat.active_cast.is_some(),
+            "cancelAdd=-100 clamps chance to 1% and must not break on mid roll"
+        );
+        assert!(
+            !outgoing_bodies(&out).iter().any(|b| b.first() == Some(&0x49)),
+            "no MagicSkillCanceld when cast holds"
+        );
+
+        // Negative control 2: physical cast (`magic_skill = false`) and post-cast
+        // cool-time (`landed = true`) never roll cast-break or emit 0x49.
+        for (magic_skill, landed) in [(false, false), (true, true)] {
+            let _ = state
+                .hot_world
+                .set_vitals(player_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+            let mut cast = test_active_cast(gremlin_id);
+            cast.magic_skill = magic_skill;
+            cast.landed = landed;
+            {
+                let sess = state.sessions.get_mut(&1).unwrap();
+                sess.actor.as_mut().unwrap().combat.cancel_add = 0.0;
+                sess.combat.active_cast = Some(cast);
+            }
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+            let mut expected_rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+            out.clear();
+            let dealt_skip = apply_damage(&mut state, gremlin_id, player_id, 200, t0 + 150, &mut out);
+            assert_eq!(dealt_skip, 200);
+            assert!(
+                state.sessions[&1].combat.active_cast.is_some(),
+                "cast (magic={magic_skill}, landed={landed}) must not be interrupted"
+            );
+            assert!(!outgoing_bodies(&out).iter().any(|b| b.first() == Some(&0x49)));
+            assert_eq!(state.npc_world.rng.next_f64(), expected_rng.next_f64());
+        }
+
+        // Negative control 3: non-casting player receives no MagicSkillCanceld and consumes no RNG.
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = None;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+        let mut expected_rng = l2_hot_combat_core::CombatRng::new(seed_for_mid_roll);
+        out.clear();
+        let _ = apply_damage(&mut state, gremlin_id, player_id, 50, t0 + 200, &mut out);
+        assert!(!outgoing_bodies(&out).iter().any(|b| b.first() == Some(&0x49)));
+        assert_eq!(state.npc_world.rng.next_f64(), expected_rng.next_f64());
     }
 }

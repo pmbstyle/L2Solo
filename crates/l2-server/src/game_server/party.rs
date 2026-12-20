@@ -19,7 +19,7 @@ use l2_c4_protocol::social_responses::{
     encode_party_small_window_add, encode_party_small_window_all,
     encode_party_small_window_delete, encode_party_small_window_update,
 };
-use l2_party_core::{LeaveOutcome, PartyRoster, MAX_PARTY_MEMBERS};
+use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster, MAX_PARTY_MEMBERS};
 
 use super::*;
 
@@ -55,6 +55,7 @@ pub(super) struct PartyRegistry {
 pub(super) struct PartyGroup {
     pub roster: PartyRoster,
     pub names: HashMap<i64, String>,
+    pub loot_cursor: usize,
     last_hud: HashMap<i64, HudSnapshot>,
     last_hud_ms: HashMap<i64, u64>,
     last_pos: HashMap<i64, (f32, f32, f32)>,
@@ -67,6 +68,36 @@ impl PartyRegistry {
         self.groups
             .iter()
             .find_map(|(&id, group)| group.roster.contains(char_id).then_some((id, group)))
+    }
+
+    /// Previews `(recipient_char_id, next_cursor)` for a party loot pickup
+    /// without mutating `loot_cursor`, so capacity checks can abort cleanly.
+    pub(super) fn preview_party_loot(
+        &self,
+        party_id: u64,
+        is_spoil: bool,
+        eligible: &[i64],
+        roll: usize,
+        fallback: i64,
+    ) -> (i64, usize) {
+        let Some(group) = self.groups.get(&party_id) else {
+            return (fallback, 0);
+        };
+        allocate_party_loot(
+            group.roster.distribution(),
+            is_spoil,
+            eligible,
+            group.loot_cursor,
+            roll,
+            fallback,
+        )
+    }
+
+    /// Commits the advanced `loot_cursor` after a party pickup succeeds.
+    pub(super) fn commit_party_loot_cursor(&mut self, party_id: u64, next_cursor: usize) {
+        if let Some(group) = self.groups.get_mut(&party_id) {
+            group.loot_cursor = next_cursor;
+        }
     }
 }
 
@@ -95,6 +126,7 @@ impl PartyRegistry {
             PartyGroup {
                 roster,
                 names,
+                loot_cursor: 0,
                 last_hud: HashMap::new(),
                 last_hud_ms: HashMap::new(),
                 last_pos: HashMap::new(),
@@ -102,6 +134,14 @@ impl PartyRegistry {
             },
         );
         id
+    }
+
+    /// Test-only: updates a party's loot distribution and cursor.
+    pub(super) fn groups_mut_for_test(&mut self, party_id: u64, distribution: i32, cursor: usize) {
+        if let Some(group) = self.groups.get_mut(&party_id) {
+            group.roster.set_distribution(distribution);
+            group.loot_cursor = cursor;
+        }
     }
 }
 
@@ -924,6 +964,7 @@ impl GameRuntime {
                     PartyGroup {
                         roster,
                         names,
+                        loot_cursor: 0,
                         last_hud: HashMap::new(),
                         last_hud_ms: HashMap::new(),
                         last_pos: HashMap::new(),

@@ -132,6 +132,9 @@ pub struct EffectStatModifiers {
     pub mental_resist: f64,
     pub stun_resist: f64,
     pub cancel_resist: f64,
+    /// Additive cast-break chance modifier (`cancelAdd`, e.g., Concentration /
+    /// Dance of Concentration / robe sets). Negative values reduce break chance.
+    pub cancel_add: f64,
     pub fire_resist: f64,
     pub water_resist: f64,
     pub wind_resist: f64,
@@ -232,6 +235,7 @@ impl Default for EffectStatModifiers {
             mental_resist: 0.0,
             stun_resist: 0.0,
             cancel_resist: 0.0,
+            cancel_add: 0.0,
             fire_resist: 0.0,
             water_resist: 0.0,
             wind_resist: 0.0,
@@ -336,6 +340,7 @@ impl EffectStatModifiers {
             "mentalResist" => self.mental_resist += value,
             "stunResist" => self.stun_resist += value,
             "cancelResist" => self.cancel_resist += value,
+            "cancelAdd" => self.cancel_add += value,
             "fireResist" => self.fire_resist += value,
             "waterResist" => self.water_resist += value,
             "windResist" => self.wind_resist += value,
@@ -770,6 +775,8 @@ mod tests {
         mods.apply_stat("mentalResist", 70.0);
         mods.apply_stat("stunResist", 20.0);
         mods.apply_stat("cancelResist", 5.0);
+        mods.apply_stat("cancelAdd", -18.0);
+        mods.apply_stat("cancelAdd", -25.0);
         mods.apply_stat("fireResist", 15.0);
         mods.apply_stat("waterResist", 16.0);
         mods.apply_stat("windResist", 17.0);
@@ -807,6 +814,7 @@ mod tests {
         assert_eq!(mods.mental_resist, 70.0);
         assert_eq!(mods.stun_resist, 20.0);
         assert_eq!(mods.cancel_resist, 5.0);
+        assert_eq!(mods.cancel_add, -43.0);
         assert_eq!(mods.fire_resist, 15.0);
         assert_eq!(mods.water_resist, 16.0);
         assert_eq!(mods.wind_resist, 17.0);
