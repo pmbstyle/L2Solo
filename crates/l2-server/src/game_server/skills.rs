@@ -2211,7 +2211,8 @@ pub(super) fn try_apply_lethal_strike(
     )?;
 
     let new_hp = (outcome.hp_after as f32).min(tsnap.hp).max(1.0);
-    let new_cp = (outcome.cp_after as f32).min(tsnap.cp).max(0.0);
+    // Clamp against authoritative target_cp (not stale hot_world snapshot CP for bots).
+    let new_cp = (outcome.cp_after as f32).min(target_cp as f32).max(0.0);
     let _ = state.hot_world.set_vitals(
         cast.target_id,
         new_hp,
@@ -5165,6 +5166,11 @@ mod tests {
         let same_ally = add_dead(&mut state, 4, "HeadlessAlly", 0, 20, None, -100.0, 0.0);
         let stranger = add_dead(&mut state, 5, "HeadlessOther", 99, 99, Some(99), 50.0, 50.0);
         let far_party = add_dead(&mut state, 6, "HeadlessFar", 0, 0, Some(30), 250.0, 0.0);
+        // Living same-party player within 200u must stay untouched (no Revive packet).
+        let living_party = add_second_player(&mut state, &store, &real_world, 7, "HeadlessAlive", 1000.0, 0.0);
+        let _ = state.hot_world.set_vitals(living_party, 450.0, 1000.0, 200.0, 500.0, 0.0, 500.0);
+        let _ = state.hot_world.set_position(living_party, cx + 60.0, cy, cz);
+        state.sessions.get_mut(&7).unwrap().party_id = Some(30);
 
         let mut out = Vec::new();
         handle_skill_use_request(&real_world, &store, &mut state, 1, 1254, false, &mut out);
@@ -5195,6 +5201,9 @@ mod tests {
             let snap = state.hot_world.get_entity(pid).unwrap();
             assert_eq!(snap.flags & FLAG_ALIVE, 0, "{label} must remain dead");
         }
+        let living_snap = state.hot_world.get_entity(living_party).unwrap();
+        assert_ne!(living_snap.flags & FLAG_ALIVE, 0, "living party member stays alive");
+        assert!((living_snap.hp - 450.0).abs() < 1.0, "living party member HP must not change");
         let revived_ids: Vec<u32> = out
             .iter()
             .filter_map(|cmd| {
@@ -5214,6 +5223,7 @@ mod tests {
         assert!(revived_ids.contains(&same_ally));
         assert!(!revived_ids.contains(&stranger));
         assert!(!revived_ids.contains(&far_party));
+        assert!(!revived_ids.contains(&living_party));
     }
 
     #[test]
@@ -5286,5 +5296,45 @@ mod tests {
         let vsnap = state.hot_world.get_entity(victim).unwrap();
         assert_eq!(vsnap.hp, 1.0);
         assert_eq!(vsnap.cp, 1.0);
+
+        // Positive control 3: HalfKillChance on bot clamps CP against authoritative tracked.cp
+        // rather than a stale lower hot_world snapshot CP.
+        let bot_id = 300_001u32;
+        super::bot_visibility::seed_bot_with_tracked_cp_for_test(
+            &world_data,
+            &mut state,
+            bot_id,
+            70,
+            4000.0,
+            4000.0,
+            50.0,
+            500.0,
+        );
+        let mut half_cast = lethal_cast;
+        half_cast.target_id = bot_id;
+        half_cast.lethal = Some(l2_skills_core::skill_rules::LethalDef::HalfKillChance(5.0));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
+        out.clear();
+        let h_outcome = try_apply_lethal_strike(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            &half_cast,
+            &mut out,
+        )
+        .expect("bot must proc HalfKillChance lethal");
+        assert_eq!(h_outcome.hp_after, 2000.0);
+        assert_eq!(h_outcome.cp_after, 500.0);
+        let bsnap = state.hot_world.get_entity(bot_id).unwrap();
+        assert_eq!(bsnap.hp, 2000.0);
+        assert_eq!(
+            bsnap.cp, 500.0,
+            "bot lethal CP must preserve authoritative tracked CP (not stale snapshot CP)"
+        );
+        assert_eq!(
+            super::bot_visibility::bot_tracked_cp(&state, i64::from(bot_id)),
+            Some(500.0)
+        );
     }
 }

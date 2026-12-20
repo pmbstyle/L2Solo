@@ -137,7 +137,7 @@ fn broadcast_wait_type(
 fn start_fake_death(state: &mut WorldState, conn_id: u64, outbound: &mut Vec<OutboundCmd>) {
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.active_cast = None;
-        session.combat.pending_hit = None;
+        session.combat.clear_pending_hits();
         session.combat.swing_end_ms = 0;
         session.combat.in_stance = false;
     }

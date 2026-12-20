@@ -14446,7 +14446,7 @@
       "domain": "D3",
       "classification": "implementation_gap",
       "severity": "low",
-      "summary": "D3b-3: per-weapon attackAngle data is unused and polearm multi-target fanout is absent on hot; melee is single-target.",
+      "summary": "Closed: per-weapon attackAngle is loaded into WeaponSaDef and polearm melee fanout is wired on hot via attack_angle_facing, DEFAULT_ATTACK_ANGLE_DEG, BASE_POLEARM_MAX_TARGETS, and atkCountMaxAdd.",
       "citations": [
         "l2solo-js-c4-weapon-sa",
         "l2solo-js-weapon-sa-data",
@@ -14464,13 +14464,13 @@
         "referenceFinal": true,
         "runtimeObligation": false,
         "goalRef": "Goal v15 one-pass clean-core runtime handoff",
-        "rationale": "Reference target final; the residual difference is native/hot/frozen implementation or runtime data loading, tracked as a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+        "rationale": "Reference target final; per-weapon attackAngle data loading and polearm cone cleave are wired in crates/l2-server/src/data_loader.rs and crates/l2-server/src/game_server/combat.rs.",
         "evidenceRefs": [
           "oracle-vectors/sa-sets-enchant.json",
           "verification/c4/rule-registry.json#sa.attack_angle"
         ],
         "conditionalOn": null,
-        "targetNote": "Final reference target; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation."
+        "targetNote": "Final reference target documented; runtime alignment landed in crates/l2-server."
       }
     },
     {

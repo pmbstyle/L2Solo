@@ -96,12 +96,16 @@ pub(super) struct PlayerCombatState {
 }
 
 impl PlayerCombatState {
+    pub(super) fn clear_pending_hits(&mut self) {
+        self.pending_hit = None;
+        self.extra_hits.clear();
+    }
+
     pub(super) fn reset(&mut self) {
         self.auto_target_id = None;
         self.repeat_target_id = None;
         self.swing_end_ms = 0;
-        self.pending_hit = None;
-        self.extra_hits.clear();
+        self.clear_pending_hits();
         self.active_cast = None;
         self.queued_skill = None;
         self.queued_move = None;
@@ -1402,7 +1406,8 @@ pub(super) fn start_player_melee_swing(
             } else {
                 f64::from(prev_head) * 360.0 / 65536.0
             };
-            let scan_r = (combat_stats.attack_range + player_radius + 100.0).max(150.0);
+            // Allow generous collision-radius slack (covering large bosses/dragons) before exact edge-range filtering.
+            let scan_r = (combat_stats.attack_range + player_radius + 250.0).max(300.0);
             let mut candidate_ids = state.hot_world.query_npcs_in_radius(px, py, scan_r);
             candidate_ids.extend(state.hot_world.query_actors_in_radius(px, py, scan_r));
             candidate_ids.sort_unstable();
@@ -1954,8 +1959,7 @@ fn tick_player_combat(
             session.combat.auto_target_id = None;
             session.combat.repeat_target_id = None;
             session.combat.swing_end_ms = 0;
-            session.combat.pending_hit = None;
-            session.combat.extra_hits.clear();
+            session.combat.clear_pending_hits();
             session.combat.swing_with_soulshot = false;
             session.combat.queued_skill = None;
             session.combat.queued_move = None;
@@ -2114,6 +2118,13 @@ fn tick_player_combat(
             hits.push(hit);
             hits.extend(extra_hits);
             for hit in hits {
+                let cur_player_alive = state
+                    .hot_world
+                    .get_entity(player_id)
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+                if !cur_player_alive {
+                    break;
+                }
                 let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
                 let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
                     let d = distance_2d(
@@ -2129,7 +2140,7 @@ fn tick_player_combat(
                             state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
                         }
                 });
-                if !(player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments)) {
+                if !(target_ok && l2_hot_combat_core::can_attack(&impairments)) {
                     continue;
                 }
                 if hit.landed && (hit.damage > 0 || hit.reflected > 0) {
