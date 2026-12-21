@@ -206,10 +206,24 @@ pub(super) fn land_spoil(
         }
         skill_see_targets.push((target, npc_self_id));
     }
-    for (_target, npc_self_id) in skill_see_targets {
-        super::quests::on_skill_see(
-            world_data, store, state, conn_id, npc_self_id, skill_id, outbound,
-        );
+    if let Ok(skill_id_i32) = i32::try_from(skill_id) {
+        for (target, npc_self_id) in skill_see_targets {
+            super::quests::on_skill_see(
+                world_data,
+                store,
+                state,
+                conn_id,
+                npc_self_id,
+                super::quest_adapters::QuestHookTarget {
+                    npc_object_id: Some(target),
+                    source_id: None,
+                    damage: 0,
+                    skill_id: skill_id_i32,
+                    is_party_credit: false,
+                },
+                outbound,
+            );
+        }
     }
     if landed > 0 {
         let pkt = encode_console_text(CONSOLE_SPOIL_ACTIVATED, &[]);

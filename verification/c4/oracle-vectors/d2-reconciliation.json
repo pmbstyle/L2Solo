@@ -5684,7 +5684,7 @@
         "contractReferencedIds": 113,
         "contractMissingLocalCount": 56,
         "missingFullC4Count": 0,
-        "q1007To1013NativeRegistered": false,
+        "q1007To1013NativeRegistered": true,
         "catalogSha256": "0858f3ce593c6f8f598536734f8b5e9e0641f5cba5717bf4d6221f8e53d104ad"
       },
       "provenance": {

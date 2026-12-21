@@ -79,6 +79,7 @@ mod packets;
 mod private_store;
 mod progression;
 mod pvp;
+mod quest_adapters;
 mod quests;
 mod rift;
 mod session;

@@ -339,7 +339,19 @@ fn apply_damage_to_npc(
     if let Some((world_data, store)) = refresh {
         if let Some(conn_id) = super::quests::quest_session_for_attacker(state, attacker_id) {
             super::quests::on_npc_attacked(
-                world_data, store, state, conn_id, npc_self_id, damage, outbound,
+                world_data,
+                store,
+                state,
+                conn_id,
+                npc_self_id,
+                super::quest_adapters::QuestHookTarget {
+                    npc_object_id: Some(npc_id),
+                    source_id: Some(attacker_id),
+                    damage,
+                    skill_id: 0,
+                    is_party_credit: false,
+                },
+                outbound,
             );
         }
     }
