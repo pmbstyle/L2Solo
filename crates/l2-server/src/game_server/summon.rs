@@ -806,7 +806,7 @@ pub(super) fn validate_summon_use(
             .map(|ch| {
                 ch.items
                     .iter()
-                    .filter(|it| it.self_id == item_id && it.amount > 0)
+                    .filter(|it| it.self_id == item_id && !it.equipped && it.amount > 0)
                     .map(|it| it.amount)
                     .sum::<i64>()
             })
@@ -850,27 +850,11 @@ pub(super) fn consume_summon_items(
     if item_id == 0 || item_count <= 0 {
         return true;
     }
-    let stackable = world_data
-        .item_wire
-        .get(&item_id)
-        .map(|w| w.stackable)
-        .unwrap_or(true);
-
     let updated_items = {
         let Ok(mut st) = store.lock() else {
             return false;
         };
-        let Some(ch) = st.character_by_id(char_id) else {
-            return false;
-        };
-        let Some(row) = ch
-            .items
-            .iter()
-            .find(|it| it.self_id == item_id && it.amount >= item_count)
-        else {
-            return false;
-        };
-        if st.consume_item(char_id, row.id, item_count, stackable).is_err() {
+        if st.consume_item_across_stacks(char_id, item_id, item_count).is_err() {
             return false;
         }
         st.character_by_id(char_id).map(|c| c.items)

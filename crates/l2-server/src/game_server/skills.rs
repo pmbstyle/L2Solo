@@ -308,7 +308,7 @@ fn has_required_skill_items(
     st.character_by_id(char_id).is_some_and(|ch| {
         ch.items
             .iter()
-            .filter(|it| it.self_id == item_id)
+            .filter(|it| it.self_id == item_id && !it.equipped && it.amount > 0)
             .map(|it| it.amount)
             .sum::<i64>()
             >= count
@@ -1505,6 +1505,29 @@ pub(super) fn tick_player_skill_cast(
                 );
                 broadcast_to_player_and_viewers(state, conn_id, &launched_pkt, outbound);
                 cast.launched = true;
+            }
+
+            // Pre-validate siege skill placement before consuming reagents so a
+            // failed landing (e.g. moved out of HQ field during cast) never
+            // destroys the caster's Gemstones.
+            if super::siege::is_siege_skill(cast.skill_id) {
+                if let Err(msg) = super::siege::validate_siege_skill_target(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    cast.skill_id,
+                    cast.target_id,
+                ) {
+                    if let Some(s) = state.sessions.get_mut(&conn_id) {
+                        s.combat.active_cast = None;
+                    }
+                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
             }
 
             // Consume required skill reagents at landing (C4 Attack.consumeSkillItems).
@@ -3891,6 +3914,24 @@ fn finish_skill_cast(
 }
 
 #[cfg(test)]
+pub(super) fn base_test_cast_for_siege(
+    target_id: u32,
+    skill_id: u32,
+    consume_item_id: u32,
+    consume_item_count: i64,
+) -> PlayerActiveCast {
+    PlayerActiveCast {
+        skill_id,
+        magic_skill: false,
+        consume_item_id,
+        consume_item_count,
+        launch_at_ms: Some(0),
+        land_at_ms: 0,
+        ..tests::base_test_cast(target_id, CastLandingKind::None, 0.0)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::data_loader::{
@@ -5226,7 +5267,7 @@ mod tests {
         );
     }
 
-    fn base_test_cast(target_id: u32, landing_kind: CastLandingKind, power: f64) -> PlayerActiveCast {
+    pub(super) fn base_test_cast(target_id: u32, landing_kind: CastLandingKind, power: f64) -> PlayerActiveCast {
         PlayerActiveCast {
             skill_id: 1011,
             skill_level: 1,

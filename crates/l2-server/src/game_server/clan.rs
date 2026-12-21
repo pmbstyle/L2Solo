@@ -2527,7 +2527,7 @@ pub(super) mod tests {
         assert_eq!(client_crest_data(&truncated), truncated);
     }
 
-    pub(in crate::game_server) struct ClanTestDir(std::path::PathBuf);
+    pub(in crate::game_server) struct ClanTestDir(pub(in crate::game_server) std::path::PathBuf);
 
     impl ClanTestDir {
         fn new(tag: &str) -> Self {
@@ -3127,5 +3127,107 @@ pub(super) mod tests {
         out.clear();
         handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-create", "Reborn"], &mut out);
         assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_a2).unwrap().ally_id, 0);
+    }
+
+    #[test]
+    fn clan_level_up_atomic_serializes_duplicate_attempts() {
+        let (_temp, runtime) = setup_clan_runtime("levelup_atomic");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "LvAtom", 40);
+        let non_leader = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "LvNonL", 40);
+        let mut st = runtime.store.lock().unwrap();
+        let clan = st.create_clan("AtomClan", leader).unwrap();
+        st.add_clan_member(non_leader, clan.id, 0).unwrap();
+        st.record_experience(leader, 1, 0, 30_000, true).unwrap();
+        let _ = st
+            .add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 650_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        // Negative controls: non-leader and insufficient Adena leave state untouched.
+        assert_eq!(
+            st.level_up_clan_atomic(clan.id, non_leader, 0, 1, 30_000, 650_000, None, 900)
+                .unwrap(),
+            Err("not_leader")
+        );
+        assert_eq!(
+            st.level_up_clan_atomic(clan.id, leader, 0, 1, 30_000, 650_001, None, 901)
+                .unwrap(),
+            Err("insufficient_adena")
+        );
+        assert_eq!(st.clan_by_id(clan.id).unwrap().level, 0);
+        assert_eq!(st.character_by_id(leader).unwrap().sp, 30_000);
+
+        // First atomic upgrade 0 -> 1 succeeds and consumes exact SP + Adena.
+        let r1 = st
+            .level_up_clan_atomic(clan.id, leader, 0, 1, 30_000, 650_000, None, 1_000)
+            .unwrap();
+        assert!(r1.is_ok());
+        assert_eq!(st.clan_by_id(clan.id).unwrap().level, 1);
+        let adena_after: i64 = st
+            .character_by_id(leader)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 57)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(adena_after, 0, "exact Adena must be deducted");
+
+        // Stale duplicate targeting expected_level=0 fails with level_changed.
+        let r_stale = st
+            .level_up_clan_atomic(clan.id, leader, 0, 1, 30_000, 650_000, None, 1_001)
+            .unwrap();
+        assert_eq!(r_stale, Err("level_changed"));
+
+        // Second attempt at updated level=1 with zero remaining SP rolls back cleanly.
+        let r2 = st
+            .level_up_clan_atomic(clan.id, leader, 1, 2, 150_000, 2_500_000, None, 1_002)
+            .unwrap();
+        assert_eq!(r2, Err("insufficient_sp"));
+        assert_eq!(st.clan_by_id(clan.id).unwrap().level, 1);
+        assert_eq!(st.character_by_id(leader).unwrap().sp, 0);
+
+        // Proof-item tier (2 -> 3, Blood Mark 1419) + duplicate rejection + max level.
+        st.set_clan_level(clan.id, 2).unwrap();
+        st.record_experience(leader, 1, 0, 1_900_000, true).unwrap();
+        let _ = st
+            .add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 1419,
+                    name: "Blood Mark".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        assert!(st
+            .level_up_clan_atomic(clan.id, leader, 2, 3, 500_000, 0, Some(1419), 1_003)
+            .unwrap()
+            .is_ok());
+        assert_eq!(st.clan_by_id(clan.id).unwrap().level, 3);
+        assert_eq!(
+            st.level_up_clan_atomic(clan.id, leader, 2, 3, 500_000, 0, Some(1419), 1_004)
+                .unwrap(),
+            Err("level_changed")
+        );
+        st.set_clan_level(clan.id, 5).unwrap();
+        assert_eq!(
+            st.level_up_clan_atomic(clan.id, leader, 5, 6, 0, 0, None, 1_005)
+                .unwrap(),
+            Err("invalid_level")
+        );
     }
 }
