@@ -75,22 +75,22 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 297,
+      "vector-executable": 298,
       "known-divergence": 2,
-      "runtime-path": 2,
+      "runtime-path": 1,
       "uncovered": 2,
       "model-only": 2,
       "data-only": 11
     },
     "conformanceStatus": {
-      "pass": 246,
-      "unsupported": 54,
-      "not-executed": 16
+      "pass": 248,
+      "unsupported": 53,
+      "not-executed": 15
     },
     "handoffPriority": {
       "P0": 1,
-      "P1": 3,
-      "none": 312
+      "P1": 2,
+      "none": 313
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -135,30 +135,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 246,
+      "pass": 248,
       "fail": 0,
-      "unsupported": 54,
-      "notExecuted": 16
+      "unsupported": 53,
+      "notExecuted": 15
     },
     "adapter": {
-      "handled": 7305,
-      "supported": 7088,
-      "pass": 7088,
+      "handled": 7310,
+      "supported": 7106,
+      "pass": 7106,
       "fail": 0,
-      "unsupported": 217,
-      "rulesWithAdapter": 297,
-      "rulesWithAdapterExecution": 293,
+      "unsupported": 204,
+      "rulesWithAdapter": 298,
+      "rulesWithAdapterExecution": 294,
       "rulesAllUnsupported": 4
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 96.14,
-      "adapterSupportedPct": 95.42,
-      "adapterHandledPct": 98.34,
-      "unionLower": 7141,
-      "unionUpper": 7141
+      "unionPct": 96.38,
+      "adapterSupportedPct": 95.67,
+      "adapterHandledPct": 98.41,
+      "unionLower": 7159,
+      "unionUpper": 7159
     },
     "existingTests": {
       "binaries": 6,
@@ -175,9 +175,9 @@
       "documentedVectors": 0
     },
     "crosswalk": {
-      "entries": 2,
-      "explained": 2,
-      "explainedRuntimeLag": 2,
+      "entries": 1,
+      "explained": 1,
+      "explainedRuntimeLag": 1,
       "unsupported": 0,
       "unapplied": 0
     },

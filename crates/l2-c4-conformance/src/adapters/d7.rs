@@ -8,10 +8,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use l2_quest_core::beginner_reward::NewbiePolicy;
 use l2_quest_core::declarative::{
-    can_talk, on_abort, on_event, on_kill, on_talk, validate, ActorContext, BonusAnd, BonusRule,
-    ChoiceOption, ConditionalReward, ConvertAllDef, DeclarativeQuestDef, DropAmount, DropDef,
-    DropOutcome, ExchangeDef, GatherSource, HandInExtra, OnceReward, OwnedBonus, QuestOutcome,
-    QuestStatus, RecoveryDef, RewardChoice, RewardDef, StageDef, StageType,
+    can_talk, on_abort, on_event, on_kill, on_talk, pick_cascade_drop, validate, ActorContext,
+    BonusAnd, BonusRule, CascadeSlotOutcome, ChoiceOption, ConditionalReward, ConvertAllDef,
+    DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome, ExchangeDef,
+    GatherSource, HandInExtra, OnceReward, OwnedBonus, QuestOutcome, QuestStatus, RecoveryDef,
+    RewardChoice, RewardDef, SideDrop, StageDef, StageType, TransformRule,
 };
 use l2_quest_core::forest_watch::{
     can_talk as forest_can_talk, decode_kills_var, ForestContext, CHAPTERS,
@@ -41,6 +42,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "quest.talk_selection" => Some(quest_talk_selection),
         "quest.quest_spawn_ownership" => Some(quest_spawn_ownership),
         "quest.bypass_event_gating" => Some(quest_bypass_event_gating),
+        "quest.client_journal_condition" => Some(quest_client_journal_condition),
         "npc.grand_boss_overlay" => Some(npc_grand_boss_overlay),
         "content.hash_manifest" => Some(content_hash_manifest),
         "npc.raid_entity_balance" => Some(npc_raid_entity_balance),
@@ -418,16 +420,177 @@ fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
         return finish(diffs);
     }
 
-    let reason = if inputs.get("sideChance").is_some() {
-        "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)"
-    } else if inputs.get("cascade").is_some() {
-        "cascade vectors share one held counter across specs; on_kill uses per-item counts and returns at most one drop"
-    } else if inputs.get("transform").is_some() {
-        "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
-    } else {
-        "unrecognized quest.declarative_drop_rules shape"
-    };
-    Outcome::Unsupported(reason.to_string())
+    // side drop coupled to a guaranteed main drop
+    if let Some(side_chance) = f(inputs, "sideChance") {
+        let rng_val = match f(inputs, "rng") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("missing rng".into()),
+        };
+        const SIDE_ITEM: i32 = DROP_ITEM + 50;
+        let mut stage = drop_stage(simple_drop(1.0, 10, Some(1)));
+        stage.side_drops.push(SideDrop {
+            item: SIDE_ITEM,
+            chance: side_chance,
+        });
+        let def = drop_def(stage);
+        let ctx = drop_ctx(0);
+        // First roll is main drop (guaranteed), second roll is side drop.
+        let mut seq = SeqRng::new(vec![0.0, rng_val]);
+        let mut cb = || seq.next();
+        let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        let granted = match outcome {
+            QuestOutcome::ApplyStep { step, .. } => gives_total(&step.gives, SIDE_ITEM),
+            QuestOutcome::None => 0,
+            _ => return Outcome::Unsupported("on_kill returned a non-drop outcome".into()),
+        };
+        let hit = granted > 0;
+        if let Some(exp) = expected.get("hit").and_then(Value::as_bool) {
+            cmp_b("hit", exp, hit, &mut diffs);
+        }
+        if let Some(exp) = expected.get("granted").and_then(as_i64) {
+            cmp_i("granted", exp, granted, &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    // cascade drop: specs with distinct items, evaluated in order until first grant
+    if let Some(cascade_val) = inputs.get("cascade").and_then(Value::as_array) {
+        let rng_val = match f(inputs, "rng") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("missing rng".into()),
+        };
+        let held = i(inputs, "held").unwrap_or(0);
+        let specs: Vec<DropItemSpec> = cascade_val
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, row)| {
+                let chance = as_f64(row.get("chance")?)?;
+                let cap = row.get("cap").and_then(as_i64);
+                Some(DropItemSpec {
+                    item: DROP_ITEM + idx as i32,
+                    chance,
+                    cap,
+                })
+            })
+            .collect();
+        if specs.len() != cascade_val.len() {
+            return Outcome::Unsupported("invalid cascade spec".into());
+        }
+        let mut drop = simple_drop(1.0, 10, None);
+        drop.item = None;
+        drop.cascade = specs.clone();
+        let def = drop_def(drop_stage(drop));
+        let mut ctx = base_ctx(QuestStatus::Started, 10, 0, 0);
+        ctx.variables.insert("cond".to_string(), "1".to_string());
+        for sp in &specs {
+            ctx.item_counts.insert(sp.item, held);
+            ctx.unequipped_item_counts.insert(sp.item, held);
+        }
+        let mut seq = SeqRng::new(vec![rng_val; specs.len() + 1]);
+        let mut cb = || seq.next();
+        let (picked_spec, trace) = pick_cascade_drop(&specs, &[], &ctx, &mut cb);
+        let mut actual_results = Vec::new();
+        for (idx, status) in trace {
+            match status {
+                CascadeSlotOutcome::SkippedCap => actual_results.push(serde_json::json!({
+                    "index": idx,
+                    "skipped": true,
+                    "reason": "cap"
+                })),
+                CascadeSlotOutcome::MissedChance => actual_results.push(serde_json::json!({
+                    "index": idx,
+                    "hit": false
+                })),
+                CascadeSlotOutcome::Hit => actual_results.push(serde_json::json!({
+                    "index": idx,
+                    "hit": true,
+                    "heldAfter": held + 1
+                })),
+            }
+        }
+        let held_after = held + i64::from(picked_spec.is_some());
+        if let Some(exp_held) = expected.get("heldAfter").and_then(as_i64) {
+            cmp_i("heldAfter", exp_held, held_after, &mut diffs);
+        }
+        if let Some(exp_results) = expected.get("results") {
+            super::d4::cmp_value("results", exp_results, &Value::Array(actual_results), &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    // transform rule: incoming drop of 1 `from` item combines with `held[from] - 1`
+    if let Some(tr) = inputs.get("transform").and_then(Value::as_object) {
+        let (Some(from_id), Some(req_count), Some(to_id)) = (
+            tr.get("from").and_then(as_i64).map(|x| x as i32),
+            tr.get("count").and_then(as_i64),
+            tr.get("to").and_then(as_i64).map(|x| x as i32),
+        ) else {
+            return Outcome::Unsupported("transform missing from/count/to".into());
+        };
+        let to_amount = tr.get("toAmount").and_then(as_i64);
+        let consume_all = tr.get("consumeAll").and_then(Value::as_bool).unwrap_or(false);
+        let held_map_in = inputs.get("held").map(held_map).unwrap_or_default();
+        let combined_from = held_map_in.get(&from_id).copied().unwrap_or(0);
+        if combined_from < 1 {
+            return Outcome::Unsupported("transform vector needs at least 1 incoming from item".into());
+        }
+        let pre_held_from = combined_from - 1;
+        let mut drop = DropDef::simple(DROP_NPC, Some(from_id), 1.0);
+        drop.cap = Some(combined_from + 10);
+        drop.amount = Some(1);
+        let mut stage = drop_stage(drop);
+        stage.item = Some(from_id);
+        stage.transforms.push(TransformRule {
+            from: from_id,
+            count: req_count,
+            to: to_id,
+            amount: to_amount,
+            consume_all,
+            next: None,
+        });
+        let def = drop_def(stage);
+        let mut ctx = base_ctx(QuestStatus::Started, 10, 0, 0);
+        ctx.variables.insert("cond".to_string(), "1".to_string());
+        for (&id, &amt) in &held_map_in {
+            let stored = if id == from_id { pre_held_from } else { amt };
+            ctx.item_counts.insert(id, stored);
+            ctx.unequipped_item_counts.insert(id, stored);
+        }
+        let mut seq = SeqRng::new(vec![0.0]);
+        let mut cb = || seq.next();
+        let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        let mut actual_held: BTreeMap<i32, i64> = held_map_in
+            .iter()
+            .map(|(&k, &v)| (k, if k == from_id { pre_held_from } else { v }))
+            .collect();
+        let mut transformed = false;
+        if let QuestOutcome::ApplyStep { step, .. } = outcome {
+            for &(id, n) in &step.takes {
+                let entry = actual_held.entry(id).or_insert(0);
+                *entry -= n;
+            }
+            for &(id, n) in &step.gives {
+                *actual_held.entry(id).or_insert(0) += n;
+                if id == to_id && n > 0 {
+                    transformed = true;
+                }
+            }
+        }
+        if let Some(exp_enough) = expected.get("enough").and_then(Value::as_bool) {
+            cmp_b("enough", exp_enough, transformed, &mut diffs);
+        }
+        if let Some(exp_held) = expected.get("heldAfter").map(held_map) {
+            let exp_bt: BTreeMap<i32, i64> = exp_held.into_iter().collect();
+            let act_bt: BTreeMap<i32, i64> = actual_held
+                .into_iter()
+                .filter(|(k, v)| *v != 0 || exp_bt.contains_key(k))
+                .collect();
+            compare_state_map("heldAfter", &exp_bt, &act_bt, &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    Outcome::Unsupported("unrecognized quest.declarative_drop_rules shape".to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -1581,21 +1744,134 @@ fn quest_declarative_cashout_bonus(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn quest_abort_cleanup(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::evaluate_quest_abort_gate;
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if b(inputs, "started") != Some(true) {
-        return Outcome::Unsupported(
-            "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate".into(),
+    let started = b(inputs, "started") == Some(true);
+    let missing_quest = b(inputs, "missingQuest") == Some(true);
+    let cas_ok = b(inputs, "casFails") != Some(true);
+    let has_custom_opt = b(inputs, "hasCustomOnAbort");
+    if !started || !cas_ok || has_custom_opt == Some(false) {
+        let held_bt: BTreeMap<i32, i64> = inputs
+            .get("heldUnequipped")
+            .map(held_map)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let eq_bt: BTreeMap<i32, i64> = inputs
+            .get("equippedHeld")
+            .map(held_map)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let receipt_vars = inputs.get("receiptVars").and_then(Value::as_object).cloned().unwrap_or_default();
+        let state_vars = inputs.get("stateVars").and_then(Value::as_object).cloned().unwrap_or_default();
+        let counters = inputs.get("counters").and_then(Value::as_object).cloned().unwrap_or_default();
+        let receipt_in: BTreeMap<String, String> = receipt_vars
+            .iter()
+            .filter_map(|(k, v)| match v {
+                Value::String(s) => Some((k.clone(), s.clone())),
+                Value::Number(n) => Some((k.clone(), n.to_string())),
+                _ => None,
+            })
+            .collect();
+        let state_in: BTreeMap<String, String> = state_vars
+            .iter()
+            .filter_map(|(k, v)| match v {
+                Value::String(s) => Some((k.clone(), s.clone())),
+                Value::Number(n) => Some((k.clone(), n.to_string())),
+                _ => None,
+            })
+            .collect();
+        let counter_keys: Vec<String> = counters.keys().cloned().collect();
+        let completions = counters.get("completions").and_then(as_i64).unwrap_or(0);
+        let cashouts = counters.get("cashouts").and_then(as_i64).unwrap_or(0);
+        let out = evaluate_quest_abort_gate(
+            missing_quest,
+            started,
+            cas_ok,
+            has_custom_opt.unwrap_or(true),
+            &held_bt,
+            &eq_bt,
+            &receipt_in,
+            &state_in,
+            completions,
+            cashouts,
+            &counter_keys,
         );
-    }
-    if b(inputs, "casFails") == Some(true) {
-        return Outcome::Unsupported("CAS failure/actionFailed semantics are host transaction behavior".into());
-    }
-    if b(inputs, "hasCustomOnAbort") == Some(false) {
-        return Outcome::Unsupported(
-            "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler".into(),
-        );
+        let mut diffs = Vec::new();
+        if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+            cmp_b("ok", exp, out.ok, &mut diffs);
+        }
+        if let Some(exp) = expected.get("actionFailed").and_then(Value::as_bool) {
+            cmp_b("actionFailed", exp, out.action_failed, &mut diffs);
+        }
+        if let Some(exp) = expected.get("stateUnchanged").and_then(Value::as_bool) {
+            cmp_b("stateUnchanged", exp, out.state_unchanged, &mut diffs);
+        }
+        if let Some(exp) = expected.get("questListSent").and_then(Value::as_bool) {
+            cmp_b("questListSent", exp, out.quest_list_sent, &mut diffs);
+        }
+        if let Some(exp) = expected.get("missingQuest").and_then(Value::as_bool) {
+            cmp_b("missingQuest", exp, out.missing_quest, &mut diffs);
+        }
+        if let Some(exp) = expected.get("handler").and_then(Value::as_str) {
+            cmp_s("handler", exp, out.handler, &mut diffs);
+        }
+        if let Some(exp) = expected.get("status").and_then(Value::as_str) {
+            cmp_s(
+                "status",
+                exp,
+                out.status.map(QuestStatus::as_str).unwrap_or(""),
+                &mut diffs,
+            );
+        }
+        if let Some(exp_taken_val) = expected.get("taken") {
+            if let Some(arr) = exp_taken_val.as_array() {
+                if !arr.is_empty() || !out.taken.is_empty() {
+                    diffs.push(format!("taken: expected {arr:?}, actual {:?}", out.taken));
+                }
+            } else {
+                let exp_taken: BTreeMap<i32, i64> = held_map(exp_taken_val).into_iter().collect();
+                compare_state_map("taken", &exp_taken, &out.taken, &mut diffs);
+            }
+        }
+        if let Some(exp_eq_val) = expected.get("equippedRetained") {
+            let exp_eq: BTreeMap<i32, i64> = held_map(exp_eq_val).into_iter().collect();
+            compare_state_map("equippedRetained", &exp_eq, &out.equipped_retained, &mut diffs);
+        }
+        if let Some(exp_rec) = expected.get("keptReceiptVars").and_then(Value::as_object) {
+            let exp_map: BTreeMap<String, String> = exp_rec
+                .iter()
+                .filter_map(|(k, v)| match v {
+                    Value::String(s) => Some((k.clone(), s.clone())),
+                    Value::Number(n) => Some((k.clone(), n.to_string())),
+                    _ => None,
+                })
+                .collect();
+            if out.kept_receipt_vars != exp_map {
+                diffs.push(format!(
+                    "keptReceiptVars: expected {exp_map:?}, actual {:?}",
+                    out.kept_receipt_vars
+                ));
+            }
+        }
+        if let Some(exp_counters) = expected.get("keptCounters").and_then(Value::as_object) {
+            if let Some(exp_c) = exp_counters.get("completions").and_then(as_i64) {
+                cmp_i("keptCounters.completions", exp_c, out.kept_completions, &mut diffs);
+            }
+            if let Some(exp_c) = exp_counters.get("cashouts").and_then(as_i64) {
+                cmp_i("keptCounters.cashouts", exp_c, out.kept_cashouts, &mut diffs);
+            }
+        }
+        if let Some(exp_dropped) = expected.get("droppedVars").and_then(Value::as_array) {
+            let exp: Vec<String> = exp_dropped.iter().filter_map(Value::as_str).map(String::from).collect();
+            if out.dropped_vars != exp {
+                diffs.push(format!("droppedVars: expected {exp:?}, actual {:?}", out.dropped_vars));
+            }
+        }
+        return finish(diffs);
     }
     let held = inputs.get("heldUnequipped").map(held_map).unwrap_or_default();
     let equipped = inputs.get("equippedHeld").map(held_map).unwrap_or_default();
@@ -2144,6 +2420,46 @@ fn overlay_row_from_npc(row: &Value, placeholder: &Value) -> Result<Value, Strin
     mapped.insert("effectiveMaxHp".into(), max_hp);
     mapped.insert("replacedFields".into(), serde_json::json!(replaced));
     Ok(Value::Object(mapped))
+}
+
+fn quest_client_journal_condition(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::evaluate_journal_entry;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs
+        .get("clientCondition")
+        .is_some_and(|v| !v.is_null())
+    {
+        return Outcome::Unsupported(
+            "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet".into(),
+        );
+    }
+    let (Some(started), Some(registered), Some(client_journal), Some(cond_i)) = (
+        b(inputs, "started"),
+        b(inputs, "registered"),
+        b(inputs, "clientJournal"),
+        i(inputs, "cond"),
+    ) else {
+        return Outcome::Unsupported("quest.client_journal_condition: incomplete inputs".into());
+    };
+    let Ok(cond) = i32::try_from(cond_i) else {
+        return Outcome::Unsupported("quest.client_journal_condition: cond out of i32".into());
+    };
+    let out = evaluate_journal_entry(started, registered, client_journal, cond, None);
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("visible").and_then(Value::as_bool) {
+        cmp_b("visible", exp, out.visible, &mut diffs);
+    }
+    match expected.get("condition") {
+        Some(Value::Number(n)) => match n.as_i64() {
+            Some(exp) => cmp_i("condition", exp, i64::from(out.condition), &mut diffs),
+            None => diffs.push(format!("condition: non-i64 number {n}")),
+        },
+        Some(other) => diffs.push(format!("condition: unexpected value {other}")),
+        None => {}
+    }
+    finish(diffs)
 }
 
 fn npc_grand_boss_overlay(vector: &Value) -> Outcome {

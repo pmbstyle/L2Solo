@@ -1234,13 +1234,17 @@ fn active_quest_entries(quest_states: &[CharacterQuestRecord]) -> Vec<i32> {
     let reg = QuestRegistry::global();
     let mut entries = Vec::new();
     for row in quest_states {
-        if row.state == "started"
-            && reg
-                .get(row.quest_id)
-                .is_some_and(|h| h.client_journal())
-        {
+        let handler = reg.get(row.quest_id);
+        let outcome = l2_quest_core::runtime_rules::evaluate_journal_entry(
+            row.state == "started",
+            handler.is_some(),
+            handler.is_some_and(|h| h.client_journal()),
+            quest_cond(row),
+            None,
+        );
+        if outcome.visible {
             entries.push(row.quest_id);
-            entries.push(quest_cond(row));
+            entries.push(outcome.condition);
         }
     }
     entries
@@ -2357,30 +2361,42 @@ impl GameRuntime {
             (char_id, row)
         };
 
-        if let Some(row) = row_opt.as_ref().filter(|r| r.state == "started") {
-            if let Some(handler) = QuestRegistry::global().get(quest_id) {
-                if let Some(ctx) = build_actor_context(
-                    &self.store,
-                    char_id,
-                    Some(row),
-                    effective_quest_adena_rate(&state.sim.config.general),
-                ) {
-                    let abort_step = handler.on_abort(&ctx);
-                    if !apply_step_and_notify(
-                        &self.world_data,
+        let (should_abort, _, _) = l2_quest_core::runtime_rules::abort_dispatch_decision(
+            row_opt.is_some(),
+            row_opt.as_ref().is_some_and(|r| r.state == "started"),
+            true,
+        );
+        if should_abort {
+            if let Some(row) = row_opt.as_ref() {
+                if let Some(handler) = QuestRegistry::global().get(quest_id) {
+                    if let Some(ctx) = build_actor_context(
                         &self.store,
-                        state,
-                        conn_id,
                         char_id,
-                        quest_id,
                         Some(row),
-                        &abort_step,
-                        None,
-                        outbound,
+                        effective_quest_adena_rate(&state.sim.config.general),
                     ) {
-                        let fail = encode_action_failed();
-                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                        return;
+                        let abort_step = handler.on_abort(&ctx);
+                        let cas_ok = apply_step_and_notify(
+                            &self.world_data,
+                            &self.store,
+                            state,
+                            conn_id,
+                            char_id,
+                            quest_id,
+                            Some(row),
+                            &abort_step,
+                            None,
+                            outbound,
+                        );
+                        let (_, action_failed, _) =
+                            l2_quest_core::runtime_rules::abort_dispatch_decision(
+                                true, true, cas_ok,
+                            );
+                        if action_failed {
+                            let fail = encode_action_failed();
+                            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                            return;
+                        }
                     }
                 }
             }
@@ -3628,5 +3644,106 @@ mod tests {
             assert_eq!(ch.sp, expected_503.sp_after, "Q503 must award scaled SP via floor rounding");
             assert!(ch.items.iter().any(|i| i.self_id == 3870), "Seal of Aspiration granted");
         }
+    }
+
+    #[test]
+    fn journal_entries_and_abort_gate_positive_and_negative_controls() {
+        // Positive control: started registered quest with client_journal=true appears with cond.
+        let mut vars_2 = std::collections::BTreeMap::new();
+        vars_2.insert("cond".to_string(), "2".to_string());
+        let mut vars_1 = std::collections::BTreeMap::new();
+        vars_1.insert("cond".to_string(), "1".to_string());
+        let started = CharacterQuestRecord {
+            quest_id: 258,
+            state: "started".to_string(),
+            variables: vars_2.clone(),
+        };
+        let completed = CharacterQuestRecord {
+            quest_id: 258,
+            state: "completed".to_string(),
+            variables: vars_2,
+        };
+        let unregistered = CharacterQuestRecord {
+            quest_id: 999999,
+            state: "started".to_string(),
+            variables: vars_1,
+        };
+        let entries = active_quest_entries(&[started, completed, unregistered]);
+        assert_eq!(entries, vec![258, 2]);
+
+        // Override condition takes precedence in evaluate_journal_entry.
+        let overridden = l2_quest_core::runtime_rules::evaluate_journal_entry(
+            true,
+            true,
+            true,
+            2,
+            Some(99),
+        );
+        assert!(overridden.visible);
+        assert_eq!(overridden.condition, 99);
+
+        // Negative control: hidden journal flag suppresses visibility.
+        let hidden = l2_quest_core::runtime_rules::evaluate_journal_entry(
+            true,
+            true,
+            false,
+            2,
+            None,
+        );
+        assert!(!hidden.visible);
+
+        // Abort gate handler contract: missing / non-started / CAS fail / custom / fallback.
+        let empty = std::collections::BTreeMap::new();
+        let empty_vars = std::collections::BTreeMap::new();
+        let mut receipts = std::collections::BTreeMap::new();
+        receipts.insert("reward:a".to_string(), "1".to_string());
+        let counter_keys = vec!["completions".to_string(), "cashouts".to_string()];
+
+        let missing = l2_quest_core::runtime_rules::evaluate_quest_abort_gate(
+            true, false, true, false, &empty, &empty, &receipts, &empty_vars, 3, 2, &counter_keys,
+        );
+        assert!(!missing.ok && missing.missing_quest && missing.state_unchanged && missing.quest_list_sent);
+        assert_eq!(missing.kept_receipt_vars, receipts);
+        assert_eq!((missing.kept_completions, missing.kept_cashouts), (3, 2));
+
+        let nonstarted = l2_quest_core::runtime_rules::evaluate_quest_abort_gate(
+            false, false, true, true, &empty, &empty, &receipts, &empty_vars, 3, 2, &counter_keys,
+        );
+        assert!(!nonstarted.ok && !nonstarted.missing_quest && nonstarted.state_unchanged && nonstarted.quest_list_sent);
+        assert_eq!(nonstarted.kept_receipt_vars, receipts);
+        assert_eq!((nonstarted.kept_completions, nonstarted.kept_cashouts), (3, 2));
+
+        let cas_fail = l2_quest_core::runtime_rules::evaluate_quest_abort_gate(
+            false, true, false, true, &empty, &empty, &receipts, &empty_vars, 3, 2, &counter_keys,
+        );
+        assert!(!cas_fail.ok && cas_fail.action_failed && !cas_fail.quest_list_sent);
+        assert_eq!(cas_fail.kept_receipt_vars, receipts);
+        assert_eq!((cas_fail.kept_completions, cas_fail.kept_cashouts), (3, 2));
+
+        let mut held = std::collections::BTreeMap::new();
+        held.insert(123, 2);
+        let mut equipped = std::collections::BTreeMap::new();
+        equipped.insert(789, 1);
+        let mut state_vars = std::collections::BTreeMap::new();
+        state_vars.insert("cond".to_string(), "2".to_string());
+
+        let custom = l2_quest_core::runtime_rules::evaluate_quest_abort_gate(
+            false, true, true, true, &held, &equipped, &receipts, &state_vars, 3, 2, &counter_keys,
+        );
+        assert!(custom.ok && custom.handler == "custom");
+        assert_eq!(custom.kept_receipt_vars, receipts);
+        assert_eq!((custom.kept_completions, custom.kept_cashouts), (3, 2));
+        assert_eq!(custom.dropped_vars, vec!["cond"]);
+
+        let fallback = l2_quest_core::runtime_rules::evaluate_quest_abort_gate(
+            false, true, true, false, &held, &equipped, &receipts, &empty_vars, 3, 2, &counter_keys,
+        );
+        assert!(fallback.ok && fallback.handler == "fallback");
+        assert_eq!(fallback.status, Some(QuestStatus::Created));
+        assert_eq!(fallback.taken.get(&123), Some(&2));
+        assert_eq!(fallback.equipped_retained.get(&789), Some(&1));
+        assert!(fallback.kept_receipt_vars.is_empty());
+        assert_eq!((fallback.kept_completions, fallback.kept_cashouts), (0, 0));
+        assert_eq!(fallback.dropped_vars, vec!["cashouts", "completions", "reward:a"]);
     }
 }
