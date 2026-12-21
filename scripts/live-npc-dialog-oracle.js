@@ -53,6 +53,15 @@ const QUEST_REFUSAL_MARKERS = [
     'this quest is only for',
     'this journey is for ',
     'this adventure is for ',
+    'only elves of level',
+    'only dark elves of level',
+    'only elves may',
+    'only humans may',
+    'only dwarves may',
+    'only dark elves may',
+    'only orcs may',
+    'only mystics may',
+    'only fighters may',
     'only level ',
 ];
 
@@ -144,7 +153,7 @@ async function waitForReady(proc, readyFile, logs, timeoutMs = 30000) {
 }
 
 async function stopServer(proc) {
-    if (!proc) return;
+    if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
     const exited = new Promise((resolve) => proc.once('exit', resolve));
     try { proc.stdin?.end(); } catch (_) { /* ignore */ }
     const timer = setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) { /* ignore */ } }, 6000);
@@ -239,12 +248,12 @@ function collectKnownNpcs(client, dispToSelf) {
     return bySelfId;
 }
 
-async function moveCharAndRelogin(dbPath, ready, loc, questSetup, timeoutMs) {
+async function moveCharAndRelogin(dbPath, ready, loc, questSetup, timeoutMs, level = 76, classId = 2) {
     const db = new DatabaseSync(dbPath);
     try {
         db.exec('PRAGMA busy_timeout = 5000');
-        db.prepare('UPDATE characters SET locX = ?, locY = ?, locZ = ?, level = 76, classId = 2 WHERE name = ?')
-            .run(loc.locX, loc.locY, loc.locZ, CHAR_NAME);
+        db.prepare('UPDATE characters SET locX = ?, locY = ?, locZ = ?, level = ?, classId = ? WHERE name = ?')
+            .run(loc.locX, loc.locY, loc.locZ, level, classId, CHAR_NAME);
         const ch = db.prepare('SELECT id FROM characters WHERE name = ?').get(CHAR_NAME);
         db.prepare('DELETE FROM character_quests WHERE characterId = ?').run(ch.id);
         if (questSetup) {
@@ -350,7 +359,7 @@ async function main() {
             {
                 id: 7512, label: 'Kusto (non-HTML NPC)',
                 forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
-                testQuestRefusalControl: true,
+                testNoQuestControl: true,
             },
             {
                 id: 7109, label: 'Hannavalt (non-HTML Grand Master)',
@@ -360,17 +369,27 @@ async function main() {
                 id: 7115, label: 'Jurek (non-HTML Grand Magister)',
                 expectSub: 'Jurek', expectQuestLink: true, forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
             },
+            {
+                id: 7141, label: 'Talloth (DE non-service Lv1 Human refusal positive control)',
+                locOverride: { locX: 11012, locY: 14128, locZ: -4242 },
+                level: 1, classId: 0,
+                expectSub: 'Talloth', expectQuestLink: true, forbidNoQuest: true, forbidRefusal: true,
+                testRefusalControl: true,
+            },
         ];
 
         for (const check of checks) {
-            const loc = giranCoords.get(check.id);
+            const loc = check.locOverride || giranCoords.get(check.id);
             if (!loc) {
                 const msg = 'coordinates not found in Giran spawns';
                 results.push({ id: check.id, label: check.label, ok: false, notes: [msg] });
                 failures.push(`${check.id} ${check.label}: ${msg}`);
                 continue;
             }
-            const client = await moveCharAndRelogin(paths.dbPath, ready, loc, check.questSetup || null, opts.timeoutMs);
+            const client = await moveCharAndRelogin(
+                paths.dbPath, ready, loc, check.questSetup || null, opts.timeoutMs,
+                check.level ?? 76, check.classId ?? 2,
+            );
             try {
                 const known = collectKnownNpcs(client, dispToSelf);
                 const npc = known.get(check.id);
@@ -421,7 +440,7 @@ async function main() {
                         notes.push(`positive control failed: QuestLink did not contain "${check.testQuestLinkOpens}"`);
                     }
                 }
-                if (ok && check.testQuestRefusalControl) {
+                if (ok && check.testNoQuestControl) {
                     const sinceQ = client.seq;
                     client.bypass(`html ${check.id}-quest`);
                     const qPkt = await client.packet('NpcHtml', { sinceSeq: sinceQ, timeoutMs: opts.timeoutMs });
@@ -429,6 +448,16 @@ async function main() {
                     if (!NOQUEST_MARKERS.some((m) => qHtml.includes(m))) {
                         ok = false;
                         notes.push('positive control failed: explicit QuestLink did not emit noquest');
+                    }
+                }
+                if (ok && check.testRefusalControl) {
+                    const sinceQ = client.seq;
+                    client.bypass(`html ${check.id}-quest`);
+                    const qPkt = await client.packet('NpcHtml', { sinceSeq: sinceQ, timeoutMs: opts.timeoutMs });
+                    const qHtml = npcHtml(qPkt).html.toLowerCase();
+                    if (!QUEST_REFUSAL_MARKERS.some((m) => qHtml.includes(m))) {
+                        ok = false;
+                        notes.push('positive control failed: explicit QuestLink did not match QUEST_REFUSAL_MARKERS');
                     }
                 }
                 results.push({ id: check.id, label: check.label, ok, notes });

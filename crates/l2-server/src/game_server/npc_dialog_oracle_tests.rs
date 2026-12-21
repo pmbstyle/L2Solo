@@ -101,8 +101,82 @@ fn first_npc_html(outbound: &[OutboundCmd]) -> Option<String> {
     })
 }
 
+const ORACLE_SERVICE_PREFIXES: &[&str] = &[
+    "buy-shop",
+    "sell-shop",
+    "multisell",
+    "warehouse",
+    "clan",
+    "change-class",
+    "gatekeeper-",
+    "diamond-exchange",
+    "cruma-tower-teleport",
+    "seven-signs-dungeon-teleport",
+    "admin-shop",
+    "manor",
+    "seven-signs",
+    "arena",
+    "fisherman",
+    "rift",
+    "olympiad",
+    "castle-",
+    "newbie_buff",
+    "henna",
+    "second-profession",
+    "pet-exchange",
+    "mammon-unseal",
+    "weapon-sa",
+    "crystallization-station",
+];
+
+/// Independent oracle parser for service bypass links (deliberately NOT calling
+/// `npc_dialog::html_has_service_bypass` so regressions in production cannot
+/// silently turn the oracle vacuous).
 fn html_has_service_link(html: &str) -> bool {
-    npc_dialog::html_has_service_bypass(html)
+    let lower = html.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
+        let start = from + rel + r#"action="bypass "#.len();
+        let rest = lower[start..].strip_prefix("-h ").unwrap_or(&lower[start..]);
+        let cmd = rest
+            .split(|c: char| c == '"' || c == ' ')
+            .next()
+            .unwrap_or("");
+        if ORACLE_SERVICE_PREFIXES.iter().any(|p| cmd.starts_with(p)) {
+            return true;
+        }
+        from = start;
+    }
+    false
+}
+
+fn html_has_custom_quest_bypass(html: &str) -> bool {
+    const CUSTOM_QUEST_PREFIXES: &[&str] = &[
+        "gatekeeper-teleport",
+        "gatekeeper-quest",
+        "seven-signs",
+        "castle-",
+        "manor",
+        "olympiad",
+        "rift",
+        "fisherman",
+        "arena",
+    ];
+    let lower = html.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
+        let start = from + rel + r#"action="bypass "#.len();
+        let rest = lower[start..].strip_prefix("-h ").unwrap_or(&lower[start..]);
+        let cmd = rest
+            .split(|c: char| c == '"' || c == ' ')
+            .next()
+            .unwrap_or("");
+        if CUSTOM_QUEST_PREFIXES.iter().any(|p| cmd.starts_with(p)) {
+            return true;
+        }
+        from = start;
+    }
+    false
 }
 
 fn html_has_quest_bypass(html: &str) -> bool {
@@ -126,8 +200,8 @@ fn is_peaceful_npc(tmpl: &NpcTemplate) -> bool {
 
 fn is_declared_service_npc(world_data: &LoadedWorldData, tmpl: &NpcTemplate) -> bool {
     let id = tmpl.self_id;
-    let has_shop = !npc_shop_buy_lists::fetch_for_npc(id as i32).is_empty();
-    let has_multisell = !multisell::fetch_for_npc(id).is_empty();
+    let has_shop = i32::try_from(id).is_ok_and(|iid| !npc_shop_buy_lists::fetch_for_npc(iid).is_empty());
+    let has_multisell = !multisell::fetch_for_npc(id).is_empty() || multisell::is_dual_sword_smith(id);
     let is_temple = admin::TEMPLE_PRIEST_IDS.contains(&id);
     let is_wh = warehouse::is_warehouse_npc_talk(id, &tmpl.title);
     let has_html_service = world_data
@@ -357,9 +431,26 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
     let mut service_checked = 0usize;
 
     let mut state = runtime.state.lock().unwrap();
+    // Positive controls for independent oracle classifier & GIRAN_SERVICE_IDS coverage.
+    assert!(html_has_service_link(
+        r#"<html><body><a action="bypass -h multisell 7097">Buy</a></body></html>"#
+    ));
+    assert!(!html_has_service_link(
+        "<html><body>Just a friendly greeting about the manor and arena.</body></html>"
+    ));
+    for &gid in GIRAN_SERVICE_IDS {
+        let obj_id = self_to_obj[&gid];
+        let tmpl = &state.npc_world.npcs[&obj_id].template;
+        assert!(
+            is_declared_service_npc(&runtime.world_data, tmpl),
+            "GIRAN_SERVICE_IDS entry {gid} ({}) must be classified as service NPC",
+            tmpl.name
+        );
+    }
     for (&self_id, &obj_id) in &self_to_obj {
         let tmpl = Arc::clone(&state.npc_world.npcs[&obj_id].template);
-        let has_shop = !npc_shop_buy_lists::fetch_for_npc(self_id as i32).is_empty();
+        let has_shop =
+            i32::try_from(self_id).is_ok_and(|iid| !npc_shop_buy_lists::fetch_for_npc(iid).is_empty());
         let has_multisell = !multisell::fetch_for_npc(self_id).is_empty();
         let is_temple = admin::TEMPLE_PRIEST_IDS.contains(&self_id);
         let is_wh = warehouse::is_warehouse_npc_talk(self_id, &tmpl.title);
@@ -460,15 +551,7 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
                 }
                 if handles_quest
                     && !lower.contains(&format!("html {self_id}-quest"))
-                    && !lower.contains("gatekeeper-teleport")
-                    && !lower.contains("gatekeeper-quest")
-                    && !lower.contains("seven-signs")
-                    && !lower.contains("castle-")
-                    && !lower.contains("manor")
-                    && !lower.contains("olympiad")
-                    && !lower.contains("rift")
-                    && !lower.contains("fisherman")
-                    && !lower.contains("arena")
+                    && !html_has_custom_quest_bypass(&html)
                 {
                     quest_link_failures.push(format!(
                         "{self_id} ({}, {label}): non-service quest NPC missing html {self_id}-quest link",

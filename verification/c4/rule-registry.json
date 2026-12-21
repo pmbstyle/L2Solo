@@ -32772,7 +32772,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (24 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (33 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32801,7 +32801,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
+      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (33 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add vectors/table tests for 0/1/multiple candidates and started/completed/created; add NPC-specific canTalk hook when non-declarative families land.",

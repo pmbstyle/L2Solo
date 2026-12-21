@@ -11,7 +11,7 @@
   "branch": "feat/lean-completeness",
   "generated": "2026-12-18T21:11:05.017Z",
   "generatedBy": "v14-audit",
-  "note": "Goal v14 FINAL audit snapshot (final counts and check-proofs independently confirmed). Classification is an exclusive partition (sum 316): 43/5/252/16. C4Spec audits 5,437 = 5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2 (160 rule-mapped + 9 helper lemmas); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (5,437 audits, standard axioms only, 0 warnings). Rule theorem claims 5,152 = 5,084 C4Spec (4,773 + 84 + 7 + 32 + 28 + 160 + 0 helpers) + 68 C4Refinement (48 base + 20 rule-level bridge attachments; 50 unique claimed refinement theorems = base 42 + 8 unique newly claimed; C4Refinement audits +9 = 105; 7 new claimed Lean theorems + existing see_over_clear_refines newly claimed; 2 audited Vitals helpers unclaimed). C4Refinement 105/15 PASS (check-proofs c4-refinement PASS 105/15, standard axioms only, 0 warnings). Bridged 27 (25 proven + 2 runtime-equivalence), refined 9, bridgedNow 27, bridgeableNowLanded 5, unbridgedBridgeableNow 0; RTO 10/273 + runtimeResidualsOutsideRto enchant.stat_scaling#1; P3 3; fakeBridges 0; pureLeanGapsRemaining 0. 9 model-lean-2 helper lemmas are audited but unclaimed by rules.",
+  "note": "Goal v14 FINAL audit snapshot (final counts and check-proofs independently confirmed). Classification is an exclusive partition (sum 316): 43/5/252/16. C4Spec audits 5,437 = 5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2 (160 rule-mapped + 9 helper lemmas); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (5,437 audits, standard axioms only, 0 warnings). Rule theorem claims 5,161 = 5,093 C4Spec (4,773 + 84 + 7 + 32 + 28 + 160 + 0 helpers) + 68 C4Refinement (48 base + 20 rule-level bridge attachments; 50 unique claimed refinement theorems = base 42 + 8 unique newly claimed; C4Refinement audits +9 = 105; 7 new claimed Lean theorems + existing see_over_clear_refines newly claimed; 2 audited Vitals helpers unclaimed). C4Refinement 105/15 PASS (check-proofs c4-refinement PASS 105/15, standard axioms only, 0 warnings). Bridged 27 (25 proven + 2 runtime-equivalence), refined 9, bridgedNow 27, bridgeableNowLanded 5, unbridgedBridgeableNow 0; RTO 10/273 + runtimeResidualsOutsideRto enchant.stat_scaling#1; P3 3; fakeBridges 0; pureLeanGapsRemaining 0. 9 model-lean-2 helper lemmas are audited but unclaimed by rules.",
   "definitions": {
     "lean-model-complete": "C4Spec spec+proofs complete and no unbridged target-matching existing verified kernel (not bridgeable-now). In this matrix: rules outside the runtime-equivalence obligation groups (RTO-01..RTO-10) — resolved with no runtime-equivalence obligation. Already-bridged rules outside RTO are included.",
     "bridgeable-now": "An existing target-matching verified kernel (l2-*-verified crate) can be bridged now, or an existing C4Refinement bridge theorem already covers it while rule attachment is missing. Known set: geodata.los, prototype.geodata_model, summon.servitor_lifecycle (component), stats.vitals_and_load (component), effect.damage_reflection (component).",
@@ -82,7 +82,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7428
+      "oracleVectorCount": 7440
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -531,7 +531,7 @@
     "c4SpecAudits": 5437,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
-    "c4SpecTheoremClaims": 5084,
+    "c4SpecTheoremClaims": 5093,
     "c4RefinementClaims": 68,
     "ruleTheoremClaims": 5161,
     "bridgedRules": 27,
@@ -580,7 +580,7 @@
       "unsupported": 0
     },
     "oracleVectorFiles": 103,
-    "oracleVectorCount": 7428
+    "oracleVectorCount": 7440
   },
   "bridgeCoverage": {
     "totalRules": 316,
@@ -2839,7 +2839,7 @@
       "baseline": 5117,
       "modules": 61,
       "proofModules": 61,
-      "theoremClaims": 5084,
+      "theoremClaims": 5093,
       "pendingFinal": false,
       "buildConfirmed": true,
       "checkProofs": "PASS (independently confirmed: check-proofs c4-spec PASS 5,437 audits, standard axioms only, 0 warnings; 5,117 + 84 Effects + 67 model-lean + 169 model2 = 5,437; full lake build 248 jobs, 0 warnings)",
@@ -2862,7 +2862,7 @@
       "sorryAdmit": 0
     },
     "ruleTheoremClaims": 5161,
-    "ruleTheoremClaimsStatus": "FINAL 5,152 = 5,084 C4Spec (4,773 + 84 Effects + 7 pvp.kill_tally + 32 shot.item_grade_compatibility + 28 shop.castle_tax + 160 model-lean-2 + 0 helpers) + 68 C4Refinement (48 + 20 bridge claims: geodata.los 4, prototype.geodata_model 11, stats.vitals_and_load 2, summon.servitor_lifecycle 1, effect.damage_reflection 2).",
+    "ruleTheoremClaimsStatus": "FINAL 5,161 = 5,093 C4Spec (4,773 + 84 Effects + 7 pvp.kill_tally + 32 shot.item_grade_compatibility + 28 shop.castle_tax + 160 model-lean-2 + 0 helpers) + 68 C4Refinement (48 + 20 bridge claims: geodata.los 4, prototype.geodata_model 11, stats.vitals_and_load 2, summon.servitor_lifecycle 1, effect.damage_reflection 2).",
     "auditCountFormula": {
       "c4SpecBase": 5117,
       "effectsPersistAll": 84,
@@ -2870,7 +2870,7 @@
       "modelLean2Main": 160,
       "modelLean2Helpers": 9,
       "c4SpecFinal": 5437,
-      "c4SpecTheoremClaims": 5084,
+      "c4SpecTheoremClaims": 5093,
       "c4RefinementFinal": 105,
       "refinementModulesFinal": 15,
       "c4RefinementTheorems": 68,
@@ -3192,7 +3192,7 @@
     "c4SpecAuditsCurrent": 5437,
     "unlistedDeclarationsAtAudit": 0,
     "unclaimedHelperLemmas": 9,
-    "note": "FINAL and confirmed: C4Spec audits 5,437 (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helper lemmas); rule theorem claims 5,152 (5,084 C4Spec + 68 C4Refinement); CheckAxioms 5,437 / 105; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec and c4-refinement both PASS (standard axioms only, 0 warnings). Nothing pending."
+    "note": "FINAL and confirmed: C4Spec audits 5,437 (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helper lemmas); rule theorem claims 5,161 (5,093 C4Spec + 68 C4Refinement); CheckAxioms 5,437 / 105; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec and c4-refinement both PASS (standard axioms only, 0 warnings). Nothing pending."
   },
   "bridgeableNowCount": 5,
   "runtimeDependentBridgeCount": 252,
@@ -3237,7 +3237,7 @@
   },
   "finalCounts": {
     "c4SpecAudits": 5437,
-    "c4SpecTheoremClaims": 5084,
+    "c4SpecTheoremClaims": 5093,
     "c4RefinementAudits": 105,
     "c4RefinementTheorems": 68,
     "refinementModules": 15,
@@ -3298,10 +3298,10 @@
       "C4Spec.Proofs.Pet.rat_one_le_div_of_le",
       "C4Spec.Proofs.Pet.rat_div_le_one_of_le"
     ],
-    "note": "model-lean-2 helper lemmas audited in CheckAxioms (included in 5,437 C4Spec audits; 8 Pet rat_div* + 1 Economy foldl_basket_eq) but unclaimed by rule theorem claims; excluded from 5,152 = 5,084 C4Spec + 68 C4Refinement."
+    "note": "model-lean-2 helper lemmas audited in CheckAxioms (included in 5,437 C4Spec audits; 8 Pet rat_div* + 1 Economy foldl_basket_eq) but unclaimed by rule theorem claims; excluded from 5,161 = 5,093 C4Spec + 68 C4Refinement."
   },
   "effectsVectorReconciliation": {
-    "note": "Effects restore-filter-expired vector reconciled to [buff1,debuff1,toggle1,hot1,manadot1] after d3RestoreEffects schema fix; effects.json hash/citations updated; oracle vectors unchanged at 103 files / 7,428."
+    "note": "Effects restore-filter-expired vector reconciled to [buff1,debuff1,toggle1,hot1,manadot1] after d3RestoreEffects schema fix; effects.json hash/citations updated; oracle vectors unchanged at 103 files / 7,440."
   },
   "rtoCoveredRuleIds": 273,
   "runtimeResidualsOutsideRto": {

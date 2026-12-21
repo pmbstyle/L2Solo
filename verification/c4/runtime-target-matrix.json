@@ -59,7 +59,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7428
+      "oracleVectorCount": 7440
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -548,7 +548,7 @@
           "unsupported": 0
         },
         "oracleVectorFiles": 103,
-        "oracleVectorCount": 7428
+        "oracleVectorCount": 7440
       },
       "bridgeCoverage": {
         "totalRules": 316,
