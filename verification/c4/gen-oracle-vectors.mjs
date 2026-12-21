@@ -2851,7 +2851,6 @@ function buildRatesProfile() {
       : refBuildProfile(c.env, c.general);
     const inputs = { env: c.env, general: c.general };
     const vector = vec("rates.progression_profile", c.id, inputs, expected, "f64", baseCitations, "reference_formula_checked_against_js");
-    if (c.general.progressionPreset === "x2") vector.currentL2SoloBehavior = { note: "G-07: native accepts x2; pre-cutover JS normalizes it to x1." };
     if (c.id === "env-overrides-preset") {
       vector.notes = "DEC-2 L2Solo QA policy: native ServerConfig reads only [General] progressionPreset and ignores pre-cutover JS-only L2NODE_PROGRESSION_RATE (stripped by the launcher), so progressionPreset x10 applies.";
     }

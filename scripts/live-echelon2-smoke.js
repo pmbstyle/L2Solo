@@ -19,12 +19,14 @@
  *      - positive: nearby player receives Manor Manager HTML (no lord link)
  *      - positive: `bypass manor seed_info` returns seed listing HTML
  *      - negative: non-lord `bypass manor configure` is rejected
- *      - negative: far-distance `bypass manor menu` returns ActionFailed
+ *      - negative: player with active Manor talk walks >250u away and `bypass manor menu`
+ *                  returns ActionFailed with zero NpcHtml packets
  *   3. Seven Signs (`Priest of Dawn`, template 8692, Goddard):
  *      - negative: 0-Adena player rejected on Record of Seven Signs purchase
- *      - positive: funded player buys item 5707 for 500 Adena (DB persisted)
+ *      - positive: funded player buys item 5707 for 500 Adena (`Purchased Record of the Seven Signs.`)
+ *      - positive: item 5707 and deducted Adena survive a full server restart
  *      - positive: using item 5707 returns Seven Signs SSQStatus (0xf5) page 1
- *   4. Clean restart persistence and strict clean shutdown (`exit 0`).
+ *   4. Strict clean shutdown (`exit 0`) on every phase.
  *
  * Usage:
  *   node scripts/live-echelon2-smoke.js [--binary <path>] [--data-dir <path>]
@@ -242,6 +244,10 @@ function spawnServer(opts, paths, logs) {
     const env = { ...process.env, L2NODE_CONFIG_FILE: paths.iniPath, L2NODE_SHARED_CONFIG_FILE: '' };
     const proc = spawn(opts.binary, args, { cwd: REPO_ROOT, env, stdio: ['pipe', 'pipe', 'pipe'] });
     proc.stdin?.on('error', () => {});
+    proc.on('error', (err) => {
+        logs.spawnError = err;
+        logs.text += '\nspawn error: ' + (err && err.message ? err.message : String(err));
+    });
     proc.stdout.on('data', (chunk) => { logs.text += chunk.toString(); });
     proc.stderr.on('data', (chunk) => { logs.text += chunk.toString(); });
     return proc;
@@ -250,6 +256,9 @@ function spawnServer(opts, paths, logs) {
 async function waitForReady(proc, readyFile, logs, timeoutMs = 30000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+        if (logs.spawnError) {
+            throw new Error('l2-server failed to spawn: ' + logs.spawnError.message);
+        }
         if (proc.exitCode !== null || proc.signalCode !== null) {
             throw new Error('l2-server exited before ready: ' + logs.text.slice(-800));
         }
@@ -546,12 +555,21 @@ async function main() {
         assert.ok(!cfgHtml.html.includes('Manor Configuration'), 'Non-lord must not receive config page');
         check('manor.configure.negative_non_lord_denied');
 
-        // Negative control: far-distance manor bypass rejected with ActionFailed
-        const farSeq = c2.receivedAfter(0).length;
-        c2.action(manorNpc.objectId, toLoc(PRIEST_SPOT));
-        c2.bypass('manor menu');
-        await c2.packet('ActionFailed', { sinceSeq: farSeq, timeoutMs: opts.timeoutMs });
-        check('manor.bypass.negative_out_of_range');
+        // Negative control: with active_npc_talk still set to Manor Manager 8402,
+        // walk c1 past MANOR_TALK_RANGE (250u) along the open plaza toward Priest of Dawn
+        // and confirm `bypass manor menu` returns ActionFailed with zero NpcHtml packets.
+        const farDest = { x: MANOR_SPOT.x + 400, y: MANOR_SPOT.y + 250, z: MANOR_SPOT.z };
+        const walkSeq = c1.receivedAfter(0).length;
+        c1.walk(toLoc(farDest), toLoc(MANOR_SPOT));
+        await c1.packet('MoveToLocation', { sinceSeq: walkSeq, timeoutMs: opts.timeoutMs });
+        await sleep(4200);
+        const farSeq = c1.receivedAfter(0).length;
+        c1.bypass('manor menu');
+        await c1.packet('ActionFailed', { sinceSeq: farSeq, timeoutMs: opts.timeoutMs });
+        await sleep(250);
+        const farHtmlCount = c1.receivedAfter(farSeq).filter((p) => p.name === 'NpcHtml').length;
+        assert.strictEqual(farHtmlCount, 0, 'Out-of-range manor bypass must emit zero NpcHtml packets');
+        check('manor.bypass.negative_out_of_range', { farHtmlCount, npcObjectId: manorNpc.objectId });
 
         // Phase 4: Seven Signs Priest talk, Record buy (negative + positive), item use
         const priestNpc = await waitForNpcByTemplate(c2, PRIEST_OF_DAWN_GODDARD_ID, 'Priest of Dawn');
@@ -584,26 +602,44 @@ async function main() {
 
         const p1BuySeq = c1b.receivedAfter(0).length;
         c1b.bypass('seven-signs record');
-        await c1b.packet('NpcHtml', { sinceSeq: p1BuySeq, timeoutMs: opts.timeoutMs });
-        await sleep(250);
+        const p1BuyHtml = parseNpcHtml(await c1b.packet('NpcHtml', { sinceSeq: p1BuySeq, timeoutMs: opts.timeoutMs }));
+        assert.ok(p1BuyHtml && p1BuyHtml.html.includes('Purchased Record of the Seven Signs.'), 'Expected purchase confirmation HTML');
+        assert.ok(!p1BuyHtml.html.includes('You do not have enough Adena.'), 'Funded purchase must not fail');
         const adenaAfter = queryItemAmount(dbPath, charIds.headless_1, ADENA_ID);
         const recordAfter = queryItemAmount(dbPath, charIds.headless_1, RECORD_OF_SEVEN_SIGNS_ID);
         assert.strictEqual(recordAfter, 1, 'Expected 1 Record of Seven Signs in DB');
         assert.strictEqual(adenaAfter, 10000 - RECORD_PRICE, 'Expected 500 Adena deducted');
         check('seven_signs.record_buy.positive_persisted', { adenaAfter, recordAfter });
 
+        // Restart server to confirm the purchased Record of Seven Signs and Adena persist across restart
+        await closeAllClients();
+        const stop3 = await stopServer(proc, { strict: true, label: 'post-purchase shutdown', logTail: () => logs.text.slice(-1200) });
+        proc = null;
+        check('server.post_purchase_clean_stop', stop3);
+
+        const adenaRestarted = queryItemAmount(dbPath, charIds.headless_1, ADENA_ID);
+        const recordRestarted = queryItemAmount(dbPath, charIds.headless_1, RECORD_OF_SEVEN_SIGNS_ID);
+        assert.strictEqual(recordRestarted, 1, 'Record of Seven Signs must survive restart');
+        assert.strictEqual(adenaRestarted, 10000 - RECORD_PRICE, 'Deducted Adena must survive restart');
+
+        if (fs.existsSync(readyFile)) fs.unlinkSync(readyFile);
+        proc = spawnServer(opts, paths, logs);
+        ready = await waitForReady(proc, readyFile, logs);
+
+        const c1c = openClient();
+        await c1c.login({ account: ACCOUNTS[0].account });
         const recordObjId = queryItemObjectId(dbPath, charIds.headless_1, RECORD_OF_SEVEN_SIGNS_ID);
-        const useSeq = c1b.receivedAfter(0).length;
-        c1b.useItem(recordObjId);
-        const ssqPkt = await c1b.packet('SSQStatus', { sinceSeq: useSeq, timeoutMs: opts.timeoutMs });
+        const useSeq = c1c.receivedAfter(0).length;
+        c1c.useItem(recordObjId);
+        const ssqPkt = await c1c.packet('SSQStatus', { sinceSeq: useSeq, timeoutMs: opts.timeoutMs });
         assert.ok(Buffer.isBuffer(ssqPkt.body) && ssqPkt.body.length >= 2 && ssqPkt.body[0] === 0xf5, 'Expected SSQStatus (0xf5) packet');
         assert.strictEqual(ssqPkt.body[1], 1, 'Expected SSQStatus page 1');
-        check('seven_signs.record_use.positive_ssq_status', { bytes: ssqPkt.body.length, page: ssqPkt.body[1] });
+        check('seven_signs.record_use.positive_ssq_status', { bytes: ssqPkt.body.length, page: ssqPkt.body[1], recordRestarted, adenaRestarted });
 
         await closeAllClients();
-        const stop3 = await stopServer(proc, { strict: true, label: 'final shutdown', logTail: () => logs.text.slice(-1200) });
+        const stop4 = await stopServer(proc, { strict: true, label: 'final shutdown', logTail: () => logs.text.slice(-1200) });
         proc = null;
-        check('server.final_clean_stop', stop3);
+        check('server.final_clean_stop', stop4);
 
         result.ok = true;
     } catch (err) {
