@@ -58,6 +58,7 @@ import C4Spec.Proofs.Reflection
 import C4Spec.Proofs.SkillReq
 import C4Spec.Proofs.WeaponAbilities
 import C4Spec.Proofs.Skills
+import C4Spec.FlagshipProperties
 import C4Spec.Proofs.Regen
 import C4Spec.Proofs.Effects
 import C4Spec.QuestFlow
@@ -5566,3 +5567,10 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Pet.rat_div_nonneg_of_pos
 #print axioms C4Spec.Proofs.Pet.rat_one_le_div_of_le
 #print axioms C4Spec.Proofs.Pet.rat_div_le_one_of_le
+-- Flagship §4.D properties (C4Spec/FlagshipProperties.lean)
+#print axioms C4Spec.FlagshipProperties.deathPenaltyLoss_le_expBefore
+#print axioms C4Spec.FlagshipProperties.death_resurrect_non_exploit
+#print axioms C4Spec.FlagshipProperties.deathPenaltyLoss_non_exploit
+#print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
+#print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
+#print axioms C4Spec.FlagshipProperties.trade_settlement_conserves

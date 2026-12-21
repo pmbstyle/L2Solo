@@ -281,4 +281,28 @@ theorem npc_buy_price_spec (base_price : Std.I64) :
   unfold npc_buy_price
   split_ifs <;> step*
 
+/-- Exact NPC liquidation value (no-arbitrage bridge): `max(1, base/2)` for
+    positive base prices, so round-tripping through an NPC shop can never gain
+    Adena when `base ≥ 2` and breaks even at most when `base = 1`. -/
+@[step]
+theorem npc_buy_price_exact (base_price : Std.I64) (hpos : 0 < base_price.val) :
+    npc_buy_price base_price ⦃ price =>
+      price.val = max 1 (base_price.val / 2) ∧ price.val ≤ base_price.val ⦄ := by
+  unfold npc_buy_price
+  split_ifs with h0
+  · exfalso; scalar_tac
+  · step as ⟨half, hhalf⟩
+    have hhalf_eq : half.val = base_price.val / 2 := by
+      rw [hhalf, Int.tdiv_eq_ediv_of_nonneg (by omega)]
+    split_ifs with hlt
+    · step*
+      have hlt' : base_price.val / 2 < 1 := by
+        rw [← hhalf_eq]; exact hlt
+      have h1 : (1#i64).val = 1 := rfl
+      exact ⟨by simp [max_def, h1]; omega, by omega⟩
+    · step*
+      have hge' : 1 ≤ base_price.val / 2 := by
+        rw [← hhalf_eq]; exact not_lt.mp hlt
+      exact ⟨by simp [max_def]; omega, by omega⟩
+
 end C4Lean.Proofs
