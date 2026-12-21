@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "ae23b91a28cc105c574e3c4b2f28deea646c14d23c8c2fac1acffdf20dff0717",
+      "sha256": "b78d5602953df87c9e99d9169f695967b899b43499d125920075b8ede9d3e762",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "52bd9fa2e07cf329764a83175ce1ecef034ce59bb18bf531fa1d3d431b6cdb52",
+      "sha256": "2b28c21d64cf8b5c2fd63293d9f264c406427aa75acdc75ee254dd2a8456750f",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",

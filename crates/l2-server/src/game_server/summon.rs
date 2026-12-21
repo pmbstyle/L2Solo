@@ -1891,8 +1891,14 @@ fn handle_servitor_offensive_skill(
         return;
     }
     let owner_id = owner_char_id as u32;
-    if !super::arena::check_arena_interaction(state, owner_id, target_u32).0
-        || super::olympiad::check_olympiad_interaction(state, owner_id, target_u32)
+    let effective_target_id = state
+        .npc_world
+        .summons
+        .get(&target_u32)
+        .map(|s| s.owner_char_id as u32)
+        .unwrap_or(target_u32);
+    if !super::arena::check_arena_interaction(state, owner_id, effective_target_id).0
+        || super::olympiad::check_olympiad_interaction(state, owner_id, effective_target_id)
             .is_some_and(|(can_interact, _)| !can_interact)
     {
         let fail = encode_action_failed();
@@ -4778,6 +4784,36 @@ mod tests {
             mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
             x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
         });
+        // Test both outsider mob and outsider-owned summon are blocked during owner's arena duel.
+        let outsider_summon_oid = 900_070u32;
+        state.npc_world.npcs.insert(outsider_summon_oid, NpcInstance {
+            id: outsider_summon_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+            spoil: None, sown: None, home_x: 10_060, home_y: 10_000, home_z: -3000,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: outsider_summon_oid, flags: FLAG_ALIVE | FLAG_NPC, hp: 5000.0, max_hp: 5000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.npc_world.summons.insert(
+            outsider_summon_oid,
+            SummonState::new_servitor(777_777, 1334, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0),
+        );
+        // Combat path also protects a duelist's summon from an outsider attacker.
+        out.clear();
+        let now_ms = state.wall_clock.now_ms();
+        let blocked_dmg = super::combat::apply_damage(
+            &mut state,
+            888_888,
+            cm_oid,
+            100,
+            now_ms,
+            &mut out,
+        );
+        assert_eq!(blocked_dmg, 0, "outsider must not damage arena duelist's summon");
+
+        state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
         out.clear();
         on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
         assert!(
@@ -4785,6 +4821,14 @@ mod tests {
             "owner in arena duel must not hit outsider via servitor"
         );
         assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, hp_pre_imp);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(outsider_summon_oid as i32);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(
+            packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "owner in arena duel must not hit outsider's summon via servitor"
+        );
+        assert_eq!(state.hot_world.get_entity(outsider_summon_oid).unwrap().hp, 5000.0);
         state.sessions.get_mut(&1).unwrap().target_id = Some(opponent_id as i32);
         out.clear();
         on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);

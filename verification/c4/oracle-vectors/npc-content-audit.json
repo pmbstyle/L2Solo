@@ -52,7 +52,7 @@
     ]
   },
   "references": {
-    "note": "Read-only content audits against the repository data snapshot at develop ecc75441a; Grand Boss overlay is registered separately as data-verified npc.grand_boss_overlay (issue 328); RaidBossBalance 0.75 policy and service-NPC/AI overlays remain open (issue 335/new issue)."
+    "note": "Read-only content audits against the repository data snapshot; Grand Boss overlay is registered as npc.grand_boss_overlay (TON14/L2Solo#328), service NPCs 8126/90001/90002 are present in c4_service_npcs.json, ai.json is loaded into npc_ai_types, and 0.75x RaidBossBalance is gated behind opt-in [General] raidBossBalance (TON14/L2Solo#335)."
   },
   "vectors": [
     {

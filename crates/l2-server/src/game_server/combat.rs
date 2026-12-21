@@ -222,10 +222,20 @@ fn apply_damage_inner(
         .get(&attacker_id)
         .map(|s| s.owner_char_id as u32)
         .unwrap_or(attacker_id);
-    if effective_attacker_id != target_id
-        && (!super::arena::check_arena_interaction(state, effective_attacker_id, target_id).0
-            || super::olympiad::check_olympiad_interaction(state, effective_attacker_id, target_id)
-                .is_some_and(|(can_interact, _)| !can_interact))
+    let effective_target_id = state
+        .npc_world
+        .summons
+        .get(&target_id)
+        .map(|s| s.owner_char_id as u32)
+        .unwrap_or(target_id);
+    if effective_attacker_id != effective_target_id
+        && (!super::arena::check_arena_interaction(state, effective_attacker_id, effective_target_id).0
+            || super::olympiad::check_olympiad_interaction(
+                state,
+                effective_attacker_id,
+                effective_target_id,
+            )
+            .is_some_and(|(can_interact, _)| !can_interact))
     {
         return 0;
     }

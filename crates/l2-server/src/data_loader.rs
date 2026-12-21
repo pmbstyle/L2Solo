@@ -571,7 +571,8 @@ pub struct LoadedWorldData {
     pub npc_skill_levels: HashMap<(u32, u32), i32>,
     /// C4 per-NPC AI class labels (`data/Npcs/ai.json`).
     pub npc_ai_types: HashMap<u32, String>,
-    /// Raid-boss minion template ids from `data/Npcs/c4_raid_boss_minions.json`.
+    /// Raid-boss and grand-boss minion template ids from `data/Npcs/c4_raid_boss_minions.json`
+    /// and `data/RaidBoss/c4_grand_bosses.json#minions` (excludes non-raid group-leader minions).
     pub raid_minion_ids: HashSet<u32>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
     pub zones: l2_world_data::zones::ZoneIndex,
@@ -1394,27 +1395,32 @@ impl LoadedWorldData {
     }
 
     /// Applies the optional `0.75x` RaidBossBalance scaling policy to raid boss
-    /// and raid-boss minion templates (`Math.max(1, Math.round(v * 0.75))` on
-    /// `p_atk`, `m_atk`, `p_def`, `m_def`, `max_hp`, `rev_hp`). Default server
+    /// and raid-boss minion templates via `l2_hot_world_core::npc_ai::weaken_raid_stat`
+    /// on `p_atk`, `m_atk`, `p_def`, `m_def`, `max_hp`, and `rev_hp`. Default server
     /// boot leaves raw C4 overlay stats untouched unless `[General] raidBossBalance = true`.
     pub fn apply_raid_boss_balance(&mut self) {
         const SCALE: f64 = 0.75;
-        let scale_stat = |v: f64| -> f64 {
-            if v.is_finite() && v > 0.0 {
-                (v * SCALE).round().max(1.0)
-            } else {
-                v
-            }
-        };
         for (&id, tmpl_arc) in self.npc_templates.iter_mut() {
             if tmpl_arc.raid_boss || self.raid_minion_ids.contains(&id) {
                 let mut t = (**tmpl_arc).clone();
-                t.max_hp = scale_stat(t.max_hp);
-                t.rev_hp = scale_stat(t.rev_hp);
-                t.p_atk = scale_stat(t.p_atk);
-                t.m_atk = scale_stat(t.m_atk);
-                t.p_def = scale_stat(t.p_def);
-                t.m_def = scale_stat(t.m_def);
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.max_hp, SCALE) {
+                    t.max_hp = v as f64;
+                }
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.rev_hp, SCALE) {
+                    t.rev_hp = v as f64;
+                }
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_atk, SCALE) {
+                    t.p_atk = v as f64;
+                }
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_atk, SCALE) {
+                    t.m_atk = v as f64;
+                }
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_def, SCALE) {
+                    t.p_def = v as f64;
+                }
+                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_def, SCALE) {
+                    t.m_def = v as f64;
+                }
                 *tmpl_arc = Arc::new(t);
             }
         }
@@ -6076,6 +6082,7 @@ mod tests {
         let minion_scaled = world.npc_templates.get(&10002).unwrap().max_hp;
         let gb_minion_scaled = world.npc_templates.get(&12002).unwrap().max_hp;
         let normal_after = world.npc_templates.get(&1).unwrap().max_hp;
+        assert!(minion_scaled < minion_raw && gb_minion_scaled < gb_minion_raw);
         assert_eq!(minion_scaled, (minion_raw * 0.75).round().max(1.0));
         assert_eq!(gb_minion_scaled, (gb_minion_raw * 0.75).round().max(1.0));
         assert!((normal_after - normal_raw).abs() < 1e-6, "normal mob must not be scaled");
