@@ -5986,7 +5986,7 @@ mod tests {
         let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
 
-        // #318: all 782 recipes resolve every item reference in item_wire.
+        // TON14/L2Solo#318: all 782 recipes resolve every item reference in item_wire.
         assert_eq!(world.recipes_by_id.len(), 782);
         let mut missing_refs = Vec::new();
         for (&rid, rec) in &world.recipes_by_id {
@@ -6010,10 +6010,12 @@ mod tests {
         assert_eq!(world.item_wire.get(&5808).unwrap().slot, 16, "Party Mask uses SLOT_HAIR");
         assert!(world.item_wire.get(&5196).unwrap().stackable);
 
-        // #351: service NPCs (8126, 90001, 90002), Mara spawn, and ai.json catalog.
+        // TON14/L2Solo#351: service NPCs (8126, 90001, 90002), nested displayId, Mara spawn, and ai.json catalog.
         for id in [8126u32, 90001, 90002] {
             assert!(world.npc_templates.contains_key(&id), "service NPC {id} must exist");
         }
+        assert_eq!(world.npc_templates.get(&90001).unwrap().display_id, Some(8126));
+        assert_eq!(world.npc_templates.get(&90002).unwrap().display_id, Some(8833));
         assert!(
             world.npc_spawns.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 90002)),
             "Surveyor Mara (90002) spawn must be present for Q1012/Q1013"
@@ -6021,21 +6023,32 @@ mod tests {
         assert!(world.npc_ai_types.len() >= 5800, "ai.json must load, got {}", world.npc_ai_types.len());
         assert_eq!(world.npc_ai_type(1), Some("FIGHTER"));
 
-        // #212: confirm already-fixed Castle HP Regen 240% fee & Bless Shield MP costs.
+        // TON14/L2Solo#212: confirm Clan Hall HP 240% fee (3750) and Castle Bless Shield MP costs (200/400).
         assert_eq!(l2_clan_core::clan_hall::clan_hall_function_fee("hp", 240), Some(3750));
         let t2_bs = world.castle_services.support.get(&2).unwrap().iter().find(|b| b.id == 1243).unwrap();
         let t3_bs = world.castle_services.support.get(&3).unwrap().iter().find(|b| b.id == 1243).unwrap();
         assert_eq!(t2_bs.mp, 200);
         assert_eq!(t3_bs.mp, 400);
 
-        // #335: default raw C4 overlay (10001 max_hp == 23712.0); optional 0.75x flag scales bosses/minions only.
+        // TON14/L2Solo#335: default raw C4 overlay (10001 max_hp == 23712.0); optional 0.75x flag scales bosses and minions only.
+        assert!(
+            world.raid_minion_ids.contains(&10002),
+            "raid_minion_ids must load minion templates from c4_raid_boss_minions.json"
+        );
         let boss_raw = world.npc_templates.get(&10001).unwrap().max_hp;
+        let minion_raw = world.npc_templates.get(&10002).unwrap().max_hp;
         let normal_raw = world.npc_templates.get(&1).unwrap().max_hp;
         assert!((boss_raw - 23712.0).abs() < 1e-6, "default raw C4 boss max_hp, got {boss_raw}");
         world.apply_raid_boss_balance();
         let boss_scaled = world.npc_templates.get(&10001).unwrap().max_hp;
+        let minion_scaled = world.npc_templates.get(&10002).unwrap().max_hp;
         let normal_after = world.npc_templates.get(&1).unwrap().max_hp;
         assert!((boss_scaled - 17784.0).abs() < 1e-6, "0.75x scaled boss max_hp, got {boss_scaled}");
+        assert!(
+            (minion_scaled - minion_raw * 0.75).abs() < 1e-6,
+            "0.75x scaled minion max_hp: expected {}, got {minion_scaled}",
+            minion_raw * 0.75
+        );
         assert!((normal_after - normal_raw).abs() < 1e-6, "normal mob must not be scaled");
     }
 }

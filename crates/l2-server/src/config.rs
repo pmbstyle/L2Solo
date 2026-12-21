@@ -1806,4 +1806,33 @@ mod native_section_tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn parses_general_raid_boss_balance_flag() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_cfg_rbb_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+
+        std::fs::write(&path, "[General]\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(!cfg.general.raid_boss_balance, "default must be false");
+
+        std::fs::write(&path, "[General]\nraidBossBalance = true\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(cfg.general.raid_boss_balance, "true must enable flag");
+
+        std::fs::write(&path, "[General]\nraidBossBalance = maybe\n").unwrap();
+        assert!(
+            load_config_with_env(Some(&path), None, None, &CliOverrides::default()).is_err(),
+            "invalid boolean must be rejected"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

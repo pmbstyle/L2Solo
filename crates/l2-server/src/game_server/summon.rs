@@ -12,8 +12,8 @@ use l2_c4_protocol::game_responses::{
     encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, calc_fatal_power, calc_melee_damage, distance_2d, mana_recharge_amount,
-    npc_collective_accur, npc_collective_evasion, npc_effect_adjusted, EffectKind,
+    action_stop_coords, calc_fatal_power, calc_melee_damage, can_cast, distance_2d,
+    mana_recharge_amount, npc_collective_accur, npc_collective_evasion, npc_effect_adjusted,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC};
 use l2_skills_core::skill_rules::SkillSemantic;
@@ -1717,6 +1717,12 @@ fn handle_servitor_master_recharge(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
+    let imp = super::effects::npc_impairments(state, npc_id, now_ms);
+    if !can_cast(&imp, true) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let Some((def, lv)) = world_data.npc_skill_def_and_level(npc.template.self_id, SKILL_MASTER_RECHARGE) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1750,11 +1756,11 @@ fn handle_servitor_master_recharge(
         return;
     }
 
-    let owner_level = state
+    let (owner_level, owner_gain_mp) = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| a.level))
-        .unwrap_or(1);
+        .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat.gain_mp)))
+        .unwrap_or((1, 0.0));
     let summon_level = state
         .npc_world
         .summons
@@ -1788,14 +1794,14 @@ fn handle_servitor_master_recharge(
         SKILL_MASTER_RECHARGE as i32,
         skill_level,
         hit_time_ms.round().max(0.0) as i32,
-        reuse_ms as i32,
+        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
         f64_to_i32(f64::from(ssnap.x)),
         f64_to_i32(f64::from(ssnap.y)),
         f64_to_i32(f64::from(ssnap.z)),
     );
     broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
 
-    let add_mp = mana_recharge_amount(power, 0.0, summon_level, owner_level);
+    let add_mp = mana_recharge_amount(power, owner_gain_mp, summon_level, owner_level);
     let new_omp = (f64::from(osnap.mp) + add_mp).clamp(0.0, f64::from(osnap.max_mp)) as f32;
     let _ = state.hot_world.set_vitals(
         owner_id,
@@ -1868,6 +1874,12 @@ fn handle_servitor_offensive_skill(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
+    let imp = super::effects::npc_impairments(state, npc_id, now_ms);
+    if !can_cast(&imp, false) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     if state
         .npc_world
         .npcs
@@ -1877,6 +1889,25 @@ fn handle_servitor_offensive_skill(
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
+    }
+    if !super::arena::check_arena_interaction(state, npc_id, target_u32).0
+        || super::olympiad::check_olympiad_interaction(state, npc_id, target_u32)
+            .is_some_and(|(can_interact, _)| !can_interact)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_u32)) {
+        if state
+            .sessions
+            .get(&tconn)
+            .is_some_and(super::toggle_skills::is_fake_dead)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
     }
     let Some((def, lv)) = world_data.npc_skill_def_and_level(npc.template.self_id, skill_id) else {
         let fail = encode_action_failed();
@@ -1903,8 +1934,6 @@ fn handle_servitor_offensive_skill(
         sem.cast_range.unwrap_or(40.0)
     }
     .max(40.0);
-    let base_land_rate = sem.base_land_rate.unwrap_or(50.0);
-    let duration_ms = sem.duration_ms.unwrap_or(f64::from(def.buff.max(0)));
     if world_data
         .zones
         .is_in_peace_zone(f64::from(ssnap.x), f64::from(ssnap.y), Some(ssnap.z.round() as i32))
@@ -2000,7 +2029,7 @@ fn handle_servitor_offensive_skill(
         skill_id as i32,
         skill_level,
         hit_time_ms.round().max(0.0) as i32,
-        reuse_ms as i32,
+        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
         f64_to_i32(f64::from(ssnap.x)),
         f64_to_i32(f64::from(ssnap.y)),
         f64_to_i32(f64::from(ssnap.z)),
@@ -2020,8 +2049,9 @@ fn handle_servitor_offensive_skill(
                 .and_then(|s| s.actor.as_ref().map(|a| a.combat.p_def))
         })
         .unwrap_or(100.0);
+    // Cursed Blow (4709) is a `fatal` skill: power scales with the caster's missing HP.
     let eff_power = if skill_id == 4709 {
-        calc_fatal_power(skill_power, f64::from(tsnap.hp), f64::from(tsnap.max_hp))
+        calc_fatal_power(skill_power, f64::from(ssnap.hp), f64::from(ssnap.max_hp))
     } else {
         skill_power
     };
@@ -2038,7 +2068,7 @@ fn handle_servitor_offensive_skill(
     )
     .max(1.0);
     let dmg_i32 = dmg.round().max(1.0) as i32;
-    if let Some(st) = store {
+    let dealt = if let Some(st) = store {
         super::combat::apply_damage_with_stats(
             world_data,
             st,
@@ -2048,52 +2078,30 @@ fn handle_servitor_offensive_skill(
             dmg_i32,
             now_ms,
             outbound,
-        );
+        )
     } else {
-        super::combat::apply_damage(state, npc_id, target_u32, dmg_i32, now_ms, outbound);
-    }
+        super::combat::apply_damage(state, npc_id, target_u32, dmg_i32, now_ms, outbound)
+    };
 
     let target_alive = state
         .hot_world
         .get_entity(target_u32)
         .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0);
-    if apply_stun && target_alive {
-        let land_rate = base_land_rate.max(50.0);
-        let roll = state.npc_world.rng.next_f64() * 100.0;
-        if roll < land_rate {
-            let dur_ms = duration_ms.round().max(9000.0) as u64;
-            let mut next_seq = state.npc_world.next_effect_seq;
-            let eff = super::effects::ActiveEffect {
-                key: "stun".to_string(),
-                id: skill_id,
-                level: skill_level,
-                name: "Cursed Stun".to_string(),
-                kind: EffectKind::Debuff,
-                category: "shock".to_string(),
-                stack_family: Some("stun".to_string()),
-                stack_order: 1.0,
-                dispellable: true,
-                toggle: false,
-                stats: Vec::new(),
-                conditional_stats: Vec::new(),
-                bool_stats: vec![("stun".to_string(), true)],
-                dot: None,
-                hot: None,
-                mana_dot: None,
-                mana_hot: None,
-                source_id: npc_id,
-                expires_at_ms: Some(now_ms.saturating_add(dur_ms)),
-                sequence: 0,
-            };
-            if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_u32)) {
-                if let Some(tsess) = state.sessions.get_mut(&tconn) {
-                    let _ = super::effects::apply_to_store(&mut tsess.effects, &mut next_seq, eff, now_ms);
-                }
-            } else {
-                let list = state.npc_world.npc_effects.entry(target_u32).or_default();
-                let _ = super::effects::apply_to_store(list, &mut next_seq, eff, now_ms);
-            }
-            state.npc_world.next_effect_seq = next_seq;
+    if apply_stun && dealt > 0 && target_alive {
+        if let Some(st) = store {
+            let show_monster_level = state.npc_world.show_monster_level;
+            let _ = super::effects::apply_skill_effect_to_target(
+                world_data,
+                st,
+                state,
+                npc_id,
+                target_u32,
+                skill_id,
+                skill_level,
+                now_ms,
+                show_monster_level,
+                outbound,
+            );
         }
     }
 }
@@ -4564,12 +4572,14 @@ mod tests {
         assert!(wd.npc_skill_def_and_level(13179, 4708).is_some());
         assert!(wd.npc_skill_def_and_level(13179, 4709).is_some());
 
-        // 1. Master Recharge (0x2d -> 4025) restores > 0 MP to a Lv 78 owner via Kat L18 (12419).
-        let (_mini, _store, mut state, owner_u32) = summon_test_world(0);
+        // 1. Master Recharge (0x2d -> 4025) restores MP (respecting gain_mp), deducts summon MP,
+        // and emits SkillStarted (0x48).
+        let (_mini, store, mut state, owner_u32) = summon_test_world(0);
         let owner_id = i64::from(owner_u32);
         let kat_oid = 900_001u32;
         if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
             a.level = 78;
+            a.combat.gain_mp = 0.0;
         }
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id: owner_u32, flags: FLAG_ALIVE, hp: 2000.0, max_hp: 2000.0,
@@ -4594,19 +4604,34 @@ mod tests {
         state.npc_world.owner_to_summon.insert(owner_id, kat_oid);
 
         let mut out = Vec::new();
-        on_action_use_with_store(&wd, &mut state, 1, 0x2d, None, &mut out);
-        let owner_mp_after = state.hot_world.get_entity(owner_u32).unwrap().mp;
-        assert!(owner_mp_after > 100.0, "Kat L18 Master Recharge must restore > 0 MP to Lv 78 owner, got {owner_mp_after}");
+        on_action_use_with_store(&wd, &mut state, 1, 0x2d, Some(&store), &mut out);
+        let owner_mp_base = state.hot_world.get_entity(owner_u32).unwrap().mp;
+        let kat_mp_after = state.hot_world.get_entity(kat_oid).unwrap().mp;
+        assert!(owner_mp_base > 100.0, "Kat L18 Master Recharge must restore > 0 MP to Lv 78 owner, got {owner_mp_base}");
+        assert!(kat_mp_after < 1500.0, "Master Recharge must consume servitor MP, got {kat_mp_after}");
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Master Recharge must emit SkillStarted (0x48)");
+
+        // Positive control for owner gain_mp bonus: restoring again with gain_mp=50.0 yields strictly more MP.
+        let base_gain = owner_mp_base - 100.0;
+        let _ = state.hot_world.set_vitals(owner_u32, 2000.0, 2000.0, 100.0, 1500.0, 0.0, 0.0);
+        state.npc_world.npc_skill_cooldowns.clear();
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.combat.gain_mp = 50.0;
+        }
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 0x2d, Some(&store), &mut out);
+        let boosted_gain = state.hot_world.get_entity(owner_u32).unwrap().mp - 100.0;
+        assert!(
+            boosted_gain > base_gain,
+            "owner gain_mp must scale Master Recharge (base={base_gain}, boosted={boosted_gain})"
+        );
 
         // Negative control: Kat L18 does NOT have Cursed Blow 4709 -> ActionFailed (0x25).
+        // Use fixed monster template ID 1 (Gremlin) for determinism.
         let mob_oid = 900_050u32;
         state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
-        let mob_tmpl = wd
-            .npc_templates
-            .values()
-            .find(|t| t.is_attackable())
-            .expect("attackable monster template")
-            .clone();
+        let mob_tmpl = wd.npc_templates.get(&1).expect("Gremlin template 1").clone();
+        assert!(mob_tmpl.is_attackable(), "template 1 must be attackable");
         state.npc_world.npcs.insert(mob_oid, NpcInstance {
             id: mob_oid, template: mob_tmpl, blueprint: None, head: 0, dead: false,
             state_run: false, state_attack: false, show_summon_animation: false, combat: None,
@@ -4618,11 +4643,11 @@ mod tests {
             x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 50.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
         });
         out.clear();
-        on_action_use_with_store(&wd, &mut state, 1, 1016, None, &mut out);
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "summon without 4709 must emit ActionFailed");
         assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, 50_000.0);
 
-        // 2. Cursed Man (13179) executes 1016 (Cursed Blow 4709) dealing physical damage.
+        // 2. Cursed Man (13179) executes 1016 (Cursed Blow 4709): fatal power scales with CASTER missing HP.
         let cm_oid = 900_002u32;
         state.npc_world.npcs.insert(cm_oid, NpcInstance {
             id: cm_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
@@ -4640,16 +4665,80 @@ mod tests {
         );
         state.npc_world.owner_to_summon.insert(owner_id, cm_oid);
         out.clear();
-        on_action_use_with_store(&wd, &mut state, 1, 1016, None, &mut out);
-        let mob_hp_after = state.hot_world.get_entity(mob_oid).unwrap().hp;
-        assert!(mob_hp_after < 50_000.0, "Cursed Man 1016 (4709) must deal damage, hp={mob_hp_after}");
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        let dmg_full_hp = 50_000.0 - state.hot_world.get_entity(mob_oid).unwrap().hp;
+        assert!(dmg_full_hp > 0.0, "Cursed Man 1016 (4709) must deal damage");
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Cursed Man 1016 must emit SkillStarted (0x48)");
 
-        // 3. Cursed Man (13179) executes 1017 (Cursed Stun 4708) dealing damage.
+        // Injured caster (200/2000 HP) must deal strictly more damage than full-HP caster (fatal scaling).
+        let _ = state.hot_world.set_vitals(mob_oid, 50_000.0, 50_000.0, 100.0, 100.0, 0.0, 0.0);
+        let _ = state.hot_world.set_vitals(cm_oid, 200.0, 2000.0, 1500.0, 1500.0, 0.0, 0.0);
+        state.npc_world.npc_skill_cooldowns.clear();
         out.clear();
-        on_action_use_with_store(&wd, &mut state, 1, 1017, None, &mut out);
-        let mob_hp_after_stun = state.hot_world.get_entity(mob_oid).unwrap().hp;
-        assert!(mob_hp_after_stun < mob_hp_after, "Cursed Man 1017 (4708) must deal damage");
-        assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Cursed Man 1017 must emit SkillStarted (0x48)");
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        let dmg_low_hp = 50_000.0 - state.hot_world.get_entity(mob_oid).unwrap().hp;
+        assert!(
+            dmg_low_hp > dmg_full_hp * 2.0,
+            "Cursed Blow 4709 must scale with caster missing HP (full={dmg_full_hp}, low={dmg_low_hp})"
+        );
+
+        // 3. Cursed Man (13179) executes 1017 (Cursed Stun 4708) via canonical apply_skill_effect_to_target.
+        let _ = state.hot_world.set_vitals(mob_oid, 50_000.0, 50_000.0, 100.0, 100.0, 0.0, 0.0);
+        let mut stun_landed = false;
+        for seed in 1u64..=20 {
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            state.npc_world.npc_skill_cooldowns.clear();
+            state.npc_world.npc_effects.remove(&mob_oid);
+            let hp_before = state.hot_world.get_entity(mob_oid).unwrap().hp;
+            out.clear();
+            on_action_use_with_store(&wd, &mut state, 1, 1017, Some(&store), &mut out);
+            assert!(state.hot_world.get_entity(mob_oid).unwrap().hp < hp_before);
+            assert!(packets_of(&out).iter().any(|p| p[0] == 0x48));
+            if state
+                .npc_world
+                .npc_effects
+                .get(&mob_oid)
+                .is_some_and(|e| e.iter().any(|ef| ef.key == "stun" && ef.expires_at_ms.is_some()))
+            {
+                stun_landed = true;
+                break;
+            }
+        }
+        assert!(stun_landed, "Cursed Stun 4708 must apply scheduled stun effect via canonical effect path");
+        assert!(
+            !state.npc_world.pending_effect_expiries.is_empty(),
+            "canonical stun application must schedule effect expiry"
+        );
+
+        // Negative control: impaired (stunned) servitor cannot cast Master Recharge or Cursed Man skills.
+        let stun_eff = super::effects::ActiveEffect {
+            key: "stun".to_string(),
+            id: 4708,
+            level: 1,
+            name: "Stun".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "shock".to_string(),
+            stack_family: Some("stun".to_string()),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: vec![("stun".to_string(), true)],
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: mob_oid,
+            expires_at_ms: Some(state.wall_clock.now_ms() + 10_000),
+            sequence: 1,
+        };
+        state.npc_world.npc_effects.entry(cm_oid).or_default().push(stun_eff);
+        state.npc_world.npc_skill_cooldowns.clear();
+        let hp_pre_imp = state.hot_world.get_entity(mob_oid).unwrap().hp;
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "stunned servitor must emit ActionFailed");
+        assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, hp_pre_imp);
     }
 }
