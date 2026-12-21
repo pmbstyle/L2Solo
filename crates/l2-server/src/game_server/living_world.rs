@@ -1534,7 +1534,22 @@ impl LivingWorld {
                         );
                     }
                 }
+                let mut moving_indices: Vec<usize> = active_shops
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| {
+                        s.town.as_deref() == Some("Giran") && s.owner_account.starts_with("bot_")
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                let moving_owners: HashSet<i64> = moving_indices
+                    .iter()
+                    .map(|&i| active_shops[i].owner_id)
+                    .collect();
                 for bot in &self.bots {
+                    if moving_owners.contains(&bot.id) {
+                        continue;
+                    }
                     let craft_shop = bot.extra_stats.get("craftShop").and_then(Value::as_object);
                     let is_open = craft_shop
                         .and_then(|v| v.get("open"))
@@ -1553,14 +1568,6 @@ impl LivingWorld {
                         );
                     }
                 }
-                let mut moving_indices: Vec<usize> = active_shops
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, s)| {
-                        s.town.as_deref() == Some("Giran") && s.owner_account.starts_with("bot_")
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
                 moving_indices.sort_by_key(|&i| active_shops[i].id);
                 for &idx in &moving_indices {
                     let owner_id = active_shops[idx].owner_id;
@@ -1628,9 +1635,10 @@ impl LivingWorld {
             }
             let mut seen_owners = HashSet::new();
             for shop in active_shops {
+                if !seen_owners.insert(shop.owner_id) {
+                    continue;
+                }
                 if shop.lines.is_empty() {
-                    // Sync relocated coordinates even on empty-line rows so periodic
-                    // bot_life_state persistence cannot revert the DB relocation.
                     if let Some(&idx) = self.by_id.get(&shop.owner_id) {
                         let bot = &mut self.bots[idx];
                         bot.loc_x = shop.loc_x;
@@ -1644,9 +1652,6 @@ impl LivingWorld {
                         bot.target_z = shop.loc_z;
                         bot.move_from = (shop.loc_x, shop.loc_y, shop.loc_z);
                     }
-                    continue;
-                }
-                if !seen_owners.insert(shop.owner_id) {
                     continue;
                 }
                 let shop_town = shop
@@ -3120,7 +3125,7 @@ impl LivingWorld {
             let buyer_opt = (0..scan).find_map(|offset| {
                 let idx = (start + offset) % self.bots.len();
                 let b = &self.bots[idx];
-                if b.id == seller_id || b.adena < adena || b.adena < 0 {
+                if b.id == seller_id || is_seated_bot(b) || b.adena < adena || b.adena < 0 {
                     return None;
                 }
                 let next = l2_economy_verified::transfer_adena(

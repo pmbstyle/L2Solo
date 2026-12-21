@@ -2477,32 +2477,27 @@ fn open_bot_store(
     if let Some(afk_shop) = &bot.afk_shop {
         let revision = afk_shop.revision.max(1);
         if afk_shop.store_type == 3 {
-            let visitor_items = store
+            let (visitor_items, locked) = store
                 .lock()
                 .ok()
-                .and_then(|st| st.character_by_id(buyer_id))
-                .map(|ch| ch.items)
+                .and_then(|st| {
+                    let ch = st.character_by_id(buyer_id)?;
+                    let locked: std::collections::HashSet<i64> = ch
+                        .items
+                        .iter()
+                        .filter(|it| {
+                            super::summon::is_pet_control_item_locked(state, &st, buyer_id, it.id)
+                        })
+                        .map(|it| it.id)
+                        .collect();
+                    Some((ch.items, locked))
+                })
                 .unwrap_or_default();
             let mut rows = Vec::with_capacity(afk_shop.lines.len() * PS_LIST_BUY_F64_STRIDE);
             for wanted in &afk_shop.lines {
                 if wanted.count <= 0 {
                     continue;
                 }
-                let locked = store
-                    .lock()
-                    .ok()
-                    .map(|st| {
-                        visitor_items
-                            .iter()
-                            .filter(|it| {
-                                super::summon::is_pet_control_item_locked(
-                                    state, &st, buyer_id, it.id,
-                                )
-                            })
-                            .map(|it| it.id)
-                            .collect::<std::collections::HashSet<i64>>()
-                    })
-                    .unwrap_or_default();
                 let matched = visitor_items.iter().find(|it| {
                     let kind = world_data
                         .static_world

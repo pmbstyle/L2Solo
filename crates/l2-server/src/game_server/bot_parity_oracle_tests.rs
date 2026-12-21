@@ -510,7 +510,31 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
     config.bot_population.generated_cold_seed_delay_ms = 1_000;
     config.bot_population.max_playing_population = 64;
     config.bot_population.max_bots = 64;
+    // Independent hardcoded Giran plaza reference constants (b7df731ac ShopPlaces.js).
+    const REF_MIN_X: f64 = 80911.0;
+    const REF_MAX_X: f64 = 82947.0;
+    const REF_MIN_Y: f64 = 147662.0;
+    const REF_MAX_Y: f64 = 149550.0;
+    const REF_MARGIN: f64 = 60.0;
+    const REF_HOLE: (f64, f64, f64, f64, f64) = (81667.0, 82174.0, 148354.0, 148857.0, 80.0);
+    const REF_SPACING: f64 = 40.0;
+
+    // Seed 4 Giran merchants at invalid spots so LivingWorld::initialize must seat
+    // them through ensure_town_shop_places + ShopPlacesRegistry (making Giran
+    // quadrant coverage strictly non-vacuous alongside starter-village waves).
     let now = 10_000_000i64;
+    for seq in 301..305u64 {
+        seed_bot_with_stats(
+            &store,
+            seq,
+            "merchant",
+            "Giran",
+            (81920, 148600, -3466),
+            "giran_oracle_seed",
+            "{}",
+            now,
+        );
+    }
     let mut living = LivingWorld::default();
     living.initialize(&world, &config, &store, now);
     for step in 0..8 {
@@ -530,12 +554,30 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
     let mut too_close = 0usize;
     let mut giran_count = 0usize;
     let mut giran_quadrants = [false; 4];
-    let mid_x = (80911.0 + 82947.0) / 2.0;
-    let mid_y = (147662.0 + 149550.0) / 2.0;
+    let mid_x = (REF_MIN_X + REF_MAX_X) / 2.0;
+    let mid_y = (REF_MIN_Y + REF_MAX_Y) / 2.0;
     for (i, (town, mx, my)) in all_merchants.iter().enumerate() {
         let fx = f64::from(*mx);
         let fy = f64::from(*my);
-        if let Some(plaza) = find_plaza(town) {
+        if town == "Giran" {
+            giran_count += 1;
+            let in_ref_stall = fx >= REF_MIN_X + REF_MARGIN
+                && fx <= REF_MAX_X - REF_MARGIN
+                && fy >= REF_MIN_Y + REF_MARGIN
+                && fy <= REF_MAX_Y - REF_MARGIN;
+            let in_ref_hole = fx >= REF_HOLE.0 - REF_HOLE.4
+                && fx <= REF_HOLE.1 + REF_HOLE.4
+                && fy >= REF_HOLE.2 - REF_HOLE.4
+                && fy <= REF_HOLE.3 + REF_HOLE.4;
+            if !in_ref_stall {
+                outside_stall.push((town.clone(), *mx, *my));
+            }
+            if in_ref_hole {
+                in_center_hole.push((town.clone(), *mx, *my));
+            }
+            let q = (usize::from(fx >= mid_x) << 1) | usize::from(fy >= mid_y);
+            giran_quadrants[q] = true;
+        } else if let Some(plaza) = find_plaza(town) {
             if !is_stall_area(town, fx, fy) || !inside_polygon(fx, fy, plaza.boundary) {
                 outside_stall.push((town.clone(), *mx, *my));
             }
@@ -544,14 +586,9 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
                     in_center_hole.push((town.clone(), *mx, *my));
                 }
             }
-            if town == "Giran" {
-                giran_count += 1;
-                let q = (usize::from(fx >= mid_x) << 1) | usize::from(fy >= mid_y);
-                giran_quadrants[q] = true;
-            }
         }
         for (otown, ox, oy) in &all_merchants[i + 1..] {
-            if town == otown && f64::hypot(fx - f64::from(*ox), fy - f64::from(*oy)) < f64::from(SPACING) {
+            if town == otown && f64::hypot(fx - f64::from(*ox), fy - f64::from(*oy)) < REF_SPACING {
                 too_close += 1;
             }
         }
@@ -566,10 +603,10 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
             "positive control failed: ShopPlacesRegistry returned point inside Giran hole: {p:?}"
         );
         assert!(
-            f64::from(p.loc_x) >= 80911.0 + 60.0
-                && f64::from(p.loc_x) <= 82947.0 - 60.0
-                && f64::from(p.loc_y) >= 147662.0 + 60.0
-                && f64::from(p.loc_y) <= 149550.0 - 60.0,
+            f64::from(p.loc_x) >= REF_MIN_X + REF_MARGIN
+                && f64::from(p.loc_x) <= REF_MAX_X - REF_MARGIN
+                && f64::from(p.loc_y) >= REF_MIN_Y + REF_MARGIN
+                && f64::from(p.loc_y) <= REF_MAX_Y - REF_MARGIN,
             "ShopPlacesRegistry slot outside hardcoded Giran stall area: {p:?}"
         );
     }
@@ -583,6 +620,9 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
     assert_eq!(reg_quads, [true; 4], "first 4 Giran registry slots must cover all 4 quadrants");
 
     let mut failures = Vec::new();
+    if giran_count < 4 {
+        failures.push(format!("expected >= 4 Giran merchants seated in LivingWorld, got {giran_count}"));
+    }
     if !outside_stall.is_empty() {
         failures.push(format!(
             "{}/{} merchants outside is_stall_area (incl. margin): {:?}",
@@ -597,7 +637,7 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
     if too_close > 0 {
         failures.push(format!("{too_close} merchant pairs closer than SPACING={SPACING}"));
     }
-    if giran_count >= 4 && giran_quadrants != [true; 4] {
+    if giran_quadrants != [true; 4] {
         failures.push(format!("Giran merchants ({giran_count}) missing quadrants: {giran_quadrants:?}"));
     }
     assert!(failures.is_empty(), "{}", failures.join(" | "));
