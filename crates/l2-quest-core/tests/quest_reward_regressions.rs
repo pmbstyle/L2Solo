@@ -91,16 +91,55 @@ fn first_profession_quests_award_c4_exp_and_sp() {
 }
 
 #[test]
-fn q402_path_to_knight_genuinely_awards_no_exp_or_sp_in_c4() {
-    // Negative control: C4 Q402 grants the Mark of the Esquire / profession only.
-    let coins = [(1271, 1), (1162, 1), (1163, 1), (1164, 1), (1165, 1), (1166, 1), (1167, 1)];
-    let ctx = scripted_context(1, 0, &coins);
-    let actions = run_scripted_talk(402, &ctx, 7417);
-    assert!(has_first_prof_award(&actions), "Q402 must still grant the profession");
+fn q402_path_to_knight_awards_c4_exp_sp_scaling_for_three_to_six_coins() {
+    // C4 Q402 grants 3200 EXP, SP = 1500 + 1920 * (coins - 3) for 3..=6 distinct coins,
+    // Sword of Ritual (1161), and Human Knight (4).
+    let all_coins = [1162, 1163, 1164, 1165, 1166, 1167];
+    let mut rng = || 0.5_f64;
+
+    for (count, expected_sp) in [(3, 1500), (4, 3420), (5, 5340)] {
+        let mut items = vec![(1271, 1)];
+        for &coin in &all_coins[..count] {
+            items.push((coin, 1));
+        }
+        let ctx = scripted_context(1, 0, &items);
+        let talk = scripted::on_talk(402, &ctx, 7417, &mut rng);
+        assert!(talk.actions.is_empty(), "Q402 with {count} coins should offer finish choice");
+        assert!(
+            talk.html.as_deref().is_some_and(|h| h.contains("bypass -h quest 402 finish")),
+            "Q402 with {count} coins must render finish link"
+        );
+        let finished = scripted::on_event(402, &ctx, "finish", &mut rng).actions;
+        assert!(has_first_prof_award(&finished), "Q402 ({count} coins) must grant Knight");
+        assert!(
+            has_reward(&finished, 3200, expected_sp),
+            "Q402 ({count} coins) expected 3200 EXP / {expected_sp} SP, got {finished:?}"
+        );
+        assert!(finished
+            .iter()
+            .any(|a| matches!(a, QuestAction::GiveItem { item_id: 1161, amount: 1 })));
+    }
+
+    // 6 distinct coins completes immediately on talk.
+    let mut six_items = vec![(1271, 1)];
+    for &coin in &all_coins {
+        six_items.push((coin, 1));
+    }
+    let ctx6 = scripted_context(1, 0, &six_items);
+    let actions6 = run_scripted_talk(402, &ctx6, 7417);
+    assert!(has_first_prof_award(&actions6), "Q402 (6 coins) must grant Knight");
     assert!(
-        !actions.iter().any(|action| matches!(action, QuestAction::RewardExpSp { .. })),
-        "Q402 must not grant EXP/SP in C4: {actions:?}"
+        has_reward(&actions6, 3200, 7260),
+        "Q402 (6 coins) expected 3200 EXP / 7260 SP, got {actions6:?}"
     );
+    assert!(actions6
+        .iter()
+        .any(|a| matches!(a, QuestAction::GiveItem { item_id: 1161, amount: 1 })));
+
+    // Negative control: < 3 distinct coins (even stacked duplicates) must not complete or reward.
+    let ctx_dup = scripted_context(1, 0, &[(1271, 1), (1162, 5), (1163, 2)]);
+    assert!(run_scripted_talk(402, &ctx_dup, 7417).is_empty());
+    assert!(scripted::on_event(402, &ctx_dup, "finish", &mut rng).actions.is_empty());
 }
 
 #[test]
