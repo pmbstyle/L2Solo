@@ -529,6 +529,7 @@ impl GameRuntime {
         let mut extractable_item_use: Option<(i64, u32)> = None;
         let mut shot_item_use: Option<u32> = None;
         let mut pet_control_item_use: Option<(i64, u32)> = None;
+        let mut seed_item_use: Option<u32> = None;
         let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
@@ -577,6 +578,13 @@ impl GameRuntime {
                 .and_then(|id| u32::try_from(id).ok())
             {
                 pet_control_item_use = Some((target.id, pet_npc_id));
+                Vec::new()
+            } else if i32::try_from(target.self_id)
+                .ok()
+                .and_then(l2_siege_core::manor::seed_by_id)
+                .is_some()
+            {
+                seed_item_use = Some(target.self_id);
                 Vec::new()
             } else if !item_is_wearable(&self.world_data, target.self_id)
                 || is_pet_gear(target.self_id)
@@ -683,6 +691,17 @@ impl GameRuntime {
         }
         if let Some((scroll_id, scroll_self_id)) = enchant_scroll_use {
             self.on_use_enchant_scroll(state, conn_id, scroll_id, scroll_self_id, outbound);
+            return;
+        }
+        if let Some(seed_self_id) = seed_item_use {
+            super::manor::on_use_seed_item(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                seed_self_id,
+                outbound,
+            );
             return;
         }
         if let Some(shot_self_id) = shot_item_use {

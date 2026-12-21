@@ -98,6 +98,7 @@ fn gremlin_template(mob_hp: f64, evasion: f64) -> NpcTemplate {
         exp: 29.0,
         sp: 2,
         strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
         race: String::new(),
         undead: false,
         passive_damage_modifiers: Default::default(),

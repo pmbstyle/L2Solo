@@ -74,6 +74,15 @@ pub(super) struct NpcSpoilState {
     pub spoiled_at_ms: u64,
 }
 
+/// Manor sowing state recorded on an NPC by a successful Sow cast (`manor.sow_chance`).
+/// A respawn creates a fresh instance with `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct SownMobState {
+    pub seed_id: i32,
+    pub sower_char_id: i64,
+    pub harvested: bool,
+}
+
 /// Drop-context attacker levels recorded on every hit
 /// (`Npc.dropLastAttackerLevel` + `Npc.dropAttackerLevels`). Spoil rolls read
 /// these after death so Deep Blue uses the killer's / attackers' levels rather
@@ -99,6 +108,7 @@ pub(super) struct NpcInstance {
     pub show_summon_animation: bool,
     pub combat: Option<NpcCombatState>,
     pub spoil: Option<NpcSpoilState>,
+    pub sown: Option<SownMobState>,
     pub home_x: i32,
     pub home_y: i32,
     pub home_z: i32,
@@ -283,6 +293,10 @@ impl NpcWorld {
         self.summons
             .get(&npc_id)
             .is_some_and(|s| s.owner_char_id == owner_char_id)
+    }
+
+    pub(super) fn is_summon(&self, npc_id: u32) -> bool {
+        self.summons.contains_key(&npc_id)
     }
 
     pub(super) fn schedule_effect_expiry(&mut self, npc_id: u32, next_ms: Option<u64>) {
@@ -506,6 +520,7 @@ pub(super) fn spawn_instance_from_blueprint(
             state_attack: false,
             combat: None,
             spoil: None,
+            sown: None,
             home_x: loc_x,
             home_y: loc_y,
             home_z: loc_z,

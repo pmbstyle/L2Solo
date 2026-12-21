@@ -128,6 +128,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("clan", super::clan::handle_bypass_clan),
     ("clan-hall", super::clan_hall::handle_bypass_clan_hall),
     ("castle-siege", super::siege::siege_bypass),
+    ("manor", super::manor::handle_bypass_manor),
     ("seven-signs", super::seven_signs::seven_signs_bypass),
     ("arena", super::arena::handle_bypass_arena),
 ];
@@ -366,6 +367,18 @@ pub(super) fn on_npc_talk(
     }
 
     if super::clan_hall::on_npc_talk_clan_hall(
+        world_data,
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
+        return;
+    }
+
+    if super::manor::on_npc_talk_manor(
         world_data,
         store,
         state,
@@ -678,6 +691,7 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: 0,
                 home_y: 0,
                 home_z: 0,

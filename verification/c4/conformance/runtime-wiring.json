@@ -1097,16 +1097,30 @@
       ]
     },
     "manor.harvest_chance_and_yield": {
-      "status": "core-only",
-      "reason": "harvest_success_chance / harvest_items have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "harvest_success_chance"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "harvest_items"
+        }
+      ]
     },
     "manor.seed_catalog": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
     },
     "manor.sow_chance": {
-      "status": "core-only",
-      "reason": "sow_success_chance has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "sow_success_chance"
+        }
+      ]
     },
     "math.f64_rounding": {
       "status": "runtime-wired",
