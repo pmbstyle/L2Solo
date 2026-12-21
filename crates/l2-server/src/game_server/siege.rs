@@ -1968,12 +1968,17 @@ pub(super) fn place_siege_hq(
         return Err("Siege Headquarters cannot be placed here.");
     }
 
+    let override_hp = if world_data.npc_templates.contains_key(&SIEGE_HQ_NPC_ID) {
+        None
+    } else {
+        Some(SIEGE_HQ_MAX_HP)
+    };
     let tmpl = build_structure_template(
         world_data,
         SIEGE_HQ_NPC_ID,
         "Headquarter",
         true,
-        Some(SIEGE_HQ_MAX_HP),
+        override_hp,
     );
     let oid = spawn_siege_entity(state, tmpl, px, py, pz, 0, 0);
     state.npc_world.siege_runtime.hq_by_object_id.insert(oid, (castle_id, clan_id));
@@ -3680,8 +3685,19 @@ mod tests {
         // Negative control: non-leader rejected.
         assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 3, 1, true, &mut out).is_err());
         // Positive control: leader places HQ -> unlocks location == 3 restart.
+        let expected_hq_hp = runtime
+            .world_data
+            .npc_templates
+            .get(&SIEGE_HQ_NPC_ID)
+            .expect("NPC 12024 template must be loaded")
+            .max_hp;
         let hq_oid = place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, true, &mut out)
             .expect("leader places HQ");
+        let spawned_hq = state.hot_world.get_entity(hq_oid).expect("spawned HQ entity");
+        assert_eq!(f64::from(spawned_hq.max_hp), expected_hq_hp, "HQ HP must come from NPC 12024 template");
+        // Negative controls: duplicate HQ and water ground rejected.
+        assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, true, &mut out).is_err());
+        assert!(place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 2, 1, false, &mut out).is_err());
         assert!(can_restart_at_hq(&state, atk_clan, hq_x, hq_y, hq_z).is_some());
         assert_eq!(siege_restart_info(&state, atk_clan, hq_x, hq_y, hq_z).0, "headquarters");
         // Destroy HQ -> location == 3 locked again.
@@ -4081,5 +4097,109 @@ mod tests {
         state.sim.seven_signs.owners[3] = 2;
         assert_eq!(apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, 100, &mut out), 91);
         assert_eq!(state.npc_world.siege_runtime.doors[&first_door_oid].hp, 10_000 - 100 - 125 - 91);
+    }
+
+    #[test]
+    fn consume_summon_items_split_stacks_and_failed_hq_preserves_reagents() {
+        let (temp, runtime) = super::super::clan::tests::setup_clan_runtime("hq_reagent");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless_1", "HqLead", 50,
+        );
+        // Insert two split stacks of Gemstone C (2131): 150 + 149 = 299 (< 300).
+        {
+            let db = rusqlite::Connection::open(temp.0.join("world.sqlite")).unwrap();
+            for amt in [150_i64, 149_i64] {
+                db.execute(
+                    "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                     VALUES (?1, 2131, 'Gemstone C', ?2, 0, 0, 0)",
+                    rusqlite::params![leader, amt],
+                )
+                .unwrap();
+            }
+            // Also insert an equipped row that must never be consumed.
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, 2131, 'Gemstone C', 50, 0, 1, 1)",
+                rusqlite::params![leader],
+            )
+            .unwrap();
+        }
+        let mut out = Vec::new();
+        // Negative control: 299 unequipped total must fail without consuming anything.
+        assert!(!super::super::summon::consume_summon_items(
+            &runtime.world_data, &runtime.store, &mut state, 1, leader, 2131, 300, &mut out,
+        ));
+        let left_after_fail: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(leader)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 2131 && !i.equipped)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(left_after_fail, 299, "failed reagent consumption must preserve all unequipped stacks");
+
+        // Add 1 more unequipped -> 300 total across 3 stacks; positive control consumes exact 300.
+        {
+            let db = rusqlite::Connection::open(temp.0.join("world.sqlite")).unwrap();
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, 2131, 'Gemstone C', 1, 0, 0, 0)",
+                rusqlite::params![leader],
+            )
+            .unwrap();
+        }
+        assert!(super::super::summon::consume_summon_items(
+            &runtime.world_data, &runtime.store, &mut state, 1, leader, 2131, 300, &mut out,
+        ));
+        let (unequipped_left, equipped_left): (i64, i64) = {
+            let st = runtime.store.lock().unwrap();
+            let items = st.character_by_id(leader).unwrap().items;
+            (
+                items.iter().filter(|i| i.self_id == 2131 && !i.equipped).map(|i| i.amount).sum(),
+                items.iter().filter(|i| i.self_id == 2131 && i.equipped).map(|i| i.amount).sum(),
+            )
+        };
+        assert_eq!(unequipped_left, 0, "split stacks totaling 300 must be consumed cleanly");
+        assert_eq!(equipped_left, 50, "equipped items must never be consumed as reagents");
+
+        // Verify actual cast-landing tick of skill 247 (Build Headquarters) rejects invalid
+        // placement BEFORE consuming reagents, preserving all 300 Gemstone C.
+        {
+            let db = rusqlite::Connection::open(temp.0.join("world.sqlite")).unwrap();
+            db.execute(
+                "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                 VALUES (?1, 2131, 'Gemstone C', 300, 0, 0, 0)",
+                rusqlite::params![leader],
+            )
+            .unwrap();
+        }
+        let cast = super::super::skills::base_test_cast_for_siege(leader as u32, HEADQUARTERS as u32, 2131, 300);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.combat.active_cast = Some(cast);
+        }
+        out.clear();
+        super::super::skills::tick_player_skill_cast(
+            &runtime.world_data, &runtime.store, &mut state, 1, leader as u32, true, 10_000, &mut out,
+        );
+        assert!(state.sessions[&1].combat.active_cast.is_none(), "rejected HQ cast must clear active_cast");
+        let reject_opcodes = extract_opcodes(&out, 1);
+        assert!(reject_opcodes.contains(&0x25), "rejected HQ cast must emit ActionFailed (0x25), got {reject_opcodes:?}");
+        let left_after_rejected_hq: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(leader)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 2131 && !i.equipped)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(left_after_rejected_hq, 300, "rejected HQ cast landing must not consume reagents");
     }
 }

@@ -6198,6 +6198,30 @@ impl WorldStore {
 
     /// Consumes `amount` from item `item_id` owned by `character_id`, deleting the row when the
     /// remaining count reaches zero (matching `Database.updateItemAmount`).
+    /// Atomically consumes `amount` of `self_id` across unequipped non-pet
+    /// item stacks in a single SQLite transaction.
+    pub fn consume_item_across_stacks(
+        &mut self,
+        character_id: i64,
+        self_id: u32,
+        amount: i64,
+    ) -> io::Result<usize> {
+        if amount <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid consume amount",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let freed = tx_consume_item_across_stacks(&tx, character_id, self_id, amount)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(freed)
+    }
+
     pub fn consume_item(
         &mut self,
         character_id: i64,
