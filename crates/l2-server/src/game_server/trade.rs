@@ -502,6 +502,8 @@ impl GameRuntime {
             || !is_alive(state, target_char)
             || in_store_mode(state, conn_id)
             || in_store_mode(state, target_conn)
+            || super::olympiad::is_in_active_olympiad_match(state, requester_char)
+            || super::olympiad::is_in_active_olympiad_match(state, target_char)
             || !in_trade_range(state, requester_char, target_char)
         {
             fail(state, outbound);
@@ -699,6 +701,7 @@ impl GameRuntime {
         };
         if !is_tradeable_item(&self.world_data, item)
             || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+            || super::olympiad::is_hero_weapon_untradeable(item.self_id)
         {
             send_action_failed(state, conn_id, outbound);
             return;
@@ -806,7 +809,19 @@ impl GameRuntime {
         let partner_has_summoned = partner_trade.items.iter().any(|l| {
             super::summon::is_summoned_pet_control_item(state, partner_char, l.object_id)
         });
-        if own_has_summoned || partner_has_summoned {
+        let own_has_hero_weapon = active
+            .items
+            .iter()
+            .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
+        let partner_has_hero_weapon = partner_trade
+            .items
+            .iter()
+            .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
+        if own_has_summoned
+            || partner_has_summoned
+            || own_has_hero_weapon
+            || partner_has_hero_weapon
+        {
             cancel_trade_pair(state, char_id, partner_char, outbound);
             return;
         }

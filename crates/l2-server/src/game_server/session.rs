@@ -50,6 +50,7 @@ pub(super) fn despawn_session_actor(
     super::party::on_session_removed(state, conn_id, outbound);
     super::trade::on_session_removed(state, conn_id, outbound);
     super::arena::on_session_removed(state, conn_id, outbound);
+    super::olympiad::on_session_removed(state, conn_id);
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };

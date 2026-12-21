@@ -928,6 +928,7 @@ pub(super) fn build_actor_user_info_with_effects(
             )
         })
         .unwrap_or(0);
+    let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
     let ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -941,6 +942,8 @@ pub(super) fn build_actor_user_info_with_effects(
         now_ms,
         pvp_flag,
         siege_relation,
+        is_noble,
+        is_hero,
     };
     Some(super::packets::build_user_info_and_view_with_context(ch, world_data, &ctx))
 }

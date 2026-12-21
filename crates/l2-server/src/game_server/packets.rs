@@ -266,6 +266,9 @@ pub(super) struct PlayerStatContext<'a> {
     /// Active-siege relation bits (0x200 participant / 0x400 attacker) for the
     /// UserInfo relation field, computed from the live CastleState and position.
     pub siege_relation: i32,
+    /// C4 Noblesse and active Hero aura flags encoded into UserInfo/CharInfo.
+    pub is_noble: bool,
+    pub is_hero: bool,
 }
 
 /// Backwards-compatible wrapper for static callers without active effects.
@@ -323,6 +326,8 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         now_ms: 0,
         pvp_flag,
         siege_relation: 0,
+        is_noble: false,
+        is_hero: false,
     };
     build_user_info_and_view_with_context(ch, world_data, &ctx)
 }
@@ -835,6 +840,8 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[89] = ui_cp;
     ints[90] = weapon_enchant_effect(&paperdoll);
     ints[91] = ch.clan_large_crest_id;
+    ints[92] = i32::from(ctx.is_noble);
+    ints[93] = i32::from(ctx.is_hero);
 
     let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, move_mult, atk_spd_mult, radius, size];
     let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
@@ -894,6 +901,8 @@ pub(super) fn build_user_info_and_view_with_context(
         cp_regen_per_s,
         has_movement_conditioned_stats,
         weight_penalty: additions.weight_penalty,
+        is_noble: ctx.is_noble,
+        is_hero: ctx.is_hero,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
@@ -953,6 +962,8 @@ pub(super) fn build_char_info_packet(
     ints[37..40].fill(0);
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = view.clan_large_crest_id;
+    ints[42] = i32::from(view.is_noble);
+    ints[43] = i32::from(view.is_hero);
 
     let f64s: [f64; CHAR_INFO_F64S_LEN] = [
         view.move_mult,

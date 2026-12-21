@@ -135,6 +135,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("arena", super::arena::handle_bypass_arena),
     ("fisherman", super::fishing::handle_bypass_fisherman),
     ("rift", super::rift::handle_bypass_rift),
+    ("olympiad", super::olympiad::handle_bypass_olympiad),
 ];
 
 #[inline]
@@ -371,6 +372,17 @@ pub(super) fn on_npc_talk(
     }
 
     if super::rift::on_npc_talk_rift(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
+    if super::olympiad::on_npc_talk_olympiad(
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
         return;
     }
 

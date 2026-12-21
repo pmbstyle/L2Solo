@@ -180,7 +180,10 @@ fn derive_death_context_inputs(
         // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
         arena: l2_world_data::zones::is_in_giran_arena(x, y, z),
         explicit_duel: super::arena::check_arena_interaction(state, attacker_id, player_id).1
-            || super::arena::is_arena_death(state, player_id),
+            || super::arena::is_arena_death(state, player_id)
+            || super::olympiad::check_olympiad_interaction(state, attacker_id, player_id)
+                .is_some_and(|(_, suppress)| suppress)
+            || super::olympiad::is_in_active_olympiad_match(state, i64::from(player_id)),
         event: false,
         festival: false,
         pvp_zone: false,
@@ -445,10 +448,10 @@ fn apply_pk_death_drop(
             // rely on kind, id range and starter-catalog checks (D2 item-taxonomy
             // gap; recorded in the registry and gap report).
             is_shadow: false,
-            is_hero: false,
+            is_hero: l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id)),
             is_starter: starter_ids.contains(&item.self_id),
             is_newbie: false,
-            droppable: true,
+            droppable: !super::olympiad::is_hero_weapon_undroppable(item.self_id),
             pet_locked: false,
         };
         if !info.eligible() {

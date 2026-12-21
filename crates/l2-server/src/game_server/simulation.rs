@@ -130,6 +130,7 @@ impl SimulationConfig {
 pub(super) struct WorldSim {
     pub config: SimulationConfig,
     pub seven_signs: SevenSignsState,
+    pub olympiad: super::olympiad::OlympiadState,
     pub living: LivingWorld,
     pub last_observer_publish_ms: i64,
     pub last_status_write_ms: i64,
@@ -156,6 +157,7 @@ impl WorldSim {
         Self {
             config,
             seven_signs: SevenSignsState::default(),
+            olympiad: super::olympiad::OlympiadState::default(),
             living: LivingWorld::default(),
             last_observer_publish_ms: 0,
             last_status_write_ms: 0,

@@ -1128,6 +1128,8 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         cp_regen_per_s: 0.0,
         has_movement_conditioned_stats: false,
         weight_penalty: 0,
+        is_noble: false,
+        is_hero: false,
     }
 }
 
@@ -1564,6 +1566,8 @@ mod tests {
             cp_regen_per_s: 0.0,
             has_movement_conditioned_stats: false,
             weight_penalty: 0,
+            is_noble: false,
+            is_hero: false,
         });
         state.sessions.insert(conn_id, session);
         state.char_to_conn.insert(char_id, conn_id);

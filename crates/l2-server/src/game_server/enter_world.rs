@@ -168,6 +168,8 @@ impl GameRuntime {
 
         let (user_info_pre_pkt, _) =
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
+        super::olympiad::sync_char_caches_from_store(&self.store, state, ch.id);
+        let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
         let stat_ctx = PlayerStatContext {
             expand_inventory_level: expand_inv_level,
             use_computed_stats: true,
@@ -188,6 +190,8 @@ impl GameRuntime {
                 f64::from(ch.loc_z),
                 None,
             ),
+            is_noble,
+            is_hero,
         };
         let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
             build_user_info_and_view_with_context(&ch, &self.world_data, &stat_ctx);

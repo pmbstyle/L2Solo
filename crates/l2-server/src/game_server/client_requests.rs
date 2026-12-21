@@ -478,26 +478,30 @@ impl GameRuntime {
                 match character.items.iter().find(|it| it.id == item_id && it.amount > 0) {
                     None => TrashOutcome::Failed,
                     Some(item) => {
-                        let stackable = self
-                            .world_data
-                            .item_wire
-                            .get(&item.self_id)
-                            .is_some_and(|wire| wire.stackable);
-                        match store.consume_item(char_id, item_id, i64::from(count), stackable) {
-                            Ok(consume_outcome) => {
-                                let after_items = store
-                                    .character_by_id(char_id)
-                                    .map(|ch| ch.items)
-                                    .unwrap_or_default();
-                                let learned_skills = store.skills_for_character(char_id);
-                                TrashOutcome::Done {
-                                    outcome: consume_outcome,
-                                    before_armor_set_ids,
-                                    after_items,
-                                    learned_skills,
+                        if super::olympiad::is_hero_weapon_indestructible(item.self_id) {
+                            TrashOutcome::Failed
+                        } else {
+                            let stackable = self
+                                .world_data
+                                .item_wire
+                                .get(&item.self_id)
+                                .is_some_and(|wire| wire.stackable);
+                            match store.consume_item(char_id, item_id, i64::from(count), stackable) {
+                                Ok(consume_outcome) => {
+                                    let after_items = store
+                                        .character_by_id(char_id)
+                                        .map(|ch| ch.items)
+                                        .unwrap_or_default();
+                                    let learned_skills = store.skills_for_character(char_id);
+                                    TrashOutcome::Done {
+                                        outcome: consume_outcome,
+                                        before_armor_set_ids,
+                                        after_items,
+                                        learned_skills,
+                                    }
                                 }
+                                Err(_) => TrashOutcome::Failed,
                             }
-                            Err(_) => TrashOutcome::Failed,
                         }
                     }
                 }

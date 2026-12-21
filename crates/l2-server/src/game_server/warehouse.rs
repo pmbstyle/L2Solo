@@ -381,6 +381,7 @@ impl GameRuntime {
                 if !can_deposit_item(&self.world_data, item)
                     || amount > item.amount
                     || super::summon::is_summoned_pet_control_item(state, char_id, item_id)
+                    || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     valid = false;
                     break;

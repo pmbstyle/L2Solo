@@ -901,7 +901,7 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         .hot_world
         .get_entity(char_id as u32)
         .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-    if !is_alive {
+    if !is_alive || super::olympiad::is_in_active_olympiad_match(state, char_id) {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;

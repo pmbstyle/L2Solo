@@ -736,7 +736,48 @@ impl WorldStore {
                 rate INTEGER NOT NULL DEFAULT 0,
                 endTime INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (castleId, type)
-            ) WITHOUT ROWID;",
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS olympiad_meta (
+                key TEXT PRIMARY KEY,
+                value INTEGER NOT NULL
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS olympiad_nobles (
+                char_id INTEGER PRIMARY KEY,
+                class_id INTEGER NOT NULL,
+                char_name TEXT NOT NULL,
+                olympiad_points INTEGER NOT NULL,
+                competitions_done INTEGER NOT NULL DEFAULT 0,
+                competitions_won INTEGER NOT NULL DEFAULT 0,
+                competitions_lost INTEGER NOT NULL DEFAULT 0,
+                is_noblesse INTEGER NOT NULL DEFAULT 0,
+                hero_cycle INTEGER NOT NULL DEFAULT 0,
+                hero_win_count INTEGER NOT NULL DEFAULT 0,
+                previous_point INTEGER NOT NULL DEFAULT 0,
+                standby_bonus_claimed_cycle INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS olympiad_fights (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                cycle INTEGER NOT NULL,
+                fight_type TEXT NOT NULL,
+                char_a_id INTEGER NOT NULL,
+                char_b_id INTEGER NOT NULL,
+                winner_id INTEGER,
+                point_delta INTEGER NOT NULL DEFAULT 0,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS heroes (
+                char_id INTEGER PRIMARY KEY,
+                class_id INTEGER NOT NULL,
+                char_name TEXT NOT NULL,
+                cycle INTEGER NOT NULL,
+                stand_by INTEGER NOT NULL DEFAULT 1,
+                abilities_active INTEGER NOT NULL DEFAULT 0,
+                weapon_item_id INTEGER,
+                win_count INTEGER NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
+            );",
         )
         .map_err(sql_err)?;
         // Idempotent column migrations for older saves.
@@ -3866,6 +3907,253 @@ impl WorldStore {
 const MAX_NON_STACKABLE_AWARD: i64 = 148;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OlympiadNobleRow {
+    pub char_id: i64,
+    pub class_id: i64,
+    pub char_name: String,
+    pub olympiad_points: i64,
+    pub competitions_done: i64,
+    pub competitions_won: i64,
+    pub competitions_lost: i64,
+    pub is_noblesse: bool,
+    pub hero_cycle: i64,
+    pub hero_win_count: i64,
+    pub previous_point: i64,
+    pub standby_bonus_claimed_cycle: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OlympiadFightRow {
+    pub id: i64,
+    pub cycle: i64,
+    pub fight_type: String,
+    pub char_a_id: i64,
+    pub char_b_id: i64,
+    pub winner_id: Option<i64>,
+    pub point_delta: i64,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeroRow {
+    pub char_id: i64,
+    pub class_id: i64,
+    pub char_name: String,
+    pub cycle: i64,
+    pub stand_by: bool,
+    pub abilities_active: bool,
+    pub weapon_item_id: Option<i64>,
+    pub win_count: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OlympiadCycleSettlement {
+    pub completed_cycle: i64,
+    pub new_cycle: i64,
+    pub cleared_hero_ids: Vec<i64>,
+    pub impounded_weapon_chars: Vec<i64>,
+    pub new_hero_ids: Vec<i64>,
+}
+
+fn row_to_olympiad_noble(r: &rusqlite::Row<'_>) -> rusqlite::Result<OlympiadNobleRow> {
+    Ok(OlympiadNobleRow {
+        char_id: r.get(0)?,
+        class_id: r.get(1)?,
+        char_name: r.get(2)?,
+        olympiad_points: r.get(3)?,
+        competitions_done: r.get(4)?,
+        competitions_won: r.get(5)?,
+        competitions_lost: r.get(6)?,
+        is_noblesse: r.get::<_, i64>(7)? != 0,
+        hero_cycle: r.get(8)?,
+        hero_win_count: r.get(9)?,
+        previous_point: r.get(10)?,
+        standby_bonus_claimed_cycle: r.get(11)?,
+        updated_at: r.get(12)?,
+    })
+}
+
+fn row_to_olympiad_fight(r: &rusqlite::Row<'_>) -> rusqlite::Result<OlympiadFightRow> {
+    Ok(OlympiadFightRow {
+        id: r.get(0)?,
+        cycle: r.get(1)?,
+        fight_type: r.get(2)?,
+        char_a_id: r.get(3)?,
+        char_b_id: r.get(4)?,
+        winner_id: r.get(5)?,
+        point_delta: r.get(6)?,
+        started_at: r.get(7)?,
+        ended_at: r.get(8)?,
+    })
+}
+
+fn row_to_hero(r: &rusqlite::Row<'_>) -> rusqlite::Result<HeroRow> {
+    Ok(HeroRow {
+        char_id: r.get(0)?,
+        class_id: r.get(1)?,
+        char_name: r.get(2)?,
+        cycle: r.get(3)?,
+        stand_by: r.get::<_, i64>(4)? != 0,
+        abilities_active: r.get::<_, i64>(5)? != 0,
+        weapon_item_id: r.get(6)?,
+        win_count: r.get(7)?,
+        updated_at: r.get(8)?,
+    })
+}
+
+fn tx_character_load(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+) -> io::Result<f64> {
+    let mut stmt = tx
+        .prepare("SELECT selfId, amount FROM items WHERE characterId = ?1 AND amount > 0")
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![character_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })
+        .map_err(sql_err)?;
+    let mut load = 0.0f64;
+    for row in rows {
+        let (sid, amount) = row.map_err(sql_err)?;
+        if let (Ok(uid), Some(wd)) = (u32::try_from(sid), world_data) {
+            if let Some(wire) = wd.item_wire.get(&uid) {
+                if wire.mass.is_finite() && wire.mass > 0.0 {
+                    load += wire.mass * (amount as f64);
+                }
+            }
+        }
+    }
+    Ok(load)
+}
+
+/// Verifies that crediting `qty` units of stackable `self_id` (splitting at
+/// `i32::MAX` per row) fits within `max_slots` (when `max_slots > 0`).
+fn tx_check_stackable_slots(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    self_id: u32,
+    qty: i64,
+    max_slots: usize,
+) -> io::Result<()> {
+    if max_slots == 0 || qty <= 0 {
+        return Ok(());
+    }
+    let max_stack = i64::from(i32::MAX);
+    let mut stmt = tx
+        .prepare(
+            "SELECT selfId, enchant, petData, amount FROM items \
+             WHERE characterId = ?1 AND amount > 0",
+        )
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![character_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(sql_err)?;
+    let mut used_slots = 0usize;
+    let mut free_cap: i128 = 0;
+    for row in rows {
+        let (sid, enchant, pet, amount) = row.map_err(sql_err)?;
+        used_slots += 1;
+        if sid == i64::from(self_id) && enchant == 0 && pet.is_none() {
+            free_cap += i128::from((max_stack - amount).max(0));
+        }
+    }
+    let overflow = (i128::from(qty) - free_cap).max(0);
+    let extra_slots = if overflow == 0 {
+        0usize
+    } else {
+        let step = i128::from(max_stack);
+        usize::try_from((overflow + step - 1) / step).unwrap_or(usize::MAX)
+    };
+    if used_slots.saturating_add(extra_slots) > max_slots {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "inventory is full",
+        ));
+    }
+    Ok(())
+}
+
+/// Credits `total_amount` of a stackable item in `i32::MAX`-safe chunks without
+/// overflowing any existing stack row.
+fn tx_add_stackable_i32_safe(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    self_id: u32,
+    name: &str,
+    mut total_amount: i64,
+) -> io::Result<()> {
+    if total_amount <= 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "stackable credit amount must be positive",
+        ));
+    }
+    let max_stack = i64::from(i32::MAX);
+    let existing_rows: Vec<(i64, i64)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+                 ORDER BY id ASC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id, i64::from(self_id)], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+    };
+    for (row_id, row_amount) in existing_rows {
+        if total_amount == 0 {
+            break;
+        }
+        let room = (max_stack - row_amount).max(0);
+        let add_here = total_amount.min(room);
+        if add_here > 0 {
+            tx.execute(
+                "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                params![row_amount + add_here, row_id, character_id],
+            )
+            .map_err(sql_err)?;
+            total_amount -= add_here;
+        }
+    }
+    let item_name = if name.is_empty() {
+        world_data
+            .and_then(|wd| wd.item_wire.get(&self_id))
+            .map(|w| w.name.clone())
+            .unwrap_or_default()
+    } else {
+        name.to_string()
+    };
+    while total_amount > 0 {
+        let chunk = total_amount.min(max_stack);
+        tx.execute(
+            "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+             VALUES (?1, ?2, ?3, 0, 0, 0, ?4)",
+            params![i64::from(self_id), item_name, chunk, character_id],
+        )
+        .map_err(sql_err)?;
+        total_amount -= chunk;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddItemSpec {
     pub self_id: u32,
     pub name: String,
@@ -6279,6 +6567,1057 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(total)
+    }
+
+    /// Reads or initializes the persisted monthly Olympiad cycle end epoch (ms).
+    pub fn ensure_olympiad_cycle_end_ms(&mut self, default_end_ms: i64) -> io::Result<i64> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let val: Option<i64> = tx
+            .query_row(
+                "SELECT value FROM olympiad_meta WHERE key = 'cycle_end_ms'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let resolved = match val {
+            Some(ms) => ms,
+            None => {
+                tx.execute(
+                    "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
+                     ON CONFLICT(key) DO NOTHING",
+                    params![default_end_ms],
+                )
+                .map_err(sql_err)?;
+                default_end_ms
+            }
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok(resolved)
+    }
+
+    /// Reads the persisted Olympiad cycle counter (defaults to `1`).
+    pub fn olympiad_current_cycle(&self) -> io::Result<i64> {
+        let val: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT value FROM olympiad_meta WHERE key = 'current_cycle'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        Ok(val.unwrap_or(1).max(1))
+    }
+
+    /// Fetches one `olympiad_nobles` row by character ID.
+    pub fn olympiad_noble(&self, char_id: i64) -> io::Result<Option<OlympiadNobleRow>> {
+        self.conn
+            .query_row(
+                "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+                 competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+                 previous_point, standby_bonus_claimed_cycle, updated_at \
+                 FROM olympiad_nobles WHERE char_id = ?1",
+                params![char_id],
+                row_to_olympiad_noble,
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Lists all `olympiad_nobles` rows ordered by points descending.
+    pub fn list_olympiad_nobles(&self) -> io::Result<Vec<OlympiadNobleRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+                 competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+                 previous_point, standby_bonus_claimed_cycle, updated_at \
+                 FROM olympiad_nobles ORDER BY olympiad_points DESC, competitions_done DESC, char_id ASC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], row_to_olympiad_noble)
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Fetches one `heroes` row by character ID.
+    pub fn hero_by_char(&self, char_id: i64) -> io::Result<Option<HeroRow>> {
+        self.conn
+            .query_row(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at \
+                 FROM heroes WHERE char_id = ?1",
+                params![char_id],
+                row_to_hero,
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Lists all current `heroes` rows ordered by class ID.
+    pub fn list_heroes(&self) -> io::Result<Vec<HeroRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at \
+                 FROM heroes ORDER BY class_id ASC, char_id ASC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt.query_map([], row_to_hero).map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Lists recorded `olympiad_fights`, optionally filtered by `cycle`.
+    pub fn list_olympiad_fights(&self, cycle: Option<i64>) -> io::Result<Vec<OlympiadFightRow>> {
+        let sql = if cycle.is_some() {
+            "SELECT id, cycle, fight_type, char_a_id, char_b_id, winner_id, point_delta, \
+             started_at, ended_at FROM olympiad_fights WHERE cycle = ?1 ORDER BY id ASC"
+        } else {
+            "SELECT id, cycle, fight_type, char_a_id, char_b_id, winner_id, point_delta, \
+             started_at, ended_at FROM olympiad_fights ORDER BY id ASC"
+        };
+        let mut stmt = self.conn.prepare(sql).map_err(sql_err)?;
+        let mapped = if let Some(c) = cycle {
+            stmt.query_map(params![c], row_to_olympiad_fight)
+        } else {
+            stmt.query_map([], row_to_olympiad_fight)
+        }
+        .map_err(sql_err)?;
+        mapped.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Atomically evaluates and persists a Noblesse grant via
+    /// `l2_siege_core::olympiad::evaluate_noblesse_grant`, initializing `olympiad_nobles`
+    /// with `OLYMPIAD_INITIAL_POINTS` and granting missing Noblesse skills in one
+    /// `IMMEDIATE` transaction. Returns `(eligible, granted_status, row)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn grant_noblesse_atomic(
+        &mut self,
+        params: &l2_siege_core::olympiad::NoblesseParams,
+        char_id: i64,
+        class_id: i32,
+        char_name: &str,
+        subclass_level: i64,
+        third_class: bool,
+        path_quest_done: bool,
+        skills_to_grant: &[NewSkillSpec],
+        now_ms: i64,
+    ) -> io::Result<(bool, bool, OlympiadNobleRow)> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+
+        let existing: Option<OlympiadNobleRow> = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+                 competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+                 previous_point, standby_bonus_claimed_cycle, updated_at \
+                 FROM olympiad_nobles WHERE char_id = ?1",
+                params![char_id],
+                row_to_olympiad_noble,
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let existing_status = existing.as_ref().is_some_and(|r| r.is_noblesse);
+        let (eligible, granted) = l2_siege_core::olympiad::evaluate_noblesse_grant(
+            params,
+            subclass_level,
+            third_class,
+            path_quest_done,
+            existing_status,
+        );
+
+        let row = if granted {
+            if let Some(mut cur) = existing {
+                if !cur.is_noblesse {
+                    tx.execute(
+                        "UPDATE olympiad_nobles SET is_noblesse = 1, class_id = ?1, \
+                         char_name = ?2, updated_at = ?3 WHERE char_id = ?4",
+                        params![i64::from(class_id), char_name, now_ms, char_id],
+                    )
+                    .map_err(sql_err)?;
+                    cur.is_noblesse = true;
+                    cur.class_id = i64::from(class_id);
+                    cur.char_name = char_name.to_string();
+                    cur.updated_at = now_ms;
+                }
+                cur
+            } else {
+                let init_pts = l2_siege_core::olympiad::OLYMPIAD_INITIAL_POINTS;
+                tx.execute(
+                    "INSERT INTO olympiad_nobles \
+                     (char_id, class_id, char_name, olympiad_points, competitions_done, \
+                      competitions_won, competitions_lost, is_noblesse, hero_cycle, \
+                      hero_win_count, previous_point, standby_bonus_claimed_cycle, updated_at) \
+                     VALUES (?1, ?2, ?3, ?4, 0, 0, 0, 1, 0, 0, 0, 0, ?5)",
+                    params![char_id, i64::from(class_id), char_name, init_pts, now_ms],
+                )
+                .map_err(sql_err)?;
+                OlympiadNobleRow {
+                    char_id,
+                    class_id: i64::from(class_id),
+                    char_name: char_name.to_string(),
+                    olympiad_points: init_pts,
+                    competitions_done: 0,
+                    competitions_won: 0,
+                    competitions_lost: 0,
+                    is_noblesse: true,
+                    hero_cycle: 0,
+                    hero_win_count: 0,
+                    previous_point: 0,
+                    standby_bonus_claimed_cycle: 0,
+                    updated_at: now_ms,
+                }
+            }
+        } else if let Some(cur) = existing {
+            cur
+        } else {
+            OlympiadNobleRow {
+                char_id,
+                class_id: i64::from(class_id),
+                char_name: char_name.to_string(),
+                olympiad_points: 0,
+                competitions_done: 0,
+                competitions_won: 0,
+                competitions_lost: 0,
+                is_noblesse: false,
+                hero_cycle: 0,
+                hero_win_count: 0,
+                previous_point: 0,
+                standby_bonus_claimed_cycle: 0,
+                updated_at: now_ms,
+            }
+        };
+
+        if granted && !existing_status {
+            for sk in skills_to_grant {
+                tx.execute(
+                    "INSERT INTO skills (characterId, selfId, name, passive, level) \
+                     VALUES (?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(characterId, selfId) DO NOTHING",
+                    params![
+                        char_id,
+                        i64::from(sk.self_id),
+                        sk.name,
+                        i64::from(sk.passive),
+                        i64::from(sk.level),
+                    ],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok((eligible, granted, row))
+    }
+
+    /// Ensures an `olympiad_nobles` row exists for an existing character (initializes with
+    /// `OLYMPIAD_INITIAL_POINTS` on insert) inside a single `IMMEDIATE` transaction.
+    pub fn ensure_olympiad_noble_atomic(
+        &mut self,
+        char_id: i64,
+        class_id: i32,
+        char_name: &str,
+        is_noblesse: bool,
+        now_ms: i64,
+    ) -> io::Result<OlympiadNobleRow> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, char_id)?;
+        let existing: Option<OlympiadNobleRow> = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+                 competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+                 previous_point, standby_bonus_claimed_cycle, updated_at \
+                 FROM olympiad_nobles WHERE char_id = ?1",
+                params![char_id],
+                row_to_olympiad_noble,
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let row = if let Some(mut cur) = existing {
+            if is_noblesse && !cur.is_noblesse {
+                tx.execute(
+                    "UPDATE olympiad_nobles SET is_noblesse = 1, class_id = ?1, \
+                     char_name = ?2, updated_at = ?3 WHERE char_id = ?4",
+                    params![i64::from(class_id), char_name, now_ms, char_id],
+                )
+                .map_err(sql_err)?;
+                cur.is_noblesse = true;
+                cur.class_id = i64::from(class_id);
+                cur.char_name = char_name.to_string();
+                cur.updated_at = now_ms;
+            }
+            cur
+        } else {
+            let init_pts = l2_siege_core::olympiad::OLYMPIAD_INITIAL_POINTS;
+            tx.execute(
+                "INSERT INTO olympiad_nobles \
+                 (char_id, class_id, char_name, olympiad_points, competitions_done, \
+                  competitions_won, competitions_lost, is_noblesse, hero_cycle, \
+                  hero_win_count, previous_point, standby_bonus_claimed_cycle, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4, 0, 0, 0, ?5, 0, 0, 0, 0, ?6)",
+                params![
+                    char_id,
+                    i64::from(class_id),
+                    char_name,
+                    init_pts,
+                    i64::from(is_noblesse),
+                    now_ms,
+                ],
+            )
+            .map_err(sql_err)?;
+            OlympiadNobleRow {
+                char_id,
+                class_id: i64::from(class_id),
+                char_name: char_name.to_string(),
+                olympiad_points: init_pts,
+                competitions_done: 0,
+                competitions_won: 0,
+                competitions_lost: 0,
+                is_noblesse,
+                hero_cycle: 0,
+                hero_win_count: 0,
+                previous_point: 0,
+                standby_bonus_claimed_cycle: 0,
+                updated_at: now_ms,
+            }
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok(row)
+    }
+
+    /// Atomically settles one Olympiad match via `l2_siege_core::olympiad::olympiad_point_transfer`,
+    /// updating both participants' `olympiad_nobles` rows and inserting the `olympiad_fights` record
+    /// inside a single `IMMEDIATE` transaction. Returns `(delta, winner_or_a_after, loser_or_b_after)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn settle_olympiad_match_atomic(
+        &mut self,
+        cycle: i64,
+        fight_type: &str,
+        char_a_id: i64,
+        char_b_id: i64,
+        winner_id: Option<i64>,
+        divisor: i64,
+        started_at: i64,
+        ended_at: i64,
+    ) -> io::Result<(i64, i64, i64)> {
+        if char_a_id == char_b_id {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "olympiad match participants must be distinct",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let load_pts = |cid: i64| -> io::Result<i64> {
+            tx.query_row(
+                "SELECT olympiad_points FROM olympiad_nobles WHERE char_id = ?1",
+                params![cid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("olympiad noble row missing for char_id={cid}"),
+                )
+            })
+        };
+        let pts_a = load_pts(char_a_id)?;
+        let pts_b = load_pts(char_b_id)?;
+
+        let (delta, after_w_or_a, after_l_or_b) = match winner_id {
+            Some(wid) if wid == char_a_id || wid == char_b_id => {
+                let (lid, w_pts, l_pts) = if wid == char_a_id {
+                    (char_b_id, pts_a, pts_b)
+                } else {
+                    (char_a_id, pts_b, pts_a)
+                };
+                let (delta, w_after, l_after) =
+                    l2_siege_core::olympiad::olympiad_point_transfer(w_pts, l_pts, divisor);
+                tx.execute(
+                    "UPDATE olympiad_nobles SET olympiad_points = ?1, \
+                     competitions_done = competitions_done + 1, \
+                     competitions_won = competitions_won + 1, \
+                     updated_at = ?2 WHERE char_id = ?3",
+                    params![w_after, ended_at, wid],
+                )
+                .map_err(sql_err)?;
+                tx.execute(
+                    "UPDATE olympiad_nobles SET olympiad_points = ?1, \
+                     competitions_done = competitions_done + 1, \
+                     competitions_lost = competitions_lost + 1, \
+                     updated_at = ?2 WHERE char_id = ?3",
+                    params![l_after, ended_at, lid],
+                )
+                .map_err(sql_err)?;
+                tx.execute(
+                    "INSERT INTO olympiad_fights \
+                     (cycle, fight_type, char_a_id, char_b_id, winner_id, point_delta, started_at, ended_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![cycle, fight_type, char_a_id, char_b_id, wid, delta, started_at, ended_at],
+                )
+                .map_err(sql_err)?;
+                (delta, w_after, l_after)
+            }
+            None => {
+                tx.execute(
+                    "UPDATE olympiad_nobles SET competitions_done = competitions_done + 1, \
+                     updated_at = ?1 WHERE char_id IN (?2, ?3)",
+                    params![ended_at, char_a_id, char_b_id],
+                )
+                .map_err(sql_err)?;
+                tx.execute(
+                    "INSERT INTO olympiad_fights \
+                     (cycle, fight_type, char_a_id, char_b_id, winner_id, point_delta, started_at, ended_at) \
+                     VALUES (?1, ?2, ?3, ?4, NULL, 0, ?5, ?6)",
+                    params![cycle, fight_type, char_a_id, char_b_id, started_at, ended_at],
+                )
+                .map_err(sql_err)?;
+                (0, pts_a, pts_b)
+            }
+            Some(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "olympiad winner must be a match participant",
+                ));
+            }
+        };
+
+        tx.commit().map_err(sql_err)?;
+        Ok((delta, after_w_or_a, after_l_or_b))
+    }
+
+    /// Atomically exchanges Olympiad points for Noblesse Gate Passes (`6651`) via
+    /// `l2_siege_core::olympiad::olympiad_point_exchange` inside a single `IMMEDIATE`
+    /// transaction. Rejects `points <= OLYMPIAD_EXCHANGE_THRESHOLD` (`40`), full bag,
+    /// or weight overflow, rolling back all changes on error.
+    pub fn exchange_olympiad_points_atomic(
+        &mut self,
+        char_id: i64,
+        gate_pass_item_id: u32,
+        gate_pass_name: &str,
+        max_slots: usize,
+        max_load: f64,
+        unit_weight: f64,
+        now_ms: i64,
+    ) -> io::Result<(i64, i64)> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+
+        let points: i64 = tx
+            .query_row(
+                "SELECT olympiad_points FROM olympiad_nobles WHERE char_id = ?1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "character is not an olympiad noble")
+            })?;
+        let (can_exchange, exchangeable_points, gate_passes) =
+            l2_siege_core::olympiad::olympiad_point_exchange(points);
+        if !can_exchange || exchangeable_points <= 0 || gate_passes <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "olympiad points must exceed 40 to exchange for Noblesse Gate Passes",
+            ));
+        }
+
+        // Check exact slot availability including i32::MAX overflow stack splitting.
+        tx_check_stackable_slots(&tx, char_id, gate_pass_item_id, gate_passes, max_slots)?;
+        if unit_weight > 0.0 && max_load > 0.0 {
+            let cur_load = tx_character_load(&tx, world_data.as_deref(), char_id)?;
+            if cur_load + unit_weight * (gate_passes as f64) > max_load {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "weight limit exceeded",
+                ));
+            }
+        }
+
+        let new_points = points - exchangeable_points;
+        let updated = tx
+            .execute(
+                "UPDATE olympiad_nobles SET olympiad_points = ?1, updated_at = ?2 \
+                 WHERE char_id = ?3 AND olympiad_points = ?4",
+                params![new_points, now_ms, char_id, points],
+            )
+            .map_err(sql_err)?;
+        if updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "olympiad points changed concurrently",
+            ));
+        }
+        tx_add_stackable_i32_safe(
+            &tx,
+            world_data.as_deref(),
+            char_id,
+            gate_pass_item_id,
+            gate_pass_name,
+            gate_passes,
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok((exchangeable_points, gate_passes))
+    }
+
+    /// Atomically claims the Hero / standby Gate Pass bonus via
+    /// `l2_siege_core::olympiad::olympiad_hero_standby_bonus` inside a single
+    /// `IMMEDIATE` transaction (at most once per hero cycle).
+    pub fn claim_hero_standby_bonus_atomic(
+        &mut self,
+        char_id: i64,
+        promotion_enabled: bool,
+        gate_pass_item_id: u32,
+        gate_pass_name: &str,
+        max_slots: usize,
+        now_ms: i64,
+    ) -> io::Result<i64> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+
+        let hero = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                params![char_id],
+                row_to_hero,
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(hero_row) = hero else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "character is not a hero",
+            ));
+        };
+        let (eligible, active, passes) = l2_siege_core::olympiad::olympiad_hero_standby_bonus(
+            promotion_enabled,
+            true,
+            hero_row.stand_by,
+        );
+        if !eligible || !active || passes <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "hero standby bonus is not active",
+            ));
+        }
+
+        let claimed_cycle: i64 = tx
+            .query_row(
+                "SELECT standby_bonus_claimed_cycle FROM olympiad_nobles WHERE char_id = ?1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        if claimed_cycle >= hero_row.cycle {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "hero standby bonus already claimed for this cycle",
+            ));
+        }
+
+        tx_check_stackable_slots(&tx, char_id, gate_pass_item_id, passes, max_slots)?;
+
+        tx.execute(
+            "INSERT INTO olympiad_nobles \
+             (char_id, class_id, char_name, olympiad_points, competitions_done, \
+              competitions_won, competitions_lost, is_noblesse, hero_cycle, \
+              hero_win_count, previous_point, standby_bonus_claimed_cycle, updated_at) \
+             VALUES (?1, ?2, ?3, 0, 0, 0, 0, 1, ?4, ?5, 0, ?4, ?6) \
+             ON CONFLICT(char_id) DO UPDATE SET standby_bonus_claimed_cycle = ?4, updated_at = ?6",
+            params![
+                char_id,
+                hero_row.class_id,
+                hero_row.char_name,
+                hero_row.cycle,
+                hero_row.win_count,
+                now_ms,
+            ],
+        )
+        .map_err(sql_err)?;
+        tx_add_stackable_i32_safe(
+            &tx,
+            world_data.as_deref(),
+            char_id,
+            gate_pass_item_id,
+            gate_pass_name,
+            passes,
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(passes)
+    }
+
+    /// Atomically runs the monthly Olympiad cycle settlement:
+    /// 1. Clears previous cycle heroes via `hero_status_at_cycle_boundary` and impounds
+    ///    all Hero weapons (`6611..=6621`) from their inventories.
+    /// 2. Selects new Heroes per class via `select_hero_for_class` (exact ties yield no hero).
+    /// 3. Resets every noble row via `reset_olympiad_season_row`.
+    /// 4. Inserts newly selected Heroes in standby via `award_hero_standby`.
+    /// 5. Advances `olympiad_meta('current_cycle')` to `completed_cycle + 1`.
+    pub fn settle_olympiad_cycle_atomic(
+        &mut self,
+        params: &l2_siege_core::olympiad::OlympiadParams,
+        now_ms: i64,
+    ) -> io::Result<OlympiadCycleSettlement> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+
+        let completed_cycle: i64 = tx
+            .query_row(
+                "SELECT value FROM olympiad_meta WHERE key = 'current_cycle'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(1)
+            .max(1);
+        let new_cycle = completed_cycle.saturating_add(1);
+
+        // Flush pending hot state for any old hero before deleting weapons.
+        let old_heroes: Vec<HeroRow> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                     weapon_item_id, win_count, updated_at FROM heroes",
+                )
+                .map_err(sql_err)?;
+            let rows = stmt.query_map([], row_to_hero).map_err(sql_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+        };
+        let old_hero_ids: Vec<i64> = old_heroes.iter().map(|h| h.char_id).collect();
+        if !old_hero_ids.is_empty() {
+            flush_pending_chars_in_tx(&tx, &self.pending, &old_hero_ids)?;
+        }
+
+        let mut cleared_hero_ids = Vec::new();
+        let mut impounded_weapon_chars = Vec::new();
+        for old in &old_heroes {
+            let status = l2_siege_core::olympiad::HeroStatus {
+                is_hero: true,
+                hero_class_id: old.class_id,
+                hero_cycle: old.cycle,
+                hero_weapon_granted: old.weapon_item_id.is_some(),
+                stand_by: old.stand_by,
+                abilities_active: old.abilities_active,
+            };
+            let next = l2_siege_core::olympiad::hero_status_at_cycle_boundary(
+                status,
+                completed_cycle.min(old.cycle),
+            );
+            if !next.is_hero {
+                let deleted_items = tx
+                    .execute(
+                        "DELETE FROM items WHERE characterId = ?1 AND selfId BETWEEN ?2 AND ?3",
+                        params![
+                            old.char_id,
+                            l2_siege_core::olympiad::HERO_WEAPON_ID_MIN,
+                            l2_siege_core::olympiad::HERO_WEAPON_ID_MAX,
+                        ],
+                    )
+                    .map_err(sql_err)?;
+                if deleted_items > 0 {
+                    impounded_weapon_chars.push(old.char_id);
+                }
+                tx.execute("DELETE FROM heroes WHERE char_id = ?1", params![old.char_id])
+                    .map_err(sql_err)?;
+                cleared_hero_ids.push(old.char_id);
+            }
+        }
+
+        // Load all noble rows and join live character level/class from `characters`.
+        let nobles: Vec<OlympiadNobleRow> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT char_id, class_id, char_name, olympiad_points, competitions_done, \
+                     competitions_won, competitions_lost, is_noblesse, hero_cycle, hero_win_count, \
+                     previous_point, standby_bonus_claimed_cycle, updated_at \
+                     FROM olympiad_nobles ORDER BY char_id ASC",
+                )
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map([], row_to_olympiad_noble)
+                .map_err(sql_err)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+        };
+
+        let mut entries: Vec<l2_siege_core::olympiad::OlympiadEntry> =
+            Vec::with_capacity(nobles.len());
+        let mut class_ids: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
+        for noble in &nobles {
+            let char_info: Option<(i64, i64)> = tx
+                .query_row(
+                    "SELECT level, classId FROM characters WHERE id = ?1",
+                    params![noble.char_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let (level, char_class_id) = char_info.unwrap_or((0, noble.class_id));
+            let third_class =
+                i32::try_from(char_class_id).is_ok_and(|cid| {
+                    l2_quest_core::third_profession::by_third_class(cid).is_some()
+                });
+            let main_class = char_class_id == noble.class_id;
+            class_ids.insert(noble.class_id);
+            entries.push(l2_siege_core::olympiad::OlympiadEntry {
+                id: noble.char_id.to_string(),
+                noblesse: noble.is_noblesse,
+                third_class,
+                main_class,
+                level,
+                class_id: noble.class_id,
+                points: noble.olympiad_points,
+                match_count: noble.competitions_done,
+                wins: noble.competitions_won,
+            });
+        }
+
+        let mut winner_ids: std::collections::HashSet<i64> = std::collections::HashSet::new();
+        for class_id in class_ids {
+            for winner_str in
+                l2_siege_core::olympiad::select_hero_for_class(params, class_id, &entries)
+            {
+                if let Ok(cid) = winner_str.parse::<i64>() {
+                    winner_ids.insert(cid);
+                }
+            }
+        }
+
+        let mut new_hero_ids = Vec::new();
+        for noble in &nobles {
+            let is_winner = winner_ids.contains(&noble.char_id);
+            let outcome = l2_siege_core::olympiad::reset_olympiad_season_row(
+                is_winner,
+                noble.hero_win_count,
+                noble.olympiad_points,
+            );
+            tx.execute(
+                "UPDATE olympiad_nobles SET olympiad_points = ?1, competitions_done = ?2, \
+                 competitions_won = ?3, competitions_lost = ?4, previous_point = ?5, \
+                 hero_win_count = ?6, hero_cycle = ?7, updated_at = ?8 WHERE char_id = ?9",
+                params![
+                    outcome.olympiad_point,
+                    outcome.match_count,
+                    outcome.olympiad_win_count,
+                    outcome.olympiad_lose_count,
+                    outcome.previous_point,
+                    outcome.hero_win_count,
+                    if is_winner { new_cycle } else { 0 },
+                    now_ms,
+                    noble.char_id,
+                ],
+            )
+            .map_err(sql_err)?;
+            if is_winner {
+                let awarded = l2_siege_core::olympiad::award_hero_standby(new_cycle, noble.class_id);
+                tx.execute(
+                    "INSERT INTO heroes \
+                     (char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                      weapon_item_id, win_count, updated_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8) \
+                     ON CONFLICT(char_id) DO UPDATE SET class_id = ?2, char_name = ?3, \
+                      cycle = ?4, stand_by = ?5, abilities_active = ?6, weapon_item_id = NULL, \
+                      win_count = ?7, updated_at = ?8",
+                    params![
+                        noble.char_id,
+                        awarded.hero_class_id,
+                        noble.char_name,
+                        awarded.hero_cycle,
+                        i64::from(awarded.stand_by),
+                        i64::from(awarded.abilities_active),
+                        outcome.hero_win_count.max(1),
+                        now_ms,
+                    ],
+                )
+                .map_err(sql_err)?;
+                new_hero_ids.push(noble.char_id);
+            }
+        }
+
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('current_cycle', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![new_cycle],
+        )
+        .map_err(sql_err)?;
+        const OLYMPIAD_CYCLE_DURATION_MS: i64 = 30 * 86_400 * 1_000;
+        let next_end_ms = now_ms.saturating_add(OLYMPIAD_CYCLE_DURATION_MS);
+        tx.execute(
+            "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_end_ms', ?1) \
+             ON CONFLICT(key) DO UPDATE SET value = ?1",
+            params![next_end_ms],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        for cid in old_hero_ids {
+            self.pending.remove(&cid);
+        }
+        Ok(OlympiadCycleSettlement {
+            completed_cycle,
+            new_cycle,
+            cleared_hero_ids,
+            impounded_weapon_chars,
+            new_hero_ids,
+        })
+    }
+
+    /// Atomically activates a standby Hero at the Monument of Heroes via
+    /// `l2_siege_core::olympiad::activate_hero_at_monument`.
+    pub fn activate_hero_at_monument_atomic(
+        &mut self,
+        char_id: i64,
+        now_ms: i64,
+    ) -> io::Result<HeroRow> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let mut row = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                params![char_id],
+                row_to_hero,
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "character is not a hero")
+            })?;
+        let status = l2_siege_core::olympiad::HeroStatus {
+            is_hero: true,
+            hero_class_id: row.class_id,
+            hero_cycle: row.cycle,
+            hero_weapon_granted: row.weapon_item_id.is_some(),
+            stand_by: row.stand_by,
+            abilities_active: row.abilities_active,
+        };
+        let next = l2_siege_core::olympiad::activate_hero_at_monument(status);
+        tx.execute(
+            "UPDATE heroes SET stand_by = ?1, abilities_active = ?2, updated_at = ?3 \
+             WHERE char_id = ?4",
+            params![
+                i64::from(next.stand_by),
+                i64::from(next.abilities_active),
+                now_ms,
+                char_id,
+            ],
+        )
+        .map_err(sql_err)?;
+        row.stand_by = next.stand_by;
+        row.abilities_active = next.abilities_active;
+        row.updated_at = now_ms;
+        tx.commit().map_err(sql_err)?;
+        Ok(row)
+    }
+
+    /// Atomically grants a Hero weapon (`6611..=6621`) at the Monument of Heroes.
+    /// Rejects non-heroes, invalid item IDs, duplicate grants, and full inventories.
+    pub fn grant_hero_weapon_atomic(
+        &mut self,
+        char_id: i64,
+        item_id: i64,
+        item_name: &str,
+        max_slots: usize,
+        now_ms: i64,
+    ) -> io::Result<ItemRecord> {
+        if !l2_siege_core::olympiad::is_hero_weapon_id(item_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "item id is not a C4 Hero weapon",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+
+        let row = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                params![char_id],
+                row_to_hero,
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "character is not a hero")
+            })?;
+        if row.weapon_item_id.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "hero weapon already granted",
+            ));
+        }
+        let existing_hero_weapon: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM items \
+                 WHERE characterId = ?1 AND selfId BETWEEN ?2 AND ?3 AND amount > 0",
+                params![
+                    char_id,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MIN,
+                    l2_siege_core::olympiad::HERO_WEAPON_ID_MAX,
+                ],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if existing_hero_weapon > 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "character already possesses a hero weapon",
+            ));
+        }
+        let used_slots: usize = tx
+            .query_row(
+                "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND amount > 0",
+                params![char_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(sql_err)?
+            .max(0) as usize;
+        if max_slots > 0 && used_slots >= max_slots {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "inventory is full",
+            ));
+        }
+
+        let created = tx_add_item(
+            &tx,
+            world_data.as_deref(),
+            char_id,
+            AddItemSpec {
+                self_id: item_id as u32,
+                name: item_name.to_string(),
+                amount: 1,
+                enchant: 0,
+                slot: 0,
+                stackable: false,
+            },
+        )?;
+        let item = created.into_iter().next().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::Other, "hero weapon insert returned no row")
+        })?;
+        tx.execute(
+            "UPDATE heroes SET weapon_item_id = ?1, updated_at = ?2 WHERE char_id = ?3",
+            params![item_id, now_ms, char_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(item)
+    }
+
+    /// Atomically returns/impounds a character's granted Hero weapon (`6611..=6621`)
+    /// via `l2_siege_core::olympiad::impound_hero_weapon`, returning them to standby
+    /// with abilities deactivated.
+    pub fn return_hero_weapon_atomic(
+        &mut self,
+        char_id: i64,
+        now_ms: i64,
+    ) -> io::Result<HeroRow> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        tx_require_character(&tx, char_id)?;
+
+        let mut row = tx
+            .query_row(
+                "SELECT char_id, class_id, char_name, cycle, stand_by, abilities_active, \
+                 weapon_item_id, win_count, updated_at FROM heroes WHERE char_id = ?1",
+                params![char_id],
+                row_to_hero,
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "character is not a hero")
+            })?;
+        if row.weapon_item_id.is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "no hero weapon is currently granted",
+            ));
+        }
+        let status = l2_siege_core::olympiad::HeroStatus {
+            is_hero: true,
+            hero_class_id: row.class_id,
+            hero_cycle: row.cycle,
+            hero_weapon_granted: true,
+            stand_by: row.stand_by,
+            abilities_active: row.abilities_active,
+        };
+        let next = l2_siege_core::olympiad::impound_hero_weapon(status);
+        tx.execute(
+            "DELETE FROM items WHERE characterId = ?1 AND selfId BETWEEN ?2 AND ?3",
+            params![
+                char_id,
+                l2_siege_core::olympiad::HERO_WEAPON_ID_MIN,
+                l2_siege_core::olympiad::HERO_WEAPON_ID_MAX,
+            ],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE heroes SET weapon_item_id = NULL, stand_by = ?1, abilities_active = ?2, \
+             updated_at = ?3 WHERE char_id = ?4",
+            params![
+                i64::from(next.stand_by),
+                i64::from(next.abilities_active),
+                now_ms,
+                char_id,
+            ],
+        )
+        .map_err(sql_err)?;
+        row.weapon_item_id = None;
+        row.stand_by = next.stand_by;
+        row.abilities_active = next.abilities_active;
+        row.updated_at = now_ms;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(row)
     }
 
     /// Atomically unseals or upgrades an unequipped item at the Blacksmith of Mammon inside
