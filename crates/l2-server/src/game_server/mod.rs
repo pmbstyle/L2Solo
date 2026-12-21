@@ -1435,8 +1435,12 @@ impl GameRuntime {
                     Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
                 })
                 .collect();
+            let was_initialized = state.sim.living.initialized;
             let WorldSim { config, living, .. } = &mut state.sim;
             living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
+            if !was_initialized && living.initialized {
+                siege::hydrate_castle_registrations_into_runtime(&self.store, &mut living.sieges);
+            }
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
             bots_changed = bot_visibility::sync_visible_bots(
                 &self.world_data,

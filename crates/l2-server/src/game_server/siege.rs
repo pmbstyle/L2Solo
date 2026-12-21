@@ -399,12 +399,31 @@ pub(super) fn siege_bypass(
                             castle
                                 .registrations
                                 .push((view.viewer_clan_id, "attacker".to_string()));
+                            if let Ok(mut st) = runtime.store.lock() {
+                                if let Err(err) = st.save_castle_siege_registrations(
+                                    i64::from(castle_id),
+                                    &castle.registrations,
+                                ) {
+                                    eprintln!("l2-server: failed to save siege registrations for castle {castle_id}: {err}");
+                                }
+                            }
                         }
                     }
                     "cancel" => {
+                        let prev_len = castle.registrations.len();
                         castle
                             .registrations
                             .retain(|(id, _)| *id != view.viewer_clan_id);
+                        if castle.registrations.len() != prev_len {
+                            if let Ok(mut st) = runtime.store.lock() {
+                                if let Err(err) = st.save_castle_siege_registrations(
+                                    i64::from(castle_id),
+                                    &castle.registrations,
+                                ) {
+                                    eprintln!("l2-server: failed to save siege registrations for castle {castle_id}: {err}");
+                                }
+                            }
+                        }
                     }
                     "defend" => {
                         message = "Defender registration is not available.".to_string();
@@ -447,6 +466,32 @@ pub(super) fn castle_defender_restart_coords(castle_id: u32) -> Option<(i32, i32
         f64_to_i32(pos.loc_y),
         f64_to_i32(pos.loc_z),
     ))
+}
+
+/// Hydrates persisted siege `registrations` from `castle_sieges.state` into `living.sieges` on boot.
+pub(super) fn hydrate_castle_registrations_into_runtime(
+    store: &Arc<Mutex<WorldStore>>,
+    sieges: &mut [super::living_world::CastleState],
+) {
+    let reg_map = match store.lock() {
+        Ok(st) => match st.load_castle_siege_registrations() {
+            Ok(map) => map,
+            Err(err) => {
+                eprintln!("l2-server: failed to load castle siege registrations: {err}");
+                return;
+            }
+        },
+        Err(_) => return,
+    };
+    for castle in sieges.iter_mut() {
+        if let Some(regs) = reg_map.get(&castle.id) {
+            for (clan_id, side) in regs {
+                if !castle.registrations.iter().any(|(id, _)| id == clan_id) {
+                    castle.registrations.push((*clan_id, side.clone()));
+                }
+            }
+        }
+    }
 }
 
 /// Hydrates persisted `formerOwners` from `castle_sieges.state` into `SiegeRuntimeState` on boot.
@@ -2157,6 +2202,14 @@ pub(super) fn cast_seal_of_ruler(
             castle.attacker_clan_id = None;
             castle.score = 0.0;
             castle.registrations.retain(|(id, _)| *id != outcome.new_owner);
+            if let Ok(mut st) = store.lock() {
+                if let Err(err) = st.save_castle_siege_registrations(
+                    i64::from(castle_id),
+                    &castle.registrations,
+                ) {
+                    eprintln!("l2-server: failed to persist siege registrations after capture for castle {castle_id}: {err}");
+                }
+            }
         }
         if let Some(list) = state.npc_world.siege_runtime.artifacts.get_mut(&castle_id) {
             for art in list.iter_mut() {

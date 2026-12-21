@@ -9747,6 +9747,118 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Reads persisted castle siege registrations from `castle_sieges.state.registrations`.
+    pub fn load_castle_siege_registrations(&self) -> io::Result<HashMap<u32, Vec<(i64, String)>>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT castleId, state FROM castle_sieges ORDER BY castleId")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .map_err(sql_err)?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (castle_id, raw) = row.map_err(sql_err)?;
+            let Ok(castle_u32) = u32::try_from(castle_id) else {
+                continue;
+            };
+            let Ok(state) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let Some(arr) = state.get("registrations").and_then(serde_json::Value::as_array) else {
+                continue;
+            };
+            let mut regs = Vec::new();
+            for entry in arr {
+                let Some(clan_id) = entry.get("clanId").and_then(serde_json::Value::as_i64) else {
+                    continue;
+                };
+                let Some(side) = entry.get("side").and_then(serde_json::Value::as_str) else {
+                    continue;
+                };
+                if clan_id > 0 && (side == "attacker" || side == "defender") {
+                    regs.push((clan_id, side.to_string()));
+                }
+            }
+            if !regs.is_empty() {
+                out.insert(castle_u32, regs);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Atomically persists castle siege `registrations` inside `castle_sieges.state`
+    /// while preserving existing `ownerClanId`, `formerOwners`, and `residence` fields.
+    pub fn save_castle_siege_registrations(
+        &mut self,
+        castle_id: i64,
+        registrations: &[(i64, String)],
+    ) -> io::Result<()> {
+        if castle_id <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle_id for siege registrations",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let mut root = match existing.as_deref().map(str::trim) {
+            None | Some("") => serde_json::json!({}),
+            Some(raw) => {
+                let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+                    )
+                })?;
+                if !parsed.is_object() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+                    ));
+                }
+                parsed
+            }
+        };
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object")
+        })?;
+        let serialized_regs: Vec<serde_json::Value> = registrations
+            .iter()
+            .filter(|(clan_id, side)| *clan_id > 0 && (side == "attacker" || side == "defender"))
+            .map(|(clan_id, side)| {
+                serde_json::json!({
+                    "clanId": clan_id,
+                    "side": side,
+                })
+            })
+            .collect();
+        root_obj.insert(
+            "registrations".to_string(),
+            serde_json::Value::Array(serialized_regs),
+        );
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "INSERT INTO castle_sieges (castleId, state) VALUES (?1, ?2) \
+             ON CONFLICT(castleId) DO UPDATE SET state = excluded.state",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     /// Atomically persists castle `ownerClanId` and `formerOwners` inside `castle_sieges.state`
     /// (preserving `residence` tax/treasury fields) and optionally clears `castle_functions`.
     pub fn save_castle_ownership_atomic(
@@ -15712,6 +15824,40 @@ mod native_persistence_tests {
         assert_eq!(loaded2, vec![(12001, 1_700_020_000_000), (12052, 1_700_010_000_000)]);
         reopened.delete_raid_boss_respawn(12001).unwrap();
         assert_eq!(reopened.load_raid_boss_respawns().unwrap(), vec![(12052, 1_700_010_000_000)]);
+        let _ = fs::remove_file(&db);
+    }
+
+    #[test]
+    fn castle_siege_registrations_roundtrip_without_clobbering_other_fields() {
+        let db = std::env::temp_dir().join(format!("l2_siege_regs_{}.sqlite", std::process::id()));
+        let _ = fs::remove_file(&db);
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+        store
+            .save_castle_ownership_atomic(1, 77, &[11, 22], false)
+            .unwrap();
+        store
+            .save_castle_finance(&[CastleFinanceUpdate {
+                castle_id: 1,
+                tax_percent: 12,
+                treasury: 5000,
+            }])
+            .unwrap();
+        let regs = vec![(101i64, "attacker".to_string()), (102i64, "defender".to_string())];
+        store.save_castle_siege_registrations(1, &regs).unwrap();
+        let loaded = store.load_castle_siege_registrations().unwrap();
+        assert_eq!(loaded.get(&1), Some(&regs));
+        // Existing ownership and residence fields stay intact.
+        let ownership = store.load_castle_ownership().unwrap();
+        let own = ownership.iter().find(|r| r.castle_id == 1).unwrap();
+        assert_eq!(own.owner_clan_id, 77);
+        assert_eq!(own.former_owners, vec![11, 22]);
+        let finance = store.load_castle_finance().unwrap();
+        let fin = finance.iter().find(|r| r.castle_id == 1).unwrap();
+        assert_eq!(fin.tax_percent, 12);
+        assert_eq!(fin.treasury, 5000);
+        // Clearing registrations removes the entry cleanly.
+        store.save_castle_siege_registrations(1, &[]).unwrap();
+        assert!(store.load_castle_siege_registrations().unwrap().is_empty());
         let _ = fs::remove_file(&db);
     }
 
