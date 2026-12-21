@@ -653,7 +653,7 @@ impl GameRuntime {
         };
 
         if seven_signs_record {
-            super::seven_signs::send_record_status(state, conn_id, outbound);
+            super::seven_signs::send_record_status(&self.store, state, conn_id, outbound);
             return;
         }
         if let Some((control_item_id, pet_npc_id)) = pet_control_item_use {

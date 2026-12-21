@@ -1931,24 +1931,12 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 let dx = f64::from(nsnap.x) - f64::from(asnap.x);
                 let dy = f64::from(nsnap.y) - f64::from(asnap.y);
                 let dz = f64::from(nsnap.z) - f64::from(asnap.z);
-                let los = state.geodata.has_line_of_sight(
-                    (
-                        nsnap.x.round() as i32,
-                        nsnap.y.round() as i32,
-                        nsnap.z.round() as i32,
-                    ),
-                    (
-                        asnap.x.round() as i32,
-                        asnap.y.round() as i32,
-                        asnap.z.round() as i32,
-                    ),
-                );
                 if !evaluate_festival_swarm_aggro(&AggroDetectionInput {
                     hostile: (nsnap.flags & FLAG_HOSTILE) != 0,
                     town_guard: (nsnap.flags & FLAG_TOWN_GUARD) != 0,
                     dead: (nsnap.flags & FLAG_ALIVE) == 0,
                     in_combat: (nsnap.flags & FLAG_COMBAT) != 0,
-                    // `sweep_aggro_with_los_coords` already enforced `aggro_eligible_at_ms <= now_ms`.
+                    // `sweep_aggro_with_los_coords` already enforced `aggro_eligible_at_ms <= now_ms` and LOS.
                     eligible: true,
                     silent: (asnap.flags & FLAG_SILENT_MOVING) != 0,
                     raid_boss: (nsnap.flags & FLAG_RAID_BOSS) != 0,
@@ -1960,7 +1948,7 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                     attack_range: None,
                     horizontal: dx.hypot(dy),
                     dz,
-                    los,
+                    los: true,
                 }) {
                     continue;
                 }

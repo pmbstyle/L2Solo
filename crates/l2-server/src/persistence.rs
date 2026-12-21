@@ -675,6 +675,12 @@ impl WorldStore {
                 amount INTEGER NOT NULL,
                 claimed INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (cycle, bracket, characterId)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS seven_signs_festival_pots (
+                cycle INTEGER NOT NULL,
+                bracket INTEGER NOT NULL,
+                pot INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (cycle, bracket)
             ) WITHOUT ROWID;",
         )
         .map_err(sql_err)?;
@@ -5371,14 +5377,157 @@ impl WorldStore {
         Ok(true)
     }
 
-    /// Persists winning-side festival prize shares for `(cycle, bracket)` atomically.
+    /// Loads persisted festival prize pots for `cycle`: `(bracket, pot)`.
+    pub fn load_festival_pots(&self, cycle: i32) -> io::Result<Vec<(u8, i64)>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT bracket, pot FROM seven_signs_festival_pots \
+                 WHERE cycle = ?1 ORDER BY bracket",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![i64::from(cycle)], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (bracket, pot) = row.map_err(sql_err)?;
+            if let Ok(b) = u8::try_from(bracket) {
+                out.push((b, pot.max(0)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Atomically debits festival entry seal stones and credits `seven_signs_festival_pots`
+    /// inside a single `IMMEDIATE` transaction. Returns the updated pot total.
+    pub fn register_festival_fee_and_pot(
+        &mut self,
+        character_id: i64,
+        cycle: i32,
+        bracket: u8,
+        stones_taken: &[(u32, i64)],
+        pot_delta: i64,
+    ) -> io::Result<i64> {
+        if pot_delta < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "negative festival pot delta",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        for &(self_id, amount) in stones_taken {
+            tx_debit_by_self_id(&tx, character_id, self_id, amount)?;
+        }
+        let prev_pot: i64 = tx
+            .query_row(
+                "SELECT pot FROM seven_signs_festival_pots WHERE cycle = ?1 AND bracket = ?2",
+                params![i64::from(cycle), i64::from(bracket)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        let next_pot = prev_pot.saturating_add(pot_delta);
+        tx.execute(
+            "INSERT INTO seven_signs_festival_pots (cycle, bracket, pot) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(cycle, bracket) DO UPDATE SET pot = excluded.pot",
+            params![i64::from(cycle), i64::from(bracket), next_pot],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(next_pot)
+    }
+
+    /// Atomically debits Blood Offerings and updates `seven_signs_festival_scores` (only if
+    /// `next_round_score` strictly exceeds the existing high score) inside one `IMMEDIATE` tx.
+    /// Returns `true` when the cycle high score was updated.
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit_festival_offerings(
+        &mut self,
+        character_id: i64,
+        cycle: i32,
+        bracket: u8,
+        side: u8,
+        offering_item_id: u32,
+        delta: i64,
+        next_round_score: i64,
+        members: &[i64],
+        updated_at: i64,
+    ) -> io::Result<bool> {
+        if delta <= 0 || next_round_score <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid festival offering submission",
+            ));
+        }
+        let members_json = serde_json::to_string(members).map_err(|e| {
+            io::Error::new(io::ErrorKind::InvalidInput, format!("serialize members: {e}"))
+        })?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        tx_debit_by_self_id(&tx, character_id, offering_item_id, delta)?;
+
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT score FROM seven_signs_festival_scores \
+                 WHERE cycle = ?1 AND bracket = ?2 AND side = ?3",
+                params![i64::from(cycle), i64::from(bracket), i64::from(side)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let updated = if existing.is_some_and(|prev| prev >= next_round_score) {
+            false
+        } else {
+            tx.execute(
+                "INSERT INTO seven_signs_festival_scores (cycle, bracket, side, score, membersJson, updatedAt) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+                 ON CONFLICT(cycle, bracket, side) DO UPDATE SET \
+                    score = excluded.score, \
+                    membersJson = excluded.membersJson, \
+                    updatedAt = excluded.updatedAt",
+                params![
+                    i64::from(cycle),
+                    i64::from(bracket),
+                    i64::from(side),
+                    next_round_score,
+                    members_json,
+                    updated_at
+                ],
+            )
+            .map_err(sql_err)?;
+            true
+        };
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(updated)
+    }
+
+    /// Persists winning-side festival prize shares and updates the residual pot atomically.
     pub fn upsert_festival_prizes(
         &mut self,
         cycle: i32,
         bracket: u8,
         shares: &[(i64, i64)],
+        residual_pot: Option<i64>,
     ) -> io::Result<()> {
-        if shares.is_empty() {
+        if shares.is_empty() && residual_pot.is_none() {
             return Ok(());
         }
         let tx = self
@@ -5397,18 +5546,26 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         }
+        if let Some(pot) = residual_pot {
+            tx.execute(
+                "INSERT INTO seven_signs_festival_pots (cycle, bracket, pot) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(cycle, bracket) DO UPDATE SET pot = excluded.pot",
+                params![i64::from(cycle), i64::from(bracket), pot.max(0)],
+            )
+            .map_err(sql_err)?;
+        }
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
 
-    /// Returns total unclaimed festival prize Ancient Adena for `(cycle, character_id)`.
-    pub fn pending_festival_prize_total(&self, cycle: i32, character_id: i64) -> io::Result<i64> {
+    /// Returns total unclaimed festival prize Ancient Adena across all cycles for `character_id`.
+    pub fn pending_festival_prize_total(&self, character_id: i64) -> io::Result<i64> {
         let total: Option<i64> = self
             .conn
             .query_row(
                 "SELECT COALESCE(SUM(amount), 0) FROM seven_signs_festival_prizes \
-                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
-                params![i64::from(cycle), character_id],
+                 WHERE characterId = ?1 AND claimed = 0",
+                params![character_id],
                 |r| r.get(0),
             )
             .optional()
@@ -5416,13 +5573,13 @@ impl WorldStore {
         Ok(total.unwrap_or(0).max(0))
     }
 
-    /// Atomically marks all unclaimed festival prizes for `(cycle, character_id)` claimed
-    /// and credits the summed Ancient Adena (`aa_spec.self_id`) in a single `IMMEDIATE` tx.
+    /// Atomically marks all unclaimed festival prizes for `character_id` (across all cycles)
+    /// claimed and credits Ancient Adena (`aa_spec.self_id`) in `i32::MAX`-safe chunks inside
+    /// a single `IMMEDIATE` transaction.
     pub fn claim_festival_prizes(
         &mut self,
-        cycle: i32,
         character_id: i64,
-        mut aa_spec: AddItemSpec,
+        aa_spec: AddItemSpec,
     ) -> io::Result<i64> {
         let world_data = self.world_data.clone();
         let tx = self
@@ -5435,12 +5592,12 @@ impl WorldStore {
         let total: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(amount), 0) FROM seven_signs_festival_prizes \
-                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
-                params![i64::from(cycle), character_id],
+                 WHERE characterId = ?1 AND claimed = 0",
+                params![character_id],
                 |r| r.get(0),
             )
             .map_err(sql_err)?;
-        if total <= 0 || total > i64::from(i32::MAX) {
+        if total <= 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "no claimable festival prize",
@@ -5449,8 +5606,8 @@ impl WorldStore {
         let changed = tx
             .execute(
                 "UPDATE seven_signs_festival_prizes SET claimed = 1 \
-                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
-                params![i64::from(cycle), character_id],
+                 WHERE characterId = ?1 AND claimed = 0",
+                params![character_id],
             )
             .map_err(sql_err)?;
         if changed == 0 {
@@ -5459,8 +5616,25 @@ impl WorldStore {
                 "no claimable festival prize",
             ));
         }
-        aa_spec.amount = total;
-        tx_add_item(&tx, world_data.as_deref(), character_id, aa_spec)?;
+        let max_stack = i64::from(i32::MAX);
+        let mut remaining = total;
+        while remaining > 0 {
+            let chunk = remaining.min(max_stack);
+            let mut spec = aa_spec.clone();
+            spec.amount = chunk;
+            if spec.stackable && remaining < total {
+                // Insert overflow stack row directly when exceeding single i32::MAX stack.
+                tx.execute(
+                    "INSERT INTO items (characterId, selfId, name, amount, enchant, equipped, slot) \
+                     VALUES (?1, ?2, ?3, ?4, 0, 0, 0)",
+                    params![character_id, i64::from(spec.self_id), spec.name, chunk],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx_add_item(&tx, world_data.as_deref(), character_id, spec)?;
+            }
+            remaining -= chunk;
+        }
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(total)
