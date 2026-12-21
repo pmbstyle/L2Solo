@@ -1081,8 +1081,8 @@
       },
       "conformanceStatus": {
         "not-executed": 15,
-        "pass": 248,
-        "unsupported": 53
+        "pass": 249,
+        "unsupported": 52
       },
       "handoffPriority": {
         "P0": 1,
@@ -1132,17 +1132,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 248,
+        "pass": 249,
         "fail": 0,
-        "unsupported": 53,
+        "unsupported": 52,
         "notExecuted": 15
       },
       "adapter": {
         "handled": 7310,
-        "supported": 7106,
-        "pass": 7106,
+        "supported": 7107,
+        "pass": 7107,
         "fail": 0,
-        "unsupported": 204,
+        "unsupported": 203,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 4
@@ -1150,11 +1150,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7159,
-        "unionUpper": 7159,
+        "unionLower": 7160,
+        "unionUpper": 7160,
         "unionTotal": 7428,
-        "unionPct": 96.38,
-        "adapterSupportedPct": 95.67,
+        "unionPct": 96.39,
+        "adapterSupportedPct": 95.68,
         "adapterHandledPct": 98.41
       },
       "existingTests": {
@@ -1263,15 +1263,15 @@
         },
         "conformanceStatus": {
           "not-executed": 15,
-          "pass": 248,
-          "unsupported": 53
+          "pass": 249,
+          "unsupported": 52
         },
         "adapter": {
           "handled": 7310,
-          "supported": 7106,
-          "pass": 7106,
+          "supported": 7107,
+          "pass": 7107,
           "fail": 0,
-          "unsupported": 204,
+          "unsupported": 203,
           "rulesWithAdapter": 298,
           "rulesWithAdapterExecution": 294,
           "rulesAllUnsupported": 4
@@ -1292,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7159,
-          "unionUpper": 7159,
+          "unionLower": 7160,
+          "unionUpper": 7160,
           "unionTotal": 7428,
-          "unionPct": 96.38,
-          "adapterSupportedPct": 95.67,
+          "unionPct": 96.39,
+          "adapterSupportedPct": 95.68,
           "adapterHandledPct": 98.41
         }
       },
@@ -5835,21 +5835,21 @@
       },
       "conformanceStatus": {
         "not-executed": 15,
-        "pass": 248,
-        "unsupported": 53
+        "pass": 249,
+        "unsupported": 52
       },
       "conformance": {
-        "pass": 248,
+        "pass": 249,
         "fail": 0,
-        "unsupported": 53,
+        "unsupported": 52,
         "notExecuted": 15
       },
       "adapter": {
         "handled": 7310,
-        "supported": 7106,
-        "pass": 7106,
+        "supported": 7107,
+        "pass": 7107,
         "fail": 0,
-        "unsupported": 204,
+        "unsupported": 203,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 4
@@ -5870,11 +5870,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7159,
-        "unionUpper": 7159,
+        "unionLower": 7160,
+        "unionUpper": 7160,
         "unionTotal": 7428,
-        "unionPct": 96.38,
-        "adapterSupportedPct": 95.67,
+        "unionPct": 96.39,
+        "adapterSupportedPct": 95.68,
         "adapterHandledPct": 98.41
       },
       "classes": {
@@ -5912,8 +5912,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 15,
-        "pass": 248,
-        "unsupported": 53
+        "pass": 249,
+        "unsupported": 52
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -6063,6 +6063,7 @@
         "quest.beginner_reward_policy",
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
+        "quest.client_journal_condition",
         "quest.declarative_cashout_bonus",
         "quest.declarative_deliver_gather",
         "quest.declarative_exchange_convert",
@@ -6169,8 +6170,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 204,
-      "rules": 53,
+      "vectors": 203,
+      "rules": 52,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -20891,7 +20892,7 @@
         ],
         "oracleVectorCount": 5,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
