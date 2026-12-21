@@ -1519,9 +1519,10 @@ impl LivingWorld {
         if let Some(floran) = l2_world_data::restart::town("floran_village") {
             let floran_coords = (floran.loc_x, floran.loc_y, floran.loc_z);
             for bot in &mut self.bots {
-                let vis_karma = self.bot_visibility.view_karma(bot.id);
-                if vis_karma > 0 && bot.karma != vis_karma {
-                    bot.karma = vis_karma;
+                if let Some(vis_karma) = self.bot_visibility.view_karma_opt(bot.id) {
+                    if bot.karma != vis_karma {
+                        bot.karma = vis_karma;
+                    }
                 }
                 if bot.dead || bot.activity == "merchant" || bot.activity == "siege" {
                     continue;

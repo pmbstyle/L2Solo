@@ -966,7 +966,12 @@ impl GameRuntime {
                         || s.active_enchant_item.is_some()
                         || s.actor.as_ref().is_some_and(|a| a.private_store_type != 0)
                 });
-                if !alive || busy || now_ms > invite.expires_ms {
+                let cc_matches = state
+                    .sim
+                    .parties
+                    .command_channel_for_char(invite.requestor_char_id)
+                    .is_some_and(|cc| cc.id == invite.cc_id);
+                if !alive || busy || now_ms > invite.expires_ms || !cc_matches {
                     send_action_failed(state, conn_id, outbound);
                     "Command channel invitation expired or cannot be accepted right now.".to_string()
                 } else {

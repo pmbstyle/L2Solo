@@ -915,7 +915,9 @@ pub(super) fn tick_clan_halls(
             row.state = 1;
             row.auction_end_at = clan_hall_auction_end(now_sec, 7);
             row.minimum_bid = def.minimum_bid;
-            let _ = st.upsert_clan_hall(&row);
+            if let Err(err) = st.upsert_clan_hall(&row) {
+                eprintln!("clan_hall auto-sale tick error (hall {}): {err}", row.hall_id);
+            }
         }
 
         // 2. Atomic auction settlement when expired.
@@ -943,20 +945,27 @@ pub(super) fn tick_clan_halls(
                 row.rent_due_at = now_sec.saturating_add(WEEK_SEC);
                 row.service_due_at = now_sec.saturating_add(WEEK_SEC);
                 row.next_rent_retry_at = 0;
+            } else if prev_owner > 0 {
+                // Player-listed hall with no bids returns to owned idle state (deposit forfeited).
+                row.state = 0;
+                row.auction_end_at = 0;
+                row.deposit = 0;
             } else {
                 row.state = 1;
                 row.auction_end_at = clan_hall_auction_end(now_sec, 7);
                 row.deposit = 0;
             }
             let return_deposit_on_no_sale = deposit_outcome == "returned";
-            let _ = st.settle_clan_hall_auction_atomic(
+            if let Err(err) = st.settle_clan_hall_auction_atomic(
                 row.hall_id,
                 winner_pair,
                 &row,
                 prev_owner,
                 prev_deposit,
                 return_deposit_on_no_sale,
-            );
+            ) {
+                eprintln!("clan_hall settlement tick error (hall {}): {err}", row.hall_id);
+            }
             continue;
         }
 
@@ -998,7 +1007,9 @@ pub(super) fn tick_clan_halls(
                     row.exp_level = 0;
                     row.support_level = 0;
                 }
-                let _ = st.collect_clan_hall_rent_atomic(leader_id, total_due, &row);
+                if let Err(err) = st.collect_clan_hall_rent_atomic(leader_id, total_due, &row) {
+                    eprintln!("clan_hall rent collect tick error (hall {}): {err}", row.hall_id);
+                }
             } else {
                 row.cost_fail = row.cost_fail.saturating_add(1);
                 let (next_cost_active, auto_sale) = clan_hall_rent_fail_outcome(row.cost_fail);
@@ -1017,7 +1028,9 @@ pub(super) fn tick_clan_halls(
                     // Retry at most once per day across the 7-day grace window.
                     row.next_rent_retry_at = now_sec.saturating_add(DAY_SEC);
                 }
-                let _ = st.upsert_clan_hall(&row);
+                if let Err(err) = st.upsert_clan_hall(&row) {
+                    eprintln!("clan_hall rent failure tick error (hall {}): {err}", row.hall_id);
+                }
             }
         }
     }
@@ -1351,5 +1364,80 @@ mod tests {
         assert!(!l2_world_data::restart::resolve_restart_location(1, false, false, false, false, false, false, false).accepted);
         assert!(l2_world_data::restart::resolve_restart_location(1, false, true, false, false, false, false, false).accepted);
         assert!(!l2_world_data::restart::resolve_restart_location(1, true, true, false, false, false, false, false).accepted);
+    }
+
+    #[test]
+    fn clan_hall_payout_overflows_i32_max_stack_cleanly_and_no_sale_returns_player_hall_idle() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("clan_hall_overflow");
+        let def = runtime.world_data.clan_halls[0].clone();
+        let mut state = runtime.state.lock().unwrap();
+        let seller = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless-account-1",
+            "HeadlessOverA",
+            50,
+        );
+        let buyer = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless-account-2",
+            "HeadlessOverB",
+            50,
+        );
+        let (seller_clan, buyer_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let s = st.create_clan("OverSeller", seller).unwrap();
+            let b = st.create_clan("OverBuyer", buyer).unwrap();
+            st.set_clan_level(s.id, 3).unwrap();
+            st.set_clan_level(b.id, 3).unwrap();
+            // Seller holds (i32::MAX - 10) in a single Adena stack; payout of 1_000 must split cleanly.
+            st.insert_adena_stack_for_test(seller, i64::from(i32::MAX) - 10);
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = s.id;
+            row.state = 1;
+            row.auction_end_at = 1_700_000_000;
+            row.deposit = 200;
+            st.upsert_clan_hall(&row).unwrap();
+            st.upsert_clan_hall_bid(def.id, b.id, 800, 1_699_999_990).unwrap();
+            (s.id, b.id)
+        };
+
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, 1_700_000_010_000);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_hall_by_id(def.id).unwrap().owner_clan_id, buyer_clan);
+            assert_eq!(
+                total_character_adena(&st, seller),
+                i64::from(i32::MAX) - 10 + 1_000,
+                "seller payout must overflow into a new Adena stack without error"
+            );
+            let seller_ch = st.character_by_id(seller).unwrap();
+            assert!(
+                seller_ch.items.iter().filter(|i| i.self_id == ADENA_ITEM_ID).all(|i| i.amount <= i64::from(i32::MAX)),
+                "every Adena stack row must remain <= i32::MAX"
+            );
+        }
+
+        // Player-owned hall with zero bids on expiry must return to state=0 (idle owned), not loop state=1.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mut row = st.clan_hall_by_id(def.id).unwrap();
+            row.owner_clan_id = seller_clan;
+            row.state = 1;
+            row.auction_end_at = 1_700_000_020;
+            row.deposit = 500;
+            st.upsert_clan_hall(&row).unwrap();
+        }
+        state.sim.next_clan_hall_tick_ms = 0;
+        tick_clan_halls(&runtime.world_data, &runtime.store, &mut state, 1_700_000_030_000);
+        let after = runtime.store.lock().unwrap().clan_hall_by_id(def.id).unwrap();
+        assert_eq!(after.owner_clan_id, seller_clan);
+        assert_eq!(after.state, 0, "player-listed no-sale must return to idle owned state");
+        assert_eq!(after.auction_end_at, 0);
+        assert_eq!(after.deposit, 0);
     }
 }

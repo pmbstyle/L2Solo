@@ -94,15 +94,13 @@ pub(super) fn bot_view_karma(state: &WorldState, bot_id: i64) -> i32 {
         .sim
         .living
         .bot_visibility
-        .view_karma(bot_id)
+        .view_karma_opt(bot_id)
+        .unwrap_or(0)
 }
 
 impl BotVisibility {
-    pub(super) fn view_karma(&self, bot_id: i64) -> i32 {
-        self.views
-            .get(&bot_id)
-            .map(|view| view.view.karma)
-            .unwrap_or(0)
+    pub(super) fn view_karma_opt(&self, bot_id: i64) -> Option<i32> {
+        self.views.get(&bot_id).map(|view| view.view.karma)
     }
 }
 

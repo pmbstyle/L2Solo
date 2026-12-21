@@ -2638,6 +2638,21 @@ impl WorldStore {
             rows.filter_map(Result::ok).collect()
         };
         for ally_id in led_alliances {
+            let crest_id: Option<i32> = tx
+                .query_row(
+                    "SELECT crestId FROM alliances WHERE id = ?1",
+                    params![ally_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            if let Some(cid) = crest_id.filter(|&c| c != 0) {
+                tx.execute(
+                    "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                    params![cid],
+                )
+                .map_err(sql_err)?;
+            }
             tx.execute(
                 "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0 WHERE allyId = ?1",
                 params![ally_id],
@@ -3915,26 +3930,59 @@ fn tx_total_adena(tx: &Connection, character_id: i64) -> io::Result<i64> {
 
 fn tx_credit_adena(
     tx: &Transaction<'_>,
-    world_data: Option<&LoadedWorldData>,
+    _world_data: Option<&LoadedWorldData>,
     character_id: i64,
     amount: i64,
 ) -> io::Result<()> {
+    if amount <= 0 {
+        return Ok(());
+    }
+    const MAX_STACK_I64: i64 = i32::MAX as i64;
     let mut remaining = amount;
+    // Fill existing unequipped non-pet Adena stacks up to i32::MAX first.
+    let existing: Vec<(i64, i64)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL \
+                 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(sql_err)?);
+        }
+        out
+    };
+    for (row_id, row_amount) in existing {
+        if remaining <= 0 {
+            break;
+        }
+        let headroom = MAX_STACK_I64.saturating_sub(row_amount.max(0));
+        if headroom <= 0 {
+            continue;
+        }
+        let add = remaining.min(headroom);
+        let next = row_amount.saturating_add(add);
+        tx.execute(
+            "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+            params![next, row_id, character_id],
+        )
+        .map_err(sql_err)?;
+        remaining = remaining.saturating_sub(add);
+    }
+    // Insert fresh stack row(s) of at most i32::MAX for any remainder.
     while remaining > 0 {
-        let chunk = remaining.min(i64::from(i32::MAX));
-        tx_add_item(
-            tx,
-            world_data,
-            character_id,
-            AddItemSpec {
-                self_id: 57,
-                name: "Adena".to_string(),
-                amount: chunk,
-                enchant: 0,
-                slot: 0,
-                stackable: true,
-            },
-        )?;
+        let chunk = remaining.min(MAX_STACK_I64);
+        tx.execute(
+            "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+             VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+            params![chunk, character_id],
+        )
+        .map_err(sql_err)?;
         remaining = remaining.saturating_sub(chunk);
     }
     Ok(())
