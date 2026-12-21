@@ -810,6 +810,67 @@ mod tests {
                 .unwrap();
             st.create_clan("PlayerWarClan", p_id).unwrap().id
         };
+        let mut bot_a = crate::game_server::bot_visibility::tests::make_test_bot(&world, 0, 0, 0, 0);
+        bot_a.id = 9001;
+        bot_a.adena = 12_345;
+        let mut bot_b = crate::game_server::bot_visibility::tests::make_test_bot(&world, 0, 10, 0, 0);
+        bot_b.id = 9002;
+        bot_b.adena = 7_655;
+        state.sim.living.bots.push(bot_a);
+        state.sim.living.bots.push(bot_b);
+        state.sim.living.by_id.insert(9001, 0);
+        state.sim.living.by_id.insert(9002, 1);
+        state.sim.living.parties.push(crate::game_server::living_world::SimParty {
+            id: "p1".to_string(),
+            members: vec![9001, 9002],
+        });
+        state.sim.living.raid_fights.push(crate::game_server::living_world::RaidFight {
+            boss_idx: 0,
+            party_id: "p1".to_string(),
+            finish_at_ms: 9_999,
+        });
+        state.sim.living.sieges.push(crate::game_server::living_world::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 10_000,
+            active: true,
+            owner_clan_id: Some(101),
+            attacker_clan_id: Some(102),
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 1_000,
+            lead_ms: 0,
+            duration_ms: 1_000,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.living.sieges.push(crate::game_server::living_world::CastleState {
+            id: 2,
+            name: "Dion".to_string(),
+            starts_at: 0,
+            ends_at: 10_000,
+            active: false,
+            owner_clan_id: None,
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 1_000,
+            lead_ms: 0,
+            duration_ms: 1_000,
+            route: None,
+            route_requested: false,
+        });
         state.sim.config.clan_wars.enabled = true;
         state.sim.living.last_tick_ms = 5_000;
         // Use distinct IDs well above SQLite auto-increment player_clan_id.
@@ -820,7 +881,7 @@ mod tests {
             leader_id: 1,
             members: vec![1, 2],
             founded_at: 1000,
-            at_war_with: vec![101, 102], // 101 self-war must be ignored
+            at_war_with: vec![103, 101, 102, 103], // unsorted + duplicate + self-war filtered
         });
         state.sim.living.clans.push(crate::game_server::living_world::SimClan {
             id: 102,
@@ -831,6 +892,15 @@ mod tests {
             founded_at: 1000,
             at_war_with: vec![101],
         });
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 103,
+            name: "GammaClan".to_string(),
+            level: 2,
+            leader_id: 5,
+            members: vec![5, 6],
+            founded_at: 1000,
+            at_war_with: Vec::new(),
+        });
         state.sim.player_clan_wars.insert((player_clan_id, player_clan_id)); // self-war ignored
         state.sim.player_clan_wars.insert((player_clan_id, 102));
         state.sim.living.market_trades = 7;
@@ -839,10 +909,11 @@ mod tests {
         state.sim.living.events.push(json!({"type": "siege", "summary": "test", "createdAt": 5000, "weight": 1}));
 
         let live = build_live(&state, &world, 5_000, &store);
+        assert_eq!(live.clan_wars["enabled"], true);
         let decls = live.clan_wars["declarations"]
             .as_array()
             .expect("declarations array");
-        assert_eq!(decls.len(), 3, "expected 2 mutual bot wars + 1 player war (self-wars filtered)");
+        assert_eq!(decls.len(), 4, "expected 2 mutual + 1 alpha->gamma + 1 player war (self-wars/dups filtered)");
         let mutual_pair = decls
             .iter()
             .find(|d| d["fromClanId"] == 101 && d["toClanId"] == 102)
@@ -857,7 +928,7 @@ mod tests {
             .iter()
             .find(|c| c["id"] == 101)
             .expect("AlphaClan in /observer/api/clans");
-        assert_eq!(alpha_json["atWarWith"], json!([102]), "self-war filtered consistently");
+        assert_eq!(alpha_json["atWarWith"], json!([102, 103]), "sorted, deduped, self-war filtered");
         let one_sided = decls
             .iter()
             .find(|d| d["fromClanId"] == player_clan_id && d["toClanId"] == 102)
@@ -866,6 +937,7 @@ mod tests {
         assert_eq!(one_sided["toClanName"], "BetaClan");
         assert_eq!(one_sided["active"], 1);
         assert_eq!(one_sided["mutual"], false);
+        assert!(one_sided.get("declaredAt").is_none());
         let player_clan_json = live
             .clans
             .iter()
@@ -891,23 +963,24 @@ mod tests {
         let boot = shared.bootstrap_json(&live, 5_000);
         let snap = shared.snapshot_json(&live, 5_000);
         let wars_http = shared.clan_wars_json(&live, 5_000);
+        assert_eq!(wars_http["enabled"], true);
         assert_eq!(wars_http["declarations"], json!(decls));
         assert_eq!(wars_http["clans"], json!(war_clans));
         for payload in [&status, &boot, &snap] {
             let rt = &payload["runtime"];
             assert_eq!(rt["native"], true);
-            assert_eq!(rt["bots"], 0);
+            assert_eq!(rt["bots"], 2);
             assert_eq!(rt["players"], 0);
-            assert_eq!(rt["clans"], 3, "includes both bot and player-managed clans");
-            assert_eq!(rt["clanWars"], 3);
-            assert_eq!(rt["parties"], 0);
-            assert_eq!(rt["activeRaids"], 0);
-            assert_eq!(rt["activeSieges"], 0);
-            assert_eq!(rt["ownedCastles"], 0);
+            assert_eq!(rt["clans"], 4, "includes both bot and player-managed clans");
+            assert_eq!(rt["clanWars"], 4);
+            assert_eq!(rt["parties"], 1);
+            assert_eq!(rt["activeRaids"], 1);
+            assert_eq!(rt["activeSieges"], 1, "only active siege counted");
+            assert_eq!(rt["ownedCastles"], 1, "only owned castle counted");
             assert_eq!(rt["marketTrades"], 7);
             assert_eq!(rt["marketVolume"], 15);
             assert_eq!(rt["marketAdena"], 45_000);
-            assert_eq!(rt["totalBotAdena"], 0);
+            assert_eq!(rt["totalBotAdena"], 20_000);
             assert_eq!(rt["eventsRecorded"], 1);
         }
         let _ = std::fs::remove_dir_all(&dir);
