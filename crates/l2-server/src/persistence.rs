@@ -873,6 +873,21 @@ impl WorldStore {
                 pot INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (cycle, bracket)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS clan_warehouse_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                clanId INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+                selfId INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT '',
+                amount INTEGER NOT NULL DEFAULT 1 CHECK(amount > 0),
+                enchant INTEGER NOT NULL DEFAULT 0 CHECK(enchant >= 0),
+                petData TEXT,
+                reservedAmount INTEGER NOT NULL DEFAULT 0 CHECK(reservedAmount >= 0),
+                createdAt INTEGER NOT NULL DEFAULT 0,
+                updatedAt INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS clan_warehouse_items_clan_self
+                ON clan_warehouse_items(clanId, selfId, amount);
             CREATE TABLE IF NOT EXISTS castle_manor_production (
                 castleId INTEGER NOT NULL,
                 seedId INTEGER NOT NULL,
@@ -16422,6 +16437,24 @@ mod tests {
             0.0,
         );
         assert!(ok_wd.is_ok(), "withdrawing 1 into MAX_STACK-1 must succeed: {ok_wd:?}");
+
+        // Legacy DB migration: reopening an existing DB missing clan_warehouse_items recreates it.
+        store
+            .conn
+            .execute("DROP TABLE clan_warehouse_items", [])
+            .unwrap();
+        let db_path = _dir2.path.join("world.sqlite");
+        drop(store);
+        let (reopened, _) = WorldStore::open(&db_path).unwrap();
+        let exists: i64 = reopened
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='clan_warehouse_items'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(exists, 1, "WorldStore::open must migrate missing clan_warehouse_items");
     }
 
     #[test]

@@ -550,6 +550,7 @@ impl GameRuntime {
         &self,
         state: &mut WorldState,
         conn_id: u64,
+        requested_dwarven: Option<bool>,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         if !can_manage_store(state, conn_id) {
@@ -563,12 +564,13 @@ impl GameRuntime {
                 let actor = s.actor.as_ref()?;
                 let dwarf_lv = craft_level_for(&self.world_data, s, actor, true);
                 let common_lv = craft_level_for(&self.world_data, s, actor, false);
-                let dwarven = if dwarf_lv > 0 {
-                    true
-                } else if common_lv > 0 {
-                    false
-                } else {
-                    return None;
+                let dwarven = match requested_dwarven {
+                    Some(true) if dwarf_lv > 0 => true,
+                    Some(false) if common_lv > 0 => false,
+                    Some(_) => return None,
+                    None if dwarf_lv > 0 => true,
+                    None if common_lv > 0 => false,
+                    None => return None,
                 };
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
                 s.active_warehouse = None;
@@ -2059,8 +2061,22 @@ mod tests {
         assert_eq!(state.sessions[&1].dwarven_recipes, vec![1]);
 
         // Open manufacture manage list, set title, list recipe 1 for 250 Adena.
+        // Also verify explicit common-mode selection (ActionUse 0x33) stays common
+        // even when Create Item (172) is known, and dwarven mode (0x25) switches back.
         out.clear();
-        rt.on_recipe_shop_manage_list(&mut state, 1, &mut out);
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(false), &mut out);
+        assert_eq!(
+            state.sessions[&1].manufacture_shop.as_ref().map(|s| s.dwarven),
+            Some(false),
+            "requested common mode (0x33) must stay common even when Create Item (172) is known"
+        );
+        out.clear();
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(true), &mut out);
+        assert_eq!(
+            state.sessions[&1].manufacture_shop.as_ref().map(|s| s.dwarven),
+            Some(true),
+            "requested dwarven mode (0x25) must switch to dwarven manufacture"
+        );
         assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0xd8));
 
         out.clear();
@@ -2126,7 +2142,7 @@ mod tests {
         out.clear();
         rt.on_recipe_shop_manage_quit(&mut state, 1, &mut out);
         assert_eq!(state.sessions[&2].viewed_manufacture_crafter, None);
-        rt.on_recipe_shop_manage_list(&mut state, 1, &mut out);
+        rt.on_recipe_shop_manage_list(&mut state, 1, None, &mut out);
         rt.on_recipe_shop_list_set(&mut state, 1, Some(vec![1, 900]), &mut out);
         rt.on_interact_with_private_store(&mut state, 2, 1, &mut out);
         assert_eq!(state.sessions[&2].viewed_manufacture_crafter, Some(crafter_id));

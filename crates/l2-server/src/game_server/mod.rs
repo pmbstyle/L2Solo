@@ -1105,7 +1105,7 @@ impl GameRuntime {
                 self.on_multi_sell_choose(state, conn_id, list_id, entry_id, amount, outbound);
             }
             GameRequest::RecipeShopManageList => {
-                self.on_recipe_shop_manage_list(state, conn_id, outbound);
+                self.on_recipe_shop_manage_list(state, conn_id, None, outbound);
             }
             GameRequest::RecipeShopMessageSet { title } => {
                 self.on_recipe_shop_message_set(state, conn_id, &title, outbound);

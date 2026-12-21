@@ -157,9 +157,13 @@ impl GameRuntime {
                 // Strider mount/dismount: no native mount state yet.
                 send_action_failed_in_world(state, conn_id, outbound);
             }
-            0x25 | 0x33 => {
-                // Dwarven/general manufacture opens RecipeShopManageList.
-                self.on_recipe_shop_manage_list(state, conn_id, outbound);
+            0x25 => {
+                // Dwarven manufacture opens RecipeShopManageList in dwarven mode.
+                self.on_recipe_shop_manage_list(state, conn_id, Some(true), outbound);
+            }
+            0x33 => {
+                // General/common manufacture opens RecipeShopManageList in common mode.
+                self.on_recipe_shop_manage_list(state, conn_id, Some(false), outbound);
             }
             0x28 => {
                 // Recommend without selection: recommendations are not persisted yet.
