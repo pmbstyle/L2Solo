@@ -864,12 +864,7 @@ pub(super) fn sync_day_night_spawns(
                 session.combat.repeat_target_id = None;
             }
         }
-        state.npc_world.npcs.remove(&npc_id);
-        state.npc_world.npc_effects.remove(&npc_id);
-        state.npc_world.drop_attacker_levels.remove(&npc_id);
-        state.npc_world.overhit_context.remove(&npc_id);
-        state.npc_world.npc_pet_damage.remove(&npc_id);
-        state.npc_world.npc_hate.remove(&npc_id);
+        state.npc_world.remove_npc_runtime_state(npc_id);
         state.npc_world.active_wander_npcs.remove(&npc_id);
         let _ = state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
