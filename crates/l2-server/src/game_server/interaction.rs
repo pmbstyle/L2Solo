@@ -130,6 +130,10 @@ impl GameRuntime {
             }
             return;
         }
+        if text.trim() == ".cc" {
+            self.on_command_channel_command(state, conn_id, "", outbound);
+            return;
+        }
         if let Some(rest) = text.strip_prefix(".cc ") {
             self.on_command_channel_command(state, conn_id, rest, outbound);
             return;

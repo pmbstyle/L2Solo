@@ -3515,7 +3515,8 @@ mod tests {
         let (_dir, runtime, conn_id, char_id, _) = setup_quest_runtime(60);
         let mut st = runtime.state.lock().unwrap();
         st.sim.config.general.progression_preset = "x1".to_string();
-        st.sim.config.general.quest_reward_rate = 1.5;
+        // Fractional rate verifies floor rounding (120_000 * 1.000012 = 120_001.44 -> 120_001).
+        st.sim.config.general.quest_reward_rate = 1.000012;
         st.sim.config.general.quest_sp_rate = None;
 
         // Negative control: clanless character cannot accept Q501.
@@ -3570,7 +3571,8 @@ mod tests {
         };
         out.clear();
         handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "501", "complete"], &mut out);
-        let expected_501 = evaluate_clan_sp_reward(501, 1.5, sp_before).unwrap();
+        let expected_501 = evaluate_clan_sp_reward(501, 1.000012, sp_before).unwrap();
+        assert_eq!(expected_501.reward, 120_001, "floor truncation must discard fractional SP");
         {
             let store = runtime.store.lock().unwrap();
             let ch = store.character_by_id(char_id).unwrap();
@@ -3615,7 +3617,9 @@ mod tests {
         };
         out.clear();
         handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "503", "complete"], &mut out);
-        let expected_503 = evaluate_clan_sp_reward(503, 1.5, sp_before_503).unwrap();
+        let expected_503 = evaluate_clan_sp_reward(503, 1.000012, sp_before_503).unwrap();
+        // IEEE 754: 250_000.0 * 1.000012 = 250_002.99999999997 -> floor = 250_002.
+        assert_eq!(expected_503.reward, 250_002, "floor truncation must discard fractional SP");
         {
             let store = runtime.store.lock().unwrap();
             let ch = store.character_by_id(char_id).unwrap();

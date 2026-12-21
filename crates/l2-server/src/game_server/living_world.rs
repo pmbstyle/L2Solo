@@ -1513,10 +1513,16 @@ impl LivingWorld {
         }
 
         // Karma-carrying bots are barred from regular towns (`closes_towns`) and
-        // must route on foot to Floran Village via `trip_town_plan`.
+        // must route on foot to Floran Village via `trip_town_plan`. We only
+        // update `bot.town`/`bot.current_region` once the bot actually reaches
+        // Floran Village (never logically teleporting it on departure).
         if let Some(floran) = l2_world_data::restart::town("floran_village") {
             let floran_coords = (floran.loc_x, floran.loc_y, floran.loc_z);
             for bot in &mut self.bots {
+                let vis_karma = self.bot_visibility.view_karma(bot.id);
+                if vis_karma > 0 && bot.karma != vis_karma {
+                    bot.karma = vis_karma;
+                }
                 if bot.dead || bot.activity == "merchant" || bot.activity == "siege" {
                     continue;
                 }
@@ -1526,6 +1532,23 @@ impl LivingWorld {
                 let already_floran = bot.town.eq_ignore_ascii_case("floran_village")
                     || bot.town.eq_ignore_ascii_case(floran.name);
                 if already_floran {
+                    continue;
+                }
+                let dist_to_floran = flat_dist(
+                    f64::from(bot.loc_x),
+                    f64::from(bot.loc_y),
+                    f64::from(floran_coords.0),
+                    f64::from(floran_coords.1),
+                );
+                if dist_to_floran <= l2_bot_travel_core::cold_trip_safety::TOWN_RADIUS {
+                    bot.town = floran.name.to_string();
+                    bot.current_region = floran.key.to_string();
+                    continue;
+                }
+                let already_heading_to_floran = (bot.target_x, bot.target_y)
+                    == (floran_coords.0, floran_coords.1)
+                    && bot.move_ends_ms > now_ms;
+                if already_heading_to_floran {
                     continue;
                 }
                 let start_town =
@@ -1552,8 +1575,6 @@ impl LivingWorld {
                         0.0,
                         false,
                     ) {
-                        bot.town = floran.name.to_string();
-                        bot.current_region = floran.key.to_string();
                         bot.target_x = floran_coords.0;
                         bot.target_y = floran_coords.1;
                         bot.target_z = floran_coords.2;
@@ -3815,7 +3836,8 @@ mod tests {
         assert!(fallback.karma_walk);
         assert_eq!(fallback.method, "walk");
 
-        // Tick integration: LivingWorld::tick redirects the karma bot to Floran.
+        // Tick integration: LivingWorld::tick starts walking toward Floran WITHOUT
+        // falsely overwriting bot.town before arrival.
         let mut clean_bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
         clean_bot.id = 2;
         clean_bot.town = "Giran".to_string();
@@ -3829,10 +3851,18 @@ mod tests {
         living.add_bot(clean_bot);
         let config = profession_config();
         living.tick(&world, &config, &store, 50_000, &[]);
-        assert_eq!(living.bots[0].town, "Floran Village");
+        assert_eq!(living.bots[0].town, "Giran", "must not logically teleport before arrival");
         assert_eq!(living.bots[0].target_x, floran.loc_x);
         assert_eq!(living.bots[0].target_y, floran.loc_y);
+        assert!(living.bots[0].move_ends_ms > 50_000);
         assert_eq!(living.bots[1].town, "Giran", "clean bot must not be redirected");
+
+        // Once the karma bot arrives within TOWN_RADIUS of Floran, town updates.
+        living.bots[0].loc_x = floran.loc_x;
+        living.bots[0].loc_y = floran.loc_y;
+        living.tick(&world, &config, &store, 51_000, &[]);
+        assert_eq!(living.bots[0].town, "Floran Village");
+        assert_eq!(living.bots[0].current_region, floran.key);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

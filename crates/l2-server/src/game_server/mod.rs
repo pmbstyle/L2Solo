@@ -317,6 +317,7 @@ struct ConnSession {
     active_merchant_trade: Option<ActiveMerchantTrade>,
     pending_clan_invite: Option<PendingClanInvite>,
     pending_ally_invite: Option<PendingAllyInvite>,
+    pending_cc_invite: Option<party::PendingCcInvite>,
     /// Active party id while the character is in a player party.
     party_id: Option<u64>,
     /// Incoming party invitation (this session is the invite target).
@@ -408,6 +409,7 @@ impl ConnSession {
             active_merchant_trade: None,
             pending_clan_invite: None,
             pending_ally_invite: None,
+            pending_cc_invite: None,
             party_id: None,
             pending_party_invite: None,
             outgoing_party_invite: None,

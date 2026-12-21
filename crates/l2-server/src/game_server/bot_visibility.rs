@@ -94,10 +94,16 @@ pub(super) fn bot_view_karma(state: &WorldState, bot_id: i64) -> i32 {
         .sim
         .living
         .bot_visibility
-        .views
-        .get(&bot_id)
-        .map(|view| view.view.karma)
-        .unwrap_or(0)
+        .view_karma(bot_id)
+}
+
+impl BotVisibility {
+    pub(super) fn view_karma(&self, bot_id: i64) -> i32 {
+        self.views
+            .get(&bot_id)
+            .map(|view| view.view.karma)
+            .unwrap_or(0)
+    }
 }
 
 struct BotTrack {
