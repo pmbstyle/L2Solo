@@ -290,7 +290,13 @@ pub(super) fn start_player_move_to(
     } else {
         dst_z
     };
-    let can_walk_straight = if has_geo_from && has_geo_to {
+    let can_walk_straight = if within_geo_cap
+        && !state
+            .geodata
+            .is_walkable_stand_point(dst_x, dst_y, end_cell_z)
+    {
+        false
+    } else if has_geo_from && has_geo_to {
         state
             .geodata
             .can_walk_straight((cur_x, cur_y, start_cell_z), (dst_x, dst_y, end_cell_z))

@@ -183,7 +183,6 @@ impl NativeGeodata {
     /// - When the region is missing (no geodata files), gracefully returns `true`.
     /// - When the region is loaded, rejects missing layers, cliff-mismatched
     ///   floors (`floor_z.abs_diff(z) > 128`), and closed cells (`nswe == 0`).
-    #[allow(dead_code)]
     pub(super) fn is_walkable_stand_point(&mut self, x: i32, y: i32, z: i32) -> bool {
         let rx = l2_geodata_core::region_x_of(x);
         let ry = l2_geodata_core::region_y_of(y);
