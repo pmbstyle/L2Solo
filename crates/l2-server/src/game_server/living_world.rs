@@ -163,6 +163,7 @@ pub(super) struct BotState {
     pub kill_progress: f64,
     pub next_resolve_ms: i64,
     pub last_resolved_ms: i64,
+    pub activity_started_ms: i64,
     pub clan_id: i64,
     pub karma: i32,
     pub party_id: Option<String>,
@@ -717,6 +718,7 @@ fn make_bot_with_class(
         kill_progress: 0.0,
         next_resolve_ms: now_ms + (hash64(seq) % 5_000) as i64,
         last_resolved_ms: now_ms,
+        activity_started_ms: now_ms,
         clan_id: 0,
         karma: 0,
         party_id: None,
@@ -1043,6 +1045,9 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
             "merchantTitle": bot.merchant_title,
         })
         .to_string(),
+        activity_started_at: Some(bot.activity_started_ms),
+        next_resolve_at: Some(bot.next_resolve_ms),
+        last_resolved_at: Some(bot.last_resolved_ms),
         updated_at: now_ms,
     }
 }
@@ -1208,13 +1213,19 @@ impl LivingWorld {
                 .clone()
                 .unwrap_or_else(|| region_town_for_race(race).to_string());
             let restored_merchant = row.activity == "merchant";
-            let restored_activity = if matches!(
+            let converted_from_transient = matches!(
                 row.activity.as_str(),
                 "siege" | "raid" | "party_companion"
-            ) {
+            );
+            let restored_activity = if converted_from_transient {
                 "hunting".to_string()
             } else {
                 row.activity.clone()
+            };
+            let restored_activity_started_ms = if converted_from_transient {
+                now_ms
+            } else {
+                row.activity_started_at.unwrap_or(now_ms)
             };
             let restored_dead = restored_activity == "dead";
             let restored_karma = serde_json::from_str::<serde_json::Value>(&row.stats_json)
@@ -1273,6 +1284,7 @@ impl LivingWorld {
                 kill_progress: 0.0,
                 next_resolve_ms: now_ms + (hash64(row.character_id as u64) % 5_000) as i64,
                 last_resolved_ms: now_ms,
+                activity_started_ms: restored_activity_started_ms,
                 clan_id: bot_clan_ids.get(&row.character_id).copied().unwrap_or(0),
                 karma: restored_karma,
                 party_id: row.party_id,
@@ -2504,7 +2516,10 @@ impl LivingWorld {
                             if bot.clan_id != clan_id || bot.activity == "party_companion" {
                                 continue;
                             }
-                            bot.activity = "siege".to_string();
+                            if bot.activity != "siege" {
+                                bot.activity = "siege".to_string();
+                                bot.activity_started_ms = now_ms;
+                            }
                             bot.target_x = hx;
                             bot.target_y = hy;
                             bot.target_z = hz;
@@ -2553,6 +2568,7 @@ impl LivingWorld {
                     for bot in &mut self.bots {
                         if bot.clan_id == clan_id && bot.activity == "siege" {
                             bot.activity = "hunting".to_string();
+                            bot.activity_started_ms = now_ms;
                         }
                     }
                 }
@@ -2705,6 +2721,7 @@ impl LivingWorld {
             if remaining_stock == 0 {
                 self.bots[seller_idx].merchant_title = None;
                 self.bots[seller_idx].activity = "hunting".to_string();
+                self.bots[seller_idx].activity_started_ms = now_ms;
                 let salt = (seller_id as u64) ^ (now_ms as u64);
                 apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
                 reset_bot_resolve_window(&mut self.bots[seller_idx], now_ms);
@@ -3256,6 +3273,9 @@ mod tests {
             max_mp: 30.0,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: None,
+            next_resolve_at: None,
+            last_resolved_at: None,
             updated_at: 1,
         };
         store
@@ -3474,6 +3494,7 @@ mod tests {
             kill_progress: 0.0,
             next_resolve_ms: 1_200,
             last_resolved_ms: 0,
+            activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
             party_id: None,

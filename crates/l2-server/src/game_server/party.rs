@@ -688,6 +688,7 @@ fn release_bot_companion(state: &mut WorldState, char_id: i64) {
         let bot = &mut state.sim.living.bots[idx];
         if bot.activity == "party_companion" {
             bot.activity = "hunting".to_string();
+            bot.activity_started_ms = now;
             super::living_world::reset_bot_resolve_window(bot, now);
         }
     }
@@ -1350,6 +1351,7 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
         if let Some((lx, ly, lz)) = leader_pos {
             const COMPANION_RUN_SPEED_UPS: f64 = 160.0;
             let max_step = COMPANION_RUN_SPEED_UPS * (dt_ms as f64 / 1_000.0);
+            let epoch_now = state.epoch_now_ms();
             let mut errand_prompts: Vec<(i64, String)> = Vec::new();
             for &char_id in &members {
                 if char_id == leader_id || state.char_to_conn.contains_key(&char_id) {
@@ -1369,6 +1371,7 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                     );
                     if was_errand {
                         bot.activity = "party_companion".to_string();
+                        bot.activity_started_ms = epoch_now;
                         bot.merchant_title = None;
                         bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                         bot.move_started_ms = 0;
@@ -1558,10 +1561,12 @@ impl GameRuntime {
                             clear_session_party_state(state, conn_id);
                         }
                         if added {
+                            let epoch_now = state.epoch_now_ms();
                             if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
                                 let bot = &mut state.sim.living.bots[idx];
                                 bot.phase = "hot".to_string();
                                 bot.activity = "party_companion".to_string();
+                                bot.activity_started_ms = epoch_now;
                                 bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                                 bot.move_started_ms = 0;
                                 bot.move_ends_ms = 0;
@@ -2432,13 +2437,22 @@ mod command_channel_tests {
         assert_eq!(state.sim.parties.groups[&pid].roster.leader(), leader);
 
         // Town-errand rule: player-party bot asks player via CHAT_PARTY instead of leaving.
+        // Set a realistic epoch_origin_ms to prove activity_started_ms uses epoch_now_ms(), not monotonic `ts`.
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
         state.sim.living.bots[bidx].activity = "town".to_string();
+        let epoch_before = state.epoch_now_ms();
         let ts = now_ms(&state) + 1_000;
         out.clear();
         tick_party(&mut state, ts, &mut out);
         assert_eq!(
             state.sim.living.bots[bidx].activity,
             "party_companion"
+        );
+        assert!(
+            state.sim.living.bots[bidx].activity_started_ms >= epoch_before
+                && state.sim.living.bots[bidx].activity_started_ms >= 1_700_000_000_000,
+            "activity_started_ms must use Unix epoch ms (not monotonic ts={ts}), got {}",
+            state.sim.living.bots[bidx].activity_started_ms
         );
         assert!(state.sim.parties.groups[&pid].roster.contains(bot_id));
         let saw_party_prompt = out.iter().any(|c| match c {

@@ -3217,6 +3217,7 @@ pub(super) mod tests {
             kill_progress: 0.0,
             next_resolve_ms: 0,
             last_resolved_ms: 0,
+            activity_started_ms: 0,
             clan_id: 0,
             karma: 0,
             party_id: None,

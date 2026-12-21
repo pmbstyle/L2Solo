@@ -3062,6 +3062,9 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 max_mp: 30.0,
                 party_id: None,
                 stats_json: r#"{"native":true}"#.to_string(),
+                activity_started_at: None,
+                next_resolve_at: None,
+                last_resolved_at: None,
                 updated_at: 1,
             }])
             .unwrap();

@@ -422,7 +422,7 @@ pub(crate) fn world_status_json(shared: &ObserverShared, live: &ObserverLive, no
         "coldCompetitionActions": null,
         "hotCompetitionActions": null,
         "clanSocial": null,
-        "runtime": null
+        "runtime": live.runtime.clone()
     })
 }
 
@@ -477,7 +477,7 @@ impl ObserverShared {
             "population": population_json(live),
             "coldCompetition": null,
             "coldCompetitionActions": null,
-            "runtime": null,
+            "runtime": live.runtime.clone(),
             "players": Value::Array(live.players.clone()),
             "bots": Value::Array(bots),
             "stats": stats,

@@ -261,6 +261,24 @@ pub(super) fn build_live(
         let next = map.get(&key).and_then(Value::as_i64).unwrap_or(0) + 1;
         map.insert(key, Value::from(next));
     };
+    // Build war_map first so both /observer/api/clans and /observer/api/clans/wars
+    // share one sorted, self-war-filtered view.
+    let mut war_pairs: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
+    let mut war_map: HashMap<i64, std::collections::BTreeSet<i64>> = HashMap::new();
+    for c in &living.clans {
+        for &target in &c.at_war_with {
+            if target != c.id {
+                war_pairs.insert((c.id, target));
+                war_map.entry(c.id).or_default().insert(target);
+            }
+        }
+    }
+    for &(att, def) in &state.sim.player_clan_wars {
+        if att != def {
+            war_pairs.insert((att, def));
+            war_map.entry(att).or_default().insert(def);
+        }
+    }
     for clan in &living.clans {
         let members: Vec<Value> = clan
             .members
@@ -284,6 +302,10 @@ pub(super) fn build_live(
         total_online += members.len();
         autonomous_clans += 1;
         bump_level(&mut levels, clan.level);
+        let auto_war_targets: Vec<i64> = war_map
+            .get(&clan.id)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default();
         clans.push(json!({
             "id": clan.id,
             "name": clan.name,
@@ -299,7 +321,7 @@ pub(super) fn build_live(
             "online": members.len(),
             "autonomous": true,
             "playerManaged": false,
-            "atWarWith": clan.at_war_with,
+            "atWarWith": auto_war_targets,
             "foundedAt": clan.founded_at,
         }));
     }
@@ -340,6 +362,10 @@ pub(super) fn build_live(
         total_online += online;
         player_clans += 1;
         bump_level(&mut levels, clan.level);
+        let player_war_targets: Vec<i64> = war_map
+            .get(&clan.id)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default();
         clans.push(json!({
             "id": clan.id,
             "name": clan.name,
@@ -355,7 +381,7 @@ pub(super) fn build_live(
             "online": online,
             "autonomous": false,
             "playerManaged": true,
-            "atWarWith": [],
+            "atWarWith": player_war_targets,
             "foundedAt": 0,
         }));
     }
@@ -374,11 +400,53 @@ pub(super) fn build_live(
         .filter(|e| e.get("type").and_then(Value::as_str) == Some("clan_war"))
         .cloned()
         .collect();
+    let mut clan_names: HashMap<i64, String> = HashMap::new();
+    for c in &clans {
+        if let (Some(id), Some(name)) = (
+            c.get("id").and_then(Value::as_i64),
+            c.get("name").and_then(Value::as_str),
+        ) {
+            clan_names.entry(id).or_insert_with(|| name.to_string());
+        }
+    }
+    // Match WorldObserver public/clanWars.js contract: `active === 1`,
+    // `fromClanId`, `toClanId`. Omit `declaredAt` until per-pair declaration
+    // timestamps are tracked on SimClan/player_clan_wars so war age does not drift.
+    let war_declarations: Vec<Value> = war_pairs
+        .iter()
+        .map(|&(att, def)| {
+            let mutual = war_pairs.contains(&(def, att));
+            json!({
+                "fromClanId": att,
+                "toClanId": def,
+                "fromClanName": clan_names.get(&att).cloned().unwrap_or_default(),
+                "toClanName": clan_names.get(&def).cloned().unwrap_or_default(),
+                "active": 1,
+                "mutual": mutual,
+            })
+        })
+        .collect();
+    let mut war_clan_ids: Vec<i64> = war_map.keys().copied().collect();
+    war_clan_ids.sort_unstable();
+    let war_clans: Vec<Value> = war_clan_ids
+        .into_iter()
+        .map(|id| {
+            let targets: Vec<i64> = war_map
+                .get(&id)
+                .map(|s| s.iter().copied().collect())
+                .unwrap_or_default();
+            json!({
+                "id": id,
+                "name": clan_names.get(&id).cloned().unwrap_or_default(),
+                "atWarWith": targets,
+            })
+        })
+        .collect();
     let clan_wars = json!({
         "enabled": state.sim.config.clan_wars.enabled,
         "revision": living.revision,
-        "declarations": [],
-        "clans": [],
+        "declarations": war_declarations,
+        "clans": war_clans,
         "events": war_events,
         "campaigns": null,
     });
@@ -479,6 +547,23 @@ pub(super) fn build_live(
         })
         .collect();
 
+    let runtime = json!({
+        "native": true,
+        "bots": living.bots.len(),
+        "players": players.len(),
+        "clans": clans.len(),
+        "clanWars": war_pairs.len(),
+        "parties": living.parties.len(),
+        "activeRaids": living.raid_fights.len(),
+        "activeSieges": living.sieges.iter().filter(|s| s.active).count(),
+        "ownedCastles": living.sieges.iter().filter(|s| s.owner_clan_id.is_some()).count(),
+        "marketTrades": living.market_trades,
+        "marketVolume": living.market_volume,
+        "marketAdena": living.market_adena,
+        "totalBotAdena": living.bots.iter().map(|b| b.adena).fold(0i64, i64::saturating_add),
+        // Current occupancy of the bounded living-world event ring buffer (cap 100).
+        "eventsRecorded": living.events.len(),
+    });
     ObserverLive {
         epoch: format!("native-{:x}", living.started_ms.max(0) as u64),
         revision: living.revision,
@@ -497,6 +582,7 @@ pub(super) fn build_live(
         market_transactions_by_item,
         bots_enabled: state.sim.config.bot_population.enabled,
         events,
+        runtime,
         ..ObserverLive::default()
     }
 }
@@ -545,6 +631,9 @@ mod tests {
             max_mp: 300.0,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: None,
+            next_resolve_at: None,
+            last_resolved_at: None,
             updated_at: 1,
         }
     }
@@ -663,6 +752,236 @@ mod tests {
             }
             assert!(clans.iter().any(|clan| clan.id == legacy_clan_id));
             assert_eq!(st.load_bot_life_states().len(), 1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_live_projects_clan_wars_and_runtime_health_telemetry() {
+        let (dir, store) = temp_store("wars-runtime");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let player_clan_id = {
+            let mut st = store.lock().unwrap();
+            let p_id = st
+                .create_bot_character(
+                    "headless_1",
+                    "HeadlessOne",
+                    0,
+                    0,
+                    0,
+                    40,
+                    (-71_338, 258_271, -3_104),
+                    400.0,
+                    400.0,
+                    300.0,
+                    300.0,
+                )
+                .unwrap();
+            st.create_clan("PlayerWarClan", p_id).unwrap().id
+        };
+        let mut bot_a = crate::game_server::bot_visibility::tests::make_test_bot(&world, 0, 0, 0, 0);
+        bot_a.id = 9001;
+        bot_a.adena = 12_345;
+        let mut bot_b = crate::game_server::bot_visibility::tests::make_test_bot(&world, 0, 10, 0, 0);
+        bot_b.id = 9002;
+        bot_b.adena = 7_655;
+        state.sim.living.bots.push(bot_a);
+        state.sim.living.bots.push(bot_b);
+        state.sim.living.by_id.insert(9001, 0);
+        state.sim.living.by_id.insert(9002, 1);
+        state.sim.living.parties.push(crate::game_server::living_world::SimParty {
+            id: "p1".to_string(),
+            members: vec![9001, 9002],
+        });
+        state.sim.living.raid_fights.push(crate::game_server::living_world::RaidFight {
+            boss_idx: 0,
+            party_id: "p1".to_string(),
+            finish_at_ms: 9_999,
+        });
+        state.sim.living.sieges.push(crate::game_server::living_world::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 10_000,
+            active: true,
+            owner_clan_id: Some(101),
+            attacker_clan_id: Some(102),
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 1_000,
+            lead_ms: 0,
+            duration_ms: 1_000,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.living.sieges.push(crate::game_server::living_world::CastleState {
+            id: 2,
+            name: "Dion".to_string(),
+            starts_at: 0,
+            ends_at: 10_000,
+            active: false,
+            owner_clan_id: None,
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 1_000,
+            lead_ms: 0,
+            duration_ms: 1_000,
+            route: None,
+            route_requested: false,
+        });
+        state.sim.config.clan_wars.enabled = true;
+        state.sim.living.last_tick_ms = 5_000;
+        // Use distinct IDs well above SQLite auto-increment player_clan_id.
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 101,
+            name: "AlphaClan".to_string(),
+            level: 3,
+            leader_id: 1,
+            members: vec![1, 2],
+            founded_at: 1000,
+            at_war_with: vec![103, 101, 102, 103], // unsorted + duplicate + self-war filtered
+        });
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 102,
+            name: "BetaClan".to_string(),
+            level: 2,
+            leader_id: 3,
+            members: vec![3, 4],
+            founded_at: 1000,
+            at_war_with: vec![101],
+        });
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 103,
+            name: "GammaClan".to_string(),
+            level: 2,
+            leader_id: 5,
+            members: vec![5, 6],
+            founded_at: 1000,
+            at_war_with: Vec::new(),
+        });
+        state.sim.player_clan_wars.insert((player_clan_id, player_clan_id)); // self-war ignored
+        state.sim.player_clan_wars.insert((player_clan_id, 102));
+        state.sim.living.market_trades = 7;
+        state.sim.living.market_volume = 15;
+        state.sim.living.market_adena = 45_000;
+        state.sim.living.events.push(json!({"type": "siege", "summary": "test", "createdAt": 5000, "weight": 1}));
+
+        let live = build_live(&state, &world, 5_000, &store);
+        assert_eq!(live.clan_wars["enabled"], true);
+        let decls = live.clan_wars["declarations"]
+            .as_array()
+            .expect("declarations array");
+        assert_eq!(decls.len(), 4, "expected 2 mutual + 1 alpha->gamma + 1 player war (self-wars/dups filtered)");
+        let mutual_pair = decls
+            .iter()
+            .find(|d| d["fromClanId"] == 101 && d["toClanId"] == 102)
+            .expect("101 -> 102 declaration");
+        assert_eq!(mutual_pair["fromClanName"], "AlphaClan");
+        assert_eq!(mutual_pair["toClanName"], "BetaClan");
+        assert_eq!(mutual_pair["active"], 1);
+        assert_eq!(mutual_pair["mutual"], true);
+        assert!(mutual_pair.get("declaredAt").is_none());
+        let alpha_json = live
+            .clans
+            .iter()
+            .find(|c| c["id"] == 101)
+            .expect("AlphaClan in /observer/api/clans");
+        assert_eq!(alpha_json["atWarWith"], json!([102, 103]), "sorted, deduped, self-war filtered");
+        let one_sided = decls
+            .iter()
+            .find(|d| d["fromClanId"] == player_clan_id && d["toClanId"] == 102)
+            .expect("player_clan -> 102 war declaration");
+        assert_eq!(one_sided["fromClanName"], "PlayerWarClan");
+        assert_eq!(one_sided["toClanName"], "BetaClan");
+        assert_eq!(one_sided["active"], 1);
+        assert_eq!(one_sided["mutual"], false);
+        assert!(one_sided.get("declaredAt").is_none());
+        let player_clan_json = live
+            .clans
+            .iter()
+            .find(|c| c["id"] == player_clan_id)
+            .expect("player clan in /observer/api/clans");
+        assert_eq!(player_clan_json["atWarWith"], json!([102]));
+        let war_clans = live.clan_wars["clans"].as_array().unwrap();
+        assert_eq!(war_clans.len(), 3);
+        let pwc = war_clans
+            .iter()
+            .find(|c| c["id"] == player_clan_id)
+            .expect("player clan in war_clans");
+        assert_eq!(pwc["name"], "PlayerWarClan");
+        assert_eq!(pwc["atWarWith"], json!([102]));
+
+        let shared = crate::observer::ObserverShared::new(
+            Arc::clone(&world),
+            Arc::clone(&store),
+            crate::config::ObserverConfig::default(),
+            1_000,
+        );
+        let status = shared.status_json(&live, 5_000);
+        let boot = shared.bootstrap_json(&live, 5_000);
+        let snap = shared.snapshot_json(&live, 5_000);
+        let wars_http = shared.clan_wars_json(&live, 5_000);
+        assert_eq!(wars_http["enabled"], true);
+        assert_eq!(wars_http["declarations"], json!(decls));
+        assert_eq!(wars_http["clans"], json!(war_clans));
+        for payload in [&status, &boot, &snap] {
+            let rt = &payload["runtime"];
+            assert_eq!(rt["native"], true);
+            assert_eq!(rt["bots"], 2);
+            assert_eq!(rt["players"], 0);
+            assert_eq!(rt["clans"], 4, "includes both bot and player-managed clans");
+            assert_eq!(rt["clanWars"], 4);
+            assert_eq!(rt["parties"], 1);
+            assert_eq!(rt["activeRaids"], 1);
+            assert_eq!(rt["activeSieges"], 1, "only active siege counted");
+            assert_eq!(rt["ownedCastles"], 1, "only owned castle counted");
+            assert_eq!(rt["marketTrades"], 7);
+            assert_eq!(rt["marketVolume"], 15);
+            assert_eq!(rt["marketAdena"], 45_000);
+            assert_eq!(rt["totalBotAdena"], 20_000);
+            assert_eq!(rt["eventsRecorded"], 1);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
