@@ -10,7 +10,7 @@
  *
  * Boots a private l2-server on ephemeral ports with a temp SQLite database, then
  * drives real TcpPlayerClient sessions through:
- *   1. Level 10 player death -> C4 10% penalty (55000 -> 52962) and pending
+ *   1. Level 10 player death -> C4 v2.1 ramp penalty (55000 -> 52962) and pending
  *      character_death_experience row;
  *   2. Elven Oracle (class 29, WIT 23) skill 1016 at power 60 -> WIT-scaled
  *      recovery 69.6% -> restored 1418, total 54380, row resolved as resurrection;
@@ -394,7 +394,7 @@ async function main() {
         const expectedReviveHp = Math.floor(dbRow.maxHp * 0.7 + 0.5);
         assert.equal(dbRow.hp, expectedReviveHp, 'resurrection revives at 70% max HP');
         const victimUi1 = latestUserInfo(victim.client.received);
-        assert.ok(victimUi1 && victimUi1.state.exp === VICTIM_AFTER_RESURRECT_EXP, 'victim UserInfo must show restored EXP 54302');
+        assert.ok(victimUi1 && victimUi1.state.exp === VICTIM_AFTER_RESURRECT_EXP, 'victim UserInfo must show restored EXP ' + VICTIM_AFTER_RESURRECT_EXP);
         const oracleWindow = oracle.client.receivedAfter(oracleCastSeq);
         assert.ok(oracleWindow.some((p) => p.name === 'SocialAction' && p.body.length >= 9 && p.body.readUInt32LE(1) === ids.victimId && p.body.readInt32LE(5) === 9), 'resurrection emits SocialAction 9');
         evidence.oracleResurrection = { reviveSeq: revivePkt.seq, restorePct: ORACLE_WIT_23_PCT, restored: EXPECTED_ORACLE_RESTORE, after: { level: dbRow.level, exp: dbRow.exp, hp: dbRow.hp, maxHp: dbRow.maxHp }, row };
@@ -406,7 +406,7 @@ async function main() {
         const victim2 = await loginClient(port, VICTIM2_ACCOUNT, opts.timeoutMs);
         await dieToGremlin(victim2.client, ids.victim2Id, 'restart victim');
         dbRow = charProgress(dbPath, ids.victim2Id);
-        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'second victim loses 2297 EXP');
+        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'second victim loses ' + LOST_L10 + ' EXP');
         row = deathRow(dbPath, ids.victim2Id);
         assert.ok(row && row.pending, 'second victim pending row');
         const restartSeq = victim2.client.seq;

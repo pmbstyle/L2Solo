@@ -464,6 +464,8 @@ async function main() {
             assert.strictEqual(Number(sw.enchant), 1, 'Expected +1 enchant persisted');
             const fishCnt = Number(db.prepare('SELECT COUNT(*) AS cnt FROM skills WHERE characterId = ? AND selfId IN (1312, 1313, 1314, 1315)').get(charIds.headless_2).cnt);
             assert.ok(fishCnt > 0, 'Expected fishing skills persisted');
+            const petCnt = Number(db.prepare('SELECT COUNT(*) AS cnt FROM pet_data').get().cnt);
+            assert.strictEqual(petCnt, 1, 'Expected Wolf pet_data row persisted across restart');
             // Give headless_1 an enchant scroll to prove Hero weapon cannot be enchanted.
             db.prepare('INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) VALUES (?, ?, 1, 0, 0, 0, ?)')
                 .run(729, 'Scroll: Enchant Weapon (Grade A)', charIds.headless_1);
@@ -486,22 +488,29 @@ async function main() {
                 const aScrollId = withDb(dbPath, (db) => Number(
                     db.prepare('SELECT id FROM items WHERE characterId = ? AND selfId = 729 LIMIT 1').get(charIds.headless_1).id
                 ));
+                const encSeq = c1.receivedAfter(0).length;
                 c1.useItem(aScrollId);
                 await sleep(100);
                 c1.enchantItem(heroWeaponObjId);
-                await sleep(200);
-                const hwEnc = withDb(dbPath, (db) => Number(
-                    db.prepare('SELECT enchant FROM items WHERE id = ?').get(heroWeaponObjId).enchant
-                ));
+                const errPkt = await c1.packet(['EnchantResult', 'ActionFailed', 'SystemMessage'], { sinceSeq: encSeq, timeoutMs: opts.timeoutMs }).catch(() => null);
+                const [hwEnc, scrollAmt] = withDb(dbPath, (db) => [
+                    Number(db.prepare('SELECT enchant FROM items WHERE id = ?').get(heroWeaponObjId).enchant),
+                    Number(db.prepare('SELECT COALESCE(SUM(amount), 0) AS amt FROM items WHERE id = ?').get(aScrollId).amt)
+                ]);
                 assert.strictEqual(hwEnc, 0, 'Hero weapon must remain +0');
-                check('hero weapon negative: unenchantable guard held');
+                assert.strictEqual(scrollAmt, 1, 'Enchant scroll must not be consumed when hero weapon is rejected');
+                check('hero weapon negative: unenchantable guard held', { reply: errPkt ? errPkt.name : 'none', scrollAmt });
 
                 // Siege Herald negative: clanless player cannot register attack.
                 const herald = await waitForNpcByTemplate(c1, GLUDIO_HERALD_ID, opts.timeoutMs, 'Sir Tyron');
                 const siegeStatus = await talkAndBypass(c1, herald, HERALD_SPOT, 'castle-siege status', opts.timeoutMs, 'siege status');
                 assert.match(siegeStatus.html, /gludio|siege/i, 'Expected Gludio siege status HTML');
-                await talkAndBypass(c1, herald, HERALD_SPOT, 'castle-siege attack', opts.timeoutMs, 'siege neg attack');
-                check('siege negative: clanless registration checked');
+                const negSiege = await talkAndBypass(c1, herald, HERALD_SPOT, 'castle-siege attack', opts.timeoutMs, 'siege neg attack');
+                assert.ok(!/Attackers:|Your registration:\s*attack/i.test(negSiege.html), 'Clanless player must not be registered: ' + negSiege.html);
+                const negRow = withDb(dbPath, (db) => db.prepare('SELECT state FROM castle_sieges WHERE castleId = 1').get());
+                const negRegs = negRow && negRow.state ? (JSON.parse(negRow.state).registrations || []) : [];
+                assert.strictEqual(negRegs.length, 0, 'Clanless player must not persist any siege registration');
+                check('siege negative: clanless registration rejected with 0 DB rows');
             } finally {
                 await c1.logoutAndClose({ timeoutMs: 1500 }).catch(() => c1.close());
             }
@@ -549,7 +558,8 @@ async function main() {
                 const clanSeq = c1.receivedAfter(0).length;
                 c1.bypass('clan level-info');
                 const clanPkt = await c1.packet('NpcHtml', { sinceSeq: clanSeq, timeoutMs: opts.timeoutMs });
-                assert.ok(parseNpcHtml(clanPkt), 'Expected clan level-info HTML');
+                const clanHtml = parseNpcHtml(clanPkt);
+                assert.ok(clanHtml && /level|clan/i.test(clanHtml.html), 'Expected clan level-info HTML, got: ' + (clanHtml && clanHtml.html));
                 check('clan positive: level-info HTML returned');
             } finally {
                 await c1.logoutAndClose({ timeoutMs: 1500 }).catch(() => c1.close());
@@ -604,7 +614,7 @@ async function main() {
             try {
                 const ch = await waitForNpcByTemplate(c1, GLUDIO_CHAMBERLAIN_ID, opts.timeoutMs, 'Chamberlain Crosby');
                 const chHtml = await talkAndBypass(c1, ch, CHAMBERLAIN_SPOT, 'castle-chamberlain', opts.timeoutMs, 'chamberlain non-owner');
-                assert.match(chHtml.html, /not|owner|lord|only|deny|clan/i, 'Expected non-owner rejection HTML: ' + chHtml.html);
+                assert.match(chHtml.html, /not (the )?(castle )?owner|only (the )?(castle )?owner|do not own|not lord|deny/i, 'Expected non-owner rejection HTML: ' + chHtml.html);
                 check('castle services negative: non-owner rejected by Chamberlain Crosby');
             } finally {
                 await c1.logoutAndClose({ timeoutMs: 1500 }).catch(() => c1.close());

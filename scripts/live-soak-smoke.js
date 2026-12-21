@@ -76,7 +76,12 @@ function buildIni(dbPath, bots) {
         '[AuthServer]', 'hostname = 127.0.0.1', 'port = 0',
         '[GameServer]', 'hostname = 127.0.0.1', 'port = 0', 'allowDirectZeroAuth = true',
         '[WorldObserver]', 'enabled = false',
-        '[BotPopulation]', 'enabled = true', 'targetOnline = ' + bots, 'tickIntervalMs = 250',
+        '[BotPopulation]',
+        'enabled = true',
+        'maxBots = ' + bots,
+        'starterBotsPerRace = ' + Math.max(1, Math.floor(bots / 5)),
+        'maxPlayingPopulation = ' + bots,
+        'generatedColdSeedDelayMs = 1000',
         '[ClanSimulation]', 'enabled = true',
         '[Sieges]', 'enabled = true',
         '[ClanWars]', 'enabled = true',
@@ -152,6 +157,7 @@ async function main() {
         const start = Date.now();
         while (Date.now() - start < opts.durationSec * 1000) {
             assert.strictEqual(proc.exitCode, null, 'Soak server exited prematurely: ' + logs.text.slice(-1000));
+            assert.strictEqual(proc.signalCode, null, 'Soak server killed by signal ' + proc.signalCode);
             const rss = readRssMb(proc.pid);
             if (rss !== null) {
                 rssSamples.push(rss);
@@ -181,6 +187,7 @@ async function main() {
             db.close();
         }
         assert.strictEqual(integrity, 'ok', 'SQLite integrity_check failed: ' + integrity);
+        assert.ok(botRows > 0, 'Expected active bots in bot_life_state, got ' + botRows);
 
         const peakRssMb = rssSamples.length ? Math.max(...rssSamples) : null;
         const summary = {
