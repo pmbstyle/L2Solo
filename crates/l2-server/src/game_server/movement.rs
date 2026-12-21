@@ -290,13 +290,19 @@ pub(super) fn start_player_move_to(
     } else {
         dst_z
     };
-    let can_walk_straight = if within_geo_cap
+    // Reject moves whose destination lies inside a virtual obstacle (e.g. the
+    // Talking Island Center Obelisk), on a closed cell (nswe == 0), or on a
+    // cliff-mismatched Z layer (`floor_z.abs_diff(dst_z) > 128`).
+    if within_geo_cap
         && !state
             .geodata
-            .is_walkable_stand_point(dst_x, dst_y, end_cell_z)
+            .is_walkable_stand_point(dst_x, dst_y, dst_z)
     {
-        false
-    } else if has_geo_from && has_geo_to {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let can_walk_straight = if has_geo_from && has_geo_to {
         state
             .geodata
             .can_walk_straight((cur_x, cur_y, start_cell_z), (dst_x, dst_y, end_cell_z))
@@ -907,5 +913,141 @@ mod tests {
             },
         );
         assert_eq!(clear, (500, 400, -200));
+    }
+
+    #[test]
+    fn start_player_move_to_rejects_obelisk_and_cliff_z_with_positive_control() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = super::super::tests::TempDirGuard::new("move_stand_point");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "test").unwrap();
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "HeadlessMover".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 80.0,
+                max_hp: 80.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: -84_600,
+                loc_y: 244_300,
+                loc_z: -3_730,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap();
+        let char_id = ch.id;
+        let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let conn_id = 7u64;
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some("headless_1".to_string());
+        sess.selected_char_id = Some(char_id);
+        sess.actor = Some(view);
+        state.sessions.insert(conn_id, sess);
+        state.char_to_conn.insert(char_id, conn_id);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: char_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            cp: 32.0,
+            max_cp: 32.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: -84_600.0,
+            y: 244_300.0,
+            z: -3_730.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+
+        let opcode_of = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(_, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // 1. Move straight into Talking Island Center Obelisk (17_25) -> ActionFailed (0x25), no MoveToLocation (0x01).
+        let mut out_obs = Vec::new();
+        start_player_move_to(&mut state, conn_id, -84_260, 242_980, -3_730, &mut out_obs);
+        let ops_obs = opcode_of(&out_obs);
+        assert!(ops_obs.contains(&0x25), "expected ActionFailed for obelisk move, got {ops_obs:?}");
+        assert!(!ops_obs.contains(&0x01), "must not emit MoveToLocation into obelisk");
+
+        // 2. Positive control: open TI plaza move succeeds with MoveToLocation (0x01).
+        let mut out_ok = Vec::new();
+        start_player_move_to(&mut state, conn_id, -84_500, 244_300, -3_730, &mut out_ok);
+        let ops_ok = opcode_of(&out_ok);
+        assert!(ops_ok.contains(&0x01), "expected MoveToLocation for open TI plaza, got {ops_ok:?}");
+
+        // 3. Loaded flat region (20, 18) at z = -200: cliff-mismatched dst_z = +200 rejected; z = -200 allowed.
+        let (idx, bytes) = geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+        let _ = state.hot_world.set_position(char_id as u32, 100.0, 100.0, -200.0);
+
+        let mut out_cliff = Vec::new();
+        start_player_move_to(&mut state, conn_id, 200, 100, 200, &mut out_cliff);
+        let ops_cliff = opcode_of(&out_cliff);
+        assert!(ops_cliff.contains(&0x25), "expected ActionFailed for cliff Z mismatch, got {ops_cliff:?}");
+        assert!(!ops_cliff.contains(&0x01), "must not emit MoveToLocation to mismatched Z");
+
+        let mut out_flat = Vec::new();
+        start_player_move_to(&mut state, conn_id, 200, 100, -200, &mut out_flat);
+        let ops_flat = opcode_of(&out_flat);
+        assert!(ops_flat.contains(&0x01), "expected MoveToLocation on valid loaded floor, got {ops_flat:?}");
     }
 }
