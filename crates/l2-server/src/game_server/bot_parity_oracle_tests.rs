@@ -1,22 +1,18 @@
-//! Track 2 Oracle-First parity & spatial-behavioral test suite.
+//! Track 2 PR 2A Oracle-First parity tests (bot state & geodata foundation).
 //!
-//! Verifies pre-cutover JS (`b7df731ac`) parity across:
+//! Verifies pre-cutover JS (`b7df731ac`) parity for PR 2A:
 //! 1. Lossless `bot_life_state.statsJson` persistence (deep values preserved).
 //! 2. Non-hunting town activities (`crafting`, `shopping`, `resting`,
 //!    `traveling`, `grouped`) never reassigned by `apply_spot`, never have
 //!    their activity/exp corrupted, and never get phantom cold kills (positive
-//!    control: `hunting` bot DOES gain kills/exp).
+//!    control: `hunting` bot DOES get reassigned and gain kills/exp).
 //! 3. `NativeGeodata` virtual obstacles (Talking Island 13-vertex Center
 //!    Obelisk polygon in region `17_25`, incl. near-edge checks) and wall-safe
-//!    `find_path` thinning exercised on a >32-turn serpentine maze (every
-//!    consecutive segment must pass `can_walk_straight`).
-//! 4. Town merchant seating inside `is_stall_area` (boundary + `margin` + hole
-//!    exclusion) across all towns with `SPACING >= 40`, AND Giran covering all
-//!    4 quadrants cleanly.
-//! 5. Hot bot navigation against a real disk-backed `.l2j` wall never walks
-//!    straight through the blocked wall (positive control: unobstructed hot bot
-//!    advances cleanly toward its target).
+//!    `find_path` string-pulling exercised on a serpentine maze (every
+//!    consecutive segment must pass `can_walk_straight` from start to goal).
 //!
+//! Wave checks for merchant seating (PR 2B) and disk-backed hot-bot movement
+//! (PR 2C) land in their respective PRs and the combined suite lands in PR 2D.
 //! Oracle-First rule: do NOT weaken or skip any assertion below.
 
 use std::path::PathBuf;
@@ -359,6 +355,10 @@ fn oracle_non_hunting_town_activities_not_reassigned_or_cold_killed() {
         .iter()
         .find(|b| b.id == hunter_id)
         .expect("hunter bot present");
+    assert_ne!(
+        hunter.spot_id, "hunting_init",
+        "positive control failed: hunting bot was not assigned a spot"
+    );
     assert!(
         hunter.kills > 0 || hunter.exp > 15_422_851,
         "positive control failed: hunting bot did not progress (kills={}, exp={})",
@@ -395,11 +395,11 @@ fn oracle_geodata_obelisk_and_serpentine_string_pull_preserve_walkability() {
     let walk_center = geo_ti.can_walk_straight((-84260, 243300, -3730), (-84260, 242980, -3730));
     let walk_edge_in = geo_ti.can_walk_straight((-84000, 243220, -3730), (-84120, 243050, -3730));
 
-    // 2. Serpentine multi-wall maze forcing >32 real A* turn vertices inside region (20, 18)
-    //    so NativeGeodata::find_path's >32-waypoint thinning loop is ACTUALLY exercised.
-    //    Outer walls at by = 9 and by = 15 enclose the corridor; 18 internal walls
-    //    at bx = 20, 22, ..., 54 with alternating 1-block gaps force ~36 corners well
-    //    under max_nodes=8000 (1 block = 8x8 cells).
+    // 2. Serpentine multi-wall maze forcing >32 real corner vertices inside region (20, 18)
+    //    so NativeGeodata::find_path preserves full wall-safe routing without blind
+    //    index thinning through walls. Outer walls at by = 9 and by = 15 enclose the
+    //    corridor; 18 internal walls at bx = 20, 22, ..., 54 with alternating 1-block
+    //    gaps force ~36 corners well under max_nodes=8000 (1 block = 8x8 cells).
     let mut geo_maze = NativeGeodata::new(PathBuf::from("/nonexistent-oracle-geodata"));
     let (idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| {
         if !(18..=56).contains(&bx) || !(9..=15).contains(&by) {
@@ -446,9 +446,18 @@ fn oracle_geodata_obelisk_and_serpentine_string_pull_preserve_walkability() {
             "Talking Island Center Obelisk (17_25) failed to block walk-in (center_walk={walk_center}, edge_in_walk={walk_edge_in})"
         ));
     }
+    let first = path.first().copied().expect("non-empty path");
+    let last = path.last().copied().expect("non-empty path");
+    if f64::hypot(f64::from(first.0 - from.0), f64::from(first.1 - from.1)) > 64.0
+        || f64::hypot(f64::from(last.0 - to.0), f64::from(last.1 - to.1)) > 64.0
+    {
+        failures.push(format!(
+            "serpentine path endpoints drifted: first={first:?} (from={from:?}), last={last:?} (to={to:?})"
+        ));
+    }
     if path.len() < 32 {
         failures.push(format!(
-            "oracle setup warning: expected serpentine path to hit thinning threshold (len >= 32), got len={}",
+            "expected serpentine maze path to preserve >= 32 corner waypoints, got len={}",
             path.len()
         ));
     }

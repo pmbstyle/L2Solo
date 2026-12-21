@@ -38,31 +38,6 @@ const TALKING_ISLAND_OBELISK: &[(f64, f64)] = &[
     (-84079.0, 243124.0),
 ];
 
-fn point_in_polygon(x: f64, y: f64, points: &[(f64, f64)]) -> bool {
-    let mut inside = false;
-    let mut j = points.len() - 1;
-    for i in 0..points.len() {
-        let (xi, yi) = points[i];
-        let (xj, yj) = points[j];
-        let denom = if (yj - yi) == 0.0 { 1.0 } else { yj - yi };
-        let intersects = ((yi > y) != (yj > y)) && (x < ((xj - xi) * (y - yi)) / denom + xi);
-        if intersects {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
-}
-
-fn is_virtual_obstacle_point(x: i32, y: i32) -> bool {
-    let rx = l2_geodata_core::region_x_of(x);
-    let ry = l2_geodata_core::region_y_of(y);
-    if (rx, ry) == (17, 25) {
-        return point_in_polygon(f64::from(x), f64::from(y), TALKING_ISLAND_OBELISK);
-    }
-    false
-}
-
 fn talking_island_obelisk_shape() -> ObstacleShape {
     let mut min_x = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
@@ -136,7 +111,11 @@ impl NativeGeodata {
 
     pub(super) fn new_with_cache(dir: PathBuf, cache: SharedRegionCache) -> Self {
         let mut world = GeodataWorld::new();
-        let _ = world.set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()]);
+        // Static 1-shape / 13-vertex polygon is always within MAX_OBSTACLES_PER_REGION (4096)
+        // and MAX_POLYGON_POINTS (256).
+        world
+            .set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()])
+            .expect("register static Talking Island obelisk obstacle");
         Self {
             dir,
             world,
@@ -146,7 +125,6 @@ impl NativeGeodata {
         }
     }
 
-    #[allow(dead_code)]
     pub(super) fn shared_cache(&self) -> SharedRegionCache {
         Arc::clone(&self.cache)
     }
@@ -171,6 +149,8 @@ impl NativeGeodata {
                 self.loaded.insert((rx, ry));
                 return true;
             }
+            self.missing.insert((rx, ry));
+            return false;
         }
         let path = self.dir.join(format!("{rx}_{ry}.l2j"));
         let Ok(bytes) = fs::read(&path) else {
@@ -199,24 +179,18 @@ impl NativeGeodata {
     }
 
     /// Returns `true` when `(x, y, z)` is a safe walkable stand point:
+    /// - Rejects any virtual obstacle registered on `GeodataWorld`.
     /// - When the region is missing (no geodata files), gracefully returns `true`.
-    /// - When the region is loaded, rejects virtual obstacle interiors and
-    ///   missing/cliff-mismatched floors (`|floor_z - z| > 128`).
+    /// - When the region is loaded, rejects missing layers, cliff-mismatched
+    ///   floors (`floor_z.abs_diff(z) > 128`), and closed cells (`nswe == 0`).
     #[allow(dead_code)]
     pub(super) fn is_walkable_stand_point(&mut self, x: i32, y: i32, z: i32) -> bool {
-        if is_virtual_obstacle_point(x, y) {
-            return false;
-        }
-        if !self.has_region_for(x, y) {
-            return true;
-        }
-        let Some(fz) = self.floor_z(x, y, z) else {
-            return false;
-        };
-        if (fz - z).abs() > 128 {
-            return false;
-        }
-        self.can_walk_straight((x, y, fz), (x, y, fz))
+        let rx = l2_geodata_core::region_x_of(x);
+        let ry = l2_geodata_core::region_y_of(y);
+        let _ = self.ensure_region(rx, ry);
+        self.world
+            .stand_point_walkable(x, y, z, 128)
+            .unwrap_or(true)
     }
 
     /// Returns `true` when the geodata region covering world `(x, y)` is loaded
@@ -387,6 +361,10 @@ impl NativeGeodata {
                 barriers,
             ) {
                 FindPathOutcome::Found { points, .. } => {
+                    // `opts.preserve_turns == false` means `l2-geodata-core::step_find_path`
+                    // already performs walk-straight-preserving greedy string-pulling; return
+                    // that minimal corner list verbatim instead of blindly index-thinning
+                    // through walls or duplicating an O(K^2) pass here.
                     let out: Vec<(i32, i32, i32)> = points
                         .into_iter()
                         .map(|(x, y, z)| {
@@ -397,31 +375,7 @@ impl NativeGeodata {
                             )
                         })
                         .collect();
-                    // Simplify paths via walk-straight-preserving greedy string-pulling
-                    // instead of blind index thinning so no segment cuts through a wall.
-                    let pulled = if out.len() > 2 {
-                        let mut simplified = Vec::with_capacity(out.len().min(32));
-                        let mut anchor_idx = 0usize;
-                        simplified.push(out[0]);
-                        while anchor_idx + 1 < out.len() {
-                            let mut farthest = anchor_idx + 1;
-                            for probe in (anchor_idx + 2..out.len()).rev() {
-                                if self.can_walk_straight(out[anchor_idx], out[probe]) {
-                                    farthest = probe;
-                                    break;
-                                }
-                            }
-                            let next_pt = out[farthest];
-                            if simplified.last() != Some(&next_pt) {
-                                simplified.push(next_pt);
-                            }
-                            anchor_idx = farthest;
-                        }
-                        simplified
-                    } else {
-                        out
-                    };
-                    return Some(pulled);
+                    return Some(out);
                 }
                 FindPathOutcome::NeedRegion(rx, ry) => {
                     if !self.ensure_region(rx, ry) {
@@ -502,7 +456,7 @@ mod tests {
         assert!(!geo1.is_walkable_stand_point(-84260, 242980, -3730));
         assert!(geo1.is_walkable_stand_point(-84600, 244300, -3730));
 
-        // Cliff / Z-mismatch rejected when region is loaded.
+        // Cliff / Z-mismatch (incl. extreme i32::MIN overflow safety) rejected when region is loaded.
         let (idx, bytes) = flat_region(-200);
         let cache = geo1.shared_cache();
         let region = Arc::new(RegionData::new(idx, bytes).unwrap());
@@ -513,5 +467,34 @@ mod tests {
         assert!(geo2.has_region_for(100, 100));
         assert!(geo2.is_walkable_stand_point(100, 100, -200));
         assert!(!geo2.is_walkable_stand_point(100, 100, 200));
+        assert!(!geo2.is_walkable_stand_point(100, 100, i32::MIN));
+
+        // Closed cell (nswe == 0) in a complex block (type 1) rejected while neighboring open cell passes.
+        let mut c_index = vec![0i32; BLOCKS];
+        // Block 0 = flat floor at z=-200 (nswe=0xf), block (1,0) = complex block of 64 cells all nswe=0.
+        let mut c_bytes = vec![0u8, (-200i16).to_le_bytes()[0], (-200i16).to_le_bytes()[1]];
+        c_index[1 << 8] = c_bytes.len() as i32;
+        c_bytes.push(1u8); // complex block
+        let closed_cell: i16 = (-200i16) << 1; // nswe = 0
+        for _ in 0..64 {
+            c_bytes.extend_from_slice(&closed_cell.to_le_bytes());
+        }
+        geo2.register_test_region(20, 18, c_index, c_bytes).unwrap();
+        assert!(geo2.is_walkable_stand_point(64, 64, -200));
+        assert!(!geo2.is_walkable_stand_point(128 + 64, 64, -200));
+
+        // Non-TI virtual obstacle registered on GeodataWorld is also enforced.
+        geo2.world
+            .set_region_obstacles(
+                20,
+                18,
+                vec![ObstacleShape::Circle {
+                    x: 64.0,
+                    y: 64.0,
+                    r_sq: 100.0,
+                }],
+            )
+            .unwrap();
+        assert!(!geo2.is_walkable_stand_point(64, 64, -200));
     }
 }

@@ -766,6 +766,38 @@ impl GeodataWorld {
         slot.nearest_layer(f64::from(z)).map(|l| slot.z[l])
     }
 
+    /// Checks whether world `(x, y, z)` is a valid walkable stand point:
+    /// - Returns `Some(false)` immediately if `(x, y)` lies inside any virtual
+    ///   obstacle registered for its region.
+    /// - Returns `None` if the region is unloaded or marked missing (no geodata).
+    /// - Otherwise verifies a geodata layer exists with `|floor_z - z| <= max_z_diff`
+    ///   (overflow-safe `abs_diff`) and `nswe != 0`.
+    pub fn stand_point_walkable(&self, x: i32, y: i32, z: i32, max_z_diff: u32) -> Option<bool> {
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let key = pack_region_key(rx, ry);
+        if self.check_virtual_obstacles(f64::from(x), f64::from(y), key) {
+            return Some(false);
+        }
+        let mut memo = (u64::MAX, usize::MAX);
+        let r_idx = self.resolve_region(rx, ry, &mut memo).ok()?;
+        let region = &self.region_slots[r_idx];
+        if region.missing {
+            return None;
+        }
+        let local_x = x - ((rx - REGION_OFFSET_X) << 15);
+        let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
+        let mut slot = CellSlot::new();
+        Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
+        let Some(layer) = slot.nearest_layer(f64::from(z)) else {
+            return Some(false);
+        };
+        if slot.z[layer].abs_diff(z) > max_z_diff {
+            return Some(false);
+        }
+        Some(slot.nswe[layer] != 0)
+    }
+
     pub fn clear_obstacles(&mut self) {
         self.active_search = None;
         self.obstacles_by_region.clear();
