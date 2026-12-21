@@ -6089,7 +6089,24 @@ fn tx_verify_wh_deposit_fee(
         )
         .map_err(|e| WarehouseError::Io(sql_err(e)))?;
     let remaining = owned_adena.checked_sub(deposited_adena).unwrap_or(-1);
-    if remaining < total_fee {
+    let verified = if remaining >= 0 {
+        let capped_bal = (remaining as u64).min(l2_economy_verified::MAX_ADENA);
+        u64::try_from(total_fee).ok().and_then(|fee| {
+            l2_economy_verified::warehouse_deposit(
+                l2_economy_verified::WarehouseState {
+                    inv_adena: capped_bal,
+                    inv_item: 1,
+                    wh_adena: 0,
+                    wh_item: 0,
+                },
+                1,
+                fee,
+            )
+        })
+    } else {
+        None
+    };
+    if verified.is_none() {
         return Err(WarehouseError::NotEnoughAdena);
     }
     Ok(())
@@ -8871,6 +8888,23 @@ impl WorldStore {
         }
 
         if fee > 0 {
+            let crafter_adena: i64 = tx
+                .query_row(
+                    "SELECT COALESCE(SUM(amount), 0) FROM items \
+                     WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL AND amount > 0",
+                    params![crafter_id],
+                    |r| r.get(0),
+                )
+                .map_err(sql_err)?;
+            if crafter_adena
+                .checked_add(fee)
+                .is_none_or(|v| v > l2_economy_verified::MAX_ADENA as i64)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "crafter_adena_cap_exceeded",
+                ));
+            }
             tx_verify_adena_transfer(&tx, buyer_id, crafter_id, fee, false)?;
             tx_debit_adena(&tx, buyer_id, fee)?;
             tx_credit_adena(&tx, world_data.as_deref(), crafter_id, fee)?;
@@ -11821,11 +11855,24 @@ impl WorldStore {
         rows: &[PrivateStoreBuyLineSpec],
         max_load: f64,
     ) -> io::Result<PrivateStoreBuyOutcome> {
+        self.buy_items_from_live_private_store_with_cap(buyer_id, seller_id, rows, max_load, 12)
+    }
+
+    /// Mode-aware variant: sell stores cap at 12 rows (`store.settlement_conservation`),
+    /// while buy stores cap at `max_private_buy_limit()` (13 for Dwarf + Expand Trade 8).
+    pub fn buy_items_from_live_private_store_with_cap(
+        &mut self,
+        buyer_id: i64,
+        seller_id: i64,
+        rows: &[PrivateStoreBuyLineSpec],
+        max_load: f64,
+        max_rows: usize,
+    ) -> io::Result<PrivateStoreBuyOutcome> {
         if buyer_id < 1
             || seller_id < 1
             || buyer_id == seller_id
             || rows.is_empty()
-            || rows.len() > l2_items_core::store_craft::max_private_buy_limit() as usize
+            || rows.len() > max_rows
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -16282,9 +16329,22 @@ mod tests {
                 amount: 2,
                 stackable: true,
             }],
-            100_000.0,
+            0.0,
         );
         assert_eq!(ov_wd, Err(WarehouseError::StackOverflow));
+        // Positive control on the same fixture: withdrawing 1 fits exactly at MAX_STACK.
+        let ok_wd = store.warehouse_withdraw_batch(
+            a,
+            "alice",
+            &[WarehouseLineSpec {
+                item_id: wh_pot_id,
+                self_id: 1060,
+                amount: 1,
+                stackable: true,
+            }],
+            0.0,
+        );
+        assert!(ok_wd.is_ok(), "withdrawing 1 into MAX_STACK-1 must succeed: {ok_wd:?}");
     }
 
     #[test]

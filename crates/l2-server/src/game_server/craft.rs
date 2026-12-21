@@ -697,6 +697,11 @@ impl GameRuntime {
             return;
         }
 
+        if !can_manage_store(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let Some((char_id, title)) = state.sessions.get_mut(&conn_id).and_then(|s| {
             if s.phase != ConnPhase::InWorld {
                 return None;

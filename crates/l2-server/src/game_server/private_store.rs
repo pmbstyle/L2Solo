@@ -1055,7 +1055,7 @@ impl GameRuntime {
                 .get_item_meta(self_id as u32)
                 .map(|m| m.kind.as_str());
             if qty <= 0
-                || price < 0
+                || price <= 0
                 || !seen.insert((self_id as u32, enchant))
                 || is_restricted_store_item_with_pet(
                     self_id as u32,
@@ -1240,6 +1240,9 @@ impl GameRuntime {
         }
 
         let Some((buyer_max_load, store)) = state.sessions.get(&buyer_conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
             let a = s.actor.as_ref()?;
             let st = s.private_store.clone()?;
             (a.private_store_type == PRIVATE_STORE_BUY && st.store_type == PRIVATE_STORE_BUY)
@@ -1286,7 +1289,7 @@ impl GameRuntime {
             let price = i64::from(quad[3]);
             if object_id <= 0
                 || qty <= 0
-                || price < 0
+                || price <= 0
                 || !seen_obj.insert(object_id)
             {
                 let fail = encode_action_failed();
@@ -1347,7 +1350,13 @@ impl GameRuntime {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            st.buy_items_from_live_private_store(buyer_id, seller_id, &specs, buyer_max_load)
+            st.buy_items_from_live_private_store_with_cap(
+                buyer_id,
+                seller_id,
+                &specs,
+                buyer_max_load,
+                max_private_buy_limit() as usize,
+            )
         };
         if settled.is_err() {
             let fail = encode_action_failed();
@@ -2792,21 +2801,31 @@ mod tests {
         rt.on_private_store_list_buy(&mut st, 1, Some(vec![6611, 0, 1, 10]), &mut out);
         assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
-        // Cross-mode cleanup: switching to sell-manage clears manufacture_shop and active_multisell.
+        // Cross-mode cleanup: switching to sell-manage clears manufacture_shop, active_multisell, and viewer windows.
+        let buyer_char_id = st.sessions[&1].actor.as_ref().unwrap().char_id;
         st.sessions.get_mut(&1).unwrap().manufacture_shop = Some(super::craft::PlayerManufactureShop::default());
         st.sessions.get_mut(&1).unwrap().active_multisell = Some(super::multisell::ActiveMultiSell {
             list_id: 7097,
             npc_object_id: 1,
-            char_id: 1,
+            char_id: buyer_char_id,
         });
-        st.sessions.get_mut(&2).unwrap().viewed_manufacture_crafter = Some(1);
+        st.sessions.get_mut(&2).unwrap().viewed_manufacture_crafter = Some(buyer_char_id);
         out.clear();
         rt.on_private_store_manage_sell(&mut st, 1, &mut out);
         assert!(st.sessions[&1].manufacture_shop.is_none());
         assert!(st.sessions[&1].active_multisell.is_none());
+        assert!(
+            st.sessions[&2].viewed_manufacture_crafter.is_none(),
+            "clear_viewer_windows must clear viewed_manufacture_crafter for merchant char_id"
+        );
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_SELL_MANAGE);
+        // Zero-price buy-store publish must be rejected per C4Spec.Store.buyStorePriceValid (1 <= price).
         out.clear();
         rt.on_private_store_manage_buy(&mut st, 1, &mut out);
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 1, 0]), &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
 
         out.clear();

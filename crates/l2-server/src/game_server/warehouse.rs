@@ -690,9 +690,11 @@ impl GameRuntime {
                             valid = false;
                             break;
                         };
-                        if amount > item.amount
-                            || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
-                        {
+                        // Do not pass warehouse row IDs into `is_pet_control_item_locked`:
+                        // `account_warehouse_items.id` and `clan_warehouse_items.id` live in
+                        // independent AUTOINCREMENT spaces from `items.id`, so calling it
+                        // here can collide with a summoned/dead pet's inventory row ID.
+                        if amount > item.amount {
                             valid = false;
                             break;
                         }
