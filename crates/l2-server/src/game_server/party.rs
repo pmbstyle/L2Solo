@@ -93,6 +93,7 @@ pub(super) struct PartyGroup {
     last_hud_ms: HashMap<i64, u64>,
     last_pos: HashMap<i64, (f32, f32, f32)>,
     last_pos_ms: u64,
+    last_companion_tick_ms: u64,
 }
 
 impl PartyRegistry {
@@ -348,6 +349,7 @@ impl PartyRegistry {
                 last_hud_ms: HashMap::new(),
                 last_pos: HashMap::new(),
                 last_pos_ms: 0,
+                last_companion_tick_ms: 0,
             },
         );
         id
@@ -404,8 +406,11 @@ fn in_world_member(state: &WorldState, char_id: i64) -> Option<MemberInfo> {
         });
     }
     let &idx = state.sim.living.by_id.get(&char_id)?;
-    state.hot_world.get_entity(char_id as u32)?;
     let bot = &state.sim.living.bots[idx];
+    if bot.activity != "party_companion" {
+        let entity = u32::try_from(char_id).ok()?;
+        state.hot_world.get_entity(entity)?;
+    }
     Some(MemberInfo {
         conn_id: 0,
         char_id,
@@ -790,6 +795,7 @@ fn remove_member_from_party(
             send_to_char(state, removed, &del_all, outbound);
             // If no human players remain (only bot companions), disband cleanly.
             if !remaining.iter().any(|id| state.char_to_conn.contains_key(id)) {
+                release_bot_companion(state, removed);
                 for &member in &remaining {
                     release_bot_companion(state, member);
                 }
@@ -804,10 +810,17 @@ fn remove_member_from_party(
                     .iter()
                     .find(|id| state.char_to_conn.contains_key(id))
                 {
-                    if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
-                        let _ = group.roster.change_leader(new_leader, first_human);
+                    let promoted = state
+                        .sim
+                        .parties
+                        .groups
+                        .get_mut(&group_id)
+                        .is_some_and(|group| group.roster.change_leader(new_leader, first_human).is_ok());
+                    if promoted {
+                        first_human
+                    } else {
+                        new_leader
                     }
-                    first_human
                 } else {
                     new_leader
                 }
@@ -1316,18 +1329,27 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
         }
         // Keep hot bot companions following their human leader and ask the player
         // in party chat to handle town supply/unload runs (never abandoning the party).
-        let (leader_id, leader_pos) = match state.sim.parties.groups.get(&group_id) {
+        let (leader_id, leader_pos, dt_ms) = match state.sim.parties.groups.get_mut(&group_id) {
             Some(group) => {
                 let lid = group.roster.leader();
-                let pos = state
-                    .hot_world
-                    .get_entity(lid as u32)
+                let pos = u32::try_from(lid)
+                    .ok()
+                    .and_then(|eid| state.hot_world.get_entity(eid))
                     .map(|s| (s.x, s.y, s.z));
-                (lid, pos)
+                let prev = group.last_companion_tick_ms;
+                let dt = if prev == 0 {
+                    100
+                } else {
+                    now.saturating_sub(prev).min(1_000)
+                };
+                group.last_companion_tick_ms = now;
+                (lid, pos, dt)
             }
             None => continue,
         };
         if let Some((lx, ly, lz)) = leader_pos {
+            const COMPANION_RUN_SPEED_UPS: f64 = 160.0;
+            let max_step = COMPANION_RUN_SPEED_UPS * (dt_ms as f64 / 1_000.0);
             let mut errand_prompts: Vec<(i64, String)> = Vec::new();
             for &char_id in &members {
                 if char_id == leader_id || state.char_to_conn.contains_key(&char_id) {
@@ -1336,7 +1358,7 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                 let Some(&idx) = state.sim.living.by_id.get(&char_id) else {
                     continue;
                 };
-                let (bot_name, prompt_errand, bot_x, bot_y, bot_dead) = {
+                let (bot_name, prompt_errand, moved_to) = {
                     let bot = &mut state.sim.living.bots[idx];
                     if bot.phase != "hot" {
                         bot.phase = "hot".to_string();
@@ -1348,37 +1370,35 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                     if was_errand {
                         bot.activity = "party_companion".to_string();
                         bot.merchant_title = None;
+                        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                        bot.move_started_ms = 0;
+                        bot.move_ends_ms = 0;
+                        bot.target_x = bot.loc_x;
+                        bot.target_y = bot.loc_y;
+                        bot.target_z = bot.loc_z;
                         bot.route.clear();
                     }
                     let dx = f64::from(lx) - f64::from(bot.loc_x);
                     let dy = f64::from(ly) - f64::from(bot.loc_y);
                     let dist = (dx * dx + dy * dy).sqrt();
-                    if !bot.dead && dist > 220.0 {
-                        let step = 120.0_f64.min(dist - 100.0);
+                    let mut moved_to = None;
+                    if !bot.dead && dist > 220.0 && max_step > 0.0 {
+                        let step = max_step.min(dist - 100.0);
                         if step > 0.0 && dist > 0.0 {
-                            bot.loc_x += (dx / dist * step).round() as i32;
-                            bot.loc_y += (dy / dist * step).round() as i32;
+                            bot.loc_x = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
+                            bot.loc_y = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
                             bot.loc_z = lz.round() as i32;
                             bot.target_x = lx.round() as i32;
                             bot.target_y = ly.round() as i32;
                             bot.target_z = lz.round() as i32;
+                            moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
                         }
                     }
-                    (
-                        bot.name.clone(),
-                        was_errand,
-                        bot.loc_x,
-                        bot.loc_y,
-                        bot.dead,
-                    )
+                    (bot.name.clone(), was_errand, moved_to)
                 };
-                if !bot_dead {
-                    let _ = state.hot_world.set_position(
-                        char_id as u32,
-                        bot_x as f32,
-                        bot_y as f32,
-                        lz,
-                    );
+                if let (Some((bx, by, bz)), Ok(entity)) = (moved_to, u32::try_from(char_id)) {
+                    let _ = state.hot_world.set_position(entity, bx as f32, by as f32, bz);
+                    state.aoi_grid.upsert(entity, f64::from(bx), f64::from(by));
                 }
                 if prompt_errand {
                     errand_prompts.push((char_id, bot_name));
@@ -1512,6 +1532,7 @@ impl GameRuntime {
                                         last_hud_ms: HashMap::new(),
                                         last_pos: HashMap::new(),
                                         last_pos_ms: 0,
+                                        last_companion_tick_ms: 0,
                                     },
                                 );
                                 if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -1541,6 +1562,12 @@ impl GameRuntime {
                                 let bot = &mut state.sim.living.bots[idx];
                                 bot.phase = "hot".to_string();
                                 bot.activity = "party_companion".to_string();
+                                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                                bot.move_started_ms = 0;
+                                bot.move_ends_ms = 0;
+                                bot.target_x = bot.loc_x;
+                                bot.target_y = bot.loc_y;
+                                bot.target_z = bot.loc_z;
                                 bot.route.clear();
                             }
                             send_join_packets(state, group_id, bot_id, outbound);
@@ -1776,6 +1803,7 @@ impl GameRuntime {
                         last_hud_ms: HashMap::new(),
                         last_pos: HashMap::new(),
                         last_pos_ms: 0,
+                        last_companion_tick_ms: 0,
                     },
                 );
                 if let Some(session) = state.sessions.get_mut(&requester_conn) {
@@ -2327,17 +2355,65 @@ mod command_channel_tests {
         runtime.on_trade_request(&mut state, 1, bot_id as i32, &mut out);
         assert!(state.sessions[&1].active_trade.is_none());
 
-        // Positive control: hunting bot accepts party invite and emits JoinParty(1) + window.
+        // Positive control: hunting bot with stale pre-party movement state accepts party
+        // invite, clears movement leg, and emits JoinParty(1) + window.
         let bidx = state.sim.living.by_id[&bot_id];
         {
             let b = &mut state.sim.living.bots[bidx];
             b.activity = "hunting".to_string();
             b.merchant_title = None;
+            b.move_from = (20, 0, 0);
+            b.move_started_ms = 1_000;
+            b.move_ends_ms = 9_999_999_999_999;
+            b.target_x = -9_999;
+            b.target_y = -9_999;
         }
         out.clear();
         runtime.on_ask_for_team_up(&mut state, 1, "HeadlessComp1", 0, &mut out);
         let pid = state.sim.parties.group_for_char(leader).expect("party created").0;
         assert!(state.sim.parties.groups[&pid].roster.contains(bot_id));
+        assert_eq!(state.sim.living.bots[bidx].move_ends_ms, 0);
+        assert_eq!(state.sim.living.bots[bidx].target_x, 20);
+        // Simulate player teleport far away + living_world tick + sync_visible_bots + tick_party:
+        // companion must stay hot, remain in the party, never snap back to stale target, and
+        // advance smoothly toward the leader.
+        state.sim.living.initialized = true;
+        let _ = state.hot_world.set_position(leader as u32, 10_000.0, 0.0, 0.0);
+        let living_now = now_ms(&state) as i64;
+        let sim_cfg = state.sim.config.clone();
+        state.sim.living.tick(
+            &runtime.world_data,
+            &sim_cfg,
+            &runtime.store,
+            living_now,
+            &[(leader, 10_000.0, 0.0)],
+        );
+        assert_eq!(state.sim.living.bots[bidx].phase, "hot");
+        assert_eq!(state.sim.living.bots[bidx].loc_x, 20);
+        let mut sync_out = Vec::new();
+        let sync_now = now_ms(&state);
+        super::super::bot_visibility::sync_visible_bots(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            sync_now,
+            2_500.0,
+            &mut sync_out,
+        );
+        let ts_follow = now_ms(&state) + 500;
+        let mut follow_out = Vec::new();
+        tick_party(&mut state, ts_follow, &mut follow_out);
+        assert!(
+            state.sim.parties.groups[&pid].roster.contains(bot_id),
+            "player teleport must not evict bot companion"
+        );
+        let stepped_x = state.sim.living.bots[bidx].loc_x;
+        assert!(stepped_x > 20 && stepped_x <= 20 + 20, "companion must step smoothly toward leader, got x={stepped_x}");
+        let snap = state.hot_world.get_entity(bot_id as u32).expect("companion remains in hot_world");
+        assert_eq!(snap.x as i32, stepped_x);
+        assert!(state.aoi_grid.query_radius(f64::from(stepped_x), 0.0, 32.0).contains(&(bot_id as u32)));
+        // Move leader back beside companion for remaining assertions.
+        let _ = state.hot_world.set_position(leader as u32, 0.0, 0.0, 0.0);
         let join_pkt = out
             .iter()
             .find_map(|c| match c {

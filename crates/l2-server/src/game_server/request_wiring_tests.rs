@@ -3105,9 +3105,11 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
             temp,
             world_data,
         };
-        let mut c = login_and_enter(env.port, "headless_1", 0);
+        // Enter observer first so attacker's CharInfo (0x03) arrives live (not drained by EnterWorld).
         let mut obs = login_and_enter(env.port, "headless_2", 0);
+        let mut c = login_and_enter(env.port, "headless_1", 0);
         // Drain observer's initial packets until it knows the attacker.
+        let mut obs_saw_player = false;
         let obs_deadline = std::time::Instant::now() + Duration::from_secs(2);
         while std::time::Instant::now() < obs_deadline {
             if let Some(pkt) = obs.try_recv_packet(Duration::from_millis(150)) {
@@ -3115,11 +3117,13 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                     let mut r = PacketReader::new(&pkt);
                     let _ = (r.read_d(), r.read_d(), r.read_d(), r.read_d());
                     if r.read_d().ok() == Some(player_id as i32) {
+                        obs_saw_player = true;
                         break;
                     }
                 }
             }
         }
+        assert!(obs_saw_player, "observer must receive attacker CharInfo (0x03) over TCP");
         // Wait for live hot bot CharInfo (0x03) over TCP.
         let mut saw_bot = false;
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
@@ -3147,6 +3151,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         c.send_packet(atk);
 
         let mut saw_peace_speak = false;
+        let mut peace_settle_until: Option<std::time::Instant> = None;
         let mut relations = Vec::new();
         let mut saw_die = false;
         let collect_until = std::time::Instant::now() + Duration::from_secs(15);
@@ -3166,6 +3171,9 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                             == Some("You cannot attack players in a peace zone.")
                         {
                             saw_peace_speak = true;
+                            peace_settle_until.get_or_insert_with(|| {
+                                std::time::Instant::now() + Duration::from_millis(600)
+                            });
                         }
                     }
                     Some(0xce) => {}
@@ -3182,7 +3190,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                     }
                 }
             }
-            if peace && saw_peace_speak {
+            if peace && peace_settle_until.is_some_and(|t| std::time::Instant::now() >= t) {
                 break;
             }
             if !peace && saw_die {

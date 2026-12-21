@@ -1855,6 +1855,9 @@ fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_s
     if players.is_empty() {
         return false;
     }
+    if bot.activity == "party_companion" {
+        return true;
+    }
     let bx = f64::from(bot.loc_x);
     let by = f64::from(bot.loc_y);
     let mut nearest_sq = f64::INFINITY;
