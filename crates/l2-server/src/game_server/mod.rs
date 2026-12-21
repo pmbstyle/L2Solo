@@ -1566,6 +1566,7 @@ impl GameServer {
 
         let geodata_dir = sim_config.geodata_dir.clone();
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {

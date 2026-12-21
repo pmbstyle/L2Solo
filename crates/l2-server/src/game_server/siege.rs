@@ -449,6 +449,33 @@ pub(super) fn castle_defender_restart_coords(castle_id: u32) -> Option<(i32, i32
     ))
 }
 
+/// Hydrates persisted `formerOwners` from `castle_sieges.state` into `SiegeRuntimeState` on boot.
+pub(super) fn hydrate_castle_ownership_into_runtime(
+    store: &Arc<Mutex<WorldStore>>,
+    siege_runtime: &mut SiegeRuntimeState,
+) {
+    let rows = match store.lock() {
+        Ok(st) => match st.load_castle_ownership() {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("l2-server: failed to hydrate castle former_owners: {err}");
+                return;
+            }
+        },
+        Err(_) => {
+            eprintln!("l2-server: store lock poisoned while hydrating castle former_owners");
+            return;
+        }
+    };
+    for row in rows {
+        if let Ok(cid) = u32::try_from(row.castle_id) {
+            if !row.former_owners.is_empty() {
+                siege_runtime.former_owners.insert(cid, row.former_owners);
+            }
+        }
+    }
+}
+
 /// Computes `(restart_destination, active_siege, defender_castle_id)` via
 /// `l2_siege_core::rules::select_siege_restart_destination`.
 pub(super) fn siege_restart_info(
@@ -2042,14 +2069,16 @@ pub(super) fn cast_seal_of_ruler(
         return Err("Seal of Ruler preconditions not met.");
     }
 
-    let seals: Vec<i64> = {
+    let (prev_seal, seals): (i64, Vec<i64>) = {
         let Some(list) = state.npc_world.siege_runtime.artifacts.get_mut(&castle_id) else {
             return Err("Holy Artifact unavailable.");
         };
+        let mut prev = 0i64;
         if let Some(art) = list.iter_mut().find(|a| a.object_id == artifact_object_id) {
+            prev = art.seal_owner_clan_id;
             art.seal_owner_clan_id = clan_id;
         }
-        list.iter().map(|a| a.seal_owner_clan_id).collect()
+        (prev, list.iter().map(|a| a.seal_owner_clan_id).collect())
     };
 
     let previous_owner = state
@@ -2084,6 +2113,11 @@ pub(super) fn cast_seal_of_ruler(
                 )
             });
         if let Err(err) = persist_res {
+            if let Some(list) = state.npc_world.siege_runtime.artifacts.get_mut(&castle_id) {
+                if let Some(art) = list.iter_mut().find(|a| a.object_id == artifact_object_id) {
+                    art.seal_owner_clan_id = prev_seal;
+                }
+            }
             eprintln!("l2-server: failed to persist castle {castle_id} ownership transfer: {err}");
             return Err("Failed to persist castle ownership transfer.");
         }
@@ -3022,6 +3056,16 @@ pub(super) fn chamberlain_bypass(
                 );
                 return;
             };
+            if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Destination coordinates are out of bounds.",
+                    outbound,
+                );
+                return;
+            }
             if dest.price > 0 {
                 let debit_res = runtime
                     .store
@@ -3047,6 +3091,23 @@ pub(super) fn chamberlain_bypass(
                 false,
                 outbound,
             ) {
+                if dest.price > 0 {
+                    let refund_res = runtime
+                        .store
+                        .lock()
+                        .map_err(|_| {
+                            std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                        })
+                        .and_then(|mut st| st.credit_character_adena_atomic(char_id, dest.price));
+                    if let Err(err) = refund_res {
+                        eprintln!(
+                            "l2-server: failed to refund {price} Adena to char {char_id} after failed castle teleport: {err}",
+                            price = dest.price
+                        );
+                    } else {
+                        send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+                    }
+                }
                 castle_service_fail(
                     state,
                     conn_id,
@@ -3156,26 +3217,28 @@ pub(super) fn chamberlain_bypass(
                 return;
             }
             if mp_cost > 0.0 {
-                let new_mp = (psnap.mp - mp_cost).max(0.0);
-                let _ = state.hot_world.set_vitals(
-                    char_id as u32,
-                    psnap.hp,
-                    psnap.max_hp,
-                    new_mp,
-                    psnap.max_mp,
-                    psnap.cp,
-                    psnap.max_cp,
-                );
-                let status = build_vitals_status_update(
-                    char_id as i32,
-                    f64::from(psnap.hp),
-                    f64::from(psnap.max_hp),
-                    f64::from(new_mp),
-                    f64::from(psnap.max_mp),
-                    f64::from(psnap.cp),
-                    f64::from(psnap.max_cp),
-                );
-                queue_send(&mut state.sessions, conn_id, &status, outbound);
+                if let Some(after) = state.hot_world.get_entity(char_id as u32) {
+                    let new_mp = (after.mp - mp_cost).max(0.0);
+                    let _ = state.hot_world.set_vitals(
+                        char_id as u32,
+                        after.hp,
+                        after.max_hp,
+                        new_mp,
+                        after.max_mp,
+                        after.cp,
+                        after.max_cp,
+                    );
+                    let status = build_vitals_status_update(
+                        char_id as i32,
+                        f64::from(after.hp),
+                        f64::from(after.max_hp),
+                        f64::from(new_mp),
+                        f64::from(after.max_mp),
+                        f64::from(after.cp),
+                        f64::from(after.max_cp),
+                    );
+                    queue_send(&mut state.sessions, conn_id, &status, outbound);
+                }
             }
             format!("Applied support buff: {}.", buff.name)
         }
@@ -3834,6 +3897,81 @@ mod tests {
         };
         assert!(html.contains("castle-chamberlain teleport 13020"));
         assert!(html.contains("castle-chamberlain support 1204"));
+
+        // Exercise chamberlain_bypass("support", 1204) directly (MP debit, buff effect, StatusUpdate 0x0e).
+        let snap_pre = state.hot_world.get_entity(owner_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            owner_id as u32,
+            snap_pre.hp,
+            snap_pre.max_hp,
+            250.0,
+            250.0_f32.max(snap_pre.max_mp),
+            snap_pre.cp,
+            snap_pre.max_cp,
+        );
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "support", "1204"], &mut out);
+        let snap_post = state.hot_world.get_entity(owner_id as u32).unwrap();
+        assert!((snap_post.mp - 150.0).abs() < 0.01, "expected 100 MP debit, got {}", snap_post.mp);
+        assert!(extract_opcodes(&out, 1).contains(&0x0e), "expected StatusUpdate after support buff");
+
+        // Bow swing on castle door consumes arrow (self_id 17) and emits ItemList (0x1b).
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                atk_id,
+                AddItemSpec {
+                    self_id: 17,
+                    name: "Wooden Arrow".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
+            l2_hot_combat_core::WeaponKind::Bow;
+        state.sim.living.sieges[0].active = true;
+        let _ = state.hot_world.set_position(atk_id as u32, -18416.0, 113065.0, -2787.0);
+        out.clear();
+        super::super::combat::start_player_melee_swing(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            3,
+            atk_id as u32,
+            first_door_oid,
+            1_000,
+            &mut out,
+        );
+        let arrows_left: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(atk_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == 17)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(arrows_left, 4, "expected 1 arrow consumed on bow door shot");
+        assert!(extract_opcodes(&out, 3).contains(&0x1b), "expected ItemList refresh after arrow consume");
+        state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
+            l2_hot_combat_core::WeaponKind::Sword;
+        state.sim.living.sieges[0].active = false;
+
+        // Boot hydration restores former_owners from SQLite.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.save_castle_ownership_atomic(1, owner_clan, &[999, 888], false)
+                .unwrap();
+        }
+        let mut fresh_rt = SiegeRuntimeState::default();
+        hydrate_castle_ownership_into_runtime(&runtime.store, &mut fresh_rt);
+        assert_eq!(fresh_rt.former_owners.get(&1), Some(&vec![999, 888]));
 
         // Mass teleporter: peace outsider rejected; owner schedules; active siege teleports ONLY owner (NOT attacker).
         let svc = runtime.world_data.castle_services.castle(1).unwrap();

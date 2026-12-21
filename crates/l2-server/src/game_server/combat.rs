@@ -1482,7 +1482,7 @@ pub(super) fn start_player_melee_swing(
         }
         let door_p_def = door.p_def;
         if combat_stats.weapon_kind.is_bow() {
-            let arrow_consumed = store
+            let items_pkt = store
                 .lock()
                 .ok()
                 .and_then(|mut st| {
@@ -1490,21 +1490,28 @@ pub(super) fn start_player_melee_swing(
                     let arrow_obj_id = ch
                         .items
                         .iter()
-                        .find(|it| it.equipped && it.slot == 128 && it.amount > 0)
+                        .find(|it| {
+                            it.equipped
+                                && it.slot == 128
+                                && matches!(it.self_id, 17 | 1341..=1345)
+                                && it.amount > 0
+                        })
                         .or_else(|| {
                             ch.items
                                 .iter()
                                 .find(|it| matches!(it.self_id, 17 | 1341..=1345) && it.amount > 0)
                         })
                         .map(|it| it.id)?;
-                    st.consume_item(i64::from(player_id), arrow_obj_id, 1, false).ok()
-                })
-                .is_some();
-            if !arrow_consumed {
+                    st.consume_item(i64::from(player_id), arrow_obj_id, 1, true).ok()?;
+                    st.character_by_id(i64::from(player_id))
+                        .map(|updated| build_items_list_sorted_packet(false, &updated.items))
+                });
+            let Some(pkt) = items_pkt else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
-            }
+            };
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         }
         let timing = attack_times(
             f64::from(combat_stats.atk_spd),
@@ -2413,8 +2420,18 @@ fn tick_player_combat(
                 })
                 .map(|(s, dead, r)| (f64::from(s.x), f64::from(s.y), dead, r))
                 .or_else(|| {
-                    super::siege::door_attack_target(state, approach.target_id)
-                        .map(|(attackable, dead, r, x, y, _)| (x, y, dead || !attackable, r))
+                    let viewer_clan = state
+                        .sessions
+                        .get(&conn_id)
+                        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                        .unwrap_or(0);
+                    super::siege::door_attack_target_for_actor(
+                        state,
+                        approach.target_id,
+                        viewer_clan,
+                        Some((f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z))),
+                    )
+                    .map(|(attackable, dead, r, x, y, _)| (x, y, dead || !attackable, r))
                 })
         {
             if t_dead {

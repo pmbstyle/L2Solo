@@ -8139,12 +8139,14 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
         tx_require_character(&tx, character_id)?;
         if cost > 0 {
             tx_debit_adena(&tx, character_id, cost)?;
         }
         tx_upsert_castle_function(&tx, row)?;
         tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
         Ok(())
     }
 
@@ -8185,6 +8187,34 @@ impl WorldStore {
             tx_debit_adena(&tx, character_id, amount)?;
         }
         tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(())
+    }
+
+    /// Atomically credits `amount` Adena to `character_id` (used for refunding failed teleports).
+    pub fn credit_character_adena_atomic(
+        &mut self,
+        character_id: i64,
+        amount: i64,
+    ) -> io::Result<()> {
+        if amount < 0 || amount > l2_siege_core::tax::MAX_ADENA {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid Adena credit amount",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        if amount > 0 {
+            tx_credit_adena(&tx, world_data.as_deref(), character_id, amount)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
         Ok(())
     }
 
@@ -8215,10 +8245,24 @@ impl WorldStore {
             )
             .optional()
             .map_err(sql_err)?;
-        let mut root = existing
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-            .filter(serde_json::Value::is_object)
-            .unwrap_or_else(|| serde_json::json!({}));
+        let mut root = match existing.as_deref().map(str::trim) {
+            None | Some("") => serde_json::json!({}),
+            Some(raw) => {
+                let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+                    )
+                })?;
+                if !parsed.is_object() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+                    ));
+                }
+                parsed
+            }
+        };
         let root_obj = root.as_object_mut().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object")
         })?;
