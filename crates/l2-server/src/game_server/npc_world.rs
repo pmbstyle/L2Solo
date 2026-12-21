@@ -201,6 +201,8 @@ pub(super) struct NpcWorld {
     pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
     /// Per-NPC damage dealt by persistent pets: `npc_id -> (pet_runtime_id -> total_damage)`.
     pub npc_pet_damage: HashMap<u32, HashMap<u32, f64>>,
+    /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
+    pub siege_runtime: super::siege::SiegeRuntimeState,
 }
 
 impl NpcWorld {
@@ -229,6 +231,7 @@ impl NpcWorld {
             active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
             npc_pet_damage: HashMap::new(),
+            siege_runtime: super::siege::SiegeRuntimeState::default(),
         }
     }
 
@@ -237,6 +240,7 @@ impl NpcWorld {
         self.npc_effects.clear();
         self.drop_attacker_levels.clear();
         self.npc_pet_damage.clear();
+        self.siege_runtime.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
         self.active_combat_npcs.clear();

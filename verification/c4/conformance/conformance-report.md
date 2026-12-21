@@ -10,7 +10,7 @@
 | adapter-results.json | `b3b55647905bd15be98373780b8d0a98fbc2c9b061f91218d36878833123dc06` | 193,082 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `31ec072ccda4eed15c3cc8ed93438171caa3781b581395861cb4e2b05f2fb20e` | 7,452 |
-| runtime-wiring.json | `2fc5f6dbb2f3ebed848303eefde3f729a339e380d3a944fdf0c735bb9e9ff207` | 70,540 |
+| runtime-wiring.json | `4060c73bf328a9f7f0f64fd0a8f547f3d98cd9d7bcb4fd30dcb305b9b90bbe81` | 71,547 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f` | 2,553 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 221 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 213 / core-only 2 / data-only 6 (total 221) |
+| Runtime wiring breakdown | runtime-wired 215 / core-only 0 / data-only 6 (total 221) |
 
 ## Advisory vs blocking groups
 
@@ -228,11 +228,11 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `shot.cost_modifiers` | pass | runtime-wired | - |
 | `shot.damage_heal_multipliers` | pass | runtime-wired | - |
 | `shot.loading_consumption` | pass | runtime-wired | - |
-| `siege.castle_services_and_recovery` | pass | core-only | - |
+| `siege.castle_services_and_recovery` | pass | runtime-wired | - |
 | `siege.death_and_restart` | pass | runtime-wired | - |
 | `siege.registration_eligibility` | pass | runtime-wired | - |
 | `siege.relation_bits` | pass | runtime-wired | - |
-| `siege.structures_and_guards` | pass | core-only | - |
+| `siege.structures_and_guards` | pass | runtime-wired | - |
 | `siege.zone_and_territory` | pass | runtime-wired | - |
 | `skill.cast_timeline` | pass | runtime-wired | - |
 | `skill.cp_and_balance` | pass | runtime-wired | - |

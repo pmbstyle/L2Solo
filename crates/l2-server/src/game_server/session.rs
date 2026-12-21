@@ -75,6 +75,7 @@ pub(super) fn despawn_session_actor(
         session.known_actors.clear();
         session.known_bots.clear();
         session.known_npcs.clear();
+        session.known_doors.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
         session.skill_reuse_until.clear();
@@ -137,6 +138,7 @@ pub(super) fn despawn_session_actor(
     session.drown_at_ms = None;
     session.next_drown_tick_ms = None;
     session.known_npcs.clear();
+    session.known_doors.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
     session.skill_reuse_until.clear();

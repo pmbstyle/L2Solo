@@ -1009,6 +1009,19 @@ impl LivingWorld {
                     }
                 }
             }
+            if let Ok(owners) = st.load_castle_ownership() {
+                for row in owners {
+                    if row.owner_clan_id > 0 {
+                        if let Some(castle) = self
+                            .sieges
+                            .iter_mut()
+                            .find(|c| i64::from(c.id) == row.castle_id)
+                        {
+                            castle.owner_clan_id = Some(row.owner_clan_id);
+                        }
+                    }
+                }
+            }
         }
         self.raid_bosses = build_raid_bosses(world, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;

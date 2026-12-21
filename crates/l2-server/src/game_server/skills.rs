@@ -1090,26 +1090,39 @@ pub(super) fn handle_skill_use_request(
 
     // Validate the target before stopping movement or cancelling an active
     // attack/approach: an invalid target must leave existing combat state alone.
-    let (tx, ty, tz, _target_radius) = match target_is_valid(
-        state,
-        conn_id,
-        player_id,
-        target_u32,
-        &semantic,
-        ctrl,
-    ) {
-        Ok(coords) => coords,
-        Err(Some(caption_id)) => {
-            let msg = encode_console_text(caption_id, &[]);
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &msg, outbound);
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
+    let (tx, ty, tz, _target_radius) = if super::siege::is_siege_skill(skill_id as u32) {
+        match super::siege::validate_siege_skill_target(
+            world_data,
+            store,
+            state,
+            conn_id,
+            skill_id as u32,
+            target_u32,
+        ) {
+            Ok(coords) => coords,
+            Err(msg) => {
+                let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
         }
-        Err(None) => {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
+    } else {
+        match target_is_valid(state, conn_id, player_id, target_u32, &semantic, ctrl) {
+            Ok(coords) => coords,
+            Err(Some(caption_id)) => {
+                let msg = encode_console_text(caption_id, &[]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            Err(None) => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
         }
     };
 
@@ -1650,6 +1663,22 @@ pub(super) fn tick_player_skill_cast(
                 apply_resurrection_skill(
                     world_data, store, state, player_id, &cast, now_ms, outbound,
                 );
+            } else if super::siege::is_siege_skill(cast.skill_id) {
+                if let Err(msg) = super::siege::apply_siege_skill_landing(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    cast.skill_id,
+                    cast.target_id,
+                    outbound,
+                ) {
+                    landing_rejected = true;
+                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                }
             } else if cast.is_create_item_skill {
                 // C4SkillEffects CREATE_ITEM: consume material, create product.
                 super::skill_requirements::apply_create_item(

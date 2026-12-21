@@ -23,8 +23,8 @@
         "bytes": 7452
       },
       "runtime-wiring.json": {
-        "sha256": "2fc5f6dbb2f3ebed848303eefde3f729a339e380d3a944fdf0c735bb9e9ff207",
-        "bytes": 70540
+        "sha256": "4060c73bf328a9f7f0f64fd0a8f547f3d98cd9d7bcb4fd30dcb305b9b90bbe81",
+        "bytes": 71547
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 221,
-        "runtimeWired": 213,
-        "coreOnly": 2,
+        "runtimeWired": 215,
+        "coreOnly": 0,
         "dataOnly": 6
       }
     }
@@ -8359,7 +8359,7 @@
       {
         "ruleId": "siege.castle_services_and_recovery",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8383,7 +8383,7 @@
       {
         "ruleId": "siege.structures_and_guards",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8641,8 +8641,8 @@
     ],
     "runtimeWiring": {
       "total": 221,
-      "runtimeWired": 213,
-      "coreOnly": 2,
+      "runtimeWired": 215,
+      "coreOnly": 0,
       "dataOnly": 6
     },
     "existingTestsPass": true,
