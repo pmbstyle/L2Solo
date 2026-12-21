@@ -1209,6 +1209,24 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        // A bot merchant (not a live player session) settles through the bot
+        // buy-store path; real-player buyers keep the native escrow flow.
+        if !state.char_to_conn.contains_key(&buyer_id)
+            && state.sim.living.by_id.contains_key(&buyer_id)
+        {
+            super::bot_visibility::on_bot_private_store_sell(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                seller_id,
+                buyer_id,
+                &trade,
+                &rows_flat,
+                outbound,
+            );
+            return;
+        }
         let Some(&buyer_conn_id) = state.char_to_conn.get(&buyer_id) else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
