@@ -66943,7 +66943,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "69a3c7ee5111209112ebdff5193182d767eedbbddde16a557fa3bbbc3c799314",
+      "sha256": "4a829a237dcfa7002f4b0ffc41a6b0d91acc2ec878b4ac3c894739c8ce131cec",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -67116,7 +67116,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "01c23ea7a77de3e54bd52b7c530388bc0cf9b9e0c00ff4c5ca9dff7d36883909",
+      "sha256": "8db61fedad96d655a3aaf135e26692657b4531b9a58f5e3cf36654a371333681",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67169,7 +67169,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "c4020585bbb679f67cf09504ee99a313dc771ed6f04dbdaedf94ad1cc4b71abc",
+      "sha256": "b9533a01fdebdb891617f406538d4780f6d05c7588d2bbd39666a0e7a7057bb3",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67581,7 +67581,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "b77c94c8e89d218e8c3916993310ba90f3c8d432835f2f6bd6c5fd8ee2e1b565",
+      "sha256": "81ab4fbe3d0c0d70ead4d3404ee5a4856d2209c25faf42e159422a71ec4fc826",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67605,7 +67605,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "aa8c7fd0ba7acc9098b3b305ff6e33f649b5be07bd5274d62ac3643626571742",
+      "sha256": "055adbca125799d790e62585c29068947a752569d411d47c88bdf57d8ee357de",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67778,7 +67778,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "10fe6ec76f64092b66b5bc923f770109908c7a1c9ddb5eac710ad0ec69d8c34b",
+      "sha256": "4c0b65517619fc19025c1ef17aa54c64e0646853c985f92edbf1b3de63ebb299",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -67860,7 +67860,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "cddcd30425f68eef82df8cca34b2f9916865adcc5546f98fd5e7328f5b9953ae",
+      "sha256": "5520840ee474a578ea42d39db68861aba297b86af921736fde81a8d05cd7778f",
       "rules": [
         "npc.grand_boss_overlay"
       ],
