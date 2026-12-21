@@ -3899,7 +3899,15 @@ fn finish_skill_cast(
         enter_player_combat_stance(state, conn_id, now_ms, outbound);
     }
     if let Some((dst_x, dst_y, dst_z)) = queued_move {
-        super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+        super::movement::start_player_move_to(
+            state,
+            conn_id,
+            dst_x,
+            dst_y,
+            dst_z,
+            &world_data.water_zones,
+            outbound,
+        );
     } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
         handle_skill_use_request(
             world_data,

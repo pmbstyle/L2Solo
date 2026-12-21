@@ -184,6 +184,10 @@ pub(super) struct BotState {
     pub move_from: (i32, i32, i32),
     pub observing_raid: Option<u32>,
     pub route: Vec<(i32, i32, i32)>,
+    /// Preserved unknown keys from `bot_life_state.statsJson` (e.g. `craftShop`,
+    /// `equipmentPlan`, `travel`, `tradeMeeting`, `partyRequest`) so periodic
+    /// persistence never wipes fields owned by other subsystems or virtual columns.
+    pub extra_stats: serde_json::Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -350,6 +354,7 @@ pub(super) struct LivingWorld {
     geodata_tx: Option<std::sync::mpsc::Sender<GeodataRequest>>,
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
+    pub(super) geodata_cache: Option<super::geodata::SharedRegionCache>,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -735,6 +740,7 @@ fn make_bot_with_class(
         move_from: spawn,
         observing_raid: None,
         route: Vec::new(),
+        extra_stats: serde_json::Map::new(),
     };
     apply_spot(&mut bot, spots, seq ^ 0x9e37);
     // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
@@ -1010,7 +1016,37 @@ fn build_raid_bosses(world: &LoadedWorldData, now_ms: i64) -> Vec<RaidBossSim> {
     out
 }
 
+const MANAGED_STATS_KEYS: &[&str] = &[
+    "native",
+    "role",
+    "town",
+    "kills",
+    "deaths",
+    "clanId",
+    "karma",
+    "mobId",
+    "merchantTitle",
+];
+
+#[inline]
+pub(super) fn is_non_hunting_town_activity(activity: &str) -> bool {
+    matches!(
+        activity,
+        "merchant" | "crafting" | "shopping" | "resting" | "traveling" | "grouped"
+    )
+}
+
 fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
+    let mut stats_map = bot.extra_stats.clone();
+    stats_map.insert("native".to_string(), json!(true));
+    stats_map.insert("role".to_string(), json!(bot.role));
+    stats_map.insert("town".to_string(), json!(bot.town));
+    stats_map.insert("kills".to_string(), json!(bot.kills));
+    stats_map.insert("deaths".to_string(), json!(bot.deaths));
+    stats_map.insert("clanId".to_string(), json!(bot.clan_id));
+    stats_map.insert("karma".to_string(), json!(bot.karma));
+    stats_map.insert("mobId".to_string(), json!(bot.mob_id));
+    stats_map.insert("merchantTitle".to_string(), json!(bot.merchant_title));
     BotLifeRow {
         character_id: bot.id,
         account_name: bot.account.clone(),
@@ -1033,18 +1069,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
         mp: bot.mp,
         max_mp: bot.max_mp,
         party_id: bot.party_id.clone(),
-        stats_json: json!({
-            "native": true,
-            "role": bot.role,
-            "town": bot.town,
-            "kills": bot.kills,
-            "deaths": bot.deaths,
-            "clanId": bot.clan_id,
-            "karma": bot.karma,
-            "mobId": bot.mob_id,
-            "merchantTitle": bot.merchant_title,
-        })
-        .to_string(),
+        stats_json: Value::Object(stats_map).to_string(),
         activity_started_at: Some(bot.activity_started_ms),
         next_resolve_at: Some(bot.next_resolve_ms),
         last_resolved_at: Some(bot.last_resolved_ms),
@@ -1228,11 +1253,18 @@ impl LivingWorld {
                 row.activity_started_at.unwrap_or(now_ms)
             };
             let restored_dead = restored_activity == "dead";
-            let restored_karma = serde_json::from_str::<serde_json::Value>(&row.stats_json)
-                .ok()
-                .and_then(|v| v.get("karma").and_then(|k| k.as_i64()))
+            let mut restored_extra_stats = match serde_json::from_str::<serde_json::Value>(&row.stats_json) {
+                Ok(Value::Object(map)) => map,
+                _ => serde_json::Map::new(),
+            };
+            let restored_karma = restored_extra_stats
+                .get("karma")
+                .and_then(|k| k.as_i64())
                 .map(|k| k.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
                 .unwrap_or(0);
+            for key in MANAGED_STATS_KEYS {
+                restored_extra_stats.remove(*key);
+            }
             let mut bot = BotState {
                 id: row.character_id,
                 account: row.account_name.clone(),
@@ -1305,8 +1337,9 @@ impl LivingWorld {
                 move_from: (row.loc_x, row.loc_y, row.loc_z),
                 observing_raid: None,
                 route: Vec::new(),
+                extra_stats: restored_extra_stats,
             };
-            if !restored_merchant {
+            if !is_non_hunting_town_activity(&bot.activity) {
                 apply_spot(&mut bot, spots, row.character_id as u64);
             }
             let id = bot.id;
@@ -1430,10 +1463,14 @@ impl LivingWorld {
             if geodata_dir.is_dir() {
                 let (req_tx, req_rx) = std::sync::mpsc::channel::<GeodataRequest>();
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+                let cache = self.geodata_cache.clone();
                 let spawned = std::thread::Builder::new()
                     .name("l2-geodata".to_string())
                     .spawn(move || {
-                        let mut geo = NativeGeodata::new(geodata_dir);
+                        let mut geo = match cache {
+                            Some(shared) => NativeGeodata::new_with_cache(geodata_dir, shared),
+                            None => NativeGeodata::new(geodata_dir),
+                        };
                         while let Ok(request) = req_rx.recv() {
                             let route = geo.find_path(request.from, request.to);
                             if res_tx
@@ -1587,7 +1624,7 @@ impl LivingWorld {
             .enumerate()
             .filter_map(|(i, b)| {
                 (!b.dead
-                    && b.activity != "merchant"
+                    && !is_non_hunting_town_activity(&b.activity)
                     && b.activity != "party_companion"
                     && now_ms >= b.next_resolve_ms)
                     .then_some(i)
@@ -1639,7 +1676,10 @@ impl LivingWorld {
                 bot.kill_progress = delta.progress;
                 bot.last_resolved_ms = delta.last_resolved_ms;
                 bot.next_resolve_ms = delta.next_resolve_ms;
-                if level_changed && bot.activity != "merchant" && bot.activity != "siege" {
+                if level_changed
+                    && !is_non_hunting_town_activity(&bot.activity)
+                    && bot.activity != "siege"
+                {
                     rehunt.push(slot);
                 }
             }
@@ -3511,6 +3551,7 @@ mod tests {
             move_from: (0, 0, 0),
             observing_raid: None,
             route: Vec::new(),
+            extra_stats: serde_json::Map::new(),
         }
     }
 

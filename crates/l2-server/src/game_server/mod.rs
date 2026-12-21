@@ -1707,7 +1707,9 @@ impl GameServer {
         }
 
         let geodata_dir = sim_config.geodata_dir.clone();
+        let geodata = geodata::NativeGeodata::new(geodata_dir);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        sim.living.geodata_cache = Some(geodata.shared_cache());
         siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
@@ -1731,7 +1733,7 @@ impl GameServer {
                 aoi_grid,
                 npc_world,
                 ground_items: GroundItemWorld::new(),
-                geodata: geodata::NativeGeodata::new(geodata_dir),
+                geodata,
                 arena_duel: None,
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
@@ -1907,6 +1909,8 @@ mod combat_skills_tests;
 #[cfg(test)]
 mod stats_regression_tests;
 
+#[cfg(test)]
+mod bot_parity_oracle_tests;
 #[cfg(test)]
 mod npc_dialog_oracle_tests;
 
