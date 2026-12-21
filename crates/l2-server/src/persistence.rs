@@ -4085,10 +4085,25 @@ pub struct ManorSellCropOutcome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManorTurnoverOutcome {
+    pub ran: bool,
     pub treasury_after: i64,
     pub refund: i64,
     pub transferred_crops: Vec<(i32, i64)>,
     pub next_turnover_ms: i64,
+}
+
+pub const MANOR_TURNOVER_BOUNDARY_MS: i64 = 72_360_000;
+
+/// Next `20:06 UTC` manor turnover timestamp relative to `now_ms`.
+pub fn next_manor_turnover_ms(now_ms: i64) -> i64 {
+    let day_ms = l2_siege_core::manor::MANOR_DAY_MS;
+    let tod = now_ms.rem_euclid(day_ms);
+    let day_start = now_ms.saturating_sub(tod);
+    let (_, next_offset) =
+        l2_siege_core::manor::evaluate_manor_turnover(now_ms, day_ms, MANOR_TURNOVER_BOUNDARY_MS);
+    day_start
+        .saturating_add(MANOR_TURNOVER_BOUNDARY_MS)
+        .saturating_add(next_offset)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4797,9 +4812,18 @@ fn tx_load_castle_tax_treasury(tx: &Transaction<'_>, castle_id: i64) -> io::Resu
     let Some(raw) = existing else {
         return Ok((0, 0));
     };
-    let Ok(state) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return Ok((0, 0));
-    };
+    let state = serde_json::from_str::<serde_json::Value>(&raw).map_err(|err| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("malformed castle_sieges.state JSON for castle {castle_id}: {err}"),
+        )
+    })?;
+    if !state.is_object() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("castle_sieges.state for castle {castle_id} is not a JSON object"),
+        ));
+    }
     let residence = state.get("residence");
     let tax = residence
         .and_then(|r| r.get("tax"))
@@ -5017,7 +5041,9 @@ fn tx_credit_stackable_multi(
         }
     }
     let new_stacks_needed = if remaining > 0 {
-        ((remaining + max_stack - 1) / max_stack) as usize
+        let count = (remaining / max_stack) + i64::from(remaining % max_stack != 0);
+        usize::try_from(count)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "stack count overflow"))?
     } else {
         0
     };
@@ -5086,27 +5112,55 @@ fn tx_deposit_clan_warehouse_crop(
     self_id: u32,
     amount: i64,
     now_ms: i64,
-) -> io::Result<()> {
-    if amount <= 0 {
-        return Ok(());
+) -> io::Result<bool> {
+    if amount <= 0 || clan_id <= 0 {
+        return Ok(false);
     }
-    let existing: Option<(i64, i64)> = tx
-        .query_row(
+    // Verify clan row exists before inserting to avoid FK failures on stale owner ids.
+    let clan_exists: bool = tx
+        .query_row("SELECT 1 FROM clans WHERE id = ?1", params![clan_id], |_| {
+            Ok(true)
+        })
+        .optional()
+        .map_err(sql_err)?
+        .unwrap_or(false);
+    if !clan_exists {
+        return Ok(false);
+    }
+    let max_stack = MAX_STACK as i64;
+    let mut stmt = tx
+        .prepare(
             "SELECT id, amount FROM clan_warehouse_items \
              WHERE clanId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL \
-             ORDER BY id LIMIT 1",
-            params![clan_id, i64::from(self_id)],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(sql_err)?;
-    if let Some((row_id, cur_amt)) = existing {
-        tx.execute(
-            "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
-            params![cur_amt.saturating_add(amount), now_ms, row_id],
+             ORDER BY id",
         )
         .map_err(sql_err)?;
-    } else {
+    let existing: Vec<(i64, i64)> = stmt
+        .query_map(params![clan_id, i64::from(self_id)], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .map_err(sql_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_err)?;
+    drop(stmt);
+
+    let mut remaining = amount;
+    for (row_id, cur_amt) in existing {
+        if remaining <= 0 {
+            break;
+        }
+        let room = (max_stack - cur_amt).max(0);
+        if room > 0 {
+            let add = remaining.min(room);
+            tx.execute(
+                "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                params![cur_amt + add, now_ms, row_id],
+            )
+            .map_err(sql_err)?;
+            remaining -= add;
+        }
+    }
+    if remaining > 0 {
         let name = world_data
             .and_then(|wd| wd.item_wire.get(&self_id))
             .map(|w| w.name.as_str())
@@ -5115,15 +5169,19 @@ fn tx_deposit_clan_warehouse_crop(
             .and_then(|wd| wd.static_world.get_item_meta(self_id))
             .map(|m| m.kind.as_str())
             .unwrap_or("Other.None");
-        tx.execute(
-            "INSERT INTO clan_warehouse_items \
-             (clanId, selfId, name, kind, amount, enchant, petData, reservedAmount, createdAt, updatedAt) \
-             VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL, 0, ?6, ?6)",
-            params![clan_id, i64::from(self_id), name, kind, amount, now_ms],
-        )
-        .map_err(sql_err)?;
+        while remaining > 0 {
+            let chunk = remaining.min(max_stack);
+            tx.execute(
+                "INSERT INTO clan_warehouse_items \
+                 (clanId, selfId, name, kind, amount, enchant, petData, reservedAmount, createdAt, updatedAt) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL, 0, ?6, ?6)",
+                params![clan_id, i64::from(self_id), name, kind, chunk, now_ms],
+            )
+            .map_err(sql_err)?;
+            remaining -= chunk;
+        }
     }
-    Ok(())
+    Ok(true)
 }
 
 fn tx_resolve_player_wh_owner(
@@ -7342,10 +7400,11 @@ impl WorldStore {
     }
 
     /// Atomically sells crops to a castle's active manor procure list (period 0).
-    /// Debits the castle treasury (`cost + 5% cross-territory commission`) via
-    /// `l2_siege_core::manor::evaluate_manor_trade` and credits the reward item
-    /// (Adena or material) with `i32::MAX`-safe multi-stack splitting and
-    /// capacity/weight validation.
+    /// Resolves `reward_type` -> `(reward_item_id, reward_item_price)` inside the
+    /// `IMMEDIATE` transaction, draws first from `reservedBudget - spentBudget`
+    /// (debiting `castle_sieges.treasury` only for any unreserved excess so total
+    /// castle Adena outflow matches `cost + commission` exactly once), and credits
+    /// the reward item with `i32::MAX`-safe multi-stack splitting and capacity/weight checks.
     #[allow(clippy::too_many_arguments)]
     pub fn manor_sell_crop(
         &mut self,
@@ -7353,13 +7412,16 @@ impl WorldStore {
         castle_id: i64,
         crop_id: i32,
         amount: i64,
-        reward_item_id: u32,
-        reward_item_price: i64,
+        reward1_id: u32,
+        reward1_price: i64,
+        reward2_id: u32,
+        reward2_price: i64,
         cross_territory: bool,
         expand_inv_level: i32,
         max_load: f64,
+        now_ms: i64,
     ) -> io::Result<ManorSellCropOutcome> {
-        if castle_id <= 0 || crop_id <= 0 || amount <= 0 || reward_item_id == 0 {
+        if castle_id <= 0 || crop_id <= 0 || amount <= 0 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid manor sell parameters",
@@ -7388,7 +7450,34 @@ impl WorldStore {
                 "crop not procured by this castle",
             ));
         };
+        let (reward_item_id, reward_item_price) = match reward_type {
+            1 => (reward1_id, reward1_price),
+            2 => (reward2_id, reward2_price),
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid manor rewardType",
+                ));
+            }
+        };
+        if reward_item_id == 0 || reward_item_price <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid manor reward item",
+            ));
+        }
         let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        let (reserved_budget, spent_budget): (i64, i64) = tx
+            .query_row(
+                "SELECT reservedBudget, spentBudget FROM castle_manor_state WHERE castleId = ?1",
+                params![castle_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or((0, 0));
+        let avail_reserve = reserved_budget.saturating_sub(spent_budget).max(0);
+        let available_funds = treasury.saturating_add(avail_reserve);
         let trade = l2_siege_core::manor::evaluate_manor_trade(
             &l2_siege_core::manor::ManorTradeInput {
                 is_crop: true,
@@ -7397,7 +7486,7 @@ impl WorldStore {
                 price,
                 reward_type,
                 max_adena: l2_siege_core::tax::MAX_ADENA,
-                treasury,
+                treasury: available_funds,
                 cross_territory,
                 reward_item_price,
             },
@@ -7433,20 +7522,24 @@ impl WorldStore {
             params![remaining_qty, castle_id, i64::from(crop_id)],
         )
         .map_err(sql_err)?;
+        let total_debit = -trade.treasury_delta;
+        let from_reserve = total_debit.min(avail_reserve);
+        let from_treasury = total_debit - from_reserve;
+        let treasury_after = treasury.saturating_sub(from_treasury);
         tx_save_castle_finance(
             &tx,
             &CastleFinanceUpdate {
                 castle_id,
                 tax_percent,
-                treasury: trade.treasury_after,
+                treasury: treasury_after,
             },
         )?;
-        let total_debit = -trade.treasury_delta;
+        let next_turnover = next_manor_turnover_ms(now_ms);
         tx.execute(
             "INSERT INTO castle_manor_state (castleId, nextTurnoverMs, lastTurnoverMs, approved, reservedBudget, spentBudget) \
-             VALUES (?1, 0, 0, 0, 0, ?2) \
+             VALUES (?1, ?2, 0, 0, 0, ?3) \
              ON CONFLICT(castleId) DO UPDATE SET spentBudget = spentBudget + excluded.spentBudget",
-            params![castle_id, total_debit],
+            params![castle_id, next_turnover, total_debit],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -7454,7 +7547,7 @@ impl WorldStore {
         Ok(ManorSellCropOutcome {
             reward_item_id,
             reward_amount,
-            treasury_after: trade.treasury_after,
+            treasury_after,
             commission: trade.commission,
             cost: trade.cost,
             remaining_qty,
@@ -7462,7 +7555,8 @@ impl WorldStore {
     }
 
     /// Configures a next-period (period 1) seed production order gated by
-    /// `manor_configure_allowed_at` and `evaluate_manor_reserve`.
+    /// `manor_configure_allowed_at`. Seeds are paid for by players in Adena,
+    /// so they do not require reserving castle treasury budget.
     pub fn manor_configure_seed(
         &mut self,
         castle_id: i64,
@@ -7486,32 +7580,6 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
-        let (_, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
-        let other_seed_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startProduce * seedPrice), 0) FROM castle_manor_production \
-                 WHERE castleId = ?1 AND period = 1 AND seedId <> ?2",
-                params![castle_id, i64::from(seed_id)],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
-        let crop_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
-                 WHERE castleId = ?1 AND period = 1",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
-        let this_cost = quantity.saturating_mul(price);
-        let seed_cost = other_seed_cost.saturating_add(this_cost);
-        let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, seed_cost, crop_cost);
-        if !ok {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "insufficient castle treasury for manor reserve",
-            ));
-        }
         tx.execute(
             "INSERT INTO castle_manor_production \
              (castleId, seedId, canProduce, startProduce, seedPrice, period) \
@@ -7528,7 +7596,7 @@ impl WorldStore {
     }
 
     /// Configures a next-period (period 1) crop procurement order gated by
-    /// `manor_configure_allowed_at` and `evaluate_manor_reserve`.
+    /// `manor_configure_allowed_at` and `evaluate_manor_reserve` (crop budget only).
     pub fn manor_configure_crop(
         &mut self,
         castle_id: i64,
@@ -7559,14 +7627,6 @@ impl WorldStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         let (_, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
-        let seed_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startProduce * seedPrice), 0) FROM castle_manor_production \
-                 WHERE castleId = ?1 AND period = 1",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
         let other_crop_cost: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
@@ -7577,7 +7637,7 @@ impl WorldStore {
             .map_err(sql_err)?;
         let this_cost = quantity.saturating_mul(price);
         let crop_cost = other_crop_cost.saturating_add(this_cost);
-        let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, seed_cost, crop_cost);
+        let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, 0, crop_cost);
         if !ok {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -7613,14 +7673,6 @@ impl WorldStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         let (_, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
-        let seed_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startProduce * seedPrice), 0) FROM castle_manor_production \
-                 WHERE castleId = ?1 AND period = 1",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
         let crop_cost: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
@@ -7629,26 +7681,29 @@ impl WorldStore {
                 |r| r.get(0),
             )
             .map_err(sql_err)?;
-        let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, seed_cost, crop_cost);
+        let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, 0, crop_cost);
         if !ok {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "insufficient castle treasury for manor reserve",
             ));
         }
+        let next_turnover = next_manor_turnover_ms(now_ms);
         tx.execute(
             "INSERT INTO castle_manor_state (castleId, nextTurnoverMs, lastTurnoverMs, approved, reservedBudget, spentBudget) \
              VALUES (?1, ?2, 0, 1, 0, 0) \
              ON CONFLICT(castleId) DO UPDATE SET approved = 1",
-            params![castle_id, now_ms.saturating_add(l2_siege_core::manor::MANOR_DAY_MS)],
+            params![castle_id, next_turnover],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
 
-    /// Reserves projected seed+crop budget from castle treasury once the daily
-    /// configuration window closes (`06:00`). Returns `Some(treasury_after)` if reserved.
+    /// Reserves remaining projected crop procurement budget from castle treasury
+    /// once the daily configuration window closes (`06:00`). Seeds are paid by
+    /// players in Adena, so only crop cost is reserved. Subtracts already-spent
+    /// `spentBudget` so late reservations never double-reserve.
     pub fn manor_reserve_budget(&mut self, castle_id: i64, now_ms: i64) -> io::Result<Option<i64>> {
         if l2_siege_core::manor::is_manor_config_window_open(now_ms) {
             return Ok(None);
@@ -7657,26 +7712,18 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
-        let reserved_existing: i64 = tx
+        let (reserved_existing, spent_existing): (i64, i64) = tx
             .query_row(
-                "SELECT reservedBudget FROM castle_manor_state WHERE castleId = ?1",
+                "SELECT reservedBudget, spentBudget FROM castle_manor_state WHERE castleId = ?1",
                 params![castle_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(sql_err)?
-            .unwrap_or(0);
+            .unwrap_or((0, 0));
         if reserved_existing > 0 {
             return Ok(None);
         }
-        let seed_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startProduce * seedPrice), 0) FROM castle_manor_production \
-                 WHERE castleId = ?1 AND period = 0",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
         let crop_cost: i64 = tx
             .query_row(
                 "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
@@ -7685,12 +7732,13 @@ impl WorldStore {
                 |r| r.get(0),
             )
             .map_err(sql_err)?;
-        if seed_cost == 0 && crop_cost == 0 {
+        let remaining_to_reserve = crop_cost.saturating_sub(spent_existing).max(0);
+        if remaining_to_reserve == 0 {
             return Ok(None);
         }
         let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
         let (ok, treasury_after, reserved) =
-            l2_siege_core::manor::evaluate_manor_reserve(treasury, seed_cost, crop_cost);
+            l2_siege_core::manor::evaluate_manor_reserve(treasury, 0, remaining_to_reserve);
         let (Some(after), Some(res_amt)) = (treasury_after, reserved) else {
             return Ok(None);
         };
@@ -7705,15 +7753,13 @@ impl WorldStore {
                 treasury: after,
             },
         )?;
+        let total_reserved = spent_existing.saturating_add(res_amt);
+        let next_turnover = next_manor_turnover_ms(now_ms);
         tx.execute(
             "INSERT INTO castle_manor_state (castleId, nextTurnoverMs, lastTurnoverMs, approved, reservedBudget, spentBudget) \
-             VALUES (?1, ?2, 0, 0, ?3, 0) \
+             VALUES (?1, ?2, 0, 0, ?3, ?4) \
              ON CONFLICT(castleId) DO UPDATE SET reservedBudget = excluded.reservedBudget",
-            params![
-                castle_id,
-                now_ms.saturating_add(l2_siege_core::manor::MANOR_DAY_MS),
-                res_amt
-            ],
+            params![castle_id, next_turnover, total_reserved, spent_existing],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -7721,8 +7767,9 @@ impl WorldStore {
     }
 
     /// Executes daily manor turnover settlement inside an atomic `IMMEDIATE` transaction:
+    /// - Enforces `now_ms >= nextTurnoverMs` inside the transaction for idempotency.
     /// - Transfers 90% of mature harvest per procured crop to `clan_warehouse_items`
-    ///   (when the table exists and `owner_clan_id` is `Some`).
+    ///   (only when the table exists, `owner_clan_id` exists in `clans`, and deposit succeeds).
     /// - Refunds unspent reserved budget (`max(0, reserved - spent)`) to castle treasury.
     /// - Rolls period 1 -> period 0 (if approved), resets counters, advances `nextTurnoverMs`.
     pub fn manor_run_turnover(
@@ -7738,17 +7785,33 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
-        let state = tx
+        let state: Option<(i64, bool, i64, i64)> = tx
             .query_row(
-                "SELECT approved, reservedBudget, spentBudget FROM castle_manor_state WHERE castleId = ?1",
+                "SELECT nextTurnoverMs, approved, reservedBudget, spentBudget FROM castle_manor_state WHERE castleId = ?1",
                 params![castle_id],
-                |r| Ok((r.get::<_, i64>(0)? != 0, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get::<_, i64>(1)? != 0,
+                        r.get(2)?,
+                        r.get(3)?,
+                    ))
+                },
             )
             .optional()
-            .map_err(sql_err)?
-            .unwrap_or((false, 0, 0));
-        let (approved, reserved, spent) = state;
+            .map_err(sql_err)?;
+        let (scheduled_next, approved, reserved, spent) =
+            state.unwrap_or((next_manor_turnover_ms(now_ms), false, 0, 0));
         let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        if now_ms < scheduled_next {
+            return Ok(ManorTurnoverOutcome {
+                ran: false,
+                treasury_after: treasury,
+                refund: 0,
+                transferred_crops: Vec::new(),
+                next_turnover_ms: scheduled_next,
+            });
+        }
 
         let mut stmt = tx
             .prepare(
@@ -7785,21 +7848,20 @@ impl WorldStore {
             total_harvest = total_harvest.saturating_add(sold);
             let (_, transferred, _, _, _) =
                 l2_siege_core::manor::evaluate_manor_settlement(0, 0, 0, sold);
-            if transferred > 0 {
-                let mature_id = mature_map.get(&crop_id).copied().unwrap_or(crop_id);
-                if has_clan_wh {
-                    if let Some(clan_id) = owner_clan_id.filter(|&id| id > 0) {
-                        tx_deposit_clan_warehouse_crop(
-                            &tx,
-                            world_data.as_deref(),
-                            clan_id,
-                            mature_id as u32,
-                            transferred,
-                            now_ms,
-                        )?;
+            if transferred > 0 && has_clan_wh {
+                if let Some(clan_id) = owner_clan_id.filter(|&id| id > 0) {
+                    let mature_id = mature_map.get(&crop_id).copied().unwrap_or(crop_id);
+                    if tx_deposit_clan_warehouse_crop(
+                        &tx,
+                        world_data.as_deref(),
+                        clan_id,
+                        mature_id as u32,
+                        transferred,
+                        now_ms,
+                    )? {
+                        transferred_crops.push((mature_id, transferred));
                     }
                 }
-                transferred_crops.push((mature_id, transferred));
             }
         }
 
@@ -7850,6 +7912,7 @@ impl WorldStore {
         )?;
         tx.commit().map_err(sql_err)?;
         Ok(ManorTurnoverOutcome {
+            ran: true,
             treasury_after: clamped_treasury,
             refund,
             transferred_crops,

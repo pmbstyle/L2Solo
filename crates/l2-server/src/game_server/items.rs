@@ -744,17 +744,6 @@ impl GameRuntime {
             return;
         }
 
-        if let Some(seed_self_id) = seed_item_use {
-            super::manor::on_use_seed_item(
-                &self.world_data,
-                &self.store,
-                state,
-                conn_id,
-                seed_self_id,
-                outbound,
-            );
-            return;
-        }
         for msg in console_msgs {
             queue_send(&mut state.sessions, conn_id, &msg, outbound);
         }

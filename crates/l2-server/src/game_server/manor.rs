@@ -11,27 +11,58 @@ use std::sync::{Arc, Mutex};
 
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, encode_speak, ConsoleParam};
 use l2_siege_core::manor::{
-    evaluate_manor_tick, evaluate_manor_turnover, harvest_items, harvest_success_chance,
-    is_manor_config_window_open, seed_by_id, sow_success_chance, MANOR_DAY_MS,
+    evaluate_manor_tick, harvest_items, harvest_success_chance, is_manor_config_window_open,
+    seed_by_id, sow_success_chance,
 };
 
 use crate::data_loader::{LoadedWorldData, ManorCastleDef};
-use crate::persistence::{ManorStateRow, WorldStore};
+use crate::persistence::{next_manor_turnover_ms, ManorStateRow, WorldStore};
 
 use super::combat::enter_npc_combat;
 use super::npc_world::SownMobState;
 use super::*;
 
-pub(super) const MANOR_TURNOVER_BOUNDARY_MS: i64 = 72_360_000; // 20:06 UTC
 const MANOR_TICK_INTERVAL_MS: i64 = 60_000;
 const SOW_CAST_RANGE: f64 = 150.0;
+const HARVEST_CAST_RANGE: f64 = 100.0;
+const MANOR_TALK_RANGE: f64 = 250.0;
 const CHAT_SYSTEM: i32 = 10;
 const CONSOLE_OBTAINED_ADENA: i32 = 28;
 const CONSOLE_OBTAINED_AMOUNT: i32 = 29;
 const CONSOLE_OBTAINED_SINGLE: i32 = 30;
 const CONSOLE_PARAM_NUMBER: i32 = 1;
 const CONSOLE_PARAM_ITEM: i32 = 3;
-const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
+
+#[inline]
+fn is_session_busy(session: &ConnSession, actor: &PlayerActorView) -> bool {
+    actor.private_store_type != 0
+        || session.active_trade.is_some()
+        || session.active_merchant_trade.is_some()
+        || session.active_enchant_item.is_some()
+}
+
+#[inline]
+fn in_range_2d(state: &WorldState, a_id: u32, b_id: u32, max_range: f64) -> bool {
+    let (Some(a), Some(b)) = (state.hot_world.get_entity(a_id), state.hot_world.get_entity(b_id))
+    else {
+        return false;
+    };
+    let dx = f64::from(a.x) - f64::from(b.x);
+    let dy = f64::from(a.y) - f64::from(b.y);
+    dx.hypot(dy) <= max_range
+}
+
+#[inline]
+fn in_talk_range_3d(state: &WorldState, a_id: u32, b_id: u32, max_range: f64) -> bool {
+    let (Some(a), Some(b)) = (state.hot_world.get_entity(a_id), state.hot_world.get_entity(b_id))
+    else {
+        return false;
+    };
+    let dx = f64::from(a.x) - f64::from(b.x);
+    let dy = f64::from(a.y) - f64::from(b.y);
+    let dz = (f64::from(a.z) - f64::from(b.z)).abs();
+    dx.hypot(dy) <= max_range && dz <= max_range
+}
 
 fn send_system_text(
     sessions: &mut HashMap<u64, ConnSession>,
@@ -77,15 +108,6 @@ fn send_obtained_item_console(
         encode_console_text(CONSOLE_OBTAINED_AMOUNT, &params)
     };
     queue_send(sessions, conn_id, &pkt, outbound);
-}
-
-fn next_turnover_epoch_ms(now_ms: i64) -> i64 {
-    let tod = now_ms.rem_euclid(MANOR_DAY_MS);
-    let day_start = now_ms.saturating_sub(tod);
-    let (_, next_offset) = evaluate_manor_turnover(now_ms, MANOR_DAY_MS, MANOR_TURNOVER_BOUNDARY_MS);
-    day_start
-        .saturating_add(MANOR_TURNOVER_BOUNDARY_MS)
-        .saturating_add(next_offset)
 }
 
 fn resolve_player_seed_id(
@@ -277,6 +299,11 @@ pub(super) fn land_sow(
     npc_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if !in_range_2d(state, player_id, npc_id, SOW_CAST_RANGE) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let preferred = state.sessions.get(&conn_id).and_then(|s| s.active_seed_id);
     let Some(seed_id) = resolve_player_seed_id(store, i64::from(player_id), preferred) else {
         let fail = encode_action_failed();
@@ -300,9 +327,12 @@ pub(super) fn on_use_seed_item(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some((player_id, target_id, busy, alive)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
         let actor = s.actor.as_ref()?;
         let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-        let busy = s.combat.active_cast.is_some();
+        let busy = s.combat.active_cast.is_some() || is_session_busy(s, actor);
         Some((
             actor.char_id as u32,
             s.target_id,
@@ -380,14 +410,10 @@ pub(super) fn execute_harvest_with_roll(
         state.sessions.get(&conn_id).and_then(|s| {
             let actor = s.actor.as_ref()?;
             let snap = state.hot_world.get_entity(player_id)?;
-            let expand = s
-                .known_skills
-                .get(&EXPAND_INVENTORY_SKILL_ID)
-                .map_or(0, |&(lv, _)| lv);
             Some((
                 actor.level as i32,
                 (snap.flags & FLAG_ALIVE) != 0,
-                expand,
+                actor.expand_inventory_level,
                 actor.max_load,
             ))
         })
@@ -496,6 +522,11 @@ pub(super) fn land_harvest(
     npc_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if !in_range_2d(state, player_id, npc_id, HARVEST_CAST_RANGE) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let roll_pct = ((state.npc_world.rng.next_u64() % 100) as i32) + 1;
     let _ = execute_harvest_with_roll(
         world_data, store, state, conn_id, player_id, npc_id, roll_pct, outbound,
@@ -689,10 +720,22 @@ fn render_configure_html(
 ) -> String {
     let name = super::siege::castle_name(castle.castle_id);
     let open = is_manor_config_window_open(now_ms);
-    let state_row = store
-        .lock()
-        .ok()
-        .and_then(|st| st.load_manor_state(i64::from(castle.castle_id)).ok().flatten());
+    let state_row = match store.lock() {
+        Ok(st) => match st.load_manor_state(i64::from(castle.castle_id)) {
+            Ok(row) => row,
+            Err(err) => {
+                eprintln!(
+                    "l2-server: manor failed to load state for castle {}: {err}",
+                    castle.castle_id
+                );
+                None
+            }
+        },
+        Err(err) => {
+            eprintln!("l2-server: manor store lock poisoned: {err}");
+            None
+        }
+    };
     let approved = state_row.is_some_and(|r| r.approved);
     let mut html = format!("<html><body><center>{name} Manor Configuration</center><br>");
     if !message.is_empty() {
@@ -744,20 +787,22 @@ pub(super) fn handle_bypass_manor(
 ) {
     let world_data = &runtime.world_data;
     let store = &runtime.store;
-    let Some((npc_obj, npc_self_id, char_id, expand_inv, max_load)) =
+    let Some((npc_obj, npc_self_id, char_id, expand_inv, max_load, alive, busy)) =
         state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
             let talk = s.active_npc_talk.as_ref()?;
             let actor = s.actor.as_ref()?;
-            let expand = s
-                .known_skills
-                .get(&EXPAND_INVENTORY_SKILL_ID)
-                .map_or(0, |&(lv, _)| lv);
+            let snap = state.hot_world.get_entity(actor.char_id as u32)?;
             Some((
                 talk.object_id,
                 talk.self_id,
                 actor.char_id,
-                expand,
+                actor.expand_inventory_level,
                 actor.max_load,
+                (snap.flags & FLAG_ALIVE) != 0,
+                is_session_busy(s, actor),
             ))
         })
     else {
@@ -765,6 +810,20 @@ pub(super) fn handle_bypass_manor(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
+    let npc_alive = state
+        .npc_world
+        .npcs
+        .get(&npc_obj)
+        .is_some_and(|n| !n.dead && n.template.self_id == npc_self_id);
+    if !alive
+        || busy
+        || !npc_alive
+        || !in_talk_range_3d(state, char_id as u32, npc_obj, MANOR_TALK_RANGE)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let Some(castle) = world_data.manor_castle_by_npc(npc_self_id) else {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -860,10 +919,23 @@ pub(super) fn handle_bypass_manor(
                 parts.get(3).and_then(|v| v.parse::<i64>().ok()),
             ) {
                 (Some(crop_id), Some(amount)) => {
-                    let source_castle_id = parts
-                        .get(4)
-                        .and_then(|v| v.parse::<u32>().ok())
-                        .unwrap_or(castle.castle_id);
+                    let source_castle_id = match parts.get(4) {
+                        Some(raw) => match raw.parse::<u32>() {
+                            Ok(id) if world_data.manor_castle_by_id(id).is_some() => id,
+                            _ => {
+                                let html = render_crop_info_html(
+                                    world_data,
+                                    store,
+                                    castle,
+                                    now_ms,
+                                    "Unknown source castle territory.",
+                                );
+                                send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                                return;
+                            }
+                        },
+                        None => castle.castle_id,
+                    };
                     let cross_territory = source_castle_id != castle.castle_id;
                     let Some(seed_def) = castle.crop_by_id(crop_id) else {
                         let html = render_crop_info_html(
@@ -876,32 +948,28 @@ pub(super) fn handle_bypass_manor(
                         send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
                         return;
                     };
-                    let reward_type = store
-                        .lock()
-                        .ok()
-                        .and_then(|st| st.load_manor_procure(i64::from(castle.castle_id), 0).ok())
-                        .and_then(|rows| rows.into_iter().find(|r| r.crop_id == crop_id))
-                        .map(|r| r.reward_type)
-                        .unwrap_or(1);
-                    let reward_item_id = if reward_type == 2 {
-                        seed_def.reward2_id
-                    } else {
-                        seed_def.reward1_id
-                    };
-                    let reward_item_price = item_price_for(world_data, reward_item_id);
-                    let res = store.lock().ok().map(|mut st| {
-                        st.manor_sell_crop(
+                    let reward1_price = item_price_for(world_data, seed_def.reward1_id);
+                    let reward2_price = item_price_for(world_data, seed_def.reward2_id);
+                    let res = match store.lock() {
+                        Ok(mut st) => Some(st.manor_sell_crop(
                             char_id,
                             i64::from(castle.castle_id),
                             crop_id,
                             amount,
-                            reward_item_id as u32,
-                            reward_item_price,
+                            seed_def.reward1_id as u32,
+                            reward1_price,
+                            seed_def.reward2_id as u32,
+                            reward2_price,
                             cross_territory,
                             expand_inv,
                             max_load,
-                        )
-                    });
+                            now_ms,
+                        )),
+                        Err(err) => {
+                            eprintln!("l2-server: manor store lock poisoned during sell_crop: {err}");
+                            None
+                        }
+                    };
                     match res {
                         Some(Ok(outcome)) => {
                             set_castle_treasury(state, castle.castle_id, outcome.treasury_after);
@@ -1103,7 +1171,7 @@ pub(super) fn run_manor_tick_now(
     for castle in &world_data.manor_castles {
         let castle_id = i64::from(castle.castle_id);
         let owner_clan_id = castle_owner_clan_id(state, castle.castle_id);
-        let next_boundary = next_turnover_epoch_ms(now_ms);
+        let next_boundary = next_manor_turnover_ms(now_ms);
         let current_state = match store.lock() {
             Ok(mut st) => match st.load_manor_state(castle_id) {
                 Ok(Some(row)) => row,
@@ -1127,16 +1195,23 @@ pub(super) fn run_manor_tick_now(
                     continue;
                 }
             },
-            Err(_) => return,
+            Err(err) => {
+                eprintln!("l2-server: manor store lock poisoned in tick: {err}");
+                return;
+            }
         };
 
-        // At 06:00+ (config window closed), reserve projected budget from treasury once.
+        // At 06:00+ (config window closed), reserve projected crop budget from treasury once.
         if !is_manor_config_window_open(now_ms) && current_state.reserved_budget == 0 {
-            if let Ok(mut st) = store.lock() {
-                match st.manor_reserve_budget(castle_id, now_ms) {
+            match store.lock() {
+                Ok(mut st) => match st.manor_reserve_budget(castle_id, now_ms) {
                     Ok(Some(after)) => set_castle_treasury(state, castle.castle_id, after),
                     Ok(None) => {}
                     Err(err) => eprintln!("l2-server: manor reserve failed for castle {castle_id}: {err}"),
+                },
+                Err(err) => {
+                    eprintln!("l2-server: manor store lock poisoned in reserve: {err}");
+                    return;
                 }
             }
         }
@@ -1157,10 +1232,14 @@ pub(super) fn run_manor_tick_now(
                     next_boundary.max(now_ms.saturating_add(MANOR_TICK_INTERVAL_MS)),
                     &mature_map,
                 ),
-                Err(_) => return,
+                Err(err) => {
+                    eprintln!("l2-server: manor store lock poisoned in turnover: {err}");
+                    return;
+                }
             };
             match outcome {
-                Ok(done) => set_castle_treasury(state, castle.castle_id, done.treasury_after),
+                Ok(done) if done.ran => set_castle_treasury(state, castle.castle_id, done.treasury_after),
+                Ok(_) => {}
                 Err(err) => eprintln!("l2-server: manor turnover failed for castle {castle_id}: {err}"),
             }
         }
@@ -1505,7 +1584,20 @@ mod tests {
 
             // Sell 10 crops cross-territory: cost 500, commission 25 (5% floor), treasury -= 525 -> 99_975
             let sell = st
-                .manor_sell_crop(i64::from(player_id), 1, 5073, 10, 1864, 10, true, 0, 100_000.0)
+                .manor_sell_crop(
+                    i64::from(player_id),
+                    1,
+                    5073,
+                    10,
+                    1864,
+                    10,
+                    1878,
+                    25,
+                    true,
+                    0,
+                    100_000.0,
+                    72_000_000,
+                )
                 .unwrap();
             assert_eq!(
                 (sell.cost, sell.commission, sell.treasury_after, sell.reward_amount, sell.remaining_qty),
@@ -1545,6 +1637,81 @@ mod tests {
         assert!(!state_after.approved);
         assert_eq!(state_after.reserved_budget, 0);
         assert_eq!(state_after.spent_budget, 0);
+    }
+
+    #[test]
+    fn manor_reserve_sell_turnover_conserves_treasury_without_double_debit() {
+        let (_world, store, _state, _conn_id, player_id) = setup_fixture();
+        give_item(&store, player_id, 5073, 10);
+        give_item(&store, player_id, 57, 1_000);
+        let mut st = store.lock().unwrap();
+        let initial_treasury = 100_000i64;
+        st.save_castle_finance(&[CastleFinanceUpdate {
+            castle_id: 1,
+            tax_percent: 5,
+            treasury: initial_treasury,
+        }])
+        .unwrap();
+        // Seeds must NOT be reserved against treasury because players pay Adena.
+        st.upsert_manor_production(&ManorProductionRow {
+            castle_id: 1,
+            seed_id: 5016,
+            can_produce: 50,
+            start_produce: 50,
+            seed_price: 200,
+            period: 0,
+        })
+        .unwrap();
+        // Crops cost 20 * 50 = 1_000 projected.
+        st.upsert_manor_procure(&ManorProcureRow {
+            castle_id: 1,
+            crop_id: 5073,
+            can_buy: 20,
+            start_buy: 20,
+            price: 50,
+            reward_type: 1,
+            period: 0,
+        })
+        .unwrap();
+
+        // 06:00 (21_600_000): reserve crop budget only (1_000, NOT 11_000).
+        let after_reserve = st.manor_reserve_budget(1, 21_600_000).unwrap().unwrap();
+        assert_eq!(after_reserve, initial_treasury - 1_000);
+        let st_row = st.load_manor_state(1).unwrap().unwrap();
+        assert_eq!(st_row.reserved_budget, 1_000);
+        assert_eq!(st_row.next_turnover_ms, next_manor_turnover_ms(21_600_000));
+
+        // Player buys 2 seeds (+400 Adena to treasury -> 99_400).
+        let buy = st.manor_buy_seed(i64::from(player_id), 1, 5016, 2, 0, 100_000.0).unwrap();
+        assert_eq!(buy.treasury_after, 99_400);
+
+        // Player sells 10 crops @ 50 = 500 (same territory): drawn from reservedBudget, NOT treasury!
+        let sell = st
+            .manor_sell_crop(
+                i64::from(player_id),
+                1,
+                5073,
+                10,
+                1864,
+                10,
+                1878,
+                25,
+                false,
+                0,
+                100_000.0,
+                25_000_000,
+            )
+            .unwrap();
+        assert_eq!(sell.treasury_after, 99_400, "reserved sale must not double-debit treasury");
+
+        // 20:06 turnover refunds unspent 500 (1_000 - 500) -> 99_900 == 100_000 + 400 - 500.
+        let done = st
+            .manor_run_turnover(1, None, 72_360_000, 158_760_000, &HashMap::new())
+            .unwrap();
+        assert!(done.ran);
+        assert_eq!(done.refund, 500);
+        assert_eq!(done.treasury_after, initial_treasury + 400 - 500);
+        assert!(done.transferred_crops.is_empty(), "must not claim deposit without clan warehouse");
     }
 
     #[test]
@@ -1647,10 +1814,11 @@ mod tests {
             // Insert a real clan row so foreign keys on clan_warehouse_items pass.
             let conn = rusqlite::Connection::open(&db_path).unwrap();
             conn.execute_batch(
-                "INSERT OR IGNORE INTO clans (id, name, leaderId, level) VALUES (42, 'headless_clan_manor', 1, 5);
+                "PRAGMA foreign_keys = ON;
+                 INSERT OR IGNORE INTO clans (id, name, leaderId, level) VALUES (42, 'headless_clan_manor', 1, 5);
                  CREATE TABLE IF NOT EXISTS clan_warehouse_items (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    clanId INTEGER NOT NULL,
+                    clanId INTEGER NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
                     selfId INTEGER NOT NULL,
                     name TEXT NOT NULL DEFAULT '',
                     kind TEXT NOT NULL DEFAULT '',
@@ -1696,9 +1864,17 @@ mod tests {
             let done = wh_store
                 .manor_run_turnover(1, Some(clan_id), 72_360_000, 158_760_000, &mature_map)
                 .unwrap();
+            assert!(done.ran);
             assert_eq!(done.refund, 1_000);
             assert_eq!(done.treasury_after, 51_000);
             assert_eq!(done.transferred_crops, vec![(5103, 90)]);
+            // Same-day turnover re-run must be a safe idempotent no-op.
+            let done2 = wh_store
+                .manor_run_turnover(1, Some(clan_id), 72_360_001, 158_760_000, &mature_map)
+                .unwrap();
+            assert!(!done2.ran);
+            assert_eq!(done2.refund, 0);
+            assert_eq!(done2.treasury_after, 51_000);
             let wh_amt: i64 = conn
                 .query_row(
                     "SELECT amount FROM clan_warehouse_items WHERE clanId = ?1 AND selfId = 5103",
@@ -1754,16 +1930,16 @@ mod tests {
         .unwrap();
         // Selling more crops than player owns fails atomically without touching treasury
         assert!(st
-            .manor_sell_crop(i64::from(player_id), 1, 5073, 6, 1878, 25, false, 0, 100_000.0)
+            .manor_sell_crop(i64::from(player_id), 1, 5073, 6, 1864, 10, 1878, 25, false, 0, 100_000.0, 72_000_000)
             .is_err());
         let treas_before = st.load_castle_finance().unwrap()[0].treasury;
         assert_eq!(treas_before, 50_000);
-        // Valid sale of 5 crops @ 100 = 500 cost; reward item price 25 -> 20 units
+        // Valid sale of 5 crops @ 100 = 500 cost; reward_type=2 resolved inside tx -> item 1878 @ 25 -> 20 units
         let out = st
-            .manor_sell_crop(i64::from(player_id), 1, 5073, 5, 1878, 25, false, 0, 100_000.0)
+            .manor_sell_crop(i64::from(player_id), 1, 5073, 5, 1864, 10, 1878, 25, false, 0, 100_000.0, 72_000_000)
             .unwrap();
         assert_eq!((out.reward_item_id, out.reward_amount, out.commission, out.treasury_after), (1878, 20, 0, 49_500));
-        // Overweight rejection leaves player crops and castle treasury intact
+        // Actual overweight rejection on manor_sell_crop leaves player crops and treasury intact
         st.add_item(
             i64::from(player_id),
             AddItemSpec {
@@ -1776,6 +1952,22 @@ mod tests {
             },
         )
         .unwrap();
+        let err_ow = st.manor_sell_crop(
+            i64::from(player_id),
+            1,
+            5073,
+            1,
+            1864,
+            10,
+            1878,
+            25,
+            false,
+            0,
+            1.0,
+            72_000_000,
+        );
+        assert!(err_ow.is_err(), "overweight manor_sell_crop must reject");
+        assert_eq!(st.load_castle_finance().unwrap()[0].treasury, 49_500);
         // Awarding a stack exceeding i32::MAX splits cleanly across multiple stacks
         let split = st
             .manor_award_crop(i64::from(player_id), 5818, i64::from(i32::MAX) + 5, 0, 0.0)
@@ -1783,10 +1975,237 @@ mod tests {
         assert_eq!(split.len(), 2);
         assert_eq!(split[0].amount, i64::from(i32::MAX));
         assert_eq!(split[1].amount, 5);
-        // Overweight award rejected
-        assert!(st
-            .manor_award_crop(i64::from(player_id), 5073, 10, 0, 1.0)
-            .is_err());
         let _ = world;
+    }
+
+    #[test]
+    fn land_sow_and_harvest_reject_out_of_range_and_busy_seed_use() {
+        let (world, store, mut state, conn_id, player_id) = setup_fixture();
+        give_item(&store, player_id, 5016, 2);
+        spawn_mob(&world, &mut state, 1_000_030, 10, false, "Monster", Vec::new());
+        // Move mob far away (> 150)
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: 1_000_030,
+                flags: FLAG_ALIVE | FLAG_NPC | FLAG_HOSTILE,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 400.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 80.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let mut out = Vec::new();
+        land_sow(&world, &store, &mut state, conn_id, player_id, 1_000_030, &mut out);
+        assert_eq!(item_count(&store, player_id, 5016), 2, "out-of-range land_sow must not consume seed");
+
+        // Sow directly on corpse then test out-of-range land_harvest
+        state.npc_world.npcs.get_mut(&1_000_030).unwrap().dead = true;
+        state.npc_world.npcs.get_mut(&1_000_030).unwrap().sown = Some(SownMobState {
+            seed_id: 5016,
+            sower_char_id: i64::from(player_id),
+            harvested: false,
+        });
+        land_harvest(&world, &store, &mut state, conn_id, player_id, 1_000_030, &mut out);
+        assert!(!state.npc_world.npcs.get(&1_000_030).unwrap().sown.unwrap().harvested);
+
+        // Busy player (private store active) rejected by on_use_seed_item
+        spawn_mob(&world, &mut state, 1_000_031, 10, false, "Monster", Vec::new());
+        state.sessions.get_mut(&conn_id).unwrap().target_id = Some(1_000_031);
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        on_use_seed_item(&world, &store, &mut state, conn_id, 5016, &mut out);
+        assert_eq!(item_count(&store, player_id, 5016), 2, "busy player must not sow");
+    }
+
+    #[test]
+    fn handle_bypass_manor_rejects_dead_far_busy_and_spoofed_source_castle() {
+        let (world, store, mut state, conn_id, player_id) = setup_fixture();
+        // Spawn Manor Manager NPC 7996 at (20, 0, 0)
+        spawn_mob(&world, &mut state, 2_000_001, 70, false, "Npc", Vec::new());
+        Arc::make_mut(&mut state.npc_world.npcs.get_mut(&2_000_001).unwrap().template).self_id = 7996;
+        state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7996,
+            object_id: 2_000_001,
+            name: "Manor Manager".into(),
+            title: String::new(),
+        });
+        let dummy_clock = WallClock::new();
+        let dummy_start = dummy_clock.now_ms();
+        let dummy_state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(dummy_start),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(dummy_start),
+            wall_clock: dummy_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: dummy_start,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: world.clone(),
+            store: store.clone(),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(dummy_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        let mut out = Vec::new();
+
+        // Spoofed source castle 999 returns NpcHtml (0x0f) containing rejection message.
+        handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "sell_crop", "5073", "1", "999"], &mut out);
+        let html = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, f) => unframe_body(f).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .find(|b| b.first() == Some(&0x0f))
+            .map(|body| {
+                let utf16: Vec<u16> = body[5..]
+                    .chunks_exact(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .take_while(|&u| u != 0)
+                    .collect();
+                String::from_utf16(&utf16).expect("valid UTF-16LE html")
+            })
+            .expect("expected NpcHtml (0x0f) packet");
+        assert!(html.contains("Unknown source castle territory."), "got: {html}");
+        out.clear();
+
+        let assert_action_failed = |cmds: &[OutboundCmd], label: &str| {
+            assert_eq!(cmds.len(), 1, "{label}: expected 1 packet");
+            let frame = match &cmds[0] {
+                OutboundCmd::Send(_, f) => f,
+                _ => panic!("{label}: expected Send"),
+            };
+            let body = unframe_body(frame).expect("valid frame");
+            assert_eq!(body[0], 0x25, "{label}: expected ActionFailed (0x25)");
+        };
+
+        // Dead player rejected with ActionFailed
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_REAL_PLAYER, // not alive
+                hp: 0.0,
+                max_hp: 500.0,
+                mp: 0.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 100.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "menu"], &mut out);
+        assert_action_failed(&out, "dead player");
+        out.clear();
+
+        // Alive but far from Manor Manager (> 250) rejected with ActionFailed
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 600.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "menu"], &mut out);
+        assert_action_failed(&out, "far player");
+        out.clear();
+
+        // Back in range, but busy (private_store_type != 0) rejected with ActionFailed
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "menu"], &mut out);
+        assert_action_failed(&out, "busy player");
+        out.clear();
+
+        // Positive control: alive, in-range, non-busy player gets main menu NpcHtml (0x0f).
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+        handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "menu"], &mut out);
+        let has_html = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, f) => unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x0f)),
+            _ => false,
+        });
+        assert!(has_html, "expected NpcHtml (0x0f) for valid menu request");
     }
 }
