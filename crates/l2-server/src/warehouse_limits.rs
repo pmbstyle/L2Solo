@@ -46,6 +46,9 @@ pub const EXPAND_DWARVEN_CRAFT_SKILL_ID: i32 = 1368;
 pub const EXPAND_COMMON_CRAFT_SKILL_ID: i32 = 1369;
 /// C4 clan warehouse ExStorage base field (`20 + 6 * 1371 level`).
 pub const CLAN_WAREHOUSE_BASE_SLOTS: u32 = 20;
+/// Shared clan warehouse slot capacity used by the native runtime independent
+/// of the depositing member's personal Expand Storage (1371) level.
+pub const CLAN_WAREHOUSE_SHARED_CAPACITY: usize = 200;
 /// Minimum accepted legacy `playerWarehouseSlots` override.
 pub const LEGACY_PLAYER_WAREHOUSE_SLOTS_MIN: u16 = 1;
 /// Maximum accepted legacy `playerWarehouseSlots` override.
@@ -156,8 +159,9 @@ pub struct ExStorageMaxCount {
 
 /// C4 `ExStorageMaxCount` composition. The warehouse field is the effective
 /// personal warehouse capacity (C4 formula by default, optional legacy
-/// override); the clan warehouse field keeps the C4 `20 + 6 * 1371` packet
-/// value with no native clan-warehouse runtime.
+/// override); the clan warehouse field reports the C4 `20 + 6 * 1371` packet
+/// value while the native clan warehouse runtime enforces
+/// [`CLAN_WAREHOUSE_SHARED_CAPACITY`].
 #[inline]
 pub fn ex_storage_max_count(
     race: i32,

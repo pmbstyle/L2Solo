@@ -709,6 +709,8 @@ pub(super) fn teleport_to_with_deps(
         session.active_npc_shop = None;
         session.active_npc_sell_shop = None;
         session.active_warehouse = None;
+        session.active_multisell = None;
+        session.viewed_manufacture_crafter = None;
         session.active_merchant_trade = None;
         if let Some(actor) = session.actor.as_mut() {
             actor.head = head;

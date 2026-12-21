@@ -79,6 +79,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("buy-shop", super::shop::handle_bypass_buy_shop),
     ("sell-shop", super::shop::handle_bypass_sell_shop),
     ("warehouse", super::warehouse::handle_bypass_warehouse),
+    ("multisell", super::multisell::handle_bypass_multisell),
     (
         "gatekeeper-teleport",
         super::teleport::handle_bypass_gatekeeper_teleport,
@@ -298,6 +299,8 @@ fn clear_active_windows(session: &mut ConnSession) {
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
     session.active_warehouse = None;
+    session.active_multisell = None;
+    session.viewed_manufacture_crafter = None;
 }
 
 /// Opens the greeting / service dialog for a non-attackable NPC (`NpcTalk.js`).
@@ -442,12 +445,18 @@ pub(super) fn on_npc_talk(
     let has_primary_service = has_npc_shop || is_warehouse;
 
     if is_warehouse {
+        let has_clan = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .is_some_and(|a| a.clan_id > 0);
         super::warehouse::show_warehouse_talk(
             &mut state.sessions,
             conn_id,
             npc_object_id,
             npc_self_id,
             has_quest,
+            has_clan,
             outbound,
         );
         return;

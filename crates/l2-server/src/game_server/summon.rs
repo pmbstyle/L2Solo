@@ -4281,6 +4281,7 @@ mod tests {
                 title: "Warehouse Keeper".to_string(),
             });
             s.active_warehouse = Some(super::super::warehouse::ActiveWarehouse {
+                scope: super::super::warehouse::WarehouseScope::Personal,
                 mode: super::super::warehouse::WarehouseMode::Deposit,
             });
         }

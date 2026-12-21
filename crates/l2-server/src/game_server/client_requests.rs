@@ -157,10 +157,13 @@ impl GameRuntime {
                 // Strider mount/dismount: no native mount state yet.
                 send_action_failed_in_world(state, conn_id, outbound);
             }
-            0x25 | 0x33 => {
-                // Dwarven/general manufacture opens RecipeShopManageList; the
-                // manufacture-shop domain is not implemented natively yet.
-                send_action_failed_in_world(state, conn_id, outbound);
+            0x25 => {
+                // Dwarven manufacture opens RecipeShopManageList in dwarven mode.
+                self.on_recipe_shop_manage_list(state, conn_id, Some(true), outbound);
+            }
+            0x33 => {
+                // General/common manufacture opens RecipeShopManageList in common mode.
+                self.on_recipe_shop_manage_list(state, conn_id, Some(false), outbound);
             }
             0x28 => {
                 // Recommend without selection: recommendations are not persisted yet.
@@ -698,19 +701,6 @@ impl GameRuntime {
         send_action_failed_in_world(state, conn_id, outbound);
     }
 
-    /// Handles `MultiSellChoose` (`0xa7`): luxury-shop multi-sell has no native domain yet.
-    pub(super) fn on_multi_sell_choose(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _list_id: i32,
-        _entry_id: i32,
-        _amount: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
     /// Handles `PetRename` (`0x89`): pet inventory/rename has no native domain yet.
     pub(super) fn on_pet_rename(
         &self,
@@ -752,130 +742,6 @@ impl GameRuntime {
         conn_id: u64,
         _object_id: i32,
         _amount: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `PrivateStoreManageBuy` (`0x90`): only player sell stores exist natively.
-    pub(super) fn on_private_store_manage_buy(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `PrivateStoreListBuy` (`0x91`): a malformed/short publish packet is
-    /// ignored like the reference handler; a well-formed publish fails because the
-    /// native server has no buy-store domain.
-    pub(super) fn on_private_store_list_buy(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        rows_flat: Option<Vec<i32>>,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        if rows_flat.is_none() {
-            return;
-        }
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `PrivateStoreQuitBuy` (`0x93`): no buy-store manages state.
-    pub(super) fn on_private_store_quit_buy(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `PrivateStoreSell` (`0x96`): selling into another player's buy store
-    /// has no native domain yet.
-    pub(super) fn on_private_store_sell(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _parsed: Option<(i32, Vec<i32>)>,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopManageList` (`0xb0`): manufacture shop has no native domain yet.
-    pub(super) fn on_recipe_shop_manage_list(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopMessageSet` (`0xb1`): manufacture shop has no native domain yet.
-    pub(super) fn on_recipe_shop_message_set(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _title: &str,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopListSet` (`0xb2`): malformed packets are ignored; a valid
-    /// publish fails because the manufacture shop is not implemented natively.
-    pub(super) fn on_recipe_shop_list_set(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        pairs_flat: Option<Vec<i32>>,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        if pairs_flat.is_none() {
-            return;
-        }
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopManageQuit` (`0xb3`): the reference handler is silent when
-    /// the actor is not in manufacture-manage mode, which is always true natively.
-    pub(super) fn on_recipe_shop_manage_quit(&self) {}
-
-    /// Handles `RecipeShopMakeInfo` (`0xb5`): manufacture shop has no native domain yet.
-    pub(super) fn on_recipe_shop_make_info(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _crafter_id: i32,
-        _recipe_id: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopMakeItem` (`0xb6`): manufacture shop has no native domain yet.
-    pub(super) fn on_recipe_shop_make_item(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _crafter_id: i32,
-        _recipe_id: i32,
-        _unknown: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `RecipeShopManagePrev` (`0xb7`): a player with no viewed manufacture
-    /// crafter gets `ActionFailed` (the native server has no manufacture window).
-    pub(super) fn on_recipe_shop_manage_prev(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         send_action_failed_in_world(state, conn_id, outbound);

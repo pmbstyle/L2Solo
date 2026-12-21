@@ -22,7 +22,9 @@ use crate::persistence::{
     ItemRecord, WarehouseError, WarehouseLineSpec, MAX_WAREHOUSE_LINES,
     WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
 };
-use crate::warehouse_limits::{effective_personal_warehouse_capacity, EXPAND_STORAGE_SKILL_ID};
+use crate::warehouse_limits::{
+    effective_personal_warehouse_capacity, CLAN_WAREHOUSE_SHARED_CAPACITY, EXPAND_STORAGE_SKILL_ID,
+};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
@@ -39,7 +41,14 @@ pub(super) enum WarehouseMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WarehouseScope {
+    Personal,
+    Clan { clan_id: i64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ActiveWarehouse {
+    pub scope: WarehouseScope,
     pub mode: WarehouseMode,
 }
 
@@ -78,13 +87,14 @@ fn extra_quest_npcs() -> &'static HashSet<i32> {
     })
 }
 
-/// Sends the Personal Warehouse NPC greeting HTML + `ActionFailed` (`NpcTalk.js`).
+/// Sends the Personal (and, when `has_clan`, Clan) Warehouse NPC greeting HTML + `ActionFailed` (`NpcTalk.js`).
 pub(super) fn show_warehouse_talk(
     sessions: &mut HashMap<u64, ConnSession>,
     conn_id: u64,
     npc_object_id: u32,
     npc_self_id: u32,
     quest_link: bool,
+    has_clan: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let show_quest = quest_link
@@ -94,6 +104,13 @@ pub(super) fn show_warehouse_talk(
          <a action=\"bypass -h warehouse deposit\">Deposit item</a><br>\
          <a action=\"bypass -h warehouse withdraw\">Withdraw item</a>",
     );
+    if has_clan {
+        html.push_str(
+            "<br><br>Clan Warehouse<br><br>\
+             <a action=\"bypass -h warehouse clan-deposit\">Deposit item</a><br>\
+             <a action=\"bypass -h warehouse clan-withdraw\">Withdraw item</a>",
+        );
+    }
     if show_quest {
         let _ = write!(
             &mut html,
@@ -180,7 +197,10 @@ fn sorted_deposit_items<'a>(
 /// Validates player state and distance to the active warehouse NPC (`PersonalWarehouse.js::isWarehouseNpc`).
 fn is_warehouse_npc(state: &WorldState, conn_id: u64) -> bool {
     let Some((player_id, active_talk)) = state.sessions.get(&conn_id).and_then(|s| {
-        if s.phase != ConnPhase::InWorld || s.active_enchant_item.is_some() {
+        if s.phase != ConnPhase::InWorld
+            || s.active_enchant_item.is_some()
+            || s.active_trade.is_some()
+        {
             return None;
         }
         let actor = s.actor.as_ref()?;
@@ -266,6 +286,7 @@ pub(super) fn handle_bypass_warehouse(
             };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::Personal,
                     mode: WarehouseMode::Deposit,
                 });
             }
@@ -279,7 +300,11 @@ pub(super) fn handle_bypass_warehouse(
                 rows.push(item_body_part(&it));
                 rows.push(f64::from(it.enchant));
             }
-            let list_pkt = encode_ware_house_deposit_list(1, adena as i32, &rows);
+            let list_pkt = encode_ware_house_deposit_list(
+                1,
+                adena.clamp(0, i64::from(i32::MAX)) as i32,
+                &rows,
+            );
             let fail_pkt = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
             queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
@@ -304,11 +329,129 @@ pub(super) fn handle_bypass_warehouse(
             };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::Personal,
                     mode: WarehouseMode::Withdraw,
                 });
             }
             let rows = pack_warehouse_rows(&wh_items);
-            let list_pkt = encode_ware_house_withdrawal_list(1, adena as i32, &rows);
+            let list_pkt = encode_ware_house_withdrawal_list(
+                1,
+                adena.clamp(0, i64::from(i32::MAX)) as i32,
+                &rows,
+            );
+            let fail_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
+        }
+        "clan-deposit" => {
+            let Some(clan_id) = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref())
+                .map(|a| a.clan_id)
+                .filter(|&cid| cid > 0)
+            else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let (adena, deposit_items) = {
+                let Ok(st) = runtime.store.lock() else {
+                    return;
+                };
+                let Some(ch) = st.character_by_id(char_id) else {
+                    return;
+                };
+                if st.fetch_clan_warehouse_items(char_id, clan_id).is_err() {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.active_warehouse = None;
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                let adena = total_adena_of(&ch.items);
+                let sorted = sorted_deposit_items(
+                    &runtime.world_data,
+                    state,
+                    &st,
+                    char_id,
+                    &ch.items,
+                    login_max_item_id,
+                )
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>();
+                (adena, sorted)
+            };
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::Clan { clan_id },
+                    mode: WarehouseMode::Deposit,
+                });
+            }
+            let rows = pack_warehouse_rows(&deposit_items);
+            let list_pkt = encode_ware_house_deposit_list(
+                2,
+                adena.clamp(0, i64::from(i32::MAX)) as i32,
+                &rows,
+            );
+            let fail_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
+        }
+        "clan-withdraw" => {
+            let Some(clan_id) = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref())
+                .map(|a| a.clan_id)
+                .filter(|&cid| cid > 0)
+            else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let (adena, wh_items) = {
+                let Ok(st) = runtime.store.lock() else {
+                    return;
+                };
+                let Some(ch) = st.character_by_id(char_id) else {
+                    return;
+                };
+                let is_leader = st
+                    .clan_by_id(clan_id)
+                    .is_some_and(|c| c.level >= 1 && c.leader_id == char_id);
+                if !is_leader {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.active_warehouse = None;
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                let Ok(wh) = st.fetch_clan_warehouse_items(char_id, clan_id) else {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.active_warehouse = None;
+                    }
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
+                (total_adena_of(&ch.items), wh)
+            };
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_warehouse = Some(ActiveWarehouse {
+                    scope: WarehouseScope::Clan { clan_id },
+                    mode: WarehouseMode::Withdraw,
+                });
+            }
+            let rows = pack_warehouse_rows(&wh_items);
+            let list_pkt = encode_ware_house_withdrawal_list(
+                2,
+                adena.clamp(0, i64::from(i32::MAX)) as i32,
+                &rows,
+            );
             let fail_pkt = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
             queue_send(&mut state.sessions, conn_id, &fail_pkt, outbound);
@@ -418,19 +561,39 @@ impl GameRuntime {
             if !valid {
                 Err(WarehouseError::InvalidTransfer)
             } else {
-                let player_wh_capacity = effective_personal_warehouse_capacity(
-                    race,
-                    expand_storage_level,
-                    legacy_warehouse_slots,
-                );
-                st.warehouse_deposit_batch(
-                    char_id,
-                    &username,
-                    &lines,
-                    player_wh_capacity,
-                    WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
-                )
-                .map(|_| ())
+                match active_wh.map(|w| w.scope) {
+                    Some(WarehouseScope::Clan { clan_id }) => {
+                        let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as i64;
+                        st.clan_warehouse_deposit_batch(
+                            char_id,
+                            clan_id,
+                            &lines,
+                            CLAN_WAREHOUSE_SHARED_CAPACITY,
+                            WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                            now_ms,
+                        )
+                        .map(|_| ())
+                    }
+                    Some(WarehouseScope::Personal) => {
+                        let player_wh_capacity = effective_personal_warehouse_capacity(
+                            race,
+                            expand_storage_level,
+                            legacy_warehouse_slots,
+                        );
+                        st.warehouse_deposit_batch(
+                            char_id,
+                            &username,
+                            &lines,
+                            player_wh_capacity,
+                            WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                        )
+                        .map(|_| ())
+                    }
+                    None => Err(WarehouseError::InvalidTransfer),
+                }
             }
         };
 
@@ -501,7 +664,15 @@ impl GameRuntime {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            let current_wh = st.fetch_account_warehouse_items(char_id, &username);
+            let current_wh = match active_wh.map(|w| w.scope) {
+                Some(WarehouseScope::Clan { clan_id }) => {
+                    st.fetch_clan_warehouse_items(char_id, clan_id)
+                }
+                Some(WarehouseScope::Personal) => {
+                    st.fetch_account_warehouse_items(char_id, &username)
+                }
+                None => Err(WarehouseError::InvalidTransfer),
+            };
             match current_wh {
                 Err(err) => Err(err),
                 Ok(wh_items) => {
@@ -519,9 +690,11 @@ impl GameRuntime {
                             valid = false;
                             break;
                         };
-                        if amount > item.amount
-                            || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
-                        {
+                        // Do not pass warehouse row IDs into `is_pet_control_item_locked`:
+                        // `account_warehouse_items.id` and `clan_warehouse_items.id` live in
+                        // independent AUTOINCREMENT spaces from `items.id`, so calling it
+                        // here can collide with a summoned/dead pet's inventory row ID.
+                        if amount > item.amount {
                             valid = false;
                             break;
                         }
@@ -540,7 +713,25 @@ impl GameRuntime {
                     if !valid {
                         Err(WarehouseError::InvalidTransfer)
                     } else {
-                        st.warehouse_withdraw_batch(char_id, &username, &lines, max_load)
+                        match active_wh.map(|w| w.scope) {
+                            Some(WarehouseScope::Clan { clan_id }) => {
+                                let now_ms = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis() as i64;
+                                st.clan_warehouse_withdraw_batch(
+                                    char_id,
+                                    clan_id,
+                                    &lines,
+                                    max_load,
+                                    now_ms,
+                                )
+                            }
+                            Some(WarehouseScope::Personal) => {
+                                st.warehouse_withdraw_batch(char_id, &username, &lines, max_load)
+                            }
+                            None => Err(WarehouseError::InvalidTransfer),
+                        }
                     }
                 }
             }
@@ -580,8 +771,15 @@ impl GameRuntime {
                     {
                         let adena = total_adena_of(&ch.items);
                         let rows = pack_warehouse_rows(&remaining_wh);
-                        let wh_pkt =
-                            encode_ware_house_withdrawal_list(1, adena as i32, &rows);
+                        let wh_type = match active_wh.map(|w| w.scope) {
+                            Some(WarehouseScope::Clan { .. }) => 2,
+                            _ => 1,
+                        };
+                        let wh_pkt = encode_ware_house_withdrawal_list(
+                            wh_type,
+                            adena.clamp(0, i64::from(i32::MAX)) as i32,
+                            &rows,
+                        );
                         queue_send(&mut state.sessions, conn_id, &wh_pkt, outbound);
                     }
                 }
@@ -1317,5 +1515,343 @@ mod tests {
             &mut legacy_300_out,
         );
         assert_eq!(warehouse_len(&runtime, char_id), 103, "legacy 300 override allows new rows past 148");
+    }
+
+    #[test]
+    fn clan_warehouse_enforces_level_privilege_leader_reserved_and_fee() {
+        let (_tmp, runtime, conn_id, leader_id, wilford_id) = setup_wilford_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = 1_700_000_000_000i64;
+
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            wilford_id,
+            &mut talk_out,
+        );
+
+        let (clan_id, member_id, potion_id, adena_before) = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("ClanWhTest", leader_id).unwrap();
+            // Negative control: clan level 0 cannot view clan warehouse.
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan.id),
+                Err(WarehouseError::OwnerChanged),
+                "level 0 clan cannot view clan warehouse"
+            );
+            st.set_clan_level(clan.id, 1).unwrap();
+            st.ensure_account("headless_2", "test").unwrap();
+            let member = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_2".to_string(),
+                    name: "WhClanMem".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            assert!(st.add_clan_member(member.id, clan.id, 0).unwrap());
+            let ch = st.character_by_id(leader_id).unwrap();
+            let potion_id = ch.items.iter().find(|i| i.self_id == 1060).unwrap().id;
+            let adena_before = total_adena_of(&ch.items);
+            (clan.id, member.id, potion_id, adena_before)
+        };
+        if let Some(a) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = clan_id;
+            a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        }
+
+        // 1. Deposit 3 potions via clan-deposit bypass + deposit packet (fee 30 adena).
+        let mut out = Vec::new();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        let pkts = extract_packets(&out);
+        assert!(pkts.iter().any(|p| p[0] == 0x41), "clan deposit list must emit 0x41");
+        let list_pkt = pkts.iter().find(|p| p[0] == 0x41).unwrap();
+        let mut r = PacketReader::new(list_pkt);
+        assert_eq!(r.read_h().unwrap(), 2, "clan warehouse type must be 2");
+
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(vec![potion_id as i32, 3]), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            let wh = st.fetch_clan_warehouse_items(leader_id, clan_id).unwrap();
+            assert_eq!(wh.len(), 1);
+            assert_eq!(wh[0].amount, 3);
+            let ch = st.character_by_id(leader_id).unwrap();
+            assert_eq!(total_adena_of(&ch.items), adena_before - 30, "30 adena fee deducted");
+        }
+
+        // 2. Non-leader member WITHOUT CLAN_PRIV_VIEW_WAREHOUSE cannot view/deposit/withdraw;
+        //    insufficient deposit fee returns NotEnoughAdena.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let mem_pot = st
+                .add_item(
+                    member_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 1060,
+                        name: "Lesser Healing Potion".to_string(),
+                        amount: 2,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let mem_pot_id = mem_pot.iter().find(|i| i.self_id == 1060).unwrap().id;
+            let mem_line = [WarehouseLineSpec {
+                item_id: mem_pot_id,
+                self_id: 1060,
+                amount: 1,
+                stackable: true,
+            }];
+            assert_eq!(
+                st.fetch_clan_warehouse_items(member_id, clan_id),
+                Err(WarehouseError::OwnerChanged)
+            );
+            assert_eq!(
+                st.clan_warehouse_deposit_batch(member_id, clan_id, &mem_line, 200, 30, now_ms),
+                Err(WarehouseError::OwnerChanged),
+                "non-leader without privilege cannot deposit"
+            );
+            // Grant CLAN_PRIV_VIEW_WAREHOUSE: non-leader can now view, and deposit still fails with 0 adena fee!
+            st.set_character_clan_privileges(
+                member_id,
+                l2_clan_core::lifecycle::CLAN_PRIV_VIEW_WAREHOUSE,
+            )
+            .unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(member_id, clan_id)
+                    .unwrap()
+                    .len(),
+                1,
+                "privileged member can view clan warehouse"
+            );
+            assert_eq!(
+                st.clan_warehouse_deposit_batch(member_id, clan_id, &mem_line, 200, 30, now_ms),
+                Err(WarehouseError::NotEnoughAdena),
+                "deposit with 0 adena must fail NotEnoughAdena"
+            );
+            // Give exact 30 adena fee -> non-leader WITH privilege CAN deposit!
+            st.add_item(
+                member_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 30,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            let wh = st
+                .clan_warehouse_deposit_batch(member_id, clan_id, &mem_line, 200, 30, now_ms)
+                .unwrap();
+            assert_eq!(wh[0].amount, 4, "3 + 1 deposited by privileged member");
+            let mem_after = st.character_by_id(member_id).unwrap();
+            assert_eq!(total_adena_of(&mem_after.items), 0, "exact 30 adena fee spent");
+
+            // Even WITH CLAN_PRIV_VIEW_WAREHOUSE, non-leader cannot withdraw!
+            let res = st.clan_warehouse_withdraw_batch(
+                member_id,
+                clan_id,
+                &[WarehouseLineSpec {
+                    item_id: wh[0].id,
+                    self_id: 1060,
+                    amount: 1,
+                    stackable: true,
+                }],
+                10_000.0,
+                now_ms,
+            );
+            assert_eq!(res, Err(WarehouseError::OwnerChanged), "non-leader cannot withdraw");
+        }
+
+        // 3. reservedAmount is hidden from view and protected from withdrawal.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let wh_row_id = st.fetch_clan_warehouse_items(leader_id, clan_id).unwrap()[0].id;
+            st.set_clan_wh_reserved_for_test(wh_row_id, 1);
+            let visible = st.fetch_clan_warehouse_items(leader_id, clan_id).unwrap();
+            assert_eq!(visible[0].amount, 3, "4 total - 1 reserved = 3 visible");
+            assert_eq!(
+                st.clan_warehouse_withdraw_batch(
+                    leader_id,
+                    clan_id,
+                    &[WarehouseLineSpec {
+                        item_id: wh_row_id,
+                        self_id: 1060,
+                        amount: 4,
+                        stackable: true,
+                    }],
+                    10_000.0,
+                    now_ms,
+                ),
+                Err(WarehouseError::InvalidTransfer),
+                "cannot withdraw reserved amount"
+            );
+        }
+
+        // 4. Leader CAN withdraw unreserved portion via clan-withdraw bypass + packet (type == 2).
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-withdraw"], &mut out);
+        let wpkt = extract_packets(&out).into_iter().find(|p| p[0] == 0x42).expect("0x42 list");
+        let mut wr = PacketReader::new(&wpkt);
+        assert_eq!(wr.read_h().unwrap(), 2, "clan withdraw list type must be 2");
+        let wh_row_id = {
+            let st = runtime.store.lock().unwrap();
+            st.fetch_clan_warehouse_items(leader_id, clan_id).unwrap()[0].id
+        };
+        out.clear();
+        runtime.on_warehouse_withdraw(&mut state, conn_id, Some(vec![wh_row_id as i32, 2]), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            let wh = st.fetch_clan_warehouse_items(leader_id, clan_id).unwrap();
+            assert_eq!(wh[0].amount, 1, "3 unreserved - 2 withdrawn = 1 visible left");
+            let ch = st.character_by_id(leader_id).unwrap();
+            assert_eq!(
+                ch.items.iter().find(|i| i.self_id == 1060).unwrap().amount,
+                4,
+                "leader recovered 2 potions (2 left + 2 withdrawn)"
+            );
+        }
+
+        // 5. on_warehouse_deposit uses shared CLAN_WAREHOUSE_SHARED_CAPACITY (200),
+        //    not the member's personal Expand Storage 0 value (20).
+        let extra_item_ids: Vec<i64> = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                leader_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 100_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            // Fill slots 2..=200 (199 distinct non-stackable rows directly in clan_warehouse_items).
+            let mut row_ids = Vec::with_capacity(199);
+            for _ in 0..199 {
+                let it = st
+                    .add_item(
+                        leader_id,
+                        crate::persistence::AddItemSpec {
+                            self_id: 1,
+                            name: "Short Sword".to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap();
+                let sword_id = it.iter().rev().find(|r| r.self_id == 1).unwrap().id;
+                row_ids.push(sword_id);
+            }
+            row_ids
+        };
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_skills.remove(&1371);
+        }
+        // Deposit 20 swords -> total clan WH slots = 21 (> 20), proving shared 200 cap applies.
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        let mut first_batch = Vec::with_capacity(40);
+        for &id in &extra_item_ids[..20] {
+            first_batch.push(id as i32);
+            first_batch.push(1);
+        }
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(first_batch), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                21,
+                "expand_storage_level=0 leader must deposit past 20 into shared 200-slot clan WH"
+            );
+        }
+        // Deposit remaining 179 swords in chunks <= MAX_WAREHOUSE_LINES (100).
+        for chunk in extra_item_ids[20..].chunks(MAX_WAREHOUSE_LINES) {
+            out.clear();
+            handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+            let mut batch = Vec::with_capacity(chunk.len() * 2);
+            for &id in chunk {
+                batch.push(id as i32);
+                batch.push(1);
+            }
+            out.clear();
+            runtime.on_warehouse_deposit(&mut state, conn_id, Some(batch), &mut out);
+        }
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                CLAN_WAREHOUSE_SHARED_CAPACITY,
+                "clan WH fills to exact shared capacity 200"
+            );
+        }
+        // Negative control: slot 201 is rejected by on_warehouse_deposit.
+        let overflow_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                leader_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1,
+                    name: "Short Sword".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find(|r| r.self_id == 1)
+            .unwrap()
+            .id
+        };
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(vec![overflow_id as i32, 1]), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                CLAN_WAREHOUSE_SHARED_CAPACITY,
+                "slot 201 must be rejected at shared capacity 200"
+            );
+        }
     }
 }

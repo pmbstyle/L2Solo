@@ -1225,6 +1225,7 @@ mod tests {
                 package_sale: false,
                 title: String::new(),
                 items: Vec::new(),
+                buy_items: Vec::new(),
                 revision: 0,
             });
         out.clear();
