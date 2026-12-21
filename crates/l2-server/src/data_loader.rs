@@ -3241,22 +3241,33 @@ fn load_castle_services(data_dir: &Path) -> Result<CastleServicesCatalog, DataLo
                     let Some(dests) = val.as_array() else {
                         continue;
                     };
-                    let parsed = dests
-                        .iter()
-                        .filter_map(|d| {
-                            let arr = d.as_array().filter(|a| a.len() >= 6)?;
-                            let dest_id = arr[0].as_i64().and_then(|n| u32::try_from(n).ok())?;
-                            let name = arr[1].as_str().unwrap_or("").to_string();
-                            Some(CastleTeleportDestDef {
-                                id: dest_id,
-                                name,
-                                loc_x: arr[2].as_i64().unwrap_or(0) as i32,
-                                loc_y: arr[3].as_i64().unwrap_or(0) as i32,
-                                loc_z: arr[4].as_i64().unwrap_or(0) as i32,
-                                price: arr[5].as_i64().unwrap_or(0),
-                            })
-                        })
-                        .collect();
+                    let mut parsed = Vec::with_capacity(dests.len());
+                    for d in dests {
+                        let Some(arr) = d.as_array().filter(|a| a.len() >= 6) else {
+                            continue;
+                        };
+                        let Some(dest_id) = arr[0].as_i64().and_then(|n| u32::try_from(n).ok()) else {
+                            continue;
+                        };
+                        let name = arr[1].as_str().unwrap_or("").to_string();
+                        let price = arr[5].as_i64().unwrap_or(0);
+                        if price < 0 {
+                            return Err(DataLoadError::InvalidSchema {
+                                path: path.clone(),
+                                message: format!(
+                                    "castle {id} travel dest {dest_id} has negative price {price}"
+                                ),
+                            });
+                        }
+                        parsed.push(CastleTeleportDestDef {
+                            id: dest_id,
+                            name,
+                            loc_x: arr[2].as_i64().unwrap_or(0) as i32,
+                            loc_y: arr[3].as_i64().unwrap_or(0) as i32,
+                            loc_z: arr[4].as_i64().unwrap_or(0) as i32,
+                            price,
+                        });
+                    }
                     travel.insert(stage, parsed);
                 }
             }

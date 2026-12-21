@@ -692,11 +692,12 @@ pub(super) fn relation_bits(
 // Holy Artifact capture, and guard respawn runtime.
 // ---------------------------------------------------------------------------
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_delete_ob};
+use l2_clan_core::lifecycle::{CLAN_PRIV_CS_OPEN_DOOR, CLAN_PRIV_CS_OTHER_RIGHTS};
 use l2_economy_verified::siege_mass_teleporter_delay_ms;
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_NPC, FLAG_SIEGE_GUARD};
 use l2_siege_core::catalog_data::{CatalogArtifactDef, CatalogDoorDef, CatalogTowerDef};
@@ -795,10 +796,11 @@ pub(super) struct SiegeGuardEntry {
     pub respawn_at_ms: u64,
 }
 
-/// Pending defender mass-teleporter execution scheduled during active siege.
+/// Pending defender mass-teleporter execution scheduled during peace or active siege.
 #[derive(Clone, Debug)]
 pub(super) struct PendingMassTeleport {
     pub execute_at_ms: u64,
+    pub scheduled_during_siege: bool,
 }
 
 /// Live siege structure, guard, HQ, artifact, and mass-teleport state.
@@ -816,6 +818,7 @@ pub(super) struct SiegeRuntimeState {
     pub guard_by_object_id: HashMap<u32, usize>,
     pub former_owners: HashMap<u32, Vec<i64>>,
     pub initialized_castles: HashMap<u32, bool>,
+    pub active_castles: HashSet<u32>,
     pub pending_mass_teleports: HashMap<u32, PendingMassTeleport>,
     pub next_tick_ms: u64,
 }
@@ -835,6 +838,7 @@ impl Default for SiegeRuntimeState {
             guard_by_object_id: HashMap::new(),
             former_owners: HashMap::new(),
             initialized_castles: HashMap::new(),
+            active_castles: HashSet::new(),
             pending_mass_teleports: HashMap::new(),
             next_tick_ms: 0,
         }
@@ -1272,7 +1276,262 @@ fn broadcast_door_status(
     }
 }
 
-/// Syncs castle doors into/out of a player's AOI using `encode_door_info` (0x4c).
+fn despawn_siege_entity(
+    state: &mut WorldState,
+    oid: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let del = encode_delete_ob(oid as i32);
+    for (&conn_id, session) in state.sessions.iter_mut() {
+        if session.known_npcs.remove(&oid) {
+            if session.target_id == Some(oid as i32) {
+                session.target_id = None;
+            }
+            if let Some(framed) = session.frame_outbound(&del) {
+                outbound.push(OutboundCmd::Send(conn_id, framed));
+            }
+        }
+    }
+    state.npc_world.npcs.remove(&oid);
+    state.npc_world.npc_effects.remove(&oid);
+    let _ = state.hot_world.remove_entity(oid);
+    state.aoi_grid.remove(oid);
+}
+
+fn despawn_castle_hqs(
+    state: &mut WorldState,
+    castle_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let hq_oids: Vec<u32> = state
+        .npc_world
+        .siege_runtime
+        .hq_by_object_id
+        .iter()
+        .filter(|(_, (cid, _))| *cid == castle_id)
+        .map(|(&oid, _)| oid)
+        .collect();
+    for oid in hq_oids {
+        state.npc_world.siege_runtime.hq_by_object_id.remove(&oid);
+        despawn_siege_entity(state, oid, outbound);
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .hqs
+        .retain(|&(cid, _), _| cid != castle_id);
+}
+
+fn broadcast_all_castle_doors(
+    state: &mut WorldState,
+    castle_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let doors: Vec<CastleDoorState> = state
+        .npc_world
+        .siege_runtime
+        .doors
+        .values()
+        .filter(|d| d.castle_id == castle_id)
+        .cloned()
+        .collect();
+    for door in &doors {
+        broadcast_door_status(state, door, None, outbound);
+    }
+}
+
+fn cleanup_castle_on_siege_end(
+    state: &mut WorldState,
+    castle_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    // Cancel pending mass teleports scheduled during this siege.
+    if state
+        .npc_world
+        .siege_runtime
+        .pending_mass_teleports
+        .get(&castle_id)
+        .is_some_and(|p| p.scheduled_during_siege)
+    {
+        state
+            .npc_world
+            .siege_runtime
+            .pending_mass_teleports
+            .remove(&castle_id);
+    }
+
+    // Despawn all Siege HQs for this castle.
+    despawn_castle_hqs(state, castle_id, outbound);
+
+    // Despawn all spawned siege guards for this castle and rebuild index map cleanly.
+    let guard_oids: Vec<u32> = state
+        .npc_world
+        .siege_runtime
+        .guards
+        .iter()
+        .filter(|g| g.castle_id == castle_id)
+        .filter_map(|g| g.object_id)
+        .collect();
+    for oid in guard_oids {
+        despawn_siege_entity(state, oid, outbound);
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .guards
+        .retain(|g| g.castle_id != castle_id);
+    state.npc_world.siege_runtime.guard_by_object_id.clear();
+    for (idx, g) in state.npc_world.siege_runtime.guards.iter().enumerate() {
+        if let Some(oid) = g.object_id {
+            state
+                .npc_world
+                .siege_runtime
+                .guard_by_object_id
+                .insert(oid, idx);
+        }
+    }
+
+    // Despawn old towers & artifacts so the next siege spawns fresh alive instances.
+    let tower_oids: Vec<u32> = state
+        .npc_world
+        .siege_runtime
+        .towers
+        .iter()
+        .filter(|(_, t)| t.castle_id == castle_id)
+        .map(|(&oid, _)| oid)
+        .collect();
+    for oid in tower_oids {
+        state.npc_world.siege_runtime.towers.remove(&oid);
+        despawn_siege_entity(state, oid, outbound);
+    }
+    if let Some(arts) = state.npc_world.siege_runtime.artifacts.remove(&castle_id) {
+        for art in arts {
+            state
+                .npc_world
+                .siege_runtime
+                .artifact_by_object_id
+                .remove(&art.object_id);
+            despawn_siege_entity(state, art.object_id, outbound);
+        }
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .initialized_castles
+        .remove(&castle_id);
+    reset_castle_doors(state, castle_id, outbound);
+}
+
+fn is_castle_attacker(
+    state: &WorldState,
+    castle_id: u32,
+    clan_id: i64,
+    pos: Option<(f64, f64, f64)>,
+) -> bool {
+    if clan_id <= 0 {
+        return false;
+    }
+    if let Some((x, y, z)) = pos {
+        if matches!(
+            active_siege_participant(state, clan_id, x, y, z),
+            Some((cid, SiegeFaction::Attacker)) if cid == castle_id
+        ) {
+            return true;
+        }
+    }
+    state
+        .sim
+        .living
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id && c.active)
+        .is_some_and(|c| {
+            c.owner_clan_id != Some(clan_id)
+                && matches!(siege_side(c, clan_id), Some(SiegeFaction::Attacker))
+        })
+}
+
+fn is_castle_defender_or_owner(
+    state: &WorldState,
+    castle_id: u32,
+    clan_id: i64,
+    pos: Option<(f64, f64, f64)>,
+) -> bool {
+    if clan_id <= 0 {
+        return false;
+    }
+    if is_castle_owner(state, castle_id, clan_id) {
+        return true;
+    }
+    if !is_castle_siege_active(state, castle_id) {
+        return false;
+    }
+    if let Some((x, y, z)) = pos {
+        if matches!(
+            active_siege_participant(state, clan_id, x, y, z),
+            Some((cid, SiegeFaction::Defender)) if cid == castle_id
+        ) {
+            return true;
+        }
+    }
+    state
+        .sim
+        .living
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id && c.active)
+        .is_some_and(|c| matches!(siege_side(c, clan_id), Some(SiegeFaction::Defender)))
+}
+
+fn func_is_active(row: &CastleFunctionRow, now_epoch_ms: i64) -> bool {
+    row.end_time == 0 || row.end_time > now_epoch_ms
+}
+
+fn send_inventory_refresh(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let items_pkt = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(char_id))
+        .map(|ch| build_items_list_sorted_packet(false, &ch.items));
+    if let Some(pkt) = items_pkt {
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}
+
+fn actor_clan_privileges(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    conn_id: u64,
+) -> (bool, i32) {
+    let Some((char_id, clan_id, session_privs)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.clan_id, a.clan_privileges)))
+    else {
+        return (false, 0);
+    };
+    if clan_id <= 0 {
+        return (false, 0);
+    }
+    if let Some(clan) = state.sim.living.clans.iter().find(|c| c.id == clan_id) {
+        return (clan.leader_id == char_id, session_privs);
+    }
+    let is_leader = store
+        .lock()
+        .ok()
+        .and_then(|st| st.clan_by_id(clan_id))
+        .is_some_and(|c| c.leader_id == char_id);
+    (is_leader, session_privs)
+}
+
+/// Syncs castle doors into/out of a player's AOI using `encode_door_info` (0x4c),
+/// and emits `DoorStatusUpdate` (0x4d) when the door is damaged or under active siege.
 pub(super) fn sync_door_aoi(
     state: &mut WorldState,
     conn_id: u64,
@@ -1318,6 +1577,27 @@ pub(super) fn sync_door_aoi(
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.known_doors.insert(door.object_id);
         }
+        let siege_active = is_castle_siege_active(state, door.castle_id);
+        if siege_active || door.hp < door.max_hp {
+            let attackable = siege_active && !door.invulnerable && !door.is_destroyed();
+            let damage = if door.is_destroyed() {
+                6
+            } else if door.max_hp > 0 && door.hp < door.max_hp {
+                (((door.max_hp - door.hp) * 6) / door.max_hp).clamp(1, 5) as i32
+            } else {
+                0
+            };
+            let status = encode_door_status_update(
+                door.object_id as i32,
+                door.open,
+                damage,
+                attackable,
+                door.door_id as i32,
+                max_hp,
+                cur_hp,
+            );
+            queue_send(&mut state.sessions, conn_id, &status, outbound);
+        }
     }
     for oid in departed {
         let del = encode_delete_ob(oid as i32);
@@ -1329,6 +1609,22 @@ pub(super) fn sync_door_aoi(
 }
 
 /// Returns `(attackable, dead, radius, x, y, z)` for a castle door attack target.
+/// Requires active siege and (when `attacker_clan_id` is supplied) attacking-clan membership.
+pub(super) fn door_attack_target_for_actor(
+    state: &WorldState,
+    object_id: u32,
+    attacker_clan_id: i64,
+    attacker_pos: Option<(f64, f64, f64)>,
+) -> Option<(bool, bool, f64, f64, f64, f64)> {
+    let door = state.npc_world.siege_runtime.doors.get(&object_id)?;
+    let attackable = is_castle_siege_active(state, door.castle_id)
+        && !door.invulnerable
+        && !door.is_destroyed()
+        && is_castle_attacker(state, door.castle_id, attacker_clan_id, attacker_pos);
+    Some((attackable, door.is_destroyed(), 32.0, door.x, door.y, door.z))
+}
+
+/// Returns `(attackable, dead, radius, x, y, z)` for a castle door position/state lookup.
 pub(super) fn door_attack_target(
     state: &WorldState,
     object_id: u32,
@@ -1341,7 +1637,7 @@ pub(super) fn door_attack_target(
 }
 
 /// Applies attack damage to a castle door during an active siege.
-/// Rejects hits during peace (returns 0 without mutating HP or emitting packets).
+/// Rejects hits during peace or from non-attacking clans (owners/defenders/unregistered).
 pub(super) fn apply_damage_to_door(
     state: &mut WorldState,
     attacker_id: u32,
@@ -1361,8 +1657,20 @@ pub(super) fn apply_damage_to_door(
     else {
         return 0;
     };
-    // Negative control: doors cannot be damaged during peace time.
     if !is_castle_siege_active(state, castle_id) {
+        return 0;
+    }
+    let attacker_clan = state
+        .char_to_conn
+        .get(&i64::from(attacker_id))
+        .and_then(|cid| state.sessions.get(cid))
+        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+        .unwrap_or(0);
+    let attacker_pos = state
+        .hot_world
+        .get_entity(attacker_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
+    if !is_castle_attacker(state, castle_id, attacker_clan, attacker_pos) {
         return 0;
     }
     let updated = {
@@ -1761,11 +2069,29 @@ pub(super) fn cast_seal_of_ruler(
         .unwrap_or_default();
     let outcome = evaluate_artifact_capture(&seals, clan_id, previous_owner, &former_owners);
     if outcome.ownership_transferred {
+        let updated_former = outcome.former_owners_include_previous;
+        let persist_res = store
+            .lock()
+            .map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+            })
+            .and_then(|mut st| {
+                st.save_castle_ownership_atomic(
+                    i64::from(castle_id),
+                    outcome.new_owner,
+                    &updated_former,
+                    true,
+                )
+            });
+        if let Err(err) = persist_res {
+            eprintln!("l2-server: failed to persist castle {castle_id} ownership transfer: {err}");
+            return Err("Failed to persist castle ownership transfer.");
+        }
         state
             .npc_world
             .siege_runtime
             .former_owners
-            .insert(castle_id, outcome.former_owners_include_previous);
+            .insert(castle_id, updated_former);
         if let Some(castle) = state
             .sim
             .living
@@ -1774,6 +2100,8 @@ pub(super) fn cast_seal_of_ruler(
             .find(|c| c.id == castle_id)
         {
             castle.owner_clan_id = Some(outcome.new_owner);
+            castle.attacker_clan_id = None;
+            castle.score = 0.0;
             castle.registrations.retain(|(id, _)| *id != outcome.new_owner);
         }
         if let Some(list) = state.npc_world.siege_runtime.artifacts.get_mut(&castle_id) {
@@ -1781,6 +2109,12 @@ pub(super) fn cast_seal_of_ruler(
                 art.seal_owner_clan_id = 0;
             }
         }
+        state
+            .npc_world
+            .siege_runtime
+            .pending_mass_teleports
+            .remove(&castle_id);
+        despawn_castle_hqs(state, castle_id, outbound);
         reset_castle_doors(state, castle_id, outbound);
     }
     Ok(outcome.ownership_transferred)
@@ -1793,8 +2127,9 @@ pub(super) fn is_siege_skill(skill_id: u32) -> bool {
 }
 
 pub(super) fn validate_siege_skill_target(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
-    state: &WorldState,
+    state: &mut WorldState,
     conn_id: u64,
     skill_id: u32,
     target_id: u32,
@@ -1822,7 +2157,46 @@ pub(super) fn validate_siege_skill_target(
         return Err("You cannot use this siege skill.");
     }
     if skill_id == HEADQUARTERS as u32 {
+        let on_dry_ground = !l2_world_data::zones::point_in_water_zones(
+            &world_data.water_zones,
+            px.round() as i32,
+            py.round() as i32,
+            pz.round() as i32,
+        );
+        let (in_hq_field, in_no_hq_area) = match castle_hq_zones(castle_id) {
+            Some((hq_field, no_hq)) => (
+                zone_contains(hq_field, px, py, pz),
+                zone_contains(no_hq, px, py, pz),
+            ),
+            None => (
+                battlefield_for_castle(castle_id).is_some_and(|z| zone_contains(z, px, py, pz)),
+                false,
+            ),
+        };
+        let in_castle_grounds =
+            castle_grounds_zone(castle_id).is_some_and(|z| zone_contains(z, px, py, pz));
+        let existing_hq = has_alive_hq_for_clan(state, castle_id, clan_id);
+        if !check_hq_placement(
+            true,
+            true,
+            is_leader,
+            clan_level,
+            in_hq_field,
+            in_no_hq_area,
+            in_castle_grounds,
+            on_dry_ground,
+            existing_hq,
+        ) {
+            return Err("Siege Headquarters cannot be placed here.");
+        }
         return Ok((px, py, pz, 0.0));
+    }
+    if !state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.known_npcs.contains(&target_id))
+    {
+        return Err("Holy Artifact is not visible.");
     }
     let Some(&art_castle) = state
         .npc_world
@@ -1838,12 +2212,58 @@ pub(super) fn validate_siege_skill_target(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return Err("Holy Artifact unavailable.");
     };
-    Ok((
-        f64::from(tsnap.x),
-        f64::from(tsnap.y),
-        f64::from(tsnap.z),
-        25.0,
-    ))
+    let (ax, ay, az) = (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z));
+    let (required_doors, already_own_seal) = state
+        .npc_world
+        .siege_runtime
+        .artifacts
+        .get(&castle_id)
+        .and_then(|list| list.iter().find(|a| a.object_id == target_id))
+        .map(|a| (a.required_doors, clan_id > 0 && a.seal_owner_clan_id == clan_id))
+        .ok_or("Holy Artifact unavailable.")?;
+    let distance = ((px - ax).powi(2) + (py - ay).powi(2) + (pz - az).powi(2))
+        .sqrt()
+        .round() as i64;
+    let los = state.geodata.has_line_of_sight(
+        (px.round() as i32, py.round() as i32, pz.round() as i32),
+        (ax.round() as i32, ay.round() as i32, az.round() as i32),
+    );
+    let outer_door_open = {
+        let mut has_outer = false;
+        let mut any_open = false;
+        for door in state.npc_world.siege_runtime.doors.values() {
+            if door.castle_id == castle_id && door.group == "outer" {
+                has_outer = true;
+                if door.open || door.is_destroyed() {
+                    any_open = true;
+                }
+            }
+        }
+        !has_outer || any_open
+    };
+    let required_inner_open = required_doors.is_empty()
+        || required_doors.iter().all(|did| {
+            state
+                .npc_world
+                .siege_runtime
+                .door_by_catalog_id
+                .get(did)
+                .and_then(|oid| state.npc_world.siege_runtime.doors.get(oid))
+                .is_none_or(|d| d.open || d.is_destroyed())
+        });
+    if !check_seal_of_ruler(
+        true,
+        is_leader,
+        clan_level,
+        distance,
+        los,
+        outer_door_open,
+        required_inner_open,
+        already_own_seal,
+    ) {
+        return Err("Seal of Ruler preconditions not met.");
+    }
+    Ok((ax, ay, az, 25.0))
 }
 
 /// Executes siege skill `246` or `247` at cast landing.
@@ -1857,7 +2277,24 @@ pub(super) fn apply_siege_skill_landing(
     outbound: &mut Vec<OutboundCmd>,
 ) -> Result<(), &'static str> {
     if skill_id == SEAL as u32 {
-        cast_seal_of_ruler(store, state, conn_id, target_id, true, outbound).map(|_| ())
+        let player_id = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id as u32))
+            .ok_or("Character unavailable.")?;
+        let psnap = state
+            .hot_world
+            .get_entity(player_id)
+            .ok_or("Character unavailable.")?;
+        let tsnap = state
+            .hot_world
+            .get_entity(target_id)
+            .ok_or("Holy Artifact unavailable.")?;
+        let los = state.geodata.has_line_of_sight(
+            (psnap.x.round() as i32, psnap.y.round() as i32, psnap.z.round() as i32),
+            (tsnap.x.round() as i32, tsnap.y.round() as i32, tsnap.z.round() as i32),
+        );
+        cast_seal_of_ruler(store, state, conn_id, target_id, los, outbound).map(|_| ())
     } else if skill_id == HEADQUARTERS as u32 {
         let player_id = state
             .sessions
@@ -1881,16 +2318,32 @@ pub(super) fn apply_siege_skill_landing(
             f64::from(psnap.z),
         )
         .ok_or("You are not participating in an active siege.")?;
-        place_siege_hq(world_data, store, state, conn_id, castle_id, true, outbound).map(|_| ())
+        let on_dry_ground = !l2_world_data::zones::point_in_water_zones(
+            &world_data.water_zones,
+            psnap.x.round() as i32,
+            psnap.y.round() as i32,
+            psnap.z.round() as i32,
+        );
+        place_siege_hq(
+            world_data,
+            store,
+            state,
+            conn_id,
+            castle_id,
+            on_dry_ground,
+            outbound,
+        )
+        .map(|_| ())
     } else {
         Err("Unsupported siege skill.")
     }
 }
 
-/// Throttled tick (1 Hz) driving siege guard respawn gating and defender mass teleports.
-/// Calls `l2_siege_core::rules::evaluate_siege_guard_respawn`.
+/// Throttled tick (1 Hz) driving siege lifecycle cleanup, guard respawn gating,
+/// and defender mass teleports. Calls `l2_siege_core::rules::evaluate_siege_guard_respawn`.
 pub(super) fn tick_siege_structures(
     world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -1901,8 +2354,8 @@ pub(super) fn tick_siege_structures(
     state.npc_world.siege_runtime.next_tick_ms =
         now_ms.saturating_add(SIEGE_STRUCTURE_TICK_INTERVAL_MS);
 
-    // 0. Ensure structures & siege guards exist for active castles.
-    let active_ids: Vec<u32> = state
+    // 0. Detect siege start (false -> true) and end (true -> false) transitions.
+    let active_ids: HashSet<u32> = state
         .sim
         .living
         .sieges
@@ -1910,7 +2363,21 @@ pub(super) fn tick_siege_structures(
         .filter(|c| c.active)
         .map(|c| c.id)
         .collect();
-    for cid in active_ids {
+    let ended_ids: Vec<u32> = state
+        .npc_world
+        .siege_runtime
+        .active_castles
+        .difference(&active_ids)
+        .copied()
+        .collect();
+    for cid in ended_ids {
+        cleanup_castle_on_siege_end(state, cid, outbound);
+    }
+    let started_ids: Vec<u32> = active_ids
+        .difference(&state.npc_world.siege_runtime.active_castles)
+        .copied()
+        .collect();
+    for &cid in &active_ids {
         ensure_castle_structures(world_data, state, cid);
         if !state
             .npc_world
@@ -1922,22 +2389,30 @@ pub(super) fn tick_siege_structures(
             spawn_castle_guards(world_data, state, cid, None);
         }
     }
+    for cid in started_ids {
+        broadcast_all_castle_doors(state, cid, outbound);
+    }
+    state.npc_world.siege_runtime.active_castles = active_ids;
 
-    // 1. Execute due defender mass teleports.
-    let due_castles: Vec<u32> = state
+    // 1. Execute due defender/owner mass teleports via full `teleport_to_with_deps`.
+    let due_castles: Vec<(u32, bool)> = state
         .npc_world
         .siege_runtime
         .pending_mass_teleports
         .iter()
         .filter(|(_, p)| now_ms >= p.execute_at_ms)
-        .map(|(&cid, _)| cid)
+        .map(|(&cid, p)| (cid, p.scheduled_during_siege))
         .collect();
-    for castle_id in due_castles {
+    for (castle_id, scheduled_during_siege) in due_castles {
         state
             .npc_world
             .siege_runtime
             .pending_mass_teleports
             .remove(&castle_id);
+        let siege_active_now = is_castle_siege_active(state, castle_id);
+        if scheduled_during_siege && !siege_active_now {
+            continue;
+        }
         let Some(svc) = world_data.castle_services.castle(castle_id) else {
             continue;
         };
@@ -1957,38 +2432,35 @@ pub(super) fn tick_siege_structures(
                 let a = s.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(a.char_id as u32)?;
                 let (px, py, pz) = (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z));
-                if (snap.flags & FLAG_ALIVE) != 0 && bounds_contain(&bounds, px, py, pz) {
-                    Some((conn_id, a.head))
-                } else {
-                    None
+                if (snap.flags & FLAG_ALIVE) == 0 || !bounds_contain(&bounds, px, py, pz) {
+                    return None;
                 }
+                if !is_castle_defender_or_owner(state, castle_id, a.clan_id, Some((px, py, pz))) {
+                    return None;
+                }
+                Some((conn_id, a.head))
             })
             .collect();
+        let aoi_radius = state.npc_world.aoi_radius;
+        let show_lvl = state.npc_world.show_monster_level;
         for (conn_id, head) in to_move {
-            let aoi = state.npc_world.aoi_radius;
-            let show_lvl = state.npc_world.show_monster_level;
-            // Use a lightweight position move if store isn't passed here.
-            if let Some(pid) = state
-                .sessions
-                .get(&conn_id)
-                .and_then(|s| s.actor.as_ref().map(|a| a.char_id as u32))
-            {
-                let _ = state.hot_world.set_position(
-                    pid,
-                    dest_x as f32,
-                    dest_y as f32,
-                    dest_z as f32,
+            if !super::teleport::teleport_to_with_deps(
+                world_data,
+                store,
+                state,
+                conn_id,
+                dest_x,
+                dest_y,
+                dest_z,
+                head,
+                false,
+                aoi_radius,
+                show_lvl,
+                outbound,
+            ) {
+                eprintln!(
+                    "l2-server: mass teleporter failed for castle {castle_id} conn {conn_id}"
                 );
-                state.aoi_grid.upsert(pid, f64::from(dest_x), f64::from(dest_y));
-                let tp = l2_c4_protocol::game_responses::encode_teleport_to_location(
-                    pid as i32,
-                    dest_x,
-                    dest_y,
-                    dest_z,
-                    head,
-                );
-                queue_send(&mut state.sessions, conn_id, &tp, outbound);
-                let _ = (aoi, show_lvl);
             }
         }
     }
@@ -2088,7 +2560,7 @@ pub(super) fn castle_recovery_bonuses(
     let mut mp = 0i64;
     let mut exp = 0i64;
     for r in rows {
-        if r.end_time > 0 && r.end_time <= now_epoch_ms {
+        if !func_is_active(&r, now_epoch_ms) {
             continue;
         }
         match r.func_type {
@@ -2175,6 +2647,7 @@ fn castle_service_fail(
 }
 
 fn render_chamberlain_html(
+    world_data: &LoadedWorldData,
     state: &WorldState,
     store: &WorldStore,
     castle_id: u32,
@@ -2185,6 +2658,18 @@ fn render_chamberlain_html(
     let name = castle_name(castle_id);
     let delay_ms = mass_teleporter_delay_ms(state, castle_id);
     let (hp, mp, exp) = castle_recovery_bonuses(store, castle_id, now_epoch_ms);
+    let active_rows = store
+        .fetch_castle_functions(i64::from(castle_id))
+        .unwrap_or_default();
+    let active_level = |ft: i32| {
+        active_rows
+            .iter()
+            .find(|r| r.func_type == ft && func_is_active(r, now_epoch_ms))
+            .map(|r| r.level)
+            .unwrap_or(0)
+    };
+    let tp_stage = active_level(CASTLE_FUNC_TELEPORT);
+    let sup_lvl = active_level(CASTLE_FUNC_SUPPORT);
     let mut html = format!("<html><body><center>{name} Castle Chamberlain</center><br>");
     if !msg.is_empty() {
         html.push_str(&format!("{}<br><br>", escape_html(msg)));
@@ -2192,24 +2677,58 @@ fn render_chamberlain_html(
     html.push_str(&format!(
         "HP recovery: +{hp}% | MP recovery: +{mp}% | EXP recovery: +{exp}%<br>"
     ));
-    html.push_str(&format!("Mass teleporter delay: {} ms<br>", delay_ms));
+    html.push_str(&format!(
+        "Teleport stage: {tp_stage} | Support level: {sup_lvl} | Mass delay: {} ms<br>",
+        delay_ms
+    ));
     html.push_str("<a action=\"bypass -h castle-chamberlain recover\">Check Recovery</a><br>");
-    html.push_str(
-        "<a action=\"bypass -h castle-chamberlain func_buy 3 1\">Buy HP Recovery Lv.1 (2000 Adena)</a><br>",
-    );
-    html.push_str(
-        "<a action=\"bypass -h castle-chamberlain func_buy 4 1\">Buy MP Recovery Lv.1 (2000 Adena)</a><br>",
-    );
-    html.push_str(
-        "<a action=\"bypass -h castle-chamberlain func_buy 5 1\">Buy EXP Recovery Lv.1 (3000 Adena)</a><br>",
-    );
-    if svc.is_some() {
+    for (ft, label, max_lvl) in [
+        (CASTLE_FUNC_TELEPORT, "Teleport", 2),
+        (CASTLE_FUNC_SUPPORT, "Support", 4),
+        (CASTLE_FUNC_HP_REGEN, "HP Recovery", 5),
+        (CASTLE_FUNC_MP_REGEN, "MP Recovery", 5),
+        (CASTLE_FUNC_EXP_RESTORE, "EXP Recovery", 5),
+    ] {
+        let next_lvl = active_level(ft) + 1;
+        if next_lvl <= max_lvl {
+            if let Some((cost, _)) = castle_function_spec(ft, next_lvl) {
+                html.push_str(&format!(
+                    "<a action=\"bypass -h castle-chamberlain func_buy {ft} {next_lvl}\">Upgrade {label} Lv.{next_lvl} ({cost} Adena)</a><br>"
+                ));
+            }
+        }
+    }
+    if let Some(svc_def) = svc {
+        if tp_stage > 0 {
+            if let Some(dests) = svc_def.travel.get(&tp_stage) {
+                for d in dests {
+                    html.push_str(&format!(
+                        "<a action=\"bypass -h castle-chamberlain teleport {}\">Teleport: {} ({} Adena)</a><br>",
+                        d.id,
+                        escape_html(&d.name),
+                        d.price
+                    ));
+                }
+            }
+        }
         html.push_str(
             "<a action=\"bypass -h castle-chamberlain door open all\">Open Castle Gates</a><br>",
         );
         html.push_str(
             "<a action=\"bypass -h castle-chamberlain door close all\">Close Castle Gates</a><br>",
         );
+    }
+    if sup_lvl > 0 {
+        if let Some(buffs) = world_data.castle_services.support.get(&sup_lvl) {
+            for b in buffs {
+                html.push_str(&format!(
+                    "<a action=\"bypass -h castle-chamberlain support {}\">Buff: {} ({} MP)</a><br>",
+                    b.id,
+                    escape_html(&b.name),
+                    b.mp
+                ));
+            }
+        }
     }
     html.push_str("</body></html>");
     html
@@ -2246,8 +2765,9 @@ pub(super) fn castle_service_npc_talk(
         let now_epoch = state.epoch_now_ms();
         let svc = world_data.castle_services.castle(castle_id);
         let html = if let Ok(st) = store.lock() {
-            render_chamberlain_html(state, &st, castle_id, svc, "", now_epoch)
+            render_chamberlain_html(world_data, state, &st, castle_id, svc, "", now_epoch)
         } else {
+            eprintln!("l2-server: store lock poisoned during chamberlain talk");
             "<html><body>Castle services unavailable.</body></html>".to_string()
         };
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
@@ -2312,6 +2832,7 @@ pub(super) fn chamberlain_bypass(
         return;
     }
     let now_epoch = state.epoch_now_ms();
+    let (is_leader, clan_privs) = actor_clan_privileges(&runtime.store, state, conn_id);
     let action = parts.get(1).copied().unwrap_or("status");
     let message = match action {
         "status" | "recover" => {
@@ -2319,10 +2840,23 @@ pub(super) fn chamberlain_bypass(
                 .store
                 .lock()
                 .map(|st| castle_recovery_bonuses(&st, castle_id, now_epoch))
-                .unwrap_or((0, 0, 0));
+                .unwrap_or_else(|_| {
+                    eprintln!("l2-server: store lock poisoned during chamberlain recover");
+                    (0, 0, 0)
+                });
             format!("Active recovery: HP +{hp}%, MP +{mp}%, EXP +{exp}%.")
         }
         "func_buy" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to manage castle functions.",
+                    outbound,
+                );
+                return;
+            }
             let func_type = parts.get(2).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
             let level = parts.get(3).and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
             let Some((cost, rate)) = castle_function_spec(func_type, level) else {
@@ -2354,10 +2888,21 @@ pub(super) fn chamberlain_bypass(
                 castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
                 return;
             }
+            send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
             format!("Castle function {func_type} upgraded to level {level} (cost {cost} Adena).")
         }
         "door" => {
-            let mode = parts.get(2).copied().unwrap_or("open");
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OPEN_DOOR) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to operate castle gates.",
+                    outbound,
+                );
+                return;
+            }
+            let mode = parts.get(2).copied().unwrap_or("");
             let open = match mode {
                 "open" => true,
                 "close" => false,
@@ -2366,12 +2911,32 @@ pub(super) fn chamberlain_bypass(
                     return;
                 }
             };
-            let door_ids: Vec<u32> = if parts.get(3) == Some(&"all") {
-                castle_doors_def(castle_id).iter().map(|d| d.id).collect()
-            } else if let Some(did) = parts.get(3).and_then(|s| s.parse::<u32>().ok()) {
-                vec![did]
-            } else {
-                castle_doors_def(castle_id).iter().map(|d| d.id).collect()
+            let catalog_doors = castle_doors_def(castle_id);
+            let door_ids: Vec<u32> = match parts.get(3).copied() {
+                Some("all") => catalog_doors.iter().map(|d| d.id).collect(),
+                Some(raw_id) => match raw_id.parse::<u32>() {
+                    Ok(did) if catalog_doors.iter().any(|d| d.id == did) => vec![did],
+                    _ => {
+                        castle_service_fail(
+                            state,
+                            conn_id,
+                            npc_obj,
+                            "Invalid castle door id.",
+                            outbound,
+                        );
+                        return;
+                    }
+                },
+                None => {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Missing castle door id.",
+                        outbound,
+                    );
+                    return;
+                }
             };
             match toggle_castle_doors(
                 state,
@@ -2389,6 +2954,16 @@ pub(super) fn chamberlain_bypass(
             }
         }
         "teleport" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to use castle teleport.",
+                    outbound,
+                );
+                return;
+            }
             let dest_id = parts.get(2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
             let Some(svc) = runtime.world_data.castle_services.castle(castle_id) else {
                 castle_service_fail(
@@ -2400,35 +2975,68 @@ pub(super) fn chamberlain_bypass(
                 );
                 return;
             };
-            let stage = runtime
+            let stage_res = runtime
                 .store
                 .lock()
-                .ok()
-                .and_then(|st| st.castle_function(i64::from(castle_id), CASTLE_FUNC_TELEPORT).ok().flatten())
-                .filter(|r| r.end_time == 0 || r.end_time > now_epoch)
-                .map(|r| r.level)
-                .unwrap_or(1);
-            let dest = svc
+                .map_err(|_| {
+                    std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                })
+                .and_then(|st| {
+                    st.castle_function(i64::from(castle_id), CASTLE_FUNC_TELEPORT)
+                });
+            let stage = match stage_res {
+                Ok(Some(r)) if func_is_active(&r, now_epoch) => r.level,
+                Ok(_) => {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Castle teleport function is not active.",
+                        outbound,
+                    );
+                    return;
+                }
+                Err(err) => {
+                    eprintln!("l2-server: castle teleport lookup failed for castle {castle_id}: {err}");
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Castle teleport service unavailable.",
+                        outbound,
+                    );
+                    return;
+                }
+            };
+            let Some(dest) = svc
                 .travel
                 .get(&stage)
                 .and_then(|list| list.iter().find(|d| d.id == dest_id))
-                .or_else(|| {
-                    svc.travel
-                        .values()
-                        .flat_map(|v| v.iter())
-                        .find(|d| d.id == dest_id)
-                });
-            let Some(dest) = dest else {
+            else {
                 castle_service_fail(
                     state,
                     conn_id,
                     npc_obj,
-                    "Destination not available for this castle.",
+                    "Destination not available at the current teleport stage.",
                     outbound,
                 );
                 return;
             };
-            let _ = super::teleport::teleport_to(
+            if dest.price > 0 {
+                let debit_res = runtime
+                    .store
+                    .lock()
+                    .map_err(|_| {
+                        std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                    })
+                    .and_then(|mut st| st.debit_character_adena_atomic(char_id, dest.price));
+                if let Err(err) = debit_res {
+                    castle_service_fail(state, conn_id, npc_obj, &err.to_string(), outbound);
+                    return;
+                }
+                send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+            }
+            if !super::teleport::teleport_to(
                 runtime,
                 state,
                 conn_id,
@@ -2438,19 +3046,60 @@ pub(super) fn chamberlain_bypass(
                 0,
                 false,
                 outbound,
-            );
+            ) {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Castle teleport failed.",
+                    outbound,
+                );
+            }
             return;
         }
         "support" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to use castle support buffs.",
+                    outbound,
+                );
+                return;
+            }
             let skill_id = parts.get(2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
-            let support_lvl = runtime
+            let sup_res = runtime
                 .store
                 .lock()
-                .ok()
-                .and_then(|st| st.castle_function(i64::from(castle_id), CASTLE_FUNC_SUPPORT).ok().flatten())
-                .filter(|r| r.end_time == 0 || r.end_time > now_epoch)
-                .map(|r| r.level)
-                .unwrap_or(0);
+                .map_err(|_| {
+                    std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                })
+                .and_then(|st| st.castle_function(i64::from(castle_id), CASTLE_FUNC_SUPPORT));
+            let support_lvl = match sup_res {
+                Ok(Some(r)) if func_is_active(&r, now_epoch) => r.level,
+                Ok(_) => {
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Castle support function is not active.",
+                        outbound,
+                    );
+                    return;
+                }
+                Err(err) => {
+                    eprintln!("l2-server: castle support lookup failed for castle {castle_id}: {err}");
+                    castle_service_fail(
+                        state,
+                        conn_id,
+                        npc_obj,
+                        "Castle support service unavailable.",
+                        outbound,
+                    );
+                    return;
+                }
+            };
             let Some(buff) = runtime
                 .world_data
                 .castle_services
@@ -2467,9 +3116,24 @@ pub(super) fn chamberlain_bypass(
                 );
                 return;
             };
+            let Some(psnap) = state.hot_world.get_entity(char_id as u32) else {
+                castle_service_fail(state, conn_id, npc_obj, "Character unavailable.", outbound);
+                return;
+            };
+            let mp_cost = buff.mp.max(0) as f32;
+            if psnap.mp < mp_cost {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Insufficient MP for support buff.",
+                    outbound,
+                );
+                return;
+            }
             let now_ms = state.wall_clock.now_ms();
             let show_lvl = state.npc_world.show_monster_level;
-            let _ = super::effects::apply_skill_effect_to_target(
+            let applied = super::effects::apply_skill_effect_to_target(
                 &runtime.world_data,
                 &runtime.store,
                 state,
@@ -2481,6 +3145,38 @@ pub(super) fn chamberlain_bypass(
                 show_lvl,
                 outbound,
             );
+            if !applied {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Support buff could not be applied.",
+                    outbound,
+                );
+                return;
+            }
+            if mp_cost > 0.0 {
+                let new_mp = (psnap.mp - mp_cost).max(0.0);
+                let _ = state.hot_world.set_vitals(
+                    char_id as u32,
+                    psnap.hp,
+                    psnap.max_hp,
+                    new_mp,
+                    psnap.max_mp,
+                    psnap.cp,
+                    psnap.max_cp,
+                );
+                let status = build_vitals_status_update(
+                    char_id as i32,
+                    f64::from(psnap.hp),
+                    f64::from(psnap.max_hp),
+                    f64::from(new_mp),
+                    f64::from(psnap.max_mp),
+                    f64::from(psnap.cp),
+                    f64::from(psnap.max_cp),
+                );
+                queue_send(&mut state.sessions, conn_id, &status, outbound);
+            }
             format!("Applied support buff: {}.", buff.name)
         }
         _ => {
@@ -2490,14 +3186,23 @@ pub(super) fn chamberlain_bypass(
     };
     let svc = runtime.world_data.castle_services.castle(castle_id);
     let html = if let Ok(st) = runtime.store.lock() {
-        render_chamberlain_html(state, &st, castle_id, svc, &message, now_epoch)
+        render_chamberlain_html(
+            &runtime.world_data,
+            state,
+            &st,
+            castle_id,
+            svc,
+            &message,
+            now_epoch,
+        )
     } else {
+        eprintln!("l2-server: store lock poisoned while rendering chamberlain HTML");
         "<html><body>Castle services unavailable.</body></html>".to_string()
     };
     send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
 }
 
-/// Handles `castle-mass-tp` bypasses, scheduling defender mass teleports using
+/// Handles `castle-mass-tp` bypasses, scheduling defender/owner mass teleports using
 /// `l2_economy_verified::siege_mass_teleporter_delay_ms`.
 pub(super) fn mass_teleporter_bypass(
     runtime: &GameRuntime,
@@ -2528,34 +3233,23 @@ pub(super) fn mass_teleporter_bypass(
         }
     };
     let castle_id = resolved_castle;
-    if is_castle_siege_active(state, castle_id) {
-        let is_defender = is_castle_owner(state, castle_id, clan_id)
-            || state
-                .hot_world
-                .get_entity(char_id as u32)
-                .and_then(|ps| {
-                    active_siege_participant(
-                        state,
-                        clan_id,
-                        f64::from(ps.x),
-                        f64::from(ps.y),
-                        f64::from(ps.z),
-                    )
-                })
-                .is_some_and(|(cid, side)| cid == castle_id && side == SiegeFaction::Defender);
-        if !is_defender {
-            castle_service_fail(
-                state,
-                conn_id,
-                npc_obj,
-                "Only defending clans may use the mass gatekeeper during siege.",
-                outbound,
-            );
-            return;
-        }
+    let pos = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .map(|ps| (f64::from(ps.x), f64::from(ps.y), f64::from(ps.z)));
+    if !is_castle_defender_or_owner(state, castle_id, clan_id, pos) {
+        castle_service_fail(
+            state,
+            conn_id,
+            npc_obj,
+            "Only the castle owner or defending clans may use the mass gatekeeper.",
+            outbound,
+        );
+        return;
     }
     let action = parts.get(1).copied().unwrap_or("status");
     let delay_ms = mass_teleporter_delay_ms(state, castle_id);
+    let siege_active = is_castle_siege_active(state, castle_id);
     let msg = if action == "request" {
         let now_ms = state.wall_clock.now_ms();
         let execute_at_ms = now_ms.saturating_add(delay_ms);
@@ -2564,7 +3258,10 @@ pub(super) fn mass_teleporter_bypass(
             .siege_runtime
             .pending_mass_teleports
             .entry(castle_id)
-            .or_insert(PendingMassTeleport { execute_at_ms });
+            .or_insert(PendingMassTeleport {
+                execute_at_ms,
+                scheduled_during_siege: siege_active,
+            });
         format!("Mass teleport scheduled in {} ms.", delay_ms)
     } else {
         String::new()
@@ -2934,7 +3631,7 @@ mod tests {
         let due_ms = state.npc_world.siege_runtime.guards[0].respawn_at_ms;
         // Positive control: Life Tower alive -> guard respawns at tick.
         state.npc_world.siege_runtime.next_tick_ms = 0;
-        tick_siege_structures(&runtime.world_data, &mut state, due_ms, &mut out);
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms, &mut out);
         assert!(!state.npc_world.siege_runtime.guards[0].dead);
         // Negative control: all Life Towers dead -> guard stays dead past respawn_at_ms.
         let guard_oid2 = state.npc_world.siege_runtime.guards[0].object_id.unwrap();
@@ -2952,7 +3649,245 @@ mod tests {
             on_siege_npc_killed(&mut state, tid, due_ms);
         }
         state.npc_world.siege_runtime.next_tick_ms = 0;
-        tick_siege_structures(&runtime.world_data, &mut state, due_ms2, &mut out);
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms2, &mut out);
         assert!(state.npc_world.siege_runtime.guards[0].dead);
+
+        // Verify Seal of Ruler capture persisted ownership & former owners in SQLite and cleared attacker_clan_id.
+        assert!(state.sim.living.sieges[0].attacker_clan_id.is_none());
+        {
+            let st = runtime.store.lock().unwrap();
+            let owners = st.load_castle_ownership().unwrap();
+            let row = owners.iter().find(|r| r.castle_id == 1).expect("persisted ownership");
+            assert_eq!(row.owner_clan_id, atk_clan);
+            assert_eq!(row.former_owners, vec![owner_clan]);
+        }
+
+        // Second-siege reset: ending siege despawns guards/towers/HQs, re-starting spawns fresh alive towers (30_000 ms delay).
+        state.sim.living.sieges[0].active = false;
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms2 + 2_000, &mut out);
+        assert!(state.npc_world.siege_runtime.guards.is_empty());
+        assert!(state.npc_world.siege_runtime.towers.is_empty());
+        state.sim.living.sieges[0].active = true;
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms2 + 4_000, &mut out);
+        assert_eq!(mass_teleporter_delay_ms(&state, 1), 30_000);
+        assert!(!state.npc_world.siege_runtime.guards.is_empty());
+    }
+
+    #[test]
+    fn siege_review_regressions_chamberlain_mass_tp_doors_skills_and_validation() {
+        let (_tmp, runtime) = setup_clan_runtime("siege_regressions_contract");
+        let mut state = runtime.state.lock().unwrap();
+        let owner_id = spawn_clan_player(&runtime, &mut state, 1, "headless-account-1", "HeadlessLord", 60);
+        let member_id = spawn_clan_player(&runtime, &mut state, 2, "headless-account-2", "HeadlessMem", 60);
+        let atk_id = spawn_clan_player(&runtime, &mut state, 3, "headless-account-3", "HeadlessAtk", 60);
+        let (owner_clan, atk_clan) = {
+            let mut st = runtime.store.lock().unwrap();
+            let c1 = st.create_clan("headless-clan-1", owner_id).unwrap();
+            let c2 = st.create_clan("headless-clan-2", atk_id).unwrap();
+            st.set_clan_level(c2.id, 4).unwrap();
+            st.add_clan_member(c1.id, member_id, 0).unwrap();
+            st.add_item(
+                owner_id,
+                AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: 200_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            // Seed a prior castle function to verify Seal of Ruler clears it.
+            st.upsert_castle_function(&CastleFunctionRow {
+                castle_id: 1,
+                func_type: CASTLE_FUNC_HP_REGEN,
+                level: 1,
+                lease: 2_000,
+                rate: 80,
+                end_time: 0,
+            })
+            .unwrap();
+            // Negative control: validate_castle_function_row rejects negative end_time and bad bounds.
+            assert!(st
+                .upsert_castle_function(&CastleFunctionRow {
+                    castle_id: 1,
+                    func_type: 99,
+                    level: 1,
+                    lease: 0,
+                    rate: 0,
+                    end_time: 0,
+                })
+                .is_err());
+            assert!(st
+                .upsert_castle_function(&CastleFunctionRow {
+                    castle_id: 1,
+                    func_type: CASTLE_FUNC_HP_REGEN,
+                    level: 1,
+                    lease: 0,
+                    rate: 80,
+                    end_time: -5,
+                })
+                .is_err());
+            (c1.id, c2.id)
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_privileges = 0;
+        state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
+        state.sim.living.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: Some(owner_clan),
+            attacker_clan_id: Some(atk_clan),
+            registrations: vec![(atk_clan, "attacker".to_string())],
+            active: false,
+            starts_at: 0,
+            ends_at: 0,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 1,
+            score: 0.0,
+            tax_percent: 15,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+        ensure_castle_structures(&runtime.world_data, &mut state, 1);
+
+        // Place owner/member near chamberlain.
+        let _ = state.hot_world.set_position(owner_id as u32, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(member_id as u32, 0.0, 0.0, 0.0);
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_010, 12252, 5.0, 5.0, 0.0);
+        spawn_talk_npc_at(&runtime, &mut state, 1_900_011, 7491, -16504.0, 109376.0, -1792.0);
+        set_active_talk(&mut state, 1, 1_900_010, 12252);
+        set_active_talk(&mut state, 2, 1_900_010, 12252);
+
+        // Negative control: rank-and-file member without privilege cannot buy functions or toggle doors.
+        let mut out = Vec::new();
+        chamberlain_bypass(&runtime, &mut state, 2, &["castle-chamberlain", "func_buy", "1", "1"], &mut out);
+        assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_TELEPORT).unwrap().is_none());
+        let first_door = castle_doors_def(1)[0].id;
+        let first_door_oid = *state.npc_world.siege_runtime.door_by_catalog_id.get(&first_door).unwrap();
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 2, &["castle-chamberlain", "door", "open", &first_door.to_string()], &mut out);
+        assert!(!state.npc_world.siege_runtime.doors.get(&first_door_oid).unwrap().open);
+
+        // Negative control: bogus door id does NOT open all doors.
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "door", "open", "bogus"], &mut out);
+        assert!(!state.npc_world.siege_runtime.doors.get(&first_door_oid).unwrap().open);
+
+        // Positive control: leader buys Teleport Lv.1 -> sends ItemList refresh (0x1b).
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "1", "1"], &mut out);
+        assert!(extract_opcodes(&out, 1).contains(&0x1b));
+
+        // Teleport stage-gating: Gludio stage-2 paid dest (13020, 500 Adena) rejected at stage 1, allowed at stage 2 with debit!
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "teleport", "13020"], &mut out);
+        assert_eq!(state.hot_world.get_entity(owner_id as u32).unwrap().x, 0.0);
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "1", "2"], &mut out);
+        let adena_before: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(owner_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == ADENA_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "teleport", "13020"], &mut out);
+        let adena_after: i64 = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(owner_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == ADENA_ITEM_ID)
+            .map(|i| i.amount)
+            .sum();
+        assert_eq!(adena_after, adena_before - 500);
+        assert_ne!(state.hot_world.get_entity(owner_id as u32).unwrap().x, 0.0);
+
+        // Teleport clears active_npc_talk and moves the player away; return to chamberlain before buying support.
+        assert!(state.sessions.get(&1).unwrap().active_npc_talk.is_none());
+        let _ = state.hot_world.set_position(owner_id as u32, 0.0, 0.0, 0.0);
+        set_active_talk(&mut state, 1, 1_900_010, 12252);
+        // Chamberlain HTML includes upgrade/teleport/support links once purchased.
+        out.clear();
+        chamberlain_bypass(&runtime, &mut state, 1, &["castle-chamberlain", "func_buy", "2", "1"], &mut out);
+        let html = {
+            let st = runtime.store.lock().unwrap();
+            let svc = runtime.world_data.castle_services.castle(1);
+            render_chamberlain_html(&runtime.world_data, &state, &st, 1, svc, "", state.epoch_now_ms())
+        };
+        assert!(html.contains("castle-chamberlain teleport 13020"));
+        assert!(html.contains("castle-chamberlain support 1204"));
+
+        // Mass teleporter: peace outsider rejected; owner schedules; active siege teleports ONLY owner (NOT attacker).
+        let svc = runtime.world_data.castle_services.castle(1).unwrap();
+        let mb = svc.mass_bounds.unwrap();
+        let mx = ((mb[0] + mb[3]) * 0.5) as f32;
+        let my = ((mb[1] + mb[4]) * 0.5) as f32;
+        let mz = ((mb[2] + mb[5]) * 0.5) as f32;
+        let _ = state.hot_world.set_position(owner_id as u32, mx, my, mz);
+        let _ = state.hot_world.set_position(atk_id as u32, mx, my, mz);
+        set_active_talk(&mut state, 3, 1_900_011, 7491);
+        out.clear();
+        mass_teleporter_bypass(&runtime, &mut state, 3, &["castle-mass-tp", "request"], &mut out);
+        assert!(!state.npc_world.siege_runtime.pending_mass_teleports.contains_key(&1));
+
+        state.sim.living.sieges[0].active = true;
+        set_active_talk(&mut state, 1, 1_900_011, 7491);
+        let now_ms = state.wall_clock.now_ms();
+        out.clear();
+        mass_teleporter_bypass(&runtime, &mut state, 1, &["castle-mass-tp", "request"], &mut out);
+        let due_tp = state.npc_world.siege_runtime.pending_mass_teleports.get(&1).unwrap().execute_at_ms;
+        state.npc_world.siege_runtime.next_tick_ms = 0;
+        tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_tp.max(now_ms + 30_000), &mut out);
+        let arrival = svc.mass_arrival.unwrap();
+        let expected_x = ((arrival[0] + arrival[2]) / 2) as f32;
+        assert!((state.hot_world.get_entity(owner_id as u32).unwrap().x - expected_x).abs() < 2.0);
+        // Attacker inside mass bounds MUST NOT be teleported!
+        assert!((state.hot_world.get_entity(atk_id as u32).unwrap().x - mx).abs() < 2.0);
+
+        // Door faction authorization: owner/defender cannot damage castle door; attacker can!
+        assert_eq!(apply_damage_to_door(&mut state, owner_id as u32, first_door_oid, 500, &mut out), 0);
+        assert!(apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, 500, &mut out) == 500);
+        // Verify AOI arrival for damaged/active-siege door emits both 0x4c and 0x4d.
+        let door_snap = state.npc_world.siege_runtime.doors.get(&first_door_oid).unwrap().clone();
+        out.clear();
+        sync_door_aoi(&mut state, 3, door_snap.x, door_snap.y, door_snap.z, 500.0, &mut out);
+        let ops = extract_opcodes(&out, 3);
+        assert!(ops.contains(&0x4c) && ops.contains(&0x4d));
+
+        // Siege skill cast-start validation: duplicate HQ rejected; defender/peace Seal rejected.
+        let (hq_x, hq_y, hq_z) = (-21_500.0, 115_500.0, -2_800.0);
+        let _ = state.hot_world.set_position(atk_id as u32, hq_x as f32, hq_y as f32, hq_z as f32);
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, HEADQUARTERS as u32, atk_id as u32).is_ok());
+        let _ = place_siege_hq(&runtime.world_data, &runtime.store, &mut state, 3, 1, true, &mut out).unwrap();
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, HEADQUARTERS as u32, atk_id as u32).is_err());
+
+        // Capture castle via Seal -> clears prior castle_functions row and despawns HQ!
+        let _ = apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, door_snap.max_hp as i32, &mut out);
+        let art = state.npc_world.siege_runtime.artifacts.get(&1).unwrap()[0].clone();
+        let _ = state.hot_world.set_position(atk_id as u32, art.x as f32, art.y as f32, art.z as f32);
+        assert!(cast_seal_of_ruler(&runtime.store, &mut state, 3, art.object_id, true, &mut out).unwrap());
+        assert!(state.npc_world.siege_runtime.hqs.is_empty());
+        assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
+        // Peace Seal rejected!
+        state.sim.living.sieges[0].active = false;
+        assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
     }
 }

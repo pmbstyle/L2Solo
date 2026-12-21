@@ -1161,7 +1161,21 @@ impl GameRuntime {
             super::arena::opponent_attack_target(state, target_u32)
                 .map(|(dead, radius, x, y, z)| (true, dead, radius, x, y, z))
         } else if target_is_door {
-            super::siege::door_attack_target(state, target_u32)
+            let knows_door = state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.known_doors.contains(&target_u32));
+            if knows_door {
+                let attacker_pos = state
+                    .hot_world
+                    .get_entity(player_id)
+                    .map(|ps| (f64::from(ps.x), f64::from(ps.y), f64::from(ps.z)));
+                super::siege::door_attack_target_for_actor(
+                    state,
+                    target_u32,
+                    viewer_clan,
+                    attacker_pos,
+                )
                 .and_then(|(attackable, dead, radius, x, y, z)| {
                     if attackable {
                         Some((true, dead, radius, x, y, z))
@@ -1169,6 +1183,9 @@ impl GameRuntime {
                         None
                     }
                 })
+            } else {
+                None
+            }
         } else if target_is_bot {
             let attackable = ctrl
                 || super::bot_visibility::bot_relation_attackable(
@@ -1443,30 +1460,61 @@ pub(super) fn start_player_melee_swing(
         return;
     };
     if let Some(door) = state.npc_world.siege_runtime.doors.get(&target_id) {
-        let (attackable, dead, _, tx, ty, tz) = match super::siege::door_attack_target(state, target_id) {
+        let Some((combat_stats, prev_head, viewer_clan)) = state.sessions.get(&conn_id).and_then(|s| {
+            s.actor.as_ref().map(|a| (a.combat, a.head, a.clan_id))
+        }) else {
+            return;
+        };
+        let px = f64::from(psnap.x);
+        let py = f64::from(psnap.y);
+        let pz = f64::from(psnap.z);
+        let (attackable, dead, _, tx, ty, _tz) = match super::siege::door_attack_target_for_actor(
+            state,
+            target_id,
+            viewer_clan,
+            Some((px, py, pz)),
+        ) {
             Some(v) => v,
             None => return,
         };
         if !attackable || dead || (psnap.flags & FLAG_ALIVE) == 0 {
             return;
         }
-        let Some((combat_stats, prev_head)) = state.sessions.get(&conn_id).and_then(|s| {
-            s.actor.as_ref().map(|a| (a.combat, a.head))
-        }) else {
-            return;
-        };
+        let door_p_def = door.p_def;
+        if combat_stats.weapon_kind.is_bow() {
+            let arrow_consumed = store
+                .lock()
+                .ok()
+                .and_then(|mut st| {
+                    let ch = st.character_by_id(i64::from(player_id))?;
+                    let arrow_obj_id = ch
+                        .items
+                        .iter()
+                        .find(|it| it.equipped && it.slot == 128 && it.amount > 0)
+                        .or_else(|| {
+                            ch.items
+                                .iter()
+                                .find(|it| matches!(it.self_id, 17 | 1341..=1345) && it.amount > 0)
+                        })
+                        .map(|it| it.id)?;
+                    st.consume_item(i64::from(player_id), arrow_obj_id, 1, false).ok()
+                })
+                .is_some();
+            if !arrow_consumed {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        }
         let timing = attack_times(
             f64::from(combat_stats.atk_spd),
             combat_stats.weapon_kind.is_bow(),
             0.0,
             1.0,
         );
-        let raw_dmg = ((combat_stats.p_atk * 70.0) / f64::from(door.p_def.max(1)))
+        let raw_dmg = ((combat_stats.p_atk * 70.0) / f64::from(door_p_def.max(1)))
             .round()
             .max(1.0) as i32;
-        let px = f64::from(psnap.x);
-        let py = f64::from(psnap.y);
-        let pz = f64::from(psnap.z);
         let new_head = compute_l2_heading(tx - px, ty - py, prev_head);
         let hit_at_ms = now_ms.saturating_add(timing.draw_ms.round() as u64);
         let swing_end_ms = now_ms.saturating_add(timing.cycle_ms.round() as u64);
@@ -1496,7 +1544,6 @@ pub(super) fn start_player_melee_swing(
             &[],
         );
         broadcast_to_player_and_viewers(state, conn_id, &atk_pkt, outbound);
-        let _ = tz;
         return;
     }
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
@@ -2352,18 +2399,23 @@ fn tick_player_combat(
             if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.player_approach = None;
             }
-        } else if let Some((tsnap, t_dead, t_radius)) =
+        } else if let Some((tx, ty, t_dead, t_radius)) =
             super::arena::opponent_approach_info(state, approach.target_id)
                 .or_else(|| super::bot_visibility::approach_target_info(state, approach.target_id))
                 .or_else(|| {
-                state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
-                    Some((
-                        state.hot_world.get_entity(approach.target_id)?,
-                        n.dead,
-                        n.template.radius,
-                    ))
+                    state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
+                        Some((
+                            state.hot_world.get_entity(approach.target_id)?,
+                            n.dead,
+                            n.template.radius,
+                        ))
+                    })
                 })
-            })
+                .map(|(s, dead, r)| (f64::from(s.x), f64::from(s.y), dead, r))
+                .or_else(|| {
+                    super::siege::door_attack_target(state, approach.target_id)
+                        .map(|(attackable, dead, r, x, y, _)| (x, y, dead || !attackable, r))
+                })
         {
             if t_dead {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -2374,8 +2426,8 @@ fn tick_player_combat(
                 let dist = distance_2d(
                     f64::from(psnap.x),
                     f64::from(psnap.y),
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
+                    tx,
+                    ty,
                 );
                 if dist >= WORLD_CLIENT_VIEW_RADIUS {
                     if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -2386,8 +2438,8 @@ fn tick_player_combat(
                     f64::from(psnap.x),
                     f64::from(psnap.y),
                     player_radius,
-                    f64::from(tsnap.x),
-                    f64::from(tsnap.y),
+                    tx,
+                    ty,
                     t_radius,
                     approach.attack_range,
                 ) {
@@ -2475,14 +2527,23 @@ fn tick_player_combat(
                 let target_is_door_hit = super::siege::is_castle_door_id(state, hit.target_id);
                 let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
                 let target_ok = if target_is_door_hit {
-                    super::siege::door_attack_target(state, hit.target_id).is_some_and(
-                        |(attackable, dead, _, tx, ty, _)| {
-                            attackable
-                                && !dead
-                                && distance_2d(f64::from(psnap.x), f64::from(psnap.y), tx, ty)
-                                    < WORLD_CLIENT_VIEW_RADIUS
-                        },
+                    let viewer_clan = state
+                        .sessions
+                        .get(&conn_id)
+                        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                        .unwrap_or(0);
+                    super::siege::door_attack_target_for_actor(
+                        state,
+                        hit.target_id,
+                        viewer_clan,
+                        Some((f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z))),
                     )
+                    .is_some_and(|(attackable, dead, _, tx, ty, _)| {
+                        attackable
+                            && !dead
+                            && distance_2d(f64::from(psnap.x), f64::from(psnap.y), tx, ty)
+                                < WORLD_CLIENT_VIEW_RADIUS
+                    })
                 } else {
                     state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
                         let d = distance_2d(
@@ -2581,13 +2642,19 @@ fn tick_player_combat(
                                 }
                             }
                         }
-                        let absorb_cfg = state.sessions.get(&conn_id).and_then(|s| {
-                            let actor = s.actor.as_ref()?;
-                            if actor.combat.weapon_kind.is_bow() || !(actor.combat.absorb_dam > 0.0) {
-                                return None;
-                            }
-                            Some(actor.combat.absorb_dam)
-                        });
+                        let absorb_cfg = if target_is_door_hit {
+                            None
+                        } else {
+                            state.sessions.get(&conn_id).and_then(|s| {
+                                let actor = s.actor.as_ref()?;
+                                if actor.combat.weapon_kind.is_bow()
+                                    || !(actor.combat.absorb_dam > 0.0)
+                                {
+                                    return None;
+                                }
+                                Some(actor.combat.absorb_dam)
+                            })
+                        };
                         if let Some(absorb_pct) = absorb_cfg {
                             if let Some(after_snap) = state.hot_world.get_entity(player_id) {
                                 if (after_snap.flags & FLAG_ALIVE) != 0 {
@@ -2705,23 +2772,33 @@ fn tick_player_combat(
             } else if let Some(next_target_id) = next_target_opt {
                 let next_target_info = if super::arena::is_arena_opponent(state, next_target_id) {
                     super::arena::opponent_approach_info(state, next_target_id)
+                        .map(|(s, d, r)| (f64::from(s.x), f64::from(s.y), d, r))
                 } else if super::bot_visibility::is_bot_id(state, next_target_id) {
                     super::bot_visibility::approach_target_info(state, next_target_id)
+                        .map(|(s, d, r)| (f64::from(s.x), f64::from(s.y), d, r))
+                } else if super::siege::is_castle_door_id(state, next_target_id) {
+                    let viewer_clan = state
+                        .sessions
+                        .get(&conn_id)
+                        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+                        .unwrap_or(0);
+                    super::siege::door_attack_target_for_actor(
+                        state,
+                        next_target_id,
+                        viewer_clan,
+                        Some((f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z))),
+                    )
+                    .map(|(attackable, dead, r, x, y, _)| (x, y, dead || !attackable, r))
                 } else {
                     state.npc_world.npcs.get(&next_target_id).and_then(|n| {
-                        Some((
-                            state.hot_world.get_entity(next_target_id)?,
-                            n.dead,
-                            n.template.radius,
-                        ))
+                        let s = state.hot_world.get_entity(next_target_id)?;
+                        Some((f64::from(s.x), f64::from(s.y), n.dead, n.template.radius))
                     })
                 };
-                if let Some((tsnap, false, t_radius)) = next_target_info {
+                if let Some((tx, ty, false, t_radius)) = next_target_info {
                     let cur_psnap = state.hot_world.get_entity(player_id).unwrap_or(psnap);
                     let px = f64::from(cur_psnap.x);
                     let py = f64::from(cur_psnap.y);
-                    let tx = f64::from(tsnap.x);
-                    let ty = f64::from(tsnap.y);
                     if distance_2d(px, py, tx, ty) < WORLD_CLIENT_VIEW_RADIUS {
                         if is_within_range(px, py, player_radius, tx, ty, t_radius, attack_range) {
                             if l2_hot_combat_core::can_attack(&impairments) {

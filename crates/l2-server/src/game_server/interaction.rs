@@ -228,6 +228,15 @@ impl GameRuntime {
         // Ephemeral Giran Arena duel opponent: first click selects, second attacks.
         if let Ok(target_u32) = u32::try_from(target_id) {
             if super::siege::is_castle_door_id(state, target_u32) {
+                let knows_door = state
+                    .sessions
+                    .get(&conn_id)
+                    .is_some_and(|s| s.known_doors.contains(&target_u32));
+                if !knows_door {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
                 if prev_target != Some(target_id) {
                     if let Some(session) = state.sessions.get_mut(&conn_id) {
                         session.target_id = Some(target_id);

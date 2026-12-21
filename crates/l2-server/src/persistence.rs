@@ -190,6 +190,14 @@ pub struct CastleFunctionRow {
     pub end_time: i64,
 }
 
+/// Persisted castle ownership snapshot stored inside `castle_sieges.state`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CastleOwnershipRow {
+    pub castle_id: i64,
+    pub owner_clan_id: i64,
+    pub former_owners: Vec<i64>,
+}
+
 /// One clan member in `PledgeShowMemberListAll` order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanMemberRow {
@@ -4811,11 +4819,12 @@ fn tx_debit_by_self_id(
 /// schedule, functions, ...).
 fn validate_castle_function_row(row: &CastleFunctionRow) -> io::Result<()> {
     if row.castle_id <= 0
-        || row.func_type <= 0
-        || row.level < 0
+        || !(1..=5).contains(&row.func_type)
+        || !(0..=5).contains(&row.level)
         || row.lease < 0
         || row.lease > l2_siege_core::tax::MAX_ADENA
-        || row.rate < 0
+        || !(0..=1_000).contains(&row.rate)
+        || row.end_time < 0
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -8152,6 +8161,135 @@ impl WorldStore {
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
+    }
+
+    /// Atomically debits `amount` Adena from `character_id` (split-stack safe, `MAX_ADENA`-bounded).
+    pub fn debit_character_adena_atomic(
+        &mut self,
+        character_id: i64,
+        amount: i64,
+    ) -> io::Result<()> {
+        if amount < 0 || amount > l2_siege_core::tax::MAX_ADENA {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid Adena debit amount",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        if amount > 0 {
+            tx_debit_adena(&tx, character_id, amount)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Atomically persists castle `ownerClanId` and `formerOwners` inside `castle_sieges.state`
+    /// (preserving `residence` tax/treasury fields) and optionally clears `castle_functions`.
+    pub fn save_castle_ownership_atomic(
+        &mut self,
+        castle_id: i64,
+        owner_clan_id: i64,
+        former_owners: &[i64],
+        clear_functions: bool,
+    ) -> io::Result<()> {
+        if castle_id <= 0 || owner_clan_id < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle ownership update",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let mut root = existing
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}));
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object")
+        })?;
+        root_obj.insert(
+            "ownerClanId".to_string(),
+            serde_json::Value::from(owner_clan_id),
+        );
+        root_obj.insert(
+            "formerOwners".to_string(),
+            serde_json::Value::Array(
+                former_owners
+                    .iter()
+                    .copied()
+                    .map(serde_json::Value::from)
+                    .collect(),
+            ),
+        );
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "INSERT INTO castle_sieges (castleId, state) VALUES (?1, ?2) \
+             ON CONFLICT(castleId) DO UPDATE SET state = excluded.state",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
+        if clear_functions {
+            tx.execute(
+                "DELETE FROM castle_functions WHERE castleId = ?1",
+                params![castle_id],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Loads persisted castle ownership snapshots from `castle_sieges.state`.
+    pub fn load_castle_ownership(&self) -> io::Result<Vec<CastleOwnershipRow>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT castleId, state FROM castle_sieges ORDER BY castleId")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (castle_id, raw) = row.map_err(sql_err)?;
+            let Ok(root) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let Some(owner_clan_id) = root.get("ownerClanId").and_then(serde_json::Value::as_i64)
+            else {
+                continue;
+            };
+            let former_owners = root
+                .get("formerOwners")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(serde_json::Value::as_i64)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            out.push(CastleOwnershipRow {
+                castle_id,
+                owner_clan_id,
+                former_owners,
+            });
+        }
+        Ok(out)
     }
 
     /// Sums `castle_tax_income` for the 24h window ending at `now_ms`, mirroring

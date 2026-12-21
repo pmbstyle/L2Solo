@@ -1091,10 +1091,19 @@ pub(super) fn handle_skill_use_request(
     // Validate the target before stopping movement or cancelling an active
     // attack/approach: an invalid target must leave existing combat state alone.
     let (tx, ty, tz, _target_radius) = if super::siege::is_siege_skill(skill_id as u32) {
-        match super::siege::validate_siege_skill_target(store, state, conn_id, skill_id as u32, target_u32) {
+        match super::siege::validate_siege_skill_target(
+            world_data,
+            store,
+            state,
+            conn_id,
+            skill_id as u32,
+            target_u32,
+        ) {
             Ok(coords) => coords,
-            Err(_) => {
+            Err(msg) => {
+                let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
                 let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
@@ -1664,9 +1673,10 @@ pub(super) fn tick_player_skill_cast(
                     cast.target_id,
                     outbound,
                 ) {
-                    let _ = msg;
                     landing_rejected = true;
+                    let text_pkt = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(msg)]);
                     let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &text_pkt, outbound);
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 }
             } else if cast.is_create_item_skill {
