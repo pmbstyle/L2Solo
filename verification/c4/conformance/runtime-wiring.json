@@ -1661,6 +1661,40 @@
         }
       ]
     },
+    "rates.preset_normalization": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "progression_preset_multiplier"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "progression_preset_multiplier"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "progression_preset_multiplier"
+        }
+      ]
+    },
+    "rates.progression_profile": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "progression_preset_multiplier"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "progression_preset_multiplier"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "progression_preset_multiplier"
+        }
+      ]
+    },
     "regen.tick_formula": {
       "status": "runtime-wired",
       "calls": [

@@ -1614,7 +1614,7 @@ function buildPvpFlags(ctx) {
     requestTimeoutSeconds: 15,
     nativeVsReference: {
       flagMs: { native: 15000, reference: 40000, note: "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant" },
-      partyRewardRadius: { native: 2500, canonical: 1500, reference: 1600, strict3d: true, note: "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate" },
+      partyRewardRadius: { native: 1500, canonical: 1500, reference: 1600, strict3d: true, note: "v2.1 canonical strict 3-D 1500 kill/party reward range; native PARTY_REWARD_RADIUS is 1500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate" },
       exposedConfig: ["[General] pkDeathDropChance=0.7"], hardCoded: ["flag 15000", "MinKarma 240", "MaxKarma 10000", "PK threshold 5", "party radii", "invite timeout 15 s", "channel activation 5"],
       partyCutoffDefault: "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
     },

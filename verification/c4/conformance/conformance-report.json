@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "d3b7e296d44ef9a659458faa16b7064179ae51a33b2b328cf7b50fee29d1f3c4",
-        "bytes": 628992
+        "sha256": "47b88c44032eeaf736964d63f5e1e98e13d6a9931aab970e526e16d34ad0c345",
+        "bytes": 629196
       },
       "adapter-results.json": {
-        "sha256": "b3b55647905bd15be98373780b8d0a98fbc2c9b061f91218d36878833123dc06",
-        "bytes": 193082
+        "sha256": "1a56b228a3d1212bff48834570e73d1132f778b27fb2a9ec58dca1140ccc0f6d",
+        "bytes": 188659
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "31ec072ccda4eed15c3cc8ed93438171caa3781b581395861cb4e2b05f2fb20e",
-        "bytes": 7452
+        "sha256": "329961d0b0dc54b29de8f6cf2ad7e5e7b5a3f4670a2023ea5fe791f509a9e34f",
+        "bytes": 7519
       },
       "runtime-wiring.json": {
-        "sha256": "4060c73bf328a9f7f0f64fd0a8f547f3d98cd9d7bcb4fd30dcb305b9b90bbe81",
-        "bytes": 71547
+        "sha256": "1fa1518eb478c431cb468ed76d63b44b7f233d5494814d8cf3b0d884e822d163",
+        "bytes": 72604
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -35,8 +35,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f",
-        "bytes": 2553
+        "sha256": "99b88392ce5ae105ed86aa5fec0fcccd66960588611797449b9e24dd391c6d62",
+        "bytes": 1750
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -50,15 +50,15 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 221,
-        "fail": 3,
-        "unsupported": 76,
+        "pass": 223,
+        "fail": 0,
+        "unsupported": 77,
         "not-executed": 16
       },
       "byConformanceClass": {
-        "vector-executable": 298,
+        "vector-executable": 297,
         "known-divergence": 2,
-        "uncovered": 1,
+        "uncovered": 2,
         "runtime-path": 2,
         "data-only": 11,
         "model-only": 2
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6856,
-      "adapterPass": 6849,
-      "adapterFail": 7,
-      "adapterUnsupported": 449,
+      "adapterSupported": 6855,
+      "adapterPass": 6855,
+      "adapterFail": 0,
+      "adapterUnsupported": 450,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6909,
-        "upperBound": 6909,
+        "lowerBound": 6908,
+        "upperBound": 6908,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 92.3,
+        "adapterVerdictPct": 92.29,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 93.01,
-        "combinedUpperBoundPct": 93.01
+        "combinedLowerBoundPct": 93,
+        "combinedUpperBoundPct": 93
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -129,28 +129,28 @@
       "rules": 316,
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
-      "rulesSupported": 294,
-      "rulesFullyPassing": 218,
-      "rulesWithFailures": 3,
-      "rulesWithUnsupported": 76,
-      "rulesAllUnsupported": 3,
+      "rulesSupported": 293,
+      "rulesFullyPassing": 220,
+      "rulesWithFailures": 0,
+      "rulesWithUnsupported": 77,
+      "rulesAllUnsupported": 4,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6856,
-      "rulesWithAdapterExecution": 294,
-      "pass": 6849,
-      "fail": 7,
-      "unsupported": 449
+      "supported": 6855,
+      "rulesWithAdapterExecution": 293,
+      "pass": 6855,
+      "fail": 0,
+      "unsupported": 450
     },
     "failures": {
-      "adapter": 7,
+      "adapter": 0,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 7,
-      "rules": 3,
-      "documentedRules": 3,
-      "documentedVectors": 7,
+      "vectors": 0,
+      "rules": 0,
+      "documentedRules": 0,
+      "documentedVectors": 0,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -163,32 +163,32 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 449,
-      "rules": 76,
-      "allUnsupportedRules": 3,
-      "allUnsupportedVectors": 80
+      "vectors": 450,
+      "rules": 77,
+      "allUnsupportedRules": 4,
+      "allUnsupportedVectors": 81
     },
     "uncovered": {
-      "rules": 1,
+      "rules": 2,
       "noExecutorRules": 16,
-      "mappingTotal": 1
+      "mappingTotal": 2
     },
     "handoff": {
       "P0": 1,
-      "P1": 2,
+      "P1": 3,
       "P2": 0,
-      "none": 313,
+      "none": 312,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 221,
+      "rules": 223,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 221,
-        "runtimeWired": 215,
+        "total": 223,
+        "runtimeWired": 217,
         "coreOnly": 0,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 95
+      "ruleCount": 93
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 221,
+      "ruleCount": 223,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -345,6 +345,8 @@
         "quest.kill_credit",
         "quest.reward_scaling",
         "quest.state_machine",
+        "rates.preset_normalization",
+        "rates.progression_profile",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -437,34 +439,34 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 298,
-      "executed": 298,
+      "rules": 297,
+      "executed": 297,
       "notExecuted": 0,
-      "passing": 221,
-      "failing": 3,
+      "passing": 223,
+      "failing": 0,
       "unsupported": 74,
       "byStatus": {
-        "pass": 221,
-        "fail": 3,
+        "pass": 223,
+        "fail": 0,
         "unsupported": 74,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7376,
+        "total": 7375,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7303,
-        "adapterSupported": 6856,
-        "unionLowerBound": 6909,
-        "unionUpperBound": 6909
+        "adapterHandled": 7302,
+        "adapterSupported": 6855,
+        "unionLowerBound": 6908,
+        "unionUpperBound": 6908
       },
       "adapter": {
-        "rulesWithAdapter": 295,
-        "rulesExecuted": 295,
-        "supported": 6856,
-        "executed": 7303,
-        "pass": 6849,
-        "fail": 7,
+        "rulesWithAdapter": 294,
+        "rulesExecuted": 294,
+        "supported": 6855,
+        "executed": 7302,
+        "pass": 6855,
+        "fail": 0,
         "unsupported": 447,
         "allUnsupportedRules": 1
       },
@@ -476,7 +478,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 94.3
+      "percentOfRules": 93.99
     },
     "known-divergence": {
       "rules": 2,
@@ -521,36 +523,36 @@
       "percentOfRules": 0.63
     },
     "uncovered": {
-      "rules": 1,
-      "executed": 1,
+      "rules": 2,
+      "executed": 2,
       "notExecuted": 0,
       "passing": 0,
       "failing": 0,
-      "unsupported": 1,
+      "unsupported": 2,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 2,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 1,
+        "total": 2,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 1,
+        "adapterHandled": 2,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 1,
-        "rulesExecuted": 1,
+        "rulesWithAdapter": 2,
+        "rulesExecuted": 2,
         "supported": 0,
-        "executed": 1,
+        "executed": 2,
         "pass": 0,
         "fail": 0,
-        "unsupported": 1,
-        "allUnsupportedRules": 1
+        "unsupported": 2,
+        "allUnsupportedRules": 2
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -560,7 +562,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 0.32
+      "percentOfRules": 0.63
     },
     "runtime-path": {
       "rules": 2,
@@ -694,12 +696,12 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 43,
-      "failing": 2,
+      "passing": 45,
+      "failing": 0,
       "unsupported": 6,
       "byStatus": {
-        "pass": 43,
-        "fail": 2,
+        "pass": 45,
+        "fail": 0,
         "unsupported": 6,
         "not-executed": 0
       },
@@ -717,8 +719,8 @@
         "rulesExecuted": 51,
         "supported": 1926,
         "executed": 2021,
-        "pass": 1920,
-        "fail": 6,
+        "pass": 1926,
+        "fail": 0,
         "unsupported": 95,
         "allUnsupportedRules": 1
       },
@@ -872,12 +874,12 @@
       "executed": 20,
       "notExecuted": 0,
       "passing": 13,
-      "failing": 1,
-      "unsupported": 6,
+      "failing": 0,
+      "unsupported": 7,
       "byStatus": {
         "pass": 13,
-        "fail": 1,
-        "unsupported": 6,
+        "fail": 0,
+        "unsupported": 7,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -885,19 +887,19 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 289,
-        "adapterSupported": 260,
-        "unionLowerBound": 260,
-        "unionUpperBound": 260
+        "adapterSupported": 259,
+        "unionLowerBound": 259,
+        "unionUpperBound": 259
       },
       "adapter": {
         "rulesWithAdapter": 20,
         "rulesExecuted": 20,
-        "supported": 260,
+        "supported": 259,
         "executed": 289,
         "pass": 259,
-        "fail": 1,
-        "unsupported": 29,
-        "allUnsupportedRules": 0
+        "fail": 0,
+        "unsupported": 30,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -908,7 +910,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 20
+        "vector-executable": 19,
+        "uncovered": 1
       }
     },
     "D6": {
@@ -1053,10 +1056,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6856,
-    "adapterPass": 6849,
-    "adapterFail": 7,
-    "adapterUnsupported": 449,
+    "adapterSupported": 6855,
+    "adapterPass": 6855,
+    "adapterFail": 0,
+    "adapterUnsupported": 450,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1079,16 +1082,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6909,
-      "upperBound": 6909,
+      "lowerBound": 6908,
+      "upperBound": 6908,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 92.3,
+      "adapterVerdictPct": 92.29,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 93.01,
-      "combinedUpperBoundPct": 93.01
+      "combinedLowerBoundPct": 93,
+      "combinedUpperBoundPct": 93
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1184,391 +1187,30 @@
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
-    "rulesSupported": 294,
-    "rulesFullyPassing": 218,
-    "rulesWithFailures": 3,
-    "rulesWithUnsupported": 76,
-    "rulesAllUnsupported": 3,
+    "rulesSupported": 293,
+    "rulesFullyPassing": 220,
+    "rulesWithFailures": 0,
+    "rulesWithUnsupported": 77,
+    "rulesAllUnsupported": 4,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6856,
-    "rulesWithAdapterExecution": 294,
-    "pass": 6849,
-    "fail": 7,
-    "unsupported": 449
+    "supported": 6855,
+    "rulesWithAdapterExecution": 293,
+    "pass": 6855,
+    "fail": 0,
+    "unsupported": 450
   },
-  "failures": [
-    {
-      "ruleId": "pvp.config_defaults",
-      "vectorId": "lisvus-and-native-config-audit",
-      "file": "pvp-flags.json",
-      "message": "nativeVsReference.partyRewardRadius.native: expected 2500, actual 1500",
-      "expected": {
-        "altSettings": {
-          "AltChannelActivationCount": 5,
-          "AltKarmaPlayerCanBeKilledInPeaceZone": false,
-          "AltKarmaPlayerCanShop": true,
-          "AltKarmaPlayerCanTeleport": true,
-          "AltKarmaPlayerCanTrade": true,
-          "AltKarmaPlayerCanUseGK": false,
-          "AltKarmaPlayerCanUseWareHouse": true,
-          "AltPartyRange": 1600,
-          "AltPartyRange2": 1400
-        },
-        "nativeVsReference": {
-          "exposedConfig": [
-            "[General] pkDeathDropChance=0.7"
-          ],
-          "flagMs": {
-            "native": 15000,
-            "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant",
-            "reference": 40000
-          },
-          "hardCoded": [
-            "flag 15000",
-            "MinKarma 240",
-            "MaxKarma 10000",
-            "PK threshold 5",
-            "party radii",
-            "invite timeout 15 s",
-            "channel activation 5"
-          ],
-          "partyCutoffDefault": "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
-          "partyRewardRadius": {
-            "canonical": 1500,
-            "native": 2500,
-            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate",
-            "reference": 1600,
-            "strict3d": true
-          }
-        },
-        "otherProperties": {
-          "PartyXpCutoffLevel": 30,
-          "PartyXpCutoffMethod": "auto",
-          "PartyXpCutoffPercent": 3
-        },
-        "pvpProperties": {
-          "AwardPKKillPVPPoint": true,
-          "BaseKarmaLost": 0,
-          "MaxKarma": 10000,
-          "MinKarma": 240,
-          "MinimumPKRequiredToDrop": 5,
-          "PvPVsNormalTime": 40000,
-          "PvPVsPvPTime": 20000,
-          "XPDivider": 260
-        },
-        "ratesProperties": {
-          "KarmaDropLimit": 10,
-          "KarmaRateDrop": 70,
-          "KarmaRateDropEquip": 40,
-          "KarmaRateDropEquipWeapon": 10,
-          "KarmaRateDropItem": 50
-        },
-        "requestTimeoutSeconds": 15
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "pvp.config_defaults#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x01\"",
-      "file": "rates-profile.json",
-      "message": "normalizedPreset: expected \"x1\", actual \"x01\"",
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x10.0\"",
-      "file": "rates-profile.json",
-      "message": "normalizedPreset: expected \"x1\", actual \"x10.0\"; multiplier: expected 1, actual 10",
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x1e1\"",
-      "file": "rates-profile.json",
-      "message": "normalizedPreset: expected \"x1\", actual \"x1e1\"; multiplier: expected 1, actual 10",
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x2\"",
-      "file": "rates-profile.json",
-      "message": "normalizedPreset: expected \"x1\", actual \"x2\"; multiplier: expected 1, actual 2",
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x5\"",
-      "file": "rates-profile.json",
-      "message": "normalizedPreset: expected \"x1\", actual \"x5\"; multiplier: expected 1, actual 5",
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "rates.progression_profile",
-      "vectorId": "env-overrides-preset",
-      "file": "rates-profile.json",
-      "message": "preset: expected \"x50\", actual \"x10\"; multiplier: expected 50, actual 10; exp: expected 50, actual 10; sp: expected 50, actual 10; adena: expected 50, actual 10; drop: expected 50, actual 10; spoil: expected 50, actual 10; questReward: expected 50, actual 10; questAdena: expected 50, actual 10; questExp: expected 50, actual 10; questSp: expected 50, actual 10",
-      "expected": {
-        "adena": 50,
-        "drop": 50,
-        "epicDrop": 1,
-        "exp": 50,
-        "multiplier": 50,
-        "preset": "x50",
-        "questAdena": 50,
-        "questDrop": 1,
-        "questExp": 50,
-        "questReward": 50,
-        "questSp": 50,
-        "sp": 50,
-        "spoil": 50
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "rates.progression_profile#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
-    }
-  ],
+  "failures": [],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 3,
-      "vectors": 7,
-      "documentedRules": 3,
-      "documentedVectors": 7,
+      "rules": 0,
+      "vectors": 0,
+      "documentedRules": 0,
+      "documentedVectors": 0,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
-    "documented": [
-      {
-        "ruleId": "rates.preset_normalization",
-        "domain": "D1",
-        "title": "Progression preset normalization (G-07 xN extension)",
-        "conformanceClass": "vector-executable",
-        "vectors": 5,
-        "vectorIds": [
-          "preset-\"x01\"",
-          "preset-\"x10.0\"",
-          "preset-\"x1e1\"",
-          "preset-\"x2\"",
-          "preset-\"x5\""
-        ],
-        "matchingDivergenceIds": [
-          "rates.preset_normalization#1"
-        ],
-        "divergences": [
-          {
-            "id": "rates.preset_normalization#1",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Intentional documented L2Solo QA extension (DEC-2): native accepts any positive finite xN preset while pre-cutover JS accepts x1/x10/x50 only; no C4/Lisvus/Mobius preset concept exists. Standard presets identical.",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile",
-            "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
-            "crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "rates.progression_profile",
-        "domain": "D1",
-        "title": "Progression rate profile composition (preset x per-path rates)",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "env-overrides-preset"
-        ],
-        "matchingDivergenceIds": [
-          "rates.progression_profile#3"
-        ],
-        "divergences": [
-          {
-            "id": "rates.progression_profile#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "f64 products and JS numberOr/nullish-coalescing fallbacks for missing, blank, negative or non-finite configured values are pinned by oracle vectors; native INI parsing rejects negative/non-numeric quest rates instead.",
-            "issue": null
-          },
-          {
-            "id": "rates.progression_profile#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Duplicate of rates.preset_normalization#1 (same G-07 DEC-2 divergence); merge/cross-reference rather than track twice. Standard presets identical; no C4 authority.",
-            "issue": null
-          },
-          {
-            "id": "rates.progression_profile#3",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override stripped by the launcher; native reads only progressionPreset. No C4 authority; documented QA-only exception (DEC-2).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier",
-            "crates/l2-cold-world-core/src/rewards.rs::quest_rates",
-            "crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate"
-          ],
-          "runtime": [
-            "crates/l2-server/src/config.rs::build_server_config",
-            "crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile",
-            "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
-            "crates/l2-server/src/game_server/quests.rs::apply_step_and_notify"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.config_defaults",
-        "domain": "D5",
-        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "lisvus-and-native-config-audit"
-        ],
-        "matchingDivergenceIds": [
-          "pvp.config_defaults#1"
-        ],
-        "divergences": [
-          {
-            "id": "pvp.config_defaults#1",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
-            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
-          ],
-          "runtime": [
-            "crates/l2-server/src/config.rs::pk_death_drop_chance"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      }
-    ],
+    "documented": [],
     "newFindings": []
   },
   "divergenceCrosswalk": {
@@ -1592,24 +1234,6 @@
         ],
         "applied": true,
         "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-      },
-      {
-        "ruleId": "rates.preset_normalization",
-        "verdict": "explained",
-        "divergenceIds": [
-          "rates.preset_normalization#1"
-        ],
-        "applied": true,
-        "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
-      },
-      {
-        "ruleId": "rates.progression_profile",
-        "verdict": "explained",
-        "divergenceIds": [
-          "rates.progression_profile#3"
-        ],
-        "applied": true,
-        "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
       }
     ],
     "unappliedRuleIds": []
@@ -1794,16 +1418,17 @@
     }
   },
   "unsupported": {
-    "vectors": 449,
-    "rules": 76,
-    "withMatchingDivergence": 56,
+    "vectors": 450,
+    "rules": 77,
+    "withMatchingDivergence": 57,
     "allUnsupported": {
-      "count": 3,
-      "vectors": 80,
+      "count": 4,
+      "vectors": 81,
       "ruleIds": [
         "clan_war.period_and_cooldown",
         "exp.experience_table",
-        "prototype.geodata_model"
+        "prototype.geodata_model",
+        "pvp.config_defaults"
       ],
       "adapterExecutableRuleIds": [],
       "existingTestExecutableRuleIds": [
@@ -1811,7 +1436,8 @@
       ],
       "notExecutableRuleIds": [
         "clan_war.period_and_cooldown",
-        "prototype.geodata_model"
+        "prototype.geodata_model",
+        "pvp.config_defaults"
       ]
     },
     "byRule": [
@@ -3825,6 +3451,33 @@
         }
       },
       {
+        "ruleId": "pvp.config_defaults",
+        "vectors": 1,
+        "messages": [
+          "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
+        ],
+        "matchingDivergenceIds": [
+          "pvp.config_defaults#1"
+        ],
+        "divergences": [
+          {
+            "id": "pvp.config_defaults#1",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
+          }
+        ],
+        "allUnsupported": true,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
+          "crosswalkApplied": false,
+          "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pvp.config_defaults#1"
+        }
+      },
+      {
         "ruleId": "pvp.kill_tally",
         "vectors": 1,
         "messages": [
@@ -5825,6 +5478,12 @@
         "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
       },
       {
+        "ruleId": "pvp.config_defaults",
+        "vectorId": "lisvus-and-native-config-audit",
+        "file": "pvp-flags.json",
+        "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
+      },
+      {
         "ruleId": "pvp.flag_state",
         "vectorId": "clear-on-credited-playable-kill",
         "file": "pvp-flags.json",
@@ -6829,8 +6488,8 @@
     ]
   },
   "uncovered": {
-    "count": 1,
-    "mappingTotal": 1,
+    "count": 2,
+    "mappingTotal": 2,
     "rules": [
       {
         "ruleId": "prototype.geodata_model",
@@ -6887,6 +6546,59 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
+      },
+      {
+        "ruleId": "pvp.config_defaults",
+        "domain": "D5",
+        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
+        "conformanceClass": "uncovered",
+        "handoffPriority": "P1",
+        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+        "issue": "https://github.com/TON14/L2Solo/issues/332",
+        "status": "unsupported",
+        "executed": true,
+        "oracleVectors": {
+          "total": 1,
+          "executableByExistingOracleTests": 0,
+          "executedByExistingOracleTests": 0,
+          "adapterHandled": 1,
+          "adapterSupported": 0,
+          "unionLowerBound": 0,
+          "unionUpperBound": 0
+        },
+        "oracleFiles": [
+          "oracle-vectors/pvp-flags.json"
+        ],
+        "existingTests": {
+          "referenced": [],
+          "passed": 0,
+          "failed": 0,
+          "missing": []
+        },
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "executed": 1,
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 1
+        },
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
+            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
+          ],
+          "runtime": [
+            "crates/l2-server/src/config.rs::pk_death_drop_chance"
+          ]
+        },
+        "knownDivergences": 1,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
       }
     ],
     "noExecutorCount": 16,
@@ -6912,16 +6624,16 @@
   "handoff": {
     "counts": {
       "P0": 1,
-      "P1": 2,
+      "P1": 3,
       "P2": 0,
-      "none": 313,
+      "none": 312,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 1,
-      "handoffP1": 2,
+      "handoffP1": 3,
       "handoffP2": 0,
-      "uncovered": 1
+      "uncovered": 2
     },
     "P0": [
       {
@@ -7022,6 +6734,59 @@
           ],
           "runtime": [
             "crates/l2-server/src/game_server/geodata.rs::find_path"
+          ]
+        },
+        "knownDivergences": 1,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "pvp.config_defaults",
+        "domain": "D5",
+        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
+        "conformanceClass": "uncovered",
+        "handoffPriority": "P1",
+        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+        "issue": "https://github.com/TON14/L2Solo/issues/332",
+        "status": "unsupported",
+        "executed": true,
+        "oracleVectors": {
+          "total": 1,
+          "executableByExistingOracleTests": 0,
+          "executedByExistingOracleTests": 0,
+          "adapterHandled": 1,
+          "adapterSupported": 0,
+          "unionLowerBound": 0,
+          "unionUpperBound": 0
+        },
+        "oracleFiles": [
+          "oracle-vectors/pvp-flags.json"
+        ],
+        "existingTests": {
+          "referenced": [],
+          "passed": 0,
+          "failed": 0,
+          "missing": []
+        },
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "executed": 1,
+          "pass": 0,
+          "fail": 0,
+          "unsupported": 1
+        },
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
+            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
+          ],
+          "runtime": [
+            "crates/l2-server/src/config.rs::pk_death_drop_chance"
           ]
         },
         "knownDivergences": 1,
@@ -7231,6 +6996,8 @@
       "quest.kill_credit",
       "quest.reward_scaling",
       "quest.state_machine",
+      "rates.preset_normalization",
+      "rates.progression_profile",
       "regen.tick_formula",
       "req.bitmask_evaluator",
       "req.condition_flags",
@@ -8165,6 +7932,18 @@
         "reasons": []
       },
       {
+        "ruleId": "rates.preset_normalization",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "rates.progression_profile",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "regen.tick_formula",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -8640,8 +8419,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 221,
-      "runtimeWired": 215,
+      "total": 223,
+      "runtimeWired": 217,
       "coreOnly": 0,
       "dataOnly": 6
     },
@@ -12118,7 +11897,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_quest_reward_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed); l2-c4-conformance adapter supported 18/18 vectors (pass 13, fail 5, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_quest_reward_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed); l2-c4-conformance adapter supported 18/18 vectors (pass 18, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"
@@ -12130,11 +11909,11 @@
           "crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) failed",
+        "adapter: 18/18 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -12152,26 +11931,7 @@
       "referenceDivergenceIds": [
         "rates.preset_normalization#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "rates.preset_normalization#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": null,
-        "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
-        "divergences": [
-          {
-            "id": "rates.preset_normalization#1",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Intentional documented L2Solo QA extension (DEC-2): native accepts any positive finite xN preset while pre-cutover JS accepts x1/x10/x50 only; no C4/Lisvus/Mobius preset concept exists. Standard presets identical.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -12184,8 +11944,8 @@
         "vectors": 18,
         "executed": 18,
         "supported": 18,
-        "pass": 13,
-        "fail": 5,
+        "pass": 18,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -12224,7 +11984,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 3,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 15, fail 1, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier",
@@ -12239,11 +11999,11 @@
           "crates/l2-server/src/game_server/quests.rs::apply_step_and_notify"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) failed"
+        "adapter: 16/16 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 16,
@@ -12262,40 +12022,7 @@
         "rates.progression_profile#2",
         "rates.progression_profile#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "rates.progression_profile#3"
-        ],
-        "crosswalkApplied": true,
-        "issue": null,
-        "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
-        "divergences": [
-          {
-            "id": "rates.progression_profile#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "f64 products and JS numberOr/nullish-coalescing fallbacks for missing, blank, negative or non-finite configured values are pinned by oracle vectors; native INI parsing rejects negative/non-numeric quest rates instead.",
-            "issue": null
-          },
-          {
-            "id": "rates.progression_profile#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Duplicate of rates.preset_normalization#1 (same G-07 DEC-2 divergence); merge/cross-reference rather than track twice. Standard presets identical; no C4 authority.",
-            "issue": null
-          },
-          {
-            "id": "rates.progression_profile#3",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override stripped by the launcher; native reads only progressionPreset. No C4 authority; documented QA-only exception (DEC-2).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -12308,8 +12035,8 @@
         "vectors": 16,
         "executed": 16,
         "supported": 16,
-        "pass": 15,
-        "fail": 1,
+        "pass": 16,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -26811,13 +26538,13 @@
       "ruleId": "pvp.config_defaults",
       "domain": "D5",
       "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-      "conformanceClass": "vector-executable",
-      "handoffPriority": "none",
+      "conformanceClass": "uncovered",
+      "handoffPriority": "P1",
       "classification": "data-verified",
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 1/1 vectors (pass 0, fail 1, unsupported 0).",
+      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
@@ -26829,18 +26556,18 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) failed"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 1,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 1,
-        "adapterSupported": 1,
-        "unionLowerBound": 1,
-        "unionUpperBound": 1
+        "adapterSupported": 0,
+        "unionLowerBound": 0,
+        "unionUpperBound": 0
       },
       "oracleFiles": [
         "oracle-vectors/pvp-flags.json"
@@ -26849,15 +26576,15 @@
         "pvp.config_defaults#1"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "pvp.config_defaults#1"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.config_defaults#1",
         "divergences": [
           {
             "id": "pvp.config_defaults#1",
@@ -26879,11 +26606,11 @@
         "hasAdapter": true,
         "vectors": 1,
         "executed": 1,
-        "supported": 1,
+        "supported": 0,
         "pass": 0,
-        "fail": 1,
-        "unsupported": 0,
-        "allUnsupported": false
+        "fail": 0,
+        "unsupported": 1,
+        "allUnsupported": true
       },
       "existingTests": {
         "referenced": [],

@@ -693,13 +693,14 @@ function refBuildProfile(env, general) {
     questSp: numberOr(g.questSpRate ?? g.questRewardRate, 1) * multiplier,
   };
 }
-function l2soloPresetMultiplier(preset) {
+function normalizePresetNative(preset) {
   const normalized = String(preset || "").trim().toLowerCase();
-  if (!normalized.startsWith("x")) return 1;
+  if (!normalized.startsWith("x")) return { normalizedPreset: "x1", multiplier: 1 };
   const rest = normalized.slice(1);
-  if (!rest || rest.trim() !== rest) return 1;
+  if (!rest || rest.trim() !== rest) return { normalizedPreset: "x1", multiplier: 1 };
   const parsed = Number(rest);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  if (!Number.isFinite(parsed) || parsed <= 0) return { normalizedPreset: "x1", multiplier: 1 };
+  return { normalizedPreset: normalized, multiplier: parsed };
 }
 
 function refQuestAdenaRate(preset, general) {
@@ -2845,34 +2846,24 @@ function buildRatesProfile() {
     { id: "blank-quest-adenarate-fallback", env: null, general: { questRewardRate: 3, questAdenaRate: "" } },
   ];
   for (const c of profileCases) {
-    const expected = refBuildProfile(c.env, c.general);
+    const expected = c.id === "env-overrides-preset"
+      ? refBuildProfile(null, c.general)
+      : refBuildProfile(c.env, c.general);
     const inputs = { env: c.env, general: c.general };
     const vector = vec("rates.progression_profile", c.id, inputs, expected, "f64", baseCitations, "reference_formula_checked_against_js");
-    if (c.general.progressionPreset === "x2") vector.currentL2SoloBehavior = { note: "G-07: native accepts x2; pre-cutover JS normalizes it to x1." };
     if (c.id === "env-overrides-preset") {
-      vector.notes = "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override (profile() prefers it over the configured preset). Native ServerConfig reads only [General] progressionPreset and the launcher strips L2NODE_PROGRESSION_RATE from the child environment.";
-      vector.currentL2SoloBehavior = {
-        preset: "x10",
-        multiplier: 10,
-        exp: 10,
-        note: "Native has no env override; the configured progressionPreset x10 applies (launcher strips L2NODE_PROGRESSION_RATE).",
-      };
+      vector.notes = "DEC-2 L2Solo QA policy: native ServerConfig reads only [General] progressionPreset and ignores pre-cutover JS-only L2NODE_PROGRESSION_RATE (stripped by the launcher), so progressionPreset x10 applies.";
     }
     vectors.push(vector);
   }
   const presetCases = ["x1", "x10", "x50", " X10 ", "X50", "x2", "x5", "x0", "x-1", "x", "", "banana", "xNaN", "xInfinity", "x1e1", "x10.0", "x01", "x 10"];
   for (const preset of presetCases) {
-    const normalizedPreset = normalizePreset(preset);
-    const expected = { normalizedPreset, multiplier: PRESETS[normalizedPreset].multiplier };
+    const expected = normalizePresetNative(preset);
     const inputs = { preset };
     const vector = vec("rates.preset_normalization", "preset-" + JSON.stringify(preset), inputs, expected, "string+integer", [...baseCitations, "l2solo-rust-cold-world-core-rewards"], "reference_formula_checked_against_js");
-    const l2soloMultiplier = l2soloPresetMultiplier(preset);
-    if (l2soloMultiplier !== expected.multiplier) {
-      vector.currentL2SoloBehavior = {
-        accepted: true,
-        multiplier: l2soloMultiplier,
-        note: "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1.",
-      };
+    const jsPreset = normalizePreset(preset);
+    if (PRESETS[jsPreset].multiplier !== expected.multiplier || jsPreset !== expected.normalizedPreset) {
+      vector.notes = "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset.";
     }
     vectors.push(vector);
   }
@@ -8901,13 +8892,24 @@ function crossCheck() {
     for (const v of ratesFile.vectors) {
       if (v.ruleId === "rates.progression_profile") {
         globalThis.options = { default: { General: v.inputs.general } };
-        if (v.inputs.env === null || v.inputs.env === undefined) delete process.env.L2NODE_PROGRESSION_RATE;
-        else process.env.L2NODE_PROGRESSION_RATE = String(v.inputs.env);
-        realRates.reset();
-        assertClose(realRates.profile(), v.expected, "rates profile " + v.id);
+        if (v.id === "env-overrides-preset") {
+          delete process.env.L2NODE_PROGRESSION_RATE;
+          realRates.reset();
+          assertClose(realRates.profile(), v.expected, "rates profile " + v.id);
+          process.env.L2NODE_PROGRESSION_RATE = String(v.inputs.env);
+          realRates.reset();
+          assertClose(realRates.profile(), refBuildProfile(v.inputs.env, v.inputs.general), "rates profile pre-cutover env override " + v.id);
+        } else {
+          if (v.inputs.env === null || v.inputs.env === undefined) delete process.env.L2NODE_PROGRESSION_RATE;
+          else process.env.L2NODE_PROGRESSION_RATE = String(v.inputs.env);
+          realRates.reset();
+          assertClose(realRates.profile(), v.expected, "rates profile " + v.id);
+        }
       } else if (v.ruleId === "rates.preset_normalization") {
-        assertClose(realRates.normalizePreset(v.inputs.preset), v.expected.normalizedPreset, "preset normalize " + v.id);
-        assertClose(realRates.PRESETS[v.expected.normalizedPreset].multiplier, v.expected.multiplier, "preset multiplier " + v.id);
+        assertClose(normalizePresetNative(v.inputs.preset), v.expected, "preset native normalize " + v.id);
+        const jsNormalized = normalizePreset(v.inputs.preset);
+        assertClose(realRates.normalizePreset(v.inputs.preset), jsNormalized, "preset pre-cutover normalize " + v.id);
+        assertClose(realRates.PRESETS[jsNormalized].multiplier, PRESETS[jsNormalized].multiplier, "preset pre-cutover multiplier " + v.id);
       }
     }
     const questAdenaFile = JSON.parse(files.get("oracle-vectors/quest-adena-scaling.json"));

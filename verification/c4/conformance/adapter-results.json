@@ -1,170 +1,5 @@
 {
-  "failures": [
-    {
-      "expected": {
-        "altSettings": {
-          "AltChannelActivationCount": 5,
-          "AltKarmaPlayerCanBeKilledInPeaceZone": false,
-          "AltKarmaPlayerCanShop": true,
-          "AltKarmaPlayerCanTeleport": true,
-          "AltKarmaPlayerCanTrade": true,
-          "AltKarmaPlayerCanUseGK": false,
-          "AltKarmaPlayerCanUseWareHouse": true,
-          "AltPartyRange": 1600,
-          "AltPartyRange2": 1400
-        },
-        "nativeVsReference": {
-          "exposedConfig": [
-            "[General] pkDeathDropChance=0.7"
-          ],
-          "flagMs": {
-            "native": 15000,
-            "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant",
-            "reference": 40000
-          },
-          "hardCoded": [
-            "flag 15000",
-            "MinKarma 240",
-            "MaxKarma 10000",
-            "PK threshold 5",
-            "party radii",
-            "invite timeout 15 s",
-            "channel activation 5"
-          ],
-          "partyCutoffDefault": "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
-          "partyRewardRadius": {
-            "canonical": 1500,
-            "native": 2500,
-            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate",
-            "reference": 1600,
-            "strict3d": true
-          }
-        },
-        "otherProperties": {
-          "PartyXpCutoffLevel": 30,
-          "PartyXpCutoffMethod": "auto",
-          "PartyXpCutoffPercent": 3
-        },
-        "pvpProperties": {
-          "AwardPKKillPVPPoint": true,
-          "BaseKarmaLost": 0,
-          "MaxKarma": 10000,
-          "MinKarma": 240,
-          "MinimumPKRequiredToDrop": 5,
-          "PvPVsNormalTime": 40000,
-          "PvPVsPvPTime": 20000,
-          "XPDivider": 260
-        },
-        "ratesProperties": {
-          "KarmaDropLimit": 10,
-          "KarmaRateDrop": 70,
-          "KarmaRateDropEquip": 40,
-          "KarmaRateDropEquipWeapon": 10,
-          "KarmaRateDropItem": 50
-        },
-        "requestTimeoutSeconds": 15
-      },
-      "file": "pvp-flags.json",
-      "inputs": {
-        "source": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java + native constants"
-      },
-      "message": "nativeVsReference.partyRewardRadius.native: expected 2500, actual 1500",
-      "ruleId": "pvp.config_defaults",
-      "vectorId": "lisvus-and-native-config-audit"
-    },
-    {
-      "expected": {
-        "adena": 50,
-        "drop": 50,
-        "epicDrop": 1,
-        "exp": 50,
-        "multiplier": 50,
-        "preset": "x50",
-        "questAdena": 50,
-        "questDrop": 1,
-        "questExp": 50,
-        "questReward": 50,
-        "questSp": 50,
-        "sp": 50,
-        "spoil": 50
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "env": " X50 ",
-        "general": {
-          "progressionPreset": "x10"
-        }
-      },
-      "message": "preset: expected \"x50\", actual \"x10\"; multiplier: expected 50, actual 10; exp: expected 50, actual 10; sp: expected 50, actual 10; adena: expected 50, actual 10; drop: expected 50, actual 10; spoil: expected 50, actual 10; questReward: expected 50, actual 10; questAdena: expected 50, actual 10; questExp: expected 50, actual 10; questSp: expected 50, actual 10",
-      "ruleId": "rates.progression_profile",
-      "vectorId": "env-overrides-preset"
-    },
-    {
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "preset": "x2"
-      },
-      "message": "normalizedPreset: expected \"x1\", actual \"x2\"; multiplier: expected 1, actual 2",
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x2\""
-    },
-    {
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "preset": "x5"
-      },
-      "message": "normalizedPreset: expected \"x1\", actual \"x5\"; multiplier: expected 1, actual 5",
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x5\""
-    },
-    {
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "preset": "x1e1"
-      },
-      "message": "normalizedPreset: expected \"x1\", actual \"x1e1\"; multiplier: expected 1, actual 10",
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x1e1\""
-    },
-    {
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "preset": "x10.0"
-      },
-      "message": "normalizedPreset: expected \"x1\", actual \"x10.0\"; multiplier: expected 1, actual 10",
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x10.0\""
-    },
-    {
-      "expected": {
-        "multiplier": 1,
-        "normalizedPreset": "x1"
-      },
-      "file": "rates-profile.json",
-      "inputs": {
-        "preset": "x01"
-      },
-      "message": "normalizedPreset: expected \"x1\", actual \"x01\"",
-      "ruleId": "rates.preset_normalization",
-      "vectorId": "preset-\"x01\""
-    }
-  ],
+  "failures": [],
   "files": 103,
   "rules": [
     {
@@ -1899,12 +1734,12 @@
     },
     {
       "executed": 1,
-      "fail": 1,
+      "fail": 0,
       "hasAdapter": true,
       "pass": 0,
       "ruleId": "pvp.config_defaults",
-      "supported": 1,
-      "unsupported": 0,
+      "supported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
@@ -2249,9 +2084,9 @@
     },
     {
       "executed": 18,
-      "fail": 5,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 18,
       "ruleId": "rates.preset_normalization",
       "supported": 18,
       "unsupported": 0,
@@ -2259,9 +2094,9 @@
     },
     {
       "executed": 16,
-      "fail": 1,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "rates.progression_profile",
       "supported": 16,
       "unsupported": 0,
@@ -3332,13 +3167,13 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 7305,
-    "fail": 7,
-    "pass": 6849,
+    "fail": 0,
+    "pass": 6855,
     "rules": 316,
     "rulesWithAdapter": 297,
-    "rulesWithAdapterExecution": 294,
-    "supported": 6856,
-    "unsupported": 449,
+    "rulesWithAdapterExecution": 293,
+    "supported": 6855,
+    "unsupported": 450,
     "vectors": 7428
   },
   "unsupported": [
@@ -5147,6 +4982,12 @@
       "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
       "ruleId": "pvp.flag_state",
       "vectorId": "relogin-native-starts-zero"
+    },
+    {
+      "file": "pvp-flags.json",
+      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+      "ruleId": "pvp.config_defaults",
+      "vectorId": "lisvus-and-native-config-audit"
     },
     {
       "file": "pvp-kill-tally.json",

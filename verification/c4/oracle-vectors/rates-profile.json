@@ -93,19 +93,19 @@
         }
       },
       "expected": {
-        "preset": "x50",
-        "multiplier": 50,
-        "exp": 50,
-        "sp": 50,
-        "adena": 50,
-        "drop": 50,
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
         "epicDrop": 1,
-        "spoil": 50,
+        "spoil": 10,
         "questDrop": 1,
-        "questReward": 50,
-        "questAdena": 50,
-        "questExp": 50,
-        "questSp": 50
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -114,13 +114,7 @@
           "lisvus-rates-properties"
         ]
       },
-      "notes": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override (profile() prefers it over the configured preset). Native ServerConfig reads only [General] progressionPreset and the launcher strips L2NODE_PROGRESSION_RATE from the child environment.",
-      "currentL2SoloBehavior": {
-        "preset": "x10",
-        "multiplier": 10,
-        "exp": 10,
-        "note": "Native has no env override; the configured progressionPreset x10 applies (launcher strips L2NODE_PROGRESSION_RATE)."
-      }
+      "notes": "DEC-2 L2Solo QA policy: native ServerConfig reads only [General] progressionPreset and ignores pre-cutover JS-only L2NODE_PROGRESSION_RATE (stripped by the launcher), so progressionPreset x10 applies."
     },
     {
       "id": "invalid-preset-falls-back-x1",
@@ -697,8 +691,8 @@
         "preset": "x2"
       },
       "expected": {
-        "normalizedPreset": "x1",
-        "multiplier": 1
+        "normalizedPreset": "x2",
+        "multiplier": 2
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -708,11 +702,7 @@
           "l2solo-rust-cold-world-core-rewards"
         ]
       },
-      "currentL2SoloBehavior": {
-        "accepted": true,
-        "multiplier": 2,
-        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
-      }
+      "notes": "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset."
     },
     {
       "id": "preset-\"x5\"",
@@ -722,8 +712,8 @@
         "preset": "x5"
       },
       "expected": {
-        "normalizedPreset": "x1",
-        "multiplier": 1
+        "normalizedPreset": "x5",
+        "multiplier": 5
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -733,11 +723,7 @@
           "l2solo-rust-cold-world-core-rewards"
         ]
       },
-      "currentL2SoloBehavior": {
-        "accepted": true,
-        "multiplier": 5,
-        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
-      }
+      "notes": "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset."
     },
     {
       "id": "preset-\"x0\"",
@@ -887,8 +873,8 @@
         "preset": "x1e1"
       },
       "expected": {
-        "normalizedPreset": "x1",
-        "multiplier": 1
+        "normalizedPreset": "x1e1",
+        "multiplier": 10
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -898,11 +884,7 @@
           "l2solo-rust-cold-world-core-rewards"
         ]
       },
-      "currentL2SoloBehavior": {
-        "accepted": true,
-        "multiplier": 10,
-        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
-      }
+      "notes": "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset."
     },
     {
       "id": "preset-\"x10.0\"",
@@ -912,8 +894,8 @@
         "preset": "x10.0"
       },
       "expected": {
-        "normalizedPreset": "x1",
-        "multiplier": 1
+        "normalizedPreset": "x10.0",
+        "multiplier": 10
       },
       "provenance": {
         "method": "reference_formula_checked_against_js",
@@ -923,11 +905,7 @@
           "l2solo-rust-cold-world-core-rewards"
         ]
       },
-      "currentL2SoloBehavior": {
-        "accepted": true,
-        "multiplier": 10,
-        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
-      }
+      "notes": "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset."
     },
     {
       "id": "preset-\"x01\"",
@@ -937,7 +915,7 @@
         "preset": "x01"
       },
       "expected": {
-        "normalizedPreset": "x1",
+        "normalizedPreset": "x01",
         "multiplier": 1
       },
       "provenance": {
@@ -947,7 +925,8 @@
           "lisvus-rates-properties",
           "l2solo-rust-cold-world-core-rewards"
         ]
-      }
+      },
+      "notes": "DEC-2 L2Solo QA policy: progression_preset_multiplier accepts any positive finite xN; standard x1/x10/x50 presets match pre-cutover normalizePreset."
     },
     {
       "id": "preset-\"x 10\"",

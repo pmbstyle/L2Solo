@@ -2,22 +2,6 @@
   "schemaVersion": 1,
   "note": "Hand-maintained adjudication crosswalk between adapter mismatches/unsupported vectors and reference-divergences.json entries. verdict values: explained (documented divergence explains current mismatches; confirm, not new), new-finding (existing divergence entry does not explain current mismatches; new handoff/issue candidate), unsupported (adapter limitation, not a mismatch). Rules absent here fall back to rule-level matching: a matching divergence id means documented divergence (confirm; not new); no match means new handoff/issue candidate. Goal 5 owns reference truth; this file records triage only and never edits divergence entries.",
   "rules": {
-    "rates.progression_profile": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "rates.progression_profile#3"
-      ],
-      "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
-      "issue": null
-    },
-    "rates.preset_normalization": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "rates.preset_normalization#1"
-      ],
-      "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
-      "issue": null
-    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [
