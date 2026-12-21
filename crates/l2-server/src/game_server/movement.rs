@@ -305,7 +305,9 @@ pub(super) fn start_player_move_to(
             to_x: dst_x,
             to_y: dst_y,
             dst_z: f64::from(dst_z),
-            size: actor_size,
+            // Only apply collision-height offset when geodata is loaded to snap back to floor_z;
+            // without `.l2j` regions, adding `actor.size` unconditionally floats characters upward.
+            size: if has_geo_from && has_geo_to { actor_size } else { 0.0 },
             has_geo_from,
             has_geo_to,
             start_cell_z,
