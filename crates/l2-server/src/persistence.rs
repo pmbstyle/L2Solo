@@ -241,6 +241,8 @@ pub struct BotLifeRow {
     pub max_mp: f64,
     pub party_id: Option<String>,
     pub stats_json: String,
+    pub activity_started_at: Option<i64>,
+    pub next_resolve_at: Option<i64>,
     pub updated_at: i64,
 }
 
@@ -3428,7 +3430,7 @@ impl WorldStore {
             "SELECT l.characterId, l.accountName, l.characterName, l.level, l.exp, l.sp, l.adena, \
              l.homeRegion, l.currentRegion, l.spotId, l.activity, l.phase, l.locX, l.locY, l.locZ, \
              l.hp, l.maxHp, l.mp, l.maxMp, l.partyId, l.statsJson, l.updatedAt, \
-             COALESCE(c.classId, 0) FROM bot_life_state l \
+             COALESCE(c.classId, 0), l.activityStartedAt, l.nextResolveAt FROM bot_life_state l \
              LEFT JOIN characters c ON c.id = l.characterId ORDER BY l.characterId",
         ) else {
             return Vec::new();
@@ -3457,6 +3459,8 @@ impl WorldStore {
                 max_mp: r.get::<_, f64>(18)?,
                 party_id: r.get(19)?,
                 stats_json: r.get(20)?,
+                activity_started_at: r.get(23)?,
+                next_resolve_at: r.get(24)?,
                 updated_at: r.get(21)?,
             })
         }) else {
@@ -3479,9 +3483,10 @@ impl WorldStore {
                 .prepare_cached(
                     "INSERT INTO bot_life_state(characterId, accountName, characterName, level, \
                      exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, \
-                     locZ, hp, maxHp, mp, maxMp, partyId, statsJson, updatedAt, simulationRevision) \
+                     locZ, hp, maxHp, mp, maxMp, partyId, statsJson, updatedAt, activityStartedAt, \
+                     nextResolveAt, lastResolvedAt, simulationRevision) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
-                     ?17, ?18, ?19, ?20, ?21, ?22, 1) \
+                     ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?23, 1) \
                      ON CONFLICT(characterId) DO UPDATE SET accountName = excluded.accountName, \
                      characterName = excluded.characterName, level = excluded.level, exp = excluded.exp, \
                      sp = excluded.sp, adena = excluded.adena, homeRegion = excluded.homeRegion, \
@@ -3490,6 +3495,9 @@ impl WorldStore {
                      locY = excluded.locY, locZ = excluded.locZ, hp = excluded.hp, maxHp = excluded.maxHp, \
                      mp = excluded.mp, maxMp = excluded.maxMp, partyId = excluded.partyId, \
                      statsJson = excluded.statsJson, updatedAt = excluded.updatedAt, \
+                     activityStartedAt = excluded.activityStartedAt, \
+                     nextResolveAt = excluded.nextResolveAt, \
+                     lastResolvedAt = excluded.lastResolvedAt, \
                      simulationRevision = simulationRevision + 1",
                 )
                 .map_err(sql_err)?;
@@ -3517,6 +3525,8 @@ impl WorldStore {
                     row.party_id,
                     row.stats_json,
                     row.updated_at,
+                    row.activity_started_at,
+                    row.next_resolve_at,
                 ])
                 .map_err(sql_err)?;
             }
@@ -17566,6 +17576,8 @@ mod native_persistence_tests {
             max_mp: 30.0,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: Some(100),
+            next_resolve_at: Some(200),
             updated_at: 123,
         };
         store.upsert_bot_life_states(std::slice::from_ref(&row)).unwrap();
@@ -17573,17 +17585,23 @@ mod native_persistence_tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].adena, 1234);
         assert_eq!(loaded[0].class_id, 53);
+        assert_eq!(loaded[0].activity_started_at, Some(100));
+        assert_eq!(loaded[0].next_resolve_at, Some(200));
         assert_eq!(store.character_by_id(member).unwrap().class_id, 53);
         let mut updated = row.clone();
         updated.level = 7;
         updated.adena = 4321;
         // A bot-life batch carrying a promoted class mirrors it into characters.classId.
         updated.class_id = 56;
+        updated.activity_started_at = Some(300);
+        updated.next_resolve_at = Some(600);
         store.upsert_bot_life_states(&[updated]).unwrap();
         let loaded = store.load_bot_life_states();
         assert_eq!(loaded[0].level, 7);
         assert_eq!(loaded[0].adena, 4321);
         assert_eq!(loaded[0].class_id, 56);
+        assert_eq!(loaded[0].activity_started_at, Some(300));
+        assert_eq!(loaded[0].next_resolve_at, Some(600));
         assert_eq!(store.character_by_id(member).unwrap().class_id, 56);
         let _ = fs::remove_file(&db);
     }

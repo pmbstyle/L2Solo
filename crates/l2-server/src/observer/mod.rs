@@ -120,6 +120,8 @@ pub struct ObserverLive {
     pub mammon: Value,
     /// Optional area catalog override for bootstrap/snapshot `areas`.
     pub areas: Vec<Value>,
+    /// Optional native runtime health metrics (`/observer/api/world/status` -> `runtime`).
+    pub runtime: Value,
     /// Whether the live bot population runtime is enabled. The idle observer
     /// keeps a static demo merchant and fixed market listings for standalone
     /// use; a server running with `[BotPopulation] enabled = false` sets this
@@ -156,6 +158,7 @@ impl Default for ObserverLive {
             events: Vec::new(),
             mammon: Value::Null,
             areas: Vec::new(),
+            runtime: Value::Null,
             bots_enabled: true,
         }
     }

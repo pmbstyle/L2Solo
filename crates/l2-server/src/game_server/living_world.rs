@@ -1043,6 +1043,8 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
             "merchantTitle": bot.merchant_title,
         })
         .to_string(),
+        activity_started_at: Some(bot.last_resolved_ms),
+        next_resolve_at: Some(bot.next_resolve_ms),
         updated_at: now_ms,
     }
 }
@@ -3256,6 +3258,8 @@ mod tests {
             max_mp: 30.0,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: None,
+            next_resolve_at: None,
             updated_at: 1,
         };
         store

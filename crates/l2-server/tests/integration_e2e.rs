@@ -1531,6 +1531,8 @@ fn seed_bot(
             max_mp,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: None,
+            next_resolve_at: None,
             updated_at: 0,
         }])
         .expect("persist bot life row");

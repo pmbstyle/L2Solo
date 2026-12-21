@@ -374,11 +374,69 @@ pub(super) fn build_live(
         .filter(|e| e.get("type").and_then(Value::as_str) == Some("clan_war"))
         .cloned()
         .collect();
+    let mut clan_names: HashMap<i64, String> = living
+        .clans
+        .iter()
+        .map(|c| (c.id, c.name.clone()))
+        .collect();
+    for c in &clans {
+        if let (Some(id), Some(name)) = (
+            c.get("id").and_then(Value::as_i64),
+            c.get("name").and_then(Value::as_str),
+        ) {
+            clan_names.entry(id).or_insert_with(|| name.to_string());
+        }
+    }
+    let mut war_pairs: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
+    let mut war_map: HashMap<i64, std::collections::BTreeSet<i64>> = HashMap::new();
+    for c in &living.clans {
+        for &target in &c.at_war_with {
+            if target != c.id {
+                war_pairs.insert((c.id, target));
+                war_map.entry(c.id).or_default().insert(target);
+            }
+        }
+    }
+    for &(att, def) in &state.sim.player_clan_wars {
+        if att != def {
+            war_pairs.insert((att, def));
+            war_map.entry(att).or_default().insert(def);
+        }
+    }
+    let war_declarations: Vec<Value> = war_pairs
+        .iter()
+        .map(|&(att, def)| {
+            let mutual = war_pairs.contains(&(def, att));
+            json!({
+                "attackerId": att,
+                "attackerName": clan_names.get(&att).cloned().unwrap_or_default(),
+                "defenderId": def,
+                "defenderName": clan_names.get(&def).cloned().unwrap_or_default(),
+                "mutual": mutual,
+            })
+        })
+        .collect();
+    let mut war_clan_ids: Vec<i64> = war_map.keys().copied().collect();
+    war_clan_ids.sort_unstable();
+    let war_clans: Vec<Value> = war_clan_ids
+        .into_iter()
+        .map(|id| {
+            let targets: Vec<i64> = war_map
+                .get(&id)
+                .map(|s| s.iter().copied().collect())
+                .unwrap_or_default();
+            json!({
+                "id": id,
+                "name": clan_names.get(&id).cloned().unwrap_or_default(),
+                "atWarWith": targets,
+            })
+        })
+        .collect();
     let clan_wars = json!({
         "enabled": state.sim.config.clan_wars.enabled,
         "revision": living.revision,
-        "declarations": [],
-        "clans": [],
+        "declarations": war_declarations,
+        "clans": war_clans,
         "events": war_events,
         "campaigns": null,
     });
@@ -479,6 +537,22 @@ pub(super) fn build_live(
         })
         .collect();
 
+    let runtime = json!({
+        "native": true,
+        "bots": living.bots.len(),
+        "players": players.len(),
+        "clans": living.clans.len(),
+        "clanWars": war_pairs.len(),
+        "parties": living.parties.len(),
+        "activeRaids": living.raid_fights.len(),
+        "activeSieges": living.sieges.iter().filter(|s| s.active).count(),
+        "ownedCastles": living.sieges.iter().filter(|s| s.owner_clan_id.is_some()).count(),
+        "marketTrades": living.market_trades,
+        "marketVolume": living.market_volume,
+        "marketAdena": living.market_adena,
+        "totalBotAdena": living.bots.iter().map(|b| b.adena).fold(0i64, i64::saturating_add),
+        "eventsRecorded": living.events.len(),
+    });
     ObserverLive {
         epoch: format!("native-{:x}", living.started_ms.max(0) as u64),
         revision: living.revision,
@@ -497,6 +571,7 @@ pub(super) fn build_live(
         market_transactions_by_item,
         bots_enabled: state.sim.config.bot_population.enabled,
         events,
+        runtime,
         ..ObserverLive::default()
     }
 }
@@ -545,6 +620,8 @@ mod tests {
             max_mp: 300.0,
             party_id: None,
             stats_json: "{}".to_string(),
+            activity_started_at: None,
+            next_resolve_at: None,
             updated_at: 1,
         }
     }
@@ -664,6 +741,100 @@ mod tests {
             assert!(clans.iter().any(|clan| clan.id == legacy_clan_id));
             assert_eq!(st.load_bot_life_states().len(), 1);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_live_projects_clan_wars_and_runtime_health_telemetry() {
+        let (dir, store) = temp_store("wars-runtime");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state.sim.config.clan_wars.enabled = true;
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 101,
+            name: "AlphaClan".to_string(),
+            level: 3,
+            leader_id: 1,
+            members: vec![1, 2],
+            founded_at: 1000,
+            at_war_with: vec![102],
+        });
+        state.sim.living.clans.push(crate::game_server::living_world::SimClan {
+            id: 102,
+            name: "BetaClan".to_string(),
+            level: 2,
+            leader_id: 3,
+            members: vec![3, 4],
+            founded_at: 1000,
+            at_war_with: vec![101],
+        });
+        state.sim.player_clan_wars.insert((201, 102));
+        state.sim.living.market_trades = 7;
+        state.sim.living.market_volume = 15;
+        state.sim.living.market_adena = 45_000;
+
+        let live = build_live(&state, &world, 5_000, &store);
+        let decls = live.clan_wars["declarations"]
+            .as_array()
+            .expect("declarations array");
+        assert_eq!(decls.len(), 3, "expected 2 mutual bot wars + 1 player war");
+        let mutual_pair = decls
+            .iter()
+            .find(|d| d["attackerId"] == 101 && d["defenderId"] == 102)
+            .expect("101 -> 102 declaration");
+        assert_eq!(mutual_pair["attackerName"], "AlphaClan");
+        assert_eq!(mutual_pair["defenderName"], "BetaClan");
+        assert_eq!(mutual_pair["mutual"], true);
+        let one_sided = decls
+            .iter()
+            .find(|d| d["attackerId"] == 201 && d["defenderId"] == 102)
+            .expect("201 -> 102 player war declaration");
+        assert_eq!(one_sided["mutual"], false);
+        assert_eq!(live.clan_wars["clans"].as_array().unwrap().len(), 3);
+
+        let shared = crate::observer::ObserverShared::new(
+            Arc::clone(&world),
+            Arc::clone(&store),
+            crate::config::ObserverConfig::default(),
+            1_000,
+        );
+        let status = shared.status_json(&live, 5_000);
+        assert_eq!(status["runtime"]["native"], true);
+        assert_eq!(status["runtime"]["clans"], 2);
+        assert_eq!(status["runtime"]["clanWars"], 3);
+        assert_eq!(status["runtime"]["marketTrades"], 7);
+        assert_eq!(status["runtime"]["marketVolume"], 15);
+        assert_eq!(status["runtime"]["marketAdena"], 45_000);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
