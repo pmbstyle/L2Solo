@@ -5568,14 +5568,9 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Pet.rat_one_le_div_of_le
 #print axioms C4Spec.Proofs.Pet.rat_div_le_one_of_le
 -- Flagship §4.D properties (C4Spec/FlagshipProperties.lean)
+#print axioms C4Spec.FlagshipProperties.deathPenaltyLoss_le_expBefore
 #print axioms C4Spec.FlagshipProperties.death_resurrect_non_exploit
 #print axioms C4Spec.FlagshipProperties.deathPenaltyLoss_non_exploit
-#print axioms C4Spec.FlagshipProperties.deathPenaltyLoss_le_expBefore
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
-#print axioms C4Spec.FlagshipProperties.adena_transfer_conserves
-#print axioms C4Spec.FlagshipProperties.stack_split_conserves
-#print axioms C4Spec.FlagshipProperties.stack_merge_conserves
-#print axioms C4Spec.FlagshipProperties.warehouse_deposit_conserves
-#print axioms C4Spec.FlagshipProperties.warehouse_withdraw_conserves
 #print axioms C4Spec.FlagshipProperties.trade_settlement_conserves

@@ -49,9 +49,9 @@ function loadItemPrices(itemsDir) {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.name.endsWith(".json") && !EXCLUDED_ITEM_FILES.has(entry.name)) {
-        files += 1;
         const parsed = JSON.parse(fs.readFileSync(full, "utf8"));
         if (!Array.isArray(parsed)) continue;
+        files += 1;
         for (const row of parsed) {
           const id = row?.selfId;
           const price = row?.template?.price;
@@ -174,9 +174,9 @@ export function evaluateEconomy(itemPrices, shopEntries, cheapestShopPrice, reci
         productItemId: rec.productItemId,
         productCount: rec.productCount,
         successRate: rec.successRate,
-        expectedRevenue: Math.floor(expectedRevenue),
+        expectedRevenue,
         totalCost,
-        profit: Math.floor(expectedRevenue - totalCost),
+        profit: expectedRevenue - totalCost,
       });
     }
   }
@@ -256,7 +256,43 @@ function runSelftest() {
   if (clean.shopArbitrage.length !== 0 || clean.recipeArbitrage.length !== 0) {
     throw new Error(`selftest expected clean economy, got ${JSON.stringify(clean)}`);
   }
-  console.log("SELFTEST OK: check_economy_no_arbitrage (positive arbitrage + clean controls)");
+  // Taxed shop check (15% tax raises price 10 -> 11, still arbitrage vs buyback 50).
+  const taxed = evaluateEconomy(prices, shops, cheapest, recipes, 15);
+  if (taxed.shopArbitrage.length !== 1 || taxed.shopArbitrage[0].sellToPlayer !== 11) {
+    throw new Error(`selftest expected taxed sellPrice 11, got ${JSON.stringify(taxed.shopArbitrage)}`);
+  }
+  // basePrice === null falls back to item.price; partial-vendorable recipe is skipped.
+  const fallbackShops = [{ listName: "LIST_1", itemId: 1, basePrice: null }];
+  const partialRecipes = [
+    {
+      recipeId: 2,
+      name: "partial_recipe",
+      materials: [{ itemId: 3, count: 1 }, { itemId: 999, count: 1 }],
+      productItemId: 4,
+      productCount: 1,
+      successRate: 100,
+    },
+  ];
+  const fbRes = evaluateEconomy(prices, fallbackShops, new Map([[1, 100], [3, 10]]), partialRecipes, 0);
+  if (fbRes.shopArbitrage.length !== 0 || fbRes.fullyVendorableRecipes !== 0) {
+    throw new Error(`selftest expected fallback clean + partial skipped, got ${JSON.stringify(fbRes)}`);
+  }
+  // Fractional successRate (<100%) still flags positive expected profit accurately.
+  const fracRecipes = [
+    {
+      recipeId: 3,
+      name: "frac_recipe",
+      materials: [{ itemId: 3, count: 2 }],
+      productItemId: 4,
+      productCount: 1,
+      successRate: 60,
+    },
+  ];
+  const fracRes = evaluateEconomy(prices, [shops[2]], new Map([[3, 10]]), fracRecipes, 0);
+  if (fracRes.recipeArbitrage.length !== 1 || fracRes.recipeArbitrage[0].profit !== 130) {
+    throw new Error(`selftest expected frac profit 130, got ${JSON.stringify(fracRes.recipeArbitrage)}`);
+  }
+  console.log("SELFTEST OK: check_economy_no_arbitrage (0%/15% tax, null fallback, partial & fractional recipes, clean control)");
 }
 
 function main() {
@@ -292,4 +328,6 @@ function main() {
   );
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

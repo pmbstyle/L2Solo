@@ -1,36 +1,50 @@
 //! North Star §4.D Flagship property tests (deterministic exhaustive boundary sweeps).
 //!
-//! 1. Death/EXP non-exploit: dying and recovering via any resurrection % never increases EXP.
-//! 2. NPC economy no-arbitrage: `npc_buy_price(base) <= base + floor(base * tax / 100)` for all
-//!    positive base prices and `tax in 0..=15`, strictly `<` for `base >= 3`.
+//! 1. Death/EXP non-exploit: composing `l2_c4_rules_core::death_exp_loss` with
+//!    `l2_cold_world_core::resurrect::DeathEntitlement::restore` never increases EXP
+//!    and enforces single-use entitlement consumption.
+//! 2. NPC economy no-arbitrage: `npc_buy_price(base) <= display_price_at_rate(base, tax)`
+//!    for all positive base prices and `tax in 0..=25`, strictly `<` for `base >= 2`.
 //! 3. Conservation invariants across `transfer_adena`, `split_stack`, `merge_stacks`,
 //!    `warehouse_deposit`, `warehouse_withdraw`, and `apply_enchant`.
 
 use l2_c4_rules_core::{death_exp_loss, npc_buy_price};
+use l2_cold_world_core::resurrect::DeathEntitlement;
 use l2_economy_verified::{
     apply_enchant, merge_stacks, split_stack, transfer_adena, warehouse_deposit,
     warehouse_withdraw, EnchantOutcome, WarehouseState, MAX_ADENA, MAX_STACK,
 };
+use l2_siege_core::tax::display_price_at_rate;
 
 #[test]
 fn flagship_death_exp_non_exploit_property() {
-    let intervals = [0u64, 1, 100, 10_000, 1_000_000, 100_000_000_000];
-    let bps_samples = [0u32, 25, 200, 400, 800, 1000];
-    let recovery_pcts = [0u64, 25, 50, 70, 90, 100];
+    let intervals = [0u64, 1, 295, 10_000, 1_000_000, 100_000_000_000, 900_000_000_000_000];
+    let bps_samples = [0u32, 100, 175, 250, 400, 700, 1_000, 10_000, 10_001];
+    let recovery_pcts = [-10.0f64, 0.0, 25.5, 50.0, 69.6, 100.0, 150.0, f64::NAN, f64::INFINITY];
 
     for &interval in &intervals {
         for &bps in &bps_samples {
             let Some(raw_loss) = death_exp_loss(interval, bps) else {
+                assert!(bps > 10_000, "unexpected None for bps={bps}, interval={interval}");
                 continue;
             };
+            assert!(raw_loss <= interval);
             for &exp_before in &[0u64, raw_loss / 2, raw_loss, raw_loss.saturating_add(500)] {
                 let lost = exp_before.min(raw_loss);
+                let after_death = exp_before - lost;
                 for &pct in &recovery_pcts {
-                    let restored = ((lost as u128 * pct as u128) / 100) as u64;
-                    let after = (exp_before - lost) + restored.min(lost);
+                    let mut ent = DeathEntitlement::pending(exp_before as i64, lost as i64);
+                    let restored = ent
+                        .restore(after_death as i64, pct)
+                        .expect("pending entitlement must restore once");
                     assert!(
-                        after <= exp_before,
-                        "death+resurrect gained EXP: before={exp_before} lost={lost} restored={restored} after={after}"
+                        restored.total_exp <= exp_before as i64,
+                        "death+resurrect gained EXP: before={exp_before} lost={lost} pct={pct} after={}",
+                        restored.total_exp
+                    );
+                    assert!(
+                        ent.restore(restored.total_exp, pct).is_none(),
+                        "death entitlement must be single-use"
                     );
                 }
             }
@@ -42,13 +56,13 @@ fn flagship_death_exp_non_exploit_property() {
 fn flagship_npc_economy_no_arbitrage_property() {
     for base in 1i64..=10_000 {
         let vendor_buy = npc_buy_price(base);
-        for tax_pct in 0i64..=15 {
-            let shop_sell = base + (base * tax_pct) / 100;
+        for tax_pct in [0i64, 5, 10, 15, 25] {
+            let shop_sell = display_price_at_rate(base, tax_pct);
             assert!(
                 vendor_buy <= shop_sell,
                 "arbitrage at base={base} tax={tax_pct}: vendor_buy={vendor_buy} > shop_sell={shop_sell}"
             );
-            if base >= 3 {
+            if base >= 2 {
                 assert!(
                     vendor_buy < shop_sell,
                     "expected strict sink at base={base} tax={tax_pct}: vendor_buy={vendor_buy} shop_sell={shop_sell}"
