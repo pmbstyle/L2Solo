@@ -1435,8 +1435,26 @@ impl GameRuntime {
                     Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
                 })
                 .collect();
+            let was_initialized = state.sim.living.initialized;
             let WorldSim { config, living, .. } = &mut state.sim;
             living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
+            if !was_initialized && living.initialized {
+                siege::hydrate_castle_registrations_into_runtime(&self.store, &mut living.sieges);
+            }
+            if !living.cleared_siege_registrations.is_empty() {
+                let cleared: Vec<u32> = living.cleared_siege_registrations.drain(..).collect();
+                if let Ok(mut st) = self.store.lock() {
+                    for castle_id in cleared {
+                        if let Err(err) =
+                            st.save_castle_siege_registrations(i64::from(castle_id), &[])
+                        {
+                            eprintln!(
+                                "l2-server: failed to clear siege registrations for castle {castle_id}: {err}"
+                            );
+                        }
+                    }
+                }
+            }
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
             bots_changed = bot_visibility::sync_visible_bots(
                 &self.world_data,

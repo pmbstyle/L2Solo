@@ -272,6 +272,7 @@ pub(super) struct LivingWorld {
     pub next_persist_ms: i64,
     pub next_clan_review_ms: i64,
     pub next_siege_tick_ms: i64,
+    pub cleared_siege_registrations: Vec<u32>,
     pub next_raid_review_ms: i64,
     pub next_market_ms: i64,
     pub next_party_ms: i64,
@@ -2251,6 +2252,8 @@ impl LivingWorld {
                 c.route = None;
                 c.route_requested = false;
                 c.registrations.clear();
+                let cleared_id = c.id;
+                self.cleared_siege_registrations.push(cleared_id);
                 continue;
             }
             if !active && now_ms >= starts && now_ms < ends {
@@ -2378,6 +2381,8 @@ impl LivingWorld {
                 c.attacker_clan_id = None;
                 c.score = 0.0;
                 c.registrations.clear();
+                let cleared_id = c.id;
+                self.cleared_siege_registrations.push(cleared_id);
                 c.starts_at = next;
                 c.ends_at = next + duration;
                 c.route = None;

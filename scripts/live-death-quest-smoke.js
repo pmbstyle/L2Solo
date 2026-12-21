@@ -10,10 +10,10 @@
  *
  * Boots a private l2-server on ephemeral ports with a temp SQLite database, then
  * drives real TcpPlayerClient sessions through:
- *   1. Level 10 player death -> C4 10% penalty (55000 -> 52703) and pending
+ *   1. Level 10 player death -> C4 v2.1 ramp penalty (55000 -> 52962) and pending
  *      character_death_experience row;
  *   2. Elven Oracle (class 29, WIT 23) skill 1016 at power 60 -> WIT-scaled
- *      recovery 69.6% -> restored 1599, total 54302, row resolved as resurrection;
+ *      recovery 69.6% -> restored 1418, total 54380, row resolved as resurrection;
  *   3. Second Level 10 death + RestartPoint(0) -> row cleared as restart_to_town
  *      without restoring EXP;
  *   4. Overhit Power Strike (skill 3, OverHit) kill -> SystemMessage 361 + bonus
@@ -51,12 +51,12 @@ const ORACLE_NAME = 'DqOracle';
 const OVERHIT_NAME = 'DqOverhit';
 const QUEST_NAME = 'DqQuestHero';
 const QUEST_EXP_RATE = 30;
-const LOST_L10 = 2297;
+const LOST_L10 = 2038;
 const ORACLE_WIT_23_PCT = 69.6;
 const EXPECTED_ORACLE_RESTORE = Math.floor(LOST_L10 * ORACLE_WIT_23_PCT / 100 + 0.5);
 const VICTIM_START_EXP = 55000;
-const VICTIM_AFTER_DEATH_EXP = 52703;
-const VICTIM_AFTER_RESURRECT_EXP = 54302;
+const VICTIM_AFTER_DEATH_EXP = 52962;
+const VICTIM_AFTER_RESURRECT_EXP = 54380;
 
 function parseArgs(argv) {
     const opts = {
@@ -370,12 +370,12 @@ async function main() {
         await oracle.client.packet('CharInfo', { sinceSeq: 0, timeoutMs: 5000, match: (p) => p.body.length >= 21 && p.body.readUInt32LE(17) === ids.victimId });
         await dieToGremlin(victim.client, ids.victimId, 'resurrection victim');
         let dbRow = charProgress(dbPath, ids.victimId);
-        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'Level 10 death must lose 2297 EXP (55000 -> 52703)');
+        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'Level 10 death must lose 2038 EXP (55000 -> 52962)');
         let row = deathRow(dbPath, ids.victimId);
         assert.ok(row && row.pending, 'death must persist pending character_death_experience');
         assert.deepStrictEqual([row.expBeforeDeath, row.expLost, row.expAfterDeath], [VICTIM_START_EXP, LOST_L10, VICTIM_AFTER_DEATH_EXP]);
         evidence.deathPenalty = { charId: ids.victimId, after: { level: dbRow.level, exp: dbRow.exp }, row };
-        console.log('PASS death penalty: 55000 -> 52703, pending row expLost=' + row.expLost);
+        console.log('PASS death penalty: 55000 -> 52962, pending row expLost=' + row.expLost);
 
         const oracleTargetSeq = oracle.client.seq;
         oracle.client.action(ids.victimId, { locX: HUNT.x, locY: HUNT.y, locZ: HUNT.z });
@@ -387,18 +387,18 @@ async function main() {
         await sleep(700);
         dbRow = charProgress(dbPath, ids.victimId);
         assert.equal(dbRow.level, 10, 'resurrection keeps level 10');
-        assert.equal(EXPECTED_ORACLE_RESTORE, 1599, '2297 * 69.6% references 1599');
-        assert.equal(dbRow.exp, VICTIM_AFTER_RESURRECT_EXP, 'Elven Oracle WIT 23 / power 60 restores 69.6% = 1599 -> 54302');
+        assert.equal(EXPECTED_ORACLE_RESTORE, 1418, '2038 * 69.6% references 1418');
+        assert.equal(dbRow.exp, VICTIM_AFTER_RESURRECT_EXP, 'Elven Oracle WIT 23 / power 60 restores 69.6% = 1418 -> 54380');
         row = deathRow(dbPath, ids.victimId);
         assert.ok(row && !row.pending && row.resolutionReason === 'resurrection', 'death row must resolve as resurrection');
         const expectedReviveHp = Math.floor(dbRow.maxHp * 0.7 + 0.5);
         assert.equal(dbRow.hp, expectedReviveHp, 'resurrection revives at 70% max HP');
         const victimUi1 = latestUserInfo(victim.client.received);
-        assert.ok(victimUi1 && victimUi1.state.exp === VICTIM_AFTER_RESURRECT_EXP, 'victim UserInfo must show restored EXP 54302');
+        assert.ok(victimUi1 && victimUi1.state.exp === VICTIM_AFTER_RESURRECT_EXP, 'victim UserInfo must show restored EXP ' + VICTIM_AFTER_RESURRECT_EXP);
         const oracleWindow = oracle.client.receivedAfter(oracleCastSeq);
         assert.ok(oracleWindow.some((p) => p.name === 'SocialAction' && p.body.length >= 9 && p.body.readUInt32LE(1) === ids.victimId && p.body.readInt32LE(5) === 9), 'resurrection emits SocialAction 9');
         evidence.oracleResurrection = { reviveSeq: revivePkt.seq, restorePct: ORACLE_WIT_23_PCT, restored: EXPECTED_ORACLE_RESTORE, after: { level: dbRow.level, exp: dbRow.exp, hp: dbRow.hp, maxHp: dbRow.maxHp }, row };
-        console.log('PASS Oracle 1016 WIT-scaled resurrection: 69.6% -> restored 1599, exp ' + dbRow.exp + ', row resurrection');
+        console.log('PASS Oracle 1016 WIT-scaled resurrection: 69.6% -> restored ' + EXPECTED_ORACLE_RESTORE + ', exp ' + dbRow.exp + ', row resurrection');
         await victim.client.logoutAndClose();
         await oracle.client.logoutAndClose();
 
@@ -406,7 +406,7 @@ async function main() {
         const victim2 = await loginClient(port, VICTIM2_ACCOUNT, opts.timeoutMs);
         await dieToGremlin(victim2.client, ids.victim2Id, 'restart victim');
         dbRow = charProgress(dbPath, ids.victim2Id);
-        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'second victim loses 2297 EXP');
+        assert.deepStrictEqual([dbRow.level, dbRow.exp], [10, VICTIM_AFTER_DEATH_EXP], 'second victim loses ' + LOST_L10 + ' EXP');
         row = deathRow(dbPath, ids.victim2Id);
         assert.ok(row && row.pending, 'second victim pending row');
         const restartSeq = victim2.client.seq;
