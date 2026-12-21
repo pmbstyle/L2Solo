@@ -415,8 +415,8 @@
   },
   "counts": {
     "rules": 316,
-    "rulesWithDivergences": 224,
-    "divergences": 417,
+    "rulesWithDivergences": 225,
+    "divergences": 418,
     "decisions": 29,
     "byClassification": {
       "f64_tested_only": 26,
@@ -431,7 +431,7 @@
       "implementation_gap": 109,
       "implementation_edge": 26,
       "policy": 1,
-      "intentional_divergence": 1,
+      "intentional_divergence": 2,
       "modeling_edge": 1,
       "reference_data": 9,
       "testing_note": 5,
@@ -445,18 +445,18 @@
       "scope_negative": 1
     },
     "byResolutionCategory": {
-      "documented-final": 193,
+      "documented-final": 194,
       "runtime-equivalence-obligation": 186,
       "policy-final": 24,
       "data-closed-by-c4-snapshot": 14
     },
     "byResolutionStatus": {
-      "final": 217,
+      "final": 218,
       "runtime-handoff-final": 186,
       "closed": 14
     },
     "runtimeObligation": 302,
-    "referenceFinalTrue": 417,
+    "referenceFinalTrue": 418,
     "openUnresolved": 0,
     "dataClosedBySnapshot": 14,
     "conditionalOnSnapshot": 0,
@@ -8823,6 +8823,48 @@
         ],
         "conditionalOn": null,
         "targetNote": "Final reference target documented; the residual native/hot/frozen lag is a Goal v15 one-pass clean-core runtime-equivalence obligation."
+      }
+    },
+    {
+      "id": "quest.talk_selection#1",
+      "ruleId": "quest.talk_selection",
+      "domain": "D7",
+      "classification": "intentional_divergence",
+      "severity": "low",
+      "summary": "The 12 dialog_route vectors (method c4_dialog_policy_spec) record 4 intentional C4 dialog UX improvements over pre-cutover NpcTalk.js (b7df731ac): (1) hasServiceHtmlBypass treats HTML-declared service bypasses as primary service; (2) isBlacksmithService (dual-sword smith) is treated as primary service so quests cannot hijack dual-sword smiths; (3) DirectTalk on non-service quest NPCs with no eligible/started quest returns default_greeting with questLink: true (preventing false quest refusals on normal clicks); (4) missing data/Html/<id>.html falls back to a neutral default_greeting instead of noquest.html.",
+      "citations": [
+        "l2solo-js-quest-registry",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-state",
+        "l2solo-js-quest-step",
+        "l2solo-js-declarative-quest",
+        "l2solo-js-quest-abort",
+        "l2solo-js-quest-list",
+        "l2solo-js-npc-talk",
+        "l2solo-js-spawn-npcs",
+        "l2solo-js-npc-object-index",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-beginner"
+      ],
+      "canonicalOutcome": [
+        "oracle-vectors/quest-runtime-state.json"
+      ],
+      "runtimeGapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/327",
+      "resolution": {
+        "status": "final",
+        "category": "documented-final",
+        "referenceFinal": true,
+        "runtimeObligation": false,
+        "goalRef": "Goal v15 one-pass clean-core runtime (reference final; no runtime-equivalence obligation)",
+        "rationale": "Intentional C4 dialog UX policy preventing quest interception on service NPCs and false noquest/refusal popups on DirectTalk; formalized in C4Spec/QuestRuntime.lean and verified by c4_dialog_policy_spec vectors (TON14/L2Solo#478).",
+        "evidenceRefs": [
+          "oracle-vectors/quest-runtime-state.json",
+          "verification/c4/rule-registry.json#quest.talk_selection"
+        ],
+        "conditionalOn": null,
+        "targetNote": "Final reference target documented; the recorded difference is a closed documented divergence."
       }
     },
     {

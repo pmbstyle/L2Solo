@@ -3100,6 +3100,15 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_cons_ge
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_spec
 #print axioms C4Spec.Proofs.QuestRuntime.rewardChoiceSelect_fallback
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_warehouse_always_warehouse
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_nonWarehouse_service_defaultGreeting
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_service_never_quest
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_noEligibleQuest_never_questOrRefusal
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting
+#print axioms C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal
+#print axioms C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal
+#print axioms C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal
+#print axioms C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect
 #print axioms C4Spec.Proofs.QuestState.applyCas_match
 #print axioms C4Spec.Proofs.QuestState.applyCas_mismatch
 #print axioms C4Spec.Proofs.QuestState.applyCas_revision_succ

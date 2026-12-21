@@ -31,7 +31,11 @@ use std::sync::{Arc, Mutex};
 
 use l2_c4_protocol::game_responses::encode_action_failed;
 use l2_c4_protocol::social_responses::encode_npc_html;
-use l2_items_core::npc_shop_buy_lists;
+use l2_items_core::{multisell, npc_shop_buy_lists};
+use l2_quest_core::runtime_rules::{
+    decide_npc_dialog_route, has_primary_service, NpcClickKind, NpcDialogFacts, NpcDialogRoute,
+    PrimaryServiceFlags,
+};
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::WorldStore;
@@ -49,6 +53,66 @@ const OVERSIZED_HTML_FALLBACK: &str =
 
 const NOQUEST_FALLBACK_HTML: &str =
     "<html><body>You are either not on a quest that involves this NPC, or you don't meet this NPC's minimum quest requirements.<br></body></html>";
+
+const SERVICE_BYPASS_PREFIXES: &[&str] = &[
+    "buy-shop",
+    "sell-shop",
+    "multisell",
+    "warehouse",
+    "clan",
+    "change-class",
+    "gatekeeper-",
+    "diamond-exchange",
+    "cruma-tower-teleport",
+    "seven-signs-dungeon-teleport",
+    "admin-shop",
+    "manor",
+    "seven-signs",
+    "arena",
+    "fisherman",
+    "rift",
+    "olympiad",
+    "castle-",
+    "newbie_buff",
+    "henna",
+    "second-profession",
+    "pet-exchange",
+    "mammon-unseal",
+    "weapon-sa",
+    "crystallization-station",
+];
+
+/// Returns `true` when `html` contains any primary service bypass link.
+pub(super) fn html_has_service_bypass(html: &str) -> bool {
+    let lower = html.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
+        let start = from + rel + r#"action="bypass "#.len();
+        let rest = lower[start..].strip_prefix("-h ").unwrap_or(&lower[start..]);
+        let cmd = rest
+            .split(|c: char| c == '"' || c == ' ')
+            .next()
+            .unwrap_or("");
+        if SERVICE_BYPASS_PREFIXES.iter().any(|p| cmd.starts_with(p)) {
+            return true;
+        }
+        from = start;
+    }
+    false
+}
+
+/// Synthesizes a clean C4-style neutral greeting for peaceful NPCs lacking `data/Html/<id>.html`.
+fn default_greeting_html(npc_name: &str) -> String {
+    let label = if npc_name.trim().is_empty() {
+        "Traveler"
+    } else {
+        npc_name.trim()
+    };
+    format!(
+        "<html><body>{}:<br>Greetings, traveler. Is there something I can help you with?<br></body></html>",
+        html_esc(label)
+    )
+}
 
 /// Currently open NPC dialog context stored on `ConnSession` (`session.activeNpcTalk`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -440,75 +504,154 @@ pub(super) fn on_npc_talk(
         return;
     }
 
-    let has_npc_shop = !npc_shop_buy_lists::fetch_for_npc(npc_self_id as i32).is_empty();
+    let has_npc_shop =
+        i32::try_from(npc_self_id).is_ok_and(|id| !npc_shop_buy_lists::fetch_for_npc(id).is_empty());
+    let has_multisell = !multisell::fetch_for_npc(npc_self_id).is_empty();
+    let is_dual_sword = multisell::is_dual_sword_smith(npc_self_id);
+    let is_temple_priest = super::admin::is_temple_priest(npc_self_id);
+    let has_service_html_bypass = world_data
+        .html_pages
+        .get(&npc_self_id.to_string())
+        .is_some_and(|h| html_has_service_bypass(h));
+    let service = PrimaryServiceFlags {
+        has_npc_shop,
+        has_multisell,
+        is_temple_priest,
+        is_warehouse,
+        has_service_html_bypass,
+        is_blacksmith_service: is_dual_sword,
+    };
     let has_quest = super::quests::handles_npc(npc_self_id);
-    let has_primary_service = has_npc_shop || is_warehouse;
+    // Only allow DirectTalk to open a quest directly for non-service NPCs when
+    // the player has an active ("started") quest there; unstarted/ineligible/
+    // completed quests remain reachable via the explicit Quest link so players
+    // never see false quest refusals on a normal NPC click.
+    let has_quest_dialog = if !has_primary_service(service) && has_quest {
+        super::quests::has_started_quest_at_npc(store, state, conn_id, npc_self_id)
+    } else {
+        false
+    };
+    let route = decide_npc_dialog_route(NpcDialogFacts {
+        click: NpcClickKind::DirectTalk,
+        service,
+        npc_handles_quest: has_quest,
+        has_quest_dialog,
+    });
 
-    if is_warehouse {
-        let has_clan = state
-            .sessions
-            .get(&conn_id)
-            .and_then(|s| s.actor.as_ref())
-            .is_some_and(|a| a.clan_id > 0);
-        super::warehouse::show_warehouse_talk(
-            &mut state.sessions,
-            conn_id,
-            npc_object_id,
-            npc_self_id,
-            has_quest,
-            has_clan,
-            outbound,
-        );
-        return;
+    match route {
+        NpcDialogRoute::Warehouse { quest_link } => {
+            let has_clan = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref())
+                .is_some_and(|a| a.clan_id > 0);
+            super::warehouse::show_warehouse_talk(
+                &mut state.sessions,
+                conn_id,
+                npc_object_id,
+                npc_self_id,
+                quest_link,
+                has_clan,
+                outbound,
+            );
+        }
+        NpcDialogRoute::QuestDirect => {
+            if !super::quests::on_talk(
+                world_data,
+                store,
+                state,
+                conn_id,
+                npc_self_id,
+                npc_object_id,
+                outbound,
+            ) {
+                show_default_talk(
+                    world_data,
+                    &mut state.sessions,
+                    conn_id,
+                    npc_object_id,
+                    npc_self_id,
+                    &npc_name,
+                    has_quest,
+                    has_npc_shop,
+                    is_dual_sword,
+                    outbound,
+                );
+            }
+        }
+        NpcDialogRoute::DefaultGreeting { quest_link } => {
+            show_default_talk(
+                world_data,
+                &mut state.sessions,
+                conn_id,
+                npc_object_id,
+                npc_self_id,
+                &npc_name,
+                quest_link,
+                has_npc_shop,
+                is_dual_sword,
+                outbound,
+            );
+        }
+        NpcDialogRoute::NoQuestRefusal => {
+            // Unreachable for DirectTalk (proven in C4Spec.Proofs.QuestRuntime).
+            show_default_talk(
+                world_data,
+                &mut state.sessions,
+                conn_id,
+                npc_object_id,
+                npc_self_id,
+                &npc_name,
+                has_quest,
+                has_npc_shop,
+                is_dual_sword,
+                outbound,
+            );
+        }
     }
-
-    if has_quest && !has_primary_service
-        && super::quests::on_talk(
-            world_data,
-            store,
-            state,
-            conn_id,
-            npc_self_id,
-            npc_object_id,
-            outbound,
-        )
-    {
-        return;
-    }
-
-    show_default_talk(
-        world_data,
-        &mut state.sessions,
-        conn_id,
-        npc_object_id,
-        npc_self_id,
-        has_primary_service && has_quest,
-        outbound,
-    );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn show_default_talk(
     world_data: &LoadedWorldData,
     sessions: &mut HashMap<u64, ConnSession>,
     conn_id: u64,
     npc_object_id: u32,
     npc_self_id: u32,
+    npc_name: &str,
     quest_link: bool,
+    has_npc_shop: bool,
+    is_dual_sword_smith: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let key = npc_self_id.to_string();
-    let raw_html = world_data
-        .html_pages
-        .get(&key)
-        .or_else(|| world_data.html_pages.get("noquest"))
-        .map(String::as_str)
-        .unwrap_or(NOQUEST_FALLBACK_HTML);
-
-    let html = if quest_link {
-        with_quest_link(raw_html, npc_self_id)
-    } else {
-        raw_html.to_string()
+    let mut html = match world_data.html_pages.get(&key) {
+        Some(page) => page.clone(),
+        None => default_greeting_html(npc_name),
     };
+
+    if has_npc_shop && !html.to_ascii_lowercase().contains("buy-shop") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h buy-shop npc">Buy</a><br><a action="bypass -h sell-shop">Sell</a><br></body>"#,
+        );
+    }
+
+    if is_dual_sword_smith {
+        let link = format!("multisell {npc_self_id}");
+        if !html.to_ascii_lowercase().contains(&link) {
+            html = inject_before_body_end(
+                &html,
+                &format!(
+                    r#"<br><a action="bypass -h multisell {npc_self_id}">Forge Dual Swords</a><br>Bring two unequipped +0 swords for the combination.<br></body>"#
+                ),
+            );
+        }
+    }
+
+    if quest_link {
+        html = with_quest_link(&html, npc_self_id);
+    }
 
     send_npc_html(sessions, conn_id, npc_object_id, &html, outbound);
 }
@@ -534,15 +677,29 @@ fn handle_bypass_html(
         if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
             if let Some(talk) = active_talk.as_ref() {
                 if digits.parse::<u32>().ok() == Some(talk.self_id) {
-                    if super::quests::on_talk(
-                        &runtime.world_data,
+                    let has_talk = super::quests::has_talk(
                         &runtime.store,
                         state,
                         conn_id,
                         talk.self_id,
-                        talk.object_id,
-                        outbound,
-                    ) {
+                    );
+                    let route = decide_npc_dialog_route(NpcDialogFacts {
+                        click: NpcClickKind::QuestLink,
+                        service: PrimaryServiceFlags::default(),
+                        npc_handles_quest: super::quests::handles_npc(talk.self_id),
+                        has_quest_dialog: has_talk,
+                    });
+                    if matches!(route, NpcDialogRoute::QuestDirect)
+                        && super::quests::on_talk(
+                            &runtime.world_data,
+                            &runtime.store,
+                            state,
+                            conn_id,
+                            talk.self_id,
+                            talk.object_id,
+                            outbound,
+                        )
+                    {
                         return;
                     }
                     send_npc_html(

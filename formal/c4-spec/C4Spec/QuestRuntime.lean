@@ -489,4 +489,54 @@ def perItemAdena (owned : List (Nat × Nat)) : List (Nat × Nat) → Nat
   | [] => 0
   | (id, unit) :: rest => ownedCountOf owned id * unit + perItemAdena owned rest
 
+/-! ## NPC dialog routing (quest.talk_selection extension) -/
+
+/-- Whether an interaction is a normal click on the NPC or an explicit Quest link. -/
+inductive NpcClickKind | directTalk | questLink deriving DecidableEq, Repr
+
+/-- Primary non-quest service capabilities that take priority over quest talk. -/
+structure PrimaryServiceFlags where
+  hasNpcShop : Bool
+  hasMultisell : Bool
+  isTemplePriest : Bool
+  isWarehouse : Bool
+  hasServiceHtmlBypass : Bool
+  isBlacksmithService : Bool
+  deriving DecidableEq, Repr
+
+/-- True iff the NPC exposes any primary non-quest service. -/
+def hasPrimaryService (s : PrimaryServiceFlags) : Bool :=
+  s.hasNpcShop || s.hasMultisell || s.isTemplePriest || s.isWarehouse ||
+    s.hasServiceHtmlBypass || s.isBlacksmithService
+
+/-- Pure routing facts for an NPC click or explicit Quest link.
+`hasQuestDialog` carries `has_started_quest_at_npc` on `directTalk` (started quests
+only) and `has_talk` on `questLink` (started, completed, or start-NPC candidates). -/
+structure NpcDialogFacts where
+  click : NpcClickKind
+  service : PrimaryServiceFlags
+  npcHandlesQuest : Bool
+  hasQuestDialog : Bool
+  deriving DecidableEq, Repr
+
+/-- Deterministic NPC dialog routing outcome. -/
+inductive NpcDialogRoute
+  | warehouse (questLink : Bool)
+  | defaultGreeting (questLink : Bool)
+  | questDirect
+  | noQuestRefusal
+  deriving DecidableEq, Repr
+
+/-- Canonical NPC dialog router: primary services are never hijacked by quests on
+`directTalk`, and `noQuestRefusal` is emitted only on explicit `questLink`. -/
+def routeNpcDialog (f : NpcDialogFacts) : NpcDialogRoute :=
+  match f.click with
+  | .questLink =>
+    if f.npcHandlesQuest && f.hasQuestDialog then .questDirect else .noQuestRefusal
+  | .directTalk =>
+    if f.service.isWarehouse then .warehouse f.npcHandlesQuest
+    else if hasPrimaryService f.service then .defaultGreeting f.npcHandlesQuest
+    else if f.npcHandlesQuest && f.hasQuestDialog then .questDirect
+    else .defaultGreeting f.npcHandlesQuest
+
 end C4Spec.QuestRuntime

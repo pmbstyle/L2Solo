@@ -1911,6 +1911,8 @@ mod stats_regression_tests;
 
 #[cfg(test)]
 mod bot_parity_oracle_tests;
+#[cfg(test)]
+mod npc_dialog_oracle_tests;
 
 #[cfg(test)]
 mod tests {

@@ -53,6 +53,11 @@ pub(super) const TEMPLE_PRIEST_IDS: &[u32] = &[
     7857, 7858, 7859, 7860, 7861, // Aden
 ];
 
+#[inline]
+pub(super) fn is_temple_priest(npc_self_id: u32) -> bool {
+    TEMPLE_PRIEST_IDS.contains(&npc_self_id)
+}
+
 const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (0, &[1, 4, 7]),
     (10, &[11, 15]),

@@ -32566,8 +32566,8 @@
     {
       "id": "quest.talk_selection",
       "title": "Quest talk selection ordering and alternatives page",
-      "description": "Quest talk selection ordering and alternatives page. NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc).",
-      "formula": "NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc).",
+      "description": "Quest talk selection ordering, alternatives page, and NPC dialog routing. NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc). C4/UX dialog-routing policy (decide_npc_dialog_route / routeNpcDialog): DirectTalk never routes primary-service NPCs (buy-shop, exchange shop, temple priest, warehouse, HTML service bypass, dual-sword blacksmith) to questDirect or noQuestRefusal, and never emits noQuestRefusal on DirectTalk; QuestLink opens questDirect iff npcHandlesQuest && hasQuestDialog, else noQuestRefusal.",
+      "formula": "NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc). Dialog routing policy: on QuestLink, (npcHandlesQuest && hasQuestDialog) ? questDirect : noQuestRefusal; on DirectTalk, isWarehouse ? warehouse(npcHandlesQuest) : hasPrimaryService ? defaultGreeting(npcHandlesQuest) : (npcHandlesQuest && hasQuestDialog) ? questDirect : defaultGreeting(npcHandlesQuest).",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -32711,7 +32711,13 @@
           "C4Spec.QuestRuntime.nonCompletedCount",
           "C4Spec.QuestRuntime.alternativesShown",
           "C4Spec.QuestRuntime.talkResult",
-          "C4Spec.QuestRuntime.hasTalk"
+          "C4Spec.QuestRuntime.hasTalk",
+          "C4Spec.QuestRuntime.NpcClickKind",
+          "C4Spec.QuestRuntime.PrimaryServiceFlags",
+          "C4Spec.QuestRuntime.hasPrimaryService",
+          "C4Spec.QuestRuntime.NpcDialogFacts",
+          "C4Spec.QuestRuntime.NpcDialogRoute",
+          "C4Spec.QuestRuntime.routeNpcDialog"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.talkEligible_iff",
@@ -32737,13 +32743,37 @@
           "C4Spec.Proofs.QuestRuntime.talk_select_started_first",
           "C4Spec.Proofs.QuestRuntime.talk_select_two_not_started",
           "C4Spec.Proofs.QuestRuntime.talk_none",
-          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
+          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly",
+          "C4Spec.Proofs.QuestRuntime.directTalk_warehouse_always_warehouse",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonWarehouse_service_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_service_never_quest",
+          "C4Spec.Proofs.QuestRuntime.directTalk_noEligibleQuest_never_questOrRefusal",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect"
         ],
         "status": "proven",
-        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candi (24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition, read-only hasTalk, and DirectTalk/QuestLink dialog routing policy (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
-      "knownDivergences": [],
+      "knownDivergences": [
+        {
+          "classification": "intentional_divergence",
+          "severity": "low",
+          "summary": "The 12 dialog_route vectors (method c4_dialog_policy_spec) record 4 intentional C4 dialog UX improvements over pre-cutover NpcTalk.js (b7df731ac): (1) hasServiceHtmlBypass treats HTML-declared service bypasses as primary service; (2) isBlacksmithService (dual-sword smith) is treated as primary service so quests cannot hijack dual-sword smiths; (3) DirectTalk on non-service quest NPCs with no eligible/started quest returns default_greeting with questLink: true (preventing false quest refusals on normal clicks); (4) missing data/Html/<id>.html falls back to a neutral default_greeting instead of noquest.html.",
+          "resolution": {
+            "status": "final",
+            "category": "documented-final",
+            "referenceFinal": true,
+            "runtimeObligation": false,
+            "rationale": "Intentional C4 dialog UX policy preventing quest interception on service NPCs and false noquest/refusal popups on DirectTalk; formalized in C4Spec/QuestRuntime.lean and verified by c4_dialog_policy_spec vectors (TON14/L2Solo#478).",
+            "conditionalOn": null,
+            "goalRef": "Goal v15 one-pass clean-core runtime (reference final; no runtime-equivalence obligation)"
+          }
+        }
+      ],
       "citationIds": [
         "l2solo-js-quest-registry",
         "l2solo-js-quest-service",
@@ -32763,7 +32793,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (24 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (33 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32792,7 +32822,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
+      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (33 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "plan": "Add vectors/table tests for 0/1/multiple candidates and started/completed/created; add NPC-specific canTalk hook when non-declarative families land.",
@@ -68215,7 +68245,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "1e623ba664cea75f050dae74271704f6f7f3425de988d49aa26550dd57b40dd3",
+      "sha256": "3e38f6bf5f13c80a49925559096af940a7e47daea5860fccc8a144de4bfe4d23",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",

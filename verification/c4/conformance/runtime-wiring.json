@@ -1883,6 +1883,19 @@
         }
       ]
     },
+    "quest.talk_selection": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/npc_dialog.rs",
+          "symbol": "decide_npc_dialog_route"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "select_quest_talk"
+        }
+      ]
+    },
     "rates.preset_normalization": {
       "status": "runtime-wired",
       "calls": [
