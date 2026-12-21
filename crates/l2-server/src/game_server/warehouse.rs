@@ -22,7 +22,9 @@ use crate::persistence::{
     ItemRecord, WarehouseError, WarehouseLineSpec, MAX_WAREHOUSE_LINES,
     WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
 };
-use crate::warehouse_limits::{effective_personal_warehouse_capacity, EXPAND_STORAGE_SKILL_ID};
+use crate::warehouse_limits::{
+    effective_personal_warehouse_capacity, CLAN_WAREHOUSE_SHARED_CAPACITY, EXPAND_STORAGE_SKILL_ID,
+};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
@@ -561,9 +563,6 @@ impl GameRuntime {
             } else {
                 match active_wh.map(|w| w.scope) {
                     Some(WarehouseScope::Clan { clan_id }) => {
-                        // Shared clan warehouse capacity is independent of the depositing
-                        // member's personal Expand Storage (1371) packet field.
-                        const CLAN_WAREHOUSE_SHARED_CAPACITY: usize = 200;
                         let now_ms = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .unwrap_or_default()
@@ -1537,7 +1536,7 @@ mod tests {
         let (clan_id, member_id, potion_id, adena_before) = {
             let mut st = runtime.store.lock().unwrap();
             let clan = st.create_clan("ClanWhTest", leader_id).unwrap();
-            // Negative control: clan level 0 cannot view, deposit, or withdraw from clan WH.
+            // Negative control: clan level 0 cannot view clan warehouse.
             assert_eq!(
                 st.fetch_clan_warehouse_items(leader_id, clan.id),
                 Err(WarehouseError::OwnerChanged),
@@ -1634,12 +1633,19 @@ mod tests {
                 Err(WarehouseError::OwnerChanged),
                 "non-leader without privilege cannot deposit"
             );
-            // Grant CLAN_PRIV_VIEW_WAREHOUSE: deposit still fails with 0 adena fee!
+            // Grant CLAN_PRIV_VIEW_WAREHOUSE: non-leader can now view, and deposit still fails with 0 adena fee!
             st.set_character_clan_privileges(
                 member_id,
                 l2_clan_core::lifecycle::CLAN_PRIV_VIEW_WAREHOUSE,
             )
             .unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(member_id, clan_id)
+                    .unwrap()
+                    .len(),
+                1,
+                "privileged member can view clan warehouse"
+            );
             assert_eq!(
                 st.clan_warehouse_deposit_batch(member_id, clan_id, &mem_line, 200, 30, now_ms),
                 Err(WarehouseError::NotEnoughAdena),
@@ -1727,6 +1733,124 @@ mod tests {
                 ch.items.iter().find(|i| i.self_id == 1060).unwrap().amount,
                 4,
                 "leader recovered 2 potions (2 left + 2 withdrawn)"
+            );
+        }
+
+        // 5. on_warehouse_deposit uses shared CLAN_WAREHOUSE_SHARED_CAPACITY (200),
+        //    not the member's personal Expand Storage 0 value (20).
+        let extra_item_ids: Vec<i64> = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                leader_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 100_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            // Fill slots 2..=200 (199 distinct non-stackable rows directly in clan_warehouse_items).
+            let mut row_ids = Vec::with_capacity(199);
+            for _ in 0..199 {
+                let it = st
+                    .add_item(
+                        leader_id,
+                        crate::persistence::AddItemSpec {
+                            self_id: 1,
+                            name: "Short Sword".to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap();
+                let sword_id = it.iter().rev().find(|r| r.self_id == 1).unwrap().id;
+                row_ids.push(sword_id);
+            }
+            row_ids
+        };
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_skills.remove(&1371);
+        }
+        // Deposit 20 swords -> total clan WH slots = 21 (> 20), proving shared 200 cap applies.
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        let mut first_batch = Vec::with_capacity(40);
+        for &id in &extra_item_ids[..20] {
+            first_batch.push(id as i32);
+            first_batch.push(1);
+        }
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(first_batch), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                21,
+                "expand_storage_level=0 leader must deposit past 20 into shared 200-slot clan WH"
+            );
+        }
+        // Deposit remaining 179 swords in chunks <= MAX_WAREHOUSE_LINES (100).
+        for chunk in extra_item_ids[20..].chunks(MAX_WAREHOUSE_LINES) {
+            out.clear();
+            handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+            let mut batch = Vec::with_capacity(chunk.len() * 2);
+            for &id in chunk {
+                batch.push(id as i32);
+                batch.push(1);
+            }
+            out.clear();
+            runtime.on_warehouse_deposit(&mut state, conn_id, Some(batch), &mut out);
+        }
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                CLAN_WAREHOUSE_SHARED_CAPACITY,
+                "clan WH fills to exact shared capacity 200"
+            );
+        }
+        // Negative control: slot 201 is rejected by on_warehouse_deposit.
+        let overflow_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                leader_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1,
+                    name: "Short Sword".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find(|r| r.self_id == 1)
+            .unwrap()
+            .id
+        };
+        out.clear();
+        handle_bypass_warehouse(&runtime, &mut state, conn_id, &["warehouse", "clan-deposit"], &mut out);
+        out.clear();
+        runtime.on_warehouse_deposit(&mut state, conn_id, Some(vec![overflow_id as i32, 1]), &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(
+                st.fetch_clan_warehouse_items(leader_id, clan_id)
+                    .unwrap()
+                    .len(),
+                CLAN_WAREHOUSE_SHARED_CAPACITY,
+                "slot 201 must be rejected at shared capacity 200"
             );
         }
     }

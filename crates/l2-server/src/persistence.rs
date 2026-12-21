@@ -6277,7 +6277,7 @@ fn tx_move_item_to_wh_table(
             (None, WhOwnerDest::Character(cid)) => tx
                 .query_row(
                     "SELECT id, name, amount FROM warehouse_items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND petData IS NULL AND amount > 0 \
                      ORDER BY id LIMIT 1",
                     params![cid, self_id_i64, enchant],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -11003,13 +11003,13 @@ impl WorldStore {
 
         let mut bag_stmt = tx
             .prepare(
-                "SELECT selfId, amount, enchant, petData FROM items \
+                "SELECT selfId, amount, enchant, equipped, petData FROM items \
                  WHERE characterId = ?1 AND amount > 0 ORDER BY id",
             )
             .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-        let bag_rows: Vec<(i64, i64, i64, Option<String>)> = bag_stmt
+        let bag_rows: Vec<(i64, i64, i64, i64, Option<String>)> = bag_stmt
             .query_map(params![character_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })
             .map_err(|e| WarehouseError::Io(sql_err(e)))?
             .collect::<Result<Vec<_>, _>>()
@@ -11019,7 +11019,7 @@ impl WorldStore {
         let mut current_slots: usize = 0;
         let mut current_load = 0.0f64;
         let mut stacks: HashMap<(u32, i64), i64> = HashMap::new();
-        for (row_self_id_i64, row_amount, row_enchant, row_pet) in bag_rows {
+        for (row_self_id_i64, row_amount, row_enchant, row_equipped, row_pet) in bag_rows {
             if row_amount <= 0 {
                 continue;
             }
@@ -11037,7 +11037,7 @@ impl WorldStore {
                 .unwrap_or(0.0);
             if row_stackable {
                 current_slots = current_slots.saturating_add(1);
-                if row_pet.is_none() {
+                if row_equipped == 0 && row_pet.is_none() {
                     stacks
                         .entry((row_self_id, row_enchant.max(0)))
                         .or_insert(row_amount);
@@ -11447,13 +11447,13 @@ impl WorldStore {
             tx_inventory_slot_limit(&tx, character_id, race).map_err(WarehouseError::Io)?;
         let mut bag_stmt = tx
             .prepare(
-                "SELECT selfId, amount, enchant, petData FROM items \
+                "SELECT selfId, amount, enchant, equipped, petData FROM items \
                  WHERE characterId = ?1 AND amount > 0 ORDER BY id",
             )
             .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-        let bag_rows: Vec<(i64, i64, i64, Option<String>)> = bag_stmt
+        let bag_rows: Vec<(i64, i64, i64, i64, Option<String>)> = bag_stmt
             .query_map(params![character_id], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })
             .map_err(|e| WarehouseError::Io(sql_err(e)))?
             .collect::<Result<Vec<_>, _>>()
@@ -11463,7 +11463,7 @@ impl WorldStore {
         let mut current_slots: usize = 0;
         let mut current_load = 0.0f64;
         let mut stacks: HashMap<(u32, i64), i64> = HashMap::new();
-        for (row_self_id_i64, row_amount, row_enchant, row_pet) in bag_rows {
+        for (row_self_id_i64, row_amount, row_enchant, row_equipped, row_pet) in bag_rows {
             if row_amount <= 0 {
                 continue;
             }
@@ -11481,7 +11481,7 @@ impl WorldStore {
                 .unwrap_or(0.0);
             if row_stackable {
                 current_slots = current_slots.saturating_add(1);
-                if row_pet.is_none() {
+                if row_equipped == 0 && row_pet.is_none() {
                     stacks
                         .entry((row_self_id, row_enchant.max(0)))
                         .or_insert(row_amount);
@@ -16554,6 +16554,44 @@ mod tests {
         );
         assert_eq!(trade_item_total(&s3, a3, 57), 100);
         assert_eq!(trade_item_total(&s3, b3, 57), MAX_STACK as i64 - 5 + 10);
+    }
+
+    #[test]
+    fn settle_player_trade_allows_valid_two_sided_adena_swap_and_rejects_net_overflow() {
+        // Positive control: B holds 1.5B and offers 1.0B; A holds 1.6B and offers 1.6B.
+        // Pre-outgoing B would exceed MAX_STACK (3.1B), but post-outgoing B nets to 2.1B.
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-two-sided-adena-ok");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 1_600_000_000, true);
+        let b_adena = trade_add_stack(&mut s, b_id, 57, 1_500_000_000, true);
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[trade_line(a_adena, 57, 1_600_000_000, 0, true)],
+            &[trade_line(b_adena, 57, 1_000_000_000, 0, true)],
+            100_000.0,
+            100_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 57), 1_000_000_000);
+        assert_eq!(trade_item_total(&s, b_id, 57), 2_100_000_000);
+
+        // Negative control: A offers 1.7B -> B nets to 2.2B (> MAX_STACK) -> StackOverflow.
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-two-sided-adena-overflow");
+        let a2_adena = trade_add_stack(&mut s2, a2, 57, 1_700_000_000, true);
+        let b2_adena = trade_add_stack(&mut s2, b2, 57, 1_500_000_000, true);
+        let err = s2
+            .settle_player_trade(
+                a2,
+                b2,
+                &[trade_line(a2_adena, 57, 1_700_000_000, 0, true)],
+                &[trade_line(b2_adena, 57, 1_000_000_000, 0, true)],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err();
+        assert_eq!(err, PlayerTradeFailure::StackOverflow);
+        assert_eq!(trade_item_total(&s2, a2, 57), 1_700_000_000);
+        assert_eq!(trade_item_total(&s2, b2, 57), 1_500_000_000);
     }
 
     #[test]

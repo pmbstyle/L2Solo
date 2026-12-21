@@ -459,7 +459,15 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/craft.rs",
-          "symbol": "craft_level_for"
+          "symbol": "check_manufacture_batch"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "strip_recipe_scroll_material"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "check_station_order"
         }
       ]
     },

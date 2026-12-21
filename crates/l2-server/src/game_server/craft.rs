@@ -11,8 +11,11 @@ use l2_items_core::recipe_items::RecipeItemAmount;
 use l2_items_core::store_craft::{
     build_material_plan as build_material_plan_core,
     check_craft_limits as check_craft_limits_core,
+    check_manufacture_batch,
+    check_station_order,
     craft_level_for as craft_level_for_core,
     store_row_count_allowed, store_title_length_valid,
+    strip_recipe_scroll_material,
     CraftInventoryItem, MAX_STORE_TITLE_CHARS,
 };
 use l2_world_data::ADENA_ITEM_ID;
@@ -30,7 +33,7 @@ use super::*;
 const CREATE_ITEM_SKILL_ID: i32 = 172;
 const CREATE_COMMON_ITEM_SKILL_ID: i32 = 1320;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
-const MAX_MANUFACTURE_ENTRIES: usize = 20;
+const MAX_MANUFACTURE_ENTRIES: usize = 100;
 const MANUFACTURE_INTERACT_RANGE: f64 = 150.0;
 const MANUFACTURE_CRAFT_RANGE: f64 = 300.0;
 
@@ -963,8 +966,9 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let Some(product_wire) = u32::try_from(recipe.product_id)
-            .ok()
+        let Some(product_wire) = (recipe.product_count > 0)
+            .then(|| u32::try_from(recipe.product_id).ok())
+            .flatten()
             .and_then(|pid| self.world_data.item_wire.get(&pid))
         else {
             let fail = encode_action_failed();
@@ -1066,12 +1070,38 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
         };
 
+        let (batch_ok, checked_fee) = check_manufacture_batch(fee, 1);
         let (mp_ok, crafter_next_mp) =
             l2_items_core::store_craft::check_craft_mp(crafter_mp, f64::from(recipe.mp_cost.max(0)));
-        if !mp_ok {
+        let station_order =
+            check_station_order(i64::from(recipe.success_rate), 1, false, false, batch_ok && mp_ok);
+        if !station_order.allowed {
             fail_with_info(state, outbound);
             return;
         }
+        let fee = checked_fee;
+        let raw_materials: Vec<(u32, i64)> = recipe
+            .materials
+            .iter()
+            .filter_map(|m| {
+                u32::try_from(m.self_id)
+                    .ok()
+                    .map(|id| (id, i64::from(m.amount)))
+            })
+            .collect();
+        let filtered_materials: Vec<RecipeItemAmount> = if recipe.recipe_item_id > 0 {
+            strip_recipe_scroll_material(recipe.recipe_item_id as u32, &raw_materials)
+                .into_iter()
+                .filter_map(|(self_id, amount)| {
+                    Some(RecipeItemAmount {
+                        self_id: i32::try_from(self_id).ok()?,
+                        amount: i32::try_from(amount).ok()?,
+                    })
+                })
+                .collect()
+        } else {
+            recipe.materials.clone()
+        };
 
         let inv_limit = inventory_limit(buyer_race, buyer_expand_inv);
         let raw_roll = state.npc_world.rng.next_f64();
@@ -1110,7 +1140,7 @@ impl GameRuntime {
                 return;
             }
             let Some((consumed, consumed_load)) =
-                build_material_plan(&self.world_data, &buyer_ch.items, &recipe.materials)
+                build_material_plan(&self.world_data, &buyer_ch.items, &filtered_materials)
             else {
                 drop(st);
                 fail_with_info(state, outbound);

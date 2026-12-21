@@ -1782,7 +1782,7 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     failed.push(packet(0xba, &[])); // HennaList
     failed.push(d_packet(0xbb, 1)); // HennaItemInfo
     failed.push(d_packet(0xbc, 1)); // HennaEquip
-    // ActionUse (0x45) known actions whose native domains are not implemented.
+    // ActionUse (0x45) actions whose native domains are unimplemented or fail precondition guards.
     for action_id in [0x10, 0x13, 0x16, 0x25, 0x26, 0x28, 0x33] {
         let mut basic = vec![0x45];
         push_d(&mut basic, action_id);
