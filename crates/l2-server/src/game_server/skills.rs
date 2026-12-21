@@ -11,14 +11,20 @@ use l2_hot_combat_core::{
     action_stop_coords, balance_life, c4_calc_melee_damage, calc_death_link_power, calc_fatal_power,
     calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, combat_point_damage,
     combat_point_heal, distance_2d, magic_critical_rate, mana_heal_amount, mana_heal_percent,
-    mana_recharge_amount, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
-    DamageTrait, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
+    mana_recharge_amount, movement_stop_radius, physical_skill_crit_rate,
+    resolve_damage_edge_rounding, resolve_magic_skill_hit, skill_reflects, DamageTrait,
+    MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
 };
 use l2_cold_world_core::hit_rules::{calc_drain_heal, calc_heal_amount};
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_c4_rules_core::calc_resurrect_restore_pct;
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
-use l2_skills_core::lifecycle::apply_give_sp;
+use l2_skills_core::lifecycle::{
+    aggro_hate_for_skill, aggro_reduce_amount, apply_give_sp, calc_heal_clamped,
+    calc_heal_percent, calc_heal_with_gain_mul, is_cleanse_skill_type, select_bane_effects,
+    select_cancel_effects, select_negate_effects, select_skill_targets, CleanEffectEntry,
+    TargetCandidate,
+};
 use l2_skills_core::skill_rules::{resolve_rule, shot_boosts_heal, SkillSemantic};
 use l2_world_data::restart::{
     chaotic_respawn_coords, evaluate_recall_escape, respawn_coords, RecallEscapeState,
@@ -56,6 +62,11 @@ pub(super) enum CastLandingKind {
     HealCleanse,
     GiveSp,
     Recall,
+    Cancel,
+    Bane,
+    Negate,
+    AggroHate,
+    AggroReduce,
 }
 
 impl CastLandingKind {
@@ -74,6 +85,11 @@ impl CastLandingKind {
             "healCleanse" => Self::HealCleanse,
             "giveSp" => Self::GiveSp,
             "recall" => Self::Recall,
+            "cancel" => Self::Cancel,
+            "bane" => Self::Bane,
+            "negate" => Self::Negate,
+            "aggro" | "aggroHate" => Self::AggroHate,
+            "aggroRemove" | "aggroReduceChar" => Self::AggroReduce,
             _ => Self::None,
         }
     }
@@ -93,6 +109,11 @@ impl CastLandingKind {
             Self::HealCleanse => "healCleanse",
             Self::GiveSp => "giveSp",
             Self::Recall => "recall",
+            Self::Cancel => "cancel",
+            Self::Bane => "bane",
+            Self::Negate => "negate",
+            Self::AggroHate => "aggroHate",
+            Self::AggroReduce => "aggroRemove",
             Self::None => "",
         }
     }
@@ -238,10 +259,6 @@ fn is_effect_skill_type(skill_type: &str) -> bool {
 
 fn is_drain_skill_type(skill_type: &str) -> bool {
     skill_type == "drain"
-}
-
-fn is_cleanse_skill_type(skill_type: &str) -> bool {
-    matches!(skill_type, "cleanse" | "healCleanse")
 }
 
 /// Required reagent (item_id, count) for a cast: semantic override first, then
@@ -1634,6 +1651,7 @@ pub(super) fn tick_player_skill_cast(
             }
 
             let mut landing_rejected = false;
+            let mut reflected_to_caster = false;
             if cast.is_summon_skill {
                 if let Some((def, level_def)) = world_data
                     .skill_def(cast.skill_id)
@@ -1658,11 +1676,27 @@ pub(super) fn tick_player_skill_cast(
                 }
             } else if cast.is_drain_skill {
                 apply_skill_drain(
-                    world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    player_id,
+                    &cast,
+                    now_ms,
+                    &mut reflected_to_caster,
+                    outbound,
                 );
             } else if cast.is_damage_skill {
                 landing_rejected = !apply_skill_damage(
-                    world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    player_id,
+                    &cast,
+                    now_ms,
+                    &mut reflected_to_caster,
+                    outbound,
                 );
             } else if cast.is_resurrect_skill {
                 apply_resurrection_skill(
@@ -1714,12 +1748,12 @@ pub(super) fn tick_player_skill_cast(
                     | CastLandingKind::HealStatic
                     | CastLandingKind::HealHot => {
                         apply_skill_heal(
-                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                            world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                         );
                     }
                     CastLandingKind::HealCleanse => {
                         apply_skill_heal(
-                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                            world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                         );
                         apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
                     }
@@ -1732,6 +1766,16 @@ pub(super) fn tick_player_skill_cast(
                         apply_skill_recall(
                             world_data, store, state, conn_id, player_id, &cast, outbound,
                         );
+                    }
+                    CastLandingKind::Cancel
+                    | CastLandingKind::Bane
+                    | CastLandingKind::Negate => {
+                        apply_skill_dispel(
+                            world_data, store, state, player_id, &cast, now_ms, outbound,
+                        );
+                    }
+                    CastLandingKind::AggroHate | CastLandingKind::AggroReduce => {
+                        apply_skill_aggro(state, player_id, &cast, now_ms, outbound);
                     }
                     CastLandingKind::None if cast.is_cleanse_skill => {
                         apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
@@ -1751,7 +1795,11 @@ pub(super) fn tick_player_skill_cast(
                     store,
                     state,
                     player_id,
-                    cast.target_id,
+                    if reflected_to_caster {
+                        player_id
+                    } else {
+                        cast.target_id
+                    },
                     cast.skill_id,
                     cast.skill_level,
                     now_ms,
@@ -1887,7 +1935,11 @@ fn compute_skill_damage(
         let skill_crit_rate =
             physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
         let critical = skill_crit_rate > 0.0 && rng.next_f64() * 1000.0 < skill_crit_rate;
-        f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0)
+        let (rounded, _, _) = resolve_damage_edge_rounding(
+            raw * eff_modifier * if critical { 2.0 } else { 1.0 },
+            "truncTowardZero",
+        );
+        f64_to_i32(rounded).max(0)
     }
 }
 
@@ -1900,6 +1952,7 @@ fn apply_skill_damage(
     player_id: u32,
     cast: &PlayerActiveCast,
     now_ms: u64,
+    reflected_to_caster: &mut bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
     // Blow skills (`Formulas.calcBlowDamage` + land roll) and sonic/force charge
@@ -1948,6 +2001,26 @@ fn apply_skill_damage(
     );
 
     if damage > 0 {
+        let reflect_chance = if cast.target_id != player_id {
+            target_reflect_skill_chance(state, cast.target_id, cast.magic_skill, now_ms)
+        } else {
+            0.0
+        };
+        if reflect_chance > 0.0 && skill_reflects(reflect_chance, state.npc_world.rng.next_f64()) {
+            *reflected_to_caster = true;
+            super::combat::apply_damage_with_stats_overhit(
+                world_data,
+                store,
+                state,
+                cast.target_id,
+                player_id,
+                damage,
+                now_ms,
+                false,
+                outbound,
+            );
+            return true;
+        }
         let hit_msg = encode_console_text(
             CONSOLE_ACTOR_HIT,
             &[ConsoleParam::Int {
@@ -2008,6 +2081,7 @@ fn apply_skill_drain(
     player_id: u32,
     cast: &PlayerActiveCast,
     now_ms: u64,
+    reflected_to_caster: &mut bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some((attacker_level, combat_stats)) = state
@@ -2059,6 +2133,26 @@ fn apply_skill_drain(
 
     let mut hp_lost = 0i32;
     if damage > 0 {
+        let reflect_chance = if cast.target_id != player_id {
+            target_reflect_skill_chance(state, cast.target_id, cast.magic_skill, now_ms)
+        } else {
+            0.0
+        };
+        if reflect_chance > 0.0 && skill_reflects(reflect_chance, state.npc_world.rng.next_f64()) {
+            *reflected_to_caster = true;
+            super::combat::apply_damage_with_stats_overhit(
+                world_data,
+                store,
+                state,
+                cast.target_id,
+                player_id,
+                damage,
+                now_ms,
+                false,
+                outbound,
+            );
+            return;
+        }
         let hit_msg = encode_console_text(
             CONSOLE_ACTOR_HIT,
             &[ConsoleParam::Int {
@@ -2234,6 +2328,297 @@ fn apply_skill_cleanse(
         }
     }
     removed
+}
+
+fn target_gain_hp_mul(state: &WorldState, target_id: u32, now_ms: u64) -> f64 {
+    let effs = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        state.sessions.get(&tconn).map(|s| s.effects.as_slice())
+    } else {
+        state.npc_world.npc_effects.get(&target_id).map(Vec::as_slice)
+    };
+    let Some(effs) = effs else {
+        return 1.0;
+    };
+    let mul = effs
+        .iter()
+        .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+        .flat_map(|e| e.stats.iter())
+        .filter(|(k, _)| k == "gainHpMul" || k == "gainHp")
+        .fold(1.0_f64, |acc, (_, v)| {
+            if v.is_finite() && *v > 0.0 {
+                acc * v
+            } else {
+                acc
+            }
+        });
+    if mul.is_finite() && mul > 0.0 {
+        mul
+    } else {
+        1.0
+    }
+}
+
+fn target_reflect_skill_chance(
+    state: &WorldState,
+    target_id: u32,
+    is_magic: bool,
+    now_ms: u64,
+) -> f64 {
+    if state
+        .hot_world
+        .get_entity(target_id)
+        .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0)
+    {
+        return 0.0;
+    }
+    let effs = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        state.sessions.get(&tconn).map(|s| s.effects.as_slice())
+    } else {
+        state.npc_world.npc_effects.get(&target_id).map(Vec::as_slice)
+    };
+    let Some(effs) = effs else {
+        return 0.0;
+    };
+    let key = if is_magic {
+        "reflectSkillMagic"
+    } else {
+        "reflectSkillPhysic"
+    };
+    effs.iter()
+        .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+        .flat_map(|e| e.stats.iter())
+        .filter(|(k, _)| k == key || k == "reflectSkill")
+        .map(|(_, v)| *v)
+        .sum::<f64>()
+        .max(0.0)
+}
+
+/// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
+/// Supports C4 skill reflection redirection, real `magic_level` lookup, land-rate roll,
+/// `negate_stats` dispatch for `skill_type = "cancel"` skills (342/4094), and NPC viewer refresh.
+fn apply_skill_dispel(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let Some(def) = world_data.skill_def(cast.skill_id) else {
+        return 0;
+    };
+    let Some(level_def) = def.resolve_level_def(cast.skill_level) else {
+        return 0;
+    };
+    let semantic = resolve_rule(
+        cast.skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    let reflect_chance = if cast.target_id != caster_id {
+        target_reflect_skill_chance(state, cast.target_id, cast.magic_skill, now_ms)
+    } else {
+        0.0
+    };
+    let effect_target_id =
+        if reflect_chance > 0.0 && skill_reflects(reflect_chance, state.npc_world.rng.next_f64()) {
+            caster_id
+        } else {
+            cast.target_id
+        };
+    let landed = match semantic.base_land_rate {
+        Some(rate) if rate > 0.0 && rate < 100.0 => state.npc_world.rng.next_f64() * 100.0 < rate,
+        _ => true,
+    };
+    if !landed {
+        return 0;
+    }
+    let target_conn_opt = state.char_to_conn.get(&i64::from(effect_target_id)).copied();
+    let removed_keys = {
+        let effs: &[super::effects::ActiveEffect] = if let Some(tconn) = target_conn_opt {
+            match state.sessions.get(&tconn) {
+                Some(s) => &s.effects,
+                None => return 0,
+            }
+        } else {
+            match state.npc_world.npc_effects.get(&effect_target_id) {
+                Some(v) => v.as_slice(),
+                None => return 0,
+            }
+        };
+        let entries: Vec<CleanEffectEntry<'_>> = effs
+            .iter()
+            .map(|e| {
+                let real_ml = world_data
+                    .skill_def(e.id)
+                    .and_then(|d| {
+                        let lv = d.resolve_level_def(e.level)?;
+                        resolve_rule(
+                            e.id as i32,
+                            lv.level,
+                            &d.name,
+                            lv.power,
+                            f64::from(d.buff),
+                            d.spell,
+                            f64::from(d.distance),
+                        )
+                        .magic_level
+                    })
+                    .map(|ml| ml.round() as i64)
+                    .unwrap_or_else(|| i64::from(e.level) * 10);
+                CleanEffectEntry {
+                    key: &e.key,
+                    category: &e.category,
+                    stack_family: e.stack_family.as_deref(),
+                    kind_type: if e.kind == l2_hot_combat_core::EffectKind::Debuff {
+                        "debuff"
+                    } else {
+                        "buff"
+                    },
+                    level: i64::from(e.level),
+                    magic_level: real_ml,
+                    dispellable: e.dispellable,
+                    debuff: e.kind == l2_hot_combat_core::EffectKind::Debuff,
+                }
+            })
+            .collect();
+        let has_negate_stats = semantic.negate_stats.is_some_and(|s| !s.is_empty());
+        if cast.landing_kind == CastLandingKind::Bane {
+            let mut keys: Vec<String> = Vec::new();
+            for fam in semantic.bane_stack_families.unwrap_or(&[]) {
+                let roll = state.npc_world.rng.next_f64();
+                let sel = select_bane_effects(&entries, fam, i64::from(level_def.level), roll);
+                for k in sel.removed {
+                    if !keys.iter().any(|existing| existing == k) {
+                        keys.push(k.to_string());
+                    }
+                }
+            }
+            keys
+        } else if cast.landing_kind == CastLandingKind::Negate || has_negate_stats {
+            let stats: &[&str] = semantic.negate_stats.unwrap_or(&[]);
+            let sel = select_negate_effects(
+                &entries,
+                stats,
+                semantic.negate_power.unwrap_or(0.0).max(0.0) as i64,
+                landed,
+            );
+            sel.removed.into_iter().map(str::to_string).collect()
+        } else {
+            let rolls: Vec<f64> = (0..entries.len())
+                .map(|_| state.npc_world.rng.next_f64())
+                .collect();
+            let max_c = semantic.max_cancelled.unwrap_or(0.0).max(0.0) as usize;
+            let sel = select_cancel_effects(&entries, max_c, &rolls, landed);
+            sel.removed.into_iter().map(str::to_string).collect()
+        }
+    };
+    if removed_keys.is_empty() {
+        return 0;
+    }
+    if let Some(tconn) = target_conn_opt {
+        let removed = state
+            .sessions
+            .get_mut(&tconn)
+            .map(|s| {
+                let before = s.effects.len();
+                s.effects
+                    .retain(|e| !removed_keys.iter().any(|k| k == &e.key));
+                let count = before - s.effects.len();
+                if count > 0 {
+                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                }
+                count
+            })
+            .unwrap_or(0);
+        if removed > 0 {
+            super::effects::refresh_player_after_effect_change(
+                world_data, store, state, tconn, now_ms, true, outbound,
+            );
+        }
+        removed
+    } else {
+        let mut removed = 0usize;
+        let mut next_ms = None;
+        let mut became_empty = false;
+        if let Some(effs) = state.npc_world.npc_effects.get_mut(&effect_target_id) {
+            let before = effs.len();
+            effs.retain(|e| !removed_keys.iter().any(|k| k == &e.key));
+            removed = before - effs.len();
+            if removed > 0 {
+                next_ms = super::effects::next_expiry_ms(effs);
+                became_empty = effs.is_empty();
+            }
+        }
+        if removed > 0 {
+            if became_empty {
+                state.npc_world.npc_effects.remove(&effect_target_id);
+            }
+            state
+                .npc_world
+                .schedule_effect_expiry(effect_target_id, next_ms);
+            let show = state.npc_world.show_monster_level;
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&effect_target_id),
+                state.hot_world.get_entity(effect_target_id),
+            ) {
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&effect_target_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(npc, &snap, show, effs, now_ms);
+                broadcast_to_npc_viewers(state, effect_target_id, None, &npc_pkt, outbound);
+            }
+        }
+        removed
+    }
+}
+
+/// Applies C4 hate generation (`aggro_hate_for_skill`) or full aggro clear
+/// (`aggro_reduce_amount` when `reduce == 0`) to an NPC target. Partial hate
+/// subtraction awaits the per-actor NPC hate table.
+fn apply_skill_aggro(
+    state: &mut WorldState,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npc_level) = state
+        .npc_world
+        .npcs
+        .get(&cast.target_id)
+        .filter(|n| !n.dead && n.template.is_attackable())
+        .map(|n| i64::from(n.template.level.max(1)))
+    else {
+        return;
+    };
+    match cast.landing_kind {
+        CastLandingKind::AggroHate => {
+            let hate = aggro_hate_for_skill(cast.power.max(0.0).round() as i64, npc_level);
+            if hate > 0 {
+                enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+            }
+        }
+        CastLandingKind::AggroReduce => {
+            let reduce = cast.power.max(0.0).round() as i64;
+            if reduce == 0 && aggro_reduce_amount(1, 0) == 0 {
+                if let Some(npc) = state.npc_world.npcs.get_mut(&cast.target_id) {
+                    if npc.combat.as_ref().is_some_and(|c| c.target_id == player_id) {
+                        npc.combat = None;
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 struct CombatColdRng<'a>(&'a mut l2_hot_combat_core::CombatRng);
@@ -2538,6 +2923,8 @@ fn party_member_targets(
     let Some(members) = state.sim.parties.members_of(party_id) else {
         return targets;
     };
+    let mut candidates: Vec<TargetCandidate> = Vec::new();
+    let mut conn_by_id: Vec<(u32, u64)> = Vec::new();
     for &member_char_id in members {
         let member_id = member_char_id as u32;
         if member_id == player_id {
@@ -2556,17 +2943,28 @@ fn party_member_targets(
         let Some(msnap) = state.hot_world.get_entity(member_id) else {
             continue;
         };
-        if radius > 0.0
-            && distance_2d(
-                f64::from(psnap.x),
-                f64::from(psnap.y),
-                f64::from(msnap.x),
-                f64::from(msnap.y),
-            ) > radius
-        {
-            continue;
+        candidates.push(TargetCandidate {
+            id: i64::from(member_id),
+            x: f64::from(msnap.x),
+            y: f64::from(msnap.y),
+            party: true,
+            enemy: false,
+            alive: (msnap.flags & FLAG_ALIVE) != 0,
+        });
+        conn_by_id.push((member_id, member_conn));
+    }
+    let selected = select_skill_targets(
+        "party",
+        radius,
+        f64::from(psnap.x),
+        f64::from(psnap.y),
+        0.0,
+        &candidates,
+    );
+    for id in selected {
+        if let Some(entry) = conn_by_id.iter().find(|(mid, _)| i64::from(*mid) == id) {
+            targets.push(*entry);
         }
-        targets.push((member_id, member_conn));
     }
     targets
 }
@@ -2997,6 +3395,7 @@ fn apply_skill_heal(
     conn_id: u64,
     player_id: u32,
     cast: &PlayerActiveCast,
+    now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let shots = super::shots::loaded_shots(state, conn_id);
@@ -3028,17 +3427,20 @@ fn apply_skill_heal(
         }
         let max_hp = f64::from(snap.max_hp);
         let cur_hp = f64::from(snap.hp);
+        let gain_hp_mul = target_gain_hp_mul(state, tid, now_ms);
         let heal_amount = match cast.landing_kind {
-            CastLandingKind::HealPercent => {
-                calc_heal_amount((max_hp * cast.power.max(0.0)) / 100.0, false, false)
+            CastLandingKind::HealPercent => calc_heal_percent(max_hp, cast.power),
+            CastLandingKind::HealStatic => calc_heal_amount(cast.power, false, false),
+            _ => {
+                let raw = calc_heal_amount(
+                    cast.power,
+                    boost_allowed && shots.spiritshot,
+                    boost_allowed && shots.blessed_active(),
+                );
+                calc_heal_with_gain_mul(raw, gain_hp_mul)
             }
-            _ => calc_heal_amount(
-                cast.power,
-                boost_allowed && shots.spiritshot,
-                boost_allowed && shots.blessed_active(),
-            ),
         };
-        let new_hp = (cur_hp + heal_amount).clamp(0.0, max_hp) as f32;
+        let new_hp = calc_heal_clamped(cur_hp, max_hp, heal_amount) as f32;
         let new_mp = if cast.landing_kind == CastLandingKind::HealPercent
             && cast.mana_heal_percent > 0.0
         {
@@ -4320,7 +4722,7 @@ mod tests {
         state.npc_world.rng = CombatRng::new(1);
         let mut out = Vec::new();
         apply_skill_drain(
-            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now, &mut out,
+            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now, &mut false, &mut out,
         );
         let target_hp_lost = 1000.0 - f64::from(state.hot_world.get_entity(target).unwrap().hp);
         let caster_hp = f64::from(state.hot_world.get_entity(player_id).unwrap().hp);
@@ -4346,7 +4748,7 @@ mod tests {
         state.npc_world.rng = CombatRng::new(1);
         let mut out2 = Vec::new();
         apply_skill_drain(
-            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now + 10, &mut out2,
+            &world_data, &store, &mut state, 1, player_id, &drain_cast(target, 10.0), now + 10, &mut false, &mut out2,
         );
         let target_hp_after = f64::from(state.hot_world.get_entity(target).unwrap().hp);
         let target_cp_after = f64::from(state.hot_world.get_entity(target).unwrap().cp);
@@ -5625,5 +6027,297 @@ mod tests {
             super::bot_visibility::bot_tracked_cp(&state, i64::from(bot_id)),
             Some(500.0)
         );
+    }
+
+    #[test]
+    fn d3_heal_dispel_aggro_reflect_and_party_targets_contract() {
+        let (mut world_data, store, mut state, player_id, mob_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        if let Ok(full) = LoadedWorldData::load_from_dir(&real_data_dir) {
+            world_data = full;
+        }
+        let now = state.wall_clock.now_ms();
+
+        // 1. apply_skill_heal respects gainHpMul, healPercent, and clamp.
+        let _ = state.hot_world.set_vitals(player_id, 500.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "test_gain_hp".to_string(),
+            id: 9901,
+            level: 1,
+            name: "Gain HP Test".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("gainHpMul".to_string(), 1.2)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: player_id,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 1,
+        });
+        let mut heal_cast = PlayerActiveCast {
+            skill_id: 1011,
+            skill_level: 1,
+            magic_skill: true,
+            trait_kind: DamageTrait::None,
+            target_id: player_id,
+            hp_cost: 0.0,
+            mp_cost: 0.0,
+            power: 100.0,
+            base_crit_rate: 0.0,
+            magic_level: 1.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: false,
+            is_damage_skill: false,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind: CastLandingKind::Heal,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now,
+            cool_end_ms: now,
+            landed: false,
+        };
+        let mut out = Vec::new();
+        apply_skill_heal(&world_data, &store, &mut state, 1, player_id, &heal_cast, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 620.0, "gainHpMul 1.2 boosts 100 -> 120");
+
+        // Negative control: HealStatic ignores gainHpMul and clamps to maxHp.
+        heal_cast.landing_kind = CastLandingKind::HealStatic;
+        heal_cast.power = 100.0;
+        apply_skill_heal(&world_data, &store, &mut state, 1, player_id, &heal_cast, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 720.0, "healStatic ignores gainHpMul");
+        heal_cast.landing_kind = CastLandingKind::HealPercent;
+        heal_cast.power = 50.0;
+        apply_skill_heal(&world_data, &store, &mut state, 1, player_id, &heal_cast, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 1000.0, "healPercent clamps to maxHp");
+
+        // 2. target_reflect_skill_chance matches magic vs physic and excludes raid bosses.
+        state.sessions.get_mut(&1).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "test_reflect".to_string(),
+            id: 9902,
+            level: 1,
+            name: "Reflect Test".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: false,
+            toggle: false,
+            stats: vec![("reflectSkillMagic".to_string(), 30.0), ("reflectSkillPhysic".to_string(), 10.0)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: player_id,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 2,
+        });
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 30.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 10.0);
+        let pflags = state.hot_world.get_entity(player_id).unwrap().flags;
+        let _ = state.hot_world.set_flags(player_id, pflags | l2_hot_world_core::FLAG_RAID_BOSS);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 0.0, "raid boss excluded from skill reflect");
+        let _ = state.hot_world.set_flags(player_id, pflags);
+
+        // 3. apply_skill_dispel (cancel) removes dispellable buffs and keeps non-dispellable ones.
+        let mut cancel_cast = heal_cast.clone();
+        cancel_cast.skill_id = 1056; // Cancel
+        cancel_cast.skill_level = 1;
+        cancel_cast.landing_kind = CastLandingKind::Cancel;
+        // Ensure winning rolls for both cancel's land check (if < 100%) and the dispellable buff (75%).
+        let mut cancel_seed = 1u64;
+        for s in 1..2000u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            let r1 = rng.next_f64();
+            let r2 = rng.next_f64();
+            if r1 * 100.0 < 20.0 && r2 * 100.0 < 75.0 {
+                cancel_seed = s;
+                break;
+            }
+        }
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(cancel_seed);
+        let removed_cancel =
+            apply_skill_dispel(&world_data, &store, &mut state, player_id, &cancel_cast, now, &mut out);
+        assert!(removed_cancel >= 1, "cancel must remove dispellable buff (positive control)");
+        assert!(
+            !state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "test_gain_hp"),
+            "dispellable buff test_gain_hp must be removed by cancel"
+        );
+        assert!(
+            state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "test_reflect"),
+            "non-dispellable effect must survive cancel"
+        );
+
+        // 3b. Real skill 342 (Touch of Death) has skill_type="cancel" with negate_stats
+        // and must dispatch to deterministic negate (removing matching debuff).
+        let mut shock_eff = state.sessions.get(&1).unwrap().effects[0].clone();
+        shock_eff.key = "shock".to_string();
+        shock_eff.category = "SHOCK".to_string();
+        shock_eff.kind = l2_hot_combat_core::EffectKind::Debuff;
+        shock_eff.dispellable = true;
+        shock_eff.id = 100;
+        state.sessions.get_mut(&1).unwrap().effects.push(shock_eff);
+        let mut negate_cast = heal_cast.clone();
+        negate_cast.skill_id = 342;
+        negate_cast.skill_level = 1;
+        negate_cast.landing_kind = CastLandingKind::Cancel;
+        let mut negate_seed = 1u64;
+        for s in 1..200u64 {
+            let mut rng = l2_hot_combat_core::CombatRng::new(s);
+            if rng.next_f64() * 100.0 < 40.0 {
+                negate_seed = s;
+                break;
+            }
+        }
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(negate_seed);
+        let removed_negate =
+            apply_skill_dispel(&world_data, &store, &mut state, player_id, &negate_cast, now, &mut out);
+        assert!(removed_negate >= 1, "skill 342 negate must remove matching shock debuff (positive control)");
+        assert!(
+            !state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "shock"),
+            "matching shock debuff must be removed by skill 342 negate"
+        );
+        // Non-dispellable reflect must still survive 342.
+        assert!(
+            state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "test_reflect"),
+            "non-dispellable effect must survive negate"
+        );
+
+        // 4. apply_skill_aggro engages then clears NPC combat (reduce == 0 only).
+        let mut aggro_cast = heal_cast.clone();
+        aggro_cast.target_id = mob_id;
+        aggro_cast.landing_kind = CastLandingKind::AggroHate;
+        aggro_cast.power = 100.0;
+        apply_skill_aggro(&mut state, player_id, &aggro_cast, now, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&mob_id).unwrap().combat.is_some(),
+            "aggro hate engages NPC"
+        );
+        aggro_cast.landing_kind = CastLandingKind::AggroReduce;
+        aggro_cast.power = 50.0;
+        apply_skill_aggro(&mut state, player_id, &aggro_cast, now, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&mob_id).unwrap().combat.is_some(),
+            "partial aggro reduce must not blindly drop combat without a real hate table"
+        );
+        aggro_cast.power = 0.0;
+        apply_skill_aggro(&mut state, player_id, &aggro_cast, now, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&mob_id).unwrap().combat.is_none(),
+            "aggro reduce 0 drops NPC combat"
+        );
+
+        // 5. party_member_targets includes caster and excludes out-of-range and dead party members.
+        let ally = add_second_player(&mut state, &store, &world_data, 2, "HeadlessAlly", 500.0, 0.0);
+        let ally_conn = *state.char_to_conn.get(&i64::from(ally)).unwrap();
+        let pid = state.sim.parties.insert_test_party(
+            i64::from(player_id),
+            0,
+            &[
+                (i64::from(player_id), "HeadlessCaster"),
+                (i64::from(ally), "HeadlessAlly"),
+            ],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+        state.sessions.get_mut(&ally_conn).unwrap().party_id = Some(pid);
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_position(ally, psnap.x + 50.0, psnap.y, psnap.z);
+        assert_eq!(party_member_targets(&state, 1, player_id, 200.0).len(), 2);
+        let _ = state.hot_world.set_position(ally, psnap.x + 500.0, psnap.y, psnap.z);
+        assert_eq!(party_member_targets(&state, 1, player_id, 200.0).len(), 1);
+        let _ = state.hot_world.set_position(ally, psnap.x + 50.0, psnap.y, psnap.z);
+        let aflags = state.hot_world.get_entity(ally).unwrap().flags;
+        let _ = state.hot_world.set_flags(ally, aflags & !FLAG_ALIVE);
+        assert_eq!(party_member_targets(&state, 1, player_id, 200.0).len(), 1, "dead party member excluded");
+
+        // 6. Live redirected skill reflection: target with 100% reflectSkillMagic takes 0
+        // damage while caster takes reflected damage.
+        let _ = state.hot_world.set_flags(ally, aflags | FLAG_ALIVE);
+        let _ = state.hot_world.set_vitals(player_id, 1000.0, 1000.0, 500.0, 500.0, 0.0, 0.0);
+        let _ = state.hot_world.set_vitals(ally, 1000.0, 1000.0, 500.0, 500.0, 0.0, 0.0);
+        state.sessions.get_mut(&ally_conn).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "mirror_100".to_string(),
+            id: 9906,
+            level: 1,
+            name: "Mirror 100".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: false,
+            toggle: false,
+            stats: vec![("reflectSkillMagic".to_string(), 100.0)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: ally,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 3,
+        });
+        let mut dmg_cast = heal_cast.clone();
+        dmg_cast.skill_id = 1177;
+        dmg_cast.skill_level = 1;
+        dmg_cast.magic_skill = true;
+        dmg_cast.is_damage_skill = true;
+        dmg_cast.is_enemy_target = true;
+        dmg_cast.target_id = ally;
+        dmg_cast.power = 200.0;
+        dmg_cast.rolls_magic_level = false;
+        let mut dmg_reflected = false;
+        let _ = apply_skill_damage(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            player_id,
+            &dmg_cast,
+            now,
+            &mut dmg_reflected,
+            &mut out,
+        );
+        assert!(dmg_reflected, "reflected_to_caster flag must be set");
+        assert_eq!(state.hot_world.get_entity(ally).unwrap().hp, 1000.0, "reflected spell must deal 0 damage to target");
+        assert!(state.hot_world.get_entity(player_id).unwrap().hp < 1000.0, "reflected spell must damage caster");
     }
 }
