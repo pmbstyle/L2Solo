@@ -15,7 +15,8 @@ use l2_c4_protocol::game_responses::{
     encode_private_store_buy_msg, encode_private_store_msg, ConsoleParam,
 };
 use l2_items_core::store_craft::{
-    is_restricted_store_item_with_pet, MAX_STORE_TITLE_CHARS,
+    is_restricted_store_item_with_pet, max_private_buy_limit, store_row_count_allowed,
+    MAX_STORE_TITLE_CHARS,
 };
 use l2_world_data::ADENA_ITEM_ID;
 
@@ -235,7 +236,10 @@ pub(super) fn can_manage_store(state: &WorldState, conn_id: u64) -> bool {
     let Some(session) = state.sessions.get(&conn_id) else {
         return false;
     };
-    if session.phase != ConnPhase::InWorld || session.active_enchant_item.is_some() {
+    if session.phase != ConnPhase::InWorld
+        || session.active_enchant_item.is_some()
+        || session.active_trade.is_some()
+    {
         return false;
     }
     let Some(actor) = session.actor.as_ref() else {
@@ -856,12 +860,15 @@ impl GameRuntime {
             s.active_warehouse = None;
             s.active_enchant_item = None;
             s.active_multisell = None;
+            s.manufacture_shop = None;
             let actor = s.actor.as_mut()?;
             actor.private_store_type = PRIVATE_STORE_BUY_MANAGE;
             Some((actor.char_id, s.login_max_item_id))
         }) else {
             return;
         };
+
+        clear_viewer_windows(state, char_id);
 
         set_posture(state, conn_id, false, outbound);
         broadcast_store_state(&self.world_data, &self.store, state, conn_id, None, outbound);
@@ -990,7 +997,7 @@ impl GameRuntime {
         }
         let count = rows_flat.len() / 4;
         let limit = buy_limit(race, expand_trade) as usize;
-        if count < 1 || count > limit {
+        if !store_row_count_allowed(limit as i64, count as i64) {
             send_ex_storage_max_count(state, conn_id, outbound);
             send_system_text(
                 &mut state.sessions,
@@ -1019,23 +1026,46 @@ impl GameRuntime {
             let enchant = quad[1].clamp(0, i16::MAX as i32) as i16;
             let qty = i64::from(quad[2]);
             let price = i64::from(quad[3]);
-            if self_id <= 0
-                || self_id as u32 == ADENA_ITEM_ID
-                || qty <= 0
+            let Some(wire) = (self_id > 0)
+                .then(|| self.world_data.item_wire.get(&(self_id as u32)))
+                .flatten()
+            else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let kind = self
+                .world_data
+                .static_world
+                .get_item_meta(self_id as u32)
+                .map(|m| m.kind.as_str());
+            if qty <= 0
                 || price < 0
                 || !seen.insert((self_id as u32, enchant))
-                || !self.world_data.item_wire.contains_key(&(self_id as u32))
+                || is_restricted_store_item_with_pet(
+                    self_id as u32,
+                    qty,
+                    false,
+                    i32::from(wire.class2),
+                    kind,
+                    false,
+                )
+                || super::olympiad::is_hero_weapon_untradeable(self_id as u32)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            let Some(line_cost) = qty.checked_mul(price) else {
+            let Some(line_cost) = qty.checked_mul(price).filter(|&v| v <= i64::from(i32::MAX))
+            else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let Some(next_total) = total_budget.checked_add(line_cost) else {
+            let Some(next_total) = total_budget
+                .checked_add(line_cost)
+                .filter(|&v| v <= i64::from(i32::MAX))
+            else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -1133,7 +1163,10 @@ impl GameRuntime {
     ) {
         let Some((seller_id, seller_store_type, trade_opt)) =
             state.sessions.get(&conn_id).and_then(|s| {
-                if s.phase != ConnPhase::InWorld {
+                if s.phase != ConnPhase::InWorld
+                    || s.active_trade.is_some()
+                    || s.active_enchant_item.is_some()
+                {
                     return None;
                 }
                 let a = s.actor.as_ref()?;
@@ -1159,7 +1192,10 @@ impl GameRuntime {
             || seller_store_type != PRIVATE_STORE_NONE
             || rows_flat.is_empty()
             || rows_flat.len() % 4 != 0
-            || rows_flat.len() / 4 > MAX_SELL_LIMIT
+            || !store_row_count_allowed(
+                i64::from(max_private_buy_limit()),
+                (rows_flat.len() / 4) as i64,
+            )
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1178,9 +1214,10 @@ impl GameRuntime {
         };
         let dx = f64::from(ssnap.x) - f64::from(bsnap.x);
         let dy = f64::from(ssnap.y) - f64::from(bsnap.y);
+        let dz = f64::from(ssnap.z) - f64::from(bsnap.z);
         if (ssnap.flags & FLAG_ALIVE) == 0
             || (bsnap.flags & FLAG_ALIVE) == 0
-            || dx * dx + dy * dy > PRIVATE_STORE_TRADE_RANGE * PRIVATE_STORE_TRADE_RANGE
+            || dx * dx + dy * dy + dz * dz > PRIVATE_STORE_TRADE_RANGE * PRIVATE_STORE_TRADE_RANGE
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1224,14 +1261,23 @@ impl GameRuntime {
         let mut seen_obj = HashSet::new();
         for quad in rows_flat.chunks_exact(4) {
             let object_id = i64::from(quad[0]);
-            let self_id = quad[1] as u32;
+            let Ok(self_id) = u32::try_from(quad[1]).and_then(|v| {
+                if v == 0 {
+                    Err(u32::try_from(-1i32).unwrap_err())
+                } else {
+                    Ok(v)
+                }
+            }) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
             let qty = i64::from(quad[2]);
             let price = i64::from(quad[3]);
             if object_id <= 0
                 || qty <= 0
                 || price < 0
                 || !seen_obj.insert(object_id)
-                || locked_ids.contains(&object_id)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1242,9 +1288,21 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
+            let kind = self
+                .world_data
+                .static_world
+                .get_item_meta(item.self_id)
+                .map(|m| m.kind.as_str());
             if item.self_id != self_id
-                || item.equipped
                 || item.amount < qty
+                || is_restricted_store_item_with_pet(
+                    item.self_id,
+                    item.amount,
+                    item.equipped,
+                    i32::from(item.class2),
+                    kind,
+                    locked_ids.contains(&object_id),
+                )
                 || super::olympiad::is_hero_weapon_untradeable(item.self_id)
             {
                 let fail = encode_action_failed();

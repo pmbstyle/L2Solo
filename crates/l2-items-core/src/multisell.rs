@@ -178,6 +178,10 @@ mod tests {
         );
         assert!(resolve_entry(GALLADUCCI_NPC_ID, 100_001).is_none());
         assert!(resolve_entry(GALLADUCCI_NPC_ID, 0).is_none());
+        assert!(resolve_entry(GALLADUCCI_NPC_ID, -100_000).is_none());
+        assert!(resolve_entry(GALLADUCCI_NPC_ID, 1_600_000).is_none());
+        assert!(fetch_for_npc(99_999).is_empty());
+        assert!(resolve_entry(99_999, 100_000).is_none());
         assert!(is_dual_sword_smith(7300));
         assert!(!is_dual_sword_smith(GALLADUCCI_NPC_ID));
         let pushkin = fetch_for_npc(7300);

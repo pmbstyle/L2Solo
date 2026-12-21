@@ -12,6 +12,7 @@ use l2_items_core::store_craft::{
     build_material_plan as build_material_plan_core,
     check_craft_limits as check_craft_limits_core,
     craft_level_for as craft_level_for_core,
+    store_row_count_allowed, store_title_length_valid,
     CraftInventoryItem, MAX_STORE_TITLE_CHARS,
 };
 use l2_world_data::ADENA_ITEM_ID;
@@ -654,6 +655,9 @@ impl GameRuntime {
                 .filter(|c| !c.is_control())
                 .take(MAX_STORE_TITLE_CHARS)
                 .collect();
+            if !store_title_length_valid(cleaned.chars().count() as i64) {
+                return None;
+            }
             let shop = s.manufacture_shop.as_mut()?;
             shop.title = cleaned.clone();
             Some((actor.char_id, cleaned))
@@ -682,7 +686,12 @@ impl GameRuntime {
             self.on_recipe_shop_manage_quit(state, conn_id, outbound);
             return;
         }
-        if pairs.len() % 2 != 0 || pairs.len() / 2 > MAX_MANUFACTURE_ENTRIES {
+        if pairs.len() % 2 != 0
+            || !store_row_count_allowed(
+                MAX_MANUFACTURE_ENTRIES as i64,
+                (pairs.len() / 2) as i64,
+            )
+        {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -844,8 +853,9 @@ impl GameRuntime {
         };
         let dx = f64::from(bsnap.x) - f64::from(csnap.x);
         let dy = f64::from(bsnap.y) - f64::from(csnap.y);
+        let dz = f64::from(bsnap.z) - f64::from(csnap.z);
         if (csnap.flags & FLAG_ALIVE) == 0
-            || (dx * dx + dy * dy) > (MANUFACTURE_INTERACT_RANGE * MANUFACTURE_INTERACT_RANGE)
+            || (dx * dx + dy * dy + dz * dz) > (MANUFACTURE_INTERACT_RANGE * MANUFACTURE_INTERACT_RANGE)
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, buyer_conn_id, &fail, outbound);
@@ -903,8 +913,9 @@ impl GameRuntime {
         };
         let dx = f64::from(bsnap.x) - f64::from(csnap.x);
         let dy = f64::from(bsnap.y) - f64::from(csnap.y);
+        let dz = f64::from(bsnap.z) - f64::from(csnap.z);
         let listed = (csnap.flags & FLAG_ALIVE) != 0
-            && (dx * dx + dy * dy) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
+            && (dx * dx + dy * dy + dz * dz) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
             && state.sessions.get(&crafter_conn_id).is_some_and(|cs| {
                 cs.phase == ConnPhase::InWorld
                     && cs
@@ -962,7 +973,10 @@ impl GameRuntime {
                     return None;
                 }
                 let actor = s.actor.as_ref()?;
-                if actor.char_id == crafter_id_i64 {
+                if actor.char_id == crafter_id_i64
+                    || actor.private_store_type != PRIVATE_STORE_NONE
+                    || s.viewed_manufacture_crafter != Some(crafter_id_i64)
+                {
                     return None;
                 }
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
@@ -970,6 +984,7 @@ impl GameRuntime {
                 let in_combat = (snap.flags & FLAG_COMBAT) != 0;
                 if !alive
                     || in_combat
+                    || s.active_trade.is_some()
                     || s.active_enchant_item.is_some()
                     || s.combat.is_active()
                     || s.skill_approach.is_some()
@@ -1011,8 +1026,9 @@ impl GameRuntime {
                 let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
                 let dx = f64::from(bsnap.x) - f64::from(csnap.x);
                 let dy = f64::from(bsnap.y) - f64::from(csnap.y);
+                let dz = f64::from(bsnap.z) - f64::from(csnap.z);
                 if (csnap.flags & FLAG_ALIVE) == 0
-                    || (dx * dx + dy * dy) > (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
+                    || (dx * dx + dy * dy + dz * dz) > (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
                 {
                     return None;
                 }
@@ -1219,6 +1235,17 @@ impl GameRuntime {
                 return None;
             }
             let shop = cs.manufacture_shop.clone()?;
+            let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
+            let csnap = state.hot_world.get_entity(crafter_id as u32)?;
+            let dx = f64::from(bsnap.x) - f64::from(csnap.x);
+            let dy = f64::from(bsnap.y) - f64::from(csnap.y);
+            let dz = f64::from(bsnap.z) - f64::from(csnap.z);
+            if (bsnap.flags & FLAG_ALIVE) == 0
+                || (csnap.flags & FLAG_ALIVE) == 0
+                || (dx * dx + dy * dy + dz * dz) > (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
+            {
+                return None;
+            }
             Some((buyer_id, crafter_id, shop))
         }) else {
             let fail = encode_action_failed();
@@ -2062,15 +2089,29 @@ mod tests {
             );
         }
 
-        // Negative guard: force insufficient fee (raise price to 900) -> rejected, no adena/mats moved.
+        // Negative guard: force insufficient fee (raise price to 900), re-interact,
+        // then confirm RecipeShopItemInfo(status=0) + ActionFailed and no adena/mats moved.
         out.clear();
         rt.on_recipe_shop_manage_quit(&mut state, 1, &mut out);
         assert_eq!(state.sessions[&2].viewed_manufacture_crafter, None);
         rt.on_recipe_shop_manage_list(&mut state, 1, &mut out);
         rt.on_recipe_shop_list_set(&mut state, 1, Some(vec![1, 900]), &mut out);
+        rt.on_interact_with_private_store(&mut state, 2, 1, &mut out);
+        assert_eq!(state.sessions[&2].viewed_manufacture_crafter, Some(crafter_id));
         out.clear();
         rt.on_recipe_shop_make_item(&mut state, 2, crafter_id as i32, 1, 0, &mut out);
-        assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x25));
+        let fail_frames = unframe_opcodes(&out);
+        let fail_info = fail_frames
+            .iter()
+            .find(|(_, op, _)| *op == 0xda)
+            .expect("insufficient fee must emit RecipeShopItemInfo(status=0)");
+        let mut fir = PacketReader::new(&fail_info.2);
+        assert_eq!(fir.read_d().unwrap(), crafter_id as i32);
+        assert_eq!(fir.read_d().unwrap(), 1);
+        assert_eq!(fir.read_d().unwrap(), 76);
+        assert_eq!(fir.read_d().unwrap(), 106);
+        assert_eq!(fir.read_d().unwrap(), 0);
+        assert!(fail_frames.iter().any(|(_, op, _)| *op == 0x25));
         {
             let st = store.lock().unwrap();
             let b = st.character_by_id(buyer_id).unwrap();
