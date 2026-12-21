@@ -1946,14 +1946,28 @@ impl LivingWorld {
                 leader.adena,
                 proof_item_id,
             ) {
-                let leader = &mut self.bots[leader_idx];
-                leader.sp = outcome.sp_after;
-                leader.adena = outcome.adena_after;
-                clan.level = outcome.next_level;
-                if let Ok(mut st) = store.lock() {
-                    let _ = st.set_clan_level(clan.id, outcome.next_level);
+                let committed = store
+                    .lock()
+                    .ok()
+                    .and_then(|mut st| {
+                        st.level_up_bot_clan_atomic(
+                            clan.id,
+                            clan.level,
+                            outcome.next_level,
+                            clan.leader_id,
+                            outcome.sp_after,
+                            outcome.adena_after,
+                        )
+                        .ok()
+                    })
+                    .unwrap_or(false);
+                if committed {
+                    let leader = &mut self.bots[leader_idx];
+                    leader.sp = outcome.sp_after;
+                    leader.adena = outcome.adena_after;
+                    clan.level = outcome.next_level;
+                    level_up_events.push(format!("Clan {} leveled up to {}", clan.name, clan.level));
                 }
-                level_up_events.push(format!("Clan {} leveled up to {}", clan.name, clan.level));
             }
         }
         for msg in level_up_events {
@@ -2623,7 +2637,7 @@ impl LivingWorld {
             let start = (hash64((now_ms as u64) ^ (self.market_trades << 8))
                 % self.bots.len() as u64) as usize;
             let scan = self.bots.len().min(128);
-            let buyer_idx_opt = (0..scan).find_map(|offset| {
+            let buyer_opt = (0..scan).find_map(|offset| {
                 let idx = (start + offset) % self.bots.len();
                 let b = &self.bots[idx];
                 if b.id == seller_id || b.adena < adena || b.adena < 0 {
@@ -2634,18 +2648,9 @@ impl LivingWorld {
                     seller_adena as u64,
                     adena as u64,
                 )?;
-                let _ = next;
-                Some(idx)
+                Some((idx, next))
             });
-            let Some(buyer_idx) = buyer_idx_opt else {
-                return;
-            };
-            let transferred = l2_economy_verified::transfer_adena(
-                self.bots[buyer_idx].adena as u64,
-                self.bots[seller_idx].adena as u64,
-                adena as u64,
-            );
-            let Some(next) = transferred else {
+            let Some((buyer_idx, next)) = buyer_opt else {
                 return;
             };
             self.bots[buyer_idx].adena = next.from_adena as i64;
@@ -2659,6 +2664,11 @@ impl LivingWorld {
             if remaining_stock == 0 {
                 self.bots[seller_idx].merchant_title = None;
                 self.bots[seller_idx].activity = "hunting".to_string();
+                let salt = (seller_id as u64) ^ (now_ms as u64);
+                apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
+                self.market.retain(|l| l.owner_id != seller_id);
+            } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
+                l.count = remaining_stock;
             }
 
             let item_id = listing.self_id;
@@ -3641,7 +3651,7 @@ mod tests {
         // reward scale (ColdCombatProfile.adjustedNpcStat + NpcColdRecord
         // max_hp_mul); `BotSpot.npc_exp` now applies the C4 level^2 factor
         // (`calc_acquired_exp`) scaled by Strong Type.
-        // Zero-EXP quest/event NPCs such as 5165 and 5199 are excluded from cold hunting spots (#303).
+        // Zero-EXP quest/event NPCs such as 5165 and 5199 are excluded from cold hunting spots (TON14/L2Solo#303).
         assert!(spot_for(5165).is_none(), "zero-EXP NPC 5165 must be excluded from spots");
         assert!(spot_for(5199).is_none(), "zero-EXP NPC 5199 must be excluded from spots");
         for (npc_id, expected_max_hp) in [
@@ -4083,7 +4093,7 @@ mod tests {
         assert!(!spots.is_empty(), "must build spots");
         assert!(
             spots.iter().all(|s| s.npc_exp > 0.0 && s.npc_exp.is_finite()),
-            "zero-EXP event NPCs must be excluded (#303)"
+            "zero-EXP event NPCs must be excluded (TON14/L2Solo#303)"
         );
         // Positive control: a mid/high-level spot carries level^2-scaled calc_acquired_exp.
         let sample = spots
@@ -4094,7 +4104,7 @@ mod tests {
         let expected = calc_acquired_exp(tmpl.level, tmpl.exp) * tmpl.strong_type_max_hp_mul;
         assert!(
             (sample.npc_exp - expected).abs() < 1e-6 && sample.npc_exp > tmpl.exp * 100.0,
-            "cold spot EXP must include level^2 factor (#302): got {}, raw {}",
+            "cold spot EXP must include level^2 factor (TON14/L2Solo#302): got {}, raw {}",
             sample.npc_exp,
             tmpl.exp
         );
@@ -4105,6 +4115,13 @@ mod tests {
         let delta = simulate_cold_bot(&zero_bot, &world, 10_000, 1.0, 1.0, 1.0, 78);
         assert!(delta.kills >= 1);
         assert_eq!(delta.adena, 100, "0-EXP spot must not mint phantom Adena");
+        // Paired positive control on the same fixture: mob_exp > 0 grants Adena.
+        let mut pos_bot = cold_progress_bot(10, 10.0, 100.0, 10.0);
+        pos_bot.mob_max_hp = 1.0;
+        pos_bot.adena = 100;
+        let pos_delta = simulate_cold_bot(&pos_bot, &world, 10_000, 1.0, 1.0, 1.0, 78);
+        assert!(pos_delta.kills >= 1);
+        assert!(pos_delta.adena > 100, "positive-EXP spot must grant Adena");
     }
 
     #[test]
@@ -4127,6 +4144,20 @@ mod tests {
         assert_eq!(ch.exp, 123_456);
         assert_eq!(ch.sp, 78_910);
         assert_eq!(ch.class_id, bot.class_id as i32);
+        // Unchanged classId with updated level/exp/sp must still mirror via OR guards.
+        bot.level = 26;
+        bot.exp = 234_567;
+        bot.sp = 89_012;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&bot, now + 1_000)])
+            .expect("upsert unchanged classId");
+        let ch2 = store.lock().unwrap().character_by_id(bot.id).expect("char row 2");
+        assert_eq!(ch2.level, 26);
+        assert_eq!(ch2.exp, 234_567);
+        assert_eq!(ch2.sp, 89_012);
+        assert_eq!(ch2.class_id, bot.class_id as i32);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4264,7 +4295,7 @@ mod tests {
         living.tick_market(&world, 20_000);
         assert_eq!(living.market_trades, 1);
         let total_after = living.bots.iter().map(|b| b.adena).sum::<i64>();
-        assert_eq!(total_after, total_before, "AFK market must strictly conserve Adena (#308)");
+        assert_eq!(total_after, total_before, "AFK market must strictly conserve Adena (TON14/L2Solo#308)");
         let s = &living.bots[living.by_id[&seller_id]];
         assert_eq!(s.market_stock, Some(0));
         assert!(s.merchant_title.is_none(), "sold-out shop must close");
@@ -4315,7 +4346,7 @@ mod tests {
         living.bots[living.by_id[&lid]].sp = 0;
         living.bots[living.by_id[&lid]].adena = 0;
         living.review_clans(&world, &cfg, &store, 3_000);
-        assert_eq!(living.clans[0].level, 1, "clan level must never decrease (#309)");
+        assert_eq!(living.clans[0].level, 1, "clan level must never decrease (TON14/L2Solo#309)");
         // Must NEVER exceed CLAN_MAX_LEVEL (5).
         living.clans[0].level = CLAN_MAX_LEVEL;
         living.bots[living.by_id[&lid]].sp = 10_000_000;
