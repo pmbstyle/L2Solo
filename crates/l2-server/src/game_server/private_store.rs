@@ -327,12 +327,16 @@ impl GameRuntime {
         let Some((char_id, login_max_item_id)) = state.sessions.get_mut(&conn_id).and_then(|s| {
             s.active_warehouse = None;
             s.active_enchant_item = None;
+            s.active_multisell = None;
+            s.manufacture_shop = None;
             let actor = s.actor.as_mut()?;
             actor.private_store_type = PRIVATE_STORE_SELL_MANAGE;
             Some((actor.char_id, s.login_max_item_id))
         }) else {
             return;
         };
+
+        clear_viewer_windows(state, char_id);
 
         set_posture(state, conn_id, false, outbound);
         broadcast_store_state(&self.world_data, &self.store, state, conn_id, None, outbound);
@@ -1023,7 +1027,18 @@ impl GameRuntime {
         let mut seen = HashSet::with_capacity(count);
         for quad in rows_flat.chunks_exact(4) {
             let self_id = quad[0];
-            let enchant = quad[1].clamp(0, i16::MAX as i32) as i16;
+            let Ok(enchant) = i16::try_from(quad[1]).and_then(|v| {
+                if v < 0 {
+                    // Reject negative enchant values explicitly.
+                    i16::try_from(-1i32 - i32::from(i16::MAX))
+                } else {
+                    Ok(v)
+                }
+            }) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
             let qty = i64::from(quad[2]);
             let price = i64::from(quad[3]);
             let Some(wire) = (self_id > 0)
@@ -1261,17 +1276,12 @@ impl GameRuntime {
         let mut seen_obj = HashSet::new();
         for quad in rows_flat.chunks_exact(4) {
             let object_id = i64::from(quad[0]);
-            let Ok(self_id) = u32::try_from(quad[1]).and_then(|v| {
-                if v == 0 {
-                    Err(u32::try_from(-1i32).unwrap_err())
-                } else {
-                    Ok(v)
-                }
-            }) else {
+            if quad[1] <= 0 {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
-            };
+            }
+            let self_id = quad[1] as u32;
             let qty = i64::from(quad[2]);
             let price = i64::from(quad[3]);
             if object_id <= 0
@@ -2769,12 +2779,35 @@ mod tests {
         rt.on_private_store_manage_buy(&mut st, 1, &mut out);
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
         rt.on_private_store_title(&mut st, 1, PRIVATE_STORE_BUY, "WTB Pots".to_string(), &mut out);
+        out.clear();
         rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 10, 100]), &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
         assert_eq!(
             st.sessions[&1].actor.as_ref().unwrap().private_store_type,
             PRIVATE_STORE_BUY_MANAGE,
             "over-budget buy store must be rejected"
         );
+        // Restricted item (hero weapon 6611) must be rejected server-side in 0x91.
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![6611, 0, 1, 10]), &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
+        // Cross-mode cleanup: switching to sell-manage clears manufacture_shop and active_multisell.
+        st.sessions.get_mut(&1).unwrap().manufacture_shop = Some(super::craft::PlayerManufactureShop::default());
+        st.sessions.get_mut(&1).unwrap().active_multisell = Some(super::multisell::ActiveMultiSell {
+            list_id: 7097,
+            npc_object_id: 1,
+            char_id: 1,
+        });
+        st.sessions.get_mut(&2).unwrap().viewed_manufacture_crafter = Some(1);
+        out.clear();
+        rt.on_private_store_manage_sell(&mut st, 1, &mut out);
+        assert!(st.sessions[&1].manufacture_shop.is_none());
+        assert!(st.sessions[&1].active_multisell.is_none());
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_SELL_MANAGE);
+        out.clear();
+        rt.on_private_store_manage_buy(&mut st, 1, &mut out);
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
 
         out.clear();
         rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 3, 100]), &mut out);

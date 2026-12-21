@@ -472,9 +472,10 @@ mod tests {
             assert!(!after.items.iter().any(|i| i.self_id == multisell::CRYSTAL_D_ID), "D crystals consumed");
         }
 
-        // Negative control: second purchase fails cleanly with zero crystal balance.
+        // Negative control: second purchase fails cleanly with ActionFailed (0x25) and zero crystal balance.
         out.clear();
         runtime.on_multi_sell_choose(&mut state, 1, 7097, 100_000, 1, &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
         assert_eq!(
             store.lock().unwrap().character_by_id(ch.id).unwrap().items.iter().filter(|i| i.self_id == 71).count(),
             1,

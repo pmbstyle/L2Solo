@@ -666,27 +666,11 @@ fn tx_verify_adena_transfer(
     from_char_id: i64,
     to_char_id: i64,
     amount: i64,
+    check_single_stack_dest: bool,
 ) -> io::Result<()> {
     if amount <= 0 {
         return Ok(());
     }
-    let from_bal: i64 = tx
-        .query_row(
-            "SELECT COALESCE(SUM(amount), 0) FROM items \
-             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
-            params![from_char_id],
-            |r| r.get(0),
-        )
-        .map_err(sql_err)?;
-    let to_bal: i64 = tx
-        .query_row(
-            "SELECT COALESCE((SELECT amount FROM items \
-             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0 \
-             ORDER BY id LIMIT 1), 0)",
-            params![to_char_id],
-            |r| r.get(0),
-        )
-        .map_err(sql_err)?;
     let has_negative_adena: bool = tx
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM items WHERE characterId IN (?1, ?2) AND selfId = 57 AND equipped = 0 AND amount < 0)",
@@ -694,24 +678,44 @@ fn tx_verify_adena_transfer(
             |r| r.get(0),
         )
         .map_err(sql_err)?;
-    if has_negative_adena || from_bal < 0 || to_bal < 0 {
+    if has_negative_adena {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "negative_adena_balance",
         ));
     }
-    let from_u64 = u64::try_from(from_bal).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidInput, "invalid_adena_balance")
-    })?;
-    let to_u64 = u64::try_from(to_bal).map_err(|_| {
+    let from_bal: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL AND amount > 0",
+            params![from_char_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?;
+    let to_first_row: i64 = if check_single_stack_dest {
+        tx.query_row(
+            "SELECT COALESCE((SELECT amount FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+             ORDER BY id LIMIT 1), 0)",
+            params![to_char_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?
+    } else {
+        0
+    };
+    if from_bal < amount {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not_enough_adena"));
+    }
+    let from_u64 = u64::try_from(from_bal)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid_adena_balance"))?
+        .min(l2_economy_verified::MAX_ADENA);
+    let to_u64 = u64::try_from(to_first_row).map_err(|_| {
         io::Error::new(io::ErrorKind::InvalidInput, "invalid_adena_balance")
     })?;
     let amt = u64::try_from(amount).map_err(|_| {
         io::Error::new(io::ErrorKind::InvalidInput, "invalid_adena_transfer_amount")
     })?;
-    if from_bal < amount {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not_enough_adena"));
-    }
     l2_economy_verified::transfer_adena(from_u64, to_u64, amt).ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "adena_transfer_rejected")
     })?;
@@ -6079,7 +6083,7 @@ fn tx_verify_wh_deposit_fee(
     let owned_adena: i64 = tx
         .query_row(
             "SELECT COALESCE(SUM(amount), 0) FROM items \
-             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL AND amount > 0",
             params![character_id],
             |r| r.get(0),
         )
@@ -6087,40 +6091,6 @@ fn tx_verify_wh_deposit_fee(
     let remaining = owned_adena.checked_sub(deposited_adena).unwrap_or(-1);
     if remaining < total_fee {
         return Err(WarehouseError::NotEnoughAdena);
-    }
-    let mut inv_adena_rem = u64::try_from(remaining).map_err(|_| WarehouseError::NotEnoughAdena)?;
-    let fee_u64 = u64::try_from(total_fee).map_err(|_| WarehouseError::NotEnoughAdena)?;
-    let slot_fee = u64::from(l2_economy_verified::WAREHOUSE_DEPOSIT_FEE_PER_SLOT);
-    let mut fee_left = fee_u64;
-    for line in lines {
-        let inv_item: i64 = tx
-            .query_row(
-                "SELECT amount FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
-                params![line.item_id, character_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| WarehouseError::Io(sql_err(e)))?
-            .unwrap_or(0);
-        let charge = fee_left.min(slot_fee);
-        let state = l2_economy_verified::WarehouseState {
-            inv_adena: if line.self_id == 57 {
-                owned_adena.max(0) as u64
-            } else {
-                inv_adena_rem
-            },
-            inv_item: inv_item.max(0) as u64,
-            wh_adena: 0,
-            wh_item: 0,
-        };
-        if let Some(count) = u64::try_from(line.amount).ok().filter(|&c| c > 0) {
-            l2_economy_verified::warehouse_deposit(state, count, charge)
-                .ok_or(WarehouseError::NotEnoughAdena)?;
-        } else {
-            return Err(WarehouseError::InvalidTransfer);
-        }
-        inv_adena_rem = inv_adena_rem.saturating_sub(charge);
-        fee_left = fee_left.saturating_sub(charge);
     }
     Ok(())
 }
@@ -6290,7 +6260,7 @@ fn tx_move_item_to_wh_table(
             (None, WhOwnerDest::Character(cid)) => tx
                 .query_row(
                     "SELECT id, name, amount FROM warehouse_items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND petData IS NULL AND amount > 0 \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
                      ORDER BY id LIMIT 1",
                     params![cid, self_id_i64, enchant],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -8901,7 +8871,7 @@ impl WorldStore {
         }
 
         if fee > 0 {
-            tx_verify_adena_transfer(&tx, buyer_id, crafter_id, fee)?;
+            tx_verify_adena_transfer(&tx, buyer_id, crafter_id, fee, false)?;
             tx_debit_adena(&tx, buyer_id, fee)?;
             tx_credit_adena(&tx, world_data.as_deref(), crafter_id, fee)?;
         }
@@ -10936,10 +10906,14 @@ impl WorldStore {
             let Some((db_self_id, db_name, db_amount, db_enchant, pet_data)) = row else {
                 return Err(WarehouseError::InvalidTransfer);
             };
+            if db_self_id != i64::from(line.self_id) || db_amount < line.amount || line.amount <= 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
             let inv_item_amt: i64 = if line.stackable && pet_data.is_none() {
                 tx.query_row(
-                    "SELECT COALESCE(SUM(amount), 0) FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0",
+                    "SELECT COALESCE((SELECT amount FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1), 0)",
                     params![character_id, db_self_id, db_enchant.max(0)],
                     |r| r.get(0),
                 )
@@ -10963,8 +10937,8 @@ impl WorldStore {
                     )
                     .is_some()
                 });
-            if db_self_id != i64::from(line.self_id) || !withdraw_ok {
-                return Err(WarehouseError::InvalidTransfer);
+            if !withdraw_ok {
+                return Err(WarehouseError::StackOverflow);
             }
             let is_stackable = line.stackable && pet_data.is_none();
             if !is_stackable && line.amount != 1 {
@@ -11082,7 +11056,7 @@ impl WorldStore {
             let target: Option<(i64, i64)> = if entry.stackable {
                 tx.query_row(
                     "SELECT id, amount FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND petData IS NULL AND amount > 0 \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
                      ORDER BY id LIMIT 1",
                     params![character_id, i64::from(entry.self_id), entry.enchant],
                     |r| Ok((r.get(0)?, r.get(1)?)),
@@ -11376,10 +11350,14 @@ impl WorldStore {
                 return Err(WarehouseError::InvalidTransfer);
             };
             let available = db_amount.saturating_sub(db_reserved.max(0));
+            if db_self_id != i64::from(line.self_id) || available < line.amount || line.amount <= 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
             let inv_item_amt: i64 = if line.stackable && pet_data.is_none() {
                 tx.query_row(
-                    "SELECT COALESCE(SUM(amount), 0) FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0",
+                    "SELECT COALESCE((SELECT amount FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1), 0)",
                     params![character_id, db_self_id, db_enchant.max(0)],
                     |r| r.get(0),
                 )
@@ -11403,8 +11381,8 @@ impl WorldStore {
                     )
                     .is_some()
                 });
-            if db_self_id != i64::from(line.self_id) || !withdraw_ok {
-                return Err(WarehouseError::InvalidTransfer);
+            if !withdraw_ok {
+                return Err(WarehouseError::StackOverflow);
             }
             let is_stackable = line.stackable && pet_data.is_none();
             if !is_stackable && line.amount != 1 {
@@ -11522,7 +11500,7 @@ impl WorldStore {
             let target: Option<(i64, i64)> = if entry.stackable {
                 tx.query_row(
                     "SELECT id, amount FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND petData IS NULL AND amount > 0 \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0 \
                      ORDER BY id LIMIT 1",
                     params![character_id, i64::from(entry.self_id), entry.enchant],
                     |r| Ok((r.get(0)?, r.get(1)?)),
@@ -12124,7 +12102,7 @@ impl WorldStore {
         }
 
         if grand_total > 0 {
-            tx_verify_adena_transfer(&tx, buyer_id, seller_id, grand_total)?;
+            tx_verify_adena_transfer(&tx, buyer_id, seller_id, grand_total, false)?;
             tx_debit_adena(&tx, buyer_id, grand_total)?;
         }
 
@@ -12597,10 +12575,10 @@ impl WorldStore {
             .map(|l| l.amount)
             .fold(0i64, i64::saturating_add);
         if a_adena > b_adena {
-            tx_verify_adena_transfer(&tx, a_char_id, b_char_id, a_adena - b_adena)
+            tx_verify_adena_transfer(&tx, a_char_id, b_char_id, a_adena - b_adena, true)
                 .map_err(|_| PlayerTradeFailure::StackOverflow)?;
         } else if b_adena > a_adena {
-            tx_verify_adena_transfer(&tx, b_char_id, a_char_id, b_adena - a_adena)
+            tx_verify_adena_transfer(&tx, b_char_id, a_char_id, b_adena - a_adena, true)
                 .map_err(|_| PlayerTradeFailure::StackOverflow)?;
         }
 
@@ -16215,6 +16193,98 @@ mod tests {
             expected_enchant,
             stackable,
         }
+    }
+
+    #[test]
+    fn economy_guards_handle_multistack_negative_adena_and_wh_error_codes() {
+        let (_dir, mut store, a, b) = trade_fixture("econ-guards");
+        // Multi-stack sender > MAX_ADENA can still spend 100 Adena cleanly.
+        store
+            .conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', ?1, 0, 0, 0, ?2), (57, 'Adena', 500, 0, 0, 0, ?2)",
+                params![MAX_ADENA as i64, a],
+            )
+            .unwrap();
+        let tx = store.conn.transaction().unwrap();
+        assert!(tx_verify_adena_transfer(&tx, a, b, 100, false).is_ok());
+        // SQLite CHECK(amount >= 0) rejects negative Adena rows at storage level.
+        assert!(tx
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', -5, 0, 0, 0, ?1)",
+                params![b],
+            )
+            .is_err());
+        // Single-stack destination check rejects overflowing b's lowest-id Adena row.
+        tx.execute(
+            "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+             VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+            params![MAX_ADENA as i64 - 50, b],
+        )
+        .unwrap();
+        assert!(tx_verify_adena_transfer(&tx, a, b, 100, true).is_err());
+        assert!(tx_verify_adena_transfer(&tx, a, b, 100, false).is_ok());
+        drop(tx);
+
+        // Fresh fixture for warehouse deposit/withdraw error-code checks.
+        let (_dir2, mut store, a, _b) = trade_fixture("econ-guards-wh");
+        let _ = trade_add_stack(&mut store, a, 57, 100, true);
+        // Invalid deposit amount returns InvalidTransfer (NOT NotEnoughAdena).
+        let pot_id = trade_add_stack(&mut store, a, 1060, 2, true);
+        let bad_dep = store.warehouse_deposit_batch(
+            a,
+            "alice",
+            &[WarehouseLineSpec {
+                item_id: pot_id,
+                self_id: 1060,
+                amount: 99,
+                stackable: true,
+            }],
+            80,
+            30,
+        );
+        assert_eq!(bad_dep, Err(WarehouseError::InvalidTransfer));
+
+        // Withdraw that would overflow the lowest-id inventory stack returns StackOverflow.
+        let wh_pot_id = {
+            let wh_rows = store
+                .warehouse_deposit_batch(
+                    a,
+                    "alice",
+                    &[WarehouseLineSpec {
+                        item_id: pot_id,
+                        self_id: 1060,
+                        amount: 2,
+                        stackable: true,
+                    }],
+                    80,
+                    30,
+                )
+                .unwrap();
+            wh_rows[0].id
+        };
+        store
+            .conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (1060, 'Lesser Healing Potion', ?1, 0, 0, 0, ?2)",
+                params![MAX_STACK as i64 - 1, a],
+            )
+            .unwrap();
+        let ov_wd = store.warehouse_withdraw_batch(
+            a,
+            "alice",
+            &[WarehouseLineSpec {
+                item_id: wh_pot_id,
+                self_id: 1060,
+                amount: 2,
+                stackable: true,
+            }],
+            100_000.0,
+        );
+        assert_eq!(ov_wd, Err(WarehouseError::StackOverflow));
     }
 
     #[test]
