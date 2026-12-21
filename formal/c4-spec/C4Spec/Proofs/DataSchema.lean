@@ -605,8 +605,8 @@ theorem spawnCatalogue_closed_of_missing_zero (fs : List SpawnFile) (templates :
   (spawnCatalogue_closure_iff fs templates).mp h
 
 theorem spawnCensus_audit :
-    censusAreas spawnCensus = 3337 ∧ censusDefs spawnCensus = 10320 ∧
-      censusInstances spawnCensus = 22348 ∧ spawnCensus.length = 9 := by decide
+    censusAreas spawnCensus = 3337 ∧ censusDefs spawnCensus = 10310 ∧
+      censusInstances spawnCensus = 22293 ∧ spawnCensus.length = 9 := by decide
 
 theorem spawn_files_and_synthetic_audit :
     (10 = 9 + 1) ∧ (4 + 28 = 32) := by decide

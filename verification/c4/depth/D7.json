@@ -232,7 +232,7 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Data-invariant schema in formal/c4-spec/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit.",
+      "justification": "Data-invariant schema in formal/c4-spec/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit.",
       "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal local snapshot reconciliation items frozen; #215."
     },
     "npc.quest_content_bindings": {

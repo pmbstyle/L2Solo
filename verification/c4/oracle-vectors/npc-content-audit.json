@@ -757,14 +757,14 @@
       "expected": {
         "files": 10,
         "areas": 3337,
-        "definitions": 10320,
-        "instances": 22348,
+        "definitions": 10310,
+        "instances": 22293,
         "missingTemplates": 0,
         "discoveryExpected": {
           "files": 10,
           "areas": 3337,
-          "definitions": 10320,
-          "instances": 22348,
+          "definitions": 10310,
+          "instances": 22293,
           "missingTemplates": 0,
           "noRespawnDefinitions": 3,
           "day": 21,

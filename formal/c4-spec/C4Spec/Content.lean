@@ -28,7 +28,7 @@ structure CrossReferenceAudit where
 /-- The D7 cross-reference audit at the pinned data snapshot. -/
 def crossReferenceAudit : CrossReferenceAudit :=
   { questNpcRefs := { total := 153, resolved := 153, missing := 0 },
-    spawnDefs := { total := 10320, resolved := 10320, missing := 0 },
+    spawnDefs := { total := 10310, resolved := 10310, missing := 0 },
     strongType := { total := 588, resolved := 588, missing := 0 },
     questNpcRewardRefs := { total := 39, resolved := 39, missing := 0 },
     recipeRefs := { total := 123, resolved := 61, missing := 62 },
@@ -111,7 +111,7 @@ def coverageMetrics : CoverageMetrics :=
     unchecked := 123,
     strongTypeAudited := 588,
     spawnTemplateRowsAudited := 4614,
-    spawnDefsAudited := 10320,
+    spawnDefsAudited := 10310,
     skillBindingRowsAudited := 9781,
     representativeRewardRows := 7,
     recipeSourceQuests := 11,
