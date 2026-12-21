@@ -111,7 +111,7 @@ theorem coverage_counts_audit :
     coverageMetrics.liveCovered = 41 ∧ coverageMetrics.activeTotal = 164 ∧
       coverageMetrics.unchecked = 123 ∧ coverageMetrics.strongTypeAudited = 588 ∧
       coverageMetrics.spawnTemplateRowsAudited = 4614 ∧
-      coverageMetrics.spawnDefsAudited = 10320 ∧
+      coverageMetrics.spawnDefsAudited = 10310 ∧
       coverageMetrics.skillBindingRowsAudited = 9781 ∧
       coverageMetrics.representativeRewardRows = 7 ∧
       coverageMetrics.recipeSourceQuests = 11 ∧

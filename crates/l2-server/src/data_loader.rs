@@ -369,7 +369,9 @@ pub struct MinionGroupDef {
     pub min: u32,
     pub max: u32,
     pub respawn_ms: u64,
+    pub respawn_jitter_ms: u64,
     pub coords: Vec<NpcSpawnCoord>,
+    pub offsets: Vec<NpcSpawnCoord>,
     pub passive: bool,
 }
 
@@ -784,7 +786,8 @@ impl LoadedWorldData {
         let npc_combat_skills = load_npc_combat_skills(&npc_skill_bindings, &skill_defs)?;
         let npc_ai_types = load_npc_ai_types(data_dir)?;
         let raid_minion_ids = load_raid_minion_ids(data_dir)?;
-        let (minion_groups, grand_boss_ambient_spawns) = load_minion_groups_and_ambient(data_dir)?;
+        let (minion_groups, grand_boss_ambient_spawns) =
+            load_minion_groups_and_ambient(data_dir, &npc_spawns)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let extractable_items = load_extractable_items(data_dir)?;
@@ -5013,11 +5016,40 @@ fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
     }
 }
 
+fn parse_npc_spawn_coord(c: &JsonValue) -> Option<NpcSpawnCoord> {
+    let loc_x = i32::try_from(c.get("locX").and_then(JsonValue::as_i64)?).ok()?;
+    let loc_y = i32::try_from(c.get("locY").and_then(JsonValue::as_i64)?).ok()?;
+    let loc_z = i32::try_from(c.get("locZ").and_then(JsonValue::as_i64)?).ok()?;
+    let head = c
+        .get("head")
+        .and_then(JsonValue::as_i64)
+        .and_then(|v| i32::try_from(v).ok())
+        .unwrap_or(0);
+    Some(NpcSpawnCoord {
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+    })
+}
+
 fn load_minion_groups_and_ambient(
     data_dir: &Path,
+    static_npc_spawns: &[NpcSpawnArea],
 ) -> Result<(HashMap<u32, Vec<MinionGroupDef>>, Vec<NpcSpawnArea>), DataLoadError> {
     let mut groups: HashMap<u32, Vec<MinionGroupDef>> = HashMap::new();
     let mut ambient: Vec<NpcSpawnArea> = Vec::new();
+    let mut static_counts: HashMap<u32, u32> = HashMap::new();
+    for area in static_npc_spawns {
+        for sp in &area.spawns {
+            let count = if sp.coords.is_empty() {
+                sp.total
+            } else {
+                sp.coords.len() as u32
+            };
+            *static_counts.entry(sp.self_id).or_insert(0) += count;
+        }
+    }
 
     let push_simple_file = |rel: &[&str], default_respawn_ms: u64, out: &mut HashMap<u32, Vec<MinionGroupDef>>| -> Result<(), DataLoadError> {
         let mut p = data_dir.to_path_buf();
@@ -5050,7 +5082,9 @@ fn load_minion_groups_and_ambient(
                     min,
                     max,
                     respawn_ms,
+                    respawn_jitter_ms: 0,
                     coords: Vec::new(),
+                    offsets: Vec::new(),
                     passive,
                 });
             }
@@ -5063,6 +5097,9 @@ fn load_minion_groups_and_ambient(
         let root = read_json_file(&gb_path)?;
         if let Some(arr) = root.get("minions").and_then(JsonValue::as_array) {
             for row in arr {
+                if row.get("ambient").and_then(JsonValue::as_bool).unwrap_or(false) {
+                    continue;
+                }
                 let Some(boss_id) = row.get("bossId").and_then(JsonValue::as_u32) else {
                     continue;
                 };
@@ -5076,23 +5113,21 @@ fn load_minion_groups_and_ambient(
                     .and_then(JsonValue::as_i64)
                     .map(|v| v.max(0) as u64)
                     .unwrap_or(0);
+                let respawn_jitter_ms = row
+                    .get("respawnJitterMs")
+                    .and_then(JsonValue::as_i64)
+                    .map(|v| v.max(0) as u64)
+                    .unwrap_or(0);
                 let passive = row.get("passive").and_then(JsonValue::as_bool).unwrap_or(false);
                 let coords = row
                     .get("coords")
                     .and_then(JsonValue::as_array)
-                    .map(|c_arr| {
-                        c_arr
-                            .iter()
-                            .filter_map(|c| {
-                                Some(NpcSpawnCoord {
-                                    loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
-                                    loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
-                                    loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
-                                    head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                                })
-                            })
-                            .collect::<Vec<_>>()
-                    })
+                    .map(|c_arr| c_arr.iter().filter_map(parse_npc_spawn_coord).collect::<Vec<_>>())
+                    .unwrap_or_default();
+                let offsets = row
+                    .get("offsets")
+                    .and_then(JsonValue::as_array)
+                    .map(|o_arr| o_arr.iter().filter_map(parse_npc_spawn_coord).collect::<Vec<_>>())
                     .unwrap_or_default();
                 groups.entry(boss_id).or_default().push(MinionGroupDef {
                     boss_id,
@@ -5100,7 +5135,9 @@ fn load_minion_groups_and_ambient(
                     min,
                     max,
                     respawn_ms,
+                    respawn_jitter_ms,
                     coords,
+                    offsets,
                     passive,
                 });
             }
@@ -5119,21 +5156,58 @@ fn load_minion_groups_and_ambient(
                 let coords = s
                     .get("coords")
                     .and_then(JsonValue::as_array)
-                    .map(|c_arr| {
-                        c_arr
-                            .iter()
-                            .filter_map(|c| {
-                                Some(NpcSpawnCoord {
-                                    loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
-                                    loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
-                                    loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
-                                    head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
-                                })
-                            })
-                            .collect::<Vec<_>>()
-                    })
+                    .map(|c_arr| c_arr.iter().filter_map(parse_npc_spawn_coord).collect::<Vec<_>>())
                     .unwrap_or_default();
                 let total = s.get("total").and_then(JsonValue::as_u32).unwrap_or(1);
+                let needed = if coords.is_empty() {
+                    total
+                } else {
+                    coords.len() as u32
+                };
+                // Skip ambient spawns already covered by static data/Npcs/Spawns/*.json.
+                let remaining = static_counts.get_mut(&npc_self_id);
+                if let Some(cov) = remaining {
+                    if *cov >= needed {
+                        *cov -= needed;
+                        continue;
+                    }
+                    let skip = *cov as usize;
+                    *cov = 0;
+                    if !coords.is_empty() {
+                        let rest = coords.into_iter().skip(skip).collect::<Vec<_>>();
+                        if rest.is_empty() {
+                            continue;
+                        }
+                        let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(360);
+                        let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
+                        spawns.push(NpcSpawnDef {
+                            self_id: npc_self_id,
+                            name,
+                            coords: rest,
+                            total,
+                            respawn_sec,
+                            bias_sec,
+                            period: SpawnPeriod::Always,
+                        });
+                        continue;
+                    }
+                    let left = needed - skip as u32;
+                    if left == 0 {
+                        continue;
+                    }
+                    let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(360);
+                    let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
+                    spawns.push(NpcSpawnDef {
+                        self_id: npc_self_id,
+                        name,
+                        coords,
+                        total: left,
+                        respawn_sec,
+                        bias_sec,
+                        period: SpawnPeriod::Always,
+                    });
+                    continue;
+                }
                 let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(360);
                 let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
                 spawns.push(NpcSpawnDef {

@@ -256,7 +256,7 @@ def missingTemplateDefs (fs : List SpawnFile) (templates : List Nat) : List Spaw
 
 /-- Per-file spawn census `(areas, definitions, instances)` for the nine data files. -/
 def spawnCensus : List (Nat × Nat × Nat) :=
-  [ (2, 182, 182), (1, 31, 31), (1, 5, 5), (2761, 8938, 20877),
+  [ (2, 182, 182), (1, 31, 31), (1, 5, 5), (2761, 8928, 20822),
     (1, 27, 27), (1, 174, 174), (1, 8, 8), (1, 36, 36), (568, 919, 1008) ]
 
 def censusAreas (c : List (Nat × Nat × Nat)) : Nat :=

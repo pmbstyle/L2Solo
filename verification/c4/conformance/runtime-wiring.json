@@ -2677,7 +2677,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "schedule_respawn"
+          "symbol": "schedule_respawn_for_npc"
         }
       ]
     },
