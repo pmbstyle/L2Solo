@@ -3892,22 +3892,26 @@ mod tests {
             s.active_npc_talk = None;
         }
 
-        // 4. Private store sell (PRIVATE_STORE_SELL_MANAGE = 2): summoned collar rejected, normal item succeeds.
+        // 4. Private store sell (PRIVATE_STORE_SELL_MANAGE = 2):
+        // Point the summoned pet's control_item_id at a non-Other.PetCollar item (1865)
+        // so is_restricted_store_item does not short-circuit before is_summoned_pet_control_item.
+        let ps_locked = give_item(&store, char_id, 1865, 1);
         let ps_spare = give_item(&store, char_id, 1865, 1);
+        state.npc_world.summons.get_mut(&wolf_id).unwrap().control_item_id = Some(ps_locked);
         if let Some(s) = state.sessions.get_mut(&1) {
             if let Some(a) = s.actor.as_mut() {
                 a.private_store_type = super::super::private_store::PRIVATE_STORE_SELL_MANAGE;
             }
         }
         out.clear();
-        rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![collar as i32, 1, 100])), &mut out);
-        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "private store sell blocked");
+        rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![ps_locked as i32, 1, 100])), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "private store sell blocked for summoned control item");
         assert_eq!(
             state.sessions.get(&1).unwrap().actor.as_ref().unwrap().private_store_type,
             super::super::private_store::PRIVATE_STORE_SELL_MANAGE,
             "store stayed in manage mode after rejection"
         );
-        // Positive control: non-summoned spare collar opens private sell store.
+        // Positive control: non-summoned 1865 opens private sell store.
         out.clear();
         rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![ps_spare as i32, 1, 100])), &mut out);
         assert!(
@@ -3920,16 +3924,47 @@ mod tests {
             "private store transitioned to active selling (PRIVATE_STORE_SELL = 1)"
         );
         if let Some(s) = state.sessions.get_mut(&1) {
+            s.private_store = None;
             if let Some(a) = s.actor.as_mut() {
                 a.private_store_type = 0;
             }
         }
 
-        // 5. Trade add (partner confirmed: false) & trade done (partner confirmed: true).
-        let partner_id = 999_888i64;
+        // 5. Trade add (partner confirmed: false) & trade done (partner confirmed: true)
+        // with a REAL persisted partner character in SQLite so settle_player_trade can succeed.
+        let partner_id = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_tp", "pw").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_tp".to_string(),
+                name: "HeadlessPartner".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: px,
+                loc_y: py,
+                loc_z: pz,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id
+        };
         let mut partner_actor = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().clone();
         partner_actor.char_id = partner_id;
-        partner_actor.name = "Partner".to_string();
+        partner_actor.name = "HeadlessPartner".to_string();
+        partner_actor.max_load = 100_000.0;
         let mut partner_sess = ConnSession::new([0u8; 8]);
         partner_sess.phase = ConnPhase::InWorld;
         partner_sess.actor = Some(partner_actor);
@@ -3970,12 +4005,13 @@ mod tests {
                 items: vec![],
             });
         }
-        // Negative control: summoned collar rejected from trade add (partner confirmed = false).
+        // Negative control: non-Other.PetCollar summoned control_item_id (ps_locked) rejected
+        // directly by is_summoned_pet_control_item (partner confirmed = false).
         out.clear();
-        rt.on_add_trade_item(&mut state, 1, 1, collar as i32, 1, &mut out);
-        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "trade add blocked");
+        rt.on_add_trade_item(&mut state, 1, 1, ps_locked as i32, 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "trade add blocked for summoned control item");
         assert!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.is_empty());
-        // Positive control: non-summoned spare collar accepted into trade add.
+        // Positive control: non-summoned 1865 (ps_spare) accepted into trade add.
         out.clear();
         rt.on_add_trade_item(&mut state, 1, 1, ps_spare as i32, 1, &mut out);
         assert!(
@@ -3985,9 +4021,11 @@ mod tests {
         assert_eq!(
             state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.len(),
             1,
-            "non-summoned spare collar added to trade offer"
+            "non-summoned 1865 added to trade offer"
         );
-        // Simulate pre-existing trade offer before pet was summoned -> TradeDone cancels pair!
+        // Simulate pre-existing trade offer before pet was summoned -> TradeDone cancels pair
+        // silently without calling settle_player_trade (no SystemMessage 0x64 failure text).
+        state.npc_world.summons.get_mut(&wolf_id).unwrap().control_item_id = Some(collar);
         if let Some(s) = state.sessions.get_mut(&2) {
             s.active_trade.as_mut().unwrap().confirmed = true;
         }
@@ -4005,10 +4043,66 @@ mod tests {
         }
         out.clear();
         rt.on_trade_done(&mut state, 1, 1, &mut out);
-        assert!(state.sessions.get(&1).unwrap().active_trade.is_none(), "trade cancelled on summoned collar");
+        assert!(state.sessions.get(&1).unwrap().active_trade.is_none(), "owner trade cancelled on summoned collar");
+        assert!(state.sessions.get(&2).unwrap().active_trade.is_none(), "partner trade cancelled on summoned collar");
+        assert!(
+            !packets_of(&out).iter().any(|p| p[0] == 0x64),
+            "no settle_player_trade error message emitted on summoned-pet cancel"
+        );
         assert!(
             store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
             "collar still in owner inventory after all blocked transfers"
+        );
+        // Positive control: TradeDone settles a non-summoned 1866 (Suede, stackable) between both real characters!
+        let trade_ok_item = store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1866,
+                    name: "Suede".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find(|i| i.self_id == 1866)
+            .unwrap()
+            .id;
+        if let Some(s) = state.sessions.get_mut(&2) {
+            s.active_trade = Some(super::super::trade::ActiveTrade {
+                partner_char_id: char_id,
+                confirmed: true,
+                items: vec![],
+            });
+        }
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_trade = Some(super::super::trade::ActiveTrade {
+                partner_char_id: partner_id,
+                confirmed: false,
+                items: vec![super::super::trade::TradeOfferLine {
+                    object_id: trade_ok_item,
+                    self_id: 1866,
+                    count: 1,
+                    enchant: 0,
+                }],
+            });
+        }
+        out.clear();
+        rt.on_trade_done(&mut state, 1, 1, &mut out);
+        assert!(
+            store.lock().unwrap().character_by_id(partner_id).unwrap().items.iter().any(|i| i.self_id == 1866),
+            "positive-control trade settled 1866 to partner; pkts={:?}",
+            packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        assert!(
+            !store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == trade_ok_item),
+            "positive-control trade removed 1866 from owner"
         );
 
         // Positive control: after recalling pet, drop succeeds and removes collar from inventory.
