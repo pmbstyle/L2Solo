@@ -9563,7 +9563,15 @@ impl WorldStore {
                 })
                 .map_err(sql_err)?;
             for line in line_iter {
-                shop.lines.push(line.map_err(sql_err)?);
+                match line {
+                    Ok(row) => shop.lines.push(row),
+                    Err(err) => {
+                        eprintln!(
+                            "[afk-trade] skipping invalid line in shop {}: {err}",
+                            shop.id
+                        );
+                    }
+                }
             }
         }
         Ok(shops)
@@ -9697,10 +9705,10 @@ impl WorldStore {
         let active = tx
             .query_row(
                 "SELECT 1 FROM afk_trade_shops
-                 WHERE id = ?1 AND status = 'active' AND kind = 'shop'
-                   AND storeType = 1 AND revision = ?2
+                 WHERE id = ?1 AND ownerId = ?2 AND status = 'active' AND kind = 'shop'
+                   AND storeType = 1 AND revision = ?3
                  LIMIT 1",
-                params![shop_id, expected_rev],
+                params![shop_id, bot_owner_id, expected_rev],
                 |_| Ok(()),
             )
             .optional()
@@ -9767,8 +9775,8 @@ impl WorldStore {
                 "UPDATE afk_trade_shops
                  SET status = ?1, closedAt = COALESCE(?2, closedAt),
                      revision = revision + 1, updatedAt = ?3
-                 WHERE id = ?4 AND status = 'active' AND revision = ?5",
-                params![status, closed_at, now_ms, shop_id, expected_rev],
+                 WHERE id = ?4 AND ownerId = ?5 AND status = 'active' AND revision = ?6",
+                params![status, closed_at, now_ms, shop_id, bot_owner_id, expected_rev],
             )
             .map_err(sql_err)?;
         if shop_updated != 1 {
@@ -9777,12 +9785,24 @@ impl WorldStore {
                 "AFK sell store revision changed concurrently",
             ));
         }
-        // Keep persisted bot Adena consistent with the line fill on crash/restart.
-        tx.execute(
-            "UPDATE bot_life_state SET adena = adena + ?1, updatedAt = ?2 WHERE characterId = ?3",
-            params![total_adena, now_ms, bot_owner_id],
-        )
-        .map_err(sql_err)?;
+        // Keep persisted bot Adena (and closed activity state) consistent on restart.
+        if close_shop {
+            tx.execute(
+                "UPDATE bot_life_state
+                 SET adena = adena + ?1,
+                     activity = CASE WHEN activity = 'merchant' THEN 'resting' ELSE activity END,
+                     updatedAt = ?2
+                 WHERE characterId = ?3",
+                params![total_adena, now_ms, bot_owner_id],
+            )
+            .map_err(sql_err)?;
+        } else {
+            tx.execute(
+                "UPDATE bot_life_state SET adena = adena + ?1, updatedAt = ?2 WHERE characterId = ?3",
+                params![total_adena, now_ms, bot_owner_id],
+            )
+            .map_err(sql_err)?;
+        }
         tx.commit().map_err(sql_err)?;
         Ok(expected_revision.saturating_add(1))
     }
@@ -9829,10 +9849,10 @@ impl WorldStore {
         let active = tx
             .query_row(
                 "SELECT 1 FROM afk_trade_shops
-                 WHERE id = ?1 AND status = 'active' AND kind = 'shop'
-                   AND storeType = 3 AND revision = ?2 AND escrowAdena >= ?3
+                 WHERE id = ?1 AND ownerId = ?2 AND status = 'active' AND kind = 'shop'
+                   AND storeType = 3 AND revision = ?3 AND escrowAdena >= ?4
                  LIMIT 1",
-                params![shop_id, expected_rev, escrow_debit],
+                params![shop_id, bot_owner_id, expected_rev, escrow_debit],
                 |_| Ok(()),
             )
             .optional()
@@ -9930,8 +9950,8 @@ impl WorldStore {
                 "UPDATE afk_trade_shops
                  SET escrowAdena = escrowAdena - ?1, status = ?2, closedAt = COALESCE(?3, closedAt),
                      revision = revision + 1, updatedAt = ?4
-                 WHERE id = ?5 AND status = 'active' AND revision = ?6 AND escrowAdena >= ?1",
-                params![escrow_debit, status, closed_at, now_ms, shop_id, expected_rev],
+                 WHERE id = ?5 AND ownerId = ?6 AND status = 'active' AND revision = ?7 AND escrowAdena >= ?1",
+                params![escrow_debit, status, closed_at, now_ms, shop_id, bot_owner_id, expected_rev],
             )
             .map_err(sql_err)?;
         if shop_updated != 1 {
@@ -9939,6 +9959,16 @@ impl WorldStore {
                 io::ErrorKind::InvalidData,
                 "AFK buy store revision or escrow changed concurrently",
             ));
+        }
+        if close_shop {
+            tx.execute(
+                "UPDATE bot_life_state
+                 SET activity = CASE WHEN activity = 'merchant' THEN 'resting' ELSE activity END,
+                     updatedAt = ?1
+                 WHERE characterId = ?2",
+                params![now_ms, bot_owner_id],
+            )
+            .map_err(sql_err)?;
         }
         tx.commit().map_err(sql_err)?;
         Ok(expected_revision.saturating_add(1))

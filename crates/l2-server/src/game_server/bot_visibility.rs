@@ -2869,10 +2869,16 @@ pub(super) fn on_bot_private_store_buy(
                     line.count = new_count;
                 }
                 shop.revision = new_revision;
-                if all_empty {
-                    bot_state.merchant_title = None;
-                }
             }
+            if all_empty {
+                bot_state.afk_shop = None;
+                bot_state.merchant_title = None;
+                bot_state.activity = "resting".to_string();
+                super::living_world::reset_bot_resolve_window(bot_state, now_ms);
+            }
+        }
+        if all_empty {
+            state.sim.living.shop_places.release(&format!("afk:{seller_id}"));
         }
         super::items::refresh_actor_equipment_and_stats(
             world_data, store, state, conn_id, true, false, true, outbound,
@@ -3338,10 +3344,16 @@ pub(super) fn on_bot_private_store_sell(
                 line.count = new_count;
             }
             shop.revision = new_revision;
-            if all_empty {
-                bot_state.merchant_title = None;
-            }
         }
+        if all_empty {
+            bot_state.afk_shop = None;
+            bot_state.merchant_title = None;
+            bot_state.activity = "resting".to_string();
+            super::living_world::reset_bot_resolve_window(bot_state, now_ms);
+        }
+    }
+    if all_empty {
+        state.sim.living.shop_places.release(&format!("afk:{buyer_id}"));
     }
     super::items::refresh_actor_equipment_and_stats(
         world_data, store, state, conn_id, true, false, true, outbound,
@@ -6970,6 +6982,17 @@ pub(super) mod tests {
         let (dir, store) = temp_store("afk-type1-type3");
         let _dir_guard = DropDir(dir.clone());
         let db_path = dir.join("world.sqlite");
+        let _bot_owner_id = {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('bot_afk_vis_1', 'pw')", []).unwrap();
+            conn.execute(
+                "INSERT INTO characters (id, username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
+                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 56, 4, 0, 0, 0, 0, 81220, 147900, -3466, 900, 900, 400, 400, 15422851, 0)",
+                [BOT_ID],
+            )
+            .unwrap();
+            BOT_ID
+        };
         let player_id = {
             let mut guard = store.lock().unwrap();
             guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
@@ -7020,30 +7043,13 @@ pub(super) mod tests {
                 .unwrap()
                 .id
         };
-        let bot_owner_id = store
-            .lock()
-            .unwrap()
-            .create_bot_character(
-                "bot_afk_vis_1",
-                "AfkVisBot",
-                4,
-                0,
-                56,
-                40,
-                (81220, 147900, -3466),
-                900.0,
-                900.0,
-                400.0,
-                400.0,
-            )
-            .unwrap();
         let now = 10_000_000i64;
         let (sell_shop_id, sell_line1_id, sell_line2_id) = {
             let conn = rusqlite::Connection::open(&db_path).unwrap();
             conn.execute(
                 "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
                  VALUES (?1, 1, 'active', 'AfkSell', 'Giran', 81220, 147900, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
-                rusqlite::params![bot_owner_id, now],
+                rusqlite::params![BOT_ID, now],
             )
             .unwrap();
             let sid = conn.last_insert_rowid();
@@ -7207,7 +7213,7 @@ pub(super) mod tests {
             conn.execute(
                 "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
                  VALUES (?1, 3, 'active', 'AfkBuy', 'Giran', 81220, 147900, -3466, 0, '{}', 0, 1000, 1, ?2, ?2, 'shop', 0)",
-                rusqlite::params![bot_owner_id, now],
+                rusqlite::params![BOT_ID, now],
             )
             .unwrap();
             let sid = conn.last_insert_rowid();
@@ -7221,6 +7227,7 @@ pub(super) mod tests {
         };
         {
             let bot = &mut state.sim.living.bots[0];
+            bot.activity = "merchant".to_string();
             bot.adena = 100;
             bot.afk_shop = Some(super::super::living_world::AfkBotShop {
                 shop_id: buy_shop_id,
@@ -7279,10 +7286,8 @@ pub(super) mod tests {
             &[stem_obj_id as i32, 1864, 4, 150], &mut sell_out,
         );
         assert!(!extract_opcodes(&sell_out).contains(&0x25), "valid sell must not emit ActionFailed");
-        let shop_after = state.sim.living.bots[0].afk_shop.as_ref().unwrap();
-        assert_eq!(shop_after.lines[0].count, 0, "buy line must be filled");
-        assert_eq!(shop_after.escrow_adena, 400, "escrow must be debited by 4*150=600");
-        assert_eq!(shop_after.revision, 2);
+        assert!(state.sim.living.bots[0].afk_shop.is_none(), "filled shop must clear afk_shop");
+        assert_eq!(state.sim.living.bots[0].activity, "resting", "filled shop must transition out of merchant");
         assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "filled shop must close");
         {
             let conn = rusqlite::Connection::open(&db_path).unwrap();
@@ -7305,6 +7310,6 @@ pub(super) mod tests {
             .filter(|it| it.self_id == ADENA_ITEM_ID)
             .map(|it| it.amount)
             .sum::<i64>();
-        assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after full package buy");
+        assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after type-3 buy-store sale");
     }
 }

@@ -1511,11 +1511,19 @@ impl LivingWorld {
         }
 
         self.shop_places.reset();
-        let mut active_shops = store
-            .lock()
-            .ok()
-            .and_then(|st| st.load_active_afk_trade_shops().ok())
-            .unwrap_or_default();
+        let mut active_shops = match store.lock() {
+            Ok(st) => match st.load_active_afk_trade_shops() {
+                Ok(shops) => shops,
+                Err(err) => {
+                    eprintln!("[afk-trade] failed to load active AFK trade shops: {err}");
+                    Vec::new()
+                }
+            },
+            Err(err) => {
+                eprintln!("[afk-trade] failed to lock WorldStore for AFK trade shops: {err}");
+                Vec::new()
+            }
+        };
         if !active_shops.is_empty() {
             const GIRAN_DIST_KEY: &str = "giranShopDistributionV1";
             let needs_giran_dist = store
@@ -1524,13 +1532,35 @@ impl LivingWorld {
                 .is_some_and(|st| st.has_world_meta(GIRAN_DIST_KEY).ok() == Some(false));
             if needs_giran_dist {
                 ensure_town_shop_places(&mut self.shop_places, "Giran", self.geodata_cache.as_ref());
+                let active_owners: HashSet<i64> = active_shops.iter().map(|s| s.owner_id).collect();
                 for shop in &active_shops {
-                    if let Some(town) = shop.town.as_deref() {
+                    if shop.lines.is_empty() {
+                        continue;
+                    }
+                    let shop_town = shop
+                        .town
+                        .as_deref()
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or("Giran");
+                    self.shop_places.occupy(
+                        &format!("afk:{}", shop.owner_id),
+                        shop_town,
+                        f64::from(shop.loc_x),
+                        f64::from(shop.loc_y),
+                    );
+                }
+                // Reserve existing synthetic Giran merchants before relocating AFK shops.
+                for bot in &self.bots {
+                    if bot.activity == "merchant"
+                        && !active_owners.contains(&bot.id)
+                        && bot.town == "Giran"
+                        && is_stall_area("Giran", f64::from(bot.loc_x), f64::from(bot.loc_y))
+                    {
                         self.shop_places.occupy(
-                            &format!("afk:{}", shop.owner_id),
-                            town,
-                            f64::from(shop.loc_x),
-                            f64::from(shop.loc_y),
+                            &format!("bot:{}", bot.id),
+                            "Giran",
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
                         );
                     }
                 }
@@ -1538,7 +1568,9 @@ impl LivingWorld {
                     .iter()
                     .enumerate()
                     .filter(|(_, s)| {
-                        s.town.as_deref() == Some("Giran") && s.owner_account.starts_with("bot_")
+                        !s.lines.is_empty()
+                            && s.town.as_deref() == Some("Giran")
+                            && s.owner_account.starts_with("bot_")
                     })
                     .map(|(i, _)| i)
                     .collect();
