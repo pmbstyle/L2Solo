@@ -178,9 +178,27 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
     if a_char == b_char {
         return false;
     }
-    let (Some(a_conn), Some(b_conn)) = (in_world_conn(state, a_char), in_world_conn(state, b_char))
-    else {
-        return false;
+    let (a_conn, b_conn) = match (in_world_conn(state, a_char), in_world_conn(state, b_char)) {
+        (Some(a), Some(b)) => (a, b),
+        (Some(player_conn), None) => {
+            return active_partner(state, player_conn, a_char) == Some(b_char)
+                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, b_char)
+                && is_alive(state, a_char)
+                && !in_store_mode(state, player_conn)
+                && !has_active_enchant(state, player_conn)
+                && !super::olympiad::is_in_active_olympiad_match(state, a_char)
+                && in_trade_range(state, a_char, b_char);
+        }
+        (None, Some(player_conn)) => {
+            return active_partner(state, player_conn, b_char) == Some(a_char)
+                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, a_char)
+                && is_alive(state, b_char)
+                && !in_store_mode(state, player_conn)
+                && !has_active_enchant(state, player_conn)
+                && !super::olympiad::is_in_active_olympiad_match(state, b_char)
+                && in_trade_range(state, b_char, a_char);
+        }
+        (None, None) => return false,
     };
     if active_partner(state, a_conn, a_char) != Some(b_char)
         || active_partner(state, b_conn, b_char) != Some(a_char)
@@ -492,6 +510,7 @@ impl GameRuntime {
                 })
                 || !is_alive(state, requester_char)
                 || in_store_mode(state, conn_id)
+                || has_active_enchant(state, conn_id)
                 || super::olympiad::is_in_active_olympiad_match(state, requester_char)
                 || !in_trade_range(state, requester_char, target_char)
             {
@@ -823,6 +842,8 @@ impl GameRuntime {
             if !super::bot_visibility::is_bot_trade_eligible(state, conn_id, partner_char)
                 || !is_alive(state, char_id)
                 || in_store_mode(state, conn_id)
+                || has_active_enchant(state, conn_id)
+                || super::olympiad::is_in_active_olympiad_match(state, char_id)
                 || !in_trade_range(state, char_id, partner_char)
             {
                 cancel_trade_pair(state, char_id, partner_char, outbound);
@@ -870,7 +891,7 @@ impl GameRuntime {
                     &own_specs,
                     &[],
                     own_max_load,
-                    0.0,
+                    f64::INFINITY,
                 )
             };
             match outcome {

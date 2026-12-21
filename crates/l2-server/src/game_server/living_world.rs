@@ -1208,7 +1208,10 @@ impl LivingWorld {
                 .clone()
                 .unwrap_or_else(|| region_town_for_race(race).to_string());
             let restored_merchant = row.activity == "merchant";
-            let restored_activity = if row.activity == "siege" || row.activity == "raid" {
+            let restored_activity = if matches!(
+                row.activity.as_str(),
+                "siege" | "raid" | "party_companion"
+            ) {
                 "hunting".to_string()
             } else {
                 row.activity.clone()

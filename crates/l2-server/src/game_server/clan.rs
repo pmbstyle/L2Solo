@@ -714,6 +714,14 @@ fn dissolve_clan(
             outbound,
         );
     }
+    let bot_members: Vec<i64> = members
+        .iter()
+        .copied()
+        .filter(|id| state.sim.living.by_id.contains_key(id))
+        .collect();
+    for bot_id in bot_members {
+        super::bot_visibility::refresh_bot_clan_view(state, bot_id, 0, outbound);
+    }
     speak_to(
         state,
         conn_id,
@@ -2429,6 +2437,8 @@ impl GameRuntime {
             let delete_pkt = encode_pledge_show_member_list_delete(&member.name);
             queue_send(&mut state.sessions, target_conn, &delete_pkt, outbound);
             broadcast_relation_changed_for(state, target_conn, 0, None, outbound);
+        } else if state.sim.living.by_id.contains_key(&member.id) {
+            super::bot_visibility::refresh_bot_clan_view(state, member.id, 0, outbound);
         }
 
         let (info_pkt, remaining_conns) = {

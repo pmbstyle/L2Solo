@@ -2931,7 +2931,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
     use crate::persistence::BotLifeRow;
     use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
 
-    let run_case = |tag: &str, peace: bool| -> (TestEnv, i64, i64, RawClient, bool, Vec<(i32, i32, i32, i32, i32)>) {
+    let run_case = |tag: &str, peace: bool| -> (TestEnv, i64, i64, RawClient, bool, bool, Vec<(i32, i32, i32, i32, i32)>) {
         let mut wd = LoadedWorldData::minimal_builtin();
         if peace {
             let (x, y, half) = (-71338, 258271, 500);
@@ -2958,6 +2958,7 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         store.set_world_data(Arc::clone(&world_data));
         store.ensure_account("headless_1", "pw").unwrap();
+        store.ensure_account("headless_2", "pw").unwrap();
         store.ensure_account("bot_headless_1", "pw").unwrap();
         let player_id = store
             .create_character(NewCharacterSpec {
@@ -2977,6 +2978,32 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                 cp: 200.0,
                 max_cp: 200.0,
                 loc_x: -71338,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        let _observer_id = store
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "HeadlessObs1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                loc_x: -71358,
                 loc_y: 258271,
                 loc_z: -3104,
                 starter_items: Vec::new(),
@@ -3079,6 +3106,20 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
             world_data,
         };
         let mut c = login_and_enter(env.port, "headless_1", 0);
+        let mut obs = login_and_enter(env.port, "headless_2", 0);
+        // Drain observer's initial packets until it knows the attacker.
+        let obs_deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while std::time::Instant::now() < obs_deadline {
+            if let Some(pkt) = obs.try_recv_packet(Duration::from_millis(150)) {
+                if pkt.first().copied() == Some(0x03) {
+                    let mut r = PacketReader::new(&pkt);
+                    let _ = (r.read_d(), r.read_d(), r.read_d(), r.read_d());
+                    if r.read_d().ok() == Some(player_id as i32) {
+                        break;
+                    }
+                }
+            }
+        }
         // Wait for live hot bot CharInfo (0x03) over TCP.
         let mut saw_bot = false;
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
@@ -3127,15 +3168,18 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
                             saw_peace_speak = true;
                         }
                     }
-                    Some(0xce) => {
-                        let mut r = PacketReader::new(&pkt);
-                        if let (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e)) =
-                            (r.read_d(), r.read_d(), r.read_d(), r.read_d(), r.read_d())
-                        {
-                            relations.push((a, b, c, d, e));
-                        }
-                    }
+                    Some(0xce) => {}
                     _ => {}
+                }
+            }
+            while let Some(opkt) = obs.try_recv_packet(Duration::from_millis(50)) {
+                if opkt.first().copied() == Some(0xce) {
+                    let mut r = PacketReader::new(&opkt);
+                    if let (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e)) =
+                        (r.read_d(), r.read_d(), r.read_d(), r.read_d(), r.read_d())
+                    {
+                        relations.push((a, b, c, d, e));
+                    }
                 }
             }
             if peace && saw_peace_speak {
@@ -3151,13 +3195,20 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
         if !peace {
             assert!(saw_die, "expected bot Die (0x06) packet over TCP (rels={relations:?})");
         }
-        (env, player_id, bot_id, c, saw_peace_speak, relations)
+        send_logout(&mut obs);
+        let _ = obs.recv_until_opcode(0x7e);
+        (env, player_id, bot_id, c, saw_peace_speak, saw_die, relations)
     };
 
-    // 1. Negative control: peace zone refuses attack with C4 Speak, 0 karma, 0 PK.
-    let (env_p, pid_p, _bid_p, mut c_p, saw_speak, _rels_p) =
+    // 1. Negative control: peace zone refuses attack with C4 Speak, no die, no hostile RelationChanged, 0 karma, 0 PK.
+    let (env_p, pid_p, _bid_p, mut c_p, saw_speak, saw_die_p, rels_p) =
         run_case("live-bot-peace", true);
     assert!(saw_speak, "peace zone must send C4 Speak refusal over TCP");
+    assert!(!saw_die_p, "peace zone must not kill the bot");
+    assert!(
+        !rels_p.iter().any(|&(obj, _rel, _auto, karma, pvp)| obj == pid_p as i32 && (pvp != 0 || karma > 0)),
+        "peace zone must not flag player or add karma: {rels_p:?}"
+    );
     let ch_p = env_p.store.lock().unwrap().character_by_id(pid_p).unwrap();
     assert_eq!(ch_p.pk, 0);
     assert_eq!(ch_p.karma, 0);
@@ -3166,10 +3217,13 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
 
     // 2. Positive control: outside peace zone, force-attack flags player (RelationChanged)
     //    and killing the neutral hot bot persists karma > 0 and pk >= 1 in SQLite.
-    let (env_o, pid_o, _bid_o, mut c_o, saw_speak_o, rels_o) =
+    let (env_o, pid_o, _bid_o, mut c_o, saw_speak_o, _saw_die_o, rels_o) =
         run_case("live-bot-pvp", false);
     assert!(!saw_speak_o, "non-peace zone must not send peace refusal");
-    assert!(!rels_o.is_empty(), "force-attacking bot must emit RelationChanged (0xce)");
+    assert!(
+        rels_o.iter().any(|&(obj, _rel, _auto, karma, pvp)| obj == pid_o as i32 && (pvp != 0 || karma > 0)),
+        "force-attacking bot must emit RelationChanged (0xce) for attacker with pvp/karma: {rels_o:?}"
+    );
     let ch_o = env_o.store.lock().unwrap().character_by_id(pid_o).unwrap();
     assert!(ch_o.pk >= 1, "killing neutral hot bot must persist pk >= 1, got {}", ch_o.pk);
     assert!(ch_o.karma > 0, "killing neutral hot bot must persist karma > 0, got {}", ch_o.karma);

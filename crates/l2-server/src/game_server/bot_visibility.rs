@@ -914,7 +914,7 @@ pub(super) fn check_bot_party_eligible(
     if bot.merchant_title.is_some() || bot.activity == "merchant" {
         return Err("I'm busy running my shop right now.");
     }
-    if state.sim.parties.group_for_char(bot_id).is_some() {
+    if bot.party_id.is_some() || state.sim.parties.group_for_char(bot_id).is_some() {
         return Err("I'm already in a party.");
     }
     Ok((bot.name.clone(), bot.level.max(1), i32::try_from(bot.class_id).unwrap_or(0)))
