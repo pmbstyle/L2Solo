@@ -1181,7 +1181,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 245,
+        "rules": 246,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1282,7 +1282,7 @@
           "explainedRuntimeLag": 1,
           "unsupported": 0
         },
-        "blocking": 245,
+        "blocking": 246,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -5860,7 +5860,7 @@
         "explainedRuntimeLag": 1,
         "unsupported": 0
       },
-      "blocking": 245,
+      "blocking": 246,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -6189,7 +6189,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 245,
+      "rules": 246,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6308,6 +6308,7 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "npc.ai.combat_skill_choice",
         "npc.ai.control_suspend",
         "npc.ai.wander_return",
         "npc.strong_type_max_hp",

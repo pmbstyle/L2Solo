@@ -116,6 +116,7 @@
     "movement.stop_move",
     "movement.underground_snap",
     "movement.validate_position",
+    "npc.ai.combat_skill_choice",
     "npc.ai.control_suspend",
     "npc.ai.wander_return",
     "npc.strong_type_max_hp",

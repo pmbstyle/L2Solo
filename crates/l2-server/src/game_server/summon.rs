@@ -1359,10 +1359,7 @@ pub(super) fn consume_npc_corpse(
     if !npc.dead || !npc.template.is_attackable() {
         return;
     }
-    state.npc_world.npcs.remove(&npc_id);
-    state.npc_world.npc_effects.remove(&npc_id);
-    state.npc_world.drop_attacker_levels.remove(&npc_id);
-    state.npc_world.npc_hate.remove(&npc_id);
+    state.npc_world.remove_npc_runtime_state(npc_id);
     if state.npc_world.active_combat_set.remove(&npc_id) {
         state
             .npc_world
@@ -1530,10 +1527,7 @@ pub(super) fn unsummon_by_id(
             state.npc_world.owner_to_summon.remove(&cid);
         }
     }
-    state.npc_world.npcs.remove(&npc_id);
-    state.npc_world.npc_effects.remove(&npc_id);
-    state.npc_world.drop_attacker_levels.remove(&npc_id);
-    state.npc_world.npc_hate.remove(&npc_id);
+    state.npc_world.remove_npc_runtime_state(npc_id);
     if state.npc_world.active_combat_set.remove(&npc_id) {
         state
             .npc_world

@@ -183,6 +183,9 @@ pub(super) struct NpcWorld {
     pub npc_effects: HashMap<u32, Vec<super::effects::ActiveEffect>>,
     /// Per-NPC drop-context attacker levels recorded on damage hits.
     pub drop_attacker_levels: HashMap<u32, DropAttackerLevels>,
+    /// Per-NPC damage contribution by attacker id: `npc_id -> (attacker_id -> (total_damage, level))`.
+    /// Used for Grand Boss normal-drop Deep Blue context (main contributor + `<= npc_level + 8` filter).
+    pub npc_damage_contrib: HashMap<u32, HashMap<u32, (f64, f64)>>,
     pub summons: HashMap<u32, super::summon::SummonState>,
     pub owner_to_summon: HashMap<i64, u32>,
     pub active_combat_npcs: Vec<u32>,
@@ -215,6 +218,10 @@ pub(super) struct NpcWorld {
     /// Per-NPC C4 hate table entries (`aggro.hate_table`). Preserved across Fake
     /// Death / control suspend and cleared on death or corpse decay.
     pub npc_hate: HashMap<u32, Vec<(String, f64)>>,
+    /// Per-NPC active skill reuse deadlines (`npc_id -> (skill_id -> ready_at_ms)`).
+    pub npc_skill_cooldowns: HashMap<u32, HashMap<u32, u64>>,
+    /// Timestamp of last debuff/control skill cast by each NPC (`DEBUFF_GAP_MS`).
+    pub npc_last_debuff_at_ms: HashMap<u32, u64>,
     /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
     pub siege_runtime: super::siege::SiegeRuntimeState,
 }
@@ -226,6 +233,7 @@ impl NpcWorld {
             npcs: HashMap::new(),
             npc_effects: HashMap::new(),
             drop_attacker_levels: HashMap::new(),
+            npc_damage_contrib: HashMap::new(),
             summons: HashMap::new(),
             owner_to_summon: HashMap::new(),
             active_combat_npcs: Vec::new(),
@@ -246,6 +254,8 @@ impl NpcWorld {
             overhit_context: HashMap::new(),
             npc_pet_damage: HashMap::new(),
             npc_hate: HashMap::new(),
+            npc_skill_cooldowns: HashMap::new(),
+            npc_last_debuff_at_ms: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
         }
     }
@@ -254,8 +264,11 @@ impl NpcWorld {
         self.npcs.clear();
         self.npc_effects.clear();
         self.drop_attacker_levels.clear();
+        self.npc_damage_contrib.clear();
         self.npc_pet_damage.clear();
         self.npc_hate.clear();
+        self.npc_skill_cooldowns.clear();
+        self.npc_last_debuff_at_ms.clear();
         self.siege_runtime.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
@@ -270,6 +283,20 @@ impl NpcWorld {
         self.wander_cursor = 0;
         self.active_wander_npcs.clear();
         self.overhit_context.clear();
+    }
+
+    /// Removes an NPC instance and all associated runtime maps (effects, hate,
+    /// cooldowns, damage contributions, overhit, drop context) to prevent leaks.
+    pub(super) fn remove_npc_runtime_state(&mut self, npc_id: u32) {
+        self.npcs.remove(&npc_id);
+        self.npc_effects.remove(&npc_id);
+        self.drop_attacker_levels.remove(&npc_id);
+        self.overhit_context.remove(&npc_id);
+        self.npc_pet_damage.remove(&npc_id);
+        self.npc_hate.remove(&npc_id);
+        self.npc_damage_contrib.remove(&npc_id);
+        self.npc_skill_cooldowns.remove(&npc_id);
+        self.npc_last_debuff_at_ms.remove(&npc_id);
     }
 
     pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
@@ -307,6 +334,70 @@ impl NpcWorld {
     /// recorded one.
     pub(super) fn drop_attacker_levels_for(&self, npc_id: u32) -> Option<DropAttackerLevels> {
         self.drop_attacker_levels.get(&npc_id).copied()
+    }
+
+    /// Accumulates per-attacker damage and acting level on an NPC for Grand Boss
+    /// Deep Blue drop-context resolution (main damage contributor + level filter).
+    pub(super) fn record_npc_damage_contrib(
+        &mut self,
+        npc_id: u32,
+        attacker_id: u32,
+        acting_level: f64,
+        damage: f64,
+    ) {
+        if attacker_id == 0 || !damage.is_finite() || damage <= 0.0 {
+            return;
+        }
+        let level = if acting_level.is_finite() && acting_level > 0.0 {
+            acting_level
+        } else {
+            return;
+        };
+        let entry = self
+            .npc_damage_contrib
+            .entry(npc_id)
+            .or_default()
+            .entry(attacker_id)
+            .or_insert((0.0, level));
+        entry.0 += damage;
+        entry.1 = level;
+    }
+
+    /// Resolves `(killer_level, attacker_levels)` for the three C4 Grand Bosses
+    /// (`12001`, `12052`, `12169`): uses the highest-damage contributor as
+    /// `killer_level` (falling back to `fallback_killer_level`) and retains only
+    /// attacker levels `<= npc_level + 8`.
+    pub(super) fn grand_boss_drop_context(
+        &self,
+        npc_id: u32,
+        npc_level: i32,
+        fallback_killer_level: f64,
+    ) -> (f64, Vec<f64>) {
+        let cap = f64::from(npc_level) + 8.0;
+        let Some(map) = self.npc_damage_contrib.get(&npc_id) else {
+            let filtered = if fallback_killer_level <= cap {
+                vec![fallback_killer_level]
+            } else {
+                Vec::new()
+            };
+            return (fallback_killer_level, filtered);
+        };
+        let main_level = map
+            .iter()
+            .max_by(|(id_a, (dmg_a, _)), (id_b, (dmg_b, _))| {
+                dmg_a
+                    .partial_cmp(dmg_b)
+                    .unwrap_or(Ordering::Equal)
+                    .then_with(|| id_b.cmp(id_a))
+            })
+            .map(|(_, (_, lvl))| *lvl)
+            .unwrap_or(fallback_killer_level);
+        let filtered: Vec<f64> = map
+            .values()
+            .map(|(_, lvl)| *lvl)
+            .filter(|&lvl| lvl.is_finite() && lvl > 0.0 && lvl <= cap)
+            .collect();
+        (main_level, filtered)
     }
 
     pub(super) fn is_owned_summon(&self, npc_id: u32, owner_char_id: i64) -> bool {
@@ -837,12 +928,7 @@ pub(super) fn tick_npc_lifecycle(
                 continue;
             }
         }
-        state.npc_world.npcs.remove(&npc_id);
-        state.npc_world.npc_effects.remove(&npc_id);
-        state.npc_world.drop_attacker_levels.remove(&npc_id);
-        state.npc_world.overhit_context.remove(&npc_id);
-        state.npc_world.npc_pet_damage.remove(&npc_id);
-        state.npc_world.npc_hate.remove(&npc_id);
+        state.npc_world.remove_npc_runtime_state(npc_id);
         if let Some(s) = state.npc_world.summons.remove(&npc_id) {
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);

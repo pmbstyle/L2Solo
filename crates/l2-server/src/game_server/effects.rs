@@ -556,9 +556,18 @@ fn effect_target_land_info(
 }
 
 fn caster_land_stats(state: &WorldState, caster_id: u32) -> Option<(f64, f64)> {
-    let conn = state.char_to_conn.get(&i64::from(caster_id))?;
-    let actor = state.sessions.get(conn)?.actor.as_ref()?;
-    Some((f64::from(actor.level.max(1)), actor.combat.m_atk))
+    if let Some(conn) = state.char_to_conn.get(&i64::from(caster_id)) {
+        if let Some(actor) = state.sessions.get(conn).and_then(|s| s.actor.as_ref()) {
+            return Some((f64::from(actor.level.max(1)), actor.combat.m_atk));
+        }
+    }
+    let npc = state.npc_world.npcs.get(&caster_id)?;
+    Some((f64::from(npc.template.level.max(1)), npc.template.m_atk))
+}
+
+#[cfg(test)]
+pub(super) fn caster_land_stats_for_test(state: &WorldState, caster_id: u32) -> Option<(f64, f64)> {
+    caster_land_stats(state, caster_id)
 }
 
 fn emit_caster_attack_failed(state: &mut WorldState, caster_id: u32, outbound: &mut Vec<OutboundCmd>) {
@@ -2017,6 +2026,31 @@ fn apply_npc_periodic_events(
         );
         broadcast_to_npc_viewers(state, npc_id, Some(tick.source_id), &status, outbound);
         if tick.kind == PeriodicKind::Dot && attackable && tick.source_id != 0 {
+            let taken = (snap.hp - new_hp).max(0.0);
+            if taken > 0.0 {
+                let (acting_lvl, attacker_lvl) =
+                    super::combat::attacker_drop_levels(state, tick.source_id);
+                state
+                    .npc_world
+                    .record_drop_attacker_levels(npc_id, acting_lvl, attacker_lvl);
+                let contrib_lvl = if acting_lvl > 0.0 {
+                    acting_lvl
+                } else {
+                    attacker_lvl
+                };
+                let contrib_owner = state
+                    .npc_world
+                    .summons
+                    .get(&tick.source_id)
+                    .map(|s| s.owner_char_id as u32)
+                    .unwrap_or(tick.source_id);
+                state.npc_world.record_npc_damage_contrib(
+                    npc_id,
+                    contrib_owner,
+                    contrib_lvl,
+                    f64::from(taken),
+                );
+            }
             super::combat::enter_npc_combat(state, npc_id, tick.source_id, now_ms, outbound);
         }
         let _ = tick.effect_id;

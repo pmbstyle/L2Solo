@@ -217,9 +217,9 @@ pub fn shares_for_levels(levels: &[f64], exp: f64, sp: f64) -> Vec<PartyShare> {
 
 /// Per-member scaling of a rounded party share:
 /// `exp = max(0, round(share_exp * exp_rate * exp_mul))`,
-/// `sp = max(0, round(share_sp * sp_rate))`.
+/// `sp = max(0, round(share_sp * sp_rate * exp_mul))`.
 /// Non-finite or negative rates/`expMul` collapse to zero, matching the native
-/// solo-kill pipeline (`solo_kill_experience`).
+/// solo-kill pipeline (`c4_scale_kill_reward`).
 pub fn scale_share(
     share_exp: i64,
     share_sp: i64,
@@ -231,7 +231,7 @@ pub fn scale_share(
     let sp_rate = finite_nonneg(sp_rate);
     let exp_mul = finite_nonneg(exp_effect_mul);
     let granted_exp = js_round((share_exp.max(0) as f64 * exp_rate) * exp_mul).max(0.0);
-    let granted_sp = js_round(share_sp.max(0) as f64 * sp_rate).max(0.0);
+    let granted_sp = js_round((share_sp.max(0) as f64 * sp_rate) * exp_mul).max(0.0);
     (
         bounded_nonneg_i64(granted_exp),
         bounded_nonneg_i64(granted_sp),
@@ -393,7 +393,7 @@ mod tests {
         // round(share * rate * expMul) with half-up JS rounding.
         assert_eq!(scale_share(65, 13, 1.0, 1.0, 1.0), (65, 13));
         assert_eq!(scale_share(65, 13, 2.0, 2.0, 1.0), (130, 26));
-        assert_eq!(scale_share(65, 13, 1.0, 1.0, 1.5), (98, 13)); // 97.5 -> 98
+        assert_eq!(scale_share(65, 13, 1.0, 1.0, 1.5), (98, 20)); // 97.5 -> 98, 19.5 -> 20
         assert_eq!(scale_share(3, 1, 1.5, 1.5, 1.0), (5, 2)); // 4.5 -> 5, 1.5 -> 2
         assert_eq!(scale_share(65, 13, 0.0, 0.0, 1.0), (0, 0));
         assert_eq!(scale_share(65, 13, -1.0, -1.0, 1.0), (0, 0));
@@ -414,7 +414,7 @@ mod tests {
             out,
             vec![
                 PartyKillReward { index: 0, share_exp: 52, share_sp: 10, granted_exp: 104, granted_sp: 30 },
-                PartyKillReward { index: 1, share_exp: 117, share_sp: 23, granted_exp: 351, granted_sp: 69 },
+                PartyKillReward { index: 1, share_exp: 117, share_sp: 23, granted_exp: 351, granted_sp: 104 },
             ]
         );
         // Missing exp_muls default to 1.0.

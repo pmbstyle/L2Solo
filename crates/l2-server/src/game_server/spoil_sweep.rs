@@ -274,9 +274,7 @@ pub(super) fn try_spoil_crush(
 /// Removes a swept corpse from the world, telling every viewer `DeleteObject`
 /// and clearing their stale target references (`SpoilSweep.castSweep`).
 fn remove_swept_corpse(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<OutboundCmd>) {
-    state.npc_world.npcs.remove(&npc_id);
-    state.npc_world.npc_effects.remove(&npc_id);
-    state.npc_world.drop_attacker_levels.remove(&npc_id);
+    state.npc_world.remove_npc_runtime_state(npc_id);
     state.hot_world.remove_entity(npc_id);
     state.aoi_grid.remove(npc_id);
     let del_pkt = encode_delete_ob(npc_id as i32);

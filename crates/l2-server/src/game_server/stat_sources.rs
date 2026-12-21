@@ -180,9 +180,8 @@ pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord
 
 /// C4 v2.1 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
 /// 50% / 66.6% / 80% / 100% thresholds.
-#[cfg(test)]
 pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
-    l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects(load, max_load).0 as i32
+    l2_bot_party_core::party_loot_pvp::weight_penalty_grade(load, max_load) as i32
 }
 
 /// C4 v2.1 Weight Penalty does not block combat (attacks/skills remain usable).
@@ -224,12 +223,19 @@ fn apply_weight_penalty(
     let (eff_con, _) = effective_con_men(world_data, ch, mods);
     let max_load = (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add;
     let load = total_item_load(world_data, ch);
-    let (grade_u8, run_spd_pct, regen_pct, _, _) =
-        l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects(load, max_load);
-    let grade = i32::from(grade_u8);
+    let grade = weight_penalty_grade_for(load, max_load);
     if grade <= 0 {
         return 0;
     }
+    // Canonical C4 v2.1 (skill 4270) multipliers derived from the single
+    // resolved grade (documented in C4Spec/Proofs/Stats.lean
+    // `weight_canonical_parity_divergence`): grades 1-3 use 50% regen, grade 4
+    // uses 10% regen; grades 2-3 use 50% run speed, grade 4 uses 0%.
+    let (run_spd_pct, regen_pct) = match grade {
+        1 => (100u32, 50u32),
+        2 | 3 => (50, 50),
+        _ => (0, 10),
+    };
     let regen = f64::from(regen_pct) / 100.0;
     mods.apply_stat("regHp", regen);
     mods.apply_stat("regMp", regen);
@@ -1992,6 +1998,10 @@ mod source_tests {
         // No max load (or no load) never penalizes.
         assert_eq!(weight_penalty_grade_for(500.0, 0.0), 0);
         assert_eq!(weight_penalty_grade_for(0.0, 0.0), 0);
+        // Fractional boundaries match c4_weight_penalty_effects consistently.
+        assert_eq!(weight_penalty_grade_for(49.6, 100.0), 0);
+        assert_eq!(weight_penalty_grade_for(666.0, 1000.0), 1);
+        assert_eq!(weight_penalty_grade_for(99.6, 100.0), 3);
 
         // C4 v2.1 Weight Penalty does not block combat; Lv4 blocks movement.
         assert!(!weight_penalty_blocks_combat(2));

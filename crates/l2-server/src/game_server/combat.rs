@@ -3,7 +3,7 @@
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_auto_attack_start, encode_auto_attack_stop,
-    encode_die, encode_move_to_pawn, encode_stop_move, encode_walk_and_run,
+    encode_die, encode_move_to_pawn, encode_skill_started, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
     action_stop_coords, attack_times, cast_break_rolls, critical_anger_proc, distance_2d,
@@ -255,7 +255,7 @@ fn apply_damage_inner(
 /// - direct player hit: the player's actor level is both fields;
 /// - summon/pet hit: the owner's actor level (acting player) + summon template level;
 /// - other NPC attacker: its template level.
-fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64, f64) {
+pub(super) fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64, f64) {
     let attacker_i64 = i64::from(attacker_id);
     if let Some(&conn_id) = state.char_to_conn.get(&attacker_i64) {
         let level = state
@@ -368,6 +368,25 @@ fn apply_damage_to_npc(
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
 
     // Record persistent pet damage contribution against attackable NPCs for `pet.damage_share`.
+    if is_attackable && hp_lost > 0 {
+        let contrib_level = if acting_player_level > 0.0 {
+            acting_player_level
+        } else {
+            attacker_level
+        };
+        let contrib_owner = state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .map(|s| s.owner_char_id as u32)
+            .unwrap_or(attacker_id);
+        state.npc_world.record_npc_damage_contrib(
+            npc_id,
+            contrib_owner,
+            contrib_level,
+            f64::from(hp_lost),
+        );
+    }
     if is_attackable
         && hp_lost > 0
         && state
@@ -532,6 +551,7 @@ fn apply_damage_to_npc(
                 }
             }
             state.npc_world.drop_attacker_levels.remove(&npc_id);
+            state.npc_world.npc_damage_contrib.remove(&npc_id);
         } else if let Some(s) = state.npc_world.summons.remove(&npc_id) {
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
@@ -539,6 +559,7 @@ fn apply_damage_to_npc(
             // Summons never carry spoil drop context; release it with the
             // summon record instead of waiting for corpse decay.
             state.npc_world.drop_attacker_levels.remove(&npc_id);
+            state.npc_world.npc_damage_contrib.remove(&npc_id);
         }
         let _ = state
             .hot_world
@@ -592,6 +613,9 @@ fn apply_damage_to_npc(
         }
 
         state.npc_world.npc_hate.remove(&npc_id);
+        state.npc_world.npc_damage_contrib.remove(&npc_id);
+        state.npc_world.npc_skill_cooldowns.remove(&npc_id);
+        state.npc_world.npc_last_debuff_at_ms.remove(&npc_id);
         let decay_ms = if is_persistent_pet {
             corpse_time_ms.max(600_000)
         } else {
@@ -2908,6 +2932,356 @@ fn tick_player_combat(
     }
 }
 
+/// Selects and executes an active NPC combat skill via
+/// `l2_cold_world_core::npc_choice::{ai_type_for, select_skill}` and
+/// `l2_cold_world_core::fight_loop::npc_skill_reuse_ms`.
+/// Returns `true` when a skill was cast this tick (caller skips melee).
+#[allow(clippy::too_many_arguments)]
+fn try_cast_npc_combat_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    npc_id: u32,
+    tmpl: &Arc<crate::data_loader::NpcTemplate>,
+    target_id: u32,
+    target_conn: u64,
+    npc_impairments: &l2_hot_combat_core::EffectImpairments,
+    nsnap: l2_hot_world_core::EntitySnapshot,
+    dist_3d: f64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    use l2_cold_world_core::npc_choice::{
+        ai_type_for, select_skill, SelectedActionKind, TargetImpairments, DEBUFF_GAP_MS,
+    };
+    use l2_world_data::{NPC_SKILL_FLAG_DAMAGE_EFFECT, NPC_SKILL_FLAG_SPELL, SKILL_TARGET_SELF};
+
+    let Some(skills) = world_data.npc_combat_skills.get(&tmpl.self_id) else {
+        return false;
+    };
+    if skills.is_empty() {
+        return false;
+    }
+
+    let (target_imp, target_m_def, target_p_def) = match state.sessions.get(&target_conn) {
+        Some(s) => {
+            let imp = super::effects::compute_impairments(&s.effects, now_ms);
+            let (m_def, p_def) = s
+                .actor
+                .as_ref()
+                .map(|a| (a.combat.m_def, a.combat.p_def))
+                .unwrap_or((100.0, 100.0));
+            (
+                TargetImpairments {
+                    disabled: imp.disabled,
+                    rooted: imp.rooted,
+                    silenced: imp.silenced,
+                },
+                m_def,
+                p_def,
+            )
+        }
+        None => return false,
+    };
+
+    let ai_type = ai_type_for(
+        l2_world_data::CHOICE_AI_NONE,
+        skills,
+        f64::from(tmpl.atk_radius),
+    );
+    let last_debuff_at = state
+        .npc_world
+        .npc_last_debuff_at_ms
+        .get(&npc_id)
+        .copied()
+        .unwrap_or(0);
+    let debuff_ready = last_debuff_at == 0
+        || (now_ms.saturating_sub(last_debuff_at) as f64) >= DEBUFF_GAP_MS;
+
+    let cd_map = state.npc_world.npc_skill_cooldowns.get(&npc_id);
+    let npc_effects = state.npc_world.npc_effects.get(&npc_id);
+    let cur_mp = f64::from(nsnap.mp);
+    let mob_hp = f64::from(nsnap.hp);
+    let mob_max_hp = f64::from(nsnap.max_hp);
+    let mut rng = NpcSkillRng(&mut state.npc_world.rng);
+
+    let picked = select_skill(
+        skills,
+        mob_hp,
+        mob_max_hp,
+        true,
+        target_imp,
+        ai_type,
+        0,
+        debuff_ready,
+        |sk| {
+            let is_magic = (sk.flags & NPC_SKILL_FLAG_SPELL) != 0;
+            if !l2_hot_combat_core::can_cast(npc_impairments, is_magic) {
+                return false;
+            }
+            if cur_mp < sk.consumed_mp {
+                return false;
+            }
+            let ready_at = cd_map
+                .and_then(|m| m.get(&sk.self_id).copied())
+                .unwrap_or(0);
+            if now_ms < ready_at {
+                return false;
+            }
+            sk.target_kind == SKILL_TARGET_SELF || dist_3d <= sk.distance.max(40.0)
+        },
+        |eff_name| {
+            !eff_name.is_empty()
+                && npc_effects.is_some_and(|list| {
+                    list.iter().any(|e| {
+                        e.key == eff_name && e.expires_at_ms.is_none_or(|t| t > now_ms)
+                    })
+                })
+        },
+        &mut rng,
+    );
+    let Some((skill_idx, kind)) = picked else {
+        return false;
+    };
+    let sk = skills[skill_idx].clone();
+    let is_magic = (sk.flags & NPC_SKILL_FLAG_SPELL) != 0;
+    let skill_target_id = if sk.target_kind == SKILL_TARGET_SELF {
+        npc_id
+    } else {
+        target_id
+    };
+    if sk.target_kind != SKILL_TARGET_SELF {
+        let Some(tsnap) = state.hot_world.get_entity(target_id) else {
+            return false;
+        };
+        if !state.geodata.has_line_of_sight(
+            (
+                f64_to_i32(f64::from(nsnap.x)),
+                f64_to_i32(f64::from(nsnap.y)),
+                f64_to_i32(f64::from(nsnap.z)),
+            ),
+            (
+                f64_to_i32(f64::from(tsnap.x)),
+                f64_to_i32(f64::from(tsnap.y)),
+                f64_to_i32(f64::from(tsnap.z)),
+            ),
+        ) {
+            return false;
+        }
+    }
+
+    // Deduct MP (clamped >= 0.0) and record reuse via canonical floor helper.
+    let new_mp = (nsnap.mp - sk.consumed_mp as f32).max(0.0);
+    let _ = state.hot_world.set_vitals(
+        npc_id,
+        nsnap.hp,
+        nsnap.max_hp,
+        new_mp,
+        nsnap.max_mp,
+        nsnap.cp,
+        nsnap.max_cp,
+    );
+    let reuse_ms = l2_cold_world_core::fight_loop::npc_skill_reuse_ms(
+        sk.reuse_ms.round() as i64,
+    )
+    .max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(sk.self_id, now_ms.saturating_add(reuse_ms));
+
+    let cast_ms = sk.hit_time_ms.round().max(500.0) as u64;
+    let started_pkt = encode_skill_started(
+        npc_id as i32,
+        skill_target_id as i32,
+        sk.self_id as i32,
+        sk.level as i32,
+        cast_ms.min(i32::MAX as u64) as i32,
+        reuse_ms.min(i32::MAX as u64) as i32,
+        f64_to_i32(f64::from(nsnap.x)),
+        f64_to_i32(f64::from(nsnap.y)),
+        f64_to_i32(f64::from(nsnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(target_id), &started_pkt, outbound);
+
+    if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+        if let Some(c) = n.combat.as_mut() {
+            c.combat_active_at_ms = now_ms;
+            c.swing_end_ms = now_ms.saturating_add(cast_ms);
+            c.pending_hit = None;
+        }
+    }
+
+    match kind {
+        SelectedActionKind::Damage => {
+            let raw_dmg = if is_magic {
+                l2_hot_combat_core::calc_magic_damage(
+                    tmpl.m_atk,
+                    sk.power.max(1.0),
+                    target_m_def,
+                    false,
+                    false,
+                    false,
+                )
+            } else {
+                let spread_roll = state.npc_world.rng.next_f64();
+                l2_hot_combat_core::c4_calc_melee_damage(
+                    tmpl.p_atk,
+                    tmpl.p_atk_rnd,
+                    target_p_def,
+                    false,
+                    false,
+                    sk.power.max(1.0),
+                    1.0,
+                    0.0,
+                    spread_roll,
+                )
+            };
+            let dmg = raw_dmg.round().max(1.0).min(i32::MAX as f64) as i32;
+            apply_damage_with_stats(
+                world_data, store, state, npc_id, target_id, dmg, now_ms, outbound,
+            );
+            handle_post_npc_skill_deaths(state, npc_id, tmpl, target_id, now_ms, outbound);
+        }
+        SelectedActionKind::Buff => {
+            let show_lvl = state.npc_world.show_monster_level;
+            let _ = super::effects::apply_skill_effect_to_target(
+                world_data,
+                store,
+                state,
+                npc_id,
+                npc_id,
+                sk.self_id,
+                sk.level as i32,
+                now_ms,
+                show_lvl,
+                outbound,
+            );
+        }
+        SelectedActionKind::HardControl
+        | SelectedActionKind::Sleep
+        | SelectedActionKind::Root
+        | SelectedActionKind::Mute
+        | SelectedActionKind::Debuff => {
+            // Only `damageEffect` skills deal direct damage in addition to
+            // rolling their effect; pure `effect` debuffs (Sleep/Hold/Poison/
+            // Weaken/Decrease Speed) carry land/effect params in `power` and
+            // must NOT deal direct damage.
+            if (sk.flags & NPC_SKILL_FLAG_DAMAGE_EFFECT) != 0
+                && sk.power > 0.0
+                && sk.target_kind != SKILL_TARGET_SELF
+            {
+                let raw_dmg = if is_magic {
+                    l2_hot_combat_core::calc_magic_damage(
+                        tmpl.m_atk,
+                        sk.power,
+                        target_m_def,
+                        false,
+                        false,
+                        false,
+                    )
+                } else {
+                    let spread_roll = state.npc_world.rng.next_f64();
+                    l2_hot_combat_core::c4_calc_melee_damage(
+                        tmpl.p_atk,
+                        tmpl.p_atk_rnd,
+                        target_p_def,
+                        false,
+                        false,
+                        sk.power,
+                        1.0,
+                        0.0,
+                        spread_roll,
+                    )
+                };
+                let dmg = raw_dmg.round().max(1.0).min(i32::MAX as f64) as i32;
+                apply_damage_with_stats(
+                    world_data, store, state, npc_id, target_id, dmg, now_ms, outbound,
+                );
+                handle_post_npc_skill_deaths(state, npc_id, tmpl, target_id, now_ms, outbound);
+            }
+            let target_alive = state
+                .hot_world
+                .get_entity(target_id)
+                .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+            if target_alive {
+                let show_lvl = state.npc_world.show_monster_level;
+                if super::effects::apply_skill_effect_to_target(
+                    world_data,
+                    store,
+                    state,
+                    npc_id,
+                    target_id,
+                    sk.self_id,
+                    sk.level as i32,
+                    now_ms,
+                    show_lvl,
+                    outbound,
+                ) {
+                    state.npc_world.npc_last_debuff_at_ms.insert(npc_id, now_ms);
+                }
+            }
+        }
+    }
+    true
+}
+
+fn handle_post_npc_skill_deaths(
+    state: &mut WorldState,
+    npc_id: u32,
+    tmpl: &Arc<crate::data_loader::NpcTemplate>,
+    target_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let npc_dead = state
+        .hot_world
+        .get_entity(npc_id)
+        .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0);
+    if npc_dead {
+        end_npc_fight(state, npc_id, outbound);
+        return;
+    }
+    let target_dead = state
+        .hot_world
+        .get_entity(target_id)
+        .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0);
+    if target_dead {
+        let npc_siege_guard = state
+            .hot_world
+            .get_entity(npc_id)
+            .is_some_and(|s| (s.flags & FLAG_SIEGE_GUARD) != 0);
+        if let Some(next_target) = pick_engageable_hate_target(
+            state,
+            npc_id,
+            Some(target_id),
+            npc_siege_guard,
+            tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+            false,
+        ) {
+            if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                if let Some(c) = n.combat.as_mut() {
+                    c.target_id = next_target;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    return;
+                }
+            }
+        }
+        end_npc_fight(state, npc_id, outbound);
+    }
+}
+
+struct NpcSkillRng<'a>(&'a mut l2_hot_combat_core::CombatRng);
+
+impl l2_cold_world_core::rng::ColdRng for NpcSkillRng<'_> {
+    fn next_f64(&mut self) -> f64 {
+        self.0.next_f64()
+    }
+}
+
 fn tick_npc_combat(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -3263,6 +3637,27 @@ fn tick_single_npc_combat(
 
     let atk_range = f64::from(tmpl.atk_radius.max(0)).max(player_radius);
     let dist_3d = ((tx - nx).powi(2) + (ty - ny).powi(2) + (tz - nz).powi(2)).sqrt();
+
+    // Hot NPC active skill selection & execution.
+    if dist < WORLD_CLIENT_VIEW_RADIUS
+        && try_cast_npc_combat_skill(
+            world_data,
+            store,
+            state,
+            npc_id,
+            &tmpl,
+            target_id,
+            target_conn,
+            &npc_impairments,
+            nsnap,
+            dist_3d,
+            now_ms,
+            outbound,
+        )
+    {
+        return true;
+    }
+
     if dist_3d <= atk_range + 1.0 {
         let _ = state.hot_world.stop_movement(npc_id);
         let new_head = compute_l2_heading(tx - nx, ty - ny, tmpl.level);
@@ -6627,6 +7022,287 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         assert!(
             state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_some(),
             "clear-LOS clan helper must socially assist"
+        );
+    }
+
+    #[test]
+    fn hot_npc_casts_active_skill_respects_mp_reuse_and_silence() {
+        use l2_world_data::{
+            NpcCombatSkill, NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE, SKILL_TARGET_ENEMY,
+        };
+        let (mut world_data, store, mut state, player_id, npc_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let tmpl = Arc::clone(&state.npc_world.npcs.get(&npc_id).unwrap().template);
+        let tmpl_id = tmpl.self_id;
+        // Inject a high-distance magic damage skill so ai_type_for classifies this NPC as Mage.
+        let test_skill = NpcCombatSkill {
+            self_id: 4001,
+            level: 1,
+            target_kind: SKILL_TARGET_ENEMY,
+            category: SKILL_CAT_DAMAGE,
+            flags: NPC_SKILL_FLAG_SPELL,
+            vuln_idx: 0,
+            resist_stat_code: 0,
+            consumed_mp: 20.0,
+            power: 50.0,
+            hit_time_ms: 800.0,
+            reuse_ms: 5000.0,
+            distance: 600.0,
+            raw_distance: 600.0,
+            duration_ms: 0.0,
+            magic_level: 10.0,
+            level_depend: 0.0,
+            eff_level_depend: 0.0,
+            base_land_rate: 100.0,
+            dot_count: 0,
+            dot_interval_ms: 0.0,
+            dot_damage: 0.0,
+            effect_name: String::new(),
+            resist_stat_name: String::new(),
+            vuln_stat_name: String::new(),
+            buff_muls: [1.0; 7],
+            buff_adds: [0.0; 3],
+        };
+        world_data
+            .npc_combat_skills
+            .insert(tmpl_id, Arc::from(vec![test_skill]));
+        // Ensure deterministic roll <= 25% / 35% (force seed loop until one cast fires within 15 tries).
+        state.hot_world.set_position(player_id, 100.0, 100.0, 0.0);
+        state.hot_world.set_position(npc_id, 200.0, 100.0, 0.0);
+        state.hot_world.set_vitals(npc_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+        state.hot_world.set_vitals(player_id, 1000.0, 1000.0, 100.0, 100.0, 100.0, 100.0);
+        let nsnap = state.hot_world.get_entity(npc_id).unwrap();
+        let no_imp = l2_hot_combat_core::EffectImpairments::default();
+        let now_ms = 10_000;
+
+        // 1. Negative control: silenced NPC cannot cast magic skill.
+        let silenced = l2_hot_combat_core::EffectImpairments {
+            silenced: true,
+            ..Default::default()
+        };
+        let mut out_sil = Vec::new();
+        for _ in 0..20 {
+            assert!(!try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &silenced, nsnap, 100.0, now_ms, &mut out_sil,
+            ));
+        }
+        assert!(out_sil.is_empty(), "silenced NPC must not broadcast MagicSkillUse");
+
+        // 2. Negative control: insufficient MP skips cast.
+        let low_mp_snap = {
+            state.hot_world.set_vitals(npc_id, 500.0, 500.0, 5.0, 100.0, 0.0, 0.0);
+            state.hot_world.get_entity(npc_id).unwrap()
+        };
+        let mut out_mp = Vec::new();
+        for _ in 0..20 {
+            assert!(!try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &no_imp, low_mp_snap, 100.0, now_ms, &mut out_mp,
+            ));
+        }
+        assert!(out_mp.is_empty(), "low-MP NPC must not broadcast MagicSkillUse");
+
+        // 3. Positive control: full MP, unsilenced, off cooldown broadcasts 0x48, deducts MP, sets reuse.
+        assert_eq!(
+            l2_cold_world_core::npc_choice::ai_type_for(
+                l2_world_data::CHOICE_AI_NONE,
+                world_data.npc_combat_skills.get(&tmpl_id).unwrap(),
+                f64::from(tmpl.atk_radius),
+            ),
+            l2_world_data::CHOICE_AI_MAGE,
+            "high-distance spell NPC must auto-classify as CHOICE_AI_MAGE"
+        );
+        state.hot_world.set_vitals(npc_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+        let ready_snap = state.hot_world.get_entity(npc_id).unwrap();
+        assert_eq!(ready_snap.mp, 100.0, "npc MP setup");
+        let mut out_ok = Vec::new();
+        let mut cast_fired = false;
+        for _ in 0..40 {
+            if try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &no_imp, ready_snap, 100.0, now_ms, &mut out_ok,
+            ) {
+                cast_fired = true;
+                break;
+            }
+        }
+        assert!(cast_fired, "eligible Mage NPC must cast its active magic skill");
+        assert!(
+            out_ok.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, framed) => {
+                    l2_c4_protocol::unframe_body(framed)
+                        .ok()
+                        .and_then(|b| b.first().copied())
+                        == Some(0x48)
+                }
+                _ => false,
+            }),
+            "cast must emit MagicSkillUse (0x48)"
+        );
+        let post_snap = state.hot_world.get_entity(npc_id).unwrap();
+        assert_eq!(post_snap.mp, 80.0, "MP must decrease by consumed_mp (20.0)");
+        assert!(
+            state.hot_world.get_entity(player_id).unwrap().hp < 1000.0,
+            "damage skill must reduce target HP"
+        );
+        assert!(
+            state
+                .npc_world
+                .npc_skill_cooldowns
+                .get(&npc_id)
+                .and_then(|m| m.get(&4001))
+                .copied()
+                .unwrap_or(0)
+                >= now_ms + 5000,
+            "skill reuse cooldown must be recorded"
+        );
+
+        // 4. Negative control: while on reuse cooldown, NPC must skip casting.
+        let mut out_cd = Vec::new();
+        for _ in 0..20 {
+            assert!(!try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &no_imp, post_snap, 100.0, now_ms + 1000, &mut out_cd,
+            ));
+        }
+        assert!(out_cd.is_empty(), "NPC on reuse cooldown must not re-cast");
+    }
+
+    #[test]
+    fn real_npc_combat_skills_loader_classifies_attacks_dedups_self_buffs_and_checks_npc_land_stats() {
+        use l2_world_data::{
+            NpcCombatSkill, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_HAS_EFFECT,
+            SKILL_CAT_DAMAGE, SKILL_CAT_DEBUFF, SKILL_TARGET_ENEMY, SKILL_TARGET_SELF,
+        };
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        assert!(
+            !real.npc_combat_skills.is_empty(),
+            "real data must bind active NPC combat skills"
+        );
+        let find_skill = |id: u32| {
+            real.npc_combat_skills
+                .values()
+                .flat_map(|list| list.iter())
+                .find(|s| s.self_id == id)
+                .cloned()
+        };
+        for atk_id in [4001u32, 4032, 4040] {
+            let sk = find_skill(atk_id)
+                .unwrap_or_else(|| panic!("NPC attack skill {atk_id} must be loaded"));
+            assert_eq!(
+                sk.target_kind, SKILL_TARGET_ENEMY,
+                "NPC attack skill {atk_id} must target enemy, not self"
+            );
+            assert_eq!(
+                sk.category, SKILL_CAT_DAMAGE,
+                "NPC attack skill {atk_id} must classify as SKILL_CAT_DAMAGE"
+            );
+        }
+        for pure_debuff_id in [4037u32, 4046, 4047] {
+            if let Some(sk) = find_skill(pure_debuff_id) {
+                assert_eq!(
+                    sk.flags & l2_world_data::NPC_SKILL_FLAG_DAMAGE_EFFECT,
+                    0,
+                    "pure debuff {pure_debuff_id} must not set NPC_SKILL_FLAG_DAMAGE_EFFECT"
+                );
+            }
+        }
+        if let Some(dmg_eff) = find_skill(4018) {
+            assert_ne!(
+                dmg_eff.flags & l2_world_data::NPC_SKILL_FLAG_DAMAGE_EFFECT,
+                0,
+                "damageEffect skill 4018 must set NPC_SKILL_FLAG_DAMAGE_EFFECT"
+            );
+        }
+
+        // Self-buff dedup compares ActiveEffect.key (normalized effect key), not display name.
+        let (mut world_data, store, mut state, player_id, npc_id, _helper_id) =
+            test_world_state_seeded(500.0, 10, 0, 0, 78);
+        let tmpl = Arc::clone(&state.npc_world.npcs.get(&npc_id).unwrap().template);
+        let buff_skill = NpcCombatSkill {
+            self_id: 4999,
+            level: 1,
+            target_kind: SKILL_TARGET_SELF,
+            category: SKILL_CAT_DEBUFF,
+            flags: NPC_SKILL_FLAG_HAS_EFFECT | NPC_SKILL_FLAG_BUFF_EFFECT,
+            vuln_idx: 0,
+            resist_stat_code: 0,
+            consumed_mp: 10.0,
+            power: 0.0,
+            hit_time_ms: 500.0,
+            reuse_ms: 1000.0,
+            distance: 0.0,
+            raw_distance: 0.0,
+            duration_ms: 60_000.0,
+            magic_level: 10.0,
+            level_depend: 0.0,
+            eff_level_depend: 0.0,
+            base_land_rate: 100.0,
+            dot_count: 0,
+            dot_interval_ms: 0.0,
+            dot_damage: 0.0,
+            effect_name: "might".to_string(),
+            resist_stat_name: String::new(),
+            vuln_stat_name: String::new(),
+            buff_muls: [1.0; 7],
+            buff_adds: [0.0; 3],
+        };
+        world_data
+            .npc_combat_skills
+            .insert(tmpl.self_id, Arc::from(vec![buff_skill]));
+        state.hot_world.set_vitals(npc_id, 500.0, 500.0, 100.0, 100.0, 0.0, 0.0);
+        let nsnap = state.hot_world.get_entity(npc_id).unwrap();
+        let no_imp = l2_hot_combat_core::EffectImpairments::default();
+        let active = super::effects::ActiveEffect {
+            key: "might".to_string(),
+            id: 4999,
+            level: 1,
+            name: "Might".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: npc_id,
+            expires_at_ms: Some(99_000),
+            sequence: 1,
+        };
+        state.npc_world.npc_effects.insert(npc_id, vec![active]);
+        let mut out = Vec::new();
+        assert!(
+            !try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &no_imp, nsnap, 100.0, 10_000, &mut out,
+            ),
+            "NPC with active self-buff matching e.key must not re-cast it"
+        );
+        // After expiry, NPC casts the self-buff.
+        assert!(
+            try_cast_npc_combat_skill(
+                &world_data, &store, &mut state, npc_id, &tmpl, player_id, 1,
+                &no_imp, nsnap, 100.0, 100_000, &mut out,
+            ),
+            "NPC must re-cast self-buff after expiry"
+        );
+
+        // NPC caster land stats resolve from NPC template rather than returning None (100% land).
+        assert!(
+            super::effects::caster_land_stats_for_test(&state, npc_id).is_some(),
+            "NPC caster must supply (level, m_atk) for effect land rolls"
+        );
+        assert!(
+            super::effects::caster_land_stats_for_test(&state, 999_999_999).is_none(),
+            "unknown caster returns None"
         );
     }
 }
