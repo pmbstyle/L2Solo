@@ -14,6 +14,9 @@ use l2_bot_ai_core::combat_policy::rest_limits;
 use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
+use l2_bot_ops_core::shop_places::{
+    candidates_for_town, find_plaza, is_stall_area, ShopPlacesRegistry,
+};
 use l2_bot_policy_core::name_gen::{name_for, BotNameBase};
 use l2_bot_travel_core::cold_trip_safety::{
     trip_position_at, trip_run_ms, trip_town_plan, TownPlanOut,
@@ -35,7 +38,9 @@ use rayon::prelude::*;
 use serde_json::{json, Value};
 
 use crate::data_loader::LoadedWorldData;
-use crate::persistence::{AddItemSpec, BotLifeRow, EquipStateChange, WorldStore};
+use crate::persistence::{
+    AddItemSpec, AfkShopPlacement, AfkTradeLineRow, BotLifeRow, EquipStateChange, WorldStore,
+};
 
 use super::bot_visibility::BotVisibility;
 use super::geodata::NativeGeodata;
@@ -123,6 +128,18 @@ pub(super) struct BotSpot {
     pub npc_max_hp: f64,
 }
 
+/// Active persisted `afk_trade_shops` projection attached to a bot merchant.
+#[derive(Clone, Debug)]
+pub(super) struct AfkBotShop {
+    pub shop_id: i64,
+    pub store_type: u8,
+    pub title: String,
+    pub package_sale: bool,
+    pub escrow_adena: i64,
+    pub revision: u64,
+    pub lines: Vec<AfkTradeLineRow>,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct BotState {
     pub id: i64,
@@ -188,6 +205,8 @@ pub(super) struct BotState {
     /// `equipmentPlan`, `travel`, `tradeMeeting`, `partyRequest`) so periodic
     /// persistence never wipes fields owned by other subsystems or virtual columns.
     pub extra_stats: serde_json::Map<String, Value>,
+    /// Active persisted `afk_trade_shops` projection (sell type 1 / buy type 3).
+    pub afk_shop: Option<AfkBotShop>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -355,6 +374,7 @@ pub(super) struct LivingWorld {
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<super::geodata::SharedRegionCache>,
+    pub(super) shop_places: ShopPlacesRegistry,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -587,6 +607,46 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
 
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
+fn ensure_town_shop_places(
+    shop_places: &mut ShopPlacesRegistry,
+    town: &str,
+    geodata_cache: Option<&super::geodata::SharedRegionCache>,
+) {
+    if shop_places.is_town_built(town) {
+        return;
+    }
+    let Some(plaza) = find_plaza(town) else {
+        return;
+    };
+    let raw_xy = candidates_for_town(town);
+    let mut xyz = Vec::with_capacity((raw_xy.len() / 2) * 3);
+    let cache_guard = geodata_cache.and_then(|c| c.lock().ok());
+    for pair in raw_xy.chunks_exact(2) {
+        let x = pair[0];
+        let y = pair[1];
+        let mut z = plaza.loc_z;
+        if let Some(ref map) = cache_guard {
+            let rx = l2_geodata_core::region_x_of(x);
+            let ry = l2_geodata_core::region_y_of(y);
+            if let Some(region) = map.get(&(rx, ry)) {
+                let mut tmp = l2_geodata_core::GeodataWorld::new();
+                let _ = tmp.register_shared_region(rx, ry, Arc::clone(region));
+                if let Some(fz) = tmp.floor_z(x, y, z) {
+                    if tmp.stand_point_walkable(x, y, fz, 128) == Some(false) {
+                        continue;
+                    }
+                    z = fz;
+                }
+            }
+        }
+        xyz.push(x);
+        xyz.push(y);
+        xyz.push(z);
+    }
+    let _ = shop_places.init_town(town, &xyz);
+}
+
+#[allow(clippy::too_many_arguments)]
 fn make_bot(
     world: &LoadedWorldData,
     spots: &[BotSpot],
@@ -609,6 +669,8 @@ fn make_bot(
         now_ms,
         max_level,
         None,
+        None,
+        None,
     )
 }
 
@@ -624,6 +686,8 @@ fn make_bot_with_class(
     now_ms: i64,
     max_level: u32,
     class_id_override: Option<u32>,
+    shop_places: Option<&mut ShopPlacesRegistry>,
+    geodata_cache: Option<&super::geodata::SharedRegionCache>,
 ) -> Option<BotState> {
     let base = base_for_index(local_index as f64, &format!("bot_{seq}"), Some(region))?;
     let base_class_id = class_id_override.unwrap_or(base.class_id.max(0) as u32);
@@ -741,6 +805,7 @@ fn make_bot_with_class(
         observing_raid: None,
         route: Vec::new(),
         extra_stats: serde_json::Map::new(),
+        afk_shop: None,
     };
     apply_spot(&mut bot, spots, seq ^ 0x9e37);
     // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
@@ -750,14 +815,44 @@ fn make_bot_with_class(
     } else {
         seq.is_multiple_of(12)
     };
+    let mut temp_shop_key: Option<String> = None;
+    let mut shop_places = shop_places;
     if merchant {
-        bot.activity = "merchant".to_string();
-        if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
+        if let Some(plaza) = find_plaza(&town) {
+            let slot = if let Some(reg) = shop_places.as_deref_mut() {
+                ensure_town_shop_places(reg, &town, geodata_cache);
+                let owner = format!("spawn:{seq}");
+                let taken = reg.take(&town, &owner);
+                if taken.is_some() {
+                    temp_shop_key = Some(owner);
+                }
+                taken
+            } else {
+                let mut tmp = ShopPlacesRegistry::new();
+                ensure_town_shop_places(&mut tmp, &town, geodata_cache);
+                tmp.take(&town, &format!("spawn:{seq}"))
+            };
+            if let Some(loc) = slot {
+                bot.activity = "merchant".to_string();
+                bot.loc_x = loc.loc_x;
+                bot.loc_y = loc.loc_y;
+                bot.loc_z = loc.loc_z;
+                bot.spot_x = loc.loc_x;
+                bot.spot_y = loc.loc_y;
+                bot.spot_z = loc.loc_z;
+                bot.target_x = loc.loc_x;
+                bot.target_y = loc.loc_y;
+                bot.target_z = loc.loc_z;
+                bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+                let _ = plaza;
+            }
+        } else if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
             .iter()
             .find(|t| t.name == town)
         {
-            bot.loc_x = town_def.loc_x as i32 + ((hash64(seq) % 401) as i32 - 200);
-            bot.loc_y = town_def.loc_y as i32 + ((hash64(seq ^ 0x77) % 401) as i32 - 200);
+            bot.activity = "merchant".to_string();
+            bot.loc_x = town_def.loc_x as i32;
+            bot.loc_y = town_def.loc_y as i32;
             bot.loc_z = town_def.loc_z as i32;
             bot.spot_x = bot.loc_x;
             bot.spot_y = bot.loc_y;
@@ -765,6 +860,7 @@ fn make_bot_with_class(
             bot.target_x = bot.loc_x;
             bot.target_y = bot.loc_y;
             bot.target_z = bot.loc_z;
+            bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
         }
     }
     let created = store.lock().ok().and_then(|mut st| {
@@ -783,7 +879,16 @@ fn make_bot_with_class(
         )
         .ok()
     });
-    let id = created?;
+    let Some(id) = created else {
+        if let (Some(reg), Some(key)) = (shop_places, temp_shop_key.as_deref()) {
+            reg.release(key);
+        }
+        return None;
+    };
+    if let (Some(reg), Some(key)) = (shop_places, temp_shop_key.as_deref()) {
+        reg.release(key);
+        reg.occupy(&format!("bot:{id}"), &town, f64::from(bot.loc_x), f64::from(bot.loc_y));
+    }
     bot.id = id;
     if bot.activity == "merchant" {
         bot.merchant_title = Some(market_item_for_bot(id).1.to_string());
@@ -1338,6 +1443,7 @@ impl LivingWorld {
                 observing_raid: None,
                 route: Vec::new(),
                 extra_stats: restored_extra_stats,
+                afk_shop: None,
             };
             if !is_non_hunting_town_activity(&bot.activity) {
                 apply_spot(&mut bot, spots, row.character_id as u64);
@@ -1369,6 +1475,211 @@ impl LivingWorld {
                 now_ms,
                 2,
             );
+        }
+
+        self.shop_places.reset();
+        let mut active_shops = store
+            .lock()
+            .ok()
+            .and_then(|st| st.load_active_afk_trade_shops().ok())
+            .unwrap_or_default();
+        if !active_shops.is_empty() {
+            const GIRAN_DIST_KEY: &str = "giranShopDistributionV1";
+            let needs_giran_dist = store
+                .lock()
+                .ok()
+                .is_some_and(|st| st.has_world_meta(GIRAN_DIST_KEY).ok() == Some(false));
+            if needs_giran_dist {
+                ensure_town_shop_places(&mut self.shop_places, "Giran", self.geodata_cache.as_ref());
+                for shop in &active_shops {
+                    if let Some(town) = shop.town.as_deref() {
+                        self.shop_places.occupy(
+                            &format!("afk:{}", shop.owner_id),
+                            town,
+                            f64::from(shop.loc_x),
+                            f64::from(shop.loc_y),
+                        );
+                    }
+                }
+                for bot in &self.bots {
+                    let craft_town = bot
+                        .extra_stats
+                        .get("craftShop")
+                        .and_then(|v| v.get("town"))
+                        .and_then(Value::as_str);
+                    if bot.activity == "crafting" && craft_town == Some("Giran") {
+                        self.shop_places.occupy(
+                            &format!("state:{}", bot.id),
+                            "Giran",
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
+                        );
+                    }
+                }
+                let mut moving_indices: Vec<usize> = active_shops
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| {
+                        s.town.as_deref() == Some("Giran") && s.owner_account.starts_with("bot_")
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                moving_indices.sort_by_key(|&i| active_shops[i].id);
+                for &idx in &moving_indices {
+                    let owner_id = active_shops[idx].owner_id;
+                    self.shop_places.release(&format!("afk:{owner_id}"));
+                }
+                let mut placements = Vec::with_capacity(moving_indices.len());
+                let mut all_placed = true;
+                for &idx in &moving_indices {
+                    let shop = &active_shops[idx];
+                    let owner_key = format!("afk:{}", shop.owner_id);
+                    let Some(loc) = self.shop_places.take("Giran", &owner_key) else {
+                        all_placed = false;
+                        break;
+                    };
+                    placements.push(AfkShopPlacement {
+                        id: shop.id,
+                        owner_id: shop.owner_id,
+                        expected_revision: shop.revision,
+                        loc_x: loc.loc_x,
+                        loc_y: loc.loc_y,
+                        loc_z: loc.loc_z,
+                    });
+                }
+                let mut committed = false;
+                if all_placed {
+                    if let Ok(mut st) = store.lock() {
+                        if let Ok((skipped, moved)) = st.relocate_bot_afk_trade_shops(
+                            "Giran",
+                            &placements,
+                            GIRAN_DIST_KEY,
+                            now_ms,
+                        ) {
+                            if !skipped {
+                                committed = true;
+                                for (idx, p) in moving_indices.iter().zip(placements.iter()) {
+                                    let shop = &mut active_shops[*idx];
+                                    shop.loc_x = p.loc_x;
+                                    shop.loc_y = p.loc_y;
+                                    shop.loc_z = p.loc_z;
+                                    shop.revision = shop.revision.saturating_add(1);
+                                }
+                                if moved > 0 {
+                                    self.push_event(
+                                        "market",
+                                        format!("Distributed {moved} Giran bot shop(s) across plaza"),
+                                        now_ms,
+                                        1,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                if !committed {
+                    for &idx in &moving_indices {
+                        let shop = &active_shops[idx];
+                        self.shop_places.occupy(
+                            &format!("afk:{}", shop.owner_id),
+                            "Giran",
+                            f64::from(shop.loc_x),
+                            f64::from(shop.loc_y),
+                        );
+                    }
+                }
+            }
+            for shop in active_shops {
+                let shop_town = shop
+                    .town
+                    .clone()
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| "Giran".to_string());
+                self.shop_places.occupy(
+                    &format!("afk:{}", shop.owner_id),
+                    &shop_town,
+                    f64::from(shop.loc_x),
+                    f64::from(shop.loc_y),
+                );
+                if let Some(&idx) = self.by_id.get(&shop.owner_id) {
+                    let bot = &mut self.bots[idx];
+                    bot.activity = "merchant".to_string();
+                    bot.town = shop_town.clone();
+                    bot.current_region = shop_town.clone();
+                    bot.loc_x = shop.loc_x;
+                    bot.loc_y = shop.loc_y;
+                    bot.loc_z = shop.loc_z;
+                    bot.spot_x = shop.loc_x;
+                    bot.spot_y = shop.loc_y;
+                    bot.spot_z = shop.loc_z;
+                    bot.target_x = shop.loc_x;
+                    bot.target_y = shop.loc_y;
+                    bot.target_z = shop.loc_z;
+                    bot.move_from = (shop.loc_x, shop.loc_y, shop.loc_z);
+                    bot.merchant_title = Some(shop.title.clone());
+                    bot.afk_shop = Some(AfkBotShop {
+                        shop_id: shop.id,
+                        store_type: shop.store_type,
+                        title: shop.title,
+                        package_sale: shop.package_sale,
+                        escrow_adena: shop.escrow_adena,
+                        revision: shop.revision,
+                        lines: shop.lines,
+                    });
+                }
+            }
+        }
+        // Reserve seated crafting stations and validate/relocate synthetic merchants.
+        for bot in &mut self.bots {
+            if bot.afk_shop.is_some() {
+                continue;
+            }
+            if bot.activity == "crafting" {
+                if let Some(craft_shop) = bot.extra_stats.get("craftShop").and_then(Value::as_object) {
+                    if craft_shop.get("open").and_then(Value::as_bool).unwrap_or(true) {
+                        let craft_town = craft_shop
+                            .get("town")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&bot.town);
+                        self.shop_places.occupy(
+                            &format!("state:{}", bot.id),
+                            craft_town,
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
+                        );
+                    }
+                }
+            } else if bot.activity == "merchant" {
+                if find_plaza(&bot.town).is_some() {
+                    ensure_town_shop_places(
+                        &mut self.shop_places,
+                        &bot.town,
+                        self.geodata_cache.as_ref(),
+                    );
+                    if is_stall_area(&bot.town, f64::from(bot.loc_x), f64::from(bot.loc_y)) {
+                        self.shop_places.occupy(
+                            &format!("bot:{}", bot.id),
+                            &bot.town,
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
+                        );
+                    } else if let Some(loc) = self
+                        .shop_places
+                        .take(&bot.town, &format!("bot:{}", bot.id))
+                    {
+                        bot.loc_x = loc.loc_x;
+                        bot.loc_y = loc.loc_y;
+                        bot.loc_z = loc.loc_z;
+                        bot.spot_x = loc.loc_x;
+                        bot.spot_y = loc.loc_y;
+                        bot.spot_z = loc.loc_z;
+                        bot.target_x = loc.loc_x;
+                        bot.target_y = loc.loc_y;
+                        bot.target_z = loc.loc_z;
+                        bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+                    }
+                }
+            }
         }
 
         if self.bots.is_empty() {
@@ -1515,6 +1826,8 @@ impl LivingWorld {
                 now_ms,
                 max_level,
                 pending.class_id_override,
+                Some(&mut self.shop_places),
+                self.geodata_cache.as_ref(),
             ) {
                 self.add_bot(bot);
             }
@@ -3552,6 +3865,7 @@ mod tests {
             observing_raid: None,
             route: Vec::new(),
             extra_stats: serde_json::Map::new(),
+            afk_shop: None,
         }
     }
 
@@ -4295,6 +4609,8 @@ mod tests {
                 1_000,
                 78,
                 Some(53),
+                None,
+                None,
             )
             .expect("seeded dwarf");
             assert!(
