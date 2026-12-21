@@ -44,6 +44,7 @@ pub(super) fn despawn_session_actor(
         .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
     {
         super::seven_signs::on_festival_member_exit(state, char_id, outbound);
+        super::quests::on_session_removed(state, char_id, outbound);
     }
     super::fishing::cancel_fishing(state, conn_id, "", outbound);
     super::rift::on_session_removed(state, conn_id);

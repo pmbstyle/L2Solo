@@ -43,7 +43,7 @@ const PET_GEAR_JSON: &str = include_str!("../../../../data/Pets/c4-gear.json");
 const SAVED_LOCATIONS_PAGE_SIZE: usize = 8;
 const THIRD_PROFESSION_QUEST_ID: i32 = 1001;
 
-const TEMPLE_PRIEST_IDS: &[u32] = &[
+pub(super) const TEMPLE_PRIEST_IDS: &[u32] = &[
     7022, 7037, 7375, // Gludin
     7030, 7289, 7293, // Gludio
     7031, 7032, 7036, // Floran
@@ -1253,6 +1253,162 @@ fn is_first_profession_target(current_class_id: i32, target_class_id: i32) -> bo
         .any(|&(parent, children)| parent == current_class_id && children.contains(&target_class_id))
 }
 
+/// Persists a class transfer, awards class skills for `current_level`, refreshes
+/// the actor snapshot, vitals, shortcuts, `SkillsList`, `UserInfo`, `CharInfo`,
+/// and broadcasts the promotion `SocialAction(15)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn promote_character_class(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    target_class_id: i32,
+    current_level: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Result<(), &'static str> {
+    let (base_max_hp, base_max_mp, _) =
+        world_data.vitals_for(target_class_id.max(0) as u32, current_level.max(1) as u32);
+    let skills = {
+        let Ok(mut st) = store.lock() else {
+            return Err("store_unavailable");
+        };
+        if st
+            .update_class_and_vitals(
+                char_id,
+                target_class_id,
+                base_max_hp,
+                base_max_hp,
+                base_max_mp,
+                base_max_mp,
+            )
+            .is_err()
+        {
+            return Err("persist_failed");
+        }
+        award_skills_for_class_and_level(
+            &mut st,
+            world_data,
+            char_id,
+            target_class_id,
+            current_level,
+        )
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(sid, lv, passive) in &skills {
+            session.known_skills.insert(sid, (lv, passive));
+        }
+    }
+    let Some(ch) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
+        return Err("reload_failed");
+    };
+    let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
+        refresh_actor_after_progression_change(
+            world_data,
+            store,
+            state,
+            conn_id,
+            ch,
+            outbound,
+        )
+    else {
+        return Err("refresh_failed");
+    };
+    let social = encode_social_action(char_id as i32, 15);
+    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+    if let Ok(st) = store.lock() {
+        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    }
+    send_ex_storage_max_count(state, conn_id, outbound);
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch,
+        &view,
+        max_hp,
+        max_hp,
+        max_mp,
+        max_mp,
+        max_cp,
+        max_cp,
+        false,
+        outbound,
+    );
+    broadcast_char_info_to_viewers(state, conn_id, outbound);
+    Ok(())
+}
+
+/// Refreshes profession skills and actor packets after a completed promotion
+/// (used by `Q1001` `refresh` bypass when a previous refresh failed).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn refresh_character_class_skills(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    class_id: i32,
+    level: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Result<(), &'static str> {
+    let skills = {
+        let Ok(mut st) = store.lock() else {
+            return Err("store_unavailable");
+        };
+        award_skills_for_class_and_level(
+            &mut st,
+            world_data,
+            char_id,
+            class_id,
+            level,
+        )
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(sid, lv, passive) in &skills {
+            session.known_skills.insert(sid, (lv, passive));
+        }
+    }
+    let Some(ch) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
+        return Err("reload_failed");
+    };
+    let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
+        refresh_actor_after_progression_change(
+            world_data,
+            store,
+            state,
+            conn_id,
+            ch,
+            outbound,
+        )
+    else {
+        return Err("refresh_failed");
+    };
+    if let Ok(st) = store.lock() {
+        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    }
+    send_ex_storage_max_count(state, conn_id, outbound);
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch,
+        &view,
+        ch.hp.clamp(0.0, max_hp),
+        max_hp,
+        ch.mp.clamp(0.0, max_mp),
+        max_mp,
+        ch.cp.clamp(0.0, max_cp),
+        max_cp,
+        false,
+        outbound,
+    );
+    broadcast_char_info_to_viewers(state, conn_id, outbound);
+    Ok(())
+}
+
 /// Handles `bypass -h change-class ...` (`ChangeClass.js` + `ClassTransfer.js`).
 ///
 /// Works both from a nearby Temple Priest (`TEMPLE_PRIEST_IDS`) and from an
@@ -1399,104 +1555,27 @@ pub(super) fn handle_bypass_change_class(
         }
     }
 
-    let (base_max_hp, base_max_mp, _) = runtime
-        .world_data
-        .vitals_for(target_class_id.max(0) as u32, current_level.max(1) as u32);
-
-    let skills = {
-        let Ok(mut st) = runtime.store.lock() else {
-            return;
-        };
-        let persisted = st
-            .update_class_and_vitals(
-                char_id,
-                target_class_id,
-                base_max_hp,
-                base_max_hp,
-                base_max_mp,
-                base_max_mp,
-            )
-            .is_ok();
-        let transfer_ok = if is_first_prof {
-            let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
-                i64::from(current_class_id),
-                i64::from(target_class_id),
-                current_level,
-                true,
-                persisted,
-            );
-            outcome.transferred && outcome.refresh_after_transfer
-        } else {
-            persisted
-        };
-        if !transfer_ok {
-            drop(st);
-            send_npc_html(
-                &mut state.sessions,
-                conn_id,
-                host_obj_id,
-                "<html><body>Class Transfer:<br>The class transfer could not be completed. Your previous profession was restored.</body></html>",
-                outbound,
-            );
-            return;
-        }
-        award_skills_for_class_and_level(
-            &mut st,
-            &runtime.world_data,
-            char_id,
-            target_class_id,
-            current_level,
-        )
-    };
-
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.known_skills.clear();
-        for &(sid, lv, passive) in &skills {
-            session.known_skills.insert(sid, (lv, passive));
-        }
-    }
-
-    let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id) else {
-        return;
-    };
-    let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-        refresh_actor_after_progression_change(
-            &runtime.world_data,
-            &runtime.store,
-            state,
-            conn_id,
-            ch,
-            outbound,
-        )
-    else {
-        return;
-    };
-
-    let social = encode_social_action(char_id as i32, 15);
-    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-
-    if let Ok(st) = runtime.store.lock() {
-        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
-    }
-
-    send_ex_storage_max_count(state, conn_id, outbound);
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-
-    send_full_status_update(
+    if promote_character_class(
+        &runtime.world_data,
+        &runtime.store,
         state,
         conn_id,
-        &ch,
-        &view,
-        max_hp,
-        max_hp,
-        max_mp,
-        max_mp,
-        max_cp,
-        max_cp,
-        false,
+        char_id,
+        target_class_id,
+        current_level,
         outbound,
-    );
-    broadcast_char_info_to_viewers(state, conn_id, outbound);
+    )
+    .is_err()
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>The class transfer could not be completed. Your previous profession was restored.</body></html>",
+            outbound,
+        );
+        return;
+    }
 
     let raw_class_name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
     let class_name = if raw_class_name.trim().is_empty() {
