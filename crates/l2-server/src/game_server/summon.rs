@@ -3793,24 +3793,28 @@ mod tests {
         )
         .unwrap();
 
-        // 1. Drop rejected.
+        // Give Adena (for warehouse deposit fee) and a non-summoned spare collar (2375) as positive controls.
+        let _adena = give_item(&store, char_id, 57, 1000);
+        let spare_collar = give_item(&store, char_id, 2375, 1);
+
+        // 1. Drop rejected for summoned collar.
         out.clear();
         rt.on_drop_item(&mut state, 1, collar as i32, 1, px, py, pz, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "drop blocked for summoned pet collar");
 
-        // 2. Warehouse deposit rejected (place a warehouse NPC beside player).
-        let npc_id = insert_test_monster(&mut state, 30005, 1, 100.0, 0.0, 0, px + 5, py, pz);
-        if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+        // 2. Warehouse deposit: real warehouse keeper self_id 7005 (Wilford); summoned collar rejected, spare succeeds.
+        let wh_npc_id = insert_test_monster(&mut state, 7005, 1, 100.0, 0.0, 0, px + 5, py, pz);
+        if let Some(n) = state.npc_world.npcs.get_mut(&wh_npc_id) {
             let mut t = (*n.template).clone();
             t.kind = "Npc".to_string();
             t.title = "Warehouse Keeper".to_string();
             n.template = Arc::new(t);
         }
         if let Some(s) = state.sessions.get_mut(&1) {
-            s.username = Some("headless_summon".to_string());
+            s.username = Some("headless_3".to_string());
             s.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
-                self_id: 30005,
-                object_id: npc_id,
+                self_id: 7005,
+                object_id: wh_npc_id,
                 name: "Wilford".to_string(),
                 title: "Warehouse Keeper".to_string(),
             });
@@ -3821,44 +3825,107 @@ mod tests {
         out.clear();
         rt.on_warehouse_deposit(&mut state, 1, Some(vec![collar as i32, 1]), &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "warehouse deposit blocked");
+        assert!(
+            store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
+            "summoned collar stayed in inventory after blocked warehouse deposit"
+        );
+        // Positive control: non-summoned spare collar deposits cleanly.
+        let wh_spare = give_item(&store, char_id, 2375, 1);
+        out.clear();
+        rt.on_warehouse_deposit(&mut state, 1, Some(vec![wh_spare as i32, 1]), &mut out);
+        assert!(
+            !packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "warehouse deposit positive control succeeded"
+        );
+        assert!(
+            !store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == wh_spare),
+            "non-summoned spare collar moved to warehouse"
+        );
         if let Some(s) = state.sessions.get_mut(&1) {
             s.active_warehouse = None;
         }
 
-        // 3. NPC sell rejected.
+        // 3. NPC sell: real merchant self_id 7001; summoned collar rejected, non-summoned spare succeeds.
+        let merchant_id = insert_test_monster(&mut state, 7001, 1, 100.0, 0.0, 0, px + 5, py, pz);
+        if let Some(n) = state.npc_world.npcs.get_mut(&merchant_id) {
+            let mut t = (*n.template).clone();
+            t.kind = "Npc".to_string();
+            t.title = "Trader".to_string();
+            n.template = Arc::new(t);
+        }
         let mut sell_items = HashMap::new();
         sell_items.insert(collar, (2375, 100));
+        sell_items.insert(spare_collar, (2375, 100));
         if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+                self_id: 7001,
+                object_id: merchant_id,
+                name: "Lector".to_string(),
+                title: "Trader".to_string(),
+            });
             s.active_npc_sell_shop = Some(super::super::shop::ActiveNpcSellShop {
-                npc_self_id: 30005,
-                npc_object_id: npc_id,
+                npc_self_id: 7001,
+                npc_object_id: merchant_id,
                 items: sell_items,
             });
         }
         out.clear();
         rt.on_sell(&mut state, 1, Some(vec![collar as i32, 2375, 1]), &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "NPC sell blocked");
+        assert!(
+            store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
+            "summoned collar stayed in inventory after blocked sell"
+        );
+        // Positive control: selling non-summoned spare collar succeeds.
+        out.clear();
+        rt.on_sell(&mut state, 1, Some(vec![spare_collar as i32, 2375, 1]), &mut out);
+        assert!(
+            !packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "NPC sell positive control succeeded"
+        );
+        assert!(
+            !store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == spare_collar),
+            "non-summoned spare collar sold to merchant"
+        );
         if let Some(s) = state.sessions.get_mut(&1) {
             s.active_npc_sell_shop = None;
             s.active_npc_talk = None;
         }
 
-        // 4. Private store sell rejected.
+        // 4. Private store sell (PRIVATE_STORE_SELL_MANAGE = 2): summoned collar rejected, normal item succeeds.
+        let ps_spare = give_item(&store, char_id, 1865, 1);
         if let Some(s) = state.sessions.get_mut(&1) {
             if let Some(a) = s.actor.as_mut() {
-                a.private_store_type = 8; // PRIVATE_STORE_SELL_MANAGE
+                a.private_store_type = super::super::private_store::PRIVATE_STORE_SELL_MANAGE;
             }
         }
         out.clear();
         rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![collar as i32, 1, 100])), &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "private store sell blocked");
+        assert_eq!(
+            state.sessions.get(&1).unwrap().actor.as_ref().unwrap().private_store_type,
+            super::super::private_store::PRIVATE_STORE_SELL_MANAGE,
+            "store stayed in manage mode after rejection"
+        );
+        // Positive control: non-summoned spare collar opens private sell store.
+        out.clear();
+        rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![ps_spare as i32, 1, 100])), &mut out);
+        assert!(
+            !packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "private store sell positive control succeeded"
+        );
+        assert_eq!(
+            state.sessions.get(&1).unwrap().actor.as_ref().unwrap().private_store_type,
+            1,
+            "private store transitioned to active selling (PRIVATE_STORE_SELL = 1)"
+        );
         if let Some(s) = state.sessions.get_mut(&1) {
             if let Some(a) = s.actor.as_mut() {
                 a.private_store_type = 0;
             }
         }
 
-        // 5. Trade add & trade done rejected (partner session wired on conn 2).
+        // 5. Trade add (partner confirmed: false) & trade done (partner confirmed: true).
         let partner_id = 999_888i64;
         let mut partner_actor = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().clone();
         partner_actor.char_id = partner_id;
@@ -3868,7 +3935,7 @@ mod tests {
         partner_sess.actor = Some(partner_actor);
         partner_sess.active_trade = Some(super::super::trade::ActiveTrade {
             partner_char_id: char_id,
-            confirmed: true,
+            confirmed: false,
             items: vec![],
         });
         state.sessions.insert(2, partner_sess);
@@ -3903,10 +3970,27 @@ mod tests {
                 items: vec![],
             });
         }
+        // Negative control: summoned collar rejected from trade add (partner confirmed = false).
         out.clear();
         rt.on_add_trade_item(&mut state, 1, 1, collar as i32, 1, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "trade add blocked");
+        assert!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.is_empty());
+        // Positive control: non-summoned spare collar accepted into trade add.
+        out.clear();
+        rt.on_add_trade_item(&mut state, 1, 1, ps_spare as i32, 1, &mut out);
+        assert!(
+            !packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "trade add positive control succeeded"
+        );
+        assert_eq!(
+            state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.len(),
+            1,
+            "non-summoned spare collar added to trade offer"
+        );
         // Simulate pre-existing trade offer before pet was summoned -> TradeDone cancels pair!
+        if let Some(s) = state.sessions.get_mut(&2) {
+            s.active_trade.as_mut().unwrap().confirmed = true;
+        }
         if let Some(s) = state.sessions.get_mut(&1) {
             s.active_trade = Some(super::super::trade::ActiveTrade {
                 partner_char_id: partner_id,
