@@ -10,7 +10,7 @@
 | adapter-results.json | `a6df5a9fe711d0dfe623906acb2222f1e329d73564f151638d4f1d85195c5592` | 194,491 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `b94437dc202ee991a05c5fa432a5386c04a78dd7835719c82675903db036540f` | 7,424 |
-| runtime-wiring.json | `109d753ece7198a1f0d30172d332f1c1f64c2ff7444095b8c5f3c4df70e04d97` | 69,680 |
+| runtime-wiring.json | `6b8a0c114a55a314dbbab87fd55b0020a3cd005757665df94d8a265c38f1a6a4` | 69,931 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f` | 2,553 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 220 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 210 / core-only 4 / data-only 6 (total 220) |
+| Runtime wiring breakdown | runtime-wired 212 / core-only 2 / data-only 6 (total 220) |
 
 ## Advisory vs blocking groups
 
@@ -147,9 +147,9 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `karma.town_travel_bot` | pass | runtime-wired | - |
 | `magic.resist_outcome` | pass | runtime-wired | - |
 | `magic.success_rate` | pass | runtime-wired | - |
-| `manor.harvest_chance_and_yield` | pass | core-only | - |
+| `manor.harvest_chance_and_yield` | pass | runtime-wired | - |
 | `manor.seed_catalog` | pass | data-only | - |
-| `manor.sow_chance` | pass | core-only | - |
+| `manor.sow_chance` | pass | runtime-wired | - |
 | `math.f64_rounding` | pass | runtime-wired | - |
 | `movement.fall_damage` | pass | runtime-wired | - |
 | `movement.heading` | pass | runtime-wired | - |

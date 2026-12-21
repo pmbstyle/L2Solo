@@ -1087,6 +1087,7 @@ mod tests {
                 show_summon_animation: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: 10,
                 home_y: 10,
                 home_z: 0,
