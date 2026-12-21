@@ -561,8 +561,9 @@ impl GameRuntime {
             } else {
                 match active_wh.map(|w| w.scope) {
                     Some(WarehouseScope::Clan { clan_id }) => {
-                        let clan_wh_capacity =
-                            crate::warehouse_limits::clan_warehouse_limit(expand_storage_level);
+                        // Shared clan warehouse capacity is independent of the depositing
+                        // member's personal Expand Storage (1371) packet field.
+                        const CLAN_WAREHOUSE_SHARED_CAPACITY: usize = 200;
                         let now_ms = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .unwrap_or_default()
@@ -571,7 +572,7 @@ impl GameRuntime {
                             char_id,
                             clan_id,
                             &lines,
-                            clan_wh_capacity,
+                            CLAN_WAREHOUSE_SHARED_CAPACITY,
                             WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
                             now_ms,
                         )

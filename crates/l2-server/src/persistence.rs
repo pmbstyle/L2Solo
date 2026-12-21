@@ -12610,29 +12610,36 @@ impl WorldStore {
             Ok(())
         };
 
-        // Verify net Adena transfer against the verified economy helper before mutating rows.
-        let a_adena: i64 = a_out
-            .iter()
-            .filter(|l| l.self_id == 57)
-            .map(|l| l.amount)
-            .fold(0i64, i64::saturating_add);
-        let b_adena: i64 = b_out
-            .iter()
-            .filter(|l| l.self_id == 57)
-            .map(|l| l.amount)
-            .fold(0i64, i64::saturating_add);
-        if a_adena > b_adena {
-            tx_verify_adena_transfer(&tx, a_char_id, b_char_id, a_adena - b_adena, true)
-                .map_err(|_| PlayerTradeFailure::StackOverflow)?;
-        } else if b_adena > a_adena {
-            tx_verify_adena_transfer(&tx, b_char_id, a_char_id, b_adena - a_adena, true)
-                .map_err(|_| PlayerTradeFailure::StackOverflow)?;
-        }
-
-        // Release both offers first so same-item swaps net out correctly, then
-        // deliver each side's items to the partner.
+        // Release both offers first so two-sided Adena/item swaps net out
+        // cleanly before verifying destination single-stack Adena caps.
         remove_outgoing(a_char_id, &a_out)?;
         remove_outgoing(b_char_id, &b_out)?;
+        let verify_post_outgoing_adena = |receiver_id: i64, incoming: &[ResolvedLine]| -> Result<(), PlayerTradeFailure> {
+            let amt: i64 = incoming
+                .iter()
+                .filter(|l| l.self_id == 57)
+                .map(|l| l.amount)
+                .fold(0i64, i64::saturating_add);
+            if amt <= 0 {
+                return Ok(());
+            }
+            let dest_row: i64 = tx
+                .query_row(
+                    "SELECT COALESCE((SELECT amount FROM items \
+                     WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1), 0)",
+                    params![receiver_id],
+                    |r| r.get(0),
+                )
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+            let amt_u64 = u64::try_from(amt).map_err(|_| PlayerTradeFailure::InvalidTrade)?;
+            let dest_u64 = u64::try_from(dest_row).map_err(|_| PlayerTradeFailure::InvalidTrade)?;
+            l2_economy_verified::transfer_adena(amt_u64, dest_u64, amt_u64)
+                .ok_or(PlayerTradeFailure::StackOverflow)?;
+            Ok(())
+        };
+        verify_post_outgoing_adena(b_char_id, &a_out)?;
+        verify_post_outgoing_adena(a_char_id, &b_out)?;
         deliver_incoming(a_char_id, &b_out)?;
         deliver_incoming(b_char_id, &a_out)?;
 
