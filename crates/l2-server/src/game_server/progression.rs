@@ -409,22 +409,19 @@ pub(super) fn apply_owner_pet_share_for_member(
             member_sp_base,
         );
     };
-    let (_exp_type_pct, owner_share, _pet_share) =
+    let (_exp_type_pct, _owner_share, pet_share) =
         l2_c4_rules_core::pet_rules::pet_owner_share_pct(
             i64::from(pet_self_id),
             i64::from(pet_level),
         );
-    let split = l2_c4_rules_core::pet_rules::pet_owner_split(
-        l2_c4_rules_core::pet_rules::PetOwnerSplitInput {
-            exp: member_exp_base,
-            sp: member_sp_base,
-            pet_present: true,
-            owner_share,
-            servitor_penalty: 0.0,
-            exp_rate,
-            sp_rate,
-            exp_mul,
-        },
+    let split = l2_c4_rules_core::pet_rules::pet_owner_split_with_pet_share(
+        member_exp_base,
+        member_sp_base,
+        pet_share,
+        0.0,
+        exp_rate,
+        sp_rate,
+        exp_mul,
     );
     if split.pet_exp_base > 0.0 || split.pet_sp_base > 0.0 {
         let penalty = l2_c4_rules_core::pet_rules::pet_owner_share_level_penalty(

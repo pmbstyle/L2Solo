@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "a66a7ed8578317cb6ea26bd4e40e7765b2a84cdf2dd01c6c64625bef6f6c9e5e",
-        "bytes": 629210
+        "sha256": "ecf717cf6e87e9a2f294277c4b83063966913c2c16ede7f5bdfef07f25ad33f6",
+        "bytes": 629216
       },
       "adapter-results.json": {
-        "sha256": "43feb833df5cb662d2f267d8e1ec7c9eeebc60609342038b1357ccab1f3c01c3",
-        "bytes": 134551
+        "sha256": "24d50cfe109e282e4ac1f34f3c976cd640e14c61c16f39f69a4fbce8a32f468b",
+        "bytes": 124363
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "965d4ec0bff60c783b0d3d345a9cecf436e3fe17443e82b18cf4b558a9fc0bd0",
-        "bytes": 8093
+        "sha256": "da3a5aefdf8bf6db53ec819db44c0af16baf0bd0a306eb572a43e6cedb5a95ef",
+        "bytes": 8188
       },
       "runtime-wiring.json": {
-        "sha256": "0cef1046f6533ce03d403e43988a0cf667e8df0f62bc8f62fe1a66cf0134a377",
-        "bytes": 80231
+        "sha256": "fac40a4971ca2595995e71434579f4b6cfc3065c6d1d0d015aad2afda88106f4",
+        "bytes": 81203
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 243,
+        "pass": 246,
         "fail": 0,
-        "unsupported": 57,
+        "unsupported": 54,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 7057,
-      "adapterPass": 7057,
+      "adapterSupported": 7088,
+      "adapterPass": 7088,
       "adapterFail": 0,
-      "adapterUnsupported": 248,
+      "adapterUnsupported": 217,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7110,
-        "upperBound": 7110,
+        "lowerBound": 7141,
+        "upperBound": 7141,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 95.01,
+        "adapterVerdictPct": 95.42,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 95.72,
-        "combinedUpperBoundPct": 95.72
+        "combinedLowerBoundPct": 96.14,
+        "combinedUpperBoundPct": 96.14
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 293,
-      "rulesFullyPassing": 240,
+      "rulesFullyPassing": 243,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 57,
+      "rulesWithUnsupported": 54,
       "rulesAllUnsupported": 4,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 7057,
+      "supported": 7088,
       "rulesWithAdapterExecution": 293,
-      "pass": 7057,
+      "pass": 7088,
       "fail": 0,
-      "unsupported": 248
+      "unsupported": 217
     },
     "failures": {
       "adapter": 0,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 248,
-      "rules": 57,
+      "vectors": 217,
+      "rules": 54,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 242,
+      "rules": 245,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 242,
-        "runtimeWired": 235,
+        "total": 245,
+        "runtimeWired": 238,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 74
+      "ruleCount": 71
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 242,
+      "ruleCount": 245,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -328,6 +328,7 @@
         "pet.death_loss",
         "pet.level_penalty",
         "pet.owner_share",
+        "pet.reward_pipeline",
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
@@ -387,6 +388,7 @@
         "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
         "seven_signs.standings_and_seals",
+        "seven_signs.strife_effects",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -397,6 +399,7 @@
         "siege.death_and_restart",
         "siege.registration_eligibility",
         "siege.relation_bits",
+        "siege.side_and_participant",
         "siege.structures_and_guards",
         "siege.zone_and_territory",
         "skill.aggro_effects",
@@ -461,13 +464,13 @@
       "rules": 297,
       "executed": 297,
       "notExecuted": 0,
-      "passing": 243,
+      "passing": 246,
       "failing": 0,
-      "unsupported": 54,
+      "unsupported": 51,
       "byStatus": {
-        "pass": 243,
+        "pass": 246,
         "fail": 0,
-        "unsupported": 54,
+        "unsupported": 51,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -475,18 +478,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7302,
-        "adapterSupported": 7057,
-        "unionLowerBound": 7110,
-        "unionUpperBound": 7110
+        "adapterSupported": 7088,
+        "unionLowerBound": 7141,
+        "unionUpperBound": 7141
       },
       "adapter": {
         "rulesWithAdapter": 294,
         "rulesExecuted": 294,
-        "supported": 7057,
+        "supported": 7088,
         "executed": 7302,
-        "pass": 7057,
+        "pass": 7088,
         "fail": 0,
-        "unsupported": 245,
+        "unsupported": 214,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -715,13 +718,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 45,
+      "passing": 46,
       "failing": 0,
-      "unsupported": 6,
+      "unsupported": 5,
       "byStatus": {
-        "pass": 45,
+        "pass": 46,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 5,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -729,18 +732,18 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1926,
-        "unionLowerBound": 1926,
-        "unionUpperBound": 1926
+        "adapterSupported": 1934,
+        "unionLowerBound": 1934,
+        "unionUpperBound": 1934
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1926,
+        "supported": 1934,
         "executed": 2021,
-        "pass": 1926,
+        "pass": 1934,
         "fail": 0,
-        "unsupported": 95,
+        "unsupported": 87,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -861,18 +864,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 864,
-        "adapterSupported": 846,
-        "unionLowerBound": 846,
-        "unionUpperBound": 846
+        "adapterSupported": 852,
+        "unionLowerBound": 852,
+        "unionUpperBound": 852
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 846,
+        "supported": 852,
         "executed": 864,
-        "pass": 846,
+        "pass": 852,
         "fail": 0,
-        "unsupported": 18,
+        "unsupported": 12,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -937,13 +940,13 @@
       "rules": 54,
       "executed": 52,
       "notExecuted": 2,
-      "passing": 36,
+      "passing": 38,
       "failing": 0,
-      "unsupported": 16,
+      "unsupported": 14,
       "byStatus": {
-        "pass": 36,
+        "pass": 38,
         "fail": 0,
-        "unsupported": 16,
+        "unsupported": 14,
         "not-executed": 2
       },
       "oracleVectors": {
@@ -951,18 +954,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 592,
-        "adapterSupported": 527,
-        "unionLowerBound": 527,
-        "unionUpperBound": 527
+        "adapterSupported": 544,
+        "unionLowerBound": 544,
+        "unionUpperBound": 544
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 527,
+        "supported": 544,
         "executed": 592,
-        "pass": 527,
+        "pass": 544,
         "fail": 0,
-        "unsupported": 65,
+        "unsupported": 48,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1075,10 +1078,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 7057,
-    "adapterPass": 7057,
+    "adapterSupported": 7088,
+    "adapterPass": 7088,
     "adapterFail": 0,
-    "adapterUnsupported": 248,
+    "adapterUnsupported": 217,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1101,16 +1104,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7110,
-      "upperBound": 7110,
+      "lowerBound": 7141,
+      "upperBound": 7141,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 95.01,
+      "adapterVerdictPct": 95.42,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 95.72,
-      "combinedUpperBoundPct": 95.72
+      "combinedLowerBoundPct": 96.14,
+      "combinedUpperBoundPct": 96.14
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1207,17 +1210,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 293,
-    "rulesFullyPassing": 240,
+    "rulesFullyPassing": 243,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 57,
+    "rulesWithUnsupported": 54,
     "rulesAllUnsupported": 4,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 7057,
+    "supported": 7088,
     "rulesWithAdapterExecution": 293,
-    "pass": 7057,
+    "pass": 7088,
     "fail": 0,
-    "unsupported": 248
+    "unsupported": 217
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1437,9 +1440,9 @@
     }
   },
   "unsupported": {
-    "vectors": 248,
-    "rules": 57,
-    "withMatchingDivergence": 39,
+    "vectors": 217,
+    "rules": 54,
+    "withMatchingDivergence": 38,
     "allUnsupported": {
       "count": 4,
       "vectors": 81,
@@ -1513,23 +1516,6 @@
         }
       },
       {
-        "ruleId": "seven_signs.strife_effects",
-        "vectors": 11,
-        "messages": [
-          "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectors": 9,
         "messages": [
@@ -1586,52 +1572,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): noblesse.grant_and_status#1, noblesse.grant_and_status#2"
-        }
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectors": 8,
-        "messages": [
-          "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-          "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
-          "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-          "pet.reward_pipeline: ownerShare=0 / servitorPenalty=0.3 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-        ],
-        "matchingDivergenceIds": [
-          "pet.reward_pipeline#1",
-          "pet.reward_pipeline#2",
-          "pet.reward_pipeline#3"
-        ],
-        "divergences": [
-          {
-            "id": "pet.reward_pipeline#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native kill pipeline lacks pet damage/owner-share/servitor-penalty stages and pet award persistence; servitor_exp_penalty_pct is unused (G-05, issue #322).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.reward_pipeline#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Member shares now follow the v2.1 canonical party allocation (truncation + random remainder vs public/JS round/cutoff) while pet reward eligibility radius stays 2500 (separate policy).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.reward_pipeline#3",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "D-07 canonical parity (frozen EXP-only/round expMul divergence): the shared EXP/EXPSP expMul applies to both EXP and SP in the pet reward pipeline (owner and pet sides) and owner/pet awards use integer truncation toward zero (four-build int casts), matching C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward and pet.owner_share. The frozen pre-cutover JS/runtime pipeline applies expMul to owner EXP only, passes player/pet SP through spRate/questSpRate without expMul, and rounds; that EXP-only/round behavior is a recorded parity divergence, not a canonical scope exception. Pet EXP+SP expMul parity remains a clean-core follow-up (TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): pet.reward_pipeline#1, pet.reward_pipeline#2, pet.reward_pipeline#3"
         }
       },
       {
@@ -1739,34 +1679,6 @@
         }
       },
       {
-        "ruleId": "zone.siege_battlefield",
-        "vectors": 7,
-        "messages": [
-          "data-invariant castle catalogue audit vector",
-          "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-        ],
-        "matchingDivergenceIds": [
-          "zone.siege_battlefield#1"
-        ],
-        "divergences": [
-          {
-            "id": "zone.siege_battlefield#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Siege battlefield/side helpers are pure/test-only for player runtime; player clan wars and siege registration/capture are unwired (#334) and death contexts never set siege flags (#295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): zone.siege_battlefield#1"
-        }
-      },
-      {
         "ruleId": "clan.level_up_cost",
         "vectors": 6,
         "messages": [
@@ -1788,24 +1700,7 @@
         "ruleId": "siege.artifacts_and_capture",
         "vectors": 6,
         "messages": [
-          "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectors": 6,
-        "messages": [
-          "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
+          "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -3119,6 +3014,33 @@
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): summon.servitor_lifecycle#1"
         }
+      },
+      {
+        "ruleId": "zone.siege_battlefield",
+        "vectors": 1,
+        "messages": [
+          "data-invariant castle catalogue audit vector"
+        ],
+        "matchingDivergenceIds": [
+          "zone.siege_battlefield#1"
+        ],
+        "divergences": [
+          {
+            "id": "zone.siege_battlefield#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Siege battlefield/side helpers are pure/test-only for player runtime; player clan wars and siege registration/capture are unwired (#334) and death contexts never set siege flags (#295).",
+            "issue": "https://github.com/TON14/L2Solo/issues/334"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): zone.siege_battlefield#1"
+        }
       }
     ],
     "entries": [
@@ -3963,54 +3885,6 @@
         "message": "radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core"
       },
       {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-party2-one-owner-share",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-party2-owner-share-expmul",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-damage-pet",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-overhit-damage-pet",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-owner-share-baby",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-owner-share-expmul",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-rates-and-expmul",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
-        "ruleId": "pet.reward_pipeline",
-        "vectorId": "pipeline-solo-servitor-penalty",
-        "file": "pet-rewards.json",
-        "message": "pet.reward_pipeline: ownerShare=0 / servitorPenalty=0.3 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-      },
-      {
         "ruleId": "prototype.geodata_model",
         "vectorId": "geodata-proof-inventory",
         "file": "d4-prototype-boundary.json",
@@ -4251,72 +4125,6 @@
         "message": "seven_signs.record_item: item catalog source audit not checked in pure core"
       },
       {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-dawn-1",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-dawn-100",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-dawn-50",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-dusk-1",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-dusk-100",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "door-damage-none-100",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "mercenary-rows",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "strife-compete-no-strife",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "strife-no-owner",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "strife-validate-dawn-controls",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "seven_signs.strife_effects",
-        "vectorId": "strife-validate-dusk-controls",
-        "file": "seven-signs.json",
-        "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
         "ruleId": "shop.castle_tax",
         "vectorId": "residence-tax-complement-audit",
         "file": "shop-tax.json",
@@ -4410,37 +4218,37 @@
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-empty",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-multi-all-other",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-multi-all-own",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-multi-mixed",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-single-other",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
         "vectorId": "capture-single-own",
         "file": "siege-rules.json",
-        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+        "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
@@ -4497,42 +4305,6 @@
         "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-active-attacker-inside",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-active-defender-inside",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-attacker-owns-another-castle",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-inactive",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-no-side",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
-        "ruleId": "siege.side_and_participant",
-        "vectorId": "participant-outside-zone",
-        "file": "siege-rules.json",
-        "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table"
-      },
-      {
         "ruleId": "spawn.corpse_decay",
         "vectorId": "decay-schedule-audit",
         "file": "spawn-respawn.json",
@@ -4573,42 +4345,6 @@
         "vectorId": "castle-catalog-audit",
         "file": "zones-water.json",
         "message": "data-invariant castle catalogue audit vector"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-attacker-inside",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-attacker-owns-other-castle",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-inactive-siege",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-no-side",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-outside-field",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "vectorId": "participant-owner-defender-inside",
-        "file": "zones-water.json",
-        "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
       }
     ]
   },
@@ -5104,6 +4840,7 @@
       "pet.death_loss",
       "pet.level_penalty",
       "pet.owner_share",
+      "pet.reward_pipeline",
       "pet.xp_rates_and_caps",
       "progression.exp_cap_award",
       "progression.level_resolution",
@@ -5163,6 +4900,7 @@
       "seven_signs.festival_round",
       "seven_signs.mammon_market_forge",
       "seven_signs.standings_and_seals",
+      "seven_signs.strife_effects",
       "shop.buy_guards",
       "shop.sell_price_and_guards",
       "shot.cost_modifiers",
@@ -5173,6 +4911,7 @@
       "siege.death_and_restart",
       "siege.registration_eligibility",
       "siege.relation_bits",
+      "siege.side_and_participant",
       "siege.structures_and_guards",
       "siege.zone_and_territory",
       "skill.aggro_effects",
@@ -5974,6 +5713,12 @@
         "reasons": []
       },
       {
+        "ruleId": "pet.reward_pipeline",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "pet.xp_rates_and_caps",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -6328,6 +6073,12 @@
         "reasons": []
       },
       {
+        "ruleId": "seven_signs.strife_effects",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "shop.buy_guards",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -6383,6 +6134,12 @@
       },
       {
         "ruleId": "siege.relation_bits",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "siege.side_and_participant",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -6677,8 +6434,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 242,
-      "runtimeWired": 235,
+      "total": 245,
+      "runtimeWired": 238,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -8946,7 +8703,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 3,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 1/9 vectors (pass 1, fail 0, unsupported 8).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -8956,20 +8713,20 @@
           "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported"
+        "adapter: 9/9 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 9,
-        "adapterSupported": 1,
-        "unionLowerBound": 1,
-        "unionUpperBound": 1
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/pet-rewards.json"
@@ -8979,42 +8736,7 @@
         "pet.reward_pipeline#2",
         "pet.reward_pipeline#3"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "pet.reward_pipeline#1",
-          "pet.reward_pipeline#2",
-          "pet.reward_pipeline#3"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): pet.reward_pipeline#1, pet.reward_pipeline#2, pet.reward_pipeline#3",
-        "divergences": [
-          {
-            "id": "pet.reward_pipeline#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native kill pipeline lacks pet damage/owner-share/servitor-penalty stages and pet award persistence; servitor_exp_penalty_pct is unused (G-05, issue #322).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.reward_pipeline#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Member shares now follow the v2.1 canonical party allocation (truncation + random remainder vs public/JS round/cutoff) while pet reward eligibility radius stays 2500 (separate policy).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.reward_pipeline#3",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "D-07 canonical parity (frozen EXP-only/round expMul divergence): the shared EXP/EXPSP expMul applies to both EXP and SP in the pet reward pipeline (owner and pet sides) and owner/pet awards use integer truncation toward zero (four-build int casts), matching C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward and pet.owner_share. The frozen pre-cutover JS/runtime pipeline applies expMul to owner EXP only, passes player/pet SP through spRate/questSpRate without expMul, and rounds; that EXP-only/round behavior is a recorded parity divergence, not a canonical scope exception. Pet EXP+SP expMul parity remains a clean-core follow-up (TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -9028,10 +8750,10 @@
         "hasAdapter": true,
         "vectors": 9,
         "executed": 9,
-        "supported": 1,
-        "pass": 1,
+        "supported": 9,
+        "pass": 9,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -23036,7 +22758,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 13/20 vectors (pass 13, fail 0, unsupported 7).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 19/20 vectors (pass 19, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::contains_area",
@@ -23053,16 +22775,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 7 vector(s) unsupported"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 20,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 20,
-        "adapterSupported": 13,
-        "unionLowerBound": 13,
-        "unionUpperBound": 13
+        "adapterSupported": 19,
+        "unionLowerBound": 19,
+        "unionUpperBound": 19
       },
       "oracleFiles": [
         "oracle-vectors/zones-water.json"
@@ -23101,10 +22823,10 @@
         "hasAdapter": true,
         "vectors": 20,
         "executed": 20,
-        "supported": 13,
-        "pass": 13,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 7,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -27911,42 +27633,33 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 1/12 vectors (pass 1, fail 0, unsupported 11).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/seven_signs.rs::strife"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 11 vector(s) unsupported"
+        "adapter: 12/12 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 12,
-        "adapterSupported": 1,
-        "unionLowerBound": 1,
-        "unionUpperBound": 1
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27958,10 +27671,10 @@
         "hasAdapter": true,
         "vectors": 12,
         "executed": 12,
-        "supported": 1,
-        "pass": 1,
+        "supported": 12,
+        "pass": 12,
         "fail": 0,
-        "unsupported": 11,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -28418,7 +28131,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 8/14 vectors (pass 8, fail 0, unsupported 6).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::side"
@@ -28428,35 +28141,26 @@
           "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) unsupported"
+        "adapter: 14/14 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 14,
-        "adapterSupported": 8,
-        "unionLowerBound": 8,
-        "unionUpperBound": 8
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/siege-rules.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -28468,10 +28172,10 @@
         "hasAdapter": true,
         "vectors": 14,
         "executed": 14,
-        "supported": 8,
-        "pass": 8,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

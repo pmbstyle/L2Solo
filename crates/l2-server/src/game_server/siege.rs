@@ -632,10 +632,21 @@ pub(super) fn active_siege_participant(
         let Some(faction) = siege_side(castle, clan_id) else {
             continue;
         };
-        if faction == SiegeFaction::Attacker
+        let side_str = match faction {
+            SiegeFaction::Attacker => "attacker",
+            SiegeFaction::Defender => "defender",
+        };
+        let owns_other = faction == SiegeFaction::Attacker
             && sieges
                 .iter()
-                .any(|other| other.id != castle.id && other.owner_clan_id == Some(clan_id))
+                .any(|other| other.id != castle.id && other.owner_clan_id == Some(clan_id));
+        if !l2_siege_core::rules::evaluate_siege_participant(
+            castle.active,
+            true,
+            Some(side_str),
+            owns_other,
+        )
+        .participant
         {
             return None;
         }
@@ -1704,6 +1715,9 @@ pub(super) fn apply_damage_to_door(
         return 0;
     }
     let updated = {
+        let strife = state.sim.seven_signs.strife();
+        let scaled_damage =
+            l2_siege_core::seven_signs::strife_door_damage(strife, i64::from(damage));
         let Some(door) = state
             .npc_world
             .siege_runtime
@@ -1715,12 +1729,12 @@ pub(super) fn apply_damage_to_door(
         if door.invulnerable || door.is_destroyed() {
             return 0;
         }
-        let applied = i64::from(damage).min(door.hp);
+        let applied = scaled_damage.min(door.hp);
         door.hp = (door.hp - applied).max(0);
         if door.hp == 0 {
             door.open = true;
         }
-        (applied as i32, door.clone())
+        (i32::try_from(applied).unwrap_or(i32::MAX), door.clone())
     };
     broadcast_door_status(state, &updated.1, Some(attacker_id), outbound);
     updated.0
@@ -4047,5 +4061,25 @@ mod tests {
         // Peace Seal rejected!
         state.sim.living.sieges[0].active = false;
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
+
+        // Strife door damage scaling (None=100, Dusk=125, Dawn=91) via apply_damage_to_door.
+        // Set winner/owners non-zero BEFORE checking period=1 to prove suppression outside Validate.
+        state.sim.living.sieges[0].active = true;
+        state.sim.living.sieges[0].owner_clan_id = Some(owner_clan);
+        state.sim.living.sieges[0].registrations.push((atk_clan, "attacker".to_string()));
+        if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&first_door_oid) {
+            d.hp = 10_000;
+            d.open = false;
+        }
+        state.sim.seven_signs.period = 1; // Compete -> strife=0 even with Dusk owning Strife
+        state.sim.seven_signs.winner = 1;
+        state.sim.seven_signs.owners[3] = 1;
+        assert_eq!(apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, 100, &mut out), 100);
+        state.sim.seven_signs.period = 3; // Validate -> Dusk 125
+        assert_eq!(apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, 100, &mut out), 125);
+        state.sim.seven_signs.winner = 2; // Dawn -> 91
+        state.sim.seven_signs.owners[3] = 2;
+        assert_eq!(apply_damage_to_door(&mut state, atk_id as u32, first_door_oid, 100, &mut out), 91);
+        assert_eq!(state.npc_world.siege_runtime.doors[&first_door_oid].hp, 10_000 - 100 - 125 - 91);
     }
 }

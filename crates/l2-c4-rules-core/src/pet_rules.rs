@@ -173,12 +173,51 @@ pub struct PetOwnerSplitOutput {
     pub pet_sp: i64,
 }
 
+/// Shared internal split computation clamping negative `exp`/`sp` to `0.0`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn pet_owner_split_impl(
+    exp: f64,
+    sp: f64,
+    eff_owner: f64,
+    eff_pet: f64,
+    servitor_penalty: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_mul: f64,
+) -> PetOwnerSplitOutput {
+    let e = if exp.is_finite() { exp.max(0.0) } else { 0.0 };
+    let s = if sp.is_finite() { sp.max(0.0) } else { 0.0 };
+    let pen = if servitor_penalty.is_finite() {
+        servitor_penalty.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let er = if exp_rate.is_finite() { exp_rate.max(0.0) } else { 0.0 };
+    let sr = if sp_rate.is_finite() { sp_rate.max(0.0) } else { 0.0 };
+    let em = if exp_mul.is_finite() { exp_mul.max(0.0) } else { 0.0 };
+    let owner_exp_base = e * eff_owner * (1.0 - pen);
+    let owner_sp_base = s * eff_owner;
+    let pet_exp_base = e * eff_pet;
+    let pet_sp_base = s * eff_pet;
+    PetOwnerSplitOutput {
+        effective_owner_share: eff_owner,
+        effective_pet_share: eff_pet,
+        owner_exp_base,
+        owner_sp_base,
+        pet_exp_base,
+        pet_sp_base,
+        owner_exp: (owner_exp_base * er * em).trunc() as i64,
+        pet_exp: (pet_exp_base * er * em).trunc() as i64,
+        owner_sp: (owner_sp_base * sr * em).trunc() as i64,
+        pet_sp: (pet_sp_base * sr * em).trunc() as i64,
+    }
+}
+
 /// Splits base EXP/SP between an owner and their pet, applying optional servitor
 /// EXP penalty to the owner and scaling final integer awards by rate/multiplier.
 #[inline]
 pub fn pet_owner_split(input: PetOwnerSplitInput) -> PetOwnerSplitOutput {
-    let exp = if input.exp.is_finite() { input.exp } else { 0.0 };
-    let sp = if input.sp.is_finite() { input.sp } else { 0.0 };
     let eff_owner = if input.pet_present {
         if input.owner_share.is_finite() {
             input.owner_share.clamp(0.0, 1.0)
@@ -189,42 +228,47 @@ pub fn pet_owner_split(input: PetOwnerSplitInput) -> PetOwnerSplitOutput {
         1.0
     };
     let eff_pet = 1.0 - eff_owner;
-    let servitor_penalty = if input.servitor_penalty.is_finite() {
-        input.servitor_penalty.clamp(0.0, 1.0)
+    pet_owner_split_impl(
+        input.exp,
+        input.sp,
+        eff_owner,
+        eff_pet,
+        input.servitor_penalty,
+        input.exp_rate,
+        input.sp_rate,
+        input.exp_mul,
+    )
+}
+
+/// Splits base EXP/SP using the pet's exact fraction `pet_share` directly,
+/// avoiding IEEE-754 drift from `1.0 - (1.0 - pet_share)` when callers supply
+/// an exact fraction (note `pet_owner_share_pct().2` still carries `1.0 - p/100.0`).
+#[inline]
+pub fn pet_owner_split_with_pet_share(
+    exp: f64,
+    sp: f64,
+    pet_share: f64,
+    servitor_penalty: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_mul: f64,
+) -> PetOwnerSplitOutput {
+    let eff_pet = if pet_share.is_finite() {
+        pet_share.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    let owner_exp_base = exp * eff_owner * (1.0 - servitor_penalty);
-    let owner_sp_base = sp * eff_owner;
-    let pet_exp_base = exp * eff_pet;
-    let pet_sp_base = sp * eff_pet;
-    let exp_rate = if input.exp_rate.is_finite() {
-        input.exp_rate.max(0.0)
-    } else {
-        0.0
-    };
-    let sp_rate = if input.sp_rate.is_finite() {
-        input.sp_rate.max(0.0)
-    } else {
-        0.0
-    };
-    let exp_mul = if input.exp_mul.is_finite() {
-        input.exp_mul.max(0.0)
-    } else {
-        0.0
-    };
-    PetOwnerSplitOutput {
-        effective_owner_share: eff_owner,
-        effective_pet_share: eff_pet,
-        owner_exp_base,
-        owner_sp_base,
-        pet_exp_base,
-        pet_sp_base,
-        owner_exp: (owner_exp_base * exp_rate * exp_mul).trunc() as i64,
-        pet_exp: (pet_exp_base * exp_rate * exp_mul).trunc() as i64,
-        owner_sp: (owner_sp_base * sp_rate * exp_mul).trunc() as i64,
-        pet_sp: (pet_sp_base * sp_rate * exp_mul).trunc() as i64,
-    }
+    let eff_owner = 1.0 - eff_pet;
+    pet_owner_split_impl(
+        exp,
+        sp,
+        eff_owner,
+        eff_pet,
+        servitor_penalty,
+        exp_rate,
+        sp_rate,
+        exp_mul,
+    )
 }
 
 /// Damage-share entry for one pet that damaged a slain NPC.
@@ -741,5 +785,10 @@ mod tests {
         )
         .unwrap();
         assert!(huge_lv.base_loss > 0);
+
+        let exact = pet_owner_split_with_pet_share(1300.0, 130.0, 0.1, 0.0, 1.0, 1.0, 1.0);
+        assert_eq!((exact.pet_exp, exact.pet_sp, exact.owner_exp, exact.owner_sp), (130, 13, 1170, 117));
+        let neg = pet_owner_split_with_pet_share(-50.0, -10.0, 2.0, -0.5, f64::NAN, 1.0, 1.0);
+        assert_eq!((neg.owner_exp, neg.pet_exp, neg.owner_sp, neg.pet_sp), (0, 0, 0, 0));
     }
 }

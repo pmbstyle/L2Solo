@@ -431,8 +431,44 @@ fn siege_side_and_participant(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if expected.get("participant").is_some() {
-        return Outcome::Unsupported(
-            "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table".into(),
+        let active = b(inputs, "active").unwrap_or(false);
+        let in_zone = b(inputs, "inZone")
+            .or_else(|| b(inputs, "inside"))
+            .or_else(|| b(inputs, "insideBattlefield"))
+            .unwrap_or(false);
+        let owns_other = b(inputs, "ownsAnotherCastle")
+            .or_else(|| b(inputs, "attackerOwnsOtherCastle"))
+            .unwrap_or(false);
+        let side_in = match inputs.get("side") {
+            Some(Value::String(v)) => Some(v.as_str()),
+            Some(Value::Null) => None,
+            Some(_) => {
+                return Outcome::Unsupported("siege.side_and_participant: invalid side type".into())
+            }
+            None => {
+                let owner = i(inputs, "owner").unwrap_or(0) as i32;
+                let actor = i(inputs, "actor").unwrap_or(0) as i32;
+                let reg = s(inputs, "reg");
+                let has_battle = b(inputs, "hasBattle").unwrap_or(active);
+                let former = b(inputs, "formerOwner").unwrap_or(false);
+                let original = i(inputs, "originalOwner").unwrap_or(0) as i32;
+                match side(owner, actor, reg, has_battle, original, former) {
+                    Some(SiegeSide::Defender) => Some("defender"),
+                    Some(SiegeSide::Attacker) => Some("attacker"),
+                    None => None,
+                }
+            }
+        };
+        let out = l2_siege_core::rules::evaluate_siege_participant(
+            active, in_zone, side_in, owns_other,
+        );
+        return strict_cmp(
+            expected,
+            &json!({
+                "participant": out.participant,
+                "admitted": out.admitted,
+                "side": out.side,
+            }),
         );
     }
     Outcome::Unsupported("unrecognized siege.side_and_participant shape".into())
@@ -1089,7 +1125,8 @@ fn fishing_extractable_catch(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn seven_signs_strife_effects(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
+    use l2_siege_core::seven_signs::{strife_door_damage, strife_owner};
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if let Some(limits) = expected.get("limits").and_then(Value::as_object) {
@@ -1101,9 +1138,93 @@ fn seven_signs_strife_effects(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core".into(),
-    )
+    if let (Some(period_i), Some(winner_i), Some(owners_i)) = (
+        i(inputs, "period"),
+        i(inputs, "winner"),
+        i(inputs, "ownersStrife"),
+    ) {
+        let (Ok(period), Ok(winner), Ok(owners_strife)) = (
+            u8::try_from(period_i),
+            u8::try_from(winner_i),
+            u8::try_from(owners_i),
+        ) else {
+            return Outcome::Unsupported("seven_signs.strife_effects: period/winner/ownersStrife out of u8".into());
+        };
+        let strife = strife_owner(period, winner, [0, 0, 0, owners_strife]);
+        return strict_cmp(
+            expected,
+            &json!({
+                "strife": strife,
+                "taxLimit": tax_limit_pct(strife),
+                "doorDamage100": strife_door_damage(strife, 100),
+            }),
+        );
+    }
+    if let (Some(strife_i), Some(damage)) = (i(inputs, "strife"), i(inputs, "damage")) {
+        let Ok(strife) = u8::try_from(strife_i) else {
+            return Outcome::Unsupported("seven_signs.strife_effects: strife out of u8".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({ "damage": strife_door_damage(strife, damage) }),
+        );
+    }
+    if inputs.get("source").and_then(Value::as_str)
+        == Some("data/World/c4_seven_signs.json mercenaries")
+    {
+        let path = repo_roots()
+            .into_iter()
+            .map(|r| r.join("data/World/c4_seven_signs.json"))
+            .find(|p| p.is_file());
+        let Some(path) = path else {
+            return Outcome::Unsupported("seven_signs.strife_effects: c4_seven_signs.json unavailable".into());
+        };
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            return Outcome::Unsupported("seven_signs.strife_effects: cannot read c4_seven_signs.json".into());
+        };
+        let Ok(doc) = serde_json::from_str::<Value>(&raw) else {
+            return Outcome::Unsupported("seven_signs.strife_effects: invalid JSON".into());
+        };
+        let Some(mercs) = doc.get("mercenaries").and_then(Value::as_object) else {
+            return Outcome::Unsupported("seven_signs.strife_effects: missing mercenaries object".into());
+        };
+        let mut dawn_ids: Vec<i64> = Vec::new();
+        let mut dusk_ids: Vec<i64> = Vec::new();
+        for (id_s, _row) in mercs {
+            let Ok(id) = id_s.parse::<i64>() else { continue };
+            if l2_siege_core::seven_signs::DAWN_MERCENARY_IDS.contains(&id) {
+                dawn_ids.push(id);
+            } else if l2_siege_core::seven_signs::DUSK_MERCENARY_IDS.contains(&id) {
+                dusk_ids.push(id);
+            }
+        }
+        dawn_ids.sort();
+        dusk_ids.sort();
+        let sample = mercs.get("12722").and_then(Value::as_array).map(|r| {
+            json!({
+                "npcId": 12722,
+                "name": r.first().cloned().unwrap_or(Value::Null),
+                "level": r.get(1).cloned().unwrap_or(Value::Null),
+                "maxHp": r.get(2).cloned().unwrap_or(Value::Null),
+                "pAtk": r.get(3).cloned().unwrap_or(Value::Null),
+                "pDef": r.get(4).cloned().unwrap_or(Value::Null),
+                "mAtk": r.get(5).cloned().unwrap_or(Value::Null),
+                "mDef": r.get(6).cloned().unwrap_or(Value::Null),
+                "atkSpd": r.get(7).cloned().unwrap_or(Value::Null),
+                "castSpd": r.get(8).cloned().unwrap_or(Value::Null),
+            })
+        });
+        return strict_cmp(
+            expected,
+            &json!({
+                "count": mercs.len() as i64,
+                "dawnIds": dawn_ids,
+                "duskIds": dusk_ids,
+                "sample": sample,
+            }),
+        );
+    }
+    Outcome::Unsupported("seven_signs.strife_effects: unrecognized shape".into())
 }
 
 // ---------------------------------------------------------------------------
@@ -2800,11 +2921,9 @@ fn siege_artifacts_and_capture(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("seals").is_some()
-        && expected.get("atMostOneOwner").is_some()
-    {
+    if inputs.get("seals").is_some() && expected.get("atMostOneOwner").is_some() {
         return Outcome::Unsupported(
-            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
                 .into(),
         );
     }
