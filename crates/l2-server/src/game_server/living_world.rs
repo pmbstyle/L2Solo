@@ -1048,7 +1048,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
 }
 
 impl LivingWorld {
-    fn add_bot(&mut self, bot: BotState) {
+    pub(super) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
     }
@@ -1567,7 +1567,10 @@ impl LivingWorld {
             .iter()
             .enumerate()
             .filter_map(|(i, b)| {
-                (!b.dead && b.activity != "merchant" && now_ms >= b.next_resolve_ms)
+                (!b.dead
+                    && b.activity != "merchant"
+                    && b.activity != "party_companion"
+                    && now_ms >= b.next_resolve_ms)
                     .then_some(i)
             })
             .collect();

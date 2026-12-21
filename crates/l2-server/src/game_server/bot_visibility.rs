@@ -851,6 +851,75 @@ fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec
     }
 }
 
+/// Updates a hot bot's clan id in both `LivingWorld` and its cached view, then
+/// broadcasts refreshed `CharInfo` + `RelationChanged` to viewers.
+pub(super) fn refresh_bot_clan_view(
+    state: &mut WorldState,
+    bot_id: i64,
+    clan_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+        state.sim.living.bots[idx].clan_id = clan_id;
+    }
+    if let Some(view) = state.sim.living.bot_visibility.views.get_mut(&bot_id) {
+        view.view.clan_id = clan_id;
+    }
+    broadcast_bot_refresh(state, bot_id, outbound);
+}
+
+/// Returns `true` when `bot_id` is a visible, alive, non-merchant hot bot
+/// eligible for a player-to-bot gift/item trade session.
+pub(super) fn is_bot_trade_eligible(state: &WorldState, conn_id: u64, bot_id: i64) -> bool {
+    let known = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.known_bots.contains(&bot_id));
+    if !known || !bot_alive_for_combat(state, bot_id as u32) {
+        return false;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return false;
+    };
+    let bot = &state.sim.living.bots[idx];
+    if bot.merchant_title.is_some() || bot.activity == "merchant" {
+        return false;
+    }
+    !state
+        .sessions
+        .iter()
+        .any(|(&cid, s)| cid != conn_id && s.active_trade.as_ref().is_some_and(|t| t.partner_char_id == bot_id))
+}
+
+/// Checks whether a visible hot bot can join a player's party.
+pub(super) fn check_bot_party_eligible(
+    state: &WorldState,
+    conn_id: u64,
+    bot_id: i64,
+) -> Result<(String, i32, i32), &'static str> {
+    let known = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.known_bots.contains(&bot_id));
+    if !known {
+        return Err("I can't join a party right now.");
+    }
+    if !bot_alive_for_combat(state, bot_id as u32) {
+        return Err("I'm dead right now.");
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return Err("I can't join a party right now.");
+    };
+    let bot = &state.sim.living.bots[idx];
+    if bot.merchant_title.is_some() || bot.activity == "merchant" {
+        return Err("I'm busy running my shop right now.");
+    }
+    if state.sim.parties.group_for_char(bot_id).is_some() {
+        return Err("I'm already in a party.");
+    }
+    Ok((bot.name.clone(), bot.level.max(1), i32::try_from(bot.class_id).unwrap_or(0)))
+}
+
 /// Builds the full-vitals `StatusUpdate (0x0e)` for a bot actor.
 pub(super) fn bot_vitals_packet(state: &WorldState, bot_id: i64) -> Option<Vec<u8>> {
     let living = &state.sim.living;
@@ -2867,7 +2936,7 @@ pub(super) fn on_bot_ask_for_team_up(
     }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
@@ -3104,7 +3173,7 @@ mod tests {
         add_tracked_bot_class(state, world, x, y, z, 0, skill);
     }
 
-    pub(super) fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
+    pub(in crate::game_server) fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
         let (max_hp, max_mp, _) = world.vitals_for(class_id, 5);
         BotState {
             id: BOT_ID,

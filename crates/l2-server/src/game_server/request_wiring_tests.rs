@@ -2924,3 +2924,255 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     send_logout(&mut c);
     let _ = c.recv_until_opcode(0x7e);
 }
+
+#[test]
+fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
+    use crate::config::BotPopulationConfig;
+    use crate::persistence::BotLifeRow;
+    use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
+
+    let run_case = |tag: &str, peace: bool| -> (TestEnv, i64, i64, RawClient, bool, Vec<(i32, i32, i32, i32, i32)>) {
+        let mut wd = LoadedWorldData::minimal_builtin();
+        if peace {
+            let (x, y, half) = (-71338, 258271, 500);
+            wd.zones = ZoneIndex {
+                towns: vec![TownZone::new(
+                    "Test Peace Town".to_string(),
+                    1,
+                    true,
+                    None,
+                    None,
+                    false,
+                    vec![
+                        ZonePoint { x: x - half, y: y - half },
+                        ZonePoint { x: x + half, y: y - half },
+                        ZonePoint { x: x + half, y: y + half },
+                        ZonePoint { x: x - half, y: y + half },
+                    ],
+                )],
+                peace_zones: Vec::new(),
+            };
+        }
+        let world_data = Arc::new(wd);
+        let temp = TempDirGuard::new(tag);
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "pw").unwrap();
+        store.ensure_account("bot_headless_1", "pw").unwrap();
+        let player_id = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "HeadlessPvp1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 78,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 200.0,
+                max_cp: 200.0,
+                loc_x: -71338,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        let bot_id = store
+            .create_character(NewCharacterSpec {
+                username: "bot_headless_1".to_string(),
+                name: "HeadlessBot1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 1.0,
+                max_hp: 100.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: -71318,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id;
+        store
+            .upsert_bot_life_states(&[BotLifeRow {
+                character_id: bot_id,
+                account_name: "bot_headless_1".to_string(),
+                character_name: "HeadlessBot1".to_string(),
+                level: 1,
+                class_id: 0,
+                exp: 0,
+                sp: 0,
+                adena: 0,
+                home_region: Some("human".to_string()),
+                current_region: Some("Talking Island".to_string()),
+                spot_id: None,
+                activity: "hunting".to_string(),
+                phase: "hot".to_string(),
+                loc_x: -71318,
+                loc_y: 258271,
+                loc_z: -3104,
+                hp: 1.0,
+                max_hp: 100.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                party_id: None,
+                stats_json: r#"{"native":true}"#.to_string(),
+                updated_at: 1,
+            }])
+            .unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: PROTOCOL,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let sim = SimulationConfig {
+            bot_population: BotPopulationConfig {
+                enabled: true,
+                background_resolver_enabled: false,
+                background_party_enabled: false,
+                opportunistic_raids_enabled: false,
+                max_bots: 1,
+                starter_bots_per_race: 1,
+                max_playing_population: 1,
+                activation_radius: 3200.0,
+                generated_cold_batch_size: 0,
+                ..BotPopulationConfig::default()
+            },
+            ..SimulationConfig::default()
+        };
+        let server =
+            GameServer::start_with_sim(opts, Arc::clone(&world_data), Arc::clone(&store), admissions, sim)
+                .unwrap();
+        let port = server.local_port();
+        let env = TestEnv {
+            server,
+            port,
+            store,
+            temp,
+            world_data,
+        };
+        let mut c = login_and_enter(env.port, "headless_1", 0);
+        // Wait for live hot bot CharInfo (0x03) over TCP.
+        let mut saw_bot = false;
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if let Some(pkt) = c.try_recv_packet(Duration::from_millis(250)) {
+                if pkt.first().copied() == Some(0x03) {
+                    let mut r = PacketReader::new(&pkt);
+                    let _ = (r.read_d(), r.read_d(), r.read_d(), r.read_d());
+                    if r.read_d().ok() == Some(bot_id as i32) {
+                        saw_bot = true;
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(saw_bot, "expected live hot bot CharInfo (0x03) over TCP");
+
+        // Send AttackRequest (0x0a) with ctrl/force=1 against the bot.
+        let mut atk = vec![0x0a];
+        push_d(&mut atk, bot_id as i32);
+        push_d(&mut atk, -71318);
+        push_d(&mut atk, 258271);
+        push_d(&mut atk, -3104);
+        push_c(&mut atk, 1);
+        c.send_packet(atk);
+
+        let mut saw_peace_speak = false;
+        let mut relations = Vec::new();
+        let mut saw_die = false;
+        let collect_until = std::time::Instant::now() + Duration::from_secs(15);
+        while std::time::Instant::now() < collect_until {
+            if let Some(pkt) = c.try_recv_packet(Duration::from_millis(200)) {
+                match pkt.first().copied() {
+                    Some(0x06) => {
+                        let mut r = PacketReader::new(&pkt);
+                        if r.read_d().ok() == Some(bot_id as i32) {
+                            saw_die = true;
+                        }
+                    }
+                    Some(0x4a) => {
+                        let mut r = PacketReader::new(&pkt);
+                        let _ = (r.read_d(), r.read_d(), r.read_s());
+                        if r.read_s().ok().as_deref()
+                            == Some("You cannot attack players in a peace zone.")
+                        {
+                            saw_peace_speak = true;
+                        }
+                    }
+                    Some(0xce) => {
+                        let mut r = PacketReader::new(&pkt);
+                        if let (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e)) =
+                            (r.read_d(), r.read_d(), r.read_d(), r.read_d(), r.read_d())
+                        {
+                            relations.push((a, b, c, d, e));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if peace && saw_peace_speak {
+                break;
+            }
+            if !peace && saw_die {
+                let ch = env.store.lock().unwrap().character_by_id(player_id).unwrap();
+                if ch.pk >= 1 && ch.karma > 0 && !relations.is_empty() {
+                    break;
+                }
+            }
+        }
+        if !peace {
+            assert!(saw_die, "expected bot Die (0x06) packet over TCP (rels={relations:?})");
+        }
+        (env, player_id, bot_id, c, saw_peace_speak, relations)
+    };
+
+    // 1. Negative control: peace zone refuses attack with C4 Speak, 0 karma, 0 PK.
+    let (env_p, pid_p, _bid_p, mut c_p, saw_speak, _rels_p) =
+        run_case("live-bot-peace", true);
+    assert!(saw_speak, "peace zone must send C4 Speak refusal over TCP");
+    let ch_p = env_p.store.lock().unwrap().character_by_id(pid_p).unwrap();
+    assert_eq!(ch_p.pk, 0);
+    assert_eq!(ch_p.karma, 0);
+    send_logout(&mut c_p);
+    let _ = c_p.recv_until_opcode(0x7e);
+
+    // 2. Positive control: outside peace zone, force-attack flags player (RelationChanged)
+    //    and killing the neutral hot bot persists karma > 0 and pk >= 1 in SQLite.
+    let (env_o, pid_o, _bid_o, mut c_o, saw_speak_o, rels_o) =
+        run_case("live-bot-pvp", false);
+    assert!(!saw_speak_o, "non-peace zone must not send peace refusal");
+    assert!(!rels_o.is_empty(), "force-attacking bot must emit RelationChanged (0xce)");
+    let ch_o = env_o.store.lock().unwrap().character_by_id(pid_o).unwrap();
+    assert!(ch_o.pk >= 1, "killing neutral hot bot must persist pk >= 1, got {}", ch_o.pk);
+    assert!(ch_o.karma > 0, "killing neutral hot bot must persist karma > 0, got {}", ch_o.karma);
+    send_logout(&mut c_o);
+    let _ = c_o.recv_until_opcode(0x7e);
+}

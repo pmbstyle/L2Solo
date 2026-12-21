@@ -1545,7 +1545,114 @@ impl GameRuntime {
         };
         let target_conn = state.char_to_conn.get(&i64::from(target_id)).copied();
         let Some(target_conn) = target_conn else {
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            let bot_id = i64::from(target_id);
+            let known_bot = state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.known_bots.contains(&bot_id))
+                && state.sim.living.by_id.contains_key(&bot_id);
+            if !known_bot {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let now_ms = state.epoch_now_ms();
+            let (clan_opt, accept_err, target_join_expiry) = {
+                let Ok(store) = self.store.lock() else {
+                    return;
+                };
+                let target_ch = store.character_by_id(bot_id);
+                let target_clan = target_ch.as_ref().map(|c| c.clan_id).unwrap_or(0);
+                let target_join_expiry = target_ch
+                    .as_ref()
+                    .map(|c| c.clan_join_expiry_time)
+                    .unwrap_or(0);
+                let clan = (clan_id != 0).then(|| store.clan_by_id(clan_id)).flatten();
+                let (clan_penalty, member_count, clan_level) = match clan.as_ref() {
+                    Some(c) => (
+                        c.char_penalty_expiry_time,
+                        store.fetch_clan_members(c.id).len() as i64,
+                        c.level,
+                    ),
+                    None => (0, 0, 0),
+                };
+                let err = check_clan_invite(
+                    clan_id != 0,
+                    privileges,
+                    target_ch.is_some(),
+                    bot_id == requestor_id,
+                    clan_penalty,
+                    target_clan,
+                    target_join_expiry,
+                    member_count,
+                    clan_level,
+                    now_ms,
+                )
+                .err()
+                .or_else(|| {
+                    check_clan_invite_acceptance(
+                        1,
+                        true,
+                        target_clan == 0,
+                        clan_id != 0,
+                        privileges,
+                        target_join_expiry,
+                        member_count,
+                        clan_level,
+                        now_ms,
+                    )
+                    .err()
+                });
+                (clan, err, target_join_expiry)
+            };
+            if let Some(code) = accept_err {
+                if code == "target_join_cooldown" {
+                    let remaining = cooldown_remaining_label(target_join_expiry, now_ms);
+                    if let Some((req_id, req_name, _, _, _)) = actor_info(state, conn_id) {
+                        system_to(
+                            state,
+                            conn_id,
+                            req_id,
+                            &req_name,
+                            &format!("Target cannot join a clan for another {remaining}."),
+                            outbound,
+                        );
+                    }
+                }
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let Some(clan) = clan_opt else {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let new_member = {
+                let Ok(mut store) = self.store.lock() else {
+                    return;
+                };
+                if !store.add_clan_member(bot_id, clan.id, 0).unwrap_or(false) {
+                    None
+                } else {
+                    store
+                        .fetch_clan_members(clan.id)
+                        .into_iter()
+                        .find(|m| m.id == bot_id)
+                }
+            };
+            let Some(member) = new_member else {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            super::bot_visibility::refresh_bot_clan_view(state, bot_id, clan.id, outbound);
+            let add_pkt = encode_pledge_show_member_list_add(
+                &member.name,
+                member.level,
+                member.class_id,
+                bot_id as i32,
+            );
+            for cid in online_clan_conns(state, clan.id) {
+                queue_send(&mut state.sessions, cid, &add_pkt, outbound);
+            }
+            send_pledge_refresh(self, state, conn_id, &clan, false, outbound);
             return;
         };
         let Some((target_char_id, _tname, _tlvl, target_clan, _)) = actor_info(state, target_conn) else {
@@ -3228,6 +3335,104 @@ pub(super) mod tests {
             st.level_up_clan_atomic(clan.id, leader, 5, 6, 0, 0, None, 1_005)
                 .unwrap(),
             Err("invalid_level")
+        );
+    }
+
+    #[test]
+    fn bot_clan_invite_enforces_c4_checks_and_updates_db_and_view() {
+        let (_dir, runtime) = setup_clan_runtime("bot-clan-invite");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessClanLead", 50,
+        );
+        let (clan_id, bot_id) = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("HeadlessBotClan", leader).unwrap();
+            st.set_clan_level(clan.id, 0).unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+            let bot_ch = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_2".to_string(),
+                    name: "HeadlessBot1".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 25,
+                    hp: 200.0,
+                    max_hp: 200.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            (clan.id, bot_ch.id)
+        };
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = clan_id;
+            a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        }
+        let mut bot = super::super::bot_visibility::tests::make_test_bot(
+            &runtime.world_data,
+            0,
+            10,
+            0,
+            0,
+        );
+        bot.id = bot_id;
+        bot.name = "HeadlessBot1".to_string();
+        bot.clan_id = 0;
+        state.sim.living.add_bot(bot);
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(bot_id);
+
+        // Negative control: bot on 24h join cooldown is rejected.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            assert!(st.add_clan_member(bot_id, clan_id, 0).unwrap());
+            assert!(st
+                .remove_clan_member(bot_id, state.epoch_now_ms() + 86_400_000)
+                .unwrap());
+        }
+        let mut out = Vec::new();
+        runtime.on_request_join_pledge(&mut state, 1, bot_id as i32, &mut out);
+        assert_eq!(state.sim.living.bots[state.sim.living.by_id[&bot_id]].clan_id, 0);
+        assert!(runtime.store.lock().unwrap().character_by_id(bot_id).unwrap().clan_id == 0);
+
+        // Positive control: clear cooldown -> bot accepts, DB + living state update,
+        // and PledgeShowMemberListAdd (0x55) is emitted.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            assert!(st.add_clan_member(bot_id, clan_id, 0).unwrap());
+            assert!(st.remove_clan_member(bot_id, 0).unwrap());
+        }
+        out.clear();
+        runtime.on_request_join_pledge(&mut state, 1, bot_id as i32, &mut out);
+        assert_eq!(
+            state.sim.living.bots[state.sim.living.by_id[&bot_id]].clan_id,
+            clan_id
+        );
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(bot_id).unwrap().clan_id,
+            clan_id
+        );
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x55)));
+
+        // Negative control: re-inviting already-joined bot is rejected.
+        let members_before = runtime.store.lock().unwrap().fetch_clan_members(clan_id).len();
+        out.clear();
+        runtime.on_request_join_pledge(&mut state, 1, bot_id as i32, &mut out);
+        assert_eq!(
+            runtime.store.lock().unwrap().fetch_clan_members(clan_id).len(),
+            members_before
         );
     }
 }
