@@ -32760,7 +32760,7 @@
       },
       "knownDivergences": [
         {
-          "classification": "documented_policy_divergence",
+          "classification": "intentional_divergence",
           "severity": "low",
           "summary": "The 12 dialog_route vectors (method c4_dialog_policy_spec) record 4 intentional C4 dialog UX improvements over pre-cutover NpcTalk.js (b7df731ac): (1) hasServiceHtmlBypass treats HTML-declared service bypasses as primary service; (2) isBlacksmithService (dual-sword smith) is treated as primary service so quests cannot hijack dual-sword smiths; (3) DirectTalk on non-service quest NPCs with no eligible/started quest returns default_greeting with questLink: true (preventing false quest refusals on normal clicks); (4) missing data/Html/<id>.html falls back to a neutral default_greeting instead of noquest.html.",
           "resolution": {

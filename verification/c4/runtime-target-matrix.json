@@ -1095,8 +1095,8 @@
       "bridgedRuntimeEquivalence": 2,
       "refinedRules": 9,
       "refinementModules": 15,
-      "divergences": 417,
-      "rulesWithDivergences": 224,
+      "divergences": 418,
+      "rulesWithDivergences": 225,
       "decisions": 29,
       "citations": 549,
       "citationKinds": {
@@ -1352,8 +1352,8 @@
         "public_patch_notes_translation": 1,
         "public_reference_repo": 134
       },
-      "divergences": 417,
-      "rulesWithDivergences": 224,
+      "divergences": 418,
+      "rulesWithDivergences": 225,
       "decisions": 29,
       "modelCorrections": {
         "decisions": 11,
@@ -21478,11 +21478,15 @@
       "canonicalRuleOrDefault": "Quest talk selection ordering and alternatives page",
       "evidenceConfidence": "medium-high",
       "publicDivergence": {
-        "status": "none-recorded",
-        "count": 0,
-        "divergenceIds": [],
-        "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
+        "status": "recorded-divergence",
+        "count": 1,
+        "divergenceIds": [
+          "quest.talk_selection#1"
+        ],
+        "classifications": [
+          "intentional_divergence"
+        ],
+        "summary": "Recorded reference-divergence entries: quest.talk_selection#1 (intentional_divergence). Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "tested-only",

@@ -6,13 +6,13 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `6222fc9064d17d18a002745abc3fffa6a8e4f61b39ad8a39424ba4ff0bf1fd2c` | 629,095 |
+| mapping.json | `569cdf987b10ccb0f4538160f32c517c5bb3d362d8da7d0554cb540ab82f6d91` | 629,095 |
 | adapter-results.json | `afbabbd0abbc661a27d32ab4c7b7482d261223972cc088420d3e7ea59ca3a748` | 120,173 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `4314691d69f71c661f48026efd5cf626bf6bc0339a8626ea03031455ab87b641` | 8,220 |
 | runtime-wiring.json | `7d8be8e7b5dfe3e6d1d5f16607c7e85b6323218a648d5f347dfc7eb720e60be8` | 82,418 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
-| verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
+| verification/c4/reference-divergences.json | `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c` | 741,147 |
 | divergence-crosswalk.json | `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961` | 1,274 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |
 

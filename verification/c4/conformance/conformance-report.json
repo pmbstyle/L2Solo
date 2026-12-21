@@ -7,7 +7,7 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "6222fc9064d17d18a002745abc3fffa6a8e4f61b39ad8a39424ba4ff0bf1fd2c",
+        "sha256": "569cdf987b10ccb0f4538160f32c517c5bb3d362d8da7d0554cb540ab82f6d91",
         "bytes": 629095
       },
       "adapter-results.json": {
@@ -31,8 +31,8 @@
         "bytes": 65969
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627",
-        "bytes": 738814
+        "sha256": "6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c",
+        "bytes": 741147
       },
       "divergence-crosswalk.json": {
         "sha256": "ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961",
@@ -30334,7 +30334,7 @@
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
-      "knownDivergences": 0,
+      "knownDivergences": 1,
       "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
@@ -30362,7 +30362,9 @@
       "oracleFiles": [
         "oracle-vectors/quest-runtime-state.json"
       ],
-      "referenceDivergenceIds": [],
+      "referenceDivergenceIds": [
+        "quest.talk_selection#1"
+      ],
       "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,

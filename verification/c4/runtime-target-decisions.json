@@ -98,8 +98,8 @@
     "bridgedRuntimeEquivalence": 2,
     "refinedRules": 9,
     "refinementModules": 15,
-    "divergences": 417,
-    "rulesWithDivergences": 224,
+    "divergences": 418,
+    "rulesWithDivergences": 225,
     "decisions": 29,
     "citations": 549,
     "citationKinds": {
