@@ -1045,6 +1045,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
         .to_string(),
         activity_started_at: Some(bot.last_resolved_ms),
         next_resolve_at: Some(bot.next_resolve_ms),
+        last_resolved_at: Some(bot.last_resolved_ms),
         updated_at: now_ms,
     }
 }
@@ -3260,6 +3261,7 @@ mod tests {
             stats_json: "{}".to_string(),
             activity_started_at: None,
             next_resolve_at: None,
+            last_resolved_at: None,
             updated_at: 1,
         };
         store

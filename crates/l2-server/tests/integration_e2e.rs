@@ -1533,6 +1533,7 @@ fn seed_bot(
             stats_json: "{}".to_string(),
             activity_started_at: None,
             next_resolve_at: None,
+            last_resolved_at: None,
             updated_at: 0,
         }])
         .expect("persist bot life row");
