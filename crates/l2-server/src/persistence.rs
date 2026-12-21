@@ -9539,6 +9539,13 @@ impl WorldStore {
                     let self_id = u32::try_from(self_id_i64).map_err(|_| {
                         rusqlite::Error::IntegralValueOutOfRange(3, self_id_i64)
                     })?;
+                    let enchant_i64: i64 = r.get(8)?;
+                    let enchant = i32::try_from(enchant_i64)
+                        .ok()
+                        .filter(|&e| e >= 0)
+                        .ok_or_else(|| {
+                            rusqlite::Error::IntegralValueOutOfRange(8, enchant_i64)
+                        })?;
                     let stackable_i64: i64 = r.get(10)?;
                     Ok(AfkTradeLineRow {
                         id: r.get(0)?,
@@ -9549,7 +9556,7 @@ impl WorldStore {
                         count: r.get::<_, i64>(5)?.max(0),
                         initial_count: r.get::<_, i64>(6)?.max(1),
                         price: r.get::<_, i64>(7)?.max(0),
-                        enchant: r.get::<_, i64>(8)?.clamp(0, i64::from(i32::MAX)) as i32,
+                        enchant,
                         slot: r.get::<_, i64>(9)?.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                         stackable: stackable_i64 != 0,
                     })
@@ -9656,6 +9663,7 @@ impl WorldStore {
     pub fn settle_bot_afk_sell_store(
         &mut self,
         buyer_id: i64,
+        bot_owner_id: i64,
         shop_id: i64,
         expected_revision: u64,
         total_adena: i64,
@@ -9670,6 +9678,14 @@ impl WorldStore {
                 io::ErrorKind::InvalidInput,
                 "invalid AFK sell store settlement",
             ));
+        }
+        for spec in grants {
+            if spec.self_id == l2_world_data::ADENA_ITEM_ID || spec.enchant < 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid AFK sell store item",
+                ));
+            }
         }
         let expected_rev = i64::try_from(expected_revision).map_err(|_| {
             io::Error::new(io::ErrorKind::InvalidInput, "revision exceeds i64::MAX")
@@ -9696,10 +9712,31 @@ impl WorldStore {
                 "AFK sell store is stale or inactive",
             ));
         }
+        let buyer_race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![buyer_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        let slot_limit = tx_inventory_slot_limit(&tx, buyer_id, buyer_race)?;
         tx_consume_item_across_stacks(&tx, buyer_id, l2_world_data::ADENA_ITEM_ID, total_adena)?;
         let world_data = self.world_data.as_deref();
         for spec in grants {
             tx_add_item(&tx, world_data, buyer_id, spec.clone())?;
+        }
+        let used_slots: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM items WHERE characterId = ?1",
+                params![buyer_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if used_slots.max(0) as usize > slot_limit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "buyer inventory is full",
+            ));
         }
         for &(line_id, debit) in line_debits {
             if debit <= 0 {
@@ -9740,30 +9777,40 @@ impl WorldStore {
                 "AFK sell store revision changed concurrently",
             ));
         }
+        // Keep persisted bot Adena consistent with the line fill on crash/restart.
+        tx.execute(
+            "UPDATE bot_life_state SET adena = adena + ?1, updatedAt = ?2 WHERE characterId = ?3",
+            params![total_adena, now_ms, bot_owner_id],
+        )
+        .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(expected_revision.saturating_add(1))
     }
 
     /// Atomically settles a player sale into a bot's active type-3 `afk_trade_shops`
-    /// buy store in one `IMMEDIATE` transaction: consumes seller items (refusing
-    /// equipped/pet-data rows), credits seller Adena, decrements `afk_trade_lines`,
-    /// updates escrow, and bumps `revision` exactly once.
+    /// buy store in one `IMMEDIATE` transaction: verifies `selfId`, `enchant`,
+    /// `equipped = 0`, `petData IS NULL`, and escrow/wallet bounds inside SQL.
     #[allow(clippy::too_many_arguments)]
     pub fn settle_bot_afk_buy_store(
         &mut self,
         seller_id: i64,
+        bot_owner_id: i64,
         shop_id: i64,
         expected_revision: u64,
         total_adena: i64,
-        new_escrow_adena: i64,
+        escrow_debit: i64,
+        wallet_debit: i64,
         line_debits: &[(i64, i64)],
-        consumes: &[(i64, i64, bool)],
+        consumes: &[(i64, u32, i16, i64, bool)],
         close_shop: bool,
         now_ms: i64,
     ) -> io::Result<u64> {
         use rusqlite::OptionalExtension;
         if total_adena <= 0
             || total_adena > i64::from(i32::MAX)
+            || escrow_debit < 0
+            || wallet_debit < 0
+            || escrow_debit.checked_add(wallet_debit) != Some(total_adena)
             || line_debits.is_empty()
             || consumes.is_empty()
         {
@@ -9783,9 +9830,9 @@ impl WorldStore {
             .query_row(
                 "SELECT 1 FROM afk_trade_shops
                  WHERE id = ?1 AND status = 'active' AND kind = 'shop'
-                   AND storeType = 3 AND revision = ?2
+                   AND storeType = 3 AND revision = ?2 AND escrowAdena >= ?3
                  LIMIT 1",
-                params![shop_id, expected_rev],
+                params![shop_id, expected_rev, escrow_debit],
                 |_| Ok(()),
             )
             .optional()
@@ -9794,17 +9841,40 @@ impl WorldStore {
         if !active {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "AFK buy store is stale or inactive",
+                "AFK buy store is stale, inactive, or lacks escrow",
             ));
         }
+        if wallet_debit > 0 {
+            let debited = tx
+                .execute(
+                    "UPDATE bot_life_state
+                     SET adena = adena - ?1, updatedAt = ?2
+                     WHERE characterId = ?3 AND adena >= ?1",
+                    params![wallet_debit, now_ms, bot_owner_id],
+                )
+                .map_err(sql_err)?;
+            if debited != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "bot wallet lacks Adena for AFK buy store",
+                ));
+            }
+        }
         let world_data = self.world_data.as_deref();
-        for &(item_id, amount, stackable) in consumes {
+        for &(item_id, self_id, enchant, amount, stackable) in consumes {
+            if self_id == l2_world_data::ADENA_ITEM_ID || enchant < 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid seller item for AFK buy store",
+                ));
+            }
             let safe_row = tx
                 .query_row(
                     "SELECT 1 FROM items
-                     WHERE id = ?1 AND characterId = ?2 AND equipped = 0 AND petData IS NULL
+                     WHERE id = ?1 AND characterId = ?2 AND selfId = ?3
+                       AND enchant = ?4 AND equipped = 0 AND petData IS NULL
                      LIMIT 1",
-                    params![item_id, seller_id],
+                    params![item_id, seller_id, i64::from(self_id), i64::from(enchant)],
                     |_| Ok(()),
                 )
                 .optional()
@@ -9813,7 +9883,7 @@ impl WorldStore {
             if !safe_row {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    "seller item unavailable or locked",
+                    "seller item unavailable, mismatched, or locked",
                 ));
             }
             tx_consume_item(&tx, world_data, seller_id, item_id, amount, stackable)?;
@@ -9858,16 +9928,16 @@ impl WorldStore {
         let shop_updated = tx
             .execute(
                 "UPDATE afk_trade_shops
-                 SET escrowAdena = ?1, status = ?2, closedAt = COALESCE(?3, closedAt),
+                 SET escrowAdena = escrowAdena - ?1, status = ?2, closedAt = COALESCE(?3, closedAt),
                      revision = revision + 1, updatedAt = ?4
-                 WHERE id = ?5 AND status = 'active' AND revision = ?6",
-                params![new_escrow_adena.max(0), status, closed_at, now_ms, shop_id, expected_rev],
+                 WHERE id = ?5 AND status = 'active' AND revision = ?6 AND escrowAdena >= ?1",
+                params![escrow_debit, status, closed_at, now_ms, shop_id, expected_rev],
             )
             .map_err(sql_err)?;
         if shop_updated != 1 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "AFK buy store revision changed concurrently",
+                "AFK buy store revision or escrow changed concurrently",
             ));
         }
         tx.commit().map_err(sql_err)?;
@@ -18147,7 +18217,16 @@ mod native_persistence_tests {
 
     #[test]
     fn afk_trade_persistence_relocation_and_atomic_settlement_work() {
+        struct DbGuard(std::path::PathBuf);
+        impl Drop for DbGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+                let _ = fs::remove_file(self.0.with_extension("sqlite-wal"));
+                let _ = fs::remove_file(self.0.with_extension("sqlite-shm"));
+            }
+        }
         let db = std::env::temp_dir().join(format!("l2_afk_trade_persistence_{}.sqlite", std::process::id()));
+        let _guard = DbGuard(db.clone());
         let _ = fs::remove_file(&db);
         let (mut store, _) = WorldStore::open(&db).unwrap();
         let now = 10_000_000i64;
@@ -18307,6 +18386,25 @@ mod native_persistence_tests {
                 .unwrap(),
             (true, 0)
         );
+        // 3) non-Giran town guard: passing "Dion" for a Giran shop must skip cleanly.
+        assert_eq!(
+            store
+                .relocate_bot_afk_trade_shops(
+                    "Dion",
+                    &[AfkShopPlacement {
+                        id: bot_shop_id,
+                        owner_id: bot_id,
+                        expected_revision: 1,
+                        loc_x: 16800,
+                        loc_y: 144700,
+                        loc_z: -2900,
+                    }],
+                    "giranShopDistributionV1",
+                    now,
+                )
+                .unwrap(),
+            (true, 0)
+        );
         assert!(!store.has_world_meta("giranShopDistributionV1").unwrap());
 
         // Valid relocation updates afk_trade_shops, bot_life_state, characters, and marker atomically.
@@ -18344,6 +18442,7 @@ mod native_persistence_tests {
         // Atomic failure test: second line debit exceeds stock -> Adena and non-stackable item roll back completely!
         let err = store.settle_bot_afk_sell_store(
             player_id,
+            bot_id,
             bot_shop_id,
             2,
             500,
@@ -18380,10 +18479,11 @@ mod native_persistence_tests {
         assert_eq!(after_fail.items[0].self_id, l2_world_data::ADENA_ITEM_ID);
         assert_eq!(after_fail.items[0].amount, 1_000, "Adena must be untouched on rollback");
 
-        // Valid multi-line atomic sell bumps revision by exactly 1.
+        // Valid multi-line atomic sell bumps revision by exactly 1 and persists bot Adena.
         let new_rev = store
             .settle_bot_afk_sell_store(
                 player_id,
+                bot_id,
                 bot_shop_id,
                 2,
                 500,
@@ -18411,7 +18511,76 @@ mod native_persistence_tests {
             )
             .unwrap();
         assert_eq!(new_rev, 3, "multi-line settlement must bump revision once");
-        let _ = fs::remove_file(&db);
+
+        // Direct settle_bot_afk_buy_store tests: guards & atomic rollback.
+        let (buy_shop_id, buy_l1, buy_l2, stem_id) = {
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            conn.execute("UPDATE afk_trade_shops SET status = 'closed' WHERE id = ?1", [bot_shop_id]).unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 3, 'active', 'BotBuy', 'Giran', 82500, 149200, -3466, 0, '{}', 0, 500, 1, ?2, ?2, 'shop', 0)",
+                params![bot_id, now],
+            )
+            .unwrap();
+            let sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'Stem', 2, 2, 100, 0, 0, 1, ?2, ?2)",
+                params![sid, now],
+            )
+            .unwrap();
+            let bl1 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1865, 'Varnish', 1, 1, 200, 0, 0, 1, ?2, ?2)",
+                params![sid, now],
+            )
+            .unwrap();
+            let bl2 = conn.last_insert_rowid();
+            let item_id: i64 = conn
+                .query_row(
+                    "SELECT id FROM items WHERE characterId = ?1 AND selfId = 1864 LIMIT 1",
+                    [player_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            (sid, bl1, bl2, item_id)
+        };
+        // Reject escrow overdraft.
+        assert!(store
+            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 600, 600, 0, &[(buy_l1, 1)], &[(stem_id, 1864, 0, 1, true)], false, now + 400)
+            .is_err());
+        // Reject enchant mismatch.
+        assert!(store
+            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 100, 100, 0, &[(buy_l1, 1)], &[(stem_id, 1864, 3, 1, true)], false, now + 400)
+            .is_err());
+        // Reject second-line rollback (leaves stem & Adena untouched).
+        assert!(store
+            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 100, 100, 0, &[(buy_l1, 1), (buy_l2, 99)], &[(stem_id, 1864, 0, 1, true)], false, now + 400)
+            .is_err());
+        let stem_still = store
+            .character_by_id(player_id)
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|it| it.id == stem_id)
+            .unwrap();
+        assert_eq!(stem_still.amount, 1, "rolled-back buy store must preserve seller item");
+        // Valid fill using escrow + wallet debit persists atomically.
+        let b_rev = store
+            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 100, 50, 50, &[(buy_l1, 1)], &[(stem_id, 1864, 0, 1, true)], false, now + 500)
+            .unwrap();
+        assert_eq!(b_rev, 2);
+        {
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            let (escrow, rev): (i64, i64) = conn
+                .query_row("SELECT escrowAdena, revision FROM afk_trade_shops WHERE id = ?1", [buy_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            let bot_adena: i64 = conn
+                .query_row("SELECT adena FROM bot_life_state WHERE characterId = ?1", [bot_id], |r| r.get(0))
+                .unwrap();
+            assert_eq!((escrow, rev, bot_adena), (450, 2, 450));
+        }
     }
 
 }

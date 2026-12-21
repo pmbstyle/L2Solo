@@ -2488,11 +2488,39 @@ fn open_bot_store(
                 if wanted.count <= 0 {
                     continue;
                 }
+                let locked = store
+                    .lock()
+                    .ok()
+                    .map(|st| {
+                        visitor_items
+                            .iter()
+                            .filter(|it| {
+                                super::summon::is_pet_control_item_locked(
+                                    state, &st, buyer_id, it.id,
+                                )
+                            })
+                            .map(|it| it.id)
+                            .collect::<std::collections::HashSet<i64>>()
+                    })
+                    .unwrap_or_default();
                 let matched = visitor_items.iter().find(|it| {
+                    let kind = world_data
+                        .static_world
+                        .get_item_meta(it.self_id)
+                        .map(|m| m.kind.as_str());
                     it.self_id == wanted.self_id
-                        && !it.equipped
                         && it.amount > 0
-                        && i32::from(it.enchant.max(0)) == wanted.enchant.max(0)
+                        && wanted.enchant >= 0
+                        && i32::from(it.enchant) == wanted.enchant
+                        && !l2_items_core::store_craft::is_restricted_store_item_with_pet(
+                            it.self_id,
+                            it.amount,
+                            it.equipped,
+                            i32::from(it.class2),
+                            kind,
+                            locked.contains(&it.id),
+                        )
+                        && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
                 });
                 let obj_id = matched.map_or(0i64, |it| it.id);
                 let wire = world_data.item_wire.get(&wanted.self_id);
@@ -2679,7 +2707,10 @@ pub(super) fn on_bot_private_store_buy(
         return;
     }
     if let Some(afk_shop) = bot.afk_shop.clone().filter(|s| s.store_type == 1) {
-        if rows_flat.is_empty() || !rows_flat.len().is_multiple_of(3) {
+        if rows_flat.is_empty()
+            || !rows_flat.len().is_multiple_of(3)
+            || !l2_items_core::store_craft::store_row_count_allowed(12, (rows_flat.len() / 3) as i64)
+        {
             reject(state, outbound);
             return;
         }
@@ -2738,6 +2769,10 @@ pub(super) fn on_bot_private_store_buy(
                 reject(state, outbound);
                 return;
             };
+            if line.self_id == ADENA_ITEM_ID || line.enchant < 0 {
+                reject(state, outbound);
+                return;
+            }
             if afk_shop.package_sale && amount != line.count {
                 reject(state, outbound);
                 return;
@@ -2782,6 +2817,7 @@ pub(super) fn on_bot_private_store_buy(
             return;
         }
         let now_ms = state.epoch_now_ms();
+        state.sim.living.flush_persist_barrier();
         let new_revision = {
             let Ok(mut guard) = store.lock() else {
                 reject(state, outbound);
@@ -2814,6 +2850,7 @@ pub(super) fn on_bot_private_store_buy(
             }
             match guard.settle_bot_afk_sell_store(
                 buyer_id,
+                seller_id,
                 afk_shop.shop_id,
                 afk_shop.revision,
                 total,
@@ -3193,18 +3230,31 @@ pub(super) fn on_bot_private_store_sell(
             return;
         }
         let Some(item) = seller_items.iter().find(|it| {
+            let kind = world_data
+                .static_world
+                .get_item_meta(it.self_id)
+                .map(|m| m.kind.as_str());
             it.id == object_id
                 && it.self_id == self_id
-                && !it.equipped
-                && !locked_ids.contains(&it.id)
+                && it.enchant >= 0
                 && it.amount >= amount
+                && !l2_items_core::store_craft::is_restricted_store_item_with_pet(
+                    it.self_id,
+                    it.amount,
+                    it.equipped,
+                    i32::from(it.class2),
+                    kind,
+                    locked_ids.contains(&it.id),
+                )
+                && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
         }) else {
             reject(state, outbound);
             return;
         };
         let Some((li, line)) = afk_shop.lines.iter().enumerate().find(|(i, l)| {
             l.self_id == self_id
-                && l.enchant.max(0) == i32::from(item.enchant.max(0))
+                && l.enchant >= 0
+                && l.enchant == i32::from(item.enchant)
                 && l.price == unit_price
                 && remaining_quotas[*i] >= amount
         }) else {
@@ -3238,7 +3288,7 @@ pub(super) fn on_bot_private_store_sell(
         return;
     }
     let line_debits: Vec<(i64, i64)> = sales.iter().map(|&(_, line_id, _, amount, _)| (line_id, amount)).collect();
-    let consumes: Vec<(i64, i64, bool)> = sales
+    let consumes: Vec<(i64, u32, i16, i64, bool)> = sales
         .iter()
         .filter_map(|&(li, _, object_id, amount, _)| {
             let item = seller_items.iter().find(|it| it.id == object_id)?;
@@ -3246,7 +3296,7 @@ pub(super) fn on_bot_private_store_sell(
                 .item_wire
                 .get(&item.self_id)
                 .map_or(afk_shop.lines[li].stackable, |w| w.stackable);
-            Some((object_id, amount, stackable))
+            Some((object_id, item.self_id, item.enchant, amount, stackable))
         })
         .collect();
     if consumes.len() != sales.len() {
@@ -3256,6 +3306,7 @@ pub(super) fn on_bot_private_store_sell(
     let now_ms = state.epoch_now_ms();
     let all_empty = remaining_quotas.iter().all(|&c| c <= 0);
     let new_escrow = afk_shop.escrow_adena.saturating_sub(from_escrow);
+    state.sim.living.flush_persist_barrier();
     let new_revision = {
         let Ok(mut guard) = store.lock() else {
             reject(state, outbound);
@@ -3263,10 +3314,12 @@ pub(super) fn on_bot_private_store_sell(
         };
         match guard.settle_bot_afk_buy_store(
             seller_id,
+            buyer_id,
             afk_shop.shop_id,
             afk_shop.revision,
             total,
-            new_escrow,
+            from_escrow,
+            from_wallet,
             &line_debits,
             &consumes,
             all_empty,
@@ -7125,8 +7178,10 @@ pub(super) mod tests {
             .sum::<i64>();
         assert_eq!(buyer_adena, 49_300);
 
-        // Package-sale negative control: partial buy must fail.
+        // Package-sale negative control (partial buy fails) + positive control (full package succeeds).
         {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("UPDATE afk_trade_shops SET packageSale = 1 WHERE id = ?1", [sell_shop_id]).unwrap();
             let shop = state.sim.living.bots[0].afk_shop.as_mut().unwrap();
             shop.package_sale = true;
         }
@@ -7139,6 +7194,16 @@ pub(super) mod tests {
             &[9001, 1, 200], &mut bad_pkg,
         );
         assert!(extract_opcodes(&bad_pkg).contains(&0x25), "partial package_sale buy must fail");
+        let mut out_pkg_ok = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_pkg_ok));
+        let trade_pkg_ok = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        let mut good_pkg = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg_ok,
+            &[9001, 3, 200, 9002, 1, 100], &mut good_pkg,
+        );
+        assert!(!extract_opcodes(&good_pkg).contains(&0x25), "full package_sale buy must succeed");
+        assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "sold-out package shop must close");
 
         // --- Type 3 (buy store): 0xb9 + 0xb8 + atomic sell settlement ---
         let (buy_shop_id, buy_line_id) = {
@@ -7245,6 +7310,6 @@ pub(super) mod tests {
             .filter(|it| it.self_id == ADENA_ITEM_ID)
             .map(|it| it.amount)
             .sum::<i64>();
-        assert_eq!(seller_adena, 49_900, "seller Adena must increase by 600");
+        assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after full package buy");
     }
 }

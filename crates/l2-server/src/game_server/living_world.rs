@@ -617,8 +617,10 @@ fn ensure_town_shop_places(
         return;
     };
     let raw_xy = candidates_for_town(town);
-    // Snapshot only the needed Arc<RegionData> handles while holding the lock briefly.
-    let mut tmp_geo: Option<l2_geodata_core::GeodataWorld> = None;
+    // Always construct a GeodataWorld with static virtual obstacles, then attach
+    // any cached .l2j regions covering this plaza.
+    let mut tmp_geo = l2_geodata_core::GeodataWorld::new();
+    super::geodata::register_default_virtual_obstacles(&mut tmp_geo);
     if let Some(cache) = geodata_cache {
         let mut needed: HashSet<(i32, i32)> = HashSet::new();
         for pair in raw_xy.chunks_exact(2) {
@@ -637,13 +639,8 @@ fn ensure_town_shop_places(
                     .collect()
             })
             .unwrap_or_default();
-        if !regions.is_empty() {
-            let mut world = l2_geodata_core::GeodataWorld::new();
-            super::geodata::register_default_virtual_obstacles(&mut world);
-            for ((rx, ry), region) in regions {
-                let _ = world.register_shared_region(rx, ry, region);
-            }
-            tmp_geo = Some(world);
+        for ((rx, ry), region) in regions {
+            let _ = tmp_geo.register_shared_region(rx, ry, region);
         }
     }
     let mut xyz = Vec::with_capacity((raw_xy.len() / 2) * 3);
@@ -651,13 +648,11 @@ fn ensure_town_shop_places(
         let x = pair[0];
         let y = pair[1];
         let mut z = plaza.loc_z;
-        if let Some(ref world) = tmp_geo {
-            if world.stand_point_walkable(x, y, plaza.loc_z, 128) == Some(false) {
-                continue;
-            }
-            if let Some(fz) = world.floor_z(x, y, plaza.loc_z) {
-                z = fz;
-            }
+        if tmp_geo.stand_point_walkable(x, y, plaza.loc_z, 128) == Some(false) {
+            continue;
+        }
+        if let Some(fz) = tmp_geo.floor_z(x, y, plaza.loc_z) {
+            z = fz;
         }
         xyz.push(x);
         xyz.push(y);
@@ -1008,6 +1003,9 @@ pub(super) fn market_listing_for_bot(
     world: &LoadedWorldData,
     bot: &BotState,
 ) -> Option<MarketListing> {
+    if bot.afk_shop.is_some() {
+        return None;
+    }
     bot.merchant_title.as_ref()?;
     let stock = market_stock_for_bot(bot);
     if stock <= 0 {
@@ -1152,6 +1150,21 @@ const MANAGED_STATS_KEYS: &[&str] = &[
     "mobId",
     "merchantTitle",
 ];
+
+#[inline]
+pub(super) fn has_open_craft_shop(bot: &BotState) -> bool {
+    bot.activity == "crafting"
+        && bot
+            .extra_stats
+            .get("craftShop")
+            .and_then(Value::as_object)
+            .is_some_and(|cs| cs.get("open").and_then(Value::as_bool).unwrap_or(true))
+}
+
+#[inline]
+pub(super) fn is_seated_bot(bot: &BotState) -> bool {
+    bot.activity == "merchant" || bot.afk_shop.is_some() || has_open_craft_shop(bot)
+}
 
 #[inline]
 pub(super) fn is_non_hunting_town_activity(activity: &str) -> bool {
@@ -1529,8 +1542,9 @@ impl LivingWorld {
                         .unwrap_or(true);
                     let craft_town = craft_shop
                         .and_then(|v| v.get("town"))
-                        .and_then(Value::as_str);
-                    if bot.activity == "crafting" && is_open && craft_town == Some("Giran") {
+                        .and_then(Value::as_str)
+                        .unwrap_or(&bot.town);
+                    if bot.activity == "crafting" && is_open && craft_town == "Giran" {
                         self.shop_places.occupy(
                             &format!("state:{}", bot.id),
                             "Giran",
@@ -1614,7 +1628,25 @@ impl LivingWorld {
             }
             let mut seen_owners = HashSet::new();
             for shop in active_shops {
-                if shop.lines.is_empty() || !seen_owners.insert(shop.owner_id) {
+                if shop.lines.is_empty() {
+                    // Sync relocated coordinates even on empty-line rows so periodic
+                    // bot_life_state persistence cannot revert the DB relocation.
+                    if let Some(&idx) = self.by_id.get(&shop.owner_id) {
+                        let bot = &mut self.bots[idx];
+                        bot.loc_x = shop.loc_x;
+                        bot.loc_y = shop.loc_y;
+                        bot.loc_z = shop.loc_z;
+                        bot.spot_x = shop.loc_x;
+                        bot.spot_y = shop.loc_y;
+                        bot.spot_z = shop.loc_z;
+                        bot.target_x = shop.loc_x;
+                        bot.target_y = shop.loc_y;
+                        bot.target_z = shop.loc_z;
+                        bot.move_from = (shop.loc_x, shop.loc_y, shop.loc_z);
+                    }
+                    continue;
+                }
+                if !seen_owners.insert(shop.owner_id) {
                     continue;
                 }
                 let shop_town = shop
@@ -1827,6 +1859,17 @@ impl LivingWorld {
                     self.geodata_tx = Some(req_tx);
                     self.geodata_rx = Some(res_rx);
                 }
+            }
+        }
+    }
+
+    /// Fences queued async bot-life persistence batches so a synchronous
+    /// SQLite transaction cannot be overwritten by a stale in-flight snapshot.
+    pub(super) fn flush_persist_barrier(&self) {
+        if let Some(tx) = &self.persist_tx {
+            let (ack_tx, ack_rx) = std::sync::mpsc::sync_channel(1);
+            if tx.send(PersistCmd::Barrier(ack_tx)).is_ok() {
+                let _ = ack_rx.recv();
             }
         }
     }
@@ -2059,7 +2102,7 @@ impl LivingWorld {
                     }
                 }
                 if bot.dead
-                    || bot.activity == "merchant"
+                    || is_seated_bot(bot)
                     || bot.activity == "siege"
                     || bot.activity == "party_companion"
                 {
@@ -2129,7 +2172,7 @@ impl LivingWorld {
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing.
         for bot in &mut self.bots {
-            if bot.dead || bot.activity == "merchant" || bot.activity == "party_companion" {
+            if bot.dead || is_seated_bot(bot) || bot.activity == "party_companion" {
                 continue;
             }
             if bot.phase != "hot" && bot.activity != "siege" {

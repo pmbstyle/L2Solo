@@ -1,4 +1,4 @@
-//! Track 2 Oracle-First parity tests (PR 2A foundation + PR 2B merchant seating).
+//! Track 2 Oracle-First parity tests.
 //!
 //! Verifies pre-cutover JS (`b7df731ac`) parity across:
 //! 1. Lossless `bot_life_state.statsJson` persistence (deep values preserved).
@@ -12,7 +12,6 @@
 //!    consecutive segment must pass `can_walk_straight` from start to goal).
 //! 4. Merchant plaza seating and idempotent `giranShopDistributionV1` migration.
 //!
-//! Disk-backed hot-bot movement checks land in PR 2C and the full suite in PR 2D.
 //! Oracle-First rule: do NOT weaken or skip any assertion below.
 
 use std::path::PathBuf;
