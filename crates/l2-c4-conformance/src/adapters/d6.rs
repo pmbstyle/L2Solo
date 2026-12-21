@@ -21,6 +21,10 @@ use l2_items_core::enchant_rules::valid_enchant_target;
 use l2_items_core::extractable_items::{
     parse_extractable_csv, roll_products, ExtractableItemAmount, ExtractableProductGroup,
 };
+use l2_items_core::fishing::{
+    fishing_rod_grade, try_charge_fishing_shot, FishingGrade, FISHING_ROD_IDS,
+};
+use l2_skills_core::skill_rules::resolve_rule;
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF, GUARD_SKILLS, SIEGE_NPC_TEMPLATES};
 use l2_siege_core::manor::{
     harvest_items, harvest_success_chance, seed_by_id, sow_success_chance, strong_multiplier,
@@ -808,21 +812,140 @@ fn fishing_rod_and_shot(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if expected.get("grades").is_some() {
-        return Outcome::Unsupported(
-            "rod grade table and item-template presence require the item catalog; no pure fn".into(),
-        );
+        let mut diffs = Vec::new();
+        let mut present = HashSet::new();
+        for root in repo_roots() {
+            let items_dir = root.join("data/Items");
+            if items_dir.is_dir() {
+                collect_item_self_ids(&items_dir, &mut present);
+                break;
+            }
+        }
+        if let Some(exp_grades) = expected.get("grades").and_then(Value::as_object) {
+            for (k, v) in exp_grades {
+                let Ok(rod_id) = k.parse::<i32>() else {
+                    diffs.push(format!("grades.{k}: non-integer rod id"));
+                    continue;
+                };
+                let actual = fishing_rod_grade(rod_id).map(|g| g.as_str()).unwrap_or("");
+                let exp = v.as_str().unwrap_or("");
+                if actual != exp {
+                    diffs.push(format!("grades.{k}: expected {exp:?}, actual {actual:?}"));
+                }
+            }
+        }
+        if let Some(exp_missing) = expected
+            .get("missingRodItemTemplates")
+            .and_then(Value::as_array)
+        {
+            let actual_missing: Vec<i64> = FISHING_ROD_IDS
+                .iter()
+                .copied()
+                .filter(|id| !present.contains(&(*id as u64)))
+                .map(i64::from)
+                .collect();
+            let exp_ids: Vec<i64> = exp_missing.iter().filter_map(as_i64).collect();
+            if actual_missing != exp_ids {
+                diffs.push(format!(
+                    "missingRodItemTemplates: expected {exp_ids:?}, actual {actual_missing:?}"
+                ));
+            }
+        }
+        return finish(diffs);
     }
     if inputs.get("hasRod").is_some() {
-        return Outcome::Unsupported(
-            "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn".into(),
-        );
+        let Some(has_rod) = inputs.get("hasRod").and_then(Value::as_bool) else {
+            return Outcome::Unsupported("inputs.hasRod missing".into());
+        };
+        let rod_grade = match inputs.get("rodGrade") {
+            Some(Value::Null) | None => None,
+            Some(Value::String(s)) => FishingGrade::parse(s),
+            _ => return Outcome::Unsupported("inputs.rodGrade invalid".into()),
+        };
+        let Some(shot_grade) = inputs
+            .get("shotGrade")
+            .and_then(Value::as_str)
+            .and_then(FishingGrade::parse)
+        else {
+            return Outcome::Unsupported("inputs.shotGrade missing/invalid".into());
+        };
+        let Some(rod_charged) = inputs.get("rodCharged").and_then(Value::as_bool) else {
+            return Outcome::Unsupported("inputs.rodCharged missing".into());
+        };
+        let actual = try_charge_fishing_shot(has_rod, rod_grade, shot_grade, rod_charged);
+        let mut diffs = Vec::new();
+        if let Some(e) = expected.get("consumed").and_then(Value::as_bool) {
+            cmp_b("consumed", e, actual.consumed, &mut diffs);
+        }
+        if let Some(e) = expected.get("rodCharged").and_then(Value::as_bool) {
+            cmp_b("rodCharged", e, actual.rod_charged, &mut diffs);
+        }
+        if let Some(e) = expected.get("itemRetained").and_then(Value::as_bool) {
+            cmp_b("itemRetained", e, actual.item_retained, &mut diffs);
+        }
+        if let Some(e) = expected.get("skillStartedBroadcast").and_then(Value::as_bool) {
+            cmp_b(
+                "skillStartedBroadcast",
+                e,
+                actual.skill_started_broadcast,
+                &mut diffs,
+            );
+        }
+        return finish(diffs);
     }
-    if inputs.get("skillIds").is_some() {
-        return Outcome::Unsupported(
-            "fishing shot skill catalog requires active-skill data; no pure fn".into(),
-        );
+    if let Some(skill_ids) = inputs.get("skillIds").and_then(Value::as_array) {
+        let mut present_count = 0i64;
+        for val in skill_ids {
+            let Some(sid) = as_i64(val) else {
+                continue;
+            };
+            let rule = resolve_rule(sid as i32, 1, "", 0.0, 0.0, false, 0.0);
+            if rule.trait_name == "fishshot" {
+                present_count += 1;
+            }
+        }
+        let mut diffs = Vec::new();
+        let all_present = present_count == skill_ids.len() as i64;
+        if let Some(e) = expected.get("presentInActiveSkills").and_then(Value::as_bool) {
+            cmp_b("presentInActiveSkills", e, all_present, &mut diffs);
+        }
+        if let Some(e) = expected.get("expected").and_then(as_i64) {
+            cmp_i("expected", e, present_count, &mut diffs);
+        }
+        return finish(diffs);
     }
     Outcome::Unsupported("unrecognized fishing.rod_and_shot shape".into())
+}
+
+fn collect_item_self_ids(dir: &Path, out: &mut HashSet<u64>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            collect_item_self_ids(&p, out);
+        } else if p.extension().is_some_and(|e| e == "json") {
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            let arr = if let Some(a) = val.as_array() {
+                a
+            } else if let Some(a) = val.get("items").and_then(Value::as_array) {
+                a
+            } else {
+                continue;
+            };
+            for row in arr {
+                if let Some(id) = row.get("selfId").and_then(Value::as_u64) {
+                    out.insert(id);
+                }
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

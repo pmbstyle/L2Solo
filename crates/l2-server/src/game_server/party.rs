@@ -729,6 +729,7 @@ fn remove_member_from_party(
                 group.last_hud_ms.remove(&removed);
                 group.last_pos.remove(&removed);
             }
+            super::rift::on_party_member_removed(state, group_id, removed, &remaining, false, outbound);
             false
         }
         LeaveOutcome::LeaderChanged { removed, new_leader, .. } => {
@@ -758,6 +759,7 @@ fn remove_member_from_party(
                 send_to_char(state, member, &del, outbound);
             }
             refresh_all_windows(state, group_id, outbound);
+            super::rift::on_party_member_removed(state, group_id, removed, &remaining, false, outbound);
             false
         }
         LeaveOutcome::Disbanded { removed, remaining_members } => {
@@ -789,6 +791,7 @@ fn remove_member_from_party(
             }
             let _ = state.sim.parties.remove_party_from_command_channel(group_id);
             state.sim.parties.groups.remove(&group_id);
+            super::rift::on_party_member_removed(state, group_id, removed, &remaining_members, true, outbound);
             true
         }
     }

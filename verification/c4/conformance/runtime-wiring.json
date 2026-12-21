@@ -884,6 +884,27 @@
         }
       ]
     },
+    "fishing.rod_and_shot": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "fishing_rod_grade"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "fishing_shot_grade"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "fishing_shot_skill_id"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "try_charge_fishing_shot"
+        }
+      ]
+    },
     "geodata.astar_heuristic": {
       "status": "runtime-wired",
       "calls": [

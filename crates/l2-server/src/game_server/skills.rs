@@ -954,6 +954,11 @@ pub(super) fn handle_skill_use_request(
     ) {
         return;
     }
+    if super::fishing::handle_fishing_skill(
+        world_data, store, state, conn_id, skill_id, outbound,
+    ) {
+        return;
+    }
     // Unsupported resurrection skill IDs outside the wired set are rejected
     // explicitly before any active-skill requirement or cast logic.
     if let Some((_, _, _, semantic)) = state

@@ -8,6 +8,7 @@ pub mod enchant_rules;
 pub mod equipment_skills;
 pub mod equipment_skills_data;
 pub mod extractable_items;
+pub mod fishing;
 pub mod item_skills;
 pub mod npc_shop_buy_lists;
 pub mod npc_shop_buy_lists_data;

@@ -406,6 +406,7 @@ impl GameRuntime {
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
+        super::fishing::cancel_fishing(state, conn_id, "Fishing cancelled because you moved.", outbound);
         start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
         sync_water_state(
             &self.world_data,
