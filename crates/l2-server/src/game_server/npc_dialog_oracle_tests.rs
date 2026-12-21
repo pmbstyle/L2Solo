@@ -735,7 +735,8 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
     npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 2, talloth_obj, &mut out);
     let t_active_html = first_npc_html(&out).expect("Talloth active Q3 HTML");
     assert!(
-        !t_active_html.contains("Greetings, traveler.") && t_active_html.contains("Talloth"),
+        !t_active_html.contains("Greetings, traveler.")
+            && t_active_html.to_ascii_lowercase().contains("ritual ingredients"),
         "positive control failed: active started Q3 cond=2 on non-service NPC Talloth (7141) must route to QuestDirect, got: {t_active_html}"
     );
 

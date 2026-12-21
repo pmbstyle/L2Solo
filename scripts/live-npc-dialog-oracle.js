@@ -373,7 +373,7 @@ async function main() {
                 id: 7141, label: 'Talloth (DE non-service Lv1 Human refusal positive control)',
                 locOverride: { locX: 11012, locY: 14128, locZ: -4242 },
                 level: 1, classId: 0,
-                expectSub: 'Talloth', expectQuestLink: true, forbidNoQuest: true, forbidRefusal: true,
+                expectSub: 'Talloth', expectQuestLink: true, forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
                 testRefusalControl: true,
             },
         ];

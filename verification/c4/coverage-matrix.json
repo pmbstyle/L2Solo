@@ -26593,7 +26593,13 @@
           "C4Spec.QuestRuntime.nonCompletedCount",
           "C4Spec.QuestRuntime.alternativesShown",
           "C4Spec.QuestRuntime.talkResult",
-          "C4Spec.QuestRuntime.hasTalk"
+          "C4Spec.QuestRuntime.hasTalk",
+          "C4Spec.QuestRuntime.NpcClickKind",
+          "C4Spec.QuestRuntime.PrimaryServiceFlags",
+          "C4Spec.QuestRuntime.hasPrimaryService",
+          "C4Spec.QuestRuntime.NpcDialogFacts",
+          "C4Spec.QuestRuntime.NpcDialogRoute",
+          "C4Spec.QuestRuntime.routeNpcDialog"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.talkEligible_iff",
@@ -26619,10 +26625,19 @@
           "C4Spec.Proofs.QuestRuntime.talk_select_started_first",
           "C4Spec.Proofs.QuestRuntime.talk_select_two_not_started",
           "C4Spec.Proofs.QuestRuntime.talk_none",
-          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
+          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly",
+          "C4Spec.Proofs.QuestRuntime.directTalk_warehouse_always_warehouse",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonWarehouse_service_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_service_never_quest",
+          "C4Spec.Proofs.QuestRuntime.directTalk_noEligibleQuest_never_questOrRefusal",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect"
         ],
         "status": "proven",
-        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candi (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition, read-only hasTalk, and DirectTalk/QuestLink dialog routing policy (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       }
     },

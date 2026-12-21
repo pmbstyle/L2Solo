@@ -50,7 +50,7 @@
       },
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
-      "c4SpecAudits": 5437,
+      "c4SpecAudits": 5452,
       "ruleTheoremClaims": 5161,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
@@ -460,7 +460,7 @@
     "bridgedProven": 25,
     "bridgedRuntimeEquivalence": 2,
     "refinedRules": 9,
-    "c4SpecAudits": 5437,
+    "c4SpecAudits": 5452,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
     "ruleTheoremClaims": 5161,
@@ -539,7 +539,7 @@
         },
         "c4SpecModules": 61,
         "c4SpecProofModules": 61,
-        "c4SpecAudits": 5437,
+        "c4SpecAudits": 5452,
         "ruleTheoremClaims": 5161,
         "leanLayerGaps": 0,
         "leanLayerStatuses": {
@@ -949,7 +949,7 @@
       "bridgedProven": 25,
       "bridgedRuntimeEquivalence": 2,
       "refinedRules": 9,
-      "c4SpecAudits": 5437,
+      "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
       "ruleTheoremClaims": 5161,
@@ -1192,7 +1192,7 @@
       },
       "failRuleIds": [],
       "formal": {
-        "c4SpecAudits": 5437,
+        "c4SpecAudits": 5452,
         "c4RefinementAudits": 105,
         "refinementModules": 15,
         "bridgedRules": 27,
@@ -1249,7 +1249,7 @@
           "runtime-equivalence": 2
         },
         "semanticBlockers": 0,
-        "c4SpecAudits": 5437,
+        "c4SpecAudits": 5452,
         "c4RefinementAudits": 105,
         "refinementModules": 15,
         "ruleTheoremClaims": 5161
@@ -5755,7 +5755,7 @@
         "runtime-equivalence": 2
       },
       "semanticBlockers": 0,
-      "c4SpecAudits": 5437,
+      "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
       "ruleTheoremClaims": 5161
@@ -5805,7 +5805,7 @@
       "zeroWarnings": true,
       "standardAxiomsOnly": true,
       "noSorryAdmit": true,
-      "c4SpecAudits": 5437,
+      "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
       "ruleTheoremClaims": 5161

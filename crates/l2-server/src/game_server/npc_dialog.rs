@@ -504,7 +504,8 @@ pub(super) fn on_npc_talk(
         return;
     }
 
-    let has_npc_shop = !npc_shop_buy_lists::fetch_for_npc(npc_self_id as i32).is_empty();
+    let has_npc_shop =
+        i32::try_from(npc_self_id).is_ok_and(|id| !npc_shop_buy_lists::fetch_for_npc(id).is_empty());
     let has_multisell = !multisell::fetch_for_npc(npc_self_id).is_empty();
     let is_dual_sword = multisell::is_dual_sword_smith(npc_self_id);
     let is_temple_priest = super::admin::is_temple_priest(npc_self_id);
