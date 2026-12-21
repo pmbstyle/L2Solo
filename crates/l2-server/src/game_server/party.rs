@@ -93,6 +93,7 @@ pub(super) struct PartyGroup {
     last_hud_ms: HashMap<i64, u64>,
     last_pos: HashMap<i64, (f32, f32, f32)>,
     last_pos_ms: u64,
+    last_companion_tick_ms: u64,
 }
 
 impl PartyRegistry {
@@ -348,6 +349,7 @@ impl PartyRegistry {
                 last_hud_ms: HashMap::new(),
                 last_pos: HashMap::new(),
                 last_pos_ms: 0,
+                last_companion_tick_ms: 0,
             },
         );
         id
@@ -389,18 +391,32 @@ fn now_ms(state: &WorldState) -> u64 {
 }
 
 fn in_world_member(state: &WorldState, char_id: i64) -> Option<MemberInfo> {
-    let &conn_id = state.char_to_conn.get(&char_id)?;
-    let session = state.sessions.get(&conn_id)?;
-    if session.phase != ConnPhase::InWorld {
-        return None;
+    if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        let session = state.sessions.get(&conn_id)?;
+        if session.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = session.actor.as_ref()?;
+        return Some(MemberInfo {
+            conn_id,
+            char_id,
+            name: actor.name.clone(),
+            level: actor.level.max(1),
+            class_id: actor.class_id,
+        });
     }
-    let actor = session.actor.as_ref()?;
+    let &idx = state.sim.living.by_id.get(&char_id)?;
+    let bot = &state.sim.living.bots[idx];
+    if bot.activity != "party_companion" {
+        let entity = u32::try_from(char_id).ok()?;
+        state.hot_world.get_entity(entity)?;
+    }
     Some(MemberInfo {
-        conn_id,
+        conn_id: 0,
         char_id,
-        name: actor.name.clone(),
-        level: actor.level.max(1),
-        class_id: actor.class_id,
+        name: bot.name.clone(),
+        level: bot.level.max(1),
+        class_id: i32::try_from(bot.class_id).unwrap_or(0),
     })
 }
 
@@ -562,6 +578,9 @@ fn refresh_all_windows(state: &mut WorldState, group_id: u64, outbound: &mut Vec
         let Some(info) = in_world_member(state, char_id) else {
             continue;
         };
+        if info.conn_id == 0 {
+            continue;
+        }
         let Some(all_pkt) = state.sim.parties.groups.get(&group_id).and_then(|group| encode_all_for(state, group, char_id)) else {
             continue;
         };
@@ -594,10 +613,12 @@ fn send_join_packets(
             .filter(|&id| id != new_member)
             .collect()
     };
-    // New member window: all other members, receiver excluded.
+    // New member window: all other members, receiver excluded (skip bot companions).
     if let Some(all_pkt) = state.sim.parties.groups.get(&group_id).and_then(|group| encode_all_for(state, group, new_member)) {
         if let Some(info) = in_world_member(state, new_member) {
-            queue_send(&mut state.sessions, info.conn_id, &all_pkt, outbound);
+            if info.conn_id != 0 {
+                queue_send(&mut state.sessions, info.conn_id, &all_pkt, outbound);
+            }
         }
     }
     // Existing members: one PartySmallWindowAdd row for the new member.
@@ -658,6 +679,20 @@ fn clear_pending_invites_for_char(state: &mut WorldState, char_id: i64) {
     }
 }
 
+fn release_bot_companion(state: &mut WorldState, char_id: i64) {
+    if state.char_to_conn.contains_key(&char_id) {
+        return;
+    }
+    let now = state.epoch_now_ms();
+    if let Some(&idx) = state.sim.living.by_id.get(&char_id) {
+        let bot = &mut state.sim.living.bots[idx];
+        if bot.activity == "party_companion" {
+            bot.activity = "hunting".to_string();
+            super::living_world::reset_bot_resolve_window(bot, now);
+        }
+    }
+}
+
 /// Ends a party: every member receives `PartySmallWindowDeleteAll` and loses its
 /// party pointer; the group is removed from the registry (and any command channel).
 fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
@@ -667,6 +702,7 @@ fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<Outbo
     let _ = state.sim.parties.remove_party_from_command_channel(group_id);
     let del_all = encode_party_small_window_delete_all();
     for &char_id in group.roster.members() {
+        release_bot_companion(state, char_id);
         send_to_char(state, char_id, &del_all, outbound);
         clear_pending_invites_for_char(state, char_id);
     }
@@ -711,6 +747,7 @@ fn remove_member_from_party(
             false
         }
         LeaveOutcome::MemberRemoved { removed, .. } => {
+            release_bot_companion(state, removed);
             super::seven_signs::on_festival_member_exit(state, removed, outbound);
             clear_pending_invites_for_char(state, removed);
             if let Some(&conn_id) = state.char_to_conn.get(&removed) {
@@ -725,6 +762,15 @@ fn remove_member_from_party(
             let del = encode_party_small_window_delete(removed as i32, &removed_name);
             for &member in &remaining {
                 send_to_char(state, member, &del, outbound);
+            }
+            if !remaining.iter().any(|id| state.char_to_conn.contains_key(id)) {
+                for &member in &remaining {
+                    release_bot_companion(state, member);
+                }
+                let _ = state.sim.parties.remove_party_from_command_channel(group_id);
+                state.sim.parties.groups.remove(&group_id);
+                super::rift::on_party_member_removed(state, group_id, removed, &remaining, true, outbound);
+                return true;
             }
             if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
                 group.names.remove(&removed);
@@ -745,6 +791,42 @@ fn remove_member_from_party(
                     }
                 }
             }
+            let del_all = encode_party_small_window_delete_all();
+            send_to_char(state, removed, &del_all, outbound);
+            // If no human players remain (only bot companions), disband cleanly.
+            if !remaining.iter().any(|id| state.char_to_conn.contains_key(id)) {
+                release_bot_companion(state, removed);
+                for &member in &remaining {
+                    release_bot_companion(state, member);
+                }
+                let _ = state.sim.parties.remove_party_from_command_channel(group_id);
+                state.sim.parties.groups.remove(&group_id);
+                super::rift::on_party_member_removed(state, group_id, removed, &remaining, true, outbound);
+                return true;
+            }
+            // Ensure a human player holds leadership if the next member was a bot.
+            let new_leader = if !state.char_to_conn.contains_key(&new_leader) {
+                if let Some(&first_human) = remaining
+                    .iter()
+                    .find(|id| state.char_to_conn.contains_key(id))
+                {
+                    let promoted = state
+                        .sim
+                        .parties
+                        .groups
+                        .get_mut(&group_id)
+                        .is_some_and(|group| group.roster.change_leader(new_leader, first_human).is_ok());
+                    if promoted {
+                        first_human
+                    } else {
+                        new_leader
+                    }
+                } else {
+                    new_leader
+                }
+            } else {
+                new_leader
+            };
             if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
                 group.names.remove(&removed);
                 group.last_hud.remove(&removed);
@@ -755,8 +837,6 @@ fn remove_member_from_party(
                 .sim
                 .parties
                 .propagate_party_leader_to_cc(group_id, new_leader);
-            let del_all = encode_party_small_window_delete_all();
-            send_to_char(state, removed, &del_all, outbound);
             let del = encode_party_small_window_delete(removed as i32, &removed_name);
             for &member in &remaining {
                 send_to_char(state, member, &del, outbound);
@@ -766,6 +846,10 @@ fn remove_member_from_party(
             false
         }
         LeaveOutcome::Disbanded { removed, remaining_members } => {
+            release_bot_companion(state, removed);
+            for &member in &remaining_members {
+                release_bot_companion(state, member);
+            }
             super::seven_signs::on_festival_member_exit(state, removed, outbound);
             for &member in &remaining_members {
                 super::seven_signs::on_festival_member_exit(state, member, outbound);
@@ -1243,6 +1327,97 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
         if moved || force {
             send_positions(state, group_id, outbound);
         }
+        // Keep hot bot companions following their human leader and ask the player
+        // in party chat to handle town supply/unload runs (never abandoning the party).
+        let (leader_id, leader_pos, dt_ms) = match state.sim.parties.groups.get_mut(&group_id) {
+            Some(group) => {
+                let lid = group.roster.leader();
+                let pos = u32::try_from(lid)
+                    .ok()
+                    .and_then(|eid| state.hot_world.get_entity(eid))
+                    .map(|s| (s.x, s.y, s.z));
+                let prev = group.last_companion_tick_ms;
+                let dt = if prev == 0 {
+                    100
+                } else {
+                    now.saturating_sub(prev).min(1_000)
+                };
+                group.last_companion_tick_ms = now;
+                (lid, pos, dt)
+            }
+            None => continue,
+        };
+        if let Some((lx, ly, lz)) = leader_pos {
+            const COMPANION_RUN_SPEED_UPS: f64 = 160.0;
+            let max_step = COMPANION_RUN_SPEED_UPS * (dt_ms as f64 / 1_000.0);
+            let mut errand_prompts: Vec<(i64, String)> = Vec::new();
+            for &char_id in &members {
+                if char_id == leader_id || state.char_to_conn.contains_key(&char_id) {
+                    continue;
+                }
+                let Some(&idx) = state.sim.living.by_id.get(&char_id) else {
+                    continue;
+                };
+                let (bot_name, prompt_errand, moved_to) = {
+                    let bot = &mut state.sim.living.bots[idx];
+                    if bot.phase != "hot" {
+                        bot.phase = "hot".to_string();
+                    }
+                    let was_errand = matches!(
+                        bot.activity.as_str(),
+                        "town" | "unload" | "supply" | "shopping" | "merchant"
+                    );
+                    if was_errand {
+                        bot.activity = "party_companion".to_string();
+                        bot.merchant_title = None;
+                        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                        bot.move_started_ms = 0;
+                        bot.move_ends_ms = 0;
+                        bot.target_x = bot.loc_x;
+                        bot.target_y = bot.loc_y;
+                        bot.target_z = bot.loc_z;
+                        bot.route.clear();
+                    }
+                    let dx = f64::from(lx) - f64::from(bot.loc_x);
+                    let dy = f64::from(ly) - f64::from(bot.loc_y);
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    let mut moved_to = None;
+                    if !bot.dead && dist > 220.0 && max_step > 0.0 {
+                        let step = max_step.min(dist - 100.0);
+                        if step > 0.0 && dist > 0.0 {
+                            bot.loc_x = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
+                            bot.loc_y = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
+                            bot.loc_z = lz.round() as i32;
+                            bot.target_x = lx.round() as i32;
+                            bot.target_y = ly.round() as i32;
+                            bot.target_z = lz.round() as i32;
+                            moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                        }
+                    }
+                    (bot.name.clone(), was_errand, moved_to)
+                };
+                if let (Some((bx, by, bz)), Ok(entity)) = (moved_to, u32::try_from(char_id)) {
+                    let _ = state.hot_world.set_position(entity, bx as f32, by as f32, bz);
+                    state.aoi_grid.upsert(entity, f64::from(bx), f64::from(by));
+                }
+                if prompt_errand {
+                    errand_prompts.push((char_id, bot_name));
+                }
+            }
+            for (bot_id, bot_name) in errand_prompts {
+                let pkt = encode_speak(
+                    bot_id as i32,
+                    CHAT_PARTY,
+                    &bot_name,
+                    "Could you handle a town supply/unload run? I'll hold my spot in the party.",
+                );
+                for &other in &members {
+                    if state.char_to_conn.contains_key(&other) {
+                        send_to_char(state, other, &pkt, outbound);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1298,7 +1473,130 @@ impl GameRuntime {
             }
         });
         let Some(target_conn) = target_conn else {
-            // Visible hot bot (or unknown name): keep C4 bot refusal feedback.
+            // Visible hot bot: accept when eligible, otherwise decline with C4 whisper feedback.
+            if let Some(bot_id) = super::bot_visibility::find_known_bot_by_name(state, conn_id, target_name) {
+                let (party_size, is_leader, stale_party, effective_distribution) = match party_id {
+                    Some(pid) => match state.sim.parties.groups.get(&pid) {
+                        Some(group) => (
+                            group.roster.len(),
+                            group.roster.is_leader(requester_char),
+                            false,
+                            group.roster.distribution(),
+                        ),
+                        None => (0, false, true, distribution.clamp(0, 4)),
+                    },
+                    None => (0, false, false, distribution.clamp(0, 4)),
+                };
+                if stale_party {
+                    clear_session_party_state(state, conn_id);
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                }
+                let (invite_ok, _, _) = evaluate_party_invite(
+                    party_size,
+                    party_id.is_some(),
+                    is_leader,
+                    true,
+                    false,
+                    state.sim.parties.group_for_char(bot_id).is_some(),
+                    false,
+                );
+                let eligible = if !invite_ok {
+                    Err("I can't join a party right now.")
+                } else {
+                    super::bot_visibility::check_bot_party_eligible(state, conn_id, bot_id)
+                };
+                match eligible {
+                    Ok((bot_name, _bot_level, _bot_class)) => {
+                        let (group_id, created_new) = match party_id {
+                            Some(pid) if state.sim.parties.groups.contains_key(&pid) => (pid, false),
+                            _ => {
+                                state.sim.parties.next_id =
+                                    state.sim.parties.next_id.wrapping_add(1).max(1);
+                                let pid = state.sim.parties.next_id;
+                                let Ok(roster) =
+                                    PartyRoster::new(requester_char, effective_distribution)
+                                else {
+                                    send_action_failed(state, conn_id, outbound);
+                                    return;
+                                };
+                                let mut names = HashMap::new();
+                                names.insert(requester_char, requester_name.clone());
+                                state.sim.parties.groups.insert(
+                                    pid,
+                                    PartyGroup {
+                                        roster,
+                                        names,
+                                        loot_cursor: 0,
+                                        last_hud: HashMap::new(),
+                                        last_hud_ms: HashMap::new(),
+                                        last_pos: HashMap::new(),
+                                        last_pos_ms: 0,
+                                        last_companion_tick_ms: 0,
+                                    },
+                                );
+                                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                                    s.party_id = Some(pid);
+                                }
+                                (pid, true)
+                            }
+                        };
+                        let added = state
+                            .sim
+                            .parties
+                            .groups
+                            .get_mut(&group_id)
+                            .is_some_and(|g| {
+                                let ok = g.roster.add_member(bot_id).is_ok();
+                                if ok {
+                                    g.names.insert(bot_id, bot_name.clone());
+                                }
+                                ok
+                            });
+                        if !added && created_new {
+                            state.sim.parties.groups.remove(&group_id);
+                            clear_session_party_state(state, conn_id);
+                        }
+                        if added {
+                            if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+                                let bot = &mut state.sim.living.bots[idx];
+                                bot.phase = "hot".to_string();
+                                bot.activity = "party_companion".to_string();
+                                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                                bot.move_started_ms = 0;
+                                bot.move_ends_ms = 0;
+                                bot.target_x = bot.loc_x;
+                                bot.target_y = bot.loc_y;
+                                bot.target_z = bot.loc_z;
+                                bot.route.clear();
+                            }
+                            send_join_packets(state, group_id, bot_id, outbound);
+                            let ok_pkt = encode_join_party(1);
+                            queue_send(&mut state.sessions, conn_id, &ok_pkt, outbound);
+                            let tell = encode_speak(
+                                bot_id as i32,
+                                CHAT_TELL,
+                                &format!("->{requester_name}"),
+                                "Ready when you are!",
+                            );
+                            queue_send(&mut state.sessions, conn_id, &tell, outbound);
+                            return;
+                        }
+                    }
+                    Err(reason) => {
+                        let decline = encode_join_party(0);
+                        queue_send(&mut state.sessions, conn_id, &decline, outbound);
+                        let tell = encode_speak(
+                            bot_id as i32,
+                            CHAT_TELL,
+                            &format!("->{requester_name}"),
+                            reason,
+                        );
+                        queue_send(&mut state.sessions, conn_id, &tell, outbound);
+                        return;
+                    }
+                }
+            }
             if super::bot_visibility::on_bot_ask_for_team_up(state, conn_id, target_name, outbound) {
                 return;
             }
@@ -1505,6 +1803,7 @@ impl GameRuntime {
                         last_hud_ms: HashMap::new(),
                         last_pos: HashMap::new(),
                         last_pos_ms: 0,
+                        last_companion_tick_ms: 0,
                     },
                 );
                 if let Some(session) = state.sessions.get_mut(&requester_conn) {
@@ -1654,7 +1953,10 @@ impl GameRuntime {
                 return None;
             }
             let target = group.names.iter().find_map(|(&member, member_name)| {
-                (member != char_id && member_name.eq_ignore_ascii_case(target_name)).then_some(member)
+                (member != char_id
+                    && state.char_to_conn.contains_key(&member)
+                    && member_name.eq_ignore_ascii_case(target_name))
+                .then_some(member)
             })?;
             group.roster.change_leader(char_id, target).ok()
         });
@@ -1927,5 +2229,287 @@ mod command_channel_tests {
         assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c2);
         assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, _))));
         assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, _))));
+    }
+
+    #[test]
+    fn bot_companion_joins_player_party_prompts_town_run_and_trades() {
+        let (_dir, runtime) = super::super::clan::tests::setup_clan_runtime("bot-companion");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessLead1", 30,
+        );
+        let bot_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+            let bch = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_2".to_string(),
+                    name: "HeadlessComp1".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 28,
+                    hp: 300.0,
+                    max_hp: 300.0,
+                    mp: 120.0,
+                    max_mp: 120.0,
+                    cp: 120.0,
+                    max_cp: 120.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            st.add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 500,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 3,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            bch.id
+        };
+        let mut bot = super::super::bot_visibility::tests::make_test_bot(
+            &runtime.world_data,
+            0,
+            20,
+            0,
+            0,
+        );
+        bot.id = bot_id;
+        bot.name = "HeadlessComp1".to_string();
+        bot.activity = "merchant".to_string();
+        bot.merchant_title = Some("Shop".to_string());
+        state.sim.living.add_bot(bot);
+        let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: bot_id as u32,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
+            hp: 300.0,
+            max_hp: 300.0,
+            mp: 120.0,
+            max_mp: 120.0,
+            cp: 120.0,
+            max_cp: 120.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 20.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: leader as u32,
+            flags: FLAG_ALIVE,
+            hp: 300.0,
+            max_hp: 300.0,
+            mp: 120.0,
+            max_mp: 120.0,
+            cp: 120.0,
+            max_cp: 120.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.sessions.get_mut(&1).unwrap().known_bots.insert(bot_id);
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(bot_id);
+
+        // Negative control: merchant bot declines party invite and refuses trade.
+        let mut out = Vec::new();
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessComp1", 0, &mut out);
+        assert!(state.sim.parties.group_for_char(leader).is_none());
+        out.clear();
+        runtime.on_trade_request(&mut state, 1, bot_id as i32, &mut out);
+        assert!(state.sessions[&1].active_trade.is_none());
+
+        // Positive control: hunting bot with stale pre-party movement state accepts party
+        // invite, clears movement leg, and emits JoinParty(1) + window.
+        let bidx = state.sim.living.by_id[&bot_id];
+        {
+            let b = &mut state.sim.living.bots[bidx];
+            b.activity = "hunting".to_string();
+            b.merchant_title = None;
+            b.move_from = (20, 0, 0);
+            b.move_started_ms = 1_000;
+            b.move_ends_ms = 9_999_999_999_999;
+            b.target_x = -9_999;
+            b.target_y = -9_999;
+        }
+        out.clear();
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessComp1", 0, &mut out);
+        let pid = state.sim.parties.group_for_char(leader).expect("party created").0;
+        assert!(state.sim.parties.groups[&pid].roster.contains(bot_id));
+        assert_eq!(state.sim.living.bots[bidx].move_ends_ms, 0);
+        assert_eq!(state.sim.living.bots[bidx].target_x, 20);
+        // Simulate player teleport far away + living_world tick + sync_visible_bots + tick_party:
+        // companion must stay hot, remain in the party, never snap back to stale target, and
+        // advance smoothly toward the leader.
+        state.sim.living.initialized = true;
+        let _ = state.hot_world.set_position(leader as u32, 10_000.0, 0.0, 0.0);
+        let living_now = now_ms(&state) as i64;
+        let sim_cfg = state.sim.config.clone();
+        state.sim.living.tick(
+            &runtime.world_data,
+            &sim_cfg,
+            &runtime.store,
+            living_now,
+            &[(leader, 10_000.0, 0.0)],
+        );
+        assert_eq!(state.sim.living.bots[bidx].phase, "hot");
+        assert_eq!(state.sim.living.bots[bidx].loc_x, 20);
+        let mut sync_out = Vec::new();
+        let sync_now = now_ms(&state);
+        super::super::bot_visibility::sync_visible_bots(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            sync_now,
+            2_500.0,
+            &mut sync_out,
+        );
+        let ts_follow = now_ms(&state) + 500;
+        let mut follow_out = Vec::new();
+        tick_party(&mut state, ts_follow, &mut follow_out);
+        assert!(
+            state.sim.parties.groups[&pid].roster.contains(bot_id),
+            "player teleport must not evict bot companion"
+        );
+        let stepped_x = state.sim.living.bots[bidx].loc_x;
+        assert!(stepped_x > 20 && stepped_x <= 20 + 20, "companion must step smoothly toward leader, got x={stepped_x}");
+        let snap = state.hot_world.get_entity(bot_id as u32).expect("companion remains in hot_world");
+        assert_eq!(snap.x as i32, stepped_x);
+        assert!(state.aoi_grid.query_radius(f64::from(stepped_x), 0.0, 32.0).contains(&(bot_id as u32)));
+        // Move leader back beside companion for remaining assertions.
+        let _ = state.hot_world.set_position(leader as u32, 0.0, 0.0, 0.0);
+        let join_pkt = out
+            .iter()
+            .find_map(|c| match c {
+                OutboundCmd::Send(1, f) if f.len() >= 7 && f[2] == 0x3a => {
+                    Some(i32::from_le_bytes([f[3], f[4], f[5], f[6]]))
+                }
+                _ => None,
+            })
+            .expect("JoinParty (0x3a) packet");
+        assert_eq!(join_pkt, 1, "bot must accept with JoinParty(1)");
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x4f)));
+
+        // Negative control: human leader cannot transfer leadership to a bot companion.
+        out.clear();
+        runtime.on_change_party_leader(&mut state, 1, "HeadlessComp1", &mut out);
+        assert_eq!(state.sim.parties.groups[&pid].roster.leader(), leader);
+
+        // Town-errand rule: player-party bot asks player via CHAT_PARTY instead of leaving.
+        state.sim.living.bots[bidx].activity = "town".to_string();
+        let ts = now_ms(&state) + 1_000;
+        out.clear();
+        tick_party(&mut state, ts, &mut out);
+        assert_eq!(
+            state.sim.living.bots[bidx].activity,
+            "party_companion"
+        );
+        assert!(state.sim.parties.groups[&pid].roster.contains(bot_id));
+        let saw_party_prompt = out.iter().any(|c| match c {
+            OutboundCmd::Send(1, f) if f.len() >= 11 && f[2] == 0x4a => {
+                let kind = i32::from_le_bytes([f[7], f[8], f[9], f[10]]);
+                let body = String::from_utf16_lossy(
+                    &f[11..]
+                        .chunks_exact(2)
+                        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                        .collect::<Vec<_>>(),
+                );
+                kind == CHAT_PARTY && body.contains("town supply/unload")
+            }
+            _ => false,
+        });
+        assert!(saw_party_prompt, "expected CHAT_PARTY town-errand prompt");
+
+        // Leader leaves -> human-empty party disbands and restores bot activity.
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 1, &mut out);
+        assert!(!state.sim.parties.groups.contains_key(&pid));
+        assert_eq!(
+            state.sim.living.bots[bidx].activity,
+            "hunting"
+        );
+
+        // Player-to-bot trade survives tick_trades and settles both Adena AND weighted items.
+        let (leader_adena_row, leader_pot_row) = {
+            let st = runtime.store.lock().unwrap();
+            let items = st.character_by_id(leader).unwrap().items;
+            (
+                items.iter().find(|i| i.self_id == 57).unwrap().id,
+                items.iter().find(|i| i.self_id == 1060).unwrap().id,
+            )
+        };
+        let bot_adena_before = state.sim.living.bots[bidx].adena;
+        out.clear();
+        runtime.on_trade_request(&mut state, 1, bot_id as i32, &mut out);
+        assert!(state.sessions[&1].active_trade.is_some());
+        // Regression guard: 32 Hz tick_trades must NOT cancel a live player-to-bot trade.
+        let trade_ts = now_ms(&state);
+        out.clear();
+        super::super::trade::tick_trades(&mut state, trade_ts, &mut out);
+        assert!(
+            state.sessions[&1].active_trade.is_some(),
+            "tick_trades must keep live player-to-bot trade open"
+        );
+        out.clear();
+        runtime.on_add_trade_item(&mut state, 1, 0, leader_adena_row as i32, 200, &mut out);
+        runtime.on_add_trade_item(&mut state, 1, 0, leader_pot_row as i32, 2, &mut out);
+        assert_eq!(
+            state.sessions[&1].active_trade.as_ref().unwrap().items.len(),
+            2
+        );
+        out.clear();
+        runtime.on_trade_done(&mut state, 1, 1, &mut out);
+        assert!(state.sessions[&1].active_trade.is_none());
+        assert_eq!(
+            state.sim.living.bots[bidx].adena,
+            bot_adena_before + 200
+        );
+        let st = runtime.store.lock().unwrap();
+        let leader_items = st.character_by_id(leader).unwrap().items;
+        let bot_items = st.character_by_id(bot_id).unwrap().items;
+        let leader_after: i64 = leader_items.iter().filter(|i| i.self_id == 57).map(|i| i.amount).sum();
+        let bot_after: i64 = bot_items.iter().filter(|i| i.self_id == 57).map(|i| i.amount).sum();
+        let leader_pots: i64 = leader_items.iter().filter(|i| i.self_id == 1060).map(|i| i.amount).sum();
+        let bot_pots: i64 = bot_items.iter().filter(|i| i.self_id == 1060).map(|i| i.amount).sum();
+        assert_eq!(leader_after, 300);
+        assert_eq!(bot_after, 200);
+        assert_eq!(leader_pots, 1);
+        assert_eq!(bot_pots, 2);
     }
 }

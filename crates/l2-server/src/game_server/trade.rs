@@ -178,9 +178,27 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
     if a_char == b_char {
         return false;
     }
-    let (Some(a_conn), Some(b_conn)) = (in_world_conn(state, a_char), in_world_conn(state, b_char))
-    else {
-        return false;
+    let (a_conn, b_conn) = match (in_world_conn(state, a_char), in_world_conn(state, b_char)) {
+        (Some(a), Some(b)) => (a, b),
+        (Some(player_conn), None) => {
+            return active_partner(state, player_conn, a_char) == Some(b_char)
+                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, b_char)
+                && is_alive(state, a_char)
+                && !in_store_mode(state, player_conn)
+                && !has_active_enchant(state, player_conn)
+                && !super::olympiad::is_in_active_olympiad_match(state, a_char)
+                && in_trade_range(state, a_char, b_char);
+        }
+        (None, Some(player_conn)) => {
+            return active_partner(state, player_conn, b_char) == Some(a_char)
+                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, a_char)
+                && is_alive(state, b_char)
+                && !in_store_mode(state, player_conn)
+                && !has_active_enchant(state, player_conn)
+                && !super::olympiad::is_in_active_olympiad_match(state, b_char)
+                && in_trade_range(state, b_char, a_char);
+        }
+        (None, None) => return false,
     };
     if active_partner(state, a_conn, a_char) != Some(b_char)
         || active_partner(state, b_conn, b_char) != Some(a_char)
@@ -484,7 +502,42 @@ impl GameRuntime {
             return;
         }
         let Some(target_conn) = in_world_conn(state, target_char) else {
-            fail(state, outbound);
+            // Player-to-bot gift/supply trade: open immediately for eligible visible hot bots.
+            if !super::bot_visibility::is_bot_trade_eligible(state, conn_id, target_char)
+                || state.sessions.get(&conn_id).is_some_and(|session| {
+                    session.active_trade.is_some()
+                        || super::party::has_pending_transaction(session, now)
+                })
+                || !is_alive(state, requester_char)
+                || in_store_mode(state, conn_id)
+                || has_active_enchant(state, conn_id)
+                || super::olympiad::is_in_active_olympiad_match(state, requester_char)
+                || !in_trade_range(state, requester_char, target_char)
+            {
+                fail(state, outbound);
+                return;
+            }
+            let req_ch = {
+                let Ok(store) = self.store.lock() else {
+                    fail(state, outbound);
+                    return;
+                };
+                store.character_by_id(requester_char)
+            };
+            let Some(req_ch) = req_ch else {
+                fail(state, outbound);
+                return;
+            };
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_trade = Some(ActiveTrade {
+                    partner_char_id: target_char,
+                    items: Vec::new(),
+                    confirmed: false,
+                });
+            }
+            let req_rows = trade_start_rows(&self.world_data, &req_ch);
+            let req_pkt = encode_trade_start(target_char as i32, &req_rows);
+            queue_send(&mut state.sessions, conn_id, &req_pkt, outbound);
             return;
         };
         // Neither side may have pending party/trade transactions or an open trade.
@@ -655,24 +708,33 @@ impl GameRuntime {
             return;
         };
         let partner_char = trade.partner_char_id;
-        let Some(partner_conn) = in_world_conn(state, partner_char) else {
-            cancel_trade_pair(state, char_id, partner_char, outbound);
-            send_action_failed(state, conn_id, outbound);
-            return;
-        };
-        let partner_trade = state.sessions.get(&partner_conn).and_then(|session| {
-            session
-                .active_trade
-                .clone()
-                .filter(|t| t.partner_char_id == char_id)
-        });
-        let Some(partner_trade) = partner_trade else {
-            cancel_trade_pair(state, char_id, partner_char, outbound);
-            send_action_failed(state, conn_id, outbound);
-            return;
-        };
+        let is_bot_partner = in_world_conn(state, partner_char).is_none()
+            && super::bot_visibility::is_bot_trade_eligible(state, conn_id, partner_char);
+        let partner_conn_opt = in_world_conn(state, partner_char);
+        if !is_bot_partner {
+            let Some(partner_conn) = partner_conn_opt else {
+                cancel_trade_pair(state, char_id, partner_char, outbound);
+                send_action_failed(state, conn_id, outbound);
+                return;
+            };
+            let partner_trade = state.sessions.get(&partner_conn).and_then(|session| {
+                session
+                    .active_trade
+                    .clone()
+                    .filter(|t| t.partner_char_id == char_id)
+            });
+            let Some(partner_trade) = partner_trade else {
+                cancel_trade_pair(state, char_id, partner_char, outbound);
+                send_action_failed(state, conn_id, outbound);
+                return;
+            };
+            if partner_trade.confirmed {
+                send_action_failed(state, conn_id, outbound);
+                return;
+            }
+        }
         // Once either side confirmed, the offer list is locked (C4 system message 122).
-        if trade.confirmed || partner_trade.confirmed {
+        if trade.confirmed {
             send_action_failed(state, conn_id, outbound);
             return;
         }
@@ -743,7 +805,9 @@ impl GameRuntime {
         let other_pkt = encode_trade_other_add(&row);
         queue_send(&mut state.sessions, conn_id, &own_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &update_pkt, outbound);
-        queue_send(&mut state.sessions, partner_conn, &other_pkt, outbound);
+        if let Some(partner_conn) = partner_conn_opt {
+            queue_send(&mut state.sessions, partner_conn, &other_pkt, outbound);
+        }
     }
 
     /// Handles `TradeDone` (`0x17`): `1` confirms (settles when both confirmed),
@@ -775,7 +839,89 @@ impl GameRuntime {
             return;
         }
         let Some(partner_conn) = in_world_conn(state, partner_char) else {
-            cancel_trade_pair(state, char_id, partner_char, outbound);
+            if !super::bot_visibility::is_bot_trade_eligible(state, conn_id, partner_char)
+                || !is_alive(state, char_id)
+                || in_store_mode(state, conn_id)
+                || has_active_enchant(state, conn_id)
+                || super::olympiad::is_in_active_olympiad_match(state, char_id)
+                || !in_trade_range(state, char_id, partner_char)
+            {
+                cancel_trade_pair(state, char_id, partner_char, outbound);
+                return;
+            }
+            let own_has_summoned = active
+                .items
+                .iter()
+                .any(|l| super::summon::is_summoned_pet_control_item(state, char_id, l.object_id));
+            let own_has_hero_weapon = active
+                .items
+                .iter()
+                .any(|l| super::olympiad::is_hero_weapon_untradeable(l.self_id));
+            if own_has_summoned || own_has_hero_weapon {
+                cancel_trade_pair(state, char_id, partner_char, outbound);
+                return;
+            }
+            let own_specs = trade_specs(&self.world_data, &active);
+            let adena_delta: i64 = active
+                .items
+                .iter()
+                .filter(|l| l.self_id == 57)
+                .map(|l| l.count)
+                .fold(0i64, i64::saturating_add);
+            let own_max_load = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.max_load))
+                .unwrap_or(0.0);
+            let outcome = {
+                let Ok(mut store) = self.store.lock() else {
+                    cancel_trade_pair(state, char_id, partner_char, outbound);
+                    return;
+                };
+                if active.items.iter().any(|l| {
+                    super::summon::is_pet_control_item_locked(state, &store, char_id, l.object_id)
+                }) {
+                    drop(store);
+                    cancel_trade_pair(state, char_id, partner_char, outbound);
+                    return;
+                }
+                store.settle_player_trade(
+                    char_id,
+                    partner_char,
+                    &own_specs,
+                    &[],
+                    own_max_load,
+                    f64::INFINITY,
+                )
+            };
+            match outcome {
+                Ok(()) => {
+                    if adena_delta > 0 {
+                        if let Some(&idx) = state.sim.living.by_id.get(&partner_char) {
+                            state.sim.living.bots[idx].adena = state.sim.living.bots[idx]
+                                .adena
+                                .saturating_add(adena_delta)
+                                .min(l2_economy_verified::MAX_ADENA as i64);
+                        }
+                    }
+                    clear_active_trade(state, char_id);
+                    refresh_after_trade(self, state, char_id, outbound);
+                    let done = encode_trade_done(true);
+                    send_to_char(state, char_id, &done, outbound);
+                    let player_name = char_name(state, char_id);
+                    let tell = l2_c4_protocol::game_responses::encode_speak(
+                        partner_char as i32,
+                        CHAT_TELL,
+                        &format!("->{player_name}"),
+                        "Thanks for the trade!",
+                    );
+                    send_to_char(state, char_id, &tell, outbound);
+                }
+                Err(failure) => {
+                    send_system_text(state, char_id, failure_text(failure), outbound);
+                    cancel_trade_pair(state, char_id, partner_char, outbound);
+                }
+            }
             return;
         };
         let Some(partner_trade) = state.sessions.get(&partner_conn).and_then(|session| {

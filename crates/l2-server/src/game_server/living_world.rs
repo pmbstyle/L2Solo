@@ -1048,7 +1048,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
 }
 
 impl LivingWorld {
-    fn add_bot(&mut self, bot: BotState) {
+    pub(super) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
     }
@@ -1208,7 +1208,10 @@ impl LivingWorld {
                 .clone()
                 .unwrap_or_else(|| region_town_for_race(race).to_string());
             let restored_merchant = row.activity == "merchant";
-            let restored_activity = if row.activity == "siege" || row.activity == "raid" {
+            let restored_activity = if matches!(
+                row.activity.as_str(),
+                "siege" | "raid" | "party_companion"
+            ) {
                 "hunting".to_string()
             } else {
                 row.activity.clone()
@@ -1551,7 +1554,11 @@ impl LivingWorld {
                     break;
                 }
             }
-            bot.phase = if near { "hot".to_string() } else { "cold".to_string() };
+            bot.phase = if near || bot.activity == "party_companion" {
+                "hot".to_string()
+            } else {
+                "cold".to_string()
+            };
         }
 
         // Parallel cold resolution: only non-dead hunting bots whose resolve
@@ -1567,7 +1574,10 @@ impl LivingWorld {
             .iter()
             .enumerate()
             .filter_map(|(i, b)| {
-                (!b.dead && b.activity != "merchant" && now_ms >= b.next_resolve_ms)
+                (!b.dead
+                    && b.activity != "merchant"
+                    && b.activity != "party_companion"
+                    && now_ms >= b.next_resolve_ms)
                     .then_some(i)
             })
             .collect();
@@ -1656,7 +1666,11 @@ impl LivingWorld {
                         bot.karma = vis_karma;
                     }
                 }
-                if bot.dead || bot.activity == "merchant" || bot.activity == "siege" {
+                if bot.dead
+                    || bot.activity == "merchant"
+                    || bot.activity == "siege"
+                    || bot.activity == "party_companion"
+                {
                     continue;
                 }
                 if !l2_world_data::restart::closes_towns(bot.karma) {
@@ -1723,7 +1737,7 @@ impl LivingWorld {
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing.
         for bot in &mut self.bots {
-            if bot.dead || bot.activity == "merchant" {
+            if bot.dead || bot.activity == "merchant" || bot.activity == "party_companion" {
                 continue;
             }
             if bot.phase != "hot" && bot.activity != "siege" {
@@ -2006,6 +2020,7 @@ impl LivingWorld {
                 b.clan_id == 0
                     && b.level >= clan_cfg.founder_min_level as i32
                     && b.activity != "merchant"
+                    && b.activity != "party_companion"
             })
             .map(|(i, _)| i)
             .collect();
@@ -2110,7 +2125,9 @@ impl LivingWorld {
                 .bots
                 .iter()
                 .enumerate()
-                .filter(|(_, b)| b.clan_id == 0 && b.activity != "merchant")
+                .filter(|(_, b)| {
+                    b.clan_id == 0 && b.activity != "merchant" && b.activity != "party_companion"
+                })
                 .map(|(i, _)| i)
                 .collect();
             unclanned.sort_by_key(|&i| self.bots[i].id);
@@ -2484,7 +2501,7 @@ impl LivingWorld {
                             }
                         }
                         for bot in &mut self.bots {
-                            if bot.clan_id != clan_id {
+                            if bot.clan_id != clan_id || bot.activity == "party_companion" {
                                 continue;
                             }
                             bot.activity = "siege".to_string();
