@@ -2690,6 +2690,7 @@ impl LivingWorld {
                 self.bots[seller_idx].activity = "hunting".to_string();
                 let salt = (seller_id as u64) ^ (now_ms as u64);
                 apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
+                reset_bot_resolve_window(&mut self.bots[seller_idx], now_ms);
                 self.market.retain(|l| l.owner_id != seller_id);
             } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
                 l.count = remaining_stock;
@@ -3534,7 +3535,7 @@ mod tests {
     #[test]
     fn merchant_store_title_matches_listed_item() {
         let (dir, store, world) = temp_dir("merchant-title");
-        // Dwarf Fighter is always a merchant; the title and listing must agree
+        // Dwarf Fighter with seq % 3 == 0 is a merchant; the title and listing must agree
         // for every character id, not only when seq and id indices coincide.
         for (seq, level) in [(0u64, 5i32), (3u64, 5i32)] {
             let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000, 78)
@@ -4344,6 +4345,11 @@ mod tests {
         assert!(s.merchant_title.is_none(), "sold-out shop must close");
         assert_eq!(s.activity, "hunting");
         assert_eq!(s.spot_id, "test_spot", "sold-out merchant must be assigned a hunting spot");
+        assert_eq!(
+            s.last_resolved_ms, 20_000,
+            "sold-out merchant must reset resolve window to avoid a MAX_DT_MS hunting burst"
+        );
+        assert!(s.next_resolve_ms > 20_000);
         assert!(living.market.is_empty(), "sold-out listing must be pruned from self.market");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4404,9 +4410,8 @@ mod tests {
                 .unwrap();
             assert_eq!(bls.sp, 20_000);
             assert_eq!(bls.adena, 350_000);
-            assert_eq!(
-                st.level_up_bot_clan_atomic(clan_id, 0, 2, lid, 0, 0).unwrap(),
-                false,
+            assert!(
+                !st.level_up_bot_clan_atomic(clan_id, 0, 2, lid, 0, 0).unwrap(),
                 "stale expected_level must not mutate clan or leader resources"
             );
             assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
