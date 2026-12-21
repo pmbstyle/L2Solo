@@ -53803,11 +53803,11 @@
       "evidenceConfidence": "medium-high",
       "referenceFinal": true,
       "finalTarget": {
-        "targetSummary": "[C4-canonical-public / C4-public] Spawn catalogue closure clean on audited content; spawn count/ordinal reconciled data snapshot facts remain frozen under #215; runtime uses reference target. — Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,2…",
+        "targetSummary": "[C4-canonical-public / C4-public] Spawn catalogue closure clean on audited content; spawn count/ordinal reconciled data snapshot facts remain frozen under #215; runtime uses reference target. — Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,310 definitions, 22,293 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,2…",
         "canonicalRuleOrDefault": "Spawn catalogue closure clean on audited content; spawn count/ordinal reconciled data snapshot facts remain frozen under #215; runtime uses reference target.",
-        "formula": "Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,264, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
-        "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
-        "description": "Static spawn catalogue counts, period data and template closure. Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,264, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
+        "formula": "Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,310 definitions, 22,293 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,254, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
+        "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+        "description": "Static spawn catalogue counts, period data and template closure. Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,310 definitions, 22,293 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,254, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
         "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: audit/close peace-zone polygons and spawn catalogue counts/respawn/ordinals under #215; keep runtime containment behavior; add tests as data lands. Handoff #215.",
         "targetClass": "C4-canonical-public",
         "authorityLabel": "C4-public",
@@ -53841,14 +53841,14 @@
           "C4Spec.Proofs.DataSchema.catalogueDefs_cons"
         ],
         "theoremCount": 6,
-        "notes": "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "depth": {
           "currentLevel": "D",
           "targetLevel": "D",
           "formalizability": "data-schema",
           "leanTheoremCount": 6,
           "priority": "P2",
-          "justification": "Data-invariant schema in formal/c4-spec/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit.",
+          "justification": "Data-invariant schema in formal/c4-spec/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit.",
           "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal local snapshot reconciliation items frozen; #215."
         },
         "invariantFamilies": [
@@ -53895,9 +53895,9 @@
       "canonical": {
         "arithmetic": "mixed",
         "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-        "dataAudit": "Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,320 definitions, 22,348 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215).",
+        "dataAudit": "Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,310 definitions, 22,293 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215).",
         "limits": [
-          "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+          "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
         ],
         "constants": {
           "assignments": [],
@@ -53992,20 +53992,20 @@
               },
               "instances": {
                 "kind": "number",
-                "min": 22348,
-                "max": 22348,
+                "min": 22293,
+                "max": 22293,
                 "count": 1,
                 "values": [
-                  22348
+                  22293
                 ]
               },
               "definitions": {
                 "kind": "number",
-                "min": 10320,
-                "max": 10320,
+                "min": 10310,
+                "max": 10310,
                 "count": 1,
                 "values": [
-                  10320
+                  10310
                 ]
               },
               "missingTemplates": {
@@ -54080,20 +54080,20 @@
               },
               "discoveryExpected.instances": {
                 "kind": "number",
-                "min": 22348,
-                "max": 22348,
+                "min": 22293,
+                "max": 22293,
                 "count": 1,
                 "values": [
-                  22348
+                  22293
                 ]
               },
               "discoveryExpected.definitions": {
                 "kind": "number",
-                "min": 10320,
-                "max": 10320,
+                "min": 10310,
+                "max": 10310,
                 "count": 1,
                 "values": [
-                  10320
+                  10310
                 ]
               },
               "discoveryExpected.missingTemplates": {
@@ -183243,7 +183243,7 @@
       "canonical": {
         "arithmetic": "integer clock/time and boolean period matrix",
         "authority": "C4 GameTime day/night + DayNightSpawnManager > pre-cutover DayNightSpawnManager.js/GameTime.js/SpawnNpcs.js",
-        "dataAudit": "spawn-respawn.json: 6 period matrix cases, 4 game-minute night/day cases, revision guard and period-data audit (35 night / 35 instances, 21 day / 21 instances, 10,264 always definitions); existing world_time game_clock_night_windows_match_js_game_time test.",
+        "dataAudit": "spawn-respawn.json: 6 period matrix cases, 4 game-minute night/day cases, revision guard and period-data audit (35 night / 35 instances, 21 day / 21 instances, 10,254 always definitions); existing world_time game_clock_night_windows_match_js_game_time test.",
         "limits": [
           "C4Spec depth-round model in C4Spec/WorldRules.lean: 12 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
         ],
@@ -183383,11 +183383,11 @@
               },
               "alwaysDefinitions": {
                 "kind": "number",
-                "min": 10264,
-                "max": 10264,
+                "min": 10254,
+                "max": 10254,
                 "count": 1,
                 "values": [
-                  10264
+                  10254
                 ]
               },
               "staleRespawnSkipped": {
@@ -185228,7 +185228,7 @@
       "canonical": {
         "arithmetic": "f64 RNG sampling; integer coordinates/heads; geodata height lookup",
         "authority": "C4/Lisvus/Mobius spawn tables (data/Npcs/Spawns/*.json) > pre-cutover SpawnNpcs.territoryPoint/randomCoords",
-        "dataAudit": "spawn-respawn.json: 6 Orfen roll buckets (0/0.39/0.4/0.69/0.7/0.99), fixed-coord/head cases (set head, Monster head0 random, non-Monster head0 zero, random coord + random head), territory Z with/without geodata, and spawn catalogue audit (9 files, 3,337 areas, 10,320 definitions, 22,348 instances, 35 night / 21 day definitions, 10,264 always).",
+        "dataAudit": "spawn-respawn.json: 6 Orfen roll buckets (0/0.39/0.4/0.69/0.7/0.99), fixed-coord/head cases (set head, Monster head0 random, non-Monster head0 zero, random coord + random head), territory Z with/without geodata, and spawn catalogue audit (9 files, 3,337 areas, 10,310 definitions, 22,293 instances, 35 night / 21 day definitions, 10,254 always).",
         "limits": [
           "C4Spec depth-round model in C4Spec/WorldRules.lean: 12 public theorem(s) resolving to namespace C4Spec.Proofs.WorldRules; all proofs audited via CheckAxioms (standard axioms only)."
         ],
@@ -185411,11 +185411,11 @@
               },
               "instances": {
                 "kind": "number",
-                "min": 22348,
-                "max": 22348,
+                "min": 22293,
+                "max": 22293,
                 "count": 1,
                 "values": [
-                  22348
+                  22293
                 ]
               },
               "coord.head": {
@@ -185482,11 +185482,11 @@
               },
               "definitions": {
                 "kind": "number",
-                "min": 10320,
-                "max": 10320,
+                "min": 10310,
+                "max": 10310,
                 "count": 1,
                 "values": [
-                  10320
+                  10310
                 ]
               },
               "dayInstances": {
@@ -185527,11 +185527,11 @@
               },
               "alwaysDefinitions": {
                 "kind": "number",
-                "min": 10264,
-                "max": 10264,
+                "min": 10254,
+                "max": 10254,
                 "count": 1,
                 "values": [
-                  10264
+                  10254
                 ]
               }
             },

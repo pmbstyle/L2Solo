@@ -37123,8 +37123,8 @@
     {
       "id": "npc.spawn_catalogue_integrity",
       "title": "Static spawn catalogue counts, period data and template closure",
-      "description": "Static spawn catalogue counts, period data and template closure. Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,264, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
-      "formula": "Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,320 definitions, 22,348 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,264, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
+      "description": "Static spawn catalogue counts, period data and template closure. Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,310 definitions, 22,293 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,254, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
+      "formula": "Static spawn catalogue integrity across 10 data files: 3,337 areas, 10,310 definitions, 22,293 instances; every definition references a loaded NPC template (0 missing); totals non-zero with coordinates or polygon; period counts always 10,254, day 21, night 35; 3 definitions with respawn 0; synthetic gatekeepers add 4 late-town + 28 ziggurat definitions; c4_quest_content contributes 27 definitions; D4 owns runtime spawn/respawn/period behavior and territory Z.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -37209,7 +37209,7 @@
           "C4Spec.Proofs.DataSchema.catalogueDefs_cons"
         ],
         "status": "data-invariant",
-        "notes": "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit (C4Spec/DataSchema.lean, 6 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -37222,7 +37222,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader NpcTemplate/skill/spawn loading and data/Npcs content",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
+      "model": "C4Spec DataSchema clean-room level D (data-invariant) model (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10310 definitions / 22293 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit. Scope/limits and runtime-vector boundaries are recorded in gapNotes and depth/D7.json.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -37242,14 +37242,14 @@
           "changeMode"
         ]
       },
-      "dataAudit": "Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,320 definitions, 22,348 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215).",
+      "dataAudit": "Spawn census in oracle-vectors/npc-content-audit.json: 10 files, 3,337 areas, 10,310 definitions, 22,293 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit (issue 215).",
       "leanSpecModule": "formal/c4-spec/C4Spec/DataSchema.lean",
       "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Spawn census predicates and anchors are modeled (10 files, 3,337 areas, 10,320 definitions, 22,348 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit). Spawn count/ordinal local snapshot reconciliation items remain tracked as Goal v15 one-pass clean-core runtime-equivalence data import under #215; the full C4 snapshot/audit closes the reference data side.",
+      "gapNotes": "Spawn census predicates and anchors are modeled (10 files, 3,337 areas, 10,310 definitions, 22,293 instances, 0 missing templates; synthetic 32; quest content 27; reference period/no-respawn counts recorded from the D7 audit). Spawn count/ordinal local snapshot reconciliation items remain tracked as Goal v15 one-pass clean-core runtime-equivalence data import under #215; the full C4 snapshot/audit closes the reference data side.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/215",
       "plan": "Add a spawn integrity audit/vector (done); coordinate D4 period/ordinal work and issue 215; preserve spawn ordinals when fixing counts.",
@@ -37594,8 +37594,8 @@
     {
       "id": "content.cross_reference_integrity",
       "title": "Cross-reference integrity audit for quest and NPC content",
-      "description": "Cross-reference integrity audit for quest and NPC content. A generated audit verifies every content reference checkable without runtime: quest metadata NPCs -> templates/spawns (153/153 live refs); quest-authored/runtime item IDs -> item catalog; NPC skill bindings -> NPC templates/skills/levels (48 NPC-template-less ids globally resolved, 2 pet-only); NPC reward items -> item catalog (39/39); spawn definitions -> NPC templates (10,320/10,320); quest content catalogs -> templates/spawns; recipe contract source items/pools -> recipe/item catalog (62/123 missing); disabled-reason mismatches (Q32/Q35/Q38/Q39) are listed.",
-      "formula": "A generated audit verifies every content reference checkable without runtime: quest metadata NPCs -> templates/spawns (153/153 live refs); quest-authored/runtime item IDs -> item catalog; NPC skill bindings -> NPC templates/skills/levels (48 NPC-template-less ids globally resolved, 2 pet-only); NPC reward items -> item catalog (39/39); spawn definitions -> NPC templates (10,320/10,320); quest content catalogs -> templates/spawns; recipe contract source items/pools -> recipe/item catalog (62/123 missing); disabled-reason mismatches (Q32/Q35/Q38/Q39) are listed.",
+      "description": "Cross-reference integrity audit for quest and NPC content. A generated audit verifies every content reference checkable without runtime: quest metadata NPCs -> templates/spawns (153/153 live refs); quest-authored/runtime item IDs -> item catalog; NPC skill bindings -> NPC templates/skills/levels (48 NPC-template-less ids globally resolved, 2 pet-only); NPC reward items -> item catalog (39/39); spawn definitions -> NPC templates (10,310/10,310); quest content catalogs -> templates/spawns; recipe contract source items/pools -> recipe/item catalog (62/123 missing); disabled-reason mismatches (Q32/Q35/Q38/Q39) are listed.",
+      "formula": "A generated audit verifies every content reference checkable without runtime: quest metadata NPCs -> templates/spawns (153/153 live refs); quest-authored/runtime item IDs -> item catalog; NPC skill bindings -> NPC templates/skills/levels (48 NPC-template-less ids globally resolved, 2 pet-only); NPC reward items -> item catalog (39/39); spawn definitions -> NPC templates (10,310/10,310); quest content catalogs -> templates/spawns; recipe contract source items/pools -> recipe/item catalog (62/123 missing); disabled-reason mismatches (Q32/Q35/Q38/Q39) are listed.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -37720,7 +37720,7 @@
           "find"
         ]
       },
-      "dataAudit": "Cross-reference audit in oracle-vectors/content-audit.json: live quest NPC refs 153/153; spawn defs 10,320/10,320; Strong Type 588/588; quest-NPC reward refs 39/39; recipe source refs 62/123 missing (ids listed); 48 NPC-template-less skill ids; 2 pet-only NPC ids; disabled reason mismatches 32/35/38/39.",
+      "dataAudit": "Cross-reference audit in oracle-vectors/content-audit.json: live quest NPC refs 153/153; spawn defs 10,310/10,310; Strong Type 588/588; quest-NPC reward refs 39/39; recipe source refs 62/123 missing (ids listed); 48 NPC-template-less skill ids; 2 pet-only NPC ids; disabled reason mismatches 32/35/38/39.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Content.lean",
       "leanStatus": "data-invariant",
       "refinementStatus": "none",
@@ -37953,8 +37953,8 @@
     {
       "id": "content.audit_coverage",
       "title": "D7 audit coverage metrics and unchecked-item ledger",
-      "description": "D7 audit coverage metrics and unchecked-item ledger. D7 coverage metrics record what was audited, how (numeric/value-level diff vs structural-only), reference divergence records and remaining unchecked items, so structural validation is not reported as full audit. At this baseline: 41 live declarative quests runtime-covered of 164 active (123 unchecked at runtime); 588 Strong Type bindings value-audited; 4,614 spawned/template rows count-audited; 10,320 spawn defs referential audit; 9,781 skill bindings count/duplicate/template audit; 7 representative reward rows compared across public references; 11 recipe-source quests item-audited; 16 disabled reasons audited; Grand Boss (12) numerically diffed, raid balance affected ids audited (586 = 179 raidBoss + 407 resolved minion ids of 408; sample 10001 raw/weakened and negative controls, not all 586 value-diffed) and missing service NPCs (3) row-presence audited; 0 per-quest scripts modelled in Lean.",
-      "formula": "D7 coverage metrics record what was audited, how (numeric/value-level diff vs structural-only), reference divergence records and remaining unchecked items, so structural validation is not reported as full audit. At this baseline: 41 live declarative quests runtime-covered of 164 active (123 unchecked at runtime); 588 Strong Type bindings value-audited; 4,614 spawned/template rows count-audited; 10,320 spawn defs referential audit; 9,781 skill bindings count/duplicate/template audit; 7 representative reward rows compared across public references; 11 recipe-source quests item-audited; 16 disabled reasons audited; Grand Boss (12) numerically diffed, raid balance affected ids audited (586 = 179 raidBoss + 407 resolved minion ids of 408; sample 10001 raw/weakened and negative controls, not all 586 value-diffed) and missing service NPCs (3) row-presence audited; 0 per-quest scripts modelled in Lean.",
+      "description": "D7 audit coverage metrics and unchecked-item ledger. D7 coverage metrics record what was audited, how (numeric/value-level diff vs structural-only), reference divergence records and remaining unchecked items, so structural validation is not reported as full audit. At this baseline: 41 live declarative quests runtime-covered of 164 active (123 unchecked at runtime); 588 Strong Type bindings value-audited; 4,614 spawned/template rows count-audited; 10,310 spawn defs referential audit; 9,781 skill bindings count/duplicate/template audit; 7 representative reward rows compared across public references; 11 recipe-source quests item-audited; 16 disabled reasons audited; Grand Boss (12) numerically diffed, raid balance affected ids audited (586 = 179 raidBoss + 407 resolved minion ids of 408; sample 10001 raw/weakened and negative controls, not all 586 value-diffed) and missing service NPCs (3) row-presence audited; 0 per-quest scripts modelled in Lean.",
+      "formula": "D7 coverage metrics record what was audited, how (numeric/value-level diff vs structural-only), reference divergence records and remaining unchecked items, so structural validation is not reported as full audit. At this baseline: 41 live declarative quests runtime-covered of 164 active (123 unchecked at runtime); 588 Strong Type bindings value-audited; 4,614 spawned/template rows count-audited; 10,310 spawn defs referential audit; 9,781 skill bindings count/duplicate/template audit; 7 representative reward rows compared across public references; 11 recipe-source quests item-audited; 16 disabled reasons audited; Grand Boss (12) numerically diffed, raid balance affected ids audited (586 = 179 raidBoss + 407 resolved minion ids of 408; sample 10001 raw/weakened and negative controls, not all 586 value-diffed) and missing service NPCs (3) row-presence audited; 0 per-quest scripts modelled in Lean.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -38063,7 +38063,7 @@
           "npcs"
         ]
       },
-      "dataAudit": "Coverage metrics in oracle-vectors/content-audit.json: 41/164 live quests covered, 123 unchecked; 588 Strong Type; 4,614 spawned/template rows; 10,320 spawn defs; 9,781 skill bindings; 7 reward rows; 11 recipe quests; 16 disabled reasons; unchecked ledger lists full per-quest rewards, full 3,750 NPC audit, full item/recipe audit (D2) and per-quest public script comparison.",
+      "dataAudit": "Coverage metrics in oracle-vectors/content-audit.json: 41/164 live quests covered, 123 unchecked; 588 Strong Type; 4,614 spawned/template rows; 10,310 spawn defs; 9,781 skill bindings; 7 reward rows; 11 recipe quests; 16 disabled reasons; unchecked ledger lists full per-quest rewards, full 3,750 NPC audit, full item/recipe audit (D2) and per-quest public script comparison.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Content.lean",
       "leanStatus": "data-invariant",
       "refinementStatus": "none",
@@ -47135,7 +47135,7 @@
           "territoryPoint"
         ]
       },
-      "dataAudit": "spawn-respawn.json: 6 Orfen roll buckets (0/0.39/0.4/0.69/0.7/0.99), fixed-coord/head cases (set head, Monster head0 random, non-Monster head0 zero, random coord + random head), territory Z with/without geodata, and spawn catalogue audit (9 files, 3,337 areas, 10,320 definitions, 22,348 instances, 35 night / 21 day definitions, 10,264 always).",
+      "dataAudit": "spawn-respawn.json: 6 Orfen roll buckets (0/0.39/0.4/0.69/0.7/0.99), fixed-coord/head cases (set head, Monster head0 random, non-Monster head0 zero, random coord + random head), territory Z with/without geodata, and spawn catalogue audit (9 files, 3,337 areas, 10,310 definitions, 22,293 instances, 35 night / 21 day definitions, 10,254 always).",
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",
@@ -47740,7 +47740,7 @@
           "territoryPoint"
         ]
       },
-      "dataAudit": "spawn-respawn.json: 6 period matrix cases, 4 game-minute night/day cases, revision guard and period-data audit (35 night / 35 instances, 21 day / 21 instances, 10,264 always definitions); existing world_time game_clock_night_windows_match_js_game_time test.",
+      "dataAudit": "spawn-respawn.json: 6 period matrix cases, 4 game-minute night/day cases, revision guard and period-data audit (35 night / 35 instances, 21 day / 21 instances, 10,254 always definitions); existing world_time game_clock_night_windows_match_js_game_time test.",
       "leanSpecModule": "formal/c4-spec/C4Spec/WorldRules.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",

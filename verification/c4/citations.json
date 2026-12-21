@@ -5149,7 +5149,7 @@
         "bias"
       ],
       "contentSha256": "bdd38035e068433aca61957137e6feafa5f2dcf004183d32e135cae1420af89d",
-      "notes": "NPC spawn catalogue (part of the 9-file spawn set; 10,320 definitions / 22,348 instances / 35 night / 21 day definitions); area entries carry selfId/bounds/spawns and spawn entries selfId/coords/total/respawn/bias; same bytes at the pinned pre-cutover commit."
+      "notes": "NPC spawn catalogue (part of the 9-file spawn set; 10,310 definitions / 22,293 instances / 35 night / 21 day definitions); area entries carry selfId/bounds/spawns and spawn entries selfId/coords/total/respawn/bias; same bytes at the pinned pre-cutover commit."
     },
     "l2solo-data-geodata-release": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/scripts/geodata-release.json",
