@@ -66,7 +66,7 @@
         "dataUniqueIds": 3753,
         "nativeSynthetic": 32,
         "nativeTotal": 3785,
-        "preCutoverTotal": 3788,
+        "preCutoverTotal": 3785,
         "winnerDiffs": 0,
         "missingIds": [],
         "serviceNpcs": [
@@ -139,11 +139,7 @@
         }
       },
       "expected": {
-        "missingFromNative": [
-          8126,
-          90001,
-          90002
-        ],
+        "missingFromNative": [],
         "syntheticGatekeepersPresent": 32
       },
       "provenance": {
@@ -192,7 +188,7 @@
             "revHp": 88
           }
         },
-        "policy": "unresolved (issue 335)"
+        "policy": "opt-in [General] raidBossBalance (default false, TON14/L2Solo#335)"
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -596,7 +592,7 @@
         "coveredRows": 3421,
         "uniqueRows": 3742,
         "uncovered": 321,
-        "nativeReadsAiJson": false
+        "nativeReadsAiJson": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -900,7 +896,7 @@
         "mara90002Present": true,
         "missing": [],
         "nativeTotal": 3785,
-        "preCutoverTotal": 3788
+        "preCutoverTotal": 3785
       },
       "provenance": {
         "method": "reference_data_audit",

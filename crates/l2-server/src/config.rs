@@ -1828,6 +1828,10 @@ mod native_section_tests {
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
         assert!(cfg.general.raid_boss_balance, "true must enable flag");
 
+        std::fs::write(&path, "[General]\nraidBossBalance = false\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(!cfg.general.raid_boss_balance, "explicit false must keep flag off");
+
         std::fs::write(&path, "[General]\nraidBossBalance = maybe\n").unwrap();
         assert!(
             load_config_with_env(Some(&path), None, None, &CliOverrides::default()).is_err(),

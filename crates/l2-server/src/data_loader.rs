@@ -1394,18 +1394,27 @@ impl LoadedWorldData {
     }
 
     /// Applies the optional `0.75x` RaidBossBalance scaling policy to raid boss
-    /// and raid-boss minion templates. Default server boot leaves raw C4 overlay
-    /// stats untouched unless `[General] raidBossBalance = true`.
+    /// and raid-boss minion templates (`Math.max(1, Math.round(v * 0.75))` on
+    /// `p_atk`, `m_atk`, `p_def`, `m_def`, `max_hp`, `rev_hp`). Default server
+    /// boot leaves raw C4 overlay stats untouched unless `[General] raidBossBalance = true`.
     pub fn apply_raid_boss_balance(&mut self) {
         const SCALE: f64 = 0.75;
+        let scale_stat = |v: f64| -> f64 {
+            if v.is_finite() && v > 0.0 {
+                (v * SCALE).round().max(1.0)
+            } else {
+                v
+            }
+        };
         for (&id, tmpl_arc) in self.npc_templates.iter_mut() {
             if tmpl_arc.raid_boss || self.raid_minion_ids.contains(&id) {
                 let mut t = (**tmpl_arc).clone();
-                t.max_hp *= SCALE;
-                t.p_atk *= SCALE;
-                t.m_atk *= SCALE;
-                t.p_def *= SCALE;
-                t.m_def *= SCALE;
+                t.max_hp = scale_stat(t.max_hp);
+                t.rev_hp = scale_stat(t.rev_hp);
+                t.p_atk = scale_stat(t.p_atk);
+                t.m_atk = scale_stat(t.m_atk);
+                t.p_def = scale_stat(t.p_def);
+                t.m_def = scale_stat(t.m_def);
                 *tmpl_arc = Arc::new(t);
             }
         }
@@ -4866,16 +4875,26 @@ fn load_npc_ai_types(data_dir: &Path) -> Result<HashMap<u32, String>, DataLoadEr
 }
 
 fn load_raid_minion_ids(data_dir: &Path) -> Result<HashSet<u32>, DataLoadError> {
-    let path = data_dir.join("Npcs").join("c4_raid_boss_minions.json");
-    if !path.is_file() {
-        return Ok(HashSet::new());
-    }
-    let root = read_json_file(&path)?;
     let mut out = HashSet::new();
-    if let Some(arr) = root.as_array() {
-        for row in arr {
-            if let Some(id) = row.get("selfId").and_then(JsonValue::as_u32) {
-                out.insert(id);
+    let path = data_dir.join("Npcs").join("c4_raid_boss_minions.json");
+    if path.is_file() {
+        let root = read_json_file(&path)?;
+        if let Some(arr) = root.as_array() {
+            for row in arr {
+                if let Some(id) = row.get("selfId").and_then(JsonValue::as_u32) {
+                    out.insert(id);
+                }
+            }
+        }
+    }
+    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if gb_path.is_file() {
+        let root = read_json_file(&gb_path)?;
+        if let Some(arr) = root.get("minions").and_then(JsonValue::as_array) {
+            for row in arr {
+                if let Some(id) = row.get("minionId").and_then(JsonValue::as_u32) {
+                    out.insert(id);
+                }
             }
         }
     }
@@ -5730,7 +5749,7 @@ mod tests {
         let templates: Vec<&NpcTemplate> =
             world.npc_templates.values().map(|t| t.as_ref()).collect();
         // Data audit (verification/c4/oracle-vectors/damage-modifiers.json):
-        // 2,362 loaded templates carry traits.race, 796 map to a player race
+        // 2,365 loaded templates carry traits.race, 796 map to a player race
         // bonus stat, 365 are undead under NpcTraits.isUndead (348 traits.undead
         // + 17 race 'undead' only) and 960 carry bound passive vulnerability
         // stats, including grand-boss rows from c4_grand_bosses.json#skillRows.
@@ -6030,25 +6049,35 @@ mod tests {
         assert_eq!(t2_bs.mp, 200);
         assert_eq!(t3_bs.mp, 400);
 
-        // TON14/L2Solo#335: default raw C4 overlay (10001 max_hp == 23712.0); optional 0.75x flag scales bosses and minions only.
+        // TON14/L2Solo#335: default raw C4 overlay (10001 max_hp == 23712.0); optional 0.75x flag
+        // scales raid bosses, raid minions, and grand-boss minions using round().max(1.0).
         assert!(
             world.raid_minion_ids.contains(&10002),
             "raid_minion_ids must load minion templates from c4_raid_boss_minions.json"
         );
+        assert!(
+            world.raid_minion_ids.contains(&12002),
+            "raid_minion_ids must include grand-boss minions from c4_grand_bosses.json"
+        );
         let boss_raw = world.npc_templates.get(&10001).unwrap().max_hp;
         let minion_raw = world.npc_templates.get(&10002).unwrap().max_hp;
+        let gb_minion_raw = world.npc_templates.get(&12002).unwrap().max_hp;
         let normal_raw = world.npc_templates.get(&1).unwrap().max_hp;
+        assert!(minion_raw > 0.0 && gb_minion_raw > 0.0);
         assert!((boss_raw - 23712.0).abs() < 1e-6, "default raw C4 boss max_hp, got {boss_raw}");
         world.apply_raid_boss_balance();
-        let boss_scaled = world.npc_templates.get(&10001).unwrap().max_hp;
+        let b = world.npc_templates.get(&10001).unwrap();
+        assert_eq!(b.max_hp, 17784.0);
+        assert_eq!(b.rev_hp, 88.0);
+        assert_eq!(b.p_atk, 46.0);
+        assert_eq!(b.m_atk, 5.0);
+        assert_eq!(b.p_def, 643.0);
+        assert_eq!(b.m_def, 261.0);
         let minion_scaled = world.npc_templates.get(&10002).unwrap().max_hp;
+        let gb_minion_scaled = world.npc_templates.get(&12002).unwrap().max_hp;
         let normal_after = world.npc_templates.get(&1).unwrap().max_hp;
-        assert!((boss_scaled - 17784.0).abs() < 1e-6, "0.75x scaled boss max_hp, got {boss_scaled}");
-        assert!(
-            (minion_scaled - minion_raw * 0.75).abs() < 1e-6,
-            "0.75x scaled minion max_hp: expected {}, got {minion_scaled}",
-            minion_raw * 0.75
-        );
+        assert_eq!(minion_scaled, (minion_raw * 0.75).round().max(1.0));
+        assert_eq!(gb_minion_scaled, (gb_minion_raw * 0.75).round().max(1.0));
         assert!((normal_after - normal_raw).abs() < 1e-6, "normal mob must not be scaled");
     }
 }

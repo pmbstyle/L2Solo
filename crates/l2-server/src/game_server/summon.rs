@@ -12,7 +12,7 @@ use l2_c4_protocol::game_responses::{
     encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, calc_fatal_power, calc_melee_damage, can_cast, distance_2d,
+    action_stop_coords, calc_fatal_power, calc_melee_damage, can_cast, can_move, distance_2d,
     mana_recharge_amount, npc_collective_accur, npc_collective_evasion, npc_effect_adjusted,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC};
@@ -1890,8 +1890,9 @@ fn handle_servitor_offensive_skill(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
-    if !super::arena::check_arena_interaction(state, npc_id, target_u32).0
-        || super::olympiad::check_olympiad_interaction(state, npc_id, target_u32)
+    let owner_id = owner_char_id as u32;
+    if !super::arena::check_arena_interaction(state, owner_id, target_u32).0
+        || super::olympiad::check_olympiad_interaction(state, owner_id, target_u32)
             .is_some_and(|(can_interact, _)| !can_interact)
     {
         let fail = encode_action_failed();
@@ -1963,6 +1964,11 @@ fn handle_servitor_offensive_skill(
         f64::from(tsnap.y),
     );
     if dist > cast_range {
+        if !can_move(&imp) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let effects = state
             .npc_world
             .npc_effects
@@ -4740,5 +4746,55 @@ mod tests {
         on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "stunned servitor must emit ActionFailed");
         assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, hp_pre_imp);
+
+        // Arena isolation uses owner_char_id (not servitor npc_id):
+        // Owner in duel vs opponent 900_090 -> servitor BLOCKED from hitting outsider mob_oid,
+        // and ALLOWED to hit opponent 900_090 (through both summon.rs and combat.rs).
+        state.npc_world.npc_effects.remove(&cm_oid);
+        state.npc_world.npc_skill_cooldowns.clear();
+        let opponent_id = 900_090u32;
+        state.arena_duel = Some(super::arena::ActiveArenaDuel {
+            state: l2_hot_world_core::arena::ArenaDuelState::Fighting,
+            player_id: owner_u32,
+            char_id: owner_id,
+            opponent_id,
+            opponent_name: "headless_opp".to_string(),
+            opponent_level: 70,
+            opponent_class_id: 0,
+            opponent_race: 0,
+            opponent_sex: 0,
+            opponent_max_hp: 50_000.0,
+            opponent_max_mp: 100.0,
+            opponent_max_cp: 0.0,
+            opponent_cp: 0.0,
+            entered_arena: true,
+            prepared_at_ms: state.wall_clock.now_ms(),
+            buff_mode: super::arena::ArenaBuffMode::None,
+            arena_death: false,
+            return_pos: None,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: opponent_id, flags: FLAG_ALIVE, hp: 50_000.0, max_hp: 50_000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(
+            packets_of(&out).iter().any(|p| p[0] == 0x25),
+            "owner in arena duel must not hit outsider via servitor"
+        );
+        assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, hp_pre_imp);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(opponent_id as i32);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(
+            state.hot_world.get_entity(opponent_id).unwrap().hp < 50_000.0,
+            "owner in arena duel must hit valid opponent via servitor"
+        );
+        assert!(
+            packets_of(&out).iter().any(|p| p[0] == 0x48),
+            "arena duel servitor hit must emit SkillStarted (0x48)"
+        );
     }
 }
