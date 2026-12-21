@@ -756,6 +756,19 @@ impl LoadedWorldData {
         let diamond_exchanges = load_diamond_exchanges(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
         let pet_catalog = load_pet_catalog(data_dir)?;
+        let wolf_quiz_path = data_dir.join("Pets").join("c4-wolf-quiz.json");
+        if wolf_quiz_path.exists() {
+            let raw = std::fs::read_to_string(&wolf_quiz_path).map_err(|e| DataLoadError::Io {
+                path: wolf_quiz_path.clone(),
+                message: e.to_string(),
+            })?;
+            l2_quest_core::mid_quest::init_wolf_quiz_json(&raw).map_err(|e| {
+                DataLoadError::InvalidSchema {
+                    path: wolf_quiz_path.clone(),
+                    message: e,
+                }
+            })?;
+        }
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
         let castle_services = load_castle_services(data_dir)?;

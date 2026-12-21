@@ -497,7 +497,7 @@ pub fn event_npc(id: i32, event: &str) -> Option<i32> {
             _ => None,
         },
         402 => match event {
-            "start" => Some(Q402_SIR_KLAUS),
+            "start" | "finish" => Some(Q402_SIR_KLAUS),
             _ => Q402_ASSIGNMENTS
                 .iter()
                 .find(|a| a.event == event)
@@ -800,6 +800,48 @@ fn q401_on_kill(
 // Q402: Path to Knight
 // ============================================================================
 
+fn q402_distinct_coins(ctx: &ScriptedContext) -> i64 {
+    Q402_COINS.iter().filter(|&&item_id| ctx.has(item_id)).count() as i64
+}
+
+fn q402_reward_sp(coins: i64) -> i64 {
+    1500 + 1920 * (coins.clamp(3, 6) - 3)
+}
+
+fn q402_complete_outcome(coins: i64) -> ScriptedOutcome {
+    let sp = q402_reward_sp(coins);
+    let mut out = ScriptedOutcome::none();
+    out.award_first_prof(
+        4,
+        Some(page(
+            "Sir Klaus Vasper",
+            "Reach level {level} to become a Human Knight.",
+            "",
+        )),
+        page(
+            "Sir Klaus Vasper",
+            "Your profession could not be granted. Keep your quest items and try again.",
+            "",
+        ),
+    );
+    out.take_all(Q402_MARK_OF_ESQUIRE);
+    for &coin in Q402_COINS {
+        out.take_all(coin);
+    }
+    for a in Q402_ASSIGNMENTS {
+        out.take_all(a.mark).take_all(a.item);
+    }
+    out.give(Q402_SWORD_OF_RITUAL, 1)
+        .reward_exp_sp(3200, sp)
+        .sound(SOUND_FINISH)
+        .exit(false);
+    out.with_html(page(
+        "Sir Klaus Vasper",
+        "You have completed the Path to Knight and become a Human Knight.",
+        "",
+    ))
+}
+
 fn q402_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     let mut out = ScriptedOutcome::none();
     if event == "start" && !ctx.is_started() && !ctx.is_completed() {
@@ -812,9 +854,16 @@ fn q402_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
             .sound(SOUND_ACCEPT);
         return out.with_html(page(
             "Sir Klaus Vasper",
-            "Seek six coins from the Lords of Gludio.",
+            "Seek coins from the Lords of Gludio (3 to 6).",
             "",
         ));
+    }
+    if event == "finish" && ctx.is_started() && ctx.cond() == 1 && ctx.has(Q402_MARK_OF_ESQUIRE) {
+        let coins = q402_distinct_coins(ctx);
+        if coins >= 3 {
+            return q402_complete_outcome(coins);
+        }
+        return out;
     }
     if let Some(a) = Q402_ASSIGNMENTS
         .iter()
@@ -865,47 +914,26 @@ fn q402_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
     }
 
     if npc_id == Q402_SIR_KLAUS {
-        let coins = Q402_COINS
-            .iter()
-            .fold(0_i64, |acc, &item_id| acc.saturating_add(ctx.count(item_id)));
-        let has_all_coins = Q402_COINS.iter().all(|&coin| ctx.count(coin) >= 1);
-        if !ctx.has(Q402_MARK_OF_ESQUIRE) || !has_all_coins {
+        let coins = q402_distinct_coins(ctx);
+        if !ctx.has(Q402_MARK_OF_ESQUIRE) || coins < 3 {
             return ScriptedOutcome::html_only(page(
                 "Sir Klaus Vasper",
                 &format!(
-                    "Coins of Lords: {coins}/6. Complete the Lords\u{2019} requests in any order."
+                    "Coins of Lords: {coins}/6. Complete at least 3 of the Lords\u{2019} requests in any order."
                 ),
                 "",
             ));
         }
-        let mut out = ScriptedOutcome::none();
-        out.award_first_prof(
-            4,
-            Some(page(
-                "Sir Klaus Vasper",
-                "Reach level {level} to become a Human Knight.",
-                "",
-            )),
-            page(
-                "Sir Klaus Vasper",
-                "Your profession could not be granted. Keep your quest items and try again.",
-                "",
-            ),
-        );
-        out.take_all(Q402_MARK_OF_ESQUIRE);
-        for &coin in Q402_COINS {
-            out.take_all(coin);
+        if coins >= 6 {
+            return q402_complete_outcome(coins);
         }
-        for a in Q402_ASSIGNMENTS {
-            out.take_all(a.mark).take_all(a.item);
-        }
-        out.give(Q402_SWORD_OF_RITUAL, 1)
-            .sound(SOUND_FINISH)
-            .exit(false);
-        return out.with_html(page(
+        let sp = q402_reward_sp(coins);
+        return ScriptedOutcome::html_only(page(
             "Sir Klaus Vasper",
-            "You have completed the Path to Knight and become a Human Knight.",
-            "",
+            &format!(
+                "Coins of Lords: {coins}/6. You may advance now for 3,200 EXP and {sp} SP, or gather more coins for additional SP."
+            ),
+            &link(402, "finish", "Complete the trial now."),
         ));
     }
 

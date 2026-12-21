@@ -38,18 +38,23 @@ const GREMLIN = 5198;
 const MINIA = 7029;
 const HUNT = { x: -71338, y: 258271, z: -3104 };
 const TOWN = { x: -83175, y: 243065, z: -3718 };
+const TALLOTH = 7141;
+const DE_TOWN = { x: 11012, y: 14128, z: -4242 };
 const ARROWHEAD = 963;
 const ADENA = 57;
+const ENCHANT_ARMOR_D = 956;
 const VICTIM_ACCOUNT = 'dq_victim_1';
 const VICTIM2_ACCOUNT = 'dq_victim_2';
 const ORACLE_ACCOUNT = 'dq_oracle_1';
 const OVERHIT_ACCOUNT = 'dq_overhit_1';
 const QUEST_ACCOUNT = 'dq_quest_1';
+const SCRIPTED_ACCOUNT = 'dq_scripted_1';
 const VICTIM_NAME = 'DqVictim1';
 const VICTIM2_NAME = 'DqVictim2';
 const ORACLE_NAME = 'DqOracle';
 const OVERHIT_NAME = 'DqOverhit';
 const QUEST_NAME = 'DqQuestHero';
+const SCRIPTED_NAME = 'DqScripted';
 const QUEST_EXP_RATE = 30;
 const LOST_L10 = 2038;
 const ORACLE_WIT_23_PCT = 69.6;
@@ -187,7 +192,16 @@ function seedWorld(dbPath) {
         addItem.run(1, 'Short Sword', 1, 1, 7, overhitId);
         const questId = mk(QUEST_ACCOUNT, QUEST_NAME, 0, 14, 253500, 0, 500, 400, TOWN);
         addItem.run(ARROWHEAD, 'Arrowhead', 10, 0, 0, questId);
-        return { victimId, victim2Id, oracleId, overhitId, questId };
+        addAccount.run(SCRIPTED_ACCOUNT, 'test');
+        const scriptedInfo = db.prepare(
+            'INSERT INTO characters(username,name,title,classId,race,level,hp,maxHp,mp,maxMp,cp,exp,sp,pk,pvp,sex,face,hair,hairColor,karma,locX,locY,locZ,head) '
+            + "VALUES (?,?,'',31,2,16,500,500,400,400,64,0,0,0,0,0,0,0,0,0,?,?,?,0)"
+        ).run(SCRIPTED_ACCOUNT, SCRIPTED_NAME, DE_TOWN.x - 40, DE_TOWN.y, DE_TOWN.z);
+        const scriptedId = Number(scriptedInfo.lastInsertRowid);
+        addItem.run(1081, 'Onyx Beast Eye', 1, 0, 0, scriptedId);
+        addItem.run(1082, 'Taint Stone', 1, 0, 0, scriptedId);
+        addItem.run(1083, 'Succubus Blood', 1, 0, 0, scriptedId);
+        return { victimId, victim2Id, oracleId, overhitId, questId, scriptedId };
     });
 }
 
@@ -507,9 +521,65 @@ async function main() {
         console.log('PASS quest reward scaling + level-up: 2000 x30 = 60000, level 14 -> 15 at 313500, Level 15 skills');
         await hero.client.logoutAndClose();
 
+        // --- Scenario 6: Newly registered scripted quest Q003 over real TCP.
+        const de = await loginClient(port, SCRIPTED_ACCOUNT, opts.timeoutMs);
+        const deBefore = charProgress(dbPath, ids.scriptedId);
+        const deAdenaBefore = itemAmount(dbPath, ids.scriptedId, ADENA);
+        const talloth = await waitForNpc(de.client, TALLOTH);
+        await selectNpc(de.client, talloth);
+        const q3HtmlSeq = de.client.seq;
+        de.client.action(talloth.objectId, { locX: talloth.locX, locY: talloth.locY, locZ: talloth.locZ });
+        await de.client.packet('NpcHtml', { sinceSeq: q3HtmlSeq, timeoutMs: 5000 });
+        const q3AcceptSeq = de.client.seq;
+        de.client.bypass('quest 3 start');
+        const q3ListPkt = await de.client.packet('QuestList', { sinceSeq: q3AcceptSeq, timeoutMs: 5000 });
+        assert.ok(q3ListPkt && q3ListPkt.body.length >= 9, 'Q003 accept must emit QuestList');
+        let foundQ3 = false;
+        const qCount = q3ListPkt.body.readInt16LE(1);
+        for (let i = 0; i < qCount && 3 + (i + 1) * 8 <= q3ListPkt.body.length; i += 1) {
+            if (q3ListPkt.body.readInt32LE(3 + i * 8) === 3) foundQ3 = true;
+        }
+        assert.ok(foundQ3, 'QuestList must contain started Q003');
+        await de.client.logoutAndClose();
+        // Advance persisted row to cond=2 offline (normally set by the 3rd quest drop),
+        // then relogin to also verify persistence + completion over real TCP.
+        withDb(dbPath, (db) => {
+            const row = db.prepare('SELECT variables FROM character_quests WHERE characterId = ? AND questId = 3').get(ids.scriptedId);
+            const vars = JSON.parse(row?.variables || '{}');
+            vars.cond = '2';
+            db.prepare('UPDATE character_quests SET variables = ? WHERE characterId = ? AND questId = 3').run(JSON.stringify(vars), ids.scriptedId);
+        });
+        const de2 = await loginClient(port, SCRIPTED_ACCOUNT, opts.timeoutMs);
+        const talloth2 = await waitForNpc(de2.client, TALLOTH);
+        await selectNpc(de2.client, talloth2);
+        const q3DoneSeq = de2.client.seq;
+        de2.client.action(talloth2.objectId, { locX: talloth2.locX, locY: talloth2.locY, locZ: talloth2.locZ });
+        const q3DoneHtmlPkt = await de2.client.packet('NpcHtml', { sinceSeq: q3DoneSeq, timeoutMs: 5000 });
+        let q3DoneHtml = '';
+        if (q3DoneHtmlPkt.buffer && q3DoneHtmlPkt.buffer.length >= 9) {
+            let end = 7;
+            while (end + 1 < q3DoneHtmlPkt.buffer.length && !(q3DoneHtmlPkt.buffer[end] === 0 && q3DoneHtmlPkt.buffer[end + 1] === 0)) {
+                end += 2;
+            }
+            q3DoneHtml = q3DoneHtmlPkt.buffer.toString('ucs2', 7, end);
+        }
+        assert.ok(q3DoneHtml.includes('The seal has been broken'), 'Q003 completion HTML must confirm reward, got: ' + q3DoneHtml);
+        await sleep(500);
+        const deAfter = charProgress(dbPath, ids.scriptedId);
+        const scrollAmt = itemAmount(dbPath, ids.scriptedId, ENCHANT_ARMOR_D);
+        const deAdenaAfter = itemAmount(dbPath, ids.scriptedId, ADENA);
+        const q3Row = withDb(dbPath, (db) => db.prepare('SELECT state FROM character_quests WHERE characterId = ? AND questId = 3').get(ids.scriptedId));
+        assert.equal(q3Row?.state, 'completed', 'Q003 must persist as completed');
+        assert.equal(scrollAmt, 1, 'Q003 must award Scroll: Enchant Armor (Grade D) 956');
+        assert.equal(deAdenaAfter - deAdenaBefore, 0, 'Q003 must award 0 Adena in C4');
+        assert.equal(deAfter.exp - deBefore.exp, 0, 'Q003 must award 0 EXP in C4');
+        evidence.scriptedQ003 = { state: q3Row?.state, scrollAmt, adenaDelta: deAdenaAfter - deAdenaBefore, expDelta: deAfter.exp - deBefore.exp };
+        console.log('PASS scripted Q003 live TCP: accept -> QuestList -> relogin -> complete -> item 956, 0 Adena / 0 EXP');
+        await de2.client.logoutAndClose();
+
         evidence.result = 'GREEN';
         if (opts.json) console.log(JSON.stringify(evidence, null, 2));
-        else console.log('GREEN live death/quest smoke: all 5 scenarios passed');
+        else console.log('GREEN live death/quest smoke: all 6 scenarios passed');
     } catch (err) {
         console.error('RED live death/quest smoke: ' + (err && err.stack ? err.stack : err));
         if (logs.text) console.error('--- server log tail ---\n' + logs.text.slice(-2500));

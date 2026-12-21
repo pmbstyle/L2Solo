@@ -2427,14 +2427,6 @@ fn quest_client_journal_condition(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs
-        .get("clientCondition")
-        .is_some_and(|v| !v.is_null())
-    {
-        return Outcome::Unsupported(
-            "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet".into(),
-        );
-    }
     let (Some(started), Some(registered), Some(client_journal), Some(cond_i)) = (
         b(inputs, "started"),
         b(inputs, "registered"),
@@ -2446,7 +2438,20 @@ fn quest_client_journal_condition(vector: &Value) -> Outcome {
     let Ok(cond) = i32::try_from(cond_i) else {
         return Outcome::Unsupported("quest.client_journal_condition: cond out of i32".into());
     };
-    let out = evaluate_journal_entry(started, registered, client_journal, cond, None);
+    let override_cond: Option<i32> = match inputs.get("clientCondition") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(n)) => match n.as_i64().and_then(|v| i32::try_from(v).ok()) {
+            Some(v) => Some(v),
+            None => return Outcome::Unsupported("quest.client_journal_condition: clientCondition out of i32".into()),
+        },
+        Some(Value::String(s)) if s == "cond_override" => Some(cond.saturating_add(1)),
+        Some(other) => {
+            return Outcome::Unsupported(format!(
+                "quest.client_journal_condition: unsupported clientCondition {other}"
+            ));
+        }
+    };
+    let out = evaluate_journal_entry(started, registered, client_journal, cond, override_cond);
     let mut diffs = Vec::new();
     if let Some(exp) = expected.get("visible").and_then(Value::as_bool) {
         cmp_b("visible", exp, out.visible, &mut diffs);
@@ -2456,6 +2461,13 @@ fn quest_client_journal_condition(vector: &Value) -> Outcome {
             Some(exp) => cmp_i("condition", exp, i64::from(out.condition), &mut diffs),
             None => diffs.push(format!("condition: non-i64 number {n}")),
         },
+        Some(Value::String(s)) if s == "clientCondition(state)" => {
+            let Some(exp_override) = override_cond else {
+                diffs.push("condition: expected clientCondition(state) without override".into());
+                return finish(diffs);
+            };
+            cmp_i("condition", i64::from(exp_override), i64::from(out.condition), &mut diffs);
+        }
         Some(other) => diffs.push(format!("condition: unexpected value {other}")),
         None => {}
     }

@@ -121,6 +121,16 @@ pub(super) const CORPSE_DECAY_RETRY_DELAY_MS: u64 =
 pub(super) const MAX_CORPSE_DECAY_FAILURES: u8 =
     l2_world_data::spawn::MAX_DECAY_FAILURES as u8;
 
+/// Ownership metadata for temporary NPCs spawned by scripted, mid, or
+/// second-profession quests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct QuestOwnedSpawn {
+    pub owner_char_id: i64,
+    pub quest_id: i32,
+    pub template_id: u32,
+    pub despawn_at_ms: u64,
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ScheduledDecay {
     pub at_ms: u64,
@@ -230,6 +240,13 @@ pub(super) struct NpcWorld {
     pub suppressed_boss_spawns: HashSet<u32>,
     /// Grand Boss template IDs that respawned this tick (drained to clear SQLite row).
     pub respawned_boss_ids: Vec<u32>,
+    /// Temporary quest-owned personal NPC spawns keyed by runtime NPC object ID.
+    pub quest_spawns: HashMap<u32, QuestOwnedSpawn>,
+    /// Scheduled despawn deadlines for temporary quest-owned personal NPCs.
+    pub pending_quest_despawns: BinaryHeap<Reverse<ScheduledDecay>>,
+    /// Per-NPC spoil-seen flags `(npc_object_id, char_id, quest_id)` so quest
+    /// `on_skill_see` rewards (e.g. Q216) trigger at most once per mob instance.
+    pub spoil_seen_by_player: HashSet<(u32, i64, i32)>,
 }
 
 impl NpcWorld {
@@ -266,6 +283,9 @@ impl NpcWorld {
             last_is_night: None,
             suppressed_boss_spawns: HashSet::new(),
             respawned_boss_ids: Vec::new(),
+            quest_spawns: HashMap::new(),
+            pending_quest_despawns: BinaryHeap::new(),
+            spoil_seen_by_player: HashSet::new(),
         }
     }
 
@@ -282,6 +302,9 @@ impl NpcWorld {
         self.last_is_night = None;
         self.suppressed_boss_spawns.clear();
         self.respawned_boss_ids.clear();
+        self.quest_spawns.clear();
+        self.pending_quest_despawns.clear();
+        self.spoil_seen_by_player.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
         self.active_combat_npcs.clear();
@@ -309,6 +332,51 @@ impl NpcWorld {
         self.npc_damage_contrib.remove(&npc_id);
         self.npc_skill_cooldowns.remove(&npc_id);
         self.npc_last_debuff_at_ms.remove(&npc_id);
+        self.quest_spawns.remove(&npc_id);
+        if !self.spoil_seen_by_player.is_empty() {
+            self.spoil_seen_by_player.retain(|&(nid, _, _)| nid != npc_id);
+        }
+    }
+
+    pub(super) fn owned_quest_spawn_templates(&self, owner_char_id: i64, quest_id: i32) -> Vec<i32> {
+        let mut out = Vec::new();
+        for (&nid, meta) in &self.quest_spawns {
+            if meta.owner_char_id == owner_char_id
+                && meta.quest_id == quest_id
+                && self.npcs.get(&nid).is_some_and(|n| !n.dead)
+            {
+                let tid = meta.template_id as i32;
+                if !out.contains(&tid) {
+                    out.push(tid);
+                }
+            }
+        }
+        out
+    }
+
+    pub(super) fn has_living_quest_spawn(
+        &self,
+        owner_char_id: i64,
+        quest_id: i32,
+        template_id: u32,
+    ) -> bool {
+        self.quest_spawns.iter().any(|(&nid, meta)| {
+            meta.owner_char_id == owner_char_id
+                && meta.quest_id == quest_id
+                && meta.template_id == template_id
+                && self.npcs.get(&nid).is_some_and(|n| !n.dead)
+        })
+    }
+
+    pub(super) fn is_quest_spawn_owned_by(
+        &self,
+        npc_object_id: u32,
+        owner_char_id: i64,
+        quest_id: i32,
+    ) -> bool {
+        self.quest_spawns.get(&npc_object_id).is_some_and(|meta| {
+            meta.owner_char_id == owner_char_id && meta.quest_id == quest_id
+        })
     }
 
     pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
@@ -1284,6 +1352,22 @@ pub(super) fn tick_npc_lifecycle(
         }
     }
 
+    while let Some(Reverse(top)) = state.npc_world.pending_quest_despawns.peek() {
+        if top.at_ms > now_ms {
+            break;
+        }
+        let Some(Reverse(ev)) = state.npc_world.pending_quest_despawns.pop() else {
+            break;
+        };
+        let should_despawn = state
+            .npc_world
+            .quest_spawns
+            .get(&ev.npc_id)
+            .is_some_and(|meta| meta.despawn_at_ms <= now_ms);
+        if should_despawn {
+            despawn_quest_npc(state, ev.npc_id, outbound);
+        }
+    }
     while let Some(Reverse(top)) = state.npc_world.pending_respawns.peek() {
         if top.at_ms > now_ms {
             break;
@@ -1321,6 +1405,192 @@ pub(super) fn tick_npc_lifecycle(
                 outbound,
             );
         }
+    }
+}
+
+const MAX_QUEST_SPAWNS_PER_OWNER_QUEST: usize = 8;
+
+/// Spawns a temporary quest-owned personal NPC at `(x, y, z)` and schedules its
+/// automatic despawn after `despawn_delay_ms` (0 disables auto-despawn until
+/// explicit clear or owner disconnect). Enforces a per-owner/per-quest cap to
+/// prevent unbounded NPC accumulation from repeated dialogue clicks.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_quest_npc(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    owner_char_id: i64,
+    quest_id: i32,
+    template_id: u32,
+    x: i32,
+    y: i32,
+    z: i32,
+    despawn_delay_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let existing_count = state
+        .npc_world
+        .quest_spawns
+        .values()
+        .filter(|meta| meta.owner_char_id == owner_char_id && meta.quest_id == quest_id)
+        .count();
+    if existing_count >= MAX_QUEST_SPAWNS_PER_OWNER_QUEST {
+        return None;
+    }
+    let tmpl = world_data.npc_templates.get(&template_id)?;
+    let npc_id = state.npc_world.next_npc_id;
+    state.npc_world.next_npc_id = state.npc_world.next_npc_id.wrapping_add(1).max(INITIAL_NPC_OBJECT_ID);
+    let max_hp = tmpl.effective_max_hp().max(1.0);
+    let max_mp = tmpl.max_mp.max(0.0);
+    let spec = EntitySpec {
+        entity_id: npc_id,
+        flags: FLAG_ALIVE,
+        hp: max_hp as f32,
+        max_hp: max_hp as f32,
+        mp: max_mp as f32,
+        max_mp: max_mp as f32,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: tmpl.rev_hp as f32,
+        mp_regen: tmpl.rev_mp as f32,
+        cp_regen: 0.0,
+        x: x as f32,
+        y: y as f32,
+        z: z as f32,
+        move_speed: tmpl.run_spd as f32,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: 0,
+        lod_tier: 0,
+    };
+    if state.hot_world.upsert_entity(spec).is_err() {
+        return None;
+    }
+    state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+    state.npc_world.npcs.insert(
+        npc_id,
+        NpcInstance {
+            id: npc_id,
+            template: Arc::clone(tmpl),
+            blueprint: None,
+            head: 0,
+            dead: false,
+            state_run: false,
+            show_summon_animation: false,
+            state_attack: false,
+            combat: None,
+            spoil: None,
+            sown: None,
+            home_x: x,
+            home_y: y,
+            home_z: z,
+        },
+    );
+    let now_ms = state.wall_clock.now_ms();
+    let despawn_at_ms = if despawn_delay_ms > 0 {
+        now_ms.saturating_add(despawn_delay_ms)
+    } else {
+        u64::MAX
+    };
+    state.npc_world.quest_spawns.insert(
+        npc_id,
+        QuestOwnedSpawn {
+            owner_char_id,
+            quest_id,
+            template_id,
+            despawn_at_ms,
+        },
+    );
+    if despawn_delay_ms > 0 {
+        state
+            .npc_world
+            .pending_quest_despawns
+            .push(Reverse(ScheduledDecay {
+                at_ms: despawn_at_ms,
+                npc_id,
+                retry_count: 0,
+            }));
+    }
+    let aoi_radius = state.npc_world.aoi_radius;
+    let show_monster_level = state.npc_world.show_monster_level;
+    notify_npc_spawned_to_nearby(
+        state,
+        npc_id,
+        f64::from(x),
+        f64::from(y),
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+    Some(npc_id)
+}
+
+/// Immediately despawns one quest-owned NPC and cleans all runtime references.
+pub(super) fn despawn_quest_npc(
+    state: &mut WorldState,
+    npc_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let del_pkt = encode_delete_ob(npc_id as i32);
+    let npc_i32 = npc_id as i32;
+    broadcast_to_npc_viewers(state, npc_id, None, &del_pkt, outbound);
+    for session in state.sessions.values_mut() {
+        session.known_npcs.remove(&npc_id);
+        if session.target_id == Some(npc_i32) {
+            session.target_id = None;
+        }
+        if session
+            .active_npc_talk
+            .as_ref()
+            .is_some_and(|t| t.object_id == npc_id)
+        {
+            session.active_npc_talk = None;
+        }
+        if session.player_approach.is_some_and(|a| a.target_id == npc_id) {
+            session.player_approach = None;
+        }
+        if session.skill_approach.is_some_and(|a| a.target_id == npc_id) {
+            session.skill_approach = None;
+        }
+        if session.combat.auto_target_id == Some(npc_id) {
+            session.combat.auto_target_id = None;
+        }
+        if session.combat.repeat_target_id == Some(npc_id) {
+            session.combat.repeat_target_id = None;
+        }
+    }
+    if state.npc_world.active_combat_set.remove(&npc_id) {
+        state
+            .npc_world
+            .active_combat_npcs
+            .retain(|&id| id != npc_id);
+    }
+    state.npc_world.active_wander_npcs.remove(&npc_id);
+    state.npc_world.remove_npc_runtime_state(npc_id);
+    let _ = state.hot_world.remove_entity(npc_id);
+    state.aoi_grid.remove(npc_id);
+}
+
+/// Despawns all quest-owned NPCs belonging to `owner_char_id`, optionally
+/// filtered by `quest_id` and `template_id`.
+pub(super) fn clear_quest_spawns_for_owner(
+    state: &mut WorldState,
+    owner_char_id: i64,
+    quest_id: Option<i32>,
+    template_id: Option<u32>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let ids: Vec<u32> = state
+        .npc_world
+        .quest_spawns
+        .iter()
+        .filter(|(_, meta)| {
+            meta.owner_char_id == owner_char_id
+                && quest_id.is_none_or(|q| meta.quest_id == q)
+                && template_id.is_none_or(|t| meta.template_id == t)
+        })
+        .map(|(&nid, _)| nid)
+        .collect();
+    for nid in ids {
+        despawn_quest_npc(state, nid, outbound);
     }
 }
 

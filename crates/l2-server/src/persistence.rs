@@ -559,6 +559,108 @@ pub struct WorldStore {
     flush_seq: u64,
 }
 
+/// Extra atomic side-effects executed inside `WorldStore::apply_quest_step_with_extras`'s
+/// single `IMMEDIATE` SQLite transaction.
+#[derive(Clone, Debug, Default)]
+pub struct QuestStepExtras {
+    /// Atomic PK CAS `(expected_pk, next_pk)` (Q422 Sin Eater).
+    pub pk_cas: Option<(i32, i32)>,
+    /// Atomic pet item grant + `pet_data` insert (Q419 Wolf Collar).
+    /// Fails with `"quest_reward_slots"` / `"quest_reward_weight"` if capacity is exceeded.
+    pub pet_give: Option<(AddItemSpec, PetDataRecord, f64)>,
+    /// Atomic hatchling -> strider evolution `(hatch_item_id, expected_hatch_self_id, strider_spec, strider_npc_id, min_level, base_hp, base_mp)` (Q421).
+    pub pet_evolve: Option<(i64, u32, AddItemSpec, u32, i32, f64, f64)>,
+    /// Atomic class promotion to `target_class_id` using POST-EXP-AWARD `level` (Q401-Q418, Q1001).
+    pub promote_class_to: Option<i32>,
+    /// In-transaction capacity check against `max_load` for every `gives` entry (`RecipeContract` claim).
+    pub check_capacity_max_load: Option<f64>,
+    /// Recipes deleted from `character_recipes` inside the same transaction (Q216/abort cleanup).
+    pub delete_recipes: Vec<i32>,
+}
+
+fn tx_check_reward_capacity(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    race: i32,
+    self_id: u32,
+    amount: i64,
+    stackable: bool,
+    mass: f64,
+    max_load: f64,
+) -> io::Result<()> {
+    let slot_limit = tx_inventory_slot_limit(tx, character_id, race)?;
+    let used_slots: i64 = tx
+        .query_row(
+            "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND amount > 0",
+            params![character_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?;
+    let existing_stack: Option<i64> = if stackable {
+        tx.query_row(
+            "SELECT amount FROM items \
+             WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+             ORDER BY id LIMIT 1",
+            params![character_id, i64::from(self_id)],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?
+    } else {
+        None
+    };
+    if let Some(cur_amt) = existing_stack {
+        if cur_amt
+            .checked_add(amount)
+            .is_none_or(|total| total > i64::from(i32::MAX))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "quest_reward_stack",
+            ));
+        }
+    } else if used_slots.max(0) as usize >= slot_limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "quest_reward_slots",
+        ));
+    }
+    let add_weight = mass.max(0.0) * (amount.max(0) as f64);
+    if max_load.is_finite() && max_load > 0.0 && add_weight > 0.0 {
+        let mut stmt = tx
+            .prepare("SELECT selfId, amount FROM items WHERE characterId = ?1 AND amount > 0")
+            .map_err(sql_err)?;
+        let rows: Vec<(u32, i64)> = stmt
+            .query_map(params![character_id], |r| {
+                let sid: i64 = r.get(0)?;
+                let amt: i64 = r.get(1)?;
+                Ok((sid.max(0) as u32, amt))
+            })
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?;
+        drop(stmt);
+        let cur_weight: f64 = rows
+            .into_iter()
+            .map(|(sid, amt)| {
+                let m = world_data
+                    .and_then(|wd| wd.item_wire.get(&sid))
+                    .map(|w| w.mass.max(0.0))
+                    .unwrap_or(0.0);
+                m * (amt as f64)
+            })
+            .sum();
+        if cur_weight + add_weight > max_load {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "quest_reward_weight",
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl WorldStore {
     /// Opens (creating when absent) the SQLite database at `db_path`.
     pub fn open(db_path: &Path) -> io::Result<(Self, StoreRecoveryStats)> {
@@ -1564,6 +1666,27 @@ impl WorldStore {
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn conn_execute_for_test(&self, sql: &str) {
+        self.conn.execute(sql, []).expect("test sql failed");
+    }
+
+    /// Removes a learned recipe (both dwarven/common entries if present) from `character_recipes`.
+    pub fn delete_character_recipe(
+        &mut self,
+        character_id: i64,
+        recipe_id: i32,
+    ) -> io::Result<bool> {
+        let deleted = self
+            .conn
+            .execute(
+                "DELETE FROM character_recipes WHERE characterId = ?1 AND recipeId = ?2",
+                params![character_id, recipe_id],
+            )
+            .map_err(sql_err)?;
+        Ok(deleted > 0)
     }
 
     /// Reads the serialized `characters.effects` JSON column for `character_id` (empty string if NULL).
@@ -11629,6 +11752,43 @@ impl WorldStore {
         beginner_received: Option<i32>,
         max_level: u32,
     ) -> io::Result<QuestStepCommitOutcome> {
+        self.apply_quest_step_with_pk(
+            character_id,
+            quest_id,
+            expected_state,
+            expected_vars,
+            next_state,
+            next_vars,
+            takes,
+            gives,
+            exp,
+            sp,
+            beginner_received,
+            max_level,
+            None,
+        )
+    }
+
+    /// Atomically applies a quest transition with optional single-transaction extras
+    /// (`pk_cas`, `pet_give`, `pet_evolve`, `promote_class_to`, in-tx capacity check,
+    /// and `delete_recipes`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_quest_step_with_extras(
+        &mut self,
+        character_id: i64,
+        quest_id: i32,
+        expected_state: &str,
+        expected_vars: &BTreeMap<String, String>,
+        next_state: &str,
+        next_vars: &BTreeMap<String, String>,
+        takes: &[(u32, i64)],
+        gives: &[AddItemSpec],
+        exp: i64,
+        sp: i64,
+        beginner_received: Option<i32>,
+        max_level: u32,
+        extras: &QuestStepExtras,
+    ) -> io::Result<QuestStepCommitOutcome> {
         let world_data = self.world_data.clone();
         let tx = self
             .conn
@@ -11657,6 +11817,14 @@ impl WorldStore {
                 "quest step changed concurrently",
             ));
         }
+
+        let race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
 
         let mut items_changed = false;
         for &(self_id, amount) in takes {
@@ -11714,7 +11882,116 @@ impl WorldStore {
         }
 
         for spec in gives {
+            if let Some(max_load) = extras.check_capacity_max_load {
+                let mass = world_data
+                    .as_deref()
+                    .and_then(|wd| wd.item_wire.get(&spec.self_id))
+                    .map(|w| w.mass)
+                    .unwrap_or(0.0);
+                tx_check_reward_capacity(
+                    &tx,
+                    world_data.as_deref(),
+                    character_id,
+                    race,
+                    spec.self_id,
+                    spec.amount,
+                    spec.stackable,
+                    mass,
+                    max_load,
+                )?;
+            }
             let _ = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            items_changed = true;
+        }
+
+        if let Some((ref spec, ref pet_rec, max_load)) = extras.pet_give {
+            let mass = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&spec.self_id))
+                .map(|w| w.mass)
+                .unwrap_or(0.0);
+            tx_check_reward_capacity(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                race,
+                spec.self_id,
+                spec.amount,
+                false,
+                mass,
+                max_load,
+            )?;
+            let created = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            let new_item = created.first().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::Other, "missing created pet control item")
+            })?;
+            let mut rebound = pet_rec.clone();
+            rebound.object_id = new_item.id;
+            tx_save_pet_data(&tx, &rebound)?;
+            items_changed = true;
+        }
+
+        if let Some((hatch_item_id, expected_self_id, ref strider_spec, strider_npc_id, min_level, base_hp, base_mp)) =
+            extras.pet_evolve
+        {
+            let actual_self_id: Option<i64> = tx
+                .query_row(
+                    "SELECT selfId FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                    params![hatch_item_id, character_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            if actual_self_id != Some(i64::from(expected_self_id)) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "hatchling control item missing or mismatched",
+                ));
+            }
+            let old_pet = tx_load_pet_data(&tx, hatch_item_id)?;
+            let _ = tx_consume_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                hatch_item_id,
+                1,
+                false,
+            )?;
+            tx.execute(
+                "DELETE FROM pet_data WHERE object_id = ?1",
+                params![hatch_item_id],
+            )
+            .map_err(sql_err)?;
+            let created = tx_add_item(&tx, world_data.as_deref(), character_id, strider_spec.clone())?;
+            let new_item = created.first().ok_or_else(|| {
+                io::Error::new(io::ErrorKind::Other, "missing created strider control item")
+            })?;
+            let evolved_level = old_pet
+                .as_ref()
+                .map(|p| p.level.max(min_level))
+                .unwrap_or(min_level);
+            let (hp, mp) = world_data
+                .as_deref()
+                .and_then(|wd| wd.pet_catalog.stats_for(strider_npc_id, evolved_level))
+                .map(|s| (s.max_hp, s.max_mp))
+                .unwrap_or((base_hp, base_mp));
+            let evolved_pet = PetDataRecord {
+                object_id: new_item.id,
+                npc_id: strider_npc_id,
+                level: evolved_level,
+                exp: old_pet.as_ref().map(|p| p.exp).unwrap_or(0),
+                sp: old_pet.as_ref().map(|p| p.sp).unwrap_or(0),
+                hp,
+                mp,
+                fed: 100,
+                dead: false,
+                lost_exp: 0,
+                name: old_pet
+                    .map(|p| p.name)
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or_else(|| "Strider".to_string()),
+            };
+            tx_save_pet_data(&tx, &evolved_pet)?;
             items_changed = true;
         }
 
@@ -11749,9 +12026,6 @@ impl WorldStore {
             let add_exp = exp.max(0);
             let add_sp = sp.max(0);
             let next_sp = total_sp.saturating_add(add_sp);
-            // Awards only raise an existing character: an over-cap character
-            // (e.g. level 60 under contentCap 40) keeps its level and EXP while
-            // new awards clamp at the effective cap (JS/native pre-cap behavior).
             let (next_level, next_exp) = if let Some(wd) = world_data.as_deref() {
                 let exp_table = wd.static_world.experience();
                 let cap = max_level.max(1);
@@ -11782,6 +12056,21 @@ impl WorldStore {
             exp_sp_changed = true;
         }
 
+        if let Some(target_class_id) = extras.promote_class_to {
+            let (max_hp, max_mp) = world_data
+                .as_deref()
+                .map(|wd| {
+                    let (h, m, _) = wd.vitals_for(target_class_id.max(0) as u32, level.max(1) as u32);
+                    (h, m)
+                })
+                .unwrap_or((100.0, 50.0));
+            tx.execute(
+                "UPDATE characters SET classId = ?1, hp = ?2, maxHp = ?3, mp = ?4, maxMp = ?5 WHERE id = ?6",
+                params![target_class_id, max_hp, max_hp, max_mp, max_mp, character_id],
+            )
+            .map_err(sql_err)?;
+        }
+
         if let Some(next_recv) = beginner_received {
             let cur_recv: i32 = tx
                 .query_row(
@@ -11803,6 +12092,29 @@ impl WorldStore {
             .map_err(sql_err)?;
         }
 
+        if let Some((expected_pk, next_pk)) = extras.pk_cas {
+            let updated = tx
+                .execute(
+                    "UPDATE characters SET pk = ?1 WHERE id = ?2 AND pk = ?3",
+                    params![next_pk, character_id, expected_pk],
+                )
+                .map_err(sql_err)?;
+            if updated == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "character pk count changed concurrently",
+                ));
+            }
+        }
+
+        for &rid in &extras.delete_recipes {
+            tx.execute(
+                "DELETE FROM character_recipes WHERE characterId = ?1 AND recipeId = ?2",
+                params![character_id, rid],
+            )
+            .map_err(sql_err)?;
+        }
+
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(QuestStepCommitOutcome {
@@ -11817,6 +12129,47 @@ impl WorldStore {
             granted_sp,
             exp_sp_changed,
         })
+    }
+
+    /// Variant of [`Self::apply_quest_step`] that also checks and updates
+    /// `characters.pk` (`(expected_pk, next_pk)`) inside the same `IMMEDIATE`
+    /// transaction (used by Q422 Sin Eater).
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_quest_step_with_pk(
+        &mut self,
+        character_id: i64,
+        quest_id: i32,
+        expected_state: &str,
+        expected_vars: &BTreeMap<String, String>,
+        next_state: &str,
+        next_vars: &BTreeMap<String, String>,
+        takes: &[(u32, i64)],
+        gives: &[AddItemSpec],
+        exp: i64,
+        sp: i64,
+        beginner_received: Option<i32>,
+        max_level: u32,
+        pk_cas: Option<(i32, i32)>,
+    ) -> io::Result<QuestStepCommitOutcome> {
+        let extras = QuestStepExtras {
+            pk_cas,
+            ..Default::default()
+        };
+        self.apply_quest_step_with_extras(
+            character_id,
+            quest_id,
+            expected_state,
+            expected_vars,
+            next_state,
+            next_vars,
+            takes,
+            gives,
+            exp,
+            sp,
+            beginner_received,
+            max_level,
+            &extras,
+        )
     }
 }
 
