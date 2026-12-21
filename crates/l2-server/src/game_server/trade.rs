@@ -502,6 +502,8 @@ impl GameRuntime {
             || !is_alive(state, target_char)
             || in_store_mode(state, conn_id)
             || in_store_mode(state, target_conn)
+            || super::olympiad::is_in_active_olympiad_match(state, requester_char)
+            || super::olympiad::is_in_active_olympiad_match(state, target_char)
             || !in_trade_range(state, requester_char, target_char)
         {
             fail(state, outbound);

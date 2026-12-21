@@ -149,7 +149,10 @@ pub(super) fn can_sell_item(world_data: &LoadedWorldData, item: &ItemRecord) -> 
     if item.self_id == BEGINNER_SOULSHOT_ID || item.self_id == BEGINNER_SPIRITSHOT_ID {
         return false;
     }
-    if is_castle_regalia(item.self_id) || item.class2 == 3 {
+    if is_castle_regalia(item.self_id)
+        || item.class2 == 3
+        || l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
+    {
         return false;
     }
     let is_quest = world_data
@@ -961,6 +964,7 @@ impl GameRuntime {
                     || amount > item.amount
                     || unit_price < 0
                     || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+                    || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     break;
                 }

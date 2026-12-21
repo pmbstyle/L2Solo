@@ -27,11 +27,11 @@ use crate::persistence::{NewSkillSpec, OlympiadCycleSettlement, WorldStore};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
-use super::packets::{inventory_limit, PlayerStatContext};
+use super::packets::inventory_limit;
 use super::skills_list::build_skills_list_packet;
 use super::{
-    broadcast_to_player_and_viewers, build_vitals_status_update, queue_send, ConnPhase,
-    GameRuntime, OutboundCmd, WorldState,
+    broadcast_to_player_and_viewers, build_vitals_status_update, queue_send, refresh_all_aoi,
+    ConnPhase, GameRuntime, OutboundCmd, WorldState,
 };
 
 /// C4 Grand Olympiad Manager NPC template ID (`data/Npcs/c4_goddard_rune.json`).
@@ -222,6 +222,14 @@ pub(super) fn is_in_active_olympiad_match(state: &WorldState, char_id: i64) -> b
         .matches
         .iter()
         .any(|m| m.char_a_id == char_id || m.char_b_id == char_id)
+}
+
+/// Returns `true` when `char_id` is in the `Prep` countdown phase of an active Olympiad match.
+#[inline]
+pub(super) fn is_in_olympiad_prep(state: &WorldState, char_id: i64) -> bool {
+    state.sim.olympiad.matches.iter().any(|m| {
+        m.phase == OlympiadMatchPhase::Prep && (m.char_a_id == char_id || m.char_b_id == char_id)
+    })
 }
 
 /// Returns `true` when `char_id` is queued for any Olympiad competition.
@@ -1192,21 +1200,26 @@ fn teleport_olympiad_actor(
     let _ = state
         .hot_world
         .set_position(entity_id, dest.0 as f32, dest.1 as f32, dest.2 as f32);
+    state
+        .aoi_grid
+        .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             if let Some(actor) = session.actor.as_mut() {
                 actor.head = dest.3;
             }
+            session.target_id = None;
             session.player_approach = None;
             session.skill_approach = None;
             session.pickup_approach = None;
             session.combat.reset();
         }
         let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, dest.3);
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start_match(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -1215,6 +1228,8 @@ fn start_match(
     char_b_id: i64,
     stadium_idx: usize,
     now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let (Some(ret_a), Some(ret_b)) = (
@@ -1253,6 +1268,7 @@ fn start_match(
     restore_full_vitals_and_revive(state, char_b_id, outbound);
     teleport_olympiad_actor(state, char_a_id, (ax, ay, az, 0), outbound);
     teleport_olympiad_actor(state, char_b_id, (bx, by, bz, 32768), outbound);
+    refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     let notice = format!(
         "Olympiad match begins! You have {OLYMPIAD_PREP_SECONDS} seconds to prepare."
     );
@@ -1261,6 +1277,67 @@ fn start_match(
     }
     if let Some(&cb) = state.char_to_conn.get(&char_b_id) {
         send_system_text(state, cb, &notice, outbound);
+    }
+}
+
+fn settle_and_return_matches(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    finished: Vec<(OlympiadMatch, Option<i64>, &'static str)>,
+    divisor: i64,
+    epoch_now: i64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if finished.is_empty() {
+        return;
+    }
+    let mut teleported = false;
+    for (m, winner, reason) in finished {
+        let settle_res = store
+            .lock()
+            .map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned"))
+            .and_then(|mut st| {
+                st.settle_olympiad_match_atomic(
+                    m.cycle,
+                    m.fight_type,
+                    m.char_a_id,
+                    m.char_b_id,
+                    winner,
+                    divisor,
+                    m.started_epoch_ms,
+                    epoch_now,
+                )
+            });
+        let summary = match settle_res {
+            Ok((delta, _w_after, _l_after)) => match winner {
+                Some(w) => {
+                    format!("Olympiad match ended ({reason}): winner={w}, delta={delta} pts.")
+                }
+                None => format!("Olympiad match ended in a draw ({reason})."),
+            },
+            Err(err) => {
+                eprintln!(
+                    "[olympiad] match settlement FAILED (match_id={}, a={}, b={}, winner={winner:?}): {err}",
+                    m.id, m.char_a_id, m.char_b_id
+                );
+                format!("Olympiad match settlement error: {err}")
+            }
+        };
+        for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
+            if state.char_to_conn.contains_key(&cid) {
+                restore_full_vitals_and_revive(state, cid, outbound);
+                teleport_olympiad_actor(state, cid, ret, outbound);
+                teleported = true;
+                if let Some(&conn_id) = state.char_to_conn.get(&cid) {
+                    send_system_text(state, conn_id, &summary, outbound);
+                }
+            }
+        }
+    }
+    if teleported {
+        refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     }
 }
 
@@ -1284,6 +1361,8 @@ pub(super) fn tick_olympiad(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
+    aoi_radius: f64,
+    show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let epoch_now = state.epoch_now_ms();
@@ -1299,7 +1378,14 @@ pub(super) fn tick_olympiad(
     }
     if let Some(end_ms) = state.sim.olympiad.cycle_end_ms {
         if epoch_now >= end_ms {
-            match settle_olympiad_cycle(world_data, store, state, outbound) {
+            match settle_olympiad_cycle(
+                world_data,
+                store,
+                state,
+                aoi_radius,
+                show_monster_level,
+                outbound,
+            ) {
                 Ok(settlement) => {
                     state.sim.olympiad.cycle_end_ms =
                         Some(epoch_now.saturating_add(OLYMPIAD_CYCLE_DURATION_MS));
@@ -1335,7 +1421,18 @@ pub(super) fn tick_olympiad(
     if is_window_open(state) {
         while let Some(stadium_idx) = first_free_stadium(&state.sim.olympiad.matches) {
             if let Some((a, b)) = pop_classed_pair(&mut state.sim.olympiad.classed_queue) {
-                start_match(store, state, "classed", a, b, stadium_idx, now_ms, outbound);
+                start_match(
+                    store,
+                    state,
+                    "classed",
+                    a,
+                    b,
+                    stadium_idx,
+                    now_ms,
+                    aoi_radius,
+                    show_monster_level,
+                    outbound,
+                );
             } else if state.sim.olympiad.non_classed_queue.len() >= 2 {
                 let a = state.sim.olympiad.non_classed_queue.remove(0);
                 let b = state.sim.olympiad.non_classed_queue.remove(0);
@@ -1347,6 +1444,8 @@ pub(super) fn tick_olympiad(
                     b,
                     stadium_idx,
                     now_ms,
+                    aoi_radius,
+                    show_monster_level,
                     outbound,
                 );
             } else {
@@ -1408,55 +1507,60 @@ pub(super) fn tick_olympiad(
         }
     }
 
-    for (m, winner, reason) in finished {
-        let settle_res = store.lock().map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned")).and_then(|mut st| {
-            st.settle_olympiad_match_atomic(
-                m.cycle,
-                m.fight_type,
-                m.char_a_id,
-                m.char_b_id,
-                winner,
-                divisor,
-                m.started_epoch_ms,
-                epoch_now,
-            )
-        });
-        let summary = match settle_res {
-            Ok((delta, _w_after, _l_after)) => match winner {
-                Some(w) => format!("Olympiad match ended ({reason}): winner={w}, delta={delta} pts."),
-                None => format!("Olympiad match ended in a draw ({reason})."),
-            },
-            Err(err) => {
-                eprintln!(
-                    "[olympiad] match settlement FAILED (match_id={}, a={}, b={}, winner={winner:?}): {err}",
-                    m.id, m.char_a_id, m.char_b_id
-                );
-                format!("Olympiad match settlement error: {err}")
-            }
-        };
-        for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
-            if state.char_to_conn.contains_key(&cid) {
-                restore_full_vitals_and_revive(state, cid, outbound);
-                teleport_olympiad_actor(state, cid, ret, outbound);
-                if let Some(&conn_id) = state.char_to_conn.get(&cid) {
-                    send_system_text(state, conn_id, &summary, outbound);
-                }
-            }
-        }
-    }
+    settle_and_return_matches(
+        store,
+        state,
+        finished,
+        divisor,
+        epoch_now,
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
 }
 
-/// Runs the monthly Olympiad cycle rollover atomically, clearing queues, impounding
-/// previous cycle hero weapons (`6611..=6621`), updating hero caches, and refreshing
-/// online affected characters.
+/// Runs the monthly Olympiad cycle rollover atomically: drains and settles/cancels
+/// all active matches first so no stale-cycle match writes into the reset season,
+/// clears queues, impounds previous cycle hero weapons (`6611..=6621`), updates
+/// hero caches, and refreshes online affected characters.
 pub(super) fn settle_olympiad_cycle(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
+    aoi_radius: f64,
+    show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> io::Result<OlympiadCycleSettlement> {
     let params = state.sim.olympiad.params;
+    let divisor = state.sim.olympiad.divisor;
     let now_ms = state.epoch_now_ms();
+    // Drain and conclude any in-flight matches before resetting the season.
+    let active_matches = std::mem::take(&mut state.sim.olympiad.matches);
+    if !active_matches.is_empty() {
+        let concluding: Vec<(OlympiadMatch, Option<i64>, &'static str)> = active_matches
+            .into_iter()
+            .map(|m| {
+                let winner = if let Some(dead) = m.defeated_char_id {
+                    Some(if dead == m.char_a_id { m.char_b_id } else { m.char_a_id })
+                } else if let Some(dc) = m.disconnected_char_id {
+                    Some(if dc == m.char_a_id { m.char_b_id } else { m.char_a_id })
+                } else {
+                    None
+                };
+                (m, winner, "cycle_end")
+            })
+            .collect();
+        settle_and_return_matches(
+            store,
+            state,
+            concluding,
+            divisor,
+            now_ms,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+    }
     let settlement = {
         let mut st = store
             .lock()
@@ -1495,14 +1599,10 @@ pub(super) fn actor_noble_hero_flags(state: &WorldState, char_id: i64) -> (bool,
     (is_noblesse(state, char_id), is_active_hero(state, char_id))
 }
 
-#[allow(dead_code)]
-fn _assert_stat_ctx_fields(ctx: &PlayerStatContext<'_>) -> (bool, bool) {
-    (ctx.is_noble, ctx.is_hero)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_server::packets::PlayerStatContext;
     use crate::game_server::npc_world::{NpcInstance, NpcWorld};
     use crate::game_server::{
         ActiveNpcTalk, ConnSession, EntitySpec, GameServerOptions, GroundItemWorld,
@@ -1644,6 +1744,7 @@ mod tests {
             aggro_eligible_at_ms: 0,
             lod_tier: 0,
         });
+        state.aoi_grid.upsert(obj_id, f64::from(x), f64::from(y));
         state.npc_world.npcs.insert(
             obj_id,
             NpcInstance {
@@ -1657,6 +1758,7 @@ mod tests {
                 show_summon_animation: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: x as i32,
                 home_y: y as i32,
                 home_z: z as i32,
@@ -1726,6 +1828,7 @@ mod tests {
             aggro_eligible_at_ms: 0,
             lod_tier: 0,
         });
+        state.aoi_grid.upsert(entity_id, f64::from(x), f64::from(y));
         let ctx = PlayerStatContext {
             expand_inventory_level: 0,
             use_computed_stats: true,
@@ -1961,27 +2064,111 @@ mod tests {
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "register-classed"], &mut out);
         handle_bypass_olympiad(&runtime, &mut state, 2, &["olympiad", "register-classed"], &mut out);
 
+        let aoi_r = runtime.opts.aoi_radius;
+        let show_lvl = runtime.opts.show_monster_level;
+        // Seed initial town AOI so outsider and fighters see each other before teleport.
+        refresh_all_aoi(&mut state, aoi_r, show_lvl, &mut out);
+        assert!(state.sessions[&1].known_actors.contains(&outsider), "a sees outsider in town");
+        assert!(state.sessions[&3].known_actors.contains(&a), "outsider sees a in town");
+
+        // Positive control outside match: trade request works before entering stadium.
+        out.clear();
+        runtime.on_trade_request(&mut state, 1, outsider as i32, &mut out);
+        assert_eq!(action_failed_count(&out), 0, "trade request allowed outside Olympiad");
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.outgoing_trade_request = None;
+        }
+        if let Some(s) = state.sessions.get_mut(&3) {
+            s.pending_trade_request = None;
+        }
+
         let t0 = 10_000u64;
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0, &mut out);
+        out.clear();
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0, aoi_r, show_lvl, &mut out);
         assert_eq!(state.sim.olympiad.matches.len(), 1);
         assert!(is_in_active_olympiad_match(&state, a));
         assert!(is_in_active_olympiad_match(&state, b));
+        assert!(is_in_olympiad_prep(&state, a));
+
+        // Stadium AOI mutual visibility & town viewer cleared.
+        assert!(state.sessions[&1].known_actors.contains(&b), "a sees b in stadium");
+        assert!(state.sessions[&2].known_actors.contains(&a), "b sees a in stadium");
+        assert!(!state.sessions[&1].known_actors.contains(&outsider), "a dropped town outsider");
+        assert!(!state.sessions[&3].known_actors.contains(&a), "town outsider dropped a");
+        assert!(!state.sessions[&3].known_actors.contains(&b), "town outsider dropped b");
+
+        // Trade request, gatekeeper teleport, and Prep movement blocked while in match.
+        out.clear();
+        runtime.on_trade_request(&mut state, 1, b as i32, &mut out);
+        assert_eq!(action_failed_count(&out), 1, "trade request blocked in Olympiad");
+
+        let gk_tpl = Arc::clone(
+            runtime
+                .world_data
+                .npc_templates
+                .get(&8275)
+                .expect("Gatekeeper Tatiana 8275"),
+        );
+        let gk_obj = spawn_oly_npc(&mut state, gk_tpl, 147_472.0, -55_232.0, -2_728.0);
+        set_talk(&mut state, 1, gk_obj, 8275, "Tatiana");
+        out.clear();
+        super::super::teleport::handle_bypass_gatekeeper_teleport(
+            &runtime,
+            &mut state,
+            1,
+            &["gatekeeper-teleport", "132"],
+            &mut out,
+        );
+        assert_eq!(action_failed_count(&out), 1, "gatekeeper teleport blocked in Olympiad");
+        set_talk(&mut state, 1, mgr_obj, GRAND_OLYMPIAD_MANAGER_NPC_ID, "Grand Olympiad Manager");
+
+        let (sx, sy) = {
+            let s = state.hot_world.get_entity(a as u32).unwrap();
+            (s.x, s.y)
+        };
+        out.clear();
+        super::super::movement::start_player_move_to(
+            &mut state,
+            1,
+            sx as i32 + 200,
+            sy as i32,
+            -3030,
+            &mut out,
+        );
+        assert!(out.is_empty(), "movement blocked during Olympiad Prep");
+
         // Prep blocks participant combat and blocks outsiders.
         assert_eq!(check_olympiad_interaction(&state, a as u32, b as u32), Some((false, true)));
         assert_eq!(check_olympiad_interaction(&state, outsider as u32, a as u32), Some((false, true)));
 
         // Advance past prep (45s) -> Fighting!
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, aoi_r, show_lvl, &mut out);
+        assert!(!is_in_olympiad_prep(&state, a));
         assert_eq!(check_olympiad_interaction(&state, a as u32, b as u32), Some((true, true)));
         assert_eq!(check_olympiad_interaction(&state, outsider as u32, a as u32), Some((false, true)));
+
+        // Positive control: movement allowed during Fighting.
+        out.clear();
+        super::super::movement::start_player_move_to(
+            &mut state,
+            1,
+            sx as i32 + 200,
+            sy as i32,
+            -3030,
+            &mut out,
+        );
+        assert!(!out.is_empty(), "movement allowed during Olympiad Fighting");
 
         // Combat defeat -> A wins, B defeated.
         on_player_damage(&mut state, a as u32, b as u32, 500);
         on_player_death(&mut state, b as u32, a as u32);
         let _ = state.hot_world.set_flags(b as u32, 0);
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 50_000, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t0 + 50_000, aoi_r, show_lvl, &mut out);
         assert!(state.sim.olympiad.matches.is_empty());
         assert_ne!(state.hot_world.get_entity(b as u32).unwrap().flags & FLAG_ALIVE, 0, "loser revived");
+        // Town viewer restored after return teleport.
+        assert!(state.sessions[&3].known_actors.contains(&a), "outsider sees a again after return");
+        assert!(state.sessions[&3].known_actors.contains(&b), "outsider sees b again after return");
         {
             let st = runtime.store.lock().unwrap();
             let na = st.olympiad_noble(a).unwrap().unwrap();
@@ -2003,8 +2190,8 @@ mod tests {
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "register-nonclassed"], &mut out);
         handle_bypass_olympiad(&runtime, &mut state, 2, &["olympiad", "register-nonclassed"], &mut out);
         let t1 = 100_000u64;
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t1, &mut out);
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t1 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t1, aoi_r, show_lvl, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t1 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, aoi_r, show_lvl, &mut out);
         on_player_damage(&mut state, a as u32, b as u32, 100);
         on_player_damage(&mut state, b as u32, a as u32, 400);
         tick_olympiad(
@@ -2012,6 +2199,8 @@ mod tests {
             &runtime.store,
             &mut state,
             t1 + ((OLYMPIAD_PREP_SECONDS + OLYMPIAD_MATCH_SECONDS) as u64) * 1000,
+            aoi_r,
+            show_lvl,
             &mut out,
         );
         {
@@ -2027,13 +2216,15 @@ mod tests {
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "register-nonclassed"], &mut out);
         handle_bypass_olympiad(&runtime, &mut state, 2, &["olympiad", "register-nonclassed"], &mut out);
         let t2 = 500_000u64;
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t2, &mut out);
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t2 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t2, aoi_r, show_lvl, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t2 + (OLYMPIAD_PREP_SECONDS as u64) * 1000, aoi_r, show_lvl, &mut out);
         tick_olympiad(
             &runtime.world_data,
             &runtime.store,
             &mut state,
             t2 + ((OLYMPIAD_PREP_SECONDS + OLYMPIAD_MATCH_SECONDS) as u64) * 1000,
+            aoi_r,
+            show_lvl,
             &mut out,
         );
         {
@@ -2051,9 +2242,9 @@ mod tests {
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "register-nonclassed"], &mut out);
         handle_bypass_olympiad(&runtime, &mut state, 2, &["olympiad", "register-nonclassed"], &mut out);
         let t3 = 900_000u64;
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t3, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t3, aoi_r, show_lvl, &mut out);
         on_session_removed(&mut state, 1);
-        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t3 + 1_000, &mut out);
+        tick_olympiad(&runtime.world_data, &runtime.store, &mut state, t3 + 1_000, aoi_r, show_lvl, &mut out);
         {
             let st = runtime.store.lock().unwrap();
             let na = st.olympiad_noble(a).unwrap().unwrap();
@@ -2163,6 +2354,55 @@ mod tests {
             .map(|i| i.amount)
             .sum();
         assert_eq!(pass_total, 2_041_000);
+
+        // Existing Gate Pass stack near i32::MAX requires an extra slot for overflow.
+        {
+            let conn = rusqlite::Connection::open(&dbp).unwrap();
+            conn.execute(
+                "UPDATE items SET amount = ?1 WHERE characterId = ?2 AND selfId = ?3",
+                rusqlite::params![i64::from(i32::MAX) - 10, ch.id, i64::from(NOBLESSE_GATE_PASS_ITEM_ID)],
+            )
+            .unwrap();
+        }
+        set_pts(&dbp, ch.id, 41); // 41_000 passes > 10 room => needs 1 extra slot (used_slots = 2).
+        assert!(
+            st.exchange_olympiad_points_atomic(
+                ch.id,
+                NOBLESSE_GATE_PASS_ITEM_ID,
+                NOBLESSE_GATE_PASS_NAME,
+                2,
+                1000.0,
+                0.0,
+                4,
+            )
+            .is_err(),
+            "overflow past i32::MAX must reject when no extra slot exists"
+        );
+        assert_eq!(st.olympiad_noble(ch.id).unwrap().unwrap().olympiad_points, 41);
+        assert!(
+            st.exchange_olympiad_points_atomic(
+                ch.id,
+                NOBLESSE_GATE_PASS_ITEM_ID,
+                NOBLESSE_GATE_PASS_NAME,
+                3,
+                1000.0,
+                0.0,
+                5,
+            )
+            .is_ok(),
+            "overflow past i32::MAX must succeed when extra slot is available"
+        );
+        assert_eq!(st.olympiad_noble(ch.id).unwrap().unwrap().olympiad_points, 0);
+        let pass_rows: Vec<i64> = st
+            .character_by_id(ch.id)
+            .unwrap()
+            .items
+            .into_iter()
+            .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+            .map(|i| i.amount)
+            .collect();
+        assert_eq!(pass_rows.len(), 2);
+        assert_eq!(pass_rows.iter().sum::<i64>(), i64::from(i32::MAX) - 10 + 41_000);
     }
 
     #[test]
@@ -2205,8 +2445,44 @@ mod tests {
             }
         }
 
-        let settlement =
-            settle_olympiad_cycle(&runtime.world_data, &runtime.store, &mut state, &mut out).unwrap();
+        let aoi_r = runtime.opts.aoi_radius;
+        let show_lvl = runtime.opts.show_monster_level;
+        // Seed an active match before cycle rollover; rollover must settle/clear it before reset.
+        state.sim.olympiad.matches.push(OlympiadMatch {
+            id: 99,
+            cycle: 1,
+            fight_type: "non_classed",
+            stadium_idx: 0,
+            char_a_id: h1,
+            char_b_id: h2,
+            return_a: (147_408, -55_232, -2_728, 0),
+            return_b: (147_408, -55_232, -2_728, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: 1,
+            started_epoch_ms: 1,
+            phase: OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+        });
+        let settlement = settle_olympiad_cycle(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            aoi_r,
+            show_lvl,
+            &mut out,
+        )
+        .unwrap();
+        assert!(
+            state.sim.olympiad.matches.is_empty(),
+            "cycle rollover must drain active matches before resetting season"
+        );
+        assert_eq!(
+            runtime.store.lock().unwrap().list_olympiad_fights(Some(1)).unwrap().len(),
+            1,
+            "drained match must be recorded in completed cycle 1"
+        );
         assert_eq!(settlement.completed_cycle, 1);
         assert_eq!(settlement.new_cycle, 2);
         assert_eq!(settlement.new_hero_ids, vec![h1], "class 89 exact tie must yield no hero");
@@ -2343,9 +2619,114 @@ mod tests {
             "normal sword 1 must be deleted"
         );
 
+        // Real handler contract test: NPC sell rejects Hero weapon 6611 while accepting normal sword 1.
+        let sell_sword_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let sword = st
+                .add_item(
+                    h1,
+                    AddItemSpec {
+                        self_id: 1,
+                        name: "Short Sword".into(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()
+                .pop()
+                .unwrap();
+            let hwpn = st
+                .character_by_id(h1)
+                .unwrap()
+                .items
+                .into_iter()
+                .find(|i| i.id == hero_wpn_db_id)
+                .unwrap();
+            assert!(!super::super::shop::can_sell_item(&runtime.world_data, &hwpn));
+            assert!(super::super::shop::can_sell_item(&runtime.world_data, &sword));
+            sword.id
+        };
+        let lector_tpl = Arc::clone(
+            runtime
+                .world_data
+                .npc_templates
+                .get(&7001)
+                .expect("Merchant Lector 7001"),
+        );
+        let lector_obj = spawn_oly_npc(&mut state, lector_tpl, 147_408.0, -55_232.0, -2_728.0);
+        set_talk(&mut state, 1, lector_obj, 7001, "Lector");
+        let mut sell_items = HashMap::new();
+        sell_items.insert(hero_wpn_db_id, (6611u32, 100i64));
+        sell_items.insert(sell_sword_id, (1u32, 100i64));
+        state.sessions.get_mut(&1).unwrap().active_npc_sell_shop =
+            Some(super::super::shop::ActiveNpcSellShop {
+                npc_self_id: 7001,
+                npc_object_id: lector_obj,
+                items: sell_items,
+            });
+        out.clear();
+        runtime.on_sell(
+            &mut state,
+            1,
+            Some(vec![hero_wpn_db_id as i32, 6611, 1]),
+            &mut out,
+        );
+        assert_eq!(action_failed_count(&out), 1, "on_sell must reject Hero weapon 6611");
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(h1)
+                .unwrap()
+                .items
+                .iter()
+                .any(|i| i.id == hero_wpn_db_id),
+            "Hero weapon 6611 must remain after rejected sell"
+        );
+        // Positive control: sell normal sword 1.
+        let mut sell_ok = HashMap::new();
+        sell_ok.insert(sell_sword_id, (1u32, 100i64));
+        state.sessions.get_mut(&1).unwrap().active_npc_sell_shop =
+            Some(super::super::shop::ActiveNpcSellShop {
+                npc_self_id: 7001,
+                npc_object_id: lector_obj,
+                items: sell_ok,
+            });
+        out.clear();
+        runtime.on_sell(
+            &mut state,
+            1,
+            Some(vec![sell_sword_id as i32, 1, 1]),
+            &mut out,
+        );
+        assert_eq!(action_failed_count(&out), 0, "on_sell positive control on sword 1");
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(h1)
+                .unwrap()
+                .items
+                .iter()
+                .all(|i| i.id != sell_sword_id),
+            "normal sword 1 must be sold"
+        );
+        set_talk(&mut state, 1, mon_obj, MONUMENT_OF_HEROES_NPC_ID, "Monument of Heroes");
+
         // Cycle boundary rollover impounds old hero weapon & clears active aura!
-        let next_settlement =
-            settle_olympiad_cycle(&runtime.world_data, &runtime.store, &mut state, &mut out).unwrap();
+        let next_settlement = settle_olympiad_cycle(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            aoi_r,
+            show_lvl,
+            &mut out,
+        )
+        .unwrap();
         assert_eq!(next_settlement.cleared_hero_ids, vec![h1]);
         assert_eq!(next_settlement.impounded_weapon_chars, vec![h1]);
         assert!(!is_active_hero(&state, h1));
@@ -2370,7 +2751,15 @@ mod tests {
             )
             .unwrap();
         }
-        settle_olympiad_cycle(&runtime.world_data, &runtime.store, &mut state, &mut out).unwrap();
+        settle_olympiad_cycle(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            aoi_r,
+            show_lvl,
+            &mut out,
+        )
+        .unwrap();
         out.clear();
         handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "activate"], &mut out);
         assert!(!has_action_failed(&out));

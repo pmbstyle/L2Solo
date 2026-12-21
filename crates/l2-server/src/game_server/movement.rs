@@ -259,7 +259,9 @@ pub(super) fn start_player_move_to(
     let Some(snap) = state.hot_world.get_entity(entity_id) else {
         return;
     };
-    if (snap.flags & FLAG_ALIVE) == 0 {
+    if (snap.flags & FLAG_ALIVE) == 0
+        || super::olympiad::is_in_olympiad_prep(state, char_id)
+    {
         return;
     }
     let cur_x = f64_to_i32(f64::from(snap.x));

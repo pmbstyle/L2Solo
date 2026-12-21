@@ -4031,6 +4031,60 @@ fn tx_character_load(
     Ok(load)
 }
 
+/// Verifies that crediting `qty` units of stackable `self_id` (splitting at
+/// `i32::MAX` per row) fits within `max_slots` (when `max_slots > 0`).
+fn tx_check_stackable_slots(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    self_id: u32,
+    qty: i64,
+    max_slots: usize,
+) -> io::Result<()> {
+    if max_slots == 0 || qty <= 0 {
+        return Ok(());
+    }
+    let max_stack = i64::from(i32::MAX);
+    let mut stmt = tx
+        .prepare(
+            "SELECT selfId, enchant, petData, amount FROM items \
+             WHERE characterId = ?1 AND amount > 0",
+        )
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![character_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(sql_err)?;
+    let mut used_slots = 0usize;
+    let mut free_cap: i128 = 0;
+    for row in rows {
+        let (sid, enchant, pet, amount) = row.map_err(sql_err)?;
+        used_slots += 1;
+        if sid == i64::from(self_id) && enchant == 0 && pet.is_none() {
+            free_cap += i128::from((max_stack - amount).max(0));
+        }
+    }
+    let overflow = (i128::from(qty) - free_cap).max(0);
+    let extra_slots = if overflow == 0 {
+        0usize
+    } else {
+        let step = i128::from(max_stack);
+        usize::try_from((overflow + step - 1) / step).unwrap_or(usize::MAX)
+    };
+    if used_slots.saturating_add(extra_slots) > max_slots {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "inventory is full",
+        ));
+    }
+    Ok(())
+}
+
 /// Credits `total_amount` of a stackable item in `i32::MAX`-safe chunks without
 /// overflowing any existing stack row.
 fn tx_add_stackable_i32_safe(
@@ -4048,17 +4102,25 @@ fn tx_add_stackable_i32_safe(
         ));
     }
     let max_stack = i64::from(i32::MAX);
-    let existing: Option<(i64, i64)> = tx
-        .query_row(
-            "SELECT id, amount FROM items \
-             WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
-             ORDER BY id LIMIT 1",
-            params![character_id, i64::from(self_id)],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(sql_err)?;
-    if let Some((row_id, row_amount)) = existing {
+    let existing_rows: Vec<(i64, i64)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+                 ORDER BY id ASC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id, i64::from(self_id)], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+    };
+    for (row_id, row_amount) in existing_rows {
+        if total_amount == 0 {
+            break;
+        }
         let room = (max_stack - row_amount).max(0);
         let add_here = total_amount.min(room);
         if add_here > 0 {
@@ -6984,40 +7046,8 @@ impl WorldStore {
             ));
         }
 
-        // Check slot availability (merging onto existing stack takes 0 new slots).
-        let (used_slots, has_stack): (usize, bool) = {
-            let mut stmt = tx
-                .prepare(
-                    "SELECT selfId, enchant, petData FROM items \
-                     WHERE characterId = ?1 AND amount > 0",
-                )
-                .map_err(sql_err)?;
-            let mut slots = 0usize;
-            let mut found = false;
-            let rows = stmt
-                .query_map(params![char_id], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                    ))
-                })
-                .map_err(sql_err)?;
-            for row in rows {
-                let (sid, enchant, pet) = row.map_err(sql_err)?;
-                slots += 1;
-                if sid == i64::from(gate_pass_item_id) && enchant == 0 && pet.is_none() {
-                    found = true;
-                }
-            }
-            (slots, found)
-        };
-        if !has_stack && max_slots > 0 && used_slots >= max_slots {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "inventory is full",
-            ));
-        }
+        // Check exact slot availability including i32::MAX overflow stack splitting.
+        tx_check_stackable_slots(&tx, char_id, gate_pass_item_id, gate_passes, max_slots)?;
         if unit_weight > 0.0 && max_load > 0.0 {
             let cur_load = tx_character_load(&tx, world_data.as_deref(), char_id)?;
             if cur_load + unit_weight * (gate_passes as f64) > max_load {
@@ -7118,36 +7148,7 @@ impl WorldStore {
             ));
         }
 
-        let (used_slots, has_stack): (usize, bool) = {
-            let mut stmt = tx
-                .prepare("SELECT selfId, enchant, petData FROM items WHERE characterId = ?1 AND amount > 0")
-                .map_err(sql_err)?;
-            let mut slots = 0usize;
-            let mut found = false;
-            let rows = stmt
-                .query_map(params![char_id], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, i64>(1)?,
-                        r.get::<_, Option<String>>(2)?,
-                    ))
-                })
-                .map_err(sql_err)?;
-            for row in rows {
-                let (sid, enchant, pet) = row.map_err(sql_err)?;
-                slots += 1;
-                if sid == i64::from(gate_pass_item_id) && enchant == 0 && pet.is_none() {
-                    found = true;
-                }
-            }
-            (slots, found)
-        };
-        if !has_stack && max_slots > 0 && used_slots >= max_slots {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "inventory is full",
-            ));
-        }
+        tx_check_stackable_slots(&tx, char_id, gate_pass_item_id, passes, max_slots)?;
 
         tx.execute(
             "INSERT INTO olympiad_nobles \

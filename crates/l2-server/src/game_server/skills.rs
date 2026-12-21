@@ -2746,7 +2746,10 @@ fn apply_combat_point_damage(
         if tid == cast.target_id || in_caster_party(bot_id) {
             continue;
         }
-        if !super::arena::check_arena_interaction(state, player_id, tid).0 {
+        if !super::arena::check_arena_interaction(state, player_id, tid).0
+            || super::olympiad::check_olympiad_interaction(state, player_id, tid)
+                .is_some_and(|(can_interact, _)| !can_interact)
+        {
             continue;
         }
         if !super::bot_visibility::bot_relation_attackable(state, viewer_clan, bot_id) {
@@ -2766,7 +2769,10 @@ fn apply_combat_point_damage(
         if npc_id == cast.target_id {
             continue;
         }
-        if !super::arena::check_arena_interaction(state, player_id, npc_id).0 {
+        if !super::arena::check_arena_interaction(state, player_id, npc_id).0
+            || super::olympiad::check_olympiad_interaction(state, player_id, npc_id)
+                .is_some_and(|(can_interact, _)| !can_interact)
+        {
             continue;
         }
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {

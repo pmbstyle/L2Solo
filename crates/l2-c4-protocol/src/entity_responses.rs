@@ -3,7 +3,7 @@
 
 use crate::wire::{wire_d_bounded, PacketWriter};
 
-/// Fixed `i32` slot layout for `encode_user_info` (`USER_INFO_INTS_LEN = 92`):
+/// Fixed `i32` slot layout for `encode_user_info` (`USER_INFO_INTS_LEN = 94`):
 /// `0..=2` x, y, z; `3` boat_id; `4` actor_id; `5..=11` race, sex, class_id, level, exp, str, dex;
 /// `12..=18` con, int, wit, men, max_hp, hp, max_mp; `19..=20` mp, sp;
 /// `21..=36` paperdoll_ids[0..16]; `37..=52` paperdoll_self_ids[0..16];
@@ -145,7 +145,7 @@ pub fn encode_user_info(
     w.finish(true)
 }
 
-/// Fixed `i32` slot layout for `encode_char_info` (`CHAR_INFO_INTS_LEN = 42`):
+/// Fixed `i32` slot layout for `encode_char_info` (`CHAR_INFO_INTS_LEN = 44`):
 /// `0..=4` x, y, z, boat_id, actor_id; `5..=7` race, sex, class_id;
 /// `8..=15` head, weapon, shield, hands, chest, pants, feet, hair_slot;
 /// `16..=19` pvp_flag, karma, cast_spd, atk_spd;

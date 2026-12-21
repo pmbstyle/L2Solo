@@ -1362,7 +1362,15 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
-        olympiad::tick_olympiad(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        olympiad::tick_olympiad(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,
