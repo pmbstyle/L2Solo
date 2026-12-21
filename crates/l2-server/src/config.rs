@@ -190,6 +190,9 @@ pub struct GeneralConfig {
     pub newbie_reward_policy: String,
     /// `[General] showMonsterLevel`: appends `Lv <n> [@]` to untitled attackable NPCs.
     pub show_monster_level: bool,
+    /// `[General] raidBossBalance`: optional 0.75x scaling for raid boss and minion templates
+    /// (default `false` preserves raw C4 overlay stats).
+    pub raid_boss_balance: bool,
 }
 
 impl Default for GeneralConfig {
@@ -210,6 +213,7 @@ impl Default for GeneralConfig {
             pk_death_drop_chance: 0.7,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
+            raid_boss_balance: false,
         }
     }
 }
@@ -955,6 +959,9 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
+    }
+    if let Some(v) = get_opt(ini, "General", "raidBossBalance") {
+        cfg.general.raid_boss_balance = parse_bool("General", "raidBossBalance", v)?;
     }
 
     // [Progression]
@@ -1797,6 +1804,39 @@ mod native_section_tests {
                 "invalid [Enchant] config must be rejected: {bad}"
             );
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_general_raid_boss_balance_flag() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_cfg_rbb_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+
+        std::fs::write(&path, "[General]\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(!cfg.general.raid_boss_balance, "default must be false");
+
+        std::fs::write(&path, "[General]\nraidBossBalance = true\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(cfg.general.raid_boss_balance, "true must enable flag");
+
+        std::fs::write(&path, "[General]\nraidBossBalance = false\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert!(!cfg.general.raid_boss_balance, "explicit false must keep flag off");
+
+        std::fs::write(&path, "[General]\nraidBossBalance = maybe\n").unwrap();
+        assert!(
+            load_config_with_env(Some(&path), None, None, &CliOverrides::default()).is_err(),
+            "invalid boolean must be rejected"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

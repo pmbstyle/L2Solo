@@ -237,7 +237,7 @@
         "affectedIdsAudited": {
           "grandBoss": 12,
           "raidBalance": 586,
-          "missingServiceNpcs": 3
+          "missingServiceNpcs": 0
         },
         "perQuestScriptsModeledInLean": 0,
         "uncheckedLedger": [

@@ -216,15 +216,37 @@ fn apply_damage_inner(
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
 ) -> i32 {
-    if attacker_id != target_id
-        && (!super::arena::check_arena_interaction(state, attacker_id, target_id).0
-            || super::olympiad::check_olympiad_interaction(state, attacker_id, target_id)
-                .is_some_and(|(can_interact, _)| !can_interact))
+    let effective_attacker_id = state
+        .npc_world
+        .summons
+        .get(&attacker_id)
+        .map(|s| s.owner_char_id as u32)
+        .unwrap_or(attacker_id);
+    let effective_target_id = state
+        .npc_world
+        .summons
+        .get(&target_id)
+        .map(|s| s.owner_char_id as u32)
+        .unwrap_or(target_id);
+    if effective_attacker_id != effective_target_id
+        && (!super::arena::check_arena_interaction(state, effective_attacker_id, effective_target_id).0
+            || super::olympiad::check_olympiad_interaction(
+                state,
+                effective_attacker_id,
+                effective_target_id,
+            )
+            .is_some_and(|(can_interact, _)| !can_interact))
     {
         return 0;
     }
     if super::arena::is_arena_opponent(state, target_id) {
-        return super::arena::apply_damage_to_opponent(state, attacker_id, target_id, damage, outbound);
+        return super::arena::apply_damage_to_opponent(
+            state,
+            effective_attacker_id,
+            target_id,
+            damage,
+            outbound,
+        );
     }
     if super::siege::is_castle_door_id(state, target_id) {
         return super::siege::apply_damage_to_door(state, attacker_id, target_id, damage, outbound);
@@ -725,9 +747,15 @@ fn apply_damage_to_player(
     let new_hp = (snap.hp - hp_dmg).max(0.0);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
     if hp_lost > 0 || cp_absorbed > 0.0 {
+        let olympiad_attacker_id = state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .map(|s| s.owner_char_id as u32)
+            .unwrap_or(attacker_id);
         super::olympiad::on_player_damage(
             state,
-            attacker_id,
+            olympiad_attacker_id,
             player_id,
             (hp_dmg + cp_absorbed).round() as i32,
         );

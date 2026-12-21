@@ -1,0 +1,184 @@
+[
+  {
+    "selfId": 8126,
+    "template": {
+      "kind": "Npc",
+      "name": "Blacksmith of Mammon",
+      "title": "Seven Signs",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 688.86,
+      "pAtkRnd": 10,
+      "pDef": 295.92,
+      "mAtk": 470.4,
+      "mDef": 216.54,
+      "accur": 4.75,
+      "atkSpd": 253,
+      "castSpd": 333,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 50,
+      "run": 120
+    },
+    "vitals": {
+      "maxHp": 2444.47,
+      "maxMp": 1345.8,
+      "revHp": 7.5,
+      "revMp": 2.7,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 21
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    }
+  },
+  {
+    "selfId": 90001,
+    "template": {
+      "kind": "Npc",
+      "name": "Crystallization Station",
+      "title": "Item Crystallizer",
+      "level": 70,
+      "hostile": false,
+      "displayId": 8126
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 688.86,
+      "pAtkRnd": 10,
+      "pDef": 295.92,
+      "mAtk": 470.4,
+      "mDef": 216.54,
+      "accur": 4.75,
+      "atkSpd": 253,
+      "castSpd": 333,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 50,
+      "run": 120
+    },
+    "vitals": {
+      "maxHp": 2444.47,
+      "maxMp": 1345.8,
+      "revHp": 7.5,
+      "revMp": 2.7,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 22
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    }
+  },
+  {
+    "selfId": 90002,
+    "template": {
+      "kind": "Npc",
+      "name": "Surveyor Mara",
+      "title": "Giants' Cave Survey",
+      "level": 70,
+      "hostile": false,
+      "displayId": 8833
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 688.86,
+      "pAtkRnd": 10,
+      "pDef": 295.92,
+      "mAtk": 470.4,
+      "mDef": 216.54,
+      "accur": 4.75,
+      "atkSpd": 253,
+      "castSpd": 333,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 50,
+      "run": 120
+    },
+    "vitals": {
+      "maxHp": 2444.47,
+      "maxMp": 1345.8,
+      "revHp": 7.5,
+      "revMp": 2.7,
+      "corpseTime": 7000
+    },
+    "collision": {
+      "radius": 10,
+      "size": 22
+    },
+    "equipment": {
+      "weapon": 0,
+      "shield": 0,
+      "reuseTime": 0
+    },
+    "clan": {
+      "clanName": "",
+      "helpRadius": 0
+    },
+    "rewards": {
+      "exp": 0,
+      "sp": 0
+    }
+  }
+]

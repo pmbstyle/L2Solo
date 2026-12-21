@@ -1,0 +1,244 @@
+[
+  {
+    "selfId": 5808,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Party Mask",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6843,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Cat Ear",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6844,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Lady's Hair Pin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6845,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Pirate's Eye Patch",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6846,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Monocle",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7680,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Raccoon Ears",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7681,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Outlaw's Eyepatch",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7682,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Maiden's Hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7683,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Rabbit Ears",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7695,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Forget-me-not Hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7696,
+    "template": {
+      "kind": "Armor.None",
+      "name": "Daisy Hairpin",
+      "class1": 1,
+      "class2": 1,
+      "mass": 10,
+      "price": 500000
+    },
+    "stats": {
+      "pDef": 0,
+      "mDef": 0,
+      "evasion": 0,
+      "maxMp": 0
+    },
+    "etc": {
+      "slot": 16,
+      "rank": "none",
+      "cristals": 0
+    }
+  }
+]

@@ -52,7 +52,7 @@
     ]
   },
   "references": {
-    "note": "Read-only content audits against the repository data snapshot at develop ecc75441a; Grand Boss overlay is registered separately as data-verified npc.grand_boss_overlay (issue 328); RaidBossBalance 0.75 policy and service-NPC/AI overlays remain open (issue 335/new issue)."
+    "note": "Read-only content audits against the repository data snapshot; Grand Boss overlay is registered as npc.grand_boss_overlay (TON14/L2Solo#328), service NPCs 8126/90001/90002 are present in c4_service_npcs.json, ai.json is loaded into npc_ai_types, and 0.75x RaidBossBalance is gated behind opt-in [General] raidBossBalance (TON14/L2Solo#335)."
   },
   "vectors": [
     {
@@ -63,28 +63,24 @@
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
       "expected": {
-        "dataUniqueIds": 3750,
+        "dataUniqueIds": 3753,
         "nativeSynthetic": 32,
-        "nativeTotal": 3782,
+        "nativeTotal": 3785,
         "preCutoverTotal": 3785,
         "winnerDiffs": 0,
-        "missingIds": [
-          8126,
-          90001,
-          90002
-        ],
+        "missingIds": [],
         "serviceNpcs": [
           {
             "id": 8126,
-            "present": false
+            "present": true
           },
           {
             "id": 90001,
-            "present": false
+            "present": true
           },
           {
             "id": 90002,
-            "present": false
+            "present": true
           }
         ],
         "excludedFiles": [
@@ -131,7 +127,11 @@
           90001,
           90002
         ],
-        "presentInData": [],
+        "presentInData": [
+          8126,
+          90001,
+          90002
+        ],
         "preCutoverOverlays": {
           "8126": "GiranMammon",
           "90001": "GiranCrystallizationStation",
@@ -139,11 +139,7 @@
         }
       },
       "expected": {
-        "missingFromNative": [
-          8126,
-          90001,
-          90002
-        ],
+        "missingFromNative": [],
         "syntheticGatekeepersPresent": 32
       },
       "provenance": {
@@ -192,7 +188,7 @@
             "revHp": 88
           }
         },
-        "policy": "unresolved (issue 335)"
+        "policy": "opt-in [General] raidBossBalance (default false, TON14/L2Solo#335)"
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -596,7 +592,7 @@
         "coveredRows": 3421,
         "uniqueRows": 3742,
         "uncovered": 321,
-        "nativeReadsAiJson": false
+        "nativeReadsAiJson": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -895,15 +891,11 @@
       "expected": {
         "lateTownPresent": false,
         "zigguratSynthetic": 28,
-        "mammon8126Present": false,
-        "crystal90001Present": false,
-        "mara90002Present": false,
-        "missing": [
-          8126,
-          90001,
-          90002
-        ],
-        "nativeTotal": 3782,
+        "mammon8126Present": true,
+        "crystal90001Present": true,
+        "mara90002Present": true,
+        "missing": [],
+        "nativeTotal": 3785,
         "preCutoverTotal": 3785
       },
       "provenance": {

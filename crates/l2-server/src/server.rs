@@ -187,7 +187,11 @@ impl ServerRuntime {
     /// Boots world data, crash-safe persistence, `GameServer`, and `AuthServer`.
     pub fn start(config: ServerConfig) -> Result<Self, ServerError> {
         let world_data = if config.runtime.data_dir.exists() {
-            Arc::new(LoadedWorldData::load_from_dir(&config.runtime.data_dir)?)
+            let mut loaded = LoadedWorldData::load_from_dir(&config.runtime.data_dir)?;
+            if config.general.raid_boss_balance {
+                loaded.apply_raid_boss_balance();
+            }
+            Arc::new(loaded)
         } else {
             eprintln!(
                 "l2-server: data directory '{}' not found, using built-in minimal C4 dataset",
