@@ -777,6 +777,11 @@ impl WorldStore {
                 weapon_item_id INTEGER,
                 win_count INTEGER NOT NULL DEFAULT 1,
                 updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS raid_boss_state (
+                boss_id INTEGER PRIMARY KEY,
+                respawn_at_ms INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
             );",
         )
         .map_err(sql_err)?;
@@ -856,6 +861,60 @@ impl WorldStore {
 
     pub fn db_path(&self) -> &Path {
         &self.db_path
+    }
+
+    /// Persists a Grand Boss respawn deadline (epoch ms) so restarts preserve remaining cooldown.
+    pub fn save_raid_boss_respawn(
+        &self,
+        boss_id: u32,
+        respawn_at_ms: i64,
+        updated_at: i64,
+    ) -> io::Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO raid_boss_state (boss_id, respawn_at_ms, updated_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(boss_id) DO UPDATE SET
+                   respawn_at_ms = excluded.respawn_at_ms,
+                   updated_at = excluded.updated_at",
+                params![i64::from(boss_id), respawn_at_ms, updated_at],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Loads all persisted Grand Boss respawn deadlines (`boss_id -> respawn_at_ms`).
+    pub fn load_raid_boss_respawns(&self) -> io::Result<Vec<(u32, i64)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT boss_id, respawn_at_ms FROM raid_boss_state")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                let id: i64 = r.get(0)?;
+                let at: i64 = r.get(1)?;
+                Ok((u32::try_from(id).unwrap_or(0), at))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, at) = row.map_err(sql_err)?;
+            if id > 0 {
+                out.push((id, at));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Deletes a Grand Boss respawn deadline once the boss has respawned.
+    pub fn delete_raid_boss_respawn(&self, boss_id: u32) -> io::Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM raid_boss_state WHERE boss_id = ?1",
+                params![i64::from(boss_id)],
+            )
+            .map_err(sql_err)?;
+        Ok(())
     }
 
     fn build_item_record_with(
@@ -10026,7 +10085,27 @@ impl WorldStore {
                     |r| r.get(0),
                 )
                 .map_err(|e| WarehouseError::Io(sql_err(e)))?;
-            if owned_adena - deposited_adena < total_fee {
+            let remaining = owned_adena.checked_sub(deposited_adena).unwrap_or(-1);
+            // Validate fee sufficiency via the proven `warehouse_deposit` core
+            // without falsely rejecting legacy multi-stack Adena totals > MAX_ADENA.
+            let verified = if remaining >= 0 {
+                let capped_bal = (remaining as u64).min(l2_economy_verified::MAX_ADENA);
+                u64::try_from(total_fee).ok().and_then(|fee| {
+                    l2_economy_verified::warehouse_deposit(
+                        l2_economy_verified::WarehouseState {
+                            inv_adena: capped_bal,
+                            inv_item: 1,
+                            wh_adena: 0,
+                            wh_item: 0,
+                        },
+                        1,
+                        fee,
+                    )
+                })
+            } else {
+                None
+            };
+            if verified.is_none() {
                 return Err(WarehouseError::NotEnoughAdena);
             }
         }
@@ -10207,7 +10286,29 @@ impl WorldStore {
             let Some((db_self_id, db_name, db_amount, db_enchant, pet_data)) = row else {
                 return Err(WarehouseError::InvalidTransfer);
             };
-            if db_self_id != i64::from(line.self_id) || db_amount < line.amount {
+            let withdraw_ok = if db_amount >= line.amount
+                && line.amount > 0
+                && u64::try_from(line.amount)
+                    .is_ok_and(|take| take <= l2_economy_verified::MAX_STACK)
+            {
+                let wh_amt = u64::try_from(db_amount)
+                    .unwrap_or(0)
+                    .min(l2_economy_verified::MAX_STACK);
+                let take = u64::try_from(line.amount).unwrap_or(0).min(wh_amt);
+                l2_economy_verified::warehouse_withdraw(
+                    l2_economy_verified::WarehouseState {
+                        inv_adena: 0,
+                        inv_item: 0,
+                        wh_adena: 0,
+                        wh_item: wh_amt,
+                    },
+                    take,
+                )
+                .is_some()
+            } else {
+                false
+            };
+            if db_self_id != i64::from(line.self_id) || !withdraw_ok {
                 return Err(WarehouseError::InvalidTransfer);
             }
             let is_stackable = line.stackable && pet_data.is_none();
@@ -15588,6 +15689,29 @@ mod native_persistence_tests {
         assert_eq!(loaded[0].adena, 4321);
         assert_eq!(loaded[0].class_id, 56);
         assert_eq!(store.character_by_id(member).unwrap().class_id, 56);
+        let _ = fs::remove_file(&db);
+    }
+
+    #[test]
+    fn raid_boss_state_roundtrip_persists_and_deletes() {
+        let db = temp_db("raid_boss_state");
+        let (store, _) = WorldStore::open(&db).unwrap();
+        assert!(store.load_raid_boss_respawns().unwrap().is_empty());
+        store.save_raid_boss_respawn(12001, 1_700_000_000_000, 1_699_999_000_000).unwrap();
+        store.save_raid_boss_respawn(12052, 1_700_010_000_000, 1_699_999_000_000).unwrap();
+        // Upsert updates existing deadline.
+        store.save_raid_boss_respawn(12001, 1_700_020_000_000, 1_699_999_500_000).unwrap();
+        let mut loaded = store.load_raid_boss_respawns().unwrap();
+        loaded.sort_by_key(|(id, _)| *id);
+        assert_eq!(loaded, vec![(12001, 1_700_020_000_000), (12052, 1_700_010_000_000)]);
+        drop(store);
+        // Survives reopen (server restart).
+        let (reopened, _) = WorldStore::open(&db).unwrap();
+        let mut loaded2 = reopened.load_raid_boss_respawns().unwrap();
+        loaded2.sort_by_key(|(id, _)| *id);
+        assert_eq!(loaded2, vec![(12001, 1_700_020_000_000), (12052, 1_700_010_000_000)]);
+        reopened.delete_raid_boss_respawn(12001).unwrap();
+        assert_eq!(reopened.load_raid_boss_respawns().unwrap(), vec![(12052, 1_700_010_000_000)]);
         let _ = fs::remove_file(&db);
     }
 

@@ -625,7 +625,20 @@ fn apply_damage_to_npc(
             .npc_world
             .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));
         if let Some(bp) = blueprint {
-            state.npc_world.schedule_respawn(bp, now_ms);
+            let boss_id = bp.template.self_id;
+            if let Some(delay_ms) = state.npc_world.schedule_respawn(bp, now_ms) {
+                if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
+                    if let Some((_, store)) = refresh {
+                        let epoch_now = state.epoch_now_ms();
+                        let respawn_at_ms = epoch_now.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
+                        if let Ok(st) = store.lock() {
+                            if let Err(err) = st.save_raid_boss_respawn(boss_id, respawn_at_ms, epoch_now) {
+                                eprintln!("l2-server: failed to persist raid_boss_state for {boss_id}: {err}");
+                            }
+                        }
+                    }
+                }
+            }
         }
         return hp_lost;
     }

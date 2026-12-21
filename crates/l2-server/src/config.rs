@@ -462,6 +462,7 @@ pub struct ServerConfig {
     pub sieges: SiegesConfig,
     pub clan_wars: ClanWarsConfig,
     pub seven_signs: SevenSignsConfig,
+    pub enchant: l2_items_core::enchant_rules::EnchantConfig,
 }
 
 impl ServerConfig {
@@ -766,6 +767,32 @@ fn parse_i64_nonneg(section: &str, key: &str, raw: &str) -> Result<i64, ConfigEr
             value: raw.to_string(),
             reason: err.to_string(),
         })?;
+    if val < 0 {
+        return Err(ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: "expected non-negative integer".to_string(),
+        });
+    }
+    Ok(val)
+}
+
+fn parse_chance_pct(section: &str, key: &str, raw: &str) -> Result<f64, ConfigError> {
+    let val = parse_nonneg_f64(section, key, raw)?;
+    if val > 100.0 {
+        return Err(ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: "expected chance percentage in [0, 100]".to_string(),
+        });
+    }
+    Ok(val)
+}
+
+fn parse_i32_nonneg(section: &str, key: &str, raw: &str) -> Result<i32, ConfigError> {
+    let val = parse_i32_auto(section, key, raw)?;
     if val < 0 {
         return Err(ConfigError::InvalidValue {
             section: section.to_string(),
@@ -1117,6 +1144,65 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "SevenSigns", "mammonMinutes") {
         cfg.seven_signs.mammon_minutes = parse_u32("SevenSigns", "mammonMinutes", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "weaponChance") {
+        cfg.enchant.weapon_chance = parse_chance_pct("Enchant", "weaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "mageWeaponChance") {
+        cfg.enchant.mage_weapon_chance = parse_chance_pct("Enchant", "mageWeaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "armorChance") {
+        cfg.enchant.armor_chance = parse_chance_pct("Enchant", "armorChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "accessoryChance") {
+        cfg.enchant.accessory_chance = parse_chance_pct("Enchant", "accessoryChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "blessedWeaponChance") {
+        cfg.enchant.blessed_weapon_chance =
+            parse_chance_pct("Enchant", "blessedWeaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "blessedMageWeaponChance") {
+        cfg.enchant.blessed_mage_weapon_chance =
+            parse_chance_pct("Enchant", "blessedMageWeaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "blessedArmorChance") {
+        cfg.enchant.blessed_armor_chance =
+            parse_chance_pct("Enchant", "blessedArmorChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "blessedAccessoryChance") {
+        cfg.enchant.blessed_accessory_chance =
+            parse_chance_pct("Enchant", "blessedAccessoryChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "crystalWeaponChance") {
+        cfg.enchant.crystal_weapon_chance =
+            parse_chance_pct("Enchant", "crystalWeaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "crystalMageWeaponChance") {
+        cfg.enchant.crystal_mage_weapon_chance =
+            parse_chance_pct("Enchant", "crystalMageWeaponChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "crystalArmorChance") {
+        cfg.enchant.crystal_armor_chance =
+            parse_chance_pct("Enchant", "crystalArmorChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "crystalAccessoryChance") {
+        cfg.enchant.crystal_accessory_chance =
+            parse_chance_pct("Enchant", "crystalAccessoryChance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "maxWeapon") {
+        cfg.enchant.max_weapon = parse_i32_nonneg("Enchant", "maxWeapon", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "maxArmor") {
+        cfg.enchant.max_armor = parse_i32_nonneg("Enchant", "maxArmor", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "maxAccessory") {
+        cfg.enchant.max_accessory = parse_i32_nonneg("Enchant", "maxAccessory", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "safeMax") {
+        cfg.enchant.safe_max = parse_i32_nonneg("Enchant", "safeMax", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Enchant", "safeMaxFull") {
+        cfg.enchant.safe_max_full = parse_i32_nonneg("Enchant", "safeMaxFull", v)?;
     }
 
     // Apply CLI overrides last
@@ -1663,5 +1749,54 @@ mod native_section_tests {
         assert!(cfg.observer.enabled);
         assert_eq!(cfg.observer.port, 28088);
         assert!(cfg.game.allow_direct_zero_auth);
+    }
+
+    #[test]
+    fn parses_enchant_section_and_rejects_out_of_range_chance() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_enchant_cfg_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("enchant.ini");
+        std::fs::write(
+            &path,
+            "[Enchant]\nweaponChance = 75\nmageWeaponChance = 45\narmorChance = 60\naccessoryChance = 55\nblessedWeaponChance = 80\nblessedMageWeaponChance = 50\nblessedArmorChance = 62\nblessedAccessoryChance = 58\ncrystalWeaponChance = 90\ncrystalMageWeaponChance = 48\ncrystalArmorChance = 65\ncrystalAccessoryChance = 59\nmaxWeapon = 16\nmaxArmor = 12\nmaxAccessory = 10\nsafeMax = 4\nsafeMaxFull = 5\n",
+        )
+        .unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default())
+            .expect("parse valid [Enchant]");
+        assert_eq!(cfg.enchant.weapon_chance, 75.0);
+        assert_eq!(cfg.enchant.mage_weapon_chance, 45.0);
+        assert_eq!(cfg.enchant.armor_chance, 60.0);
+        assert_eq!(cfg.enchant.accessory_chance, 55.0);
+        assert_eq!(cfg.enchant.blessed_weapon_chance, 80.0);
+        assert_eq!(cfg.enchant.blessed_mage_weapon_chance, 50.0);
+        assert_eq!(cfg.enchant.blessed_armor_chance, 62.0);
+        assert_eq!(cfg.enchant.blessed_accessory_chance, 58.0);
+        assert_eq!(cfg.enchant.crystal_weapon_chance, 90.0);
+        assert_eq!(cfg.enchant.crystal_mage_weapon_chance, 48.0);
+        assert_eq!(cfg.enchant.crystal_armor_chance, 65.0);
+        assert_eq!(cfg.enchant.crystal_accessory_chance, 59.0);
+        assert_eq!(cfg.enchant.max_weapon, 16);
+        assert_eq!(cfg.enchant.max_armor, 12);
+        assert_eq!(cfg.enchant.max_accessory, 10);
+        assert_eq!(cfg.enchant.safe_max, 4);
+        assert_eq!(cfg.enchant.safe_max_full, 5);
+
+        for bad in [
+            "[Enchant]\nweaponChance = 101\n",
+            "[Enchant]\nweaponChance = -1\n",
+            "[Enchant]\nweaponChance = NaN\n",
+            "[Enchant]\nmaxWeapon = -1\n",
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            assert!(
+                load_config_with_env(Some(&path), None, None, &CliOverrides::default()).is_err(),
+                "invalid [Enchant] config must be rejected: {bad}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

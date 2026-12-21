@@ -267,8 +267,36 @@ pub(super) fn start_player_move_to(
     let cur_x = f64_to_i32(f64::from(snap.x));
     let cur_y = f64_to_i32(f64::from(snap.y));
     let cur_z = f64_to_i32(f64::from(snap.z));
-    // Native hot path has no geodata/water loader yet; delegate through the
-    // single pure helper so the contract stays unified once loaded.
+    let actor_size = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .map(|a| a.size)
+        .unwrap_or(0.0);
+    // Skip synchronous `.l2j` region loads when distance exceeds the geodata
+    // destination-check cap (`resolve_player_move_destination` ignores geo there).
+    let move_dist = (f64::from(dst_x) - f64::from(cur_x)).hypot(f64::from(dst_y) - f64::from(cur_y));
+    let within_geo_cap =
+        move_dist.is_finite() && move_dist <= l2_world_data::movement::PLAYER_MOVE_GEO_MAX_DISTANCE;
+    let has_geo_from = within_geo_cap && state.geodata.has_region_for(cur_x, cur_y);
+    let has_geo_to = within_geo_cap && state.geodata.has_region_for(dst_x, dst_y);
+    let start_cell_z = if has_geo_from {
+        state.geodata.floor_z(cur_x, cur_y, cur_z).unwrap_or(cur_z)
+    } else {
+        cur_z
+    };
+    let end_cell_z = if has_geo_to {
+        state.geodata.floor_z(dst_x, dst_y, dst_z).unwrap_or(dst_z)
+    } else {
+        dst_z
+    };
+    let can_walk_straight = if has_geo_from && has_geo_to {
+        state
+            .geodata
+            .can_walk_straight((cur_x, cur_y, start_cell_z), (dst_x, dst_y, end_cell_z))
+    } else {
+        true
+    };
     let (dst_x, dst_y, dst_z) = l2_world_data::movement::resolve_player_move_destination(
         &l2_world_data::movement::PlayerMoveDestInput {
             from_x: cur_x,
@@ -277,12 +305,12 @@ pub(super) fn start_player_move_to(
             to_x: dst_x,
             to_y: dst_y,
             dst_z: f64::from(dst_z),
-            size: 0.0,
-            has_geo_from: false,
-            has_geo_to: false,
-            start_cell_z: cur_z,
-            end_cell_z: dst_z,
-            can_walk_straight: true,
+            size: actor_size,
+            has_geo_from,
+            has_geo_to,
+            start_cell_z,
+            end_cell_z,
+            can_walk_straight,
             flying: false,
             state_water: false,
             in_water: false,
@@ -808,5 +836,68 @@ impl GameRuntime {
             now_ms,
             outbound,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn move_to_location_wires_geodata_floor_wall_block_and_actor_size() {
+        let mut geo = geodata::NativeGeodata::new(std::path::PathBuf::new());
+        let (idx, bytes) = geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
+        geo.register_test_region(20, 18, idx, bytes).unwrap();
+        // Clear line on y=400 stays walkable; line through wall at (300, 100) is blocked.
+        assert!(geo.has_region_for(100, 100));
+        assert_eq!(geo.floor_z(100, 100, -180), Some(-200));
+        assert!(!geo.can_walk_straight((100, 100, -200), (500, 100, -200)));
+        assert!(geo.can_walk_straight((100, 400, -200), (500, 400, -200)));
+        // Blocked straight line leaves `to_z = dst_z + size` (-177) unchanged;
+        // clear straight line snaps destination Z to geodata floor `end_cell_z` (-200).
+        let blocked = l2_world_data::movement::resolve_player_move_destination(
+            &l2_world_data::movement::PlayerMoveDestInput {
+                from_x: 100,
+                from_y: 100,
+                from_z: -200,
+                to_x: 500,
+                to_y: 100,
+                dst_z: -200.0,
+                size: 23.0,
+                has_geo_from: true,
+                has_geo_to: true,
+                start_cell_z: -200,
+                end_cell_z: -200,
+                can_walk_straight: false,
+                flying: false,
+                state_water: false,
+                in_water: false,
+                boat: false,
+                boat_id: 0,
+            },
+        );
+        assert_eq!(blocked, (500, 100, -177));
+        let clear = l2_world_data::movement::resolve_player_move_destination(
+            &l2_world_data::movement::PlayerMoveDestInput {
+                from_x: 100,
+                from_y: 400,
+                from_z: -200,
+                to_x: 500,
+                to_y: 400,
+                dst_z: -200.0,
+                size: 23.0,
+                has_geo_from: true,
+                has_geo_to: true,
+                start_cell_z: -200,
+                end_cell_z: -200,
+                can_walk_straight: true,
+                flying: false,
+                state_water: false,
+                in_water: false,
+                boat: false,
+                boat_id: 0,
+            },
+        );
+        assert_eq!(clear, (500, 400, -200));
     }
 }
