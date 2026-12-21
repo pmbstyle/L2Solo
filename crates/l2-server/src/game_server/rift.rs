@@ -702,6 +702,25 @@ pub(super) fn tick_rift(
     if !state.sim.rift.pending_wipe_exits.is_empty() {
         let wipes = std::mem::take(&mut state.sim.rift.pending_wipe_exits);
         for party_id in wipes {
+            if !state.sim.rift.is_party_in_rift(party_id) {
+                continue;
+            }
+            let any_alive = state
+                .sim
+                .parties
+                .members_of(party_id)
+                .map(|m| {
+                    m.iter().any(|&mid| {
+                        state
+                            .hot_world
+                            .get_entity(mid as u32)
+                            .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0)
+                    })
+                })
+                .unwrap_or(false);
+            if any_alive {
+                continue;
+            }
             exit_party_from_rift(
                 state,
                 party_id,
@@ -890,6 +909,7 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: x as i32,
                 home_y: y as i32,
                 home_z: z as i32,
@@ -1119,11 +1139,60 @@ mod tests {
             let _ = state.hot_world.set_position(88_001, npc_pos.0, npc_pos.1, npc_pos.2);
         }
 
-        // 2. Member too far from Rift Post blocks entry even with fragments.
-        give_fragments(&runtime, leader_id, 10);
-        give_fragments(&runtime, leader_id, 10); // 20 total (split-stack / merged stack test)
+        // 2. Runtime negative controls: missing fragments, non-leader entry, wrong bracket level, member too far.
         {
             let mut state = runtime.state.lock().unwrap();
+            assert!(try_enter_rift(
+                &runtime.store,
+                &mut state,
+                c1,
+                leader_id,
+                RiftBracket::Recruit,
+                Some(npc_pos),
+                1_000,
+                DEFAULT_AOI_RADIUS,
+                false,
+                &mut out,
+            )
+            .is_err(), "missing fragments must block entry");
+            assert!(!state.sim.rift.is_party_in_rift(party_id));
+        }
+
+        give_fragments(&runtime, leader_id, 10);
+        give_fragments(&runtime, leader_id, 10); // 20 total
+        give_fragments(&runtime, member_id, 20);
+        {
+            let mut state = runtime.state.lock().unwrap();
+            assert!(try_enter_rift(
+                &runtime.store,
+                &mut state,
+                c2,
+                member_id,
+                RiftBracket::Recruit,
+                Some(npc_pos),
+                1_000,
+                DEFAULT_AOI_RADIUS,
+                false,
+                &mut out,
+            )
+            .is_err(), "non-leader entry must be rejected");
+            assert_eq!(fragment_count(&runtime, member_id), 20);
+
+            assert!(try_enter_rift(
+                &runtime.store,
+                &mut state,
+                c1,
+                leader_id,
+                RiftBracket::Hero,
+                Some(npc_pos),
+                1_000,
+                DEFAULT_AOI_RADIUS,
+                false,
+                &mut out,
+            )
+            .is_err(), "wrong bracket level must be rejected");
+            assert_eq!(fragment_count(&runtime, leader_id), 20);
+
             let _ = state.hot_world.set_position(member_id as u32, npc_pos.0 + 500.0, npc_pos.1, npc_pos.2);
             let res = try_enter_rift(
                 &runtime.store,
@@ -1245,7 +1314,18 @@ mod tests {
                 state.sim.rift.pending_wipe_exits.contains(&party_id),
                 "wipe exit must be deferred until tick_rift"
             );
+            // If a member revives before tick_rift runs, the deferred wipe exit must be skipped.
+            let lsnap_rev = state.hot_world.get_entity(leader_id as u32).unwrap();
+            state.hot_world.set_flags(leader_id as u32, lsnap_rev.flags | FLAG_ALIVE);
             tick_rift(&mut state, 100_001, DEFAULT_AOI_RADIUS, false, &mut out);
+            assert!(
+                state.sim.rift.is_party_in_rift(party_id),
+                "revived member must cancel deferred wipe exit"
+            );
+            // Kill again and drain -> exits cleanly.
+            state.hot_world.set_flags(leader_id as u32, lsnap_rev.flags & !FLAG_ALIVE);
+            on_player_died(&mut state, member_id);
+            tick_rift(&mut state, 100_002, DEFAULT_AOI_RADIUS, false, &mut out);
             assert!(!state.sim.rift.is_party_in_rift(party_id));
             assert!(!state.sessions[&c1].in_rift);
             assert!(!state.sessions[&c2].in_rift);

@@ -10,7 +10,7 @@
 | adapter-results.json | `b3b55647905bd15be98373780b8d0a98fbc2c9b061f91218d36878833123dc06` | 193,082 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `31ec072ccda4eed15c3cc8ed93438171caa3781b581395861cb4e2b05f2fb20e` | 7,452 |
-| runtime-wiring.json | `5649378529b1cb2a024b34180fc6d7b36e395e854b19d0ed8ad8fb8d086d62f3` | 68,951 |
+| runtime-wiring.json | `2fc5f6dbb2f3ebed848303eefde3f729a339e380d3a944fdf0c735bb9e9ff207` | 70,540 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f` | 2,553 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 221 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 206 / core-only 9 / data-only 6 (total 221) |
+| Runtime wiring breakdown | runtime-wired 213 / core-only 2 / data-only 6 (total 221) |
 
 ## Advisory vs blocking groups
 
@@ -56,7 +56,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | --- | --- | --- | --- |
 | `adena.wire_cap` | pass | runtime-wired | - |
 | `aggro.detection` | pass | runtime-wired | - |
-| `aggro.festival_swarm` | pass | core-only | - |
+| `aggro.festival_swarm` | pass | runtime-wired | - |
 | `aggro.social_assist` | pass | runtime-wired | - |
 | `aggro.spawn_grace` | pass | runtime-wired | - |
 | `aggro.target_validity` | pass | runtime-wired | - |
@@ -116,7 +116,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `enchant.outcome_and_break` | pass | runtime-wired | - |
 | `enchant.stat_scaling` | pass | runtime-wired | - |
 | `enchant.valid_target` | pass | runtime-wired | - |
-| `event.seven_signs_festival_kill` | pass | core-only | - |
+| `event.seven_signs_festival_kill` | pass | runtime-wired | - |
 | `exp.acquired_exp` | pass | runtime-wired | - |
 | `exp.kill_pipeline_rounding` | pass | runtime-wired | - |
 | `exp.kill_reward_eligibility` | pass | runtime-wired | - |
@@ -148,9 +148,9 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `karma.town_travel_bot` | pass | runtime-wired | - |
 | `magic.resist_outcome` | pass | runtime-wired | - |
 | `magic.success_rate` | pass | runtime-wired | - |
-| `manor.harvest_chance_and_yield` | pass | core-only | - |
+| `manor.harvest_chance_and_yield` | pass | runtime-wired | - |
 | `manor.seed_catalog` | pass | data-only | - |
-| `manor.sow_chance` | pass | core-only | - |
+| `manor.sow_chance` | pass | runtime-wired | - |
 | `math.f64_rounding` | pass | runtime-wired | - |
 | `movement.fall_damage` | pass | runtime-wired | - |
 | `movement.heading` | pass | runtime-wired | - |
@@ -216,12 +216,12 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `sa.attack_angle` | pass | runtime-wired | - |
 | `sa.weapon_passives` | pass | runtime-wired | - |
 | `servitor.exp_penalty` | pass | runtime-wired | - |
-| `seven_signs.certificates` | pass | core-only | - |
+| `seven_signs.certificates` | pass | runtime-wired | - |
 | `seven_signs.claim_and_cash` | pass | runtime-wired | - |
 | `seven_signs.contribution_exchange` | pass | runtime-wired | - |
 | `seven_signs.faction_join` | pass | runtime-wired | - |
-| `seven_signs.festival_round` | pass | core-only | - |
-| `seven_signs.mammon_market_forge` | pass | core-only | - |
+| `seven_signs.festival_round` | pass | runtime-wired | - |
+| `seven_signs.mammon_market_forge` | pass | runtime-wired | - |
 | `seven_signs.standings_and_seals` | pass | runtime-wired | - |
 | `shop.buy_guards` | pass | runtime-wired | - |
 | `shop.sell_price_and_guards` | pass | runtime-wired | - |

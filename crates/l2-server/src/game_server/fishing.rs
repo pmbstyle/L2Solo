@@ -541,7 +541,7 @@ fn handle_fight_action(
         rod_item_id: rod_id,
         lure_item_id: lure_id,
     }) {
-        send_fishing_msg(state, conn_id, err.message(), outbound);
+        cancel_fishing(state, conn_id, err.message(), outbound);
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return true;
@@ -875,7 +875,13 @@ pub(super) fn handle_bypass_fisherman(
                 .map(|s| {
                     candidates
                         .into_iter()
-                        .filter(|sk| !s.known_skills.contains_key(&(sk.self_id as i32)))
+                        .filter(|sk| {
+                            s.known_skills
+                                .get(&(sk.self_id as i32))
+                                .map(|&(lvl, _)| lvl)
+                                .unwrap_or(0)
+                                <= 0
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
@@ -884,20 +890,19 @@ pub(super) fn handle_bypass_fisherman(
             } else {
                 let sp_cost = missing.len() as i64 * FISHING_SKILL_SP_COST;
                 let learn_res = match runtime.store.lock() {
-                    Ok(mut st) => {
-                        let Some(ch) = st.character_by_id(char_id) else {
-                            return;
-                        };
-                        if ch.sp < sp_cost {
-                            Err(format!("You need {sp_cost} SP to learn these fishing skills (have {}).", ch.sp))
-                        } else {
-                            let new_sp = ch.sp - sp_cost;
-                            st.record_experience(char_id, ch.level, ch.exp, new_sp, true)
-                                .and_then(|_| st.upsert_skills(char_id, &missing))
-                                .map(|()| new_sp)
-                                .map_err(|_| "Failed to learn fishing skills.".to_string())
+                    Ok(mut st) => match st.upsert_skills_with_sp_debit(char_id, sp_cost, &missing) {
+                        Ok(new_sp) => Ok(new_sp),
+                        Err(err) if err.kind() == std::io::ErrorKind::InvalidInput => {
+                            let have_sp = st
+                                .character_by_id(char_id)
+                                .map(|c| c.sp)
+                                .unwrap_or(0);
+                            Err(format!(
+                                "You need {sp_cost} SP to learn these fishing skills (have {have_sp})."
+                            ))
                         }
-                    }
+                        Err(_) => Err("Failed to learn fishing skills.".to_string()),
+                    },
                     Err(_) => Err("Storage unavailable.".to_string()),
                 };
                 match learn_res {
@@ -908,6 +913,30 @@ pub(super) fn handle_bypass_fisherman(
                                     .known_skills
                                     .insert(sk.self_id as i32, (sk.level, sk.passive));
                             }
+                        }
+                        // Refresh UserInfo (updated SP) and SkillsList so client state matches DB.
+                        if let Some((ch, _)) = super::items::refresh_actor_equipment_and_stats(
+                            &runtime.world_data,
+                            &runtime.store,
+                            state,
+                            conn_id,
+                            true,
+                            false,
+                            false,
+                            outbound,
+                        ) {
+                            let learned: Vec<(i32, i32, bool)> = runtime
+                                .store
+                                .lock()
+                                .map(|st| st.skills_for_character(char_id))
+                                .unwrap_or_default();
+                            let armor_set_ids =
+                                super::skills_list::armor_set_skill_ids_for_items(&ch.items);
+                            let sl_pkt = super::skills_list::build_skills_list_packet(
+                                &learned,
+                                &armor_set_ids,
+                            );
+                            queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
                         }
                         Some(format!(
                             "Learned {} fishing skill(s) for {sp_cost} SP.",
@@ -1025,6 +1054,7 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: x as i32,
                 home_y: y as i32,
                 home_z: z as i32,
@@ -1451,12 +1481,96 @@ mod tests {
             handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
             assert!(state.sessions[&conn_id].known_skills.is_empty(), "0 SP cannot learn fishing skills");
 
-            // Grant SP and learn succeeds.
+            // Grant SP and learn succeeds; verify SkillsList packet emitted.
             runtime.store.lock().unwrap().record_experience(char_id, 25, 0, 1_000, true).unwrap();
+            let out_before = out.len();
             handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
             assert_eq!(state.sessions[&conn_id].known_skills.len(), 4);
             let sp_after = runtime.store.lock().unwrap().character_by_id(char_id).unwrap().sp;
-            assert_eq!(sp_after, 600, "4 fishing skills debit 400 SP");
+            assert_eq!(sp_after, 600, "4 fishing skills debit 400 SP atomically");
+            assert!(
+                out.len() >= out_before + 3,
+                "learn must emit UserInfo, SkillsList, and NpcHtml"
+            );
+
+            // Already learned: does not charge SP again.
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            let sp_repeat = runtime.store.lock().unwrap().character_by_id(char_id).unwrap().sp;
+            assert_eq!(sp_repeat, 600, "repeat learn must not debit SP");
+
+            // Partial learn (only 1 missing skill charges 100 SP, treats level 0 as unlearned).
+            state.sessions.get_mut(&conn_id).unwrap().known_skills.insert(SKILL_REELING, (0, false));
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            assert_eq!(state.sessions[&conn_id].known_skills[&SKILL_REELING].0, 1);
+            let sp_partial = runtime.store.lock().unwrap().character_by_id(char_id).unwrap().sp;
+            assert_eq!(sp_partial, 500, "partial learn charges exactly 100 SP");
+
+            // Insufficient SP rollback leaves skills untouched and DB SP unchanged.
+            {
+                let mut st = runtime.store.lock().unwrap();
+                let res = st.upsert_skills_with_sp_debit(
+                    char_id,
+                    9_999,
+                    &[NewSkillSpec {
+                        self_id: 9999,
+                        name: "Test".to_string(),
+                        passive: false,
+                        level: 1,
+                    }],
+                );
+                assert!(res.is_err());
+                assert_eq!(st.character_by_id(char_id).unwrap().sp, 500);
+                assert!(st.skills_for_character(char_id).iter().all(|&(id, _, _)| id != 9999));
+            }
+        }
+
+        // 9. Fight-action guards: unlearned, dead, busy, and rodless (clears active fishing!).
+        {
+            let mut state = runtime.state.lock().unwrap();
+            let pos = state.hot_world.get_entity(char_id as u32).unwrap();
+            let z = runtime.world_data.water_zones[0];
+            let _ = state.hot_world.set_position(
+                char_id as u32,
+                ((z.min_x + z.max_x) / 2) as f32,
+                ((z.min_y + z.max_y) / 2) as f32,
+                ((z.min_z + z.max_z) / 2) as f32,
+            );
+            let _ = pos;
+            state.sessions.get_mut(&conn_id).unwrap().equipped_lure_item_id = Some(6519);
+            if let Some(a) = state.sessions.get_mut(&conn_id).unwrap().actor.as_mut() {
+                a.paperdoll[7] = PaperdollSlot { id: 900_001, self_id: 6530, enchant: 0 };
+            }
+            // Start cast, switch to Fighting, then remove rod -> must abort & clear session.
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_FISHING, &mut out);
+            state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap().fight.phase = FishingPhase::Fighting;
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().paperdoll[7] = PaperdollSlot::default();
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
+            assert!(
+                state.sessions[&conn_id].fishing.is_none(),
+                "unequipping rod mid-fight must abort and clear fishing session"
+            );
+
+            // Dead player rejected.
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().paperdoll[7] = PaperdollSlot { id: 900_001, self_id: 6530, enchant: 0 };
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_FISHING, &mut out);
+            let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+            state.hot_world.set_flags(char_id as u32, snap.flags & !FLAG_ALIVE);
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
+            assert!(state.sessions[&conn_id].fishing.is_none());
+            state.hot_world.set_flags(char_id as u32, snap.flags | FLAG_ALIVE);
+
+            // Busy player (seated) rejected & cleared.
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_FISHING, &mut out);
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().seated = true;
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
+            assert!(state.sessions[&conn_id].fishing.is_none());
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().seated = false;
+
+            // Unlearned Pumping rejected without clearing.
+            state.sessions.get_mut(&conn_id).unwrap().known_skills.remove(&SKILL_PUMPING);
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_FISHING, &mut out);
+            handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
+            assert!(state.sessions[&conn_id].fishing.is_some());
         }
 
         let _ = std::fs::remove_dir_all(&dir);

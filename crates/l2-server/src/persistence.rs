@@ -1084,6 +1084,73 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically debits `sp_cost` from `characters.sp` and upserts `skills`
+    /// inside a single `IMMEDIATE` transaction, flushing any pending WAL entry
+    /// for `character_id` inside that transaction first so stale SP cannot
+    /// overwrite the debit. Rolls back completely on insufficient SP or any
+    /// SQLite error without mutating `self.pending`.
+    pub fn upsert_skills_with_sp_debit(
+        &mut self,
+        character_id: i64,
+        sp_cost: i64,
+        skills: &[NewSkillSpec],
+    ) -> io::Result<i64> {
+        if skills.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "no skills to upsert",
+            ));
+        }
+        if sp_cost < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "SP cost must be non-negative",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        let updated = tx
+            .execute(
+                "UPDATE characters SET sp = sp - ?1 WHERE id = ?2 AND sp >= ?1",
+                params![sp_cost, character_id],
+            )
+            .map_err(sql_err)?;
+        if updated != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "insufficient SP",
+            ));
+        }
+        for skill in skills {
+            tx.execute(
+                "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+                params![
+                    i64::from(skill.self_id),
+                    skill.name,
+                    i64::from(skill.passive),
+                    skill.level,
+                    character_id
+                ],
+            )
+            .map_err(sql_err)?;
+        }
+        let new_sp: i64 = tx
+            .query_row(
+                "SELECT sp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(new_sp)
+    }
+
     /// Shortcut rows of the `shortcuts` table for `character_id`, ordered by slot.
     pub fn shortcuts_for_character(&self, character_id: i64) -> Vec<NewShortcutSpec> {
         let Ok(mut stmt) = self.conn.prepare_cached(

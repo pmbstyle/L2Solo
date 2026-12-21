@@ -23,8 +23,8 @@
         "bytes": 7452
       },
       "runtime-wiring.json": {
-        "sha256": "5649378529b1cb2a024b34180fc6d7b36e395e854b19d0ed8ad8fb8d086d62f3",
-        "bytes": 68951
+        "sha256": "2fc5f6dbb2f3ebed848303eefde3f729a339e380d3a944fdf0c735bb9e9ff207",
+        "bytes": 70540
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 221,
-        "runtimeWired": 206,
-        "coreOnly": 9,
+        "runtimeWired": 213,
+        "coreOnly": 2,
         "dataOnly": 6
       }
     }
@@ -7327,7 +7327,7 @@
       {
         "ruleId": "aggro.festival_swarm",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -7687,7 +7687,7 @@
       {
         "ruleId": "event.seven_signs_festival_kill",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -7879,7 +7879,7 @@
       {
         "ruleId": "manor.harvest_chance_and_yield",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -7891,7 +7891,7 @@
       {
         "ruleId": "manor.sow_chance",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8287,7 +8287,7 @@
       {
         "ruleId": "seven_signs.certificates",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8311,13 +8311,13 @@
       {
         "ruleId": "seven_signs.festival_round",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.mammon_market_forge",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8641,8 +8641,8 @@
     ],
     "runtimeWiring": {
       "total": 221,
-      "runtimeWired": 206,
-      "coreOnly": 9,
+      "runtimeWired": 213,
+      "coreOnly": 2,
       "dataOnly": 6
     },
     "existingTestsPass": true,
