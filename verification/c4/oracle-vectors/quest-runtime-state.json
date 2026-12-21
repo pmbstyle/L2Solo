@@ -435,7 +435,7 @@
         "selected": 1,
         "alternativesShown": false,
         "stateAdvanced": false,
-        "hasTalk": false
+        "hasTalk": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -468,7 +468,7 @@
         "selected": 1,
         "alternativesShown": true,
         "stateAdvanced": false,
-        "hasTalk": false
+        "hasTalk": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -515,6 +515,295 @@
         "alternativesShown": false,
         "stateAdvanced": false,
         "hasTalk": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-shop-with-active-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "hasNpcShop": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": true
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-exchange-with-active-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "hasExchange": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": true
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-temple-priest-with-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "isTemplePriest": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": true
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-warehouse-with-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "isWarehouse": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "warehouse",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-html-bypass-with-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "hasServiceHtmlBypass": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": true
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-service-blacksmith-with-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {
+          "isBlacksmithService": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-nonservice-no-eligible-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {},
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": false,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-nonservice-no-quest-at-all",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {},
+        "npcHandlesQuest": false,
+        "hasActiveOrEligibleQuest": false,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "default_greeting",
+        "questLink": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-nonservice-with-active-quest",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "direct_talk",
+        "service": {},
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "quest_direct",
+        "questLink": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-quest-link-eligible",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "quest_link",
+        "service": {
+          "hasExchange": true
+        },
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": true,
+        "hasDefaultHtml": true
+      },
+      "expected": {
+        "route": "quest_direct",
+        "questLink": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-service",
+          "l2solo-js-npc-talk",
+          "l2solo-js-quest-state"
+        ]
+      }
+    },
+    {
+      "id": "route-quest-link-ineligible",
+      "ruleId": "quest.talk_selection",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "kind": "dialog_route",
+        "click": "quest_link",
+        "service": {},
+        "npcHandlesQuest": true,
+        "hasActiveOrEligibleQuest": false,
+        "hasDefaultHtml": false
+      },
+      "expected": {
+        "route": "no_quest_refusal",
+        "questLink": null
       },
       "provenance": {
         "method": "reference_formula",

@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **301**; not executed: **15**.
-- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **7,310** (98.41%), adapter supported (pass+fail, vectors with a verdict) **7,107** (95.68%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **7,160..7,160** (96.39%..96.39%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
-- Coverage statement: at least 95.68% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (7,310) includes unsupported outcomes and is not a verdict count.
-- Adapters: **298** rules with adapter (294 with supported verdict, 4 all-unsupported/not executable); vectors: 7,310 adapter-handled (incl. unsupported), 7,107 supported (pass+fail): 7,107 pass, 0 fail, 203 unsupported.
+- Oracle vectors: **7,439** in **103** files; adapter-handled (incl. unsupported) **7,321** (98.41%), adapter supported (pass+fail, vectors with a verdict) **7,120** (95.71%); existing oracle-corpus tests execute **549** (7.38%; file-level linked vectors: **626**); combined per-rule union **7,173..7,173** (96.42%..96.42%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
+- Coverage statement: at least 95.71% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.38%; file-level linked vectors: 626). Adapter-handled (7,321) includes unsupported outcomes and is not a verdict count.
+- Adapters: **298** rules with adapter (294 with supported verdict, 4 all-unsupported/not executable); vectors: 7,321 adapter-handled (incl. unsupported), 7,120 supported (pass+fail): 7,120 pass, 0 fail, 201 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **246**.
-- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **203** across **52** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **247**.
+- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **201** across **51** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `efb56ee0428b73a7deb1014c20ffe761ca268011e39b73f49790017626754788`; adapter-results.json `2d181bdd986d502c79cbd702b44bf390df08e1fa9ba81cd945dec64a7b851ac1`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `c5cba6db23e2e4636c63d0e89293a1808cda330850d8382513f3ca37f46ffc98`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `fa9988807597595601065fc650b0d2f69f961ada0ba377e894168e27cd14c6bc`; adapter-results.json `5aaebfe8930e9086c77016e2ab81f332410e54bf898f712add51b5c282f20515`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `a9a719800adfa044823781a20b49d3e06df11de2b91d003e6b5eb3f64dd25a69`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **203** across **52** rule(s); matching documented divergence ids on **37** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **201** across **51** rule(s); matching documented divergence ids on **37** rule(s).
 - Divergence crosswalk entries: **1**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -60,7 +60,7 @@ No adapter vector mismatches in the current run.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (203 across 52 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (201 across 51 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
@@ -88,7 +88,6 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `npc.raid_entity_balance` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'; npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls' |
 | `party.membership_invariants` | 2 | partial (some vectors supported) | party.membership_invariants#1, party.membership_invariants#2 | adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2 | - | party.membership_invariants: decline branch is host packet flow (no pure fn); scenario "dismiss_0x2d": not modeled in l2-party-core |
 | `quest.quest_spawn_ownership` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | quest.quest_spawn_ownership: session-local/template metadata audit vector |
-| `quest.talk_selection` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203) |
 | `spawn.grand_boss_respawn` | 2 | partial (some vectors supported) | spawn.grand_boss_respawn#1 | adapter limitation (not a mismatch); related documented divergence(s): spawn.grand_boss_respawn#1 | - | spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit |
 | `alliance.management` | 1 | partial (some vectors supported) | alliance.management#1, alliance.management#2 | adapter limitation (not a mismatch); related documented divergence(s): alliance.management#1, alliance.management#2 | - | alliance.management: implementation gap/authority audit |
 | `arena.giran_zone` | 1 | partial (some vectors supported) | arena.giran_zone#1 | adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1 | - | arena.giran_zone: external lisvusArenaZones XML list not in data/ |

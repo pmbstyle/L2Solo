@@ -68215,7 +68215,7 @@
       ]
     },
     "oracle-vectors/quest-runtime-state.json": {
-      "sha256": "1e623ba664cea75f050dae74271704f6f7f3425de988d49aa26550dd57b40dd3",
+      "sha256": "224da069297f0039fc40db7f78208c8ee27b14f656c85d25dc88fef4991de900",
       "rules": [
         "quest.registry_activation",
         "quest.family_runtime_adapters",

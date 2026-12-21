@@ -1081,8 +1081,8 @@
       },
       "conformanceStatus": {
         "not-executed": 15,
-        "pass": 249,
-        "unsupported": 52
+        "pass": 250,
+        "unsupported": 51
       },
       "handoffPriority": {
         "P0": 1,
@@ -1110,7 +1110,7 @@
         "public_reference_repo": 134
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7428,
+      "oracleVectors": 7439,
       "coverageRows": 377,
       "coverageOutOfScopeRows": 12,
       "depth": {
@@ -1132,17 +1132,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 249,
+        "pass": 250,
         "fail": 0,
-        "unsupported": 52,
+        "unsupported": 51,
         "notExecuted": 15
       },
       "adapter": {
-        "handled": 7310,
-        "supported": 7107,
-        "pass": 7107,
+        "handled": 7321,
+        "supported": 7120,
+        "pass": 7120,
         "fail": 0,
-        "unsupported": 203,
+        "unsupported": 201,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 4
@@ -1150,11 +1150,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7160,
-        "unionUpper": 7160,
-        "unionTotal": 7428,
-        "unionPct": 96.39,
-        "adapterSupportedPct": 95.68,
+        "unionLower": 7173,
+        "unionUpper": 7173,
+        "unionTotal": 7439,
+        "unionPct": 96.42,
+        "adapterSupportedPct": 95.71,
         "adapterHandledPct": 98.41
       },
       "existingTests": {
@@ -1181,7 +1181,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 246,
+        "rules": 247,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1263,15 +1263,15 @@
         },
         "conformanceStatus": {
           "not-executed": 15,
-          "pass": 249,
-          "unsupported": 52
+          "pass": 250,
+          "unsupported": 51
         },
         "adapter": {
-          "handled": 7310,
-          "supported": 7107,
-          "pass": 7107,
+          "handled": 7321,
+          "supported": 7120,
+          "pass": 7120,
           "fail": 0,
-          "unsupported": 203,
+          "unsupported": 201,
           "rulesWithAdapter": 298,
           "rulesWithAdapterExecution": 294,
           "rulesAllUnsupported": 4
@@ -1282,7 +1282,7 @@
           "explainedRuntimeLag": 1,
           "unsupported": 0
         },
-        "blocking": 246,
+        "blocking": 247,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1292,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7160,
-          "unionUpper": 7160,
-          "unionTotal": 7428,
-          "unionPct": 96.39,
-          "adapterSupportedPct": 95.68,
+          "unionLower": 7173,
+          "unionUpper": 7173,
+          "unionTotal": 7439,
+          "unionPct": 96.42,
+          "adapterSupportedPct": 95.71,
           "adapterHandledPct": 98.41
         }
       },
@@ -1360,7 +1360,7 @@
         "rulesWithDecision": 41
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7428,
+      "oracleVectors": 7439,
       "ruleRows": 316,
       "ruleRowsWithAuthority": 316,
       "semanticItems": 11,
@@ -1821,7 +1821,7 @@
     },
     "oracleVectors": {
       "files": 103,
-      "vectors": 7428,
+      "vectors": 7439,
       "note": "Oracle vectors encode the canonical outcome; mismatches are documented in reference-divergences/conformance."
     },
     "unlabelled": {
@@ -5835,21 +5835,21 @@
       },
       "conformanceStatus": {
         "not-executed": 15,
-        "pass": 249,
-        "unsupported": 52
+        "pass": 250,
+        "unsupported": 51
       },
       "conformance": {
-        "pass": 249,
+        "pass": 250,
         "fail": 0,
-        "unsupported": 52,
+        "unsupported": 51,
         "notExecuted": 15
       },
       "adapter": {
-        "handled": 7310,
-        "supported": 7107,
-        "pass": 7107,
+        "handled": 7321,
+        "supported": 7120,
+        "pass": 7120,
         "fail": 0,
-        "unsupported": 203,
+        "unsupported": 201,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 4
@@ -5860,7 +5860,7 @@
         "explainedRuntimeLag": 1,
         "unsupported": 0
       },
-      "blocking": 246,
+      "blocking": 247,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5870,11 +5870,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7160,
-        "unionUpper": 7160,
-        "unionTotal": 7428,
-        "unionPct": 96.39,
-        "adapterSupportedPct": 95.68,
+        "unionLower": 7173,
+        "unionUpper": 7173,
+        "unionTotal": 7439,
+        "unionPct": 96.42,
+        "adapterSupportedPct": 95.71,
         "adapterHandledPct": 98.41
       },
       "classes": {
@@ -5912,8 +5912,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 15,
-        "pass": 249,
-        "unsupported": 52
+        "pass": 250,
+        "unsupported": 51
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -6077,6 +6077,7 @@
         "quest.kill_credit",
         "quest.reward_scaling",
         "quest.state_machine",
+        "quest.talk_selection",
         "rates.preset_normalization",
         "rates.progression_profile",
         "regen.tick_formula",
@@ -6170,8 +6171,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 203,
-      "rules": 52,
+      "vectors": 201,
+      "rules": 51,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -6190,7 +6191,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 246,
+      "rules": 247,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6351,6 +6352,7 @@
         "quest.kill_credit",
         "quest.reward_scaling",
         "quest.state_machine",
+        "quest.talk_selection",
         "rates.preset_normalization",
         "rates.progression_profile",
         "regen.tick_formula",
@@ -21491,9 +21493,9 @@
         "oracleVectors": [
           "oracle-vectors/quest-runtime-state.json"
         ],
-        "oracleVectorCount": 4,
+        "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

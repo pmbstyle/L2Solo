@@ -2147,10 +2147,63 @@ fn quest_hook_dispatch(vector: &Value) -> Outcome {
 }
 
 fn quest_talk_selection(vector: &Value) -> Outcome {
-    use l2_quest_core::runtime_rules::{select_quest_talk, talk_has_talk_readonly, TalkCandidate};
+    use l2_quest_core::runtime_rules::{
+        decide_npc_dialog_route, select_quest_talk, talk_has_talk_readonly, NpcClickKind,
+        NpcDialogFacts, NpcDialogRoute, PrimaryServiceFlags, TalkCandidate,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("quest.talk_selection: missing inputs/expected".into());
     };
+    if inputs.get("kind").and_then(Value::as_str) == Some("dialog_route") {
+        let click = match inputs.get("click").and_then(Value::as_str) {
+            Some("direct_talk") => NpcClickKind::DirectTalk,
+            Some("quest_link") => NpcClickKind::QuestLink,
+            _ => {
+                return Outcome::Unsupported(
+                    "quest.talk_selection: invalid dialog_route click".into(),
+                );
+            }
+        };
+        let svc = inputs.get("service").unwrap_or(&Value::Null);
+        let service = PrimaryServiceFlags {
+            has_npc_shop: b(svc, "hasNpcShop").unwrap_or(false),
+            has_multisell: b(svc, "hasExchange").unwrap_or(false),
+            is_temple_priest: b(svc, "isTemplePriest").unwrap_or(false),
+            is_warehouse: b(svc, "isWarehouse").unwrap_or(false),
+            has_service_html_bypass: b(svc, "hasServiceHtmlBypass").unwrap_or(false),
+            is_blacksmith_service: b(svc, "isBlacksmithService").unwrap_or(false),
+        };
+        let (Some(npc_handles_quest), Some(has_active_or_eligible_quest), Some(has_default_html)) = (
+            b(inputs, "npcHandlesQuest"),
+            b(inputs, "hasActiveOrEligibleQuest"),
+            b(inputs, "hasDefaultHtml"),
+        ) else {
+            return Outcome::Unsupported(
+                "quest.talk_selection: missing dialog_route boolean flags".into(),
+            );
+        };
+        let (route, quest_link) = match decide_npc_dialog_route(NpcDialogFacts {
+            click,
+            service,
+            npc_handles_quest,
+            has_active_or_eligible_quest,
+            has_default_html,
+        }) {
+            NpcDialogRoute::Warehouse { quest_link } => ("warehouse", Some(quest_link)),
+            NpcDialogRoute::DefaultGreeting { quest_link } => {
+                ("default_greeting", Some(quest_link))
+            }
+            NpcDialogRoute::QuestDirect => ("quest_direct", None),
+            NpcDialogRoute::NoQuestRefusal => ("no_quest_refusal", None),
+        };
+        return finish_d7_json(
+            expected,
+            &serde_json::json!({
+                "route": route,
+                "questLink": quest_link,
+            }),
+        );
+    }
     let out = if let Some(ht_val) = inputs.get("hasTalk") {
         let Some(has_talk) = ht_val.as_bool() else {
             return Outcome::Unsupported("quest.talk_selection: non-bool hasTalk".into());

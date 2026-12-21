@@ -2063,14 +2063,14 @@
       "vectors": 14
     },
     {
-      "executed": 4,
+      "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 2,
+      "pass": 15,
       "ruleId": "quest.talk_selection",
-      "supported": 2,
-      "unsupported": 2,
-      "vectors": 4
+      "supported": 15,
+      "unsupported": 0,
+      "vectors": 15
     },
     {
       "executed": 8,
@@ -3166,15 +3166,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7310,
+    "executed": 7321,
     "fail": 0,
-    "pass": 7107,
+    "pass": 7120,
     "rules": 316,
     "rulesWithAdapter": 298,
     "rulesWithAdapterExecution": 294,
-    "supported": 7107,
-    "unsupported": 203,
-    "vectors": 7428
+    "supported": 7120,
+    "unsupported": 201,
+    "vectors": 7439
   },
   "unsupported": [
     {
@@ -4154,18 +4154,6 @@
       "message": "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill",
       "ruleId": "quest.declarative_drop_rules",
       "vectorId": "drop-cap-full-skip"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
-      "ruleId": "quest.talk_selection",
-      "vectorId": "talk-started-first"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
-      "ruleId": "quest.talk_selection",
-      "vectorId": "talk-not-started-candidates"
     },
     {
       "file": "quest-runtime-state.json",
