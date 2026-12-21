@@ -4223,6 +4223,8 @@ mod tests {
                 is_effect_skill: false,
                 is_spoil: false,
                 is_sweep: false,
+                is_sow: false,
+                is_harvest: false,
                 spoil_on_hit: false,
                 is_drain_skill: false,
                 is_cleanse_skill: false,

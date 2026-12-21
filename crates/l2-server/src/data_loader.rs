@@ -250,6 +250,9 @@ pub struct NpcTemplate {
     /// `Npc.fetchAcquiredExp` / `fetchRewardSp` multiply the template EXP/SP
     /// by this before the level-gap factor is applied.
     pub strong_type_max_hp_mul: f64,
+    /// Bound Strong Type passive skill IDs (`4303..=4311`), sorted and deduplicated,
+    /// read by `l2_siege_core::manor::harvest_items`.
+    pub strong_type_skill_ids: Vec<i32>,
     /// C4 NPC trait race string (`traits.race`, e.g. `undead`, `animal`);
     /// read by `HitRules.raceStat` through `Attack.hitModifier`.
     pub race: String,
@@ -391,6 +394,36 @@ pub struct DiamondExchangeRecipe {
     pub cost: i64,
 }
 
+/// Per-seed manor configuration loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ManorSeedDef {
+    pub seed_id: i32,
+    pub crop_id: i32,
+    pub mature_id: i32,
+    pub reward1_id: i32,
+    pub reward2_id: i32,
+    pub seed_limit: i64,
+    pub crop_limit: i64,
+}
+
+/// Per-castle manor catalog loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManorCastleDef {
+    pub castle_id: u32,
+    pub manor_npc_ids: Vec<u32>,
+    pub seeds: Vec<ManorSeedDef>,
+}
+
+impl ManorCastleDef {
+    pub fn seed_by_id(&self, seed_id: i32) -> Option<&ManorSeedDef> {
+        self.seeds.iter().find(|s| s.seed_id == seed_id)
+    }
+
+    pub fn crop_by_id(&self, crop_id: i32) -> Option<&ManorSeedDef> {
+        self.seeds.iter().find(|s| s.crop_id == crop_id)
+    }
+}
+
 /// Gatekeeper Dimensional Diamond exchange catalog (`data/Items/dimensional_diamond_exchanges.json`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiamondExchangeTable {
@@ -511,6 +544,10 @@ pub struct LoadedWorldData {
     pub seven_signs_npcs: Vec<NpcSpawnArea>,
     /// Seven Signs festival arena spawns and Mammon merchant/forge recipes (`data/World/c4_seven_signs.json`).
     pub seven_signs_catalog: SevenSignsCatalog,
+    /// Castle manor catalogs (`data/World/c4_castle_services.json`).
+    pub manor_castles: Vec<ManorCastleDef>,
+    /// Fixed Manor Manager NPC spawns (`data/World/c4_castle_services.json`).
+    pub manor_npcs: Vec<NpcSpawnArea>,
     pub html_pages: HashMap<String, String>,
     pub recipes_by_id: HashMap<i32, RecipeEntry>,
     pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
@@ -625,6 +662,8 @@ impl LoadedWorldData {
         let npc_spawns = load_npc_spawns(data_dir)?;
         let (seven_signs_npcs, seven_signs_catalog) =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
+        let (manor_castles, manor_npcs) =
+            load_manor_services(data_dir, &mut npc_templates, &npc_spawns)?;
         // Pre-cutover `DataCache` appends `GrandBosses.data.npcs` after every
         // base/dynamic NPC source and before the (unported) RaidBossBalance
         // scale; the overlay replaces the 12 placeholder template rows.
@@ -675,6 +714,8 @@ impl LoadedWorldData {
             npc_spawns,
             seven_signs_npcs,
             seven_signs_catalog,
+            manor_castles,
+            manor_npcs,
             html_pages,
             recipes_by_id,
             recipes_by_item_id,
@@ -1188,6 +1229,8 @@ impl LoadedWorldData {
             npc_spawns: Vec::new(),
             seven_signs_npcs: Vec::new(),
             seven_signs_catalog: SevenSignsCatalog::default(),
+            manor_castles: Vec::new(),
+            manor_npcs: Vec::new(),
             html_pages,
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
@@ -1207,6 +1250,16 @@ impl LoadedWorldData {
     #[inline]
     pub fn recipe_by_id(&self, recipe_id: i32) -> Option<&RecipeEntry> {
         self.recipes_by_id.get(&recipe_id)
+    }
+
+    pub fn manor_castle_by_id(&self, castle_id: u32) -> Option<&ManorCastleDef> {
+        self.manor_castles.iter().find(|c| c.castle_id == castle_id)
+    }
+
+    pub fn manor_castle_by_npc(&self, npc_self_id: u32) -> Option<&ManorCastleDef> {
+        self.manor_castles
+            .iter()
+            .find(|c| c.manor_npc_ids.contains(&npc_self_id))
     }
 
     #[inline]
@@ -2691,6 +2744,7 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
             .and_then(JsonValue::as_i64)
             .unwrap_or(0),
         strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
         race: traits
             .and_then(|t| t.get("race"))
             .and_then(JsonValue::as_str)
@@ -3409,12 +3463,19 @@ fn apply_grand_boss_npc_overlay(
 /// because they have no `npcId`/`skillId`. `(npcId, skillId, level)` triples
 /// are deduplicated across files and only positive finite passive `maxHpMul`
 /// values are multiplied.
-fn load_npc_strong_type_max_hp_muls(
+fn load_npc_strong_type_data(
     data_dir: &Path,
-) -> Result<HashMap<u32, f64>, DataLoadError> {
-    let mut out: HashMap<u32, f64> = HashMap::new();
+) -> Result<(HashMap<u32, f64>, HashMap<u32, Vec<i32>>), DataLoadError> {
+    let mut muls: HashMap<u32, f64> = HashMap::new();
+    let mut skill_ids: HashMap<u32, Vec<i32>> = HashMap::new();
     let mut cache: HashMap<(i32, i32), Option<f64>> = HashMap::new();
     for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
+        if (4303..=4311).contains(&skill_id) {
+            let list = skill_ids.entry(npc_id).or_default();
+            if !list.contains(&skill_id) {
+                list.push(skill_id);
+            }
+        }
         let max_hp_mul = *cache
             .entry((skill_id, level))
             .or_insert_with(|| resolved_skill_max_hp_mul(skill_id, level));
@@ -3422,11 +3483,21 @@ fn load_npc_strong_type_max_hp_muls(
             continue;
         };
         if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
-            *out.entry(npc_id).or_insert(1.0) *= max_hp_mul;
+            *muls.entry(npc_id).or_insert(1.0) *= max_hp_mul;
         }
     }
-    out.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
-    Ok(out)
+    muls.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
+    for list in skill_ids.values_mut() {
+        list.sort_unstable();
+    }
+    Ok((muls, skill_ids))
+}
+
+#[cfg(test)]
+fn load_npc_strong_type_max_hp_muls(
+    data_dir: &Path,
+) -> Result<HashMap<u32, f64>, DataLoadError> {
+    Ok(load_npc_strong_type_data(data_dir)?.0)
 }
 
 /// Collects deduplicated `(npcId, skillId, level)` assignment rows from
@@ -3559,11 +3630,17 @@ fn apply_npc_strong_type_max_hp_muls(
     data_dir: &Path,
     templates: &mut HashMap<u32, Arc<NpcTemplate>>,
 ) -> Result<(), DataLoadError> {
-    let multipliers = load_npc_strong_type_max_hp_muls(data_dir)?;
+    let (multipliers, skill_ids) = load_npc_strong_type_data(data_dir)?;
     for (self_id, template) in templates.iter_mut() {
-        if let Some(&mul) = multipliers.get(self_id) {
-            if mul.is_finite() && mul > 0.0 {
-                Arc::make_mut(template).strong_type_max_hp_mul = mul;
+        let mul = multipliers.get(self_id).copied();
+        let skills = skill_ids.get(self_id);
+        if mul.is_some_and(|m| m.is_finite() && m > 0.0) || skills.is_some() {
+            let tmpl = Arc::make_mut(template);
+            if let Some(m) = mul.filter(|m| m.is_finite() && *m > 0.0) {
+                tmpl.strong_type_max_hp_mul = m;
+            }
+            if let Some(list) = skills {
+                tmpl.strong_type_skill_ids = list.clone();
             }
         }
     }
@@ -3945,6 +4022,131 @@ fn load_seven_signs_npcs(
     Ok((spawns, catalog))
 }
 
+fn load_manor_services(
+    data_dir: &Path,
+    templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+    existing_spawns: &[NpcSpawnArea],
+) -> Result<(Vec<ManorCastleDef>, Vec<NpcSpawnArea>), DataLoadError> {
+    let mut manor_castles = Vec::new();
+    let mut spawns = Vec::new();
+    let path = data_dir.join("World").join("c4_castle_services.json");
+    if !path.exists() {
+        return Ok((manor_castles, spawns));
+    }
+    let root = read_json_file(&path)?;
+    let Some(castles) = root.get("castles").and_then(JsonValue::as_array) else {
+        return Ok((manor_castles, spawns));
+    };
+    let existing_ids: HashSet<u32> = existing_spawns
+        .iter()
+        .flat_map(|area| area.spawns.iter().map(|spawn| spawn.self_id))
+        .collect();
+    for castle in castles {
+        let Some(castle_id) = castle
+            .get("id")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+        else {
+            continue;
+        };
+        let manor_npc_ids: Vec<u32> = castle
+            .get("manorNpcs")
+            .and_then(JsonValue::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(JsonValue::as_i64)
+                    .filter_map(|v| u32::try_from(v).ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let seeds: Vec<ManorSeedDef> = castle
+            .get("seeds")
+            .and_then(JsonValue::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|row| {
+                        let cols = row.as_array()?;
+                        if cols.len() < 7 {
+                            return None;
+                        }
+                        Some(ManorSeedDef {
+                            seed_id: i32::try_from(cols[0].as_i64()?).ok()?,
+                            crop_id: i32::try_from(cols[1].as_i64()?).ok()?,
+                            mature_id: i32::try_from(cols[2].as_i64()?).ok()?,
+                            reward1_id: i32::try_from(cols[3].as_i64()?).ok()?,
+                            reward2_id: i32::try_from(cols[4].as_i64()?).ok()?,
+                            seed_limit: cols[5].as_i64()?,
+                            crop_limit: cols[6].as_i64()?,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(npcs) = castle.get("npcs").and_then(JsonValue::as_array) {
+            let mut by_npc: HashMap<u32, Vec<NpcSpawnCoord>> = HashMap::new();
+            for entry in npcs {
+                let Some(cols) = entry.as_array() else {
+                    continue;
+                };
+                if cols.len() < 5 || cols[0].as_str() != Some("manor") {
+                    continue;
+                }
+                let Some(npc_id) = cols[1].as_i64().and_then(|v| u32::try_from(v).ok()) else {
+                    continue;
+                };
+                if existing_ids.contains(&npc_id) {
+                    continue;
+                }
+                let (Some(x), Some(y), Some(z)) =
+                    (cols[2].as_i64(), cols[3].as_i64(), cols[4].as_i64())
+                else {
+                    continue;
+                };
+                let head = cols
+                    .get(5)
+                    .and_then(JsonValue::as_i64)
+                    .unwrap_or(0)
+                    .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+                by_npc.entry(npc_id).or_default().push(NpcSpawnCoord {
+                    loc_x: x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                    loc_y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                    loc_z: z.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                    head,
+                });
+            }
+            for (npc_id, coords) in by_npc {
+                templates.entry(npc_id).or_insert_with(|| {
+                    Arc::new(synthetic_town_npc_template(
+                        npc_id,
+                        "Manor Manager",
+                        "",
+                        "Npc",
+                    ))
+                });
+                spawns.push(NpcSpawnArea {
+                    self_id: format!("manor_{castle_id}_{npc_id}"),
+                    bounds: Vec::new(),
+                    spawns: vec![NpcSpawnDef {
+                        self_id: npc_id,
+                        name: "Manor Manager".to_string(),
+                        coords,
+                        total: 1,
+                        respawn_sec: 0,
+                        bias_sec: 0,
+                        period: SpawnPeriod::Always,
+                    }],
+                });
+            }
+        }
+        manor_castles.push(ManorCastleDef {
+            castle_id,
+            manor_npc_ids,
+            seeds,
+        });
+    }
+    Ok((manor_castles, spawns))
+}
+
 fn synthetic_town_npc_template(
     self_id: u32,
     name: &str,
@@ -3993,6 +4195,7 @@ fn synthetic_town_npc_template(
         exp: 0.1,
         sp: 10,
         strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
         race: String::new(),
         undead: false,
         passive_damage_modifiers: Default::default(),
@@ -4042,6 +4245,7 @@ fn synthetic_ziggurat_template(self_id: u32) -> NpcTemplate {
         exp: 0.0,
         sp: 0,
         strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
         race: String::new(),
         undead: false,
         passive_damage_modifiers: Default::default(),
@@ -4651,10 +4855,11 @@ mod tests {
         // 3,750 base data ids + 32 synthetic gatekeepers (4 late-town + 28
         // ziggurat) + 26 Seven Signs priests/guides + 4 newly added Mammon/dungeon
         // NPCs (8111, 8112, 8113, 8126; 8092 already in base data) + 60 Festival
-        // monster templates = 3,872. The overlay replaces
+        // monster templates + 6 synthetic Manor Managers (7996..=8000, 8058; 8402
+        // is already in c4_goddard_rune.json) = 3,878. The overlay replaces
         // 12 existing placeholder rows, so the count is unchanged (no duplicate
         // ids appended).
-        assert_eq!(world.npc_templates.len(), 3872);
+        assert_eq!(world.npc_templates.len(), 3878);
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");

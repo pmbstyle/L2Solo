@@ -66,6 +66,7 @@ mod kill_rewards;
 mod living_world;
 mod lobby;
 mod macros;
+mod manor;
 mod movement;
 mod npc_dialog;
 mod npc_world;
@@ -313,6 +314,7 @@ struct ConnSession {
     active_npc_shop: Option<ActiveNpcShop>,
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
     active_warehouse: Option<ActiveWarehouse>,
+    active_seed_id: Option<i32>,
     private_store: Option<PlayerPrivateStore>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
     pending_clan_invite: Option<PendingClanInvite>,
@@ -405,6 +407,7 @@ impl ConnSession {
             active_npc_shop: None,
             active_npc_sell_shop: None,
             active_warehouse: None,
+            active_seed_id: None,
             private_store: None,
             active_merchant_trade: None,
             pending_clan_invite: None,
@@ -1375,6 +1378,7 @@ impl GameRuntime {
                 .collect();
             let WorldSim { config, living, .. } = &mut state.sim;
             living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
+            manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
             bots_changed = bot_visibility::sync_visible_bots(
                 &self.world_data,
                 &self.store,
@@ -1511,6 +1515,15 @@ impl GameServer {
         if sim_config.seven_signs.enabled {
             npc_count += spawn_extra_npc_areas(
                 &world_data.seven_signs_npcs,
+                &world_data,
+                &mut npc_world,
+                &mut hot_world,
+                &mut aoi_grid,
+            );
+        }
+        if !world_data.manor_npcs.is_empty() {
+            npc_count += spawn_extra_npc_areas(
+                &world_data.manor_npcs,
                 &world_data,
                 &mut npc_world,
                 &mut hot_world,
@@ -3528,6 +3541,7 @@ mod tests {
             exp: 0.0,
             sp: 0,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
@@ -3543,6 +3557,7 @@ mod tests {
             state_attack: false,
             combat: None,
             spoil: None,
+            sown: None,
             home_x: 0,
             home_y: 0,
             home_z: 0,
@@ -3646,6 +3661,7 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
@@ -4044,6 +4060,7 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
@@ -4576,6 +4593,7 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),

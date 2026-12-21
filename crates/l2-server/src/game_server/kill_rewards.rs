@@ -166,11 +166,18 @@ pub(super) fn on_npc_killed(
     _now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((npc_self_id, npc_level, is_attackable)) = state
+    let Some((npc_self_id, npc_level, is_attackable, is_sown)) = state
         .npc_world
         .npcs
         .get(&npc_id)
-        .map(|npc| (npc.template.self_id, npc.template.level, npc.template.is_attackable()))
+        .map(|npc| {
+            (
+                npc.template.self_id,
+                npc.template.level,
+                npc.template.is_attackable(),
+                npc.sown.is_some(),
+            )
+        })
     else {
         return;
     };
@@ -234,6 +241,9 @@ pub(super) fn on_npc_killed(
 
     let aoi_radius = state.npc_world.aoi_radius;
     for drop in rolled {
+        if is_sown && drop.item_id != 57 {
+            continue;
+        }
         let (name, stackable, mass) = dropped_item_meta(world_data, drop.item_id);
         for amount in drop_instances(drop.amount, stackable) {
             let (drop_x, drop_y) = {
@@ -363,6 +373,7 @@ mod tests {
             exp: 0.0,
             sp: 0,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),

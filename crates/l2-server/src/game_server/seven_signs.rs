@@ -3512,6 +3512,7 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: 0,
                 home_y: 0,
                 home_z: 0,

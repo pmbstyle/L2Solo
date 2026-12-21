@@ -160,6 +160,8 @@ pub(super) struct PlayerActiveCast {
     pub is_effect_skill: bool,
     pub is_spoil: bool,
     pub is_sweep: bool,
+    pub is_sow: bool,
+    pub is_harvest: bool,
     pub spoil_on_hit: bool,
     pub is_drain_skill: bool,
     pub is_cleanse_skill: bool,
@@ -802,6 +804,8 @@ fn begin_skill_cast(
     let is_cleanse_skill = is_cleanse_skill_type(&semantic.skill_type);
     let is_spoil = semantic.skill_type == "spoil";
     let is_sweep = semantic.skill_type == "sweep";
+    let is_sow = semantic.skill_type == "sow";
+    let is_harvest = semantic.skill_type == "harvest";
     let spoil_on_hit = semantic.spoil_on_hit;
     let is_create_item_skill = semantic.skill_type == "createItem";
     let is_resurrect_skill =
@@ -861,6 +865,8 @@ fn begin_skill_cast(
             is_effect_skill,
             is_spoil,
             is_sweep,
+            is_sow,
+            is_harvest,
             spoil_on_hit,
             is_drain_skill,
             is_cleanse_skill,
@@ -1137,6 +1143,20 @@ pub(super) fn handle_skill_use_request(
     }
     if semantic.skill_type == "sweep"
         && !super::spoil_sweep::validate_sweep_cast_target(state, player_id, target_u32)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if semantic.skill_type == "sow"
+        && !super::manor::can_sow(store, state, conn_id, player_id, target_u32)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if semantic.skill_type == "harvest"
+        && !super::manor::validate_harvest_cast_target(state, player_id, target_u32)
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1485,6 +1505,14 @@ pub(super) fn tick_player_skill_cast(
                 );
             } else if cast.is_sweep {
                 super::spoil_sweep::land_sweep(
+                    world_data, store, state, conn_id, player_id, cast.target_id, outbound,
+                );
+            } else if cast.is_sow {
+                super::manor::land_sow(
+                    world_data, store, state, conn_id, player_id, cast.target_id, outbound,
+                );
+            } else if cast.is_harvest {
+                super::manor::land_harvest(
                     world_data, store, state, conn_id, player_id, cast.target_id, outbound,
                 );
             } else if cast.is_summon_skill {
@@ -3472,6 +3500,7 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
             race: String::new(),
             undead: false,
             passive_damage_modifiers: Default::default(),
@@ -4198,6 +4227,8 @@ mod tests {
             recall_where: RecallWhere::Town,
             is_spoil: false,
             is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
             spoil_on_hit: false,
             over_hit: false,
             lethal: None,
@@ -4483,6 +4514,7 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: 0,
                 home_y: 0,
                 home_z: 0,
@@ -4763,6 +4795,8 @@ mod tests {
             is_effect_skill: false,
             is_spoil: false,
             is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
             spoil_on_hit: false,
             is_drain_skill: false,
             is_cleanse_skill: false,
@@ -4926,6 +4960,7 @@ mod tests {
                 show_summon_animation: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: 0,
                 home_y: 0,
                 home_z: 0,

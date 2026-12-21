@@ -133,6 +133,7 @@ pub(super) struct WorldSim {
     pub living: LivingWorld,
     pub last_observer_publish_ms: i64,
     pub last_status_write_ms: i64,
+    pub last_manor_tick_ms: i64,
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
     /// wall-clock timestamps add this origin.
     pub epoch_origin_ms: i64,
@@ -156,6 +157,7 @@ impl WorldSim {
             living: LivingWorld::default(),
             last_observer_publish_ms: 0,
             last_status_write_ms: 0,
+            last_manor_tick_ms: 0,
             epoch_origin_ms,
             parties: Default::default(),
             player_clan_wars: std::collections::HashSet::new(),
