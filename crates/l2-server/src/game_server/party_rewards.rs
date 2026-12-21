@@ -261,7 +261,30 @@ pub(super) fn grant_party_kill_experience(
         f64::from(npc_level),
         overhit,
     );
-    let shares = shares_for_levels(&levels, adjusted_exp, gap_sp);
+    let general = &state.sim.config.general;
+    let preset = progression_preset_multiplier(&general.progression_preset);
+    let exp_rate = preset * general.exp_rate;
+    let sp_rate = preset * general.sp_rate;
+    let npc_max_hp = state
+        .hot_world
+        .get_entity(npc_id)
+        .map(|s| f64::from(s.max_hp))
+        .unwrap_or(0.0);
+    let (rem_exp, rem_sp) = super::progression::award_pet_damage_shares(
+        world_data,
+        store,
+        state,
+        npc_id,
+        npc_max_hp,
+        npc_level,
+        adjusted_exp,
+        gap_sp,
+        exp_rate,
+        sp_rate,
+        now_ms,
+        outbound,
+    );
+    let shares = shares_for_levels(&levels, rem_exp, rem_sp);
     if shares.is_empty() {
         return;
     }
@@ -270,10 +293,6 @@ pub(super) fn grant_party_kill_experience(
         let overhit_pkt = encode_console_text(super::death::SYSTEM_MESSAGE_OVERHIT, &[]);
         queue_send(&mut state.sessions, killer_conn, &overhit_pkt, outbound);
     }
-    let general = &state.sim.config.general;
-    let preset = progression_preset_multiplier(&general.progression_preset);
-    let exp_rate = preset * general.exp_rate;
-    let sp_rate = preset * general.sp_rate;
     let cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
 
@@ -288,15 +307,22 @@ pub(super) fn grant_party_kill_experience(
         };
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
-        let share_exp =
-            (share.exp as f64) * super::progression::servitor_exp_factor(state, member_char);
-        let (granted_exp, granted_sp) = c4_scale_kill_reward(
-            share_exp,
+        let (share_exp, share_sp) = super::progression::apply_owner_pet_share_for_member(
+            world_data,
+            store,
+            state,
+            member_char,
+            npc_level,
+            share.exp as f64,
             share.sp as f64,
             exp_rate,
             sp_rate,
             exp_mul,
+            now_ms,
+            outbound,
         );
+        let (granted_exp, granted_sp) =
+            c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
         let progression = resolve_exp_progression(
             ch_before.exp.max(0) as u64,
             granted_exp.max(0) as u64,
@@ -1169,22 +1195,22 @@ mod tests {
         );
         state.npc_world.summons.insert(
             summon_id,
-            super::super::summon::SummonState {
+            super::super::summon::SummonState::new_servitor(
                 owner_char_id,
-                summon_skill_id: skill_id,
-                control_mode: super::super::summon::SummonControlMode::Follow,
-                follow_owner: true,
-                time_remaining_ms: 60_000,
-                total_life_time_ms: 60_000,
-                time_lost_idle_ms: 0,
-                time_lost_active_ms: 0,
-                item_consume_id: 0,
-                item_consume_count: 0,
-                item_consume_steps: 0,
-                next_item_consume_time_ms: 0,
-                next_follow_tick_ms: 0,
-                next_lifetime_tick_ms: 0,
-            },
+                skill_id,
+                super::super::summon::SummonControlMode::Follow,
+                true,
+                60_000,
+                60_000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
         );
         state
             .npc_world

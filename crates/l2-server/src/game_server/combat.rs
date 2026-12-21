@@ -359,6 +359,24 @@ fn apply_damage_to_npc(
     let new_hp = (snap.hp - dmg).max(min_hp);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
 
+    // Record persistent pet damage contribution against attackable NPCs for `pet.damage_share`.
+    if is_attackable
+        && hp_lost > 0
+        && state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .is_some_and(|s| s.is_pet && !s.pet_dead)
+    {
+        *state
+            .npc_world
+            .npc_pet_damage
+            .entry(npc_id)
+            .or_default()
+            .entry(attacker_id)
+            .or_insert(0.0) += f64::from(hp_lost);
+    }
+
     // `OverhitReward.capture`: remember the current hit as overhit-eligible when
     // the skill has `overHit` and the raw damage overkills the target's HP. Any
     // other hit replaces/clears the context, exactly like `capture` deleting the
@@ -413,7 +431,94 @@ fn apply_damage_to_npc(
             npc.combat = None;
         }
         state.npc_world.npc_effects.remove(&npc_id);
-        if let Some(s) = state.npc_world.summons.remove(&npc_id) {
+        let is_persistent_pet = state
+            .npc_world
+            .summons
+            .get(&npc_id)
+            .is_some_and(|s| s.is_pet);
+        if is_persistent_pet {
+            // Keep persistent pet corpse in `summons` and `owner_to_summon` so
+            // `corpse_pet` resurrection (skill 2179) can target and restore it.
+            let (pet_level, pet_exp, owner_char_id) = state
+                .npc_world
+                .summons
+                .get(&npc_id)
+                .map(|s| (s.pet_level, s.pet_exp, s.owner_char_id))
+                .unwrap_or((1, 0, 0));
+            let peace_zone = refresh.is_some_and(|(world_data, _)| {
+                world_data.zones.is_in_peace_zone(
+                    f64::from(snap.x),
+                    f64::from(snap.y),
+                    Some(snap.z.round() as i32),
+                )
+            });
+            let pvp_flag = super::death::is_playable_death_source(state, npc_id, attacker_id);
+            let death_out = refresh.and_then(|(world_data, _)| {
+                let table = world_data.pet_catalog.exp_table(npc_self_id)?;
+                l2_c4_rules_core::pet_rules::compute_pet_death_loss(
+                    table,
+                    l2_c4_rules_core::pet_rules::PetDeathLossInput {
+                        level: i64::from(pet_level),
+                        exp_before: pet_exp,
+                        peace_zone,
+                        pvp_flag,
+                        safe_cell: false,
+                        recovery: 0.0,
+                    },
+                )
+            });
+            let mut leveled_down = false;
+            let (new_level, new_exp, lost_exp) = match death_out {
+                Some(out) => {
+                    leveled_down = out.level_after as i32 != pet_level;
+                    (out.level_after as i32, out.exp_after, out.lost_exp)
+                }
+                None => (pet_level, pet_exp, 0),
+            };
+            if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+                s.pet_dead = true;
+                s.pet_level = new_level.max(1);
+                s.pet_exp = new_exp.max(0);
+                s.pet_lost_exp = lost_exp.max(0);
+            }
+            if leveled_down {
+                if let Some((world_data, _)) = refresh {
+                    if let Some(stats) = world_data.pet_catalog.stats_for(npc_self_id, new_level) {
+                        let collision = world_data.pet_catalog.collision_for(npc_self_id);
+                        if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+                            let mut tmpl = (*npc.template).clone();
+                            super::summon::apply_pet_stats_to_template(
+                                &mut tmpl, stats, collision,
+                            );
+                            npc.template = Arc::new(tmpl);
+                        }
+                        let _ = state.hot_world.set_vitals(
+                            npc_id,
+                            0.0,
+                            stats.max_hp.max(1.0) as f32,
+                            snap.mp.min(stats.max_mp.max(0.0) as f32),
+                            stats.max_mp.max(0.0) as f32,
+                            0.0,
+                            0.0,
+                        );
+                    }
+                }
+            }
+            if let Some((_, store)) = refresh {
+                super::summon::persist_pet_state(store, state, npc_id);
+            }
+            if let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) {
+                if let Some(info) = super::summon::build_pet_info_packet(state, npc_id, now_ms, 0) {
+                    queue_send(&mut state.sessions, owner_conn, &info, outbound);
+                }
+                if let Some(status) =
+                    super::summon::build_pet_status_update_packet(state, npc_id, now_ms)
+                {
+                    queue_send(&mut state.sessions, owner_conn, &status, outbound);
+                }
+            }
+            state.npc_world.drop_attacker_levels.remove(&npc_id);
+        } else if let Some(s) = state.npc_world.summons.remove(&npc_id) {
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
             }
@@ -471,7 +576,11 @@ fn apply_damage_to_npc(
             );
         }
 
-        let decay_ms = l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, sweepable);
+        let decay_ms = if is_persistent_pet {
+            corpse_time_ms.max(600_000)
+        } else {
+            l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, sweepable)
+        };
         state
             .npc_world
             .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));
@@ -524,7 +633,7 @@ fn apply_damage_to_player(
             .npc_world
             .npcs
             .get(&attacker_id)
-            .is_none_or(|n| n.template.kind == "Summon");
+            .is_none_or(|n| n.template.kind == "Summon" || n.template.kind == "Pet");
     let cp_absorbed = if attacker_playable && snap.cp > 0.0 {
         dmg.min(snap.cp)
     } else {
@@ -635,7 +744,12 @@ fn apply_damage_to_player(
             super::death::is_playable_death_source(state, player_id, attacker_id);
         let die_pkt = encode_die(player_id as i32, false, false, can_restart_castle, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
-        super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
+        super::summon::unsummon_for_owner_with_store(
+            state,
+            i64::from(player_id),
+            refresh.map(|(_, st)| st),
+            outbound,
+        );
         if playable_kill {
             if let Some((world_data, store)) = refresh {
                 super::pvp::clear_pvp_flag_on_death(
@@ -3861,22 +3975,22 @@ mod tests {
         );
         state.npc_world.summons.insert(
             summon_id,
-            SummonState {
+            SummonState::new_servitor(
                 owner_char_id,
-                summon_skill_id: 0,
-                control_mode: SummonControlMode::Follow,
-                follow_owner: true,
-                time_remaining_ms: 60_000,
-                total_life_time_ms: 60_000,
-                time_lost_idle_ms: 0,
-                time_lost_active_ms: 0,
-                item_consume_id: 0,
-                item_consume_count: 0,
-                item_consume_steps: 0,
-                next_item_consume_time_ms: 0,
-                next_follow_tick_ms: 0,
-                next_lifetime_tick_ms: 0,
-            },
+                0,
+                SummonControlMode::Follow,
+                true,
+                60_000,
+                60_000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
         );
         state.npc_world.owner_to_summon.insert(owner_char_id, summon_id);
         let p_pos = state.hot_world.get_entity(player_id).unwrap();

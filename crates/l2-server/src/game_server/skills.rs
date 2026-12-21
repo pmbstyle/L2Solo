@@ -211,11 +211,11 @@ fn is_corpse_target_kind(target_kind: &str) -> bool {
     )
 }
 
-/// Player resurrection skills wired by the hot runtime: single-target `1016`,
-/// mass `corpse_ally` (`1254`), and scroll-style `corpse_player` skills
-/// (`2014`/`2049`/`2062`). Pet `corpse_pet` (`2179`) remains explicitly rejected.
+/// Resurrection skills wired by the hot runtime: single-target `1016`,
+/// mass `corpse_ally` (`1254`), scroll-style `corpse_player` skills
+/// (`2014`/`2049`/`2062`), and pet `corpse_pet` (`2179`).
 fn is_supported_resurrect_skill(skill_id: u32) -> bool {
-    matches!(skill_id, 1016 | 1254 | 2014 | 2049 | 2062)
+    matches!(skill_id, 1016 | 1254 | 2014 | 2049 | 2062 | 2179)
 }
 
 fn is_damage_skill_type(skill_type: &str) -> bool {
@@ -266,10 +266,8 @@ fn skill_item_requirement(
 
 /// JS Attack.shouldConsumeSkillItems: only DAMAGE, EFFECT, HEAL_PERCENT and
 /// SIEGE_FLAG casts consume generic reagents (summons use their own path).
-/// Resurrection scrolls 2014/2049/2062 are item-skill casts in JS
-/// (`Backpack.useResurrectionItem` spends the scroll at cast start), so the
-/// native skill-path scroll casts consume the same item (737/3936/3959) at
-/// landing; 1016/1254 have no reagent and pet 2179 is rejected before casting.
+/// Resurrection scrolls 2014/2049/2062 and pet scroll 2179 consume their
+/// scroll item (737/3936/3959/6387) at landing; 1016/1254 have no reagent.
 fn should_consume_skill_items(skill_type: &str) -> bool {
     l2_skills_core::lifecycle::should_consume_skill_items(skill_type)
 }
@@ -398,7 +396,10 @@ fn target_is_valid(
     if session.known_bots.contains(&target_i64) {
         // Corpse-target skills only accept their own corpse domain; bot corpses
         // are not player resurrection targets (and cannot be revived by scrolls).
-        if semantic.target == "corpse_mob" || semantic.target == "corpse_player" {
+        if matches!(
+            semantic.target.as_str(),
+            "corpse_mob" | "corpse_player" | "corpse_pet"
+        ) {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         // Bot targets: offensive skills only (bots have no effect store yet).
@@ -427,6 +428,17 @@ fn target_is_valid(
         // reagent can never be consumed for a target that cannot be revived.
         if semantic.target == "corpse_player" {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        if semantic.target == "corpse_pet" {
+            let is_dead_pet = state
+                .npc_world
+                .summons
+                .get(&target_id)
+                .is_some_and(|s| s.is_pet && s.pet_dead)
+                && state.npc_world.npcs.get(&target_id).is_some_and(|n| n.dead);
+            if !is_dead_pet {
+                return Err(Some(CONSOLE_INCORRECT_TARGET));
+            }
         }
         let Some(npc) = state.npc_world.npcs.get(&target_id) else {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
@@ -461,7 +473,7 @@ fn target_is_valid(
     if session.known_actors.contains(&target_i64) {
         // Corpse-mob skills consume monster corpses only; living players,
         // bots and player corpses are not valid targets in C4.
-        if semantic.target == "corpse_mob" {
+        if matches!(semantic.target.as_str(), "corpse_mob" | "corpse_pet") {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         if semantic.target == "enemy" {
@@ -795,18 +807,24 @@ fn begin_skill_cast(
     // C4SkillEffects: skills 1016 (Resurrection) and 1254 (Mass Resurrection)
     // scale their base recovery by the caster's effective WIT (baseStat WIT
     // including gear/passive/buff modifiers); 2014/2049/2062 use base power
-    // unchanged. `caster_wit` comes from the refreshed actor combat view.
+    // unchanged; 2179 uses `pet_resurrect_recovery_percent`.
     let resurrect_percent = if is_resurrect_skill {
-        let resolved = l2_cold_world_core::resurrect::resurrect_recovery_percent(
-            skill_id,
-            u32::try_from(skill_level).unwrap_or(0),
-            caster_wit,
-        );
-        resolved.unwrap_or(if matches!(skill_id, 1016 | 1254) {
-            calc_resurrect_restore_pct(power, caster_wit)
+        if skill_id == 2179 {
+            let base = l2_cold_world_core::resurrect::resurrect_base_power(2179, 1)
+                .unwrap_or(power.max(0.0));
+            l2_cold_world_core::resurrect::pet_resurrect_recovery_percent(base, caster_wit)
         } else {
-            power
-        })
+            let resolved = l2_cold_world_core::resurrect::resurrect_recovery_percent(
+                skill_id,
+                u32::try_from(skill_level).unwrap_or(0),
+                caster_wit,
+            );
+            resolved.unwrap_or(if matches!(skill_id, 1016 | 1254) {
+                calc_resurrect_restore_pct(power, caster_wit)
+            } else {
+                power
+            })
+        }
     } else {
         0.0
     };
@@ -923,10 +941,8 @@ pub(super) fn handle_skill_use_request(
     ) {
         return;
     }
-    // Unsupported resurrection modes (pet corpse_pet 2179) are rejected
-    // explicitly before any active-skill requirement or cast logic, so they
-    // cannot be mistaken for player resurrections or emit unrelated reagent /
-    // requirement failures.
+    // Unsupported resurrection skill IDs outside the wired set are rejected
+    // explicitly before any active-skill requirement or cast logic.
     if let Some((_, _, _, semantic)) = state
         .sessions
         .get(&conn_id)
@@ -1378,14 +1394,23 @@ pub(super) fn tick_player_skill_cast(
                 return;
             }
 
-            // A resurrection cast must land on a connected player corpse; if the
-            // target lost its session mid-cast, abort before consuming any scroll
-            // reagent so the item is not spent on a no-op revive.
-            if cast.is_resurrect_skill
-                && !state
+            // A resurrection cast must land on a connected player corpse (or,
+            // for `2179`, a dead persistent pet corpse); if the target went
+            // invalid mid-cast, abort before consuming any scroll reagent so
+            // the item is not spent on a no-op revive.
+            let resurrect_target_valid = if cast.skill_id == 2179 {
+                state
+                    .npc_world
+                    .summons
+                    .get(&cast.target_id)
+                    .is_some_and(|s| s.is_pet && s.pet_dead)
+                    && state.npc_world.npcs.get(&cast.target_id).is_some_and(|n| n.dead)
+            } else {
+                state
                     .char_to_conn
                     .contains_key(&i64::from(cast.target_id))
-            {
+            };
+            if cast.is_resurrect_skill && !resurrect_target_valid {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
@@ -1572,7 +1597,9 @@ pub(super) fn tick_player_skill_cast(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
             } else if cast.is_resurrect_skill {
-                apply_resurrection_skill(world_data, store, state, player_id, &cast, outbound);
+                apply_resurrection_skill(
+                    world_data, store, state, player_id, &cast, now_ms, outbound,
+                );
             } else if cast.is_create_item_skill {
                 // C4SkillEffects CREATE_ITEM: consume material, create product.
                 super::skill_requirements::apply_create_item(
@@ -3125,18 +3152,140 @@ fn apply_skill_recall(
     }
 }
 
-/// Hot resurrection skill (`1016`/`2014`/`2049`/`2062` on `corpse_player` or
-/// `1254` Mass Resurrection on `corpse_ally`). Pet resurrection (`2179`)
-/// remains explicitly rejected.
+/// Revives a dead persistent pet (`corpse_pet`, skill `2179`), restoring HP and
+/// `pet_revive_restored_exp` of its lost death EXP, recomputing level/stats,
+/// persisting `pet_data`, broadcasting `Revive`, and updating owner packets.
+fn revive_dead_pet(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    pet_npc_id: u32,
+    recovery_percent: f64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((owner_char_id, pet_self_id, old_level, cur_exp, lost_exp)) = state
+        .npc_world
+        .summons
+        .get(&pet_npc_id)
+        .filter(|s| s.is_pet && s.pet_dead)
+        .and_then(|s| {
+            let npc = state.npc_world.npcs.get(&pet_npc_id)?;
+            if !npc.dead {
+                return None;
+            }
+            Some((
+                s.owner_char_id,
+                npc.template.self_id,
+                s.pet_level,
+                s.pet_exp,
+                s.pet_lost_exp,
+            ))
+        })
+    else {
+        return;
+    };
+    let clamped_recovery =
+        l2_cold_world_core::resurrect::clamp_pet_recovery_percent(recovery_percent);
+    let restored_exp =
+        l2_cold_world_core::resurrect::pet_revive_restored_exp(lost_exp, clamped_recovery);
+    let exp_after = cur_exp.saturating_add(restored_exp);
+    let new_level = world_data
+        .pet_catalog
+        .exp_table(pet_self_id)
+        .map(|table| l2_c4_rules_core::pet_rules::pet_level_for_exp(table, exp_after) as i32)
+        .unwrap_or(old_level)
+        .max(1);
+
+    if let Some(s) = state.npc_world.summons.get_mut(&pet_npc_id) {
+        s.pet_dead = false;
+        s.pet_lost_exp = 0;
+        s.pet_exp = exp_after;
+        s.pet_level = new_level;
+        if new_level != old_level {
+            if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, new_level) {
+                s.pet_max_fed = stats.max_feed;
+                s.pet_fed = s.pet_fed.min(stats.max_feed);
+            }
+        }
+    }
+    let max_hp = if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, new_level) {
+        let collision = world_data.pet_catalog.collision_for(pet_self_id);
+        if let Some(npc) = state.npc_world.npcs.get_mut(&pet_npc_id) {
+            let mut tmpl = (*npc.template).clone();
+            super::summon::apply_pet_stats_to_template(&mut tmpl, stats, collision);
+            npc.template = Arc::new(tmpl);
+            npc.dead = false;
+        }
+        stats.max_hp.max(1.0)
+    } else if let Some(npc) = state.npc_world.npcs.get_mut(&pet_npc_id) {
+        npc.dead = false;
+        npc.template.max_hp.max(1.0)
+    } else {
+        1.0
+    };
+    let revived_hp = l2_cold_world_core::resurrect::respawn_hp(max_hp) as f32;
+    if let Some(snap) = state.hot_world.get_entity(pet_npc_id) {
+        let _ = state
+            .hot_world
+            .set_flags(pet_npc_id, snap.flags | FLAG_ALIVE);
+        let max_mp = state
+            .npc_world
+            .npcs
+            .get(&pet_npc_id)
+            .map(|n| n.template.max_mp.max(0.0) as f32)
+            .unwrap_or(snap.max_mp);
+        let _ = state.hot_world.set_vitals(
+            pet_npc_id,
+            revived_hp.min(max_hp as f32),
+            max_hp as f32,
+            snap.mp.min(max_mp),
+            max_mp,
+            0.0,
+            0.0,
+        );
+    }
+    super::summon::persist_pet_state(store, state, pet_npc_id);
+    let revive_pkt = encode_revive(pet_npc_id as i32);
+    broadcast_to_npc_viewers(state, pet_npc_id, None, &revive_pkt, outbound);
+    if let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) {
+        if let Some(info) = super::summon::build_pet_info_packet(state, pet_npc_id, now_ms, 0) {
+            queue_send(&mut state.sessions, owner_conn, &info, outbound);
+        }
+        if let Some(status) =
+            super::summon::build_pet_status_update_packet(state, pet_npc_id, now_ms)
+        {
+            queue_send(&mut state.sessions, owner_conn, &status, outbound);
+        }
+        let show = l2_c4_protocol::game_responses::encode_pet_status_show(2);
+        queue_send(&mut state.sessions, owner_conn, &show, outbound);
+    }
+}
+
+/// Hot resurrection skill (`1016`/`2014`/`2049`/`2062` on `corpse_player`,
+/// `1254` Mass Resurrection on `corpse_ally`, or `2179` on `corpse_pet`).
 fn apply_resurrection_skill(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     player_id: u32,
     cast: &PlayerActiveCast,
+    now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
     if !is_supported_resurrect_skill(cast.skill_id) {
+        return;
+    }
+    if cast.skill_id == 2179 {
+        revive_dead_pet(
+            world_data,
+            store,
+            state,
+            cast.target_id,
+            cast.resurrect_percent,
+            now_ms,
+            outbound,
+        );
         return;
     }
     let restore_percent = l2_cold_world_core::resurrect::clamp_resurrection_percent(

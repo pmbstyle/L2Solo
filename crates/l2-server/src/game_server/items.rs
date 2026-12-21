@@ -528,6 +528,7 @@ impl GameRuntime {
         let mut recipe_item_use: Option<(i64, u32)> = None;
         let mut extractable_item_use: Option<(i64, u32)> = None;
         let mut shot_item_use: Option<u32> = None;
+        let mut pet_control_item_use: Option<(i64, u32)> = None;
         let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
@@ -567,6 +568,15 @@ impl GameRuntime {
                 // manual UseItem; the compatibility/loaded/cost checks run in
                 // `shots::try_load_shot`.
                 shot_item_use = Some(target.self_id);
+                Vec::new()
+            } else if let Some(pet_npc_id) = i32::try_from(target.self_id)
+                .ok()
+                .and_then(l2_items_core::item_skills::resolve)
+                .filter(|d| d.handler == Some("SummonItems") && d.summon_type == Some(1))
+                .and_then(|d| d.npc_id)
+                .and_then(|id| u32::try_from(id).ok())
+            {
+                pet_control_item_use = Some((target.id, pet_npc_id));
                 Vec::new()
             } else if !item_is_wearable(&self.world_data, target.self_id)
                 || is_pet_gear(target.self_id)
@@ -644,6 +654,23 @@ impl GameRuntime {
 
         if seven_signs_record {
             super::seven_signs::send_record_status(state, conn_id, outbound);
+            return;
+        }
+        if let Some((control_item_id, pet_npc_id)) = pet_control_item_use {
+            let now_ms = state.wall_clock.now_ms();
+            let aoi_radius = state.npc_world.aoi_radius;
+            super::summon::on_use_pet_control_item(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                char_id,
+                control_item_id,
+                pet_npc_id,
+                now_ms,
+                aoi_radius,
+                outbound,
+            );
             return;
         }
         if let Some((rec_item_id, rec_self_id)) = recipe_item_use {

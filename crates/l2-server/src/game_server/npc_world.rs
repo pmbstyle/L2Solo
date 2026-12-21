@@ -189,6 +189,8 @@ pub(super) struct NpcWorld {
     /// OverhitInput)`, consumed by the kill-reward path on death and cleared by
     /// any subsequent non-overhit hit or corpse decay.
     pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
+    /// Per-NPC damage dealt by persistent pets: `npc_id -> (pet_runtime_id -> total_damage)`.
+    pub npc_pet_damage: HashMap<u32, HashMap<u32, f64>>,
 }
 
 impl NpcWorld {
@@ -216,6 +218,7 @@ impl NpcWorld {
             wander_cursor: 0,
             active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
+            npc_pet_damage: HashMap::new(),
         }
     }
 
@@ -223,6 +226,7 @@ impl NpcWorld {
         self.npcs.clear();
         self.npc_effects.clear();
         self.drop_attacker_levels.clear();
+        self.npc_pet_damage.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
         self.active_combat_npcs.clear();
@@ -722,6 +726,12 @@ pub(super) fn tick_npc_lifecycle(
         state.npc_world.npc_effects.remove(&npc_id);
         state.npc_world.drop_attacker_levels.remove(&npc_id);
         state.npc_world.overhit_context.remove(&npc_id);
+        state.npc_world.npc_pet_damage.remove(&npc_id);
+        if let Some(s) = state.npc_world.summons.remove(&npc_id) {
+            if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
+                state.npc_world.owner_to_summon.remove(&s.owner_char_id);
+            }
+        }
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
 

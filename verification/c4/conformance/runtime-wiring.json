@@ -1232,24 +1232,61 @@
       ]
     },
     "pet.damage_share": {
-      "status": "core-only",
-      "reason": "summon.rs manages SummonState follow/display only; pet damage-share formula has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "compute_pet_damage_shares"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "award_pet_damage_shares"
+        }
+      ]
     },
     "pet.death_loss": {
-      "status": "core-only",
-      "reason": "summon.rs manages SummonState follow/display only; pet death-loss formula has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "compute_pet_death_loss"
+        }
+      ]
     },
     "pet.level_penalty": {
-      "status": "core-only",
-      "reason": "summon.rs manages SummonState follow/display only; pet level-penalty formula has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "pet_owner_share_level_penalty"
+        }
+      ]
     },
     "pet.owner_share": {
-      "status": "core-only",
-      "reason": "summon.rs manages SummonState follow/display only; pet owner-share formula has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "pet_owner_share_pct"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "pet_owner_split"
+        }
+      ]
     },
     "pet.xp_rates_and_caps": {
-      "status": "core-only",
-      "reason": "summon.rs manages SummonState follow/display only; pet xp-rate formula has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "apply_pet_xp_gain"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "award_pet_exp_sp"
+        }
+      ]
     },
     "progression.exp_cap_award": {
       "status": "runtime-wired",
@@ -1710,8 +1747,21 @@
       ]
     },
     "resurrect.pet": {
-      "status": "core-only",
-      "reason": "skills.rs explicitly rejects corpse_pet resurrection before casting"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "pet_resurrect_recovery_percent"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "pet_revive_restored_exp"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "revive_dead_pet"
+        }
+      ]
     },
     "resurrect.restore_percent": {
       "status": "runtime-wired",
@@ -1798,7 +1848,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
-          "symbol": "servitor_exp_factor"
+          "symbol": "apply_owner_pet_share_for_member"
         }
       ]
     },

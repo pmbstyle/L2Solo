@@ -269,10 +269,10 @@ impl NpcTemplate {
         self.kind == "Monster" || self.kind == "Boss"
     }
 
-    /// Returns `true` when the NPC can die (`Monster`, `Boss`, or `Summon`), matching `Model/Npc.js::fetchIsKillable`.
+    /// Returns `true` when the NPC can die (`Monster`, `Boss`, `Summon`, or `Pet`), matching `Model/Npc.js::fetchIsKillable`.
     #[inline]
     pub fn is_killable(&self) -> bool {
-        self.is_attackable() || self.kind == "Summon"
+        self.is_attackable() || self.kind == "Summon" || self.kind == "Pet"
     }
 
     /// Pre-cutover `Npc.fetchMaxHp`: `Math.max(1, Math.round(base * maxHpMul + maxHpAdd))`.
@@ -398,6 +398,103 @@ pub struct DiamondExchangeTable {
     pub recipes: Vec<DiamondExchangeRecipe>,
 }
 
+/// Per-level C4 pet stats from `data/Pets/c4-stats.json`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PetLevelStats {
+    pub npc_id: u32,
+    pub level: i32,
+    pub exp: i64,
+    pub max_hp: f64,
+    pub max_mp: f64,
+    pub p_atk: f64,
+    pub p_def: f64,
+    pub m_atk: f64,
+    pub m_def: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub critical: i32,
+    pub run_spd: i32,
+    pub atk_spd: i32,
+    pub cast_spd: i32,
+    pub max_feed: i32,
+    pub feed_battle: i32,
+    pub feed_normal: i32,
+    pub rev_hp: f64,
+    pub rev_mp: f64,
+}
+
+/// Pet collision cylinder dimensions from `data/Pets/c4-collision.json`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PetCollision {
+    pub radius: f64,
+    pub size: f64,
+}
+
+/// Loaded C4 pet level stats, EXP tables, and collision radii.
+#[derive(Debug, Clone, Default)]
+pub struct PetCatalog {
+    /// Sorted ascending by level for each pet `npc_id`.
+    pub stats_by_npc: HashMap<u32, Vec<PetLevelStats>>,
+    /// Sorted `(level, exp)` rows matching `l2_c4_rules_core::pet_rules::*`.
+    pub exp_tables: HashMap<u32, Vec<(i64, i64)>>,
+    pub collisions: HashMap<u32, PetCollision>,
+}
+
+impl PetCatalog {
+    /// Returns true if `npc_id` has stats rows in `data/Pets/c4-stats.json`.
+    pub fn is_pet_npc(&self, npc_id: u32) -> bool {
+        self.stats_by_npc.contains_key(&npc_id)
+    }
+
+    /// Returns stats row for `(npc_id, level)`, clamping to the nearest row.
+    pub fn stats_for(&self, npc_id: u32, level: i32) -> Option<&PetLevelStats> {
+        let rows = self.stats_by_npc.get(&npc_id)?;
+        if rows.is_empty() {
+            return None;
+        }
+        if let Ok(idx) = rows.binary_search_by_key(&level, |r| r.level) {
+            return rows.get(idx);
+        }
+        rows.iter()
+            .rev()
+            .find(|r| r.level <= level)
+            .or_else(|| rows.first())
+    }
+
+    /// Returns the sorted `(level, exp)` table for `npc_id`.
+    pub fn exp_table(&self, npc_id: u32) -> Option<&[(i64, i64)]> {
+        self.exp_tables.get(&npc_id).map(Vec::as_slice)
+    }
+
+    /// Returns the EXP threshold for the next level above `level` (or `exp` if max).
+    pub fn exp_next(&self, npc_id: u32, level: i32) -> i64 {
+        let Some(rows) = self.stats_by_npc.get(&npc_id) else {
+            return 0;
+        };
+        if let Some(next) = rows.iter().find(|r| r.level == level + 1) {
+            return next.exp;
+        }
+        rows.last().map(|r| r.exp).unwrap_or(0)
+    }
+
+    /// Returns collision metadata for `npc_id`, if present.
+    pub fn collision_for(&self, npc_id: u32) -> Option<PetCollision> {
+        self.collisions.get(&npc_id).copied()
+    }
+
+    /// Default starting level for newly created pet control items.
+    pub fn default_initial_level(npc_id: u32, owner_level: i32) -> i32 {
+        match npc_id {
+            12077 => 15,
+            12311 | 12312 | 12313 => 35,
+            12526 | 12527 | 12528 => 55,
+            12564 => owner_level.clamp(1, 81),
+            12780 | 12781 | 12782 => 24,
+            _ => 1,
+        }
+    }
+}
+
 /// Fully loaded static C4 world catalog and protocol metadata.
 pub struct LoadedWorldData {
     pub static_world: Arc<StaticWorldData>,
@@ -435,6 +532,8 @@ pub struct LoadedWorldData {
     pub water_zones: Vec<l2_world_data::zones::WaterZone>,
     /// C4 clan hall catalog (`data/ClanHalls/catalog.json`).
     pub clan_halls: Vec<ClanHallDef>,
+    /// C4 pet stats and collision catalog (`data/Pets/c4-stats.json`, `c4-collision.json`).
+    pub pet_catalog: PetCatalog,
 }
 
 /// C4 Clan Hall catalog entry loaded from `data/ClanHalls/catalog.json`.
@@ -466,6 +565,7 @@ impl fmt::Debug for LoadedWorldData {
             .field("npc_spawns_len", &self.npc_spawns.len())
             .field("weapon_sa_len", &self.weapon_sa.len())
             .field("water_zones_len", &self.water_zones.len())
+            .field("pet_catalog_npcs_len", &self.pet_catalog.stats_by_npc.len())
             .finish_non_exhaustive()
     }
 }
@@ -534,6 +634,7 @@ impl LoadedWorldData {
         let extractable_items = load_extractable_items(data_dir)?;
         let diamond_exchanges = load_diamond_exchanges(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
+        let pet_catalog = load_pet_catalog(data_dir)?;
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
 
@@ -583,6 +684,7 @@ impl LoadedWorldData {
             zones,
             water_zones,
             clan_halls,
+            pet_catalog,
         })
     }
 
@@ -1094,6 +1196,7 @@ impl LoadedWorldData {
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
             clan_halls: Vec::new(),
+            pet_catalog: PetCatalog::default(),
         }
     }
 
@@ -2253,6 +2356,85 @@ fn load_extractable_items(
         }
     }
     Ok(by_item_id)
+}
+
+fn load_pet_catalog(data_dir: &Path) -> Result<PetCatalog, DataLoadError> {
+    let stats_path = data_dir.join("Pets").join("c4-stats.json");
+    let collision_path = data_dir.join("Pets").join("c4-collision.json");
+    let mut stats_by_npc: HashMap<u32, Vec<PetLevelStats>> = HashMap::new();
+    let mut exp_tables: HashMap<u32, Vec<(i64, i64)>> = HashMap::new();
+    let mut collisions: HashMap<u32, PetCollision> = HashMap::new();
+
+    if stats_path.exists() {
+        let root = read_json_file(&stats_path)?;
+        if let Some(rows) = root.get("rows").and_then(JsonValue::as_array) {
+            for r in rows {
+                let (Some(npc_id_i), Some(level_i), Some(exp)) = (
+                    r.get("npcId").and_then(JsonValue::as_i64),
+                    r.get("level").and_then(JsonValue::as_i64),
+                    r.get("exp").and_then(JsonValue::as_i64),
+                ) else {
+                    continue;
+                };
+                let (Ok(npc_id), Ok(level)) = (u32::try_from(npc_id_i), i32::try_from(level_i))
+                else {
+                    continue;
+                };
+                let f = |k: &str| r.get(k).and_then(JsonValue::as_f64).unwrap_or(0.0);
+                let i = |k: &str| r.get(k).and_then(JsonValue::as_i64).unwrap_or(0) as i32;
+                stats_by_npc.entry(npc_id).or_default().push(PetLevelStats {
+                    npc_id,
+                    level,
+                    exp,
+                    max_hp: f("maxHp"),
+                    max_mp: f("maxMp"),
+                    p_atk: f("pAtk"),
+                    p_def: f("pDef"),
+                    m_atk: f("mAtk"),
+                    m_def: f("mDef"),
+                    accur: f("accur"),
+                    evasion: f("evasion"),
+                    critical: i("critical"),
+                    run_spd: i("run"),
+                    atk_spd: i("atkSpd"),
+                    cast_spd: i("castSpd"),
+                    max_feed: i("maxFeed"),
+                    feed_battle: i("feedBattle"),
+                    feed_normal: i("feedNormal"),
+                    rev_hp: f("revHp"),
+                    rev_mp: f("revMp"),
+                });
+            }
+            for (npc_id, rows) in &mut stats_by_npc {
+                rows.sort_by_key(|r| r.level);
+                let table: Vec<(i64, i64)> = rows
+                    .iter()
+                    .map(|r| (i64::from(r.level), r.exp))
+                    .collect();
+                exp_tables.insert(*npc_id, table);
+            }
+        }
+    }
+
+    if collision_path.exists() {
+        let root = read_json_file(&collision_path)?;
+        if let Some(map) = root.get("collision").and_then(JsonValue::as_object) {
+            for (key, val) in map {
+                let Ok(npc_id) = key.parse::<u32>() else {
+                    continue;
+                };
+                let radius = val.get("radius").and_then(JsonValue::as_f64).unwrap_or(10.0);
+                let size = val.get("size").and_then(JsonValue::as_f64).unwrap_or(15.0);
+                collisions.insert(npc_id, PetCollision { radius, size });
+            }
+        }
+    }
+
+    Ok(PetCatalog {
+        stats_by_npc,
+        exp_tables,
+        collisions,
+    })
 }
 
 fn load_diamond_exchanges(data_dir: &Path) -> Result<DiamondExchangeTable, DataLoadError> {
