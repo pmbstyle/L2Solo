@@ -18,6 +18,10 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use l2_bot_ops_core::shop_places::{
+    find_plaza, in_hole, inside_polygon, is_stall_area, is_stall_area_at, ShopPlacesRegistry,
+    SPACING,
+};
 use serde_json::{json, Value};
 
 use crate::config::{
@@ -470,4 +474,205 @@ fn oracle_geodata_obelisk_and_serpentine_string_pull_preserve_walkability() {
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join(" | "));
+}
+
+#[test]
+fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
+    let giran = find_plaza("Giran").expect("Giran plaza spec exists");
+    let hole = &giran.holes[0];
+
+    // Positive control: ShopPlacesRegistry with `is_stall_area_at` (incl. margin=60) fills all 4 quadrants.
+    let mut reg = ShopPlacesRegistry::new();
+    let mut cands = Vec::new();
+    let mut x = 80911;
+    while x <= 82947 {
+        let mut y = 147662;
+        while y <= 149550 {
+            if is_stall_area_at(giran, f64::from(x), f64::from(y)) {
+                cands.push(x);
+                cands.push(y);
+                cands.push(-3466);
+            }
+            y += SPACING;
+        }
+        x += SPACING;
+    }
+    reg.init_town("Giran", &cands).expect("init Giran plaza");
+    assert!(
+        reg.free_count("Giran") >= 100,
+        "positive control failed: Giran plaza must have >=100 free slots"
+    );
+
+    // Check actual LivingWorld merchant seating (enough waves so Giran receives merchants too).
+    let (_guard, store, world) = temp_oracle_env("giran-merchants");
+    let mut config = oracle_config();
+    config.bot_population.starter_bots_per_race = 4;
+    config.bot_population.generated_cold_batch_size = 16;
+    config.bot_population.generated_cold_seed_delay_ms = 1_000;
+    config.bot_population.max_playing_population = 64;
+    config.bot_population.max_bots = 64;
+    let now = 10_000_000i64;
+    let mut living = LivingWorld::default();
+    living.initialize(&world, &config, &store, now);
+    for step in 0..8 {
+        living.tick(&world, &config, &store, now + step * 1_500, &[]);
+    }
+
+    let all_merchants: Vec<(String, i32, i32)> = living
+        .bots
+        .iter()
+        .filter(|b| b.activity == "merchant")
+        .map(|b| (b.town.clone(), b.loc_x, b.loc_y))
+        .collect();
+    assert!(!all_merchants.is_empty(), "expected seeded merchants in LivingWorld");
+
+    let mut outside_stall = Vec::new();
+    let mut in_center_hole = Vec::new();
+    let mut too_close = 0usize;
+    let mut giran_count = 0usize;
+    let mut giran_quadrants = [false; 4];
+    let mid_x = (80911.0 + 82947.0) / 2.0;
+    let mid_y = (147662.0 + 149550.0) / 2.0;
+    for (i, (town, mx, my)) in all_merchants.iter().enumerate() {
+        let fx = f64::from(*mx);
+        let fy = f64::from(*my);
+        if let Some(plaza) = find_plaza(town) {
+            if !is_stall_area(town, fx, fy) || !inside_polygon(fx, fy, plaza.boundary) {
+                outside_stall.push((town.clone(), *mx, *my));
+            }
+            for h in plaza.holes {
+                if in_hole(fx, fy, h) {
+                    in_center_hole.push((town.clone(), *mx, *my));
+                }
+            }
+            if town == "Giran" {
+                giran_count += 1;
+                let q = (usize::from(fx >= mid_x) << 1) | usize::from(fy >= mid_y);
+                giran_quadrants[q] = true;
+            }
+        }
+        for (otown, ox, oy) in &all_merchants[i + 1..] {
+            if town == otown && f64::hypot(fx - f64::from(*ox), fy - f64::from(*oy)) < f64::from(SPACING) {
+                too_close += 1;
+            }
+        }
+    }
+
+    // Explicit Giran hole positive check on Registry output.
+    for p in reg.places("Giran").into_iter().take(40) {
+        assert!(
+            !in_hole(f64::from(p.loc_x), f64::from(p.loc_y), hole),
+            "positive control failed: ShopPlacesRegistry returned point inside Giran hole"
+        );
+    }
+
+    let mut failures = Vec::new();
+    if !outside_stall.is_empty() {
+        failures.push(format!(
+            "{}/{} merchants outside is_stall_area (incl. margin): {:?}",
+            outside_stall.len(),
+            all_merchants.len(),
+            &outside_stall[..outside_stall.len().min(5)]
+        ));
+    }
+    if !in_center_hole.is_empty() {
+        failures.push(format!("{} merchants inside plaza hole", in_center_hole.len()));
+    }
+    if too_close > 0 {
+        failures.push(format!("{too_close} merchant pairs closer than SPACING={SPACING}"));
+    }
+    if giran_count >= 4 && giran_quadrants != [true; 4] {
+        failures.push(format!("Giran merchants ({giran_count}) missing quadrants: {giran_quadrants:?}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join(" | "));
+}
+
+#[test]
+fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
+    let (guard, store, world) = temp_oracle_env("giran-dist-v1");
+    let db_path = guard.0.join("test.sqlite");
+    let now = 10_000_000i64;
+
+    // Seed 4 valid quadrant shops + 2 invalid controls (hole & outside boundary).
+    let seeded = [
+        (1u64, 1u8, "DistSellSW", 81200, 147900),
+        (2, 3, "DistBuyNW", 81200, 149200),
+        (3, 3, "DistBuySE", 82600, 147900),
+        (4, 1, "DistSellNE", 82600, 149200),
+        (5, 1, "OracleHoleBad", 81920, 148600),
+        (6, 1, "OracleOutBad", 83400, 147900),
+    ];
+    let mut ids = Vec::new();
+    for (seq, store_type, title, x, y) in seeded {
+        let id = seed_bot_with_stats(
+            &store,
+            seq,
+            "resting",
+            "Giran",
+            (x, y, -3466),
+            "giran_dist_test",
+            "{}",
+            now,
+        );
+        ids.push((id, store_type, title, x, y));
+    }
+    // Insert active afk_trade_shops + afk_trade_lines rows via SQLite directly.
+    {
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite for seeding");
+        for &(id, store_type, title, x, y) in &ids {
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, ?2, 'active', ?3, 'Giran', ?4, ?5, -3466, 0, '{}', 0, 50000, 1, ?6, ?6, 'shop', 0)",
+                rusqlite::params![id, i64::from(store_type), title, x, y, now],
+            )
+            .expect("insert afk_trade_shop");
+            let shop_id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'Stem', 10, 10, 100, 0, 0, 1, ?2, ?2)",
+                rusqlite::params![shop_id, now],
+            )
+            .expect("insert afk_trade_line");
+        }
+    }
+
+    let mut config = oracle_config();
+    config.bot_population.starter_bots_per_race = 0;
+    let mut living = LivingWorld::default();
+    living.initialize(&world, &config, &store, now);
+
+    assert!(
+        store.lock().unwrap().has_world_meta("giranShopDistributionV1").unwrap(),
+        "expected giranShopDistributionV1 marker to be persisted"
+    );
+    let giran = find_plaza("Giran").expect("Giran plaza");
+    let hole = &giran.holes[0];
+    let mut quads = [false; 4];
+    let mid_x = (80911.0 + 82947.0) / 2.0;
+    let mid_y = (147662.0 + 149550.0) / 2.0;
+    let mut placed_after_first = Vec::new();
+    for &(id, store_type, title, _, _) in &ids {
+        let bot = living.bots.iter().find(|b| b.id == id).expect("loaded shop bot");
+        assert_eq!(bot.activity, "merchant");
+        let shop = bot.afk_shop.as_ref().expect("afk_shop attached");
+        assert_eq!(shop.store_type, store_type);
+        assert_eq!(shop.title, title);
+        assert_eq!(shop.revision, 2, "expected revision bump after relocation");
+        let fx = f64::from(bot.loc_x);
+        let fy = f64::from(bot.loc_y);
+        assert!(is_stall_area("Giran", fx, fy), "{title} outside stall area: ({fx}, {fy})");
+        assert!(!in_hole(fx, fy, hole), "{title} inside Giran hole: ({fx}, {fy})");
+        quads[(usize::from(fx >= mid_x) << 1) | usize::from(fy >= mid_y)] = true;
+        placed_after_first.push((id, bot.loc_x, bot.loc_y, shop.revision));
+    }
+    assert_eq!(quads, [true; 4], "all 4 Giran quadrants must be covered");
+
+    // Re-initialize: migration marker must prevent a second relocation/revision bump.
+    let mut living2 = LivingWorld::default();
+    living2.initialize(&world, &config, &store, now + 5_000);
+    for (id, x, y, rev) in placed_after_first {
+        let bot = living2.bots.iter().find(|b| b.id == id).expect("reloaded shop bot");
+        assert_eq!((bot.loc_x, bot.loc_y), (x, y), "marker must keep coords idempotent");
+        assert_eq!(bot.afk_shop.as_ref().unwrap().revision, rev, "marker must prevent rev bump");
+    }
 }
