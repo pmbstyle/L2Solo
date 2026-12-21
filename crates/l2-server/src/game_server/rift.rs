@@ -208,7 +208,17 @@ pub(super) fn on_npc_talk_rift(
     if !is_rift_npc(npc_self_id) {
         return false;
     }
-    let html = render_rift_html(state, conn_id, npc_self_id, None);
+    let mut html = render_rift_html(state, conn_id, npc_self_id, None);
+    if super::quests::handles_npc(npc_self_id) {
+        let link = format!(
+            r#"<br><a action="bypass -h html {npc_self_id}-quest">Quest</a>"#
+        );
+        if let Some(pos) = html.rfind("</body>") {
+            html.insert_str(pos, &link);
+        } else {
+            html.push_str(&link);
+        }
+    }
     npc_dialog::send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
     true
 }

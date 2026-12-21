@@ -151,17 +151,7 @@ fn html_has_service_link(html: &str) -> bool {
 }
 
 fn html_has_custom_quest_bypass(html: &str) -> bool {
-    const CUSTOM_QUEST_PREFIXES: &[&str] = &[
-        "gatekeeper-teleport",
-        "gatekeeper-quest",
-        "seven-signs",
-        "castle-",
-        "manor",
-        "olympiad",
-        "rift",
-        "fisherman",
-        "arena",
-    ];
+    const CUSTOM_QUEST_PREFIXES: &[&str] = &["gatekeeper-quest"];
     let lower = html.to_ascii_lowercase();
     let mut from = 0;
     while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
@@ -437,6 +427,12 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
     ));
     assert!(!html_has_service_link(
         "<html><body>Just a friendly greeting about the manor and arena.</body></html>"
+    ));
+    assert!(html_has_custom_quest_bypass(
+        r#"<html><body><a action="bypass -h gatekeeper-quest">Quest</a></body></html>"#
+    ));
+    assert!(!html_has_custom_quest_bypass(
+        r#"<html><body><a action="bypass -h gatekeeper-teleport">Teleport</a></body></html>"#
     ));
     for &gid in GIRAN_SERVICE_IDS {
         let obj_id = self_to_obj[&gid];

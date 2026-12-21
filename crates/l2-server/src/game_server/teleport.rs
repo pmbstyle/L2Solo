@@ -824,7 +824,7 @@ pub(super) fn teleport_to_with_deps(
 /// Handles gatekeeper greetings (`NpcTalk.js` lines 53-81 & 112-119).
 /// Returns `true` when `npc_self_id` is handled as a gatekeeper/teleporter.
 pub(super) fn on_npc_talk_teleport(
-    store: &Arc<Mutex<WorldStore>>,
+    _store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     npc_object_id: u32,
@@ -840,7 +840,7 @@ pub(super) fn on_npc_talk_teleport(
         return true;
     }
     if gatekeeper_html(npc_self_id).is_some() {
-        let has_quest = super::quests::has_talk(store, state, conn_id, npc_self_id);
+        let has_quest = super::quests::handles_npc(npc_self_id);
         if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
             return true;

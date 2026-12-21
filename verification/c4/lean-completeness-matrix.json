@@ -73,8 +73,8 @@
       },
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
-      "c4SpecAudits": 5437,
-      "ruleTheoremClaims": 5152,
+      "c4SpecAudits": 5452,
+      "ruleTheoremClaims": 5161,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -82,7 +82,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7428
+      "oracleVectorCount": 7440
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -66105,7 +66105,7 @@
       "gapStatus": "partial",
       "classification": "runtime-dependent-bridge",
       "secondaryClassifications": [],
-      "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: C4Spec/QuestRuntime.lean (proven, 24 claimed theorems). Rust kernel: missing — No pure kernel; runtime wiring/state missing (RTO).",
+      "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: C4Spec/QuestRuntime.lean (proven, 33 claimed theorems). Rust kernel: missing — No pure kernel; runtime wiring/state missing (RTO).",
       "rtoId": "RTO-10",
       "rtoGroup": "remaining-runtime-alignment",
       "rtoTitle": "Remaining Goal v15 one-pass clean-core runtime alignment",
@@ -66662,12 +66662,12 @@
       "oracleVectorFiles": [
         "oracle-vectors/quest-runtime-state.json"
       ],
-      "oracleVectorCount": 4,
+      "oracleVectorCount": 16,
       "oracleVectors": {
         "files": [
           "oracle-vectors/quest-runtime-state.json"
         ],
-        "count": 4
+        "count": 16
       },
       "rustPureCore": [],
       "rustRuntime": [
