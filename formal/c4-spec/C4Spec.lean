@@ -120,3 +120,4 @@ import C4Spec.Modifiers
 import C4Spec.Timing
 import C4Spec.Proofs.Modifiers
 import C4Spec.Proofs.Timing
+import C4Spec.FlagshipProperties
