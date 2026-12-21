@@ -1908,6 +1908,9 @@ mod combat_skills_tests;
 mod stats_regression_tests;
 
 #[cfg(test)]
+mod npc_dialog_oracle_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Read, Write};
