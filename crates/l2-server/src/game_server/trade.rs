@@ -697,7 +697,9 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        if !is_tradeable_item(&self.world_data, item) {
+        if !is_tradeable_item(&self.world_data, item)
+            || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+        {
             send_action_failed(state, conn_id, outbound);
             return;
         }
@@ -794,6 +796,18 @@ impl GameRuntime {
             }
             let text = format!("{} confirmed the trade.", char_name(state, char_id));
             send_system_text(state, partner_char, &text, outbound);
+            return;
+        }
+        // Reject settlement if either side summoned a pet whose control item is offered.
+        let own_has_summoned = active
+            .items
+            .iter()
+            .any(|l| super::summon::is_summoned_pet_control_item(state, char_id, l.object_id));
+        let partner_has_summoned = partner_trade.items.iter().any(|l| {
+            super::summon::is_summoned_pet_control_item(state, partner_char, l.object_id)
+        });
+        if own_has_summoned || partner_has_summoned {
+            cancel_trade_pair(state, char_id, partner_char, outbound);
             return;
         }
         // Both sides confirmed: settle atomically.

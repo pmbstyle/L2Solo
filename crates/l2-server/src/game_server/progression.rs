@@ -262,6 +262,9 @@ pub(super) fn servitor_exp_factor(state: &WorldState, char_id: i64) -> f64 {
     let Some(summon) = state.npc_world.summons.get(&summon_id) else {
         return 1.0;
     };
+    if summon.is_pet {
+        return 1.0;
+    }
     let alive = state
         .hot_world
         .get_entity(summon_id)
@@ -271,6 +274,180 @@ pub(super) fn servitor_exp_factor(state: &WorldState, char_id: i64) -> f64 {
     }
     let penalty_pct = l2_c4_rules_core::servitor_exp_penalty_pct(summon.summon_skill_id);
     1.0 - f64::from(penalty_pct) / 100.0
+}
+
+/// Distributes `pet.damage_share` awards to all persistent pets that damaged `npc_id`
+/// and returns `(remaining_exp_base, remaining_sp_base)` for the player/party.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn award_pet_damage_shares(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    npc_id: u32,
+    npc_max_hp: f64,
+    npc_level: i32,
+    adjusted_exp: f64,
+    base_sp: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> (f64, f64) {
+    let Some(dmg_map) = state.npc_world.npc_pet_damage.remove(&npc_id) else {
+        return (adjusted_exp, base_sp);
+    };
+    if dmg_map.is_empty() {
+        return (adjusted_exp, base_sp);
+    }
+    let npc_pos = state
+        .hot_world
+        .get_entity(npc_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y)));
+    let mut pet_ids: Vec<u32> = dmg_map.keys().copied().collect();
+    pet_ids.sort_unstable();
+    let mut active_ids = Vec::with_capacity(pet_ids.len());
+    let mut entries = Vec::with_capacity(pet_ids.len());
+    for pet_id in pet_ids {
+        let dmg = dmg_map.get(&pet_id).copied().unwrap_or(0.0);
+        let Some((pet_self_id, pet_level, dead)) = state
+            .npc_world
+            .summons
+            .get(&pet_id)
+            .filter(|s| s.is_pet)
+            .and_then(|s| {
+                let npc = state.npc_world.npcs.get(&pet_id)?;
+                Some((npc.template.self_id, s.pet_level, s.pet_dead || npc.dead))
+            })
+        else {
+            continue;
+        };
+        if dead {
+            continue;
+        }
+        let dist = match (npc_pos, state.hot_world.get_entity(pet_id)) {
+            (Some((nx, ny)), Some(ps)) => distance_2d(f64::from(ps.x), f64::from(ps.y), nx, ny),
+            _ => f64::INFINITY,
+        };
+        active_ids.push(pet_id);
+        entries.push(l2_c4_rules_core::pet_rules::PetDamageShareEntry {
+            npc_id: i64::from(pet_self_id),
+            pet_level: i64::from(pet_level),
+            damage: dmg,
+            recorded_hp: Some(npc_max_hp),
+            distance: dist,
+        });
+    }
+    if entries.is_empty() {
+        return (adjusted_exp, base_sp);
+    }
+    let outcome = l2_c4_rules_core::pet_rules::compute_pet_damage_shares(
+        npc_max_hp,
+        i64::from(npc_level),
+        adjusted_exp,
+        base_sp,
+        &entries,
+    );
+    for (pet_id, award) in active_ids.into_iter().zip(outcome.awards.iter()) {
+        if award.awarded && (award.exp_base > 0.0 || award.sp_base > 0.0) {
+            super::summon::award_pet_exp_sp(
+                world_data,
+                store,
+                state,
+                pet_id,
+                award.exp_base,
+                award.sp_base,
+                exp_rate,
+                sp_rate,
+                1.0,
+                now_ms,
+                outbound,
+            );
+        }
+    }
+    (outcome.party_exp_base, outcome.party_sp_base)
+}
+
+/// Applies owner/pet EXP/SP splitting (`pet.owner_share` + `pet.level_penalty`)
+/// for a player with an active living pet, or servitor EXP penalty otherwise.
+/// Returns `(owner_exp_base, owner_sp_base)`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_owner_pet_share_for_member(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    member_char: i64,
+    npc_level: i32,
+    member_exp_base: f64,
+    member_sp_base: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_mul: f64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> (f64, f64) {
+    let pet_info = state
+        .npc_world
+        .active_summon_for_owner(member_char)
+        .and_then(|summon_id| {
+            let s = state.npc_world.summons.get(&summon_id)?;
+            if !s.is_pet || s.pet_dead {
+                return None;
+            }
+            let alive = state
+                .hot_world
+                .get_entity(summon_id)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+            if !alive {
+                return None;
+            }
+            let npc = state.npc_world.npcs.get(&summon_id)?;
+            Some((summon_id, npc.template.self_id, s.pet_level))
+        });
+    let Some((pet_id, pet_self_id, pet_level)) = pet_info else {
+        return (
+            member_exp_base * servitor_exp_factor(state, member_char),
+            member_sp_base,
+        );
+    };
+    let (_exp_type_pct, owner_share, _pet_share) =
+        l2_c4_rules_core::pet_rules::pet_owner_share_pct(
+            i64::from(pet_self_id),
+            i64::from(pet_level),
+        );
+    let split = l2_c4_rules_core::pet_rules::pet_owner_split(
+        l2_c4_rules_core::pet_rules::PetOwnerSplitInput {
+            exp: member_exp_base,
+            sp: member_sp_base,
+            pet_present: true,
+            owner_share,
+            servitor_penalty: 0.0,
+            exp_rate,
+            sp_rate,
+            exp_mul,
+        },
+    );
+    if split.pet_exp_base > 0.0 || split.pet_sp_base > 0.0 {
+        let penalty = l2_c4_rules_core::pet_rules::pet_owner_share_level_penalty(
+            i64::from(pet_level),
+            i64::from(npc_level),
+        );
+        if penalty > 0.0 {
+            super::summon::award_pet_exp_sp(
+                world_data,
+                store,
+                state,
+                pet_id,
+                split.pet_exp_base * penalty,
+                split.pet_sp_base * penalty,
+                exp_rate,
+                sp_rate,
+                exp_mul,
+                now_ms,
+                outbound,
+            );
+        }
+    }
+    (split.owner_exp_base, split.owner_sp_base)
 }
 
 /// Grants single-player monster-kill EXP/SP and emits the progression packets.
@@ -385,8 +562,34 @@ pub(super) fn grant_kill_experience(
         f64::from(npc_level),
         overhit,
     );
-    let share_exp = js_round(adjusted_exp.max(0.0)) * servitor_exp_factor(state, char_id);
-    let share_sp = js_round(gap_sp.max(0.0));
+    let (rem_exp, rem_sp) = award_pet_damage_shares(
+        world_data,
+        store,
+        state,
+        npc_id,
+        f64::from(npc_snap.max_hp),
+        npc_level,
+        adjusted_exp,
+        gap_sp,
+        exp_rate,
+        sp_rate,
+        now_ms,
+        outbound,
+    );
+    let (share_exp, share_sp) = apply_owner_pet_share_for_member(
+        world_data,
+        store,
+        state,
+        char_id,
+        npc_level,
+        js_round(rem_exp.max(0.0)),
+        js_round(rem_sp.max(0.0)),
+        exp_rate,
+        sp_rate,
+        exp_mul,
+        now_ms,
+        outbound,
+    );
     let (granted_exp, granted_sp) =
         c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
     let thresholds = &world_data.static_world.experience().levels;

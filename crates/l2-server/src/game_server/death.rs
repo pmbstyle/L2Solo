@@ -991,22 +991,22 @@ mod tests {
         let summon_id = state.npc_world.allocate_id();
         state.npc_world.summons.insert(
             summon_id,
-            super::super::summon::SummonState {
+            super::super::summon::SummonState::new_servitor(
                 owner_char_id,
-                summon_skill_id: 0,
-                control_mode: super::super::summon::SummonControlMode::Follow,
-                follow_owner: true,
-                time_remaining_ms: 60_000,
-                total_life_time_ms: 60_000,
-                time_lost_idle_ms: 0,
-                time_lost_active_ms: 0,
-                item_consume_id: 0,
-                item_consume_count: 0,
-                item_consume_steps: 0,
-                next_item_consume_time_ms: 0,
-                next_follow_tick_ms: 0,
-                next_lifetime_tick_ms: 0,
-            },
+                0,
+                super::super::summon::SummonControlMode::Follow,
+                true,
+                60_000,
+                60_000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
         );
         state
             .npc_world
@@ -1649,7 +1649,7 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_pet_resurrection_is_rejected() {
+    fn pet_resurrection_on_player_corpse_is_rejected() {
         let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
             setup_real_cast_runtime(29, 2);
         let world_data = Arc::clone(&runtime.world_data);
@@ -1684,12 +1684,10 @@ mod tests {
                 &mut out,
             );
             let pkts = bodies(&out);
-            assert_eq!(
-                pkts.len(),
-                1,
-                "rejected resurrect {skill_id} must emit only ActionFailed: {pkts:?}"
+            assert!(
+                pkts.iter().any(|p| p[0] == 0x25),
+                "rejected resurrect {skill_id} on player corpse must emit ActionFailed: {pkts:?}"
             );
-            assert_eq!(pkts[0][0], 0x25, "ActionFailed for unsupported resurrect {skill_id}");
             assert!(
                 state
                     .sessions
@@ -1698,7 +1696,7 @@ mod tests {
                     .combat
                     .active_cast
                     .is_none(),
-                "unsupported resurrect {skill_id} must not start a cast"
+                "pet resurrect {skill_id} on player corpse must not start a cast"
             );
             assert_eq!(
                 state.hot_world.get_entity(victim_id as u32).unwrap().flags & FLAG_ALIVE,

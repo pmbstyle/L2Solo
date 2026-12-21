@@ -19,6 +19,7 @@ pub use l2_c4_rules_verified::{
     RAID_CURSE_MAX_LEVEL_DIFF, STAT_CON, STAT_DEX, STAT_INT, STAT_MEN, STAT_STR, STAT_WIT,
 };
 
+pub mod pet_rules;
 pub mod pvp;
 
 /// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.

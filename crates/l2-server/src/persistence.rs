@@ -280,6 +280,22 @@ pub struct SavedLocationRecord {
     pub head: i32,
 }
 
+/// Persisted state for a pet control item (collar/flute/horn) in `pet_data`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PetDataRecord {
+    pub object_id: i64,
+    pub npc_id: u32,
+    pub level: i32,
+    pub exp: i64,
+    pub sp: i64,
+    pub hp: f64,
+    pub mp: f64,
+    pub fed: i32,
+    pub dead: bool,
+    pub lost_exp: i64,
+    pub name: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewShortcutSpec {
     pub id: i32,
@@ -623,7 +639,20 @@ impl WorldStore {
                 amount INTEGER NOT NULL,
                 placedAt INTEGER NOT NULL,
                 PRIMARY KEY (hallId, clanId)
-            ) WITHOUT ROWID;",
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS pet_data (
+                object_id INTEGER PRIMARY KEY,
+                npc_id INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                exp INTEGER NOT NULL DEFAULT 0,
+                sp INTEGER NOT NULL DEFAULT 0,
+                hp REAL NOT NULL,
+                mp REAL NOT NULL,
+                fed INTEGER NOT NULL DEFAULT 0,
+                dead INTEGER NOT NULL DEFAULT 0,
+                lost_exp INTEGER NOT NULL DEFAULT 0,
+                name TEXT NOT NULL DEFAULT ''
+            );",
         )
         .map_err(sql_err)?;
         // Idempotent column migrations for older saves.
@@ -661,6 +690,11 @@ impl WorldStore {
             "clan_halls",
             "nextRentRetryAt",
             "ALTER TABLE clan_halls ADD COLUMN nextRentRetryAt INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "pet_data",
+            "lost_exp",
+            "ALTER TABLE pet_data ADD COLUMN lost_exp INTEGER NOT NULL DEFAULT 0",
         )?;
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
@@ -2739,6 +2773,79 @@ impl WorldStore {
             out.push(row.map_err(sql_err)?);
         }
         Ok(out)
+    }
+
+    /// Loads a persisted pet state row keyed by control item `object_id`.
+    pub fn load_pet_data(&self, object_id: i64) -> io::Result<Option<PetDataRecord>> {
+        self.conn
+            .query_row(
+                "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
+                 FROM pet_data WHERE object_id = ?1",
+                params![object_id],
+                |r| {
+                    Ok(PetDataRecord {
+                        object_id: r.get(0)?,
+                        npc_id: r.get::<_, i64>(1)?.max(0) as u32,
+                        level: r.get::<_, i64>(2)?.max(1) as i32,
+                        exp: r.get(3)?,
+                        sp: r.get(4)?,
+                        hp: r.get(5)?,
+                        mp: r.get(6)?,
+                        fed: r.get::<_, i64>(7)? as i32,
+                        dead: r.get::<_, i64>(8)? != 0,
+                        lost_exp: r.get::<_, i64>(9)?.max(0),
+                        name: r.get(10)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Inserts or updates a persistent pet state row keyed by control item `object_id`.
+    pub fn save_pet_data(&mut self, record: &PetDataRecord) -> io::Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+                 ON CONFLICT(object_id) DO UPDATE SET \
+                     npc_id = excluded.npc_id, \
+                     level = excluded.level, \
+                     exp = excluded.exp, \
+                     sp = excluded.sp, \
+                     hp = excluded.hp, \
+                     mp = excluded.mp, \
+                     fed = excluded.fed, \
+                     dead = excluded.dead, \
+                     lost_exp = excluded.lost_exp, \
+                     name = excluded.name",
+                params![
+                    record.object_id,
+                    i64::from(record.npc_id),
+                    i64::from(record.level.max(1)),
+                    record.exp.max(0),
+                    record.sp.max(0),
+                    record.hp.max(0.0),
+                    record.mp.max(0.0),
+                    i64::from(record.fed.max(0)),
+                    i64::from(record.dead),
+                    record.lost_exp.max(0),
+                    record.name,
+                ],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Deletes a persistent pet state row keyed by control item `object_id`.
+    pub fn delete_pet_data(&mut self, object_id: i64) -> io::Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM pet_data WHERE object_id = ?1",
+                params![object_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
     }
 
     /// Creates (or reuses) a bot account and character for the native living world.

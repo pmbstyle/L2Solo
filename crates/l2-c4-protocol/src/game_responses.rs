@@ -376,6 +376,13 @@ pub fn encode_pet_status_show(summon_type: i32) -> Vec<u8> {
     encode_single_d(0xb0, summon_type)
 }
 
+/// Encodes C4 `PetDelete` (`0xb6`): removes a pet/summon entry from the owner's pet UI.
+pub fn encode_pet_delete(summon_type: i32, object_id: i32) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xb6, 12);
+    w.write_d(summon_type).write_d(object_id);
+    w.finish(true)
+}
+
 pub fn encode_pickup_item(actor_id: i32, item_id: i32, x: i32, y: i32, z: i32) -> Vec<u8> {
     encode_five_d(0x0d, actor_id, item_id, x, y, z)
 }

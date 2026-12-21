@@ -204,7 +204,7 @@ pub(super) fn tick_drowning(
             super::skill_requirements::clear_charges(state, conn_id, outbound);
             let die_pkt = encode_die(entity_id as i32, false, false, false, false);
             broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
-            super::summon::unsummon_for_owner(state, char_id, outbound);
+            super::summon::unsummon_for_owner_with_store(state, char_id, Some(store), outbound);
         } else {
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.next_drown_tick_ms = Some(now_ms.saturating_add(params.tick_ms.max(1) as u64));

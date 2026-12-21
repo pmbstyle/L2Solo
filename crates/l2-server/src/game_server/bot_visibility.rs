@@ -4237,6 +4237,7 @@ mod tests {
                 over_hit: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
+            effect_range: 0.0,
                 lethal: None,
                 is_summon_skill: false,
                 absorb_part: 0.0,

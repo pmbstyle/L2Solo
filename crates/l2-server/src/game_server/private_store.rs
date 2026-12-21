@@ -534,7 +534,10 @@ impl GameRuntime {
                 let Some(item) = ch.items.iter().find(|it| it.id == object_id) else {
                     break;
                 };
-                if is_restricted_store_item(&self.world_data, item) || qty > item.amount {
+                if is_restricted_store_item(&self.world_data, item)
+                    || qty > item.amount
+                    || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+                {
                     break;
                 }
                 list.push(PrivateStoreSellItem {

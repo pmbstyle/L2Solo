@@ -166,7 +166,13 @@ impl GameRuntime {
                 // Recommend without selection: recommendations are not persisted yet.
                 send_action_failed_in_world(state, conn_id, outbound);
             }
-            _ => super::summon::on_action_use(state, conn_id, action_id, outbound),
+            _ => super::summon::on_action_use_with_store(
+                state,
+                conn_id,
+                action_id,
+                Some(&self.store),
+                outbound,
+            ),
         }
     }
 
