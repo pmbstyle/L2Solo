@@ -190,6 +190,9 @@ pub struct GeneralConfig {
     pub newbie_reward_policy: String,
     /// `[General] showMonsterLevel`: appends `Lv <n> [@]` to untitled attackable NPCs.
     pub show_monster_level: bool,
+    /// `[General] raidBossBalance`: optional 0.75x scaling for raid boss and minion templates
+    /// (default `false` preserves raw C4 overlay stats).
+    pub raid_boss_balance: bool,
 }
 
 impl Default for GeneralConfig {
@@ -210,6 +213,7 @@ impl Default for GeneralConfig {
             pk_death_drop_chance: 0.7,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
+            raid_boss_balance: false,
         }
     }
 }
@@ -955,6 +959,9 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
+    }
+    if let Some(v) = get_opt(ini, "General", "raidBossBalance") {
+        cfg.general.raid_boss_balance = parse_bool("General", "raidBossBalance", v)?;
     }
 
     // [Progression]

@@ -567,6 +567,12 @@ pub struct LoadedWorldData {
     pub npc_clans: HashMap<u32, NpcClanMeta>,
     /// C4 active combat skills bound to each NPC template.
     pub npc_combat_skills: HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>,
+    /// Raw C4 NPC skill level bindings keyed by `(npc_id, skill_id)` (includes support/ally skills).
+    pub npc_skill_levels: HashMap<(u32, u32), i32>,
+    /// C4 per-NPC AI class labels (`data/Npcs/ai.json`).
+    pub npc_ai_types: HashMap<u32, String>,
+    /// Raid-boss minion template ids from `data/Npcs/c4_raid_boss_minions.json`.
+    pub raid_minion_ids: HashSet<u32>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
     pub zones: l2_world_data::zones::ZoneIndex,
     /// C4 water zone volumes (`data/World/c4_water_zones.json`).
@@ -749,7 +755,18 @@ impl LoadedWorldData {
         apply_grand_boss_npc_overlay(data_dir, &mut npc_templates, &mut npc_clans)?;
         apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
         apply_npc_passive_damage_modifiers(data_dir, &mut npc_templates)?;
-        let npc_combat_skills = load_npc_combat_skills(data_dir, &skill_defs)?;
+        let npc_skill_bindings = collect_npc_skill_bindings(data_dir)?;
+        let mut npc_skill_levels: HashMap<(u32, u32), i32> = HashMap::new();
+        for &(npc_id, skill_id, level) in &npc_skill_bindings {
+            if skill_id > 0 {
+                npc_skill_levels
+                    .entry((npc_id, skill_id as u32))
+                    .or_insert(level);
+            }
+        }
+        let npc_combat_skills = load_npc_combat_skills(&npc_skill_bindings, &skill_defs)?;
+        let npc_ai_types = load_npc_ai_types(data_dir)?;
+        let raid_minion_ids = load_raid_minion_ids(data_dir)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let extractable_items = load_extractable_items(data_dir)?;
@@ -820,6 +837,9 @@ impl LoadedWorldData {
             npc_wander_exclusions,
             npc_clans,
             npc_combat_skills,
+            npc_skill_levels,
+            npc_ai_types,
+            raid_minion_ids,
             zones,
             water_zones,
             clan_halls,
@@ -1337,6 +1357,9 @@ impl LoadedWorldData {
             npc_wander_exclusions: HashSet::new(),
             npc_clans: HashMap::new(),
             npc_combat_skills: HashMap::new(),
+            npc_skill_levels: HashMap::new(),
+            npc_ai_types: HashMap::new(),
+            raid_minion_ids: HashSet::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
             clan_halls: Vec::new(),
@@ -1348,6 +1371,44 @@ impl LoadedWorldData {
     #[inline]
     pub fn recipe_by_id(&self, recipe_id: i32) -> Option<&RecipeEntry> {
         self.recipes_by_id.get(&recipe_id)
+    }
+
+    /// Returns the C4 AI label from `data/Npcs/ai.json` for `npc_id`, if present.
+    #[inline]
+    pub fn npc_ai_type(&self, npc_id: u32) -> Option<&str> {
+        self.npc_ai_types.get(&npc_id).map(String::as_str)
+    }
+
+    /// Resolves any skill bound to `npc_id` (including support/ally skills filtered
+    /// out of `npc_combat_skills`) to its `SkillDef` and bound `SkillLevelDef`.
+    #[inline]
+    pub fn npc_skill_def_and_level(
+        &self,
+        npc_id: u32,
+        skill_id: u32,
+    ) -> Option<(&SkillDef, &SkillLevelDef)> {
+        let level = self.npc_skill_levels.get(&(npc_id, skill_id)).copied()?;
+        let def = self.skill_defs.get(&skill_id)?;
+        let lv = def.resolve_level_def(level)?;
+        Some((def, lv))
+    }
+
+    /// Applies the optional `0.75x` RaidBossBalance scaling policy to raid boss
+    /// and raid-boss minion templates. Default server boot leaves raw C4 overlay
+    /// stats untouched unless `[General] raidBossBalance = true`.
+    pub fn apply_raid_boss_balance(&mut self) {
+        const SCALE: f64 = 0.75;
+        for (&id, tmpl_arc) in self.npc_templates.iter_mut() {
+            if tmpl_arc.raid_boss || self.raid_minion_ids.contains(&id) {
+                let mut t = (**tmpl_arc).clone();
+                t.max_hp *= SCALE;
+                t.p_atk *= SCALE;
+                t.m_atk *= SCALE;
+                t.p_def *= SCALE;
+                t.m_def *= SCALE;
+                *tmpl_arc = Arc::new(t);
+            }
+        }
     }
 
     pub fn manor_castle_by_id(&self, castle_id: u32) -> Option<&ManorCastleDef> {
@@ -3932,7 +3993,7 @@ fn apply_npc_strong_type_max_hp_muls(
 
 /// Loads active combat skills bound to each NPC template from `data/Npcs/Skills/active.json`.
 fn load_npc_combat_skills(
-    data_dir: &Path,
+    bindings: &[(u32, i32, i32)],
     skill_defs: &HashMap<u32, SkillDef>,
 ) -> Result<HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>, DataLoadError> {
     use l2_world_data::{
@@ -3943,7 +4004,7 @@ fn load_npc_combat_skills(
     };
     let mut per_npc: HashMap<u32, Vec<NpcCombatSkill>> = HashMap::new();
     let mut seen: HashSet<(u32, i32)> = HashSet::new();
-    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
+    for &(npc_id, skill_id, level) in bindings {
         if skill_id <= 0 || !seen.insert((npc_id, skill_id)) {
             continue;
         }
@@ -4766,6 +4827,59 @@ fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
         bounds: Vec::new(),
         spawns: ziggurat_spawns,
     });
+    // Giants' Cave Surveyor Mara (90002) for Q1012/Q1013 high-grade recipe contracts.
+    out.push(NpcSpawnArea {
+        self_id: "c4-service-npcs".to_string(),
+        bounds: Vec::new(),
+        spawns: vec![NpcSpawnDef {
+            self_id: 90002,
+            name: "Surveyor Mara".to_string(),
+            coords: vec![NpcSpawnCoord {
+                loc_x: 174126,
+                loc_y: 54022,
+                loc_z: -4368,
+                head: 0,
+            }],
+            total: 1,
+            respawn_sec: 60,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+        }],
+    });
+}
+
+fn load_npc_ai_types(data_dir: &Path) -> Result<HashMap<u32, String>, DataLoadError> {
+    let path = data_dir.join("Npcs").join("ai.json");
+    if !path.is_file() {
+        return Ok(HashMap::new());
+    }
+    let root = read_json_file(&path)?;
+    let mut out = HashMap::new();
+    if let Some(obj) = root.as_object() {
+        for (k, v) in obj {
+            if let (Ok(id), Some(label)) = (k.parse::<u32>(), v.as_str()) {
+                out.insert(id, label.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn load_raid_minion_ids(data_dir: &Path) -> Result<HashSet<u32>, DataLoadError> {
+    let path = data_dir.join("Npcs").join("c4_raid_boss_minions.json");
+    if !path.is_file() {
+        return Ok(HashSet::new());
+    }
+    let root = read_json_file(&path)?;
+    let mut out = HashSet::new();
+    if let Some(arr) = root.as_array() {
+        for row in arr {
+            if let Some(id) = row.get("selfId").and_then(JsonValue::as_u32) {
+                out.insert(id);
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
@@ -5273,7 +5387,8 @@ mod tests {
         // is already in c4_goddard_rune.json) = 3,878. The overlay replaces
         // 12 existing placeholder rows, so the count is unchanged (no duplicate
         // ids appended).
-        assert_eq!(world.npc_templates.len(), 3878);
+        // + 2 service NPCs (90001, 90002; 8126 now backed by c4_service_npcs.json) = 3,880.
+        assert_eq!(world.npc_templates.len(), 3880);
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");
@@ -5622,7 +5737,7 @@ mod tests {
         // Synthetic gatekeeper/Seven Signs templates add none of these.
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
-            2362,
+            2365,
             "templates with traits.race"
         );
         assert_eq!(
@@ -5864,5 +5979,63 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(sa.get(&4842).unwrap().attack_angle, Some(180.0));
         assert_eq!(sa.get(&4841).unwrap().attack_angle, None);
+    }
+
+    #[test]
+    fn wave2a_recipe_closure_service_npcs_ai_and_raid_balance_flag() {
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+
+        // #318: all 782 recipes resolve every item reference in item_wire.
+        assert_eq!(world.recipes_by_id.len(), 782);
+        let mut missing_refs = Vec::new();
+        for (&rid, rec) in &world.recipes_by_id {
+            for &id in [rec.recipe_item_id, rec.product_id]
+                .iter()
+                .chain(rec.materials.iter().map(|m| &m.self_id))
+                .chain(rec.npc_fee.iter().map(|m| &m.self_id))
+            {
+                if !world.item_wire.contains_key(&(id as u32)) {
+                    missing_refs.push((rid, id));
+                }
+            }
+        }
+        assert!(
+            missing_refs.is_empty(),
+            "all recipe item refs must resolve in item_wire; missing={missing_refs:?}"
+        );
+        for id in [5135u32, 5196, 5550, 5554, 5808, 6692, 7696] {
+            assert!(world.item_wire.contains_key(&id), "restored/deduped item {id} must load");
+        }
+        assert_eq!(world.item_wire.get(&5808).unwrap().slot, 16, "Party Mask uses SLOT_HAIR");
+        assert!(world.item_wire.get(&5196).unwrap().stackable);
+
+        // #351: service NPCs (8126, 90001, 90002), Mara spawn, and ai.json catalog.
+        for id in [8126u32, 90001, 90002] {
+            assert!(world.npc_templates.contains_key(&id), "service NPC {id} must exist");
+        }
+        assert!(
+            world.npc_spawns.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 90002)),
+            "Surveyor Mara (90002) spawn must be present for Q1012/Q1013"
+        );
+        assert!(world.npc_ai_types.len() >= 5800, "ai.json must load, got {}", world.npc_ai_types.len());
+        assert_eq!(world.npc_ai_type(1), Some("FIGHTER"));
+
+        // #212: confirm already-fixed Castle HP Regen 240% fee & Bless Shield MP costs.
+        assert_eq!(l2_clan_core::clan_hall::clan_hall_function_fee("hp", 240), Some(3750));
+        let t2_bs = world.castle_services.support.get(&2).unwrap().iter().find(|b| b.id == 1243).unwrap();
+        let t3_bs = world.castle_services.support.get(&3).unwrap().iter().find(|b| b.id == 1243).unwrap();
+        assert_eq!(t2_bs.mp, 200);
+        assert_eq!(t3_bs.mp, 400);
+
+        // #335: default raw C4 overlay (10001 max_hp == 23712.0); optional 0.75x flag scales bosses/minions only.
+        let boss_raw = world.npc_templates.get(&10001).unwrap().max_hp;
+        let normal_raw = world.npc_templates.get(&1).unwrap().max_hp;
+        assert!((boss_raw - 23712.0).abs() < 1e-6, "default raw C4 boss max_hp, got {boss_raw}");
+        world.apply_raid_boss_balance();
+        let boss_scaled = world.npc_templates.get(&10001).unwrap().max_hp;
+        let normal_after = world.npc_templates.get(&1).unwrap().max_hp;
+        assert!((boss_scaled - 17784.0).abs() < 1e-6, "0.75x scaled boss max_hp, got {boss_scaled}");
+        assert!((normal_after - normal_raw).abs() < 1e-6, "normal mob must not be scaled");
     }
 }
