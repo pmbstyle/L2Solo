@@ -551,6 +551,39 @@ pub fn can_cast(impairments: &EffectImpairments, magic_skill: bool) -> bool {
     }
 }
 
+/// Host-loop transition emitted when a target fakes death or hard control expires
+/// (`npc.ai.control_suspend`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControlSuspendOutcome {
+    pub action: &'static str,
+    pub preserve_aggro: bool,
+}
+
+/// Pure transition for NPC combat control suspension (`npc.ai.control_suspend`).
+#[inline]
+pub const fn control_suspend_transition(
+    target_fake_dead: bool,
+    control_expired: bool,
+    pending_path: bool,
+) -> ControlSuspendOutcome {
+    if target_fake_dead {
+        ControlSuspendOutcome {
+            action: "end_fight_preserve_aggro",
+            preserve_aggro: true,
+        }
+    } else if control_expired && pending_path {
+        ControlSuspendOutcome {
+            action: "restart_chase_reset_retries",
+            preserve_aggro: true,
+        }
+    } else {
+        ControlSuspendOutcome {
+            action: "continue",
+            preserve_aggro: true,
+        }
+    }
+}
+
 /// Basic social/pickup action permission (`EffectRestrictions.canUseBasicAction`).
 #[inline]
 pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {

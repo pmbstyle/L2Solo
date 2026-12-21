@@ -272,28 +272,37 @@ pub(super) fn tick_pvp_flag_expiries(
         .sessions
         .iter()
         .filter_map(|(&conn_id, session)| {
-            (session.phase == ConnPhase::InWorld
-                && session.pvp_flag_until_ms != 0
-                && !is_pvp_flag_active(now_ms, session.pvp_flag_until_ms))
-                .then_some(conn_id)
+            if session.phase == ConnPhase::InWorld && session.pvp_flag_until_ms != 0 {
+                let (active, _) =
+                    l2_c4_rules_core::pvp::restore_pvp_flag(session.pvp_flag_until_ms, now_ms);
+                (!active).then_some(conn_id)
+            } else {
+                None
+            }
         })
         .collect();
     for conn_id in expired {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
-            session.pvp_flag_until_ms = 0;
+            session.pvp_flag_until_ms =
+                l2_c4_rules_core::pvp::restore_pvp_flag(session.pvp_flag_until_ms, now_ms).1;
         }
         refresh_flag_packets(world_data, store, state, conn_id, outbound);
     }
 }
 
-/// Clears the victim's PvP flag when a player dies.
+/// Clears the victim's PvP flag on death only for credited playable kills
+/// (`should_clear_pvp_flag_on_death`); NPC deaths leave the flag timer running.
 pub(super) fn clear_pvp_flag_on_death(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
+    credited_playable_kill: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if !l2_c4_rules_core::pvp::should_clear_pvp_flag_on_death(credited_playable_kill) {
+        return;
+    }
     let active = state
         .sessions
         .get(&conn_id)
@@ -442,5 +451,24 @@ mod tests {
         // Same clan or zero clan is never at war.
         assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 0, 30));
         assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 30, 30));
+    }
+
+    #[test]
+    fn d5_pvp_flag_on_death_only_clears_for_credited_playable_kill() {
+        let (_temp, runtime) = super::clan::tests::setup_clan_runtime("d5_pvp_flag_death");
+        let mut state = runtime.state.lock().unwrap();
+        let _c1 = super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessPvp1", 50,
+        );
+        state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = u64::MAX / 2;
+        let mut out = Vec::new();
+
+        // Negative control: non-playable (NPC) death leaves pvp_flag_until_ms running.
+        clear_pvp_flag_on_death(&runtime.world_data, &runtime.store, &mut state, 1, false, &mut out);
+        assert_eq!(state.sessions[&1].pvp_flag_until_ms, u64::MAX / 2);
+
+        // Positive control: credited playable kill clears pvp_flag_until_ms.
+        clear_pvp_flag_on_death(&runtime.world_data, &runtime.store, &mut state, 1, true, &mut out);
+        assert_eq!(state.sessions[&1].pvp_flag_until_ms, 0);
     }
 }

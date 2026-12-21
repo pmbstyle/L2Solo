@@ -591,6 +591,7 @@ fn apply_damage_to_npc(
             );
         }
 
+        state.npc_world.npc_hate.remove(&npc_id);
         let decay_ms = if is_persistent_pet {
             corpse_time_ms.max(600_000)
         } else {
@@ -606,7 +607,23 @@ fn apply_damage_to_npc(
     }
 
     if is_attackable {
-        enter_npc_combat(state, npc_id, attacker_id, now_ms, outbound);
+        let best_target = state
+            .npc_world
+            .record_npc_hate(npc_id, attacker_id, f64::from(hp_lost));
+        if let Some(best) = best_target {
+            if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+                if let Some(c) = npc.combat.as_mut() {
+                    if c.target_id != best {
+                        c.target_id = best;
+                        c.combat_active_at_ms = now_ms;
+                    } else if best == attacker_id {
+                        c.combat_active_at_ms = now_ms;
+                    }
+                }
+            }
+        }
+        // Hate was already recorded above; skip adding a duplicate +1.0 engage point.
+        enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, true);
         // Non-lethal hit: same-clan idle helpers inside `clan.helpRadius` join.
         notify_social_aggro(state, npc_id, attacker_id, now_ms, outbound);
     }
@@ -788,12 +805,15 @@ fn apply_damage_to_player(
             refresh.map(|(_, st)| st),
             outbound,
         );
-        if playable_kill {
-            if let Some((world_data, store)) = refresh {
-                super::pvp::clear_pvp_flag_on_death(
-                    world_data, store, state, target_conn, outbound,
-                );
-            }
+        if let Some((world_data, store)) = refresh {
+            super::pvp::clear_pvp_flag_on_death(
+                world_data,
+                store,
+                state,
+                target_conn,
+                playable_kill,
+                outbound,
+            );
         }
         return hp_lost;
     }
@@ -846,7 +866,7 @@ pub(super) fn enter_npc_combat(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true);
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true, false);
 }
 
 /// Town-guard engagement for red-name players (`TownGuard.engageNearby`):
@@ -859,7 +879,7 @@ pub(super) fn enter_guard_combat(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, false);
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, false, false);
 }
 
 fn enter_npc_combat_impl(
@@ -869,6 +889,7 @@ fn enter_npc_combat_impl(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     require_attackable: bool,
+    skip_aggro: bool,
 ) {
     let attacker_state = match state.char_to_conn.get(&i64::from(attacker_id)) {
         Some(conn_id) => match state.sessions.get(conn_id) {
@@ -944,6 +965,9 @@ fn enter_npc_combat_impl(
         return;
     }
 
+    let _ = state
+        .npc_world
+        .engage_npc_hate(npc_id, attacker_id, skip_aggro);
     if let Some(snap) = state.hot_world.get_entity(npc_id) {
         let _ = state
             .hot_world
@@ -2908,6 +2932,66 @@ fn tick_npc_combat(
     }
 }
 
+fn pick_engageable_hate_target(
+    state: &mut WorldState,
+    npc_id: u32,
+    drop_target: Option<u32>,
+    npc_siege_guard: bool,
+    passive_grand_boss: bool,
+    preserve_dropped: bool,
+) -> Option<u32> {
+    if let Some(tid) = drop_target {
+        if !preserve_dropped {
+            let _ = state.npc_world.remove_npc_hate_target(npc_id, tid);
+        }
+    }
+    let mut skipped_fake_dead: Vec<u32> = Vec::new();
+    loop {
+        let mut candidates: Vec<(u32, f64)> = state
+            .npc_world
+            .npc_hate
+            .get(&npc_id)?
+            .iter()
+            .filter_map(|(id, h)| id.parse::<u32>().ok().map(|u| (u, *h)))
+            .collect();
+        candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let Some((cand, _)) = candidates.into_iter().find(|(id, _)| {
+            !(preserve_dropped && drop_target == Some(*id)) && !skipped_fake_dead.contains(id)
+        }) else {
+            return None;
+        };
+        let t_state = match state.char_to_conn.get(&i64::from(cand)).copied() {
+            None => AggroTargetState::Offline,
+            Some(tc) => match state.sessions.get(&tc) {
+                None => AggroTargetState::Stale,
+                Some(s) if super::toggle_skills::is_fake_dead(s) => AggroTargetState::FakeDead,
+                Some(s) => match (s.actor.as_ref(), state.hot_world.get_entity(cand)) {
+                    (Some(_), Some(ts)) if (ts.flags & FLAG_ALIVE) != 0 => AggroTargetState::Alive,
+                    (Some(_), Some(_)) => AggroTargetState::Dead,
+                    _ => AggroTargetState::Stale,
+                },
+            },
+        };
+        let valid = evaluate_aggro_target_validity(&AggroTargetValidityInput {
+            target_class: AggroTargetClass::Player,
+            state: t_state,
+            is_self: cand == npc_id,
+            siege_guard: npc_siege_guard,
+            can_guard_attack: npc_siege_guard,
+            passive_grand_boss,
+            non_guard_siege_type: false,
+        });
+        if valid.can_engage {
+            return Some(cand);
+        }
+        if t_state == AggroTargetState::FakeDead {
+            skipped_fake_dead.push(cand);
+            continue;
+        }
+        let _ = state.npc_world.remove_npc_hate_target(npc_id, cand);
+    }
+}
+
 fn tick_single_npc_combat(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -2967,6 +3051,48 @@ fn tick_single_npc_combat(
         non_guard_siege_type: false,
     });
     if !target_validity.can_engage {
+        let is_fake_dead = target_state == AggroTargetState::FakeDead;
+        let suspend = l2_hot_combat_core::control_suspend_transition(is_fake_dead, false, false);
+        if suspend.action == "end_fight_preserve_aggro" && suspend.preserve_aggro {
+            // Preserve the fake-dead target in hate; switch to another valid
+            // hated target if one exists, otherwise end the fight.
+            if let Some(next_target) = pick_engageable_hate_target(
+                state,
+                npc_id,
+                Some(target_id),
+                npc_siege_guard,
+                tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+                true,
+            ) {
+                if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                    if let Some(c) = n.combat.as_mut() {
+                        c.target_id = next_target;
+                        c.combat_active_at_ms = now_ms;
+                        c.pending_hit = None;
+                        return true;
+                    }
+                }
+            }
+            end_npc_fight(state, npc_id, outbound);
+            return false;
+        }
+        if let Some(next_target) = pick_engageable_hate_target(
+            state,
+            npc_id,
+            Some(target_id),
+            npc_siege_guard,
+            tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+            false,
+        ) {
+            if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                if let Some(c) = n.combat.as_mut() {
+                    c.target_id = next_target;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    return true;
+                }
+            }
+        }
         end_npc_fight(state, npc_id, outbound);
         return false;
     }
@@ -3033,6 +3159,23 @@ fn tick_single_npc_combat(
             now_ms.saturating_sub(combat.combat_active_at_ms),
         )
     {
+        if let Some(next_target) = pick_engageable_hate_target(
+            state,
+            npc_id,
+            Some(target_id),
+            npc_siege_guard,
+            tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+            false,
+        ) {
+            if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                if let Some(c) = n.combat.as_mut() {
+                    c.target_id = next_target;
+                    c.combat_active_at_ms = now_ms;
+                    c.pending_hit = None;
+                    return true;
+                }
+            }
+        }
         end_npc_fight(state, npc_id, outbound);
         return false;
     }
@@ -3075,16 +3218,38 @@ fn tick_single_npc_combat(
                         outbound,
                     );
                 }
-                // Stop immediately if either the target or the NPC (from reflection) died.
-                if state
+                // Stop immediately if the NPC died (from reflection), or retarget
+                // if only the current target died while other attackers remain.
+                let npc_dead = state
+                    .hot_world
+                    .get_entity(npc_id)
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0);
+                let target_dead = state
                     .hot_world
                     .get_entity(target_id)
-                    .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0)
-                    || state
-                        .hot_world
-                        .get_entity(npc_id)
-                        .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0)
-                {
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0);
+                if npc_dead {
+                    end_npc_fight(state, npc_id, outbound);
+                    return false;
+                }
+                if target_dead {
+                    if let Some(next_target) = pick_engageable_hate_target(
+                        state,
+                        npc_id,
+                        Some(target_id),
+                        npc_siege_guard,
+                        tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+                        false,
+                    ) {
+                        if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+                            if let Some(c) = n.combat.as_mut() {
+                                c.target_id = next_target;
+                                c.combat_active_at_ms = now_ms;
+                                c.pending_hit = None;
+                                return true;
+                            }
+                        }
+                    }
                     end_npc_fight(state, npc_id, outbound);
                     return false;
                 }

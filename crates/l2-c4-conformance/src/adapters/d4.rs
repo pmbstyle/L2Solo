@@ -198,6 +198,51 @@ fn geodata_cell_decode(vector: &Value) -> Outcome {
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
+    if inputs.get("source").and_then(Value::as_str) == Some("scripts/geodata-release.json") {
+        let path = d4_repo_root().join("scripts/geodata-release.json");
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("cannot read geodata-release.json: {e}")),
+        };
+        let doc: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("invalid geodata-release.json: {e}")),
+        };
+        let Some(manifest) = doc.get("manifest") else {
+            return Outcome::Unsupported("missing manifest key".to_string());
+        };
+        let regions = manifest
+            .get("regions")
+            .and_then(Value::as_array)
+            .map(|a| a.len() as i64)
+            .unwrap_or(0);
+        let total_bytes: i64 = manifest
+            .get("regions")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|r| r.get("bytes").and_then(Value::as_i64))
+                    .sum()
+            })
+            .unwrap_or(0);
+        let excluded = manifest
+            .get("excludedRegions")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let profile = manifest
+            .get("profile")
+            .cloned()
+            .unwrap_or(Value::Null);
+        return finish_actual(
+            expected,
+            &json!({
+                "regions": regions,
+                "excludedRegions": excluded,
+                "totalBytes": total_bytes,
+                "profile": profile,
+            }),
+        );
+    }
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
             "data-invariant manifest audit vector (scripts/geodata-release.json)".to_string(),
@@ -275,9 +320,20 @@ fn geodata_cell_decode(vector: &Value) -> Outcome {
                 None => Outcome::Unsupported("walk_straight needed region".to_string()),
             }
         }
-        2 => Outcome::Unsupported(
-            "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)".to_string(),
-        ),
+        2 => {
+            if let (Some(layers_v), Some(query_z)) = (arr(inputs, "layers"), i(inputs, "queryZ")) {
+                let layers: Vec<i32> = layers_v
+                    .iter()
+                    .filter_map(|v| v.as_i64().map(|n| n as i32))
+                    .collect();
+                if let Some((idx, z)) = l2_geodata_core::select_nearest_layer(&layers, query_z as i32) {
+                    return finish_actual(expected, &json!({ "layer": idx, "z": z }));
+                }
+            }
+            Outcome::Unsupported(
+                "multilayer vector missing layers/queryZ".to_string(),
+            )
+        }
         other => {
             let input_z = match i(inputs, "inputZ") {
                 Some(v) => v,
@@ -392,8 +448,64 @@ fn geodata_los(vector: &Value) -> Outcome {
             let clear = l2_geodata_verified::see_over_clear(cur_z as i32, ref_z as i32);
             finish_actual(expected, &json!({"clear": clear}))
         }
+        "same_cell" => {
+            let has_data = b(inputs, "hasData").unwrap_or(false);
+            let z = i(inputs, "z").unwrap_or(0) as i32;
+            let tz = i(inputs, "tz").unwrap_or(0) as i32;
+            finish_actual(
+                expected,
+                &json!({ "result": l2_geodata_core::los_same_cell_clear(has_data, z, tz) }),
+            )
+        }
+        "closed_cell" => {
+            let closed = b(inputs, "closed").unwrap_or(false);
+            let mut world = l2_geodata_core::GeodataWorld::new();
+            let _ = register_flat_around(&mut world, 0);
+            if closed {
+                let _ = world.set_region_obstacles(
+                    20,
+                    18,
+                    vec![l2_geodata_core::ObstacleShape::Circle {
+                        x: 24.0,
+                        y: 24.0,
+                        r_sq: 4096.0,
+                    }],
+                );
+            }
+            match world.has_line_of_sight(24.0, 24.0, 0.0, 56.0, 24.0, 0.0, empty_barriers()) {
+                l2_geodata_core::LosOutcome::Result(res) => {
+                    finish_actual(expected, &json!({ "result": res }))
+                }
+                l2_geodata_core::LosOutcome::NeedRegion(_, _) => {
+                    Outcome::Unsupported("closed_cell LOS needed region".to_string())
+                }
+            }
+        }
+        "near_2d" | "near_2d_boundary" => {
+            let dist = f(inputs, "horizontalDistance").unwrap_or(0.0);
+            let z = i(inputs, "z").unwrap_or(0) as i32;
+            let tz = i(inputs, "tz").unwrap_or(0) as i32;
+            finish_actual(
+                expected,
+                &json!({ "result": l2_geodata_core::los_near_2d_clear(dist, z, tz) }),
+            )
+        }
+        "barrier" => Outcome::Unsupported(
+            "geodata.los: abstract barrier branch without door/castle coordinates".to_string(),
+        ),
+        "missing_region" => {
+            let loaded = b(inputs, "loaded").unwrap_or(false);
+            if loaded {
+                return Outcome::Unsupported(
+                    "geodata.los: loaded=true missing_region branch needs concrete region bytes"
+                        .to_string(),
+                );
+            }
+            let (_, nswe) = l2_geodata_core::fallback_cell(0, false);
+            finish_actual(expected, &json!({ "result": nswe == 15 }))
+        }
         other => Outcome::Unsupported(format!(
-            "abstract LOS branch {other:?} encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
+            "abstract LOS branch {other:?} not handled"
         )),
     }
 }
@@ -1236,16 +1348,18 @@ fn npc_ai_combat_skill_choice(vector: &Value) -> Outcome {
         return finish_actual(expected, &json!({"aiType": ai_type_name(ai)}));
     }
 
-    // Reuse floor and debuff-gap vectors are not pure-function outputs.
-    if inputs.get("reuse").is_some() {
-        return Outcome::Unsupported(
-            "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-                .to_string(),
-        );
+    // Reuse floor and debuff-gap vectors use pure fight_loop::npc_skill_reuse_ms.
+    if let Some(reuse) = i(inputs, "reuse") {
+        let reuse_ms = l2_cold_world_core::fight_loop::npc_skill_reuse_ms(reuse);
+        return finish_actual(expected, &json!({ "reuseMs": reuse_ms }));
     }
-    if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not)".to_string(),
+    if s(inputs, "source") == Some("NpcCombatChoice.DEBUFF_GAP_MS") {
+        return finish_actual(
+            expected,
+            &json!({
+                "debuffGapMs": l2_cold_world_core::npc_choice::DEBUFF_GAP_MS as i64,
+                "reuseFloorMs": l2_cold_world_core::fight_loop::npc_skill_reuse_ms(0),
+            }),
         );
     }
 
@@ -1360,12 +1474,19 @@ fn npc_ai_control_suspend(vector: &Value) -> Outcome {
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    // Fight-end / chase-restart action vectors are host-loop actions with no
-    // pure predicate in l2-hot-combat-core.
+    // Fight-end / chase-restart transitions via l2_hot_combat_core::control_suspend_transition.
     if inputs.get("targetFakeDead").is_some() || inputs.get("controlExpired").is_some() {
-        return Outcome::Unsupported(
-            "fight-end/chase-restart action vector: no pure function models the action string"
-                .to_string(),
+        let out = l2_hot_combat_core::control_suspend_transition(
+            b(inputs, "targetFakeDead").unwrap_or(false),
+            b(inputs, "controlExpired").unwrap_or(false),
+            b(inputs, "pendingPath").unwrap_or(false),
+        );
+        return finish_actual(
+            expected,
+            &json!({
+                "action": out.action,
+                "preserveAggro": out.preserve_aggro,
+            }),
         );
     }
     let mut imp = EffectImpairments::default();
@@ -1420,11 +1541,21 @@ fn aggro_hate_table(vector: &Value) -> Outcome {
         cmp_f("hate", exp_hate, hate_from_damage(dmg), &mut diffs);
         return finish(diffs);
     }
-    if inputs.get("hate").is_some() && inputs.get("aggro").is_some() {
-        return Outcome::Unsupported(
-            "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
-                .to_string(),
+    if let (Some(hate), Some(aggro)) = (
+        inputs.get("hate").and_then(as_f64),
+        inputs.get("aggro").and_then(as_f64),
+    ) {
+        let Some(exp_hate) = expected.get("hate").and_then(as_f64) else {
+            return Outcome::Unsupported("aggro.hate_table: missing expected.hate".to_string());
+        };
+        let mut diffs = Vec::new();
+        cmp_f(
+            "hate",
+            exp_hate,
+            l2_cold_world_core::fight_loop::hate_add_with_engage(hate, aggro),
+            &mut diffs,
         );
+        return finish(diffs);
     }
     // Shape 2: mostHated selection without mutation action (`fight_loop::select_most_hated`).
     if let Some(entries_val) = inputs.get("entries").and_then(Value::as_array) {
@@ -1458,21 +1589,56 @@ fn aggro_hate_table(vector: &Value) -> Outcome {
             }
             return finish(diffs);
         }
-        let action = inputs
-            .get("action")
-            .and_then(|a| a.get("type"))
-            .and_then(Value::as_str);
-        let detail = match action {
-            Some("attack") => "switch-to-higher-hate (multi-target table) transition",
-            Some("engage") => "enter-combat/engage(skipAggro) transition",
-            Some("reduce") => "reduce-agro transition",
-            Some("remove") => "remove-agro-target/retarget transition",
-            None => "mostHated selection over an entries table",
-            Some(_) => "hate-table transition",
-        };
-        return Outcome::Unsupported(format!(
-            "aggro.hate_table: {detail} has no public pure hate-table API in l2-cold-world-core"
-        ));
+        if let Some(action_obj) = inputs.get("action").and_then(Value::as_object) {
+            use l2_cold_world_core::fight_loop::{apply_hate_table_action, HateTableAction};
+            let initial: Vec<(String, f64)> = entries_val
+                .iter()
+                .filter_map(|e| Some((e.get("id")?.as_str()?.to_string(), as_f64(e.get("hate")?)?)))
+                .collect();
+            let act_type = action_obj.get("type").and_then(Value::as_str).unwrap_or("");
+            let target_s = action_obj.get("target").and_then(Value::as_str);
+            let action = match act_type {
+                "attack" => HateTableAction::Attack {
+                    target: target_s.unwrap_or(""),
+                    aggro: action_obj.get("aggro").and_then(as_f64).unwrap_or(0.0),
+                },
+                "engage" => HateTableAction::Engage {
+                    target: target_s.unwrap_or(""),
+                    skip_aggro: action_obj
+                        .get("skipAggro")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                },
+                "reduce" => HateTableAction::Reduce {
+                    target: target_s,
+                    amount: action_obj.get("amount").and_then(as_f64).unwrap_or(0.0),
+                },
+                "remove" => HateTableAction::Remove {
+                    target: target_s.unwrap_or(""),
+                },
+                other => {
+                    return Outcome::Unsupported(format!(
+                        "aggro.hate_table: unknown action type {other:?}"
+                    ));
+                }
+            };
+            let (out_entries, sel, sel_hate) = apply_hate_table_action(&initial, action);
+            let act_entries: Vec<Value> = out_entries
+                .into_iter()
+                .map(|(id, h)| {
+                    json!({
+                        "id": id,
+                        "hate": if h == h.trunc() { json!(h as i64) } else { json!(h) },
+                    })
+                })
+                .collect();
+            let actual = json!({
+                "entries": act_entries,
+                "selected": sel.map(Value::String).unwrap_or(Value::Null),
+                "selectedHate": if sel_hate == sel_hate.trunc() { json!(sel_hate as i64) } else { json!(sel_hate) },
+            });
+            return finish_actual(expected, &actual);
+        }
     }
     Outcome::Unsupported("aggro.hate_table: unknown vector shape".to_string())
 }
@@ -1830,7 +1996,8 @@ fn spawn_corpse_decay(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "spawn.corpse_decay: JS-source schedule audit not a pure predicate".into(),
+            "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
+                .into(),
         );
     }
     let actual = if let (Some(tpl_i), Some(sweepable)) = (i(inputs, "templateMs"), b(inputs, "sweepable")) {

@@ -1323,6 +1323,7 @@ fn despawn_siege_entity(
     }
     state.npc_world.npcs.remove(&oid);
     state.npc_world.npc_effects.remove(&oid);
+    state.npc_world.npc_hate.remove(&oid);
     let _ = state.hot_world.remove_entity(oid);
     state.aoi_grid.remove(oid);
 }

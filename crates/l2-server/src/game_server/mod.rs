@@ -1005,6 +1005,9 @@ impl GameRuntime {
             GameRequest::RequestDismissParty => {
                 self.on_request_dismiss_party(state, conn_id, outbound);
             }
+            GameRequest::ChangePartyLeader { name } => {
+                self.on_change_party_leader(state, conn_id, &name, outbound);
+            }
             GameRequest::Appeared => {
                 self.on_appeared(state, conn_id, outbound);
             }

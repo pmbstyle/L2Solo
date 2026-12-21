@@ -114,15 +114,25 @@ pub(super) struct NpcInstance {
     pub home_z: i32,
 }
 
+/// Retry delay for failed corpse decay broadcasts (`spawn.corpse_decay`).
+pub(super) const CORPSE_DECAY_RETRY_DELAY_MS: u64 =
+    l2_world_data::spawn::DECAY_RETRY_DELAY_MS as u64;
+/// Maximum consecutive corpse decay failures before discarding (`spawn.corpse_decay`).
+pub(super) const MAX_CORPSE_DECAY_FAILURES: u8 =
+    l2_world_data::spawn::MAX_DECAY_FAILURES as u8;
+
 #[derive(Debug, Clone)]
 pub(super) struct ScheduledDecay {
     pub at_ms: u64,
     pub npc_id: u32,
+    pub retry_count: u8,
 }
 
 impl PartialEq for ScheduledDecay {
     fn eq(&self, other: &Self) -> bool {
-        self.at_ms == other.at_ms && self.npc_id == other.npc_id
+        self.at_ms == other.at_ms
+            && self.npc_id == other.npc_id
+            && self.retry_count == other.retry_count
     }
 }
 impl Eq for ScheduledDecay {}
@@ -136,6 +146,7 @@ impl Ord for ScheduledDecay {
         self.at_ms
             .cmp(&other.at_ms)
             .then_with(|| self.npc_id.cmp(&other.npc_id))
+            .then_with(|| self.retry_count.cmp(&other.retry_count))
     }
 }
 
@@ -201,6 +212,9 @@ pub(super) struct NpcWorld {
     pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
     /// Per-NPC damage dealt by persistent pets: `npc_id -> (pet_runtime_id -> total_damage)`.
     pub npc_pet_damage: HashMap<u32, HashMap<u32, f64>>,
+    /// Per-NPC C4 hate table entries (`aggro.hate_table`). Preserved across Fake
+    /// Death / control suspend and cleared on death or corpse decay.
+    pub npc_hate: HashMap<u32, Vec<(String, f64)>>,
     /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
     pub siege_runtime: super::siege::SiegeRuntimeState,
 }
@@ -231,6 +245,7 @@ impl NpcWorld {
             active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
             npc_pet_damage: HashMap::new(),
+            npc_hate: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
         }
     }
@@ -240,6 +255,7 @@ impl NpcWorld {
         self.npc_effects.clear();
         self.drop_attacker_levels.clear();
         self.npc_pet_damage.clear();
+        self.npc_hate.clear();
         self.siege_runtime.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
@@ -306,7 +322,11 @@ impl NpcWorld {
     pub(super) fn schedule_effect_expiry(&mut self, npc_id: u32, next_ms: Option<u64>) {
         if let Some(at_ms) = next_ms {
             self.pending_effect_expiries
-                .push(Reverse(ScheduledDecay { at_ms, npc_id }));
+                .push(Reverse(ScheduledDecay {
+                    at_ms,
+                    npc_id,
+                    retry_count: 0,
+                }));
         }
     }
 
@@ -330,8 +350,69 @@ impl NpcWorld {
     }
 
     pub(super) fn schedule_decay(&mut self, npc_id: u32, at_ms: u64) {
-        self.pending_decays
-            .push(Reverse(ScheduledDecay { at_ms, npc_id }));
+        self.pending_decays.push(Reverse(ScheduledDecay {
+            at_ms,
+            npc_id,
+            retry_count: 0,
+        }));
+    }
+
+    /// Records hate against `attacker_id` using `l2_cold_world_core::fight_loop::apply_hate_table_action`
+    /// and returns the most-hated actor ID (if any).
+    pub(super) fn record_npc_hate(
+        &mut self,
+        npc_id: u32,
+        attacker_id: u32,
+        aggro: f64,
+    ) -> Option<u32> {
+        let key = attacker_id.to_string();
+        let cur = self.npc_hate.entry(npc_id).or_default();
+        let (next, sel, _) = l2_cold_world_core::fight_loop::apply_hate_table_action(
+            cur,
+            l2_cold_world_core::fight_loop::HateTableAction::Attack {
+                target: &key,
+                aggro,
+            },
+        );
+        *cur = next;
+        sel.and_then(|s| s.parse::<u32>().ok())
+    }
+
+    /// Records an engage entry for `attacker_id` if absent (adds 1.0 hate, or 0.0 when `skip_aggro`).
+    pub(super) fn engage_npc_hate(
+        &mut self,
+        npc_id: u32,
+        attacker_id: u32,
+        skip_aggro: bool,
+    ) -> Option<u32> {
+        let key = attacker_id.to_string();
+        let cur = self.npc_hate.entry(npc_id).or_default();
+        let (next, sel, _) = l2_cold_world_core::fight_loop::apply_hate_table_action(
+            cur,
+            l2_cold_world_core::fight_loop::HateTableAction::Engage {
+                target: &key,
+                skip_aggro,
+            },
+        );
+        *cur = next;
+        sel.and_then(|s| s.parse::<u32>().ok())
+    }
+
+    /// Removes `target_id` from an NPC's hate table and returns the next most-hated target.
+    pub(super) fn remove_npc_hate_target(&mut self, npc_id: u32, target_id: u32) -> Option<u32> {
+        let key = target_id.to_string();
+        let cur = self.npc_hate.get_mut(&npc_id)?;
+        let (next, sel, _) = l2_cold_world_core::fight_loop::apply_hate_table_action(
+            cur,
+            l2_cold_world_core::fight_loop::HateTableAction::Remove { target: &key },
+        );
+        if next.is_empty() {
+            self.npc_hate.remove(&npc_id);
+            None
+        } else {
+            *cur = next;
+            sel.and_then(|s| s.parse::<u32>().ok())
+        }
     }
 
     pub(super) fn schedule_respawn(&mut self, blueprint: Arc<SpawnBlueprint>, now_ms: u64) {
@@ -741,11 +822,27 @@ pub(super) fn tick_npc_lifecycle(
         if !state.npc_world.npcs.get(&npc_id).is_some_and(|n| n.dead) {
             continue;
         }
+        let del_pkt = encode_delete_ob(npc_id as i32);
+        let npc_i32 = npc_id as i32;
+        if del_pkt.is_empty() || del_pkt.len() + 2 > u16::MAX as usize {
+            let next_failures = ev.retry_count.saturating_add(1);
+            let (action, retry_delay_ms) =
+                l2_world_data::spawn::decay_failure_policy(i64::from(next_failures));
+            if action == "retry" {
+                state.npc_world.pending_decays.push(Reverse(ScheduledDecay {
+                    at_ms: now_ms.saturating_add(retry_delay_ms.max(0) as u64),
+                    npc_id,
+                    retry_count: next_failures,
+                }));
+                continue;
+            }
+        }
         state.npc_world.npcs.remove(&npc_id);
         state.npc_world.npc_effects.remove(&npc_id);
         state.npc_world.drop_attacker_levels.remove(&npc_id);
         state.npc_world.overhit_context.remove(&npc_id);
         state.npc_world.npc_pet_damage.remove(&npc_id);
+        state.npc_world.npc_hate.remove(&npc_id);
         if let Some(s) = state.npc_world.summons.remove(&npc_id) {
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
@@ -761,9 +858,6 @@ pub(super) fn tick_npc_lifecycle(
         }
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
-
-        let del_pkt = encode_delete_ob(npc_id as i32);
-        let npc_i32 = npc_id as i32;
         for (&conn_id, session) in state.sessions.iter_mut() {
             if session.target_id == Some(npc_i32) {
                 session.target_id = None;
@@ -1551,5 +1645,29 @@ mod tests {
         tick_npc_wander(&world_data, &mut state, now_ms, 3200.0, &mut wout);
         assert_ne!(state.npc_world.wander_cursor, c1, "wander_cursor must keep rotating across ticks");
         let _ = extra_ids;
+    }
+
+    #[test]
+    fn d4_npc_hate_table_retargets_and_corpse_decay_uses_core_retry_constants() {
+        let mut nw = NpcWorld::new(7);
+        // Engage seeds 1.0 hate; damage adds aggro; most-hated wins.
+        assert_eq!(nw.engage_npc_hate(1001, 10, false), Some(10));
+        assert_eq!(nw.record_npc_hate(1001, 20, 150.0), Some(20));
+        // Calling engage_npc_hate with skip_aggro=true after damage must not double-count +1.0.
+        assert_eq!(nw.engage_npc_hate(1001, 20, true), Some(20));
+        assert_eq!(
+            nw.npc_hate[&1001]
+                .iter()
+                .find(|(id, _)| id == "20")
+                .map(|(_, h)| *h),
+            Some(150.0)
+        );
+        assert_eq!(nw.record_npc_hate(1001, 10, 200.0), Some(10));
+        // Removing top target retargets to next most-hated instead of dropping immediately.
+        assert_eq!(nw.remove_npc_hate_target(1001, 10), Some(20));
+        assert_eq!(nw.remove_npc_hate_target(1001, 20), None);
+        assert!(!nw.npc_hate.contains_key(&1001));
+        assert_eq!(CORPSE_DECAY_RETRY_DELAY_MS, 1_000);
+        assert_eq!(MAX_CORPSE_DECAY_FAILURES, 3);
     }
 }

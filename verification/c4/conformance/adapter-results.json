@@ -36,10 +36,10 @@
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 22,
       "ruleId": "aggro.hate_table",
-      "supported": 10,
-      "unsupported": 12,
+      "supported": 22,
+      "unsupported": 0,
       "vectors": 22
     },
     {
@@ -976,10 +976,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 16,
       "ruleId": "geodata.cell_decode",
-      "supported": 10,
-      "unsupported": 6,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -996,10 +996,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 16,
       "ruleId": "geodata.los",
-      "supported": 6,
-      "unsupported": 12,
+      "supported": 16,
+      "unsupported": 2,
       "vectors": 18
     },
     {
@@ -1386,20 +1386,20 @@
       "executed": 44,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 39,
+      "pass": 44,
       "ruleId": "npc.ai.combat_skill_choice",
-      "supported": 39,
-      "unsupported": 5,
+      "supported": 44,
+      "unsupported": 0,
       "vectors": 44
     },
     {
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 12,
       "ruleId": "npc.ai.control_suspend",
-      "supported": 10,
-      "unsupported": 2,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -1586,10 +1586,10 @@
       "executed": 32,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 30,
       "ruleId": "party.membership_invariants",
-      "supported": 12,
-      "unsupported": 20,
+      "supported": 30,
+      "unsupported": 2,
       "vectors": 32
     },
     {
@@ -1756,10 +1756,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 15,
       "ruleId": "pvp.flag_state",
-      "supported": 10,
-      "unsupported": 5,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -3168,87 +3168,15 @@
   "totals": {
     "executed": 7305,
     "fail": 0,
-    "pass": 6999,
+    "pass": 7057,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 293,
-    "supported": 6999,
-    "unsupported": 306,
+    "supported": 7057,
+    "unsupported": 248,
     "vectors": 7428
   },
   "unsupported": [
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "add-zero-engage-point"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "add-positive"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "add-negative"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "add-zero-to-zero"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "switch-higher-hate"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "switch-tie-earlier"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "engage-zero-adds-one"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "engage-skip-aggro"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "reduce-single-to-zero"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "reduce-all-to-zero"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "remove-retargets"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "remove-last-ends"
-    },
     {
       "file": "arena-duel.json",
       "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
@@ -3935,111 +3863,15 @@
     },
     {
       "file": "geodata-codec-step.json",
-      "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "multilayer-nearest-low"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "multilayer-nearest-high"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "multilayer-tie-first"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "multilayer-above"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "multilayer-below"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "data-invariant manifest audit vector (scripts/geodata-release.json)",
-      "ruleId": "geodata.cell_decode",
-      "vectorId": "geodata-manifest-audit"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "same-cell-no-data"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "same-cell-equal-z"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "same-cell-different-z"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"closed_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "closed-start-cell"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"closed_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "closed-end-cell"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"near_2d\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "near-2d-clear-distance-63"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"near_2d\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "near-2d-steep-distance-63"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"near_2d_boundary\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "near-boundary-distance-64-not-near-flat"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"near_2d_boundary\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "near-boundary-distance-65-not-near-flat"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
+      "message": "geodata.los: abstract barrier branch without door/castle coordinates",
       "ruleId": "geodata.los",
       "vectorId": "garden-barrier-blocks"
     },
     {
       "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
+      "message": "geodata.los: abstract barrier branch without door/castle coordinates",
       "ruleId": "geodata.los",
       "vectorId": "siege-barrier-blocks"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-      "ruleId": "geodata.los",
-      "vectorId": "missing-region-treated-clear"
     },
     {
       "file": "karma-pk.json",
@@ -4061,51 +3893,9 @@
     },
     {
       "file": "npc-ai.json",
-      "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
-      "ruleId": "npc.ai.combat_skill_choice",
-      "vectorId": "reuse-0"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
-      "ruleId": "npc.ai.combat_skill_choice",
-      "vectorId": "reuse-500"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
-      "ruleId": "npc.ai.combat_skill_choice",
-      "vectorId": "reuse-1000"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
-      "ruleId": "npc.ai.combat_skill_choice",
-      "vectorId": "reuse-5000"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not)",
-      "ruleId": "npc.ai.combat_skill_choice",
-      "vectorId": "debuff-gap-ms"
-    },
-    {
-      "file": "npc-ai.json",
       "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
       "ruleId": "npc.ai.combat_loop",
       "vectorId": "loop-timing-constants"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "fight-end/chase-restart action vector: no pure function models the action string",
-      "ruleId": "npc.ai.control_suspend",
-      "vectorId": "fake-death-target-ends"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "fight-end/chase-restart action vector: no pure function models the action string",
-      "ruleId": "npc.ai.control_suspend",
-      "vectorId": "control-end-restarts-chase"
     },
     {
       "file": "npc-coefficient-comparison.json",
@@ -4301,123 +4091,15 @@
     },
     {
       "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-solo-requestor-creates-party"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-leader-adds-member"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-non-leader-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-full-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-self-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-target-in-party-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-target-pending-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-target-offline-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "accept-valid"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "accept-expired-15s"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "accept-requester-left"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"decline\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
+      "message": "party.membership_invariants: decline branch is host packet flow (no pure fn)",
       "ruleId": "party.membership_invariants",
       "vectorId": "decline-no-roster-change"
     },
     {
       "file": "party-state.json",
-      "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "change-leader-leader-only"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "change-leader-nonleader-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "change-leader-nonmember-rejected"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"dismiss_0x2d\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
+      "message": "scenario \"dismiss_0x2d\": not modeled in l2-party-core",
       "ruleId": "party.membership_invariants",
       "vectorId": "dismiss-0x2d-native-extension"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"timeout\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-timeout-14999"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"timeout\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "invite-timeout-15000"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"chat\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "party-chat-member"
-    },
-    {
-      "file": "party-state.json",
-      "message": "scenario \"chat\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "party-chat-nonmember"
     },
     {
       "file": "party-state.json",
@@ -4472,36 +4154,6 @@
       "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-party2-owner-share-expmul"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "clear-on-credited-playable-kill"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "npc-death-keeps-flag-until-timer"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "restore-cold-bot-flag"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "restore-expired-cold-bot-flag"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "relogin-native-starts-zero"
     },
     {
       "file": "pvp-flags.json",
@@ -4961,7 +4613,7 @@
     },
     {
       "file": "spawn-respawn.json",
-      "message": "spawn.corpse_decay: JS-source schedule audit not a pure predicate",
+      "message": "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)",
       "ruleId": "spawn.corpse_decay",
       "vectorId": "decay-schedule-audit"
     },
