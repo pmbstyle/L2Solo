@@ -336,6 +336,8 @@ pub struct BotPopulationConfig {
     pub generated_cold_batch_size: u32,
     /// Delay between generated cold bot batches.
     pub generated_cold_seed_delay_ms: u64,
+    /// Weighted base-class mix (`classMix`, e.g. `humanFighter:18,dwarf:12`).
+    pub class_mix: String,
 }
 
 impl Default for BotPopulationConfig {
@@ -352,6 +354,7 @@ impl Default for BotPopulationConfig {
             activation_radius: 7600.0,
             generated_cold_batch_size: 50,
             generated_cold_seed_delay_ms: 45_000,
+            class_mix: "humanFighter:18,humanMystic:4,elfFighter:16,elfMystic:6,darkFighter:17,darkMystic:6,orcFighter:16,orcMystic:5,dwarf:12".to_string(),
         }
     }
 }
@@ -1047,6 +1050,12 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "BotPopulation", "generatedColdSeedDelayMs") {
         cfg.bot_population.generated_cold_seed_delay_ms =
             parse_u64("BotPopulation", "generatedColdSeedDelayMs", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "classMix") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            cfg.bot_population.class_mix = trimmed.to_string();
+        }
     }
 
     // [ClanSimulation]
