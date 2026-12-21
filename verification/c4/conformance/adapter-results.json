@@ -1101,10 +1101,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 18,
       "ruleId": "fishing.rod_and_shot",
-      "supported": 12,
-      "unsupported": 6,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -3333,12 +3333,12 @@
   "totals": {
     "executed": 7305,
     "fail": 7,
-    "pass": 6843,
+    "pass": 6849,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6850,
-    "unsupported": 455,
+    "supported": 6856,
+    "unsupported": 449,
     "vectors": 7428
   },
   "unsupported": [
@@ -4703,42 +4703,6 @@
       "message": "manor.order_and_trade: prose authority summary vector",
       "ruleId": "manor.order_and_trade",
       "vectorId": "treasury-direction-confirmed"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "rod grade table and item-template presence require the item catalog; no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "rod-grades"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "shot-ok"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "shot-no-rod"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "shot-grade-mismatch"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "shot-already-charged"
-    },
-    {
-      "file": "manor-fishing-rift.json",
-      "message": "fishing shot skill catalog requires active-skill data; no pure fn",
-      "ruleId": "fishing.rod_and_shot",
-      "vectorId": "shot-skill-catalog"
     },
     {
       "file": "npc-ai.json",

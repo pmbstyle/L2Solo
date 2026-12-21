@@ -10,6 +10,7 @@ pub mod olympiad;
 pub mod profiles;
 pub mod profiles_data;
 pub mod readiness;
+pub mod rift;
 pub mod rules;
 pub mod seven_signs;
 pub mod tax;

@@ -530,6 +530,7 @@ impl GameRuntime {
         let mut shot_item_use: Option<u32> = None;
         let mut pet_control_item_use: Option<(i64, u32)> = None;
         let mut seed_item_use: Option<u32> = None;
+        let mut fishing_item_self_id: Option<u32> = None;
         let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
@@ -559,6 +560,15 @@ impl GameRuntime {
                 Vec::new()
             } else if resolve_enchant_scroll(target.self_id).is_some() {
                 enchant_scroll_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if i32::try_from(target.self_id)
+                .ok()
+                .is_some_and(|id| {
+                    l2_items_core::fishing::is_fishing_lure(id)
+                        || l2_items_core::fishing::fishing_shot_grade(id).is_some()
+                })
+            {
+                fishing_item_self_id = Some(target.self_id);
                 Vec::new()
             } else if i32::try_from(target.self_id)
                 .ok()
@@ -662,6 +672,30 @@ impl GameRuntime {
 
         if seven_signs_record {
             super::seven_signs::send_record_status(&self.store, state, conn_id, outbound);
+            return;
+        }
+        if let Some(fish_self_id) = fishing_item_self_id {
+            let changed = super::fishing::try_use_fishing_item(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                char_id,
+                fish_self_id,
+                outbound,
+            );
+            if changed {
+                refresh_actor_equipment_and_stats(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
             return;
         }
         if let Some((control_item_id, pet_npc_id)) = pet_control_item_use {

@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "fbbd2a7a3295e64292f17482d1811b068ae641852f7658df7bdb60b3204f18fc",
+        "sha256": "d3b7e296d44ef9a659458faa16b7064179ae51a33b2b328cf7b50fee29d1f3c4",
         "bytes": 628992
       },
       "adapter-results.json": {
-        "sha256": "a6df5a9fe711d0dfe623906acb2222f1e329d73564f151638d4f1d85195c5592",
-        "bytes": 194491
+        "sha256": "b3b55647905bd15be98373780b8d0a98fbc2c9b061f91218d36878833123dc06",
+        "bytes": 193082
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "b94437dc202ee991a05c5fa432a5386c04a78dd7835719c82675903db036540f",
-        "bytes": 7424
+        "sha256": "31ec072ccda4eed15c3cc8ed93438171caa3781b581395861cb4e2b05f2fb20e",
+        "bytes": 7452
       },
       "runtime-wiring.json": {
-        "sha256": "6b8a0c114a55a314dbbab87fd55b0020a3cd005757665df94d8a265c38f1a6a4",
-        "bytes": 69931
+        "sha256": "2fc5f6dbb2f3ebed848303eefde3f729a339e380d3a944fdf0c735bb9e9ff207",
+        "bytes": 70540
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 220,
+        "pass": 221,
         "fail": 3,
-        "unsupported": 77,
+        "unsupported": 76,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6850,
-      "adapterPass": 6843,
+      "adapterSupported": 6856,
+      "adapterPass": 6849,
       "adapterFail": 7,
-      "adapterUnsupported": 455,
+      "adapterUnsupported": 449,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6903,
-        "upperBound": 6903,
+        "lowerBound": 6909,
+        "upperBound": 6909,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 92.22,
+        "adapterVerdictPct": 92.3,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.93,
-        "combinedUpperBoundPct": 92.93
+        "combinedLowerBoundPct": 93.01,
+        "combinedUpperBoundPct": 93.01
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 217,
+      "rulesFullyPassing": 218,
       "rulesWithFailures": 3,
-      "rulesWithUnsupported": 77,
+      "rulesWithUnsupported": 76,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6850,
+      "supported": 6856,
       "rulesWithAdapterExecution": 294,
-      "pass": 6843,
+      "pass": 6849,
       "fail": 7,
-      "unsupported": 455
+      "unsupported": 449
     },
     "failures": {
       "adapter": 7,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 455,
-      "rules": 77,
+      "vectors": 449,
+      "rules": 76,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 220,
+      "rules": 221,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 220,
-        "runtimeWired": 212,
+        "total": 221,
+        "runtimeWired": 213,
         "coreOnly": 2,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 96
+      "ruleCount": 95
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 220,
+      "ruleCount": 221,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -275,6 +275,7 @@
         "exp.party_shares",
         "exp.party_valid_cutoff",
         "fishing.extractable_catch",
+        "fishing.rod_and_shot",
         "geodata.astar_heuristic",
         "geodata.cell_step_rule",
         "geodata.region_cell_index",
@@ -439,13 +440,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 220,
+      "passing": 221,
       "failing": 3,
-      "unsupported": 75,
+      "unsupported": 74,
       "byStatus": {
-        "pass": 220,
+        "pass": 221,
         "fail": 3,
-        "unsupported": 75,
+        "unsupported": 74,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -453,18 +454,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6850,
-        "unionLowerBound": 6903,
-        "unionUpperBound": 6903
+        "adapterSupported": 6856,
+        "unionLowerBound": 6909,
+        "unionUpperBound": 6909
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6850,
+        "supported": 6856,
         "executed": 7303,
-        "pass": 6843,
+        "pass": 6849,
         "fail": 7,
-        "unsupported": 453,
+        "unsupported": 447,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -914,13 +915,13 @@
       "rules": 54,
       "executed": 52,
       "notExecuted": 2,
-      "passing": 35,
+      "passing": 36,
       "failing": 0,
-      "unsupported": 17,
+      "unsupported": 16,
       "byStatus": {
-        "pass": 35,
+        "pass": 36,
         "fail": 0,
-        "unsupported": 17,
+        "unsupported": 16,
         "not-executed": 2
       },
       "oracleVectors": {
@@ -928,18 +929,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 592,
-        "adapterSupported": 521,
-        "unionLowerBound": 521,
-        "unionUpperBound": 521
+        "adapterSupported": 527,
+        "unionLowerBound": 527,
+        "unionUpperBound": 527
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 521,
+        "supported": 527,
         "executed": 592,
-        "pass": 521,
+        "pass": 527,
         "fail": 0,
-        "unsupported": 71,
+        "unsupported": 65,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1052,10 +1053,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6850,
-    "adapterPass": 6843,
+    "adapterSupported": 6856,
+    "adapterPass": 6849,
     "adapterFail": 7,
-    "adapterUnsupported": 455,
+    "adapterUnsupported": 449,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1078,16 +1079,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6903,
-      "upperBound": 6903,
+      "lowerBound": 6909,
+      "upperBound": 6909,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 92.22,
+      "adapterVerdictPct": 92.3,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.93,
-      "combinedUpperBoundPct": 92.93
+      "combinedLowerBoundPct": 93.01,
+      "combinedUpperBoundPct": 93.01
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1184,17 +1185,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 217,
+    "rulesFullyPassing": 218,
     "rulesWithFailures": 3,
-    "rulesWithUnsupported": 77,
+    "rulesWithUnsupported": 76,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6850,
+    "supported": 6856,
     "rulesWithAdapterExecution": 294,
-    "pass": 6843,
+    "pass": 6849,
     "fail": 7,
-    "unsupported": 455
+    "unsupported": 449
   },
   "failures": [
     {
@@ -1793,8 +1794,8 @@
     }
   },
   "unsupported": {
-    "vectors": 455,
-    "rules": 77,
+    "vectors": 449,
+    "rules": 76,
     "withMatchingDivergence": 56,
     "allUnsupported": {
       "count": 3,
@@ -2551,25 +2552,6 @@
         "messages": [
           "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
           "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectors": 6,
-        "messages": [
-          "rod grade table and item-template presence require the item catalog; no pure fn",
-          "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn",
-          "fishing shot skill catalog requires active-skill data; no pure fn"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -5081,42 +5063,6 @@
         "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
       },
       {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "rod-grades",
-        "file": "manor-fishing-rift.json",
-        "message": "rod grade table and item-template presence require the item catalog; no pure fn"
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "shot-already-charged",
-        "file": "manor-fishing-rift.json",
-        "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn"
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "shot-grade-mismatch",
-        "file": "manor-fishing-rift.json",
-        "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn"
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "shot-no-rod",
-        "file": "manor-fishing-rift.json",
-        "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn"
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "shot-ok",
-        "file": "manor-fishing-rift.json",
-        "message": "fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn"
-      },
-      {
-        "ruleId": "fishing.rod_and_shot",
-        "vectorId": "shot-skill-catalog",
-        "file": "manor-fishing-rift.json",
-        "message": "fishing shot skill catalog requires active-skill data; no pure fn"
-      },
-      {
         "ruleId": "geodata.barrier_garden_of_eva",
         "vectorId": "garden-door-table-audit",
         "file": "geodata-barriers.json",
@@ -7215,6 +7161,7 @@
       "exp.party_shares",
       "exp.party_valid_cutoff",
       "fishing.extractable_catch",
+      "fishing.rod_and_shot",
       "geodata.astar_heuristic",
       "geodata.cell_step_rule",
       "geodata.region_cell_index",
@@ -7793,6 +7740,12 @@
       },
       {
         "ruleId": "fishing.extractable_catch",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "fishing.rod_and_shot",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -8687,8 +8640,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 220,
-      "runtimeWired": 212,
+      "total": 221,
+      "runtimeWired": 213,
       "coreOnly": 2,
       "dataOnly": 6
     },
@@ -28949,7 +28902,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 12/18 vectors (pass 12, fail 0, unsupported 6).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 18/18 vectors (pass 18, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/enchant_rules.rs::is_fishing_rod",
@@ -28957,35 +28910,26 @@
         ],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) unsupported"
+        "adapter: 18/18 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 18,
-        "adapterSupported": 12,
-        "unionLowerBound": 12,
-        "unionUpperBound": 12
+        "adapterSupported": 18,
+        "unionLowerBound": 18,
+        "unionUpperBound": 18
       },
       "oracleFiles": [
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -28997,10 +28941,10 @@
         "hasAdapter": true,
         "vectors": 18,
         "executed": 18,
-        "supported": 12,
-        "pass": 12,
+        "supported": 18,
+        "pass": 18,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

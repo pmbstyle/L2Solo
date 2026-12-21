@@ -131,6 +131,8 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("manor", super::manor::handle_bypass_manor),
     ("seven-signs", super::seven_signs::seven_signs_bypass),
     ("arena", super::arena::handle_bypass_arena),
+    ("fisherman", super::fishing::handle_bypass_fisherman),
+    ("rift", super::rift::handle_bypass_rift),
 ];
 
 #[inline]
@@ -359,6 +361,14 @@ pub(super) fn on_npc_talk(
     }
 
     if super::arena::on_npc_talk_arena(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
+    if super::fishing::on_npc_talk_fisherman(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
+    if super::rift::on_npc_talk_rift(state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
 

@@ -74,6 +74,7 @@
     "exp.party_shares",
     "exp.party_valid_cutoff",
     "fishing.extractable_catch",
+    "fishing.rod_and_shot",
     "geodata.astar_heuristic",
     "geodata.cell_step_rule",
     "geodata.region_cell_index",

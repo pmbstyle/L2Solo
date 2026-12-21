@@ -58,6 +58,7 @@ mod death;
 mod effects;
 mod enchant;
 mod enter_world;
+mod fishing;
 mod geodata;
 mod ground_items;
 mod interaction;
@@ -78,6 +79,7 @@ mod private_store;
 mod progression;
 mod pvp;
 mod quests;
+mod rift;
 mod session;
 mod seven_signs;
 mod siege;
@@ -391,6 +393,14 @@ struct ConnSession {
     charges_expire_at_ms: u64,
     /// Active toggle skills (drains, Relax/stealth/Fake Death state).
     toggle_states: Vec<toggle_skills::ToggleState>,
+    /// Active fishing minigame state (`fishing.rs`).
+    fishing: Option<fishing::ActiveFishingSession>,
+    /// Whether a fishing shot is currently charged for the next cast/action.
+    fishing_shot_charged: bool,
+    /// Equipped fishing lure item ID (fallback for lures without template rows).
+    equipped_lure_item_id: Option<i32>,
+    /// Whether this player is currently inside a Dimensional Rift room.
+    in_rift: bool,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
 }
@@ -458,6 +468,10 @@ impl ConnSession {
             charges: 0,
             charges_expire_at_ms: 0,
             toggle_states: Vec::new(),
+            fishing: None,
+            fishing_shot_charged: false,
+            equipped_lure_item_id: None,
+            in_rift: false,
             combat: PlayerCombatState::default(),
             actor: None,
         }
@@ -1333,6 +1347,15 @@ impl GameRuntime {
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
+        fishing::tick_fishing(&mut state, now_ms, &mut outbound);
+        let rift_now_ms = state.epoch_now_ms();
+        rift::tick_rift(
+            &mut state,
+            rift_now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,

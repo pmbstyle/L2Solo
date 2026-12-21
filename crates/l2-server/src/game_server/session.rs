@@ -37,7 +37,7 @@ pub(super) fn despawn_session_actor(
     if !state.sessions.contains_key(&conn_id) {
         return;
     }
-    // Leave the party / cancel an open trade / release an arena duel / exit festival before the actor is torn down.
+    // Leave the party / cancel an open trade / release an arena duel / exit festival / fishing / rift before the actor is torn down.
     if let Some(char_id) = state
         .sessions
         .get(&conn_id)
@@ -45,6 +45,8 @@ pub(super) fn despawn_session_actor(
     {
         super::seven_signs::on_festival_member_exit(state, char_id, outbound);
     }
+    super::fishing::cancel_fishing(state, conn_id, "", outbound);
+    super::rift::on_session_removed(state, conn_id);
     super::party::on_session_removed(state, conn_id, outbound);
     super::trade::on_session_removed(state, conn_id, outbound);
     super::arena::on_session_removed(state, conn_id, outbound);
@@ -96,6 +98,10 @@ pub(super) fn despawn_session_actor(
         session.charges = 0;
         session.charges_expire_at_ms = 0;
         session.toggle_states.clear();
+        session.fishing = None;
+        session.fishing_shot_charged = false;
+        session.equipped_lure_item_id = None;
+        session.in_rift = false;
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
@@ -123,6 +129,10 @@ pub(super) fn despawn_session_actor(
     session.charges = 0;
     session.charges_expire_at_ms = 0;
     session.toggle_states.clear();
+    session.fishing = None;
+    session.fishing_shot_charged = false;
+    session.equipped_lure_item_id = None;
+    session.in_rift = false;
     session.in_water = false;
     session.drown_at_ms = None;
     session.next_drown_tick_ms = None;
