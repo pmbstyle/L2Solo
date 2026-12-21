@@ -361,6 +361,18 @@ pub struct NpcSpawnArea {
     pub spawns: Vec<NpcSpawnDef>,
 }
 
+/// Static minion spawn group for a Grand Boss, raid boss, or group leader.
+#[derive(Debug, Clone)]
+pub struct MinionGroupDef {
+    pub boss_id: u32,
+    pub minion_id: u32,
+    pub min: u32,
+    pub max: u32,
+    pub respawn_ms: u64,
+    pub coords: Vec<NpcSpawnCoord>,
+    pub passive: bool,
+}
+
 /// Error returned while loading static C4 world data from disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataLoadError {
@@ -574,6 +586,10 @@ pub struct LoadedWorldData {
     /// Raid-boss and grand-boss minion template ids from `data/Npcs/c4_raid_boss_minions.json`
     /// and `data/RaidBoss/c4_grand_bosses.json#minions` (excludes non-raid group-leader minions).
     pub raid_minion_ids: HashSet<u32>,
+    /// Grand Boss, raid boss, and group-leader minion spawn groups keyed by leader template id.
+    pub minion_groups: HashMap<u32, Vec<MinionGroupDef>>,
+    /// Grand Boss ambient spawns (`data/RaidBoss/c4_grand_bosses.json#ambientSpawns`).
+    pub grand_boss_ambient_spawns: Vec<NpcSpawnArea>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
     pub zones: l2_world_data::zones::ZoneIndex,
     /// C4 water zone volumes (`data/World/c4_water_zones.json`).
@@ -768,6 +784,7 @@ impl LoadedWorldData {
         let npc_combat_skills = load_npc_combat_skills(&npc_skill_bindings, &skill_defs)?;
         let npc_ai_types = load_npc_ai_types(data_dir)?;
         let raid_minion_ids = load_raid_minion_ids(data_dir)?;
+        let (minion_groups, grand_boss_ambient_spawns) = load_minion_groups_and_ambient(data_dir)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let extractable_items = load_extractable_items(data_dir)?;
@@ -841,6 +858,8 @@ impl LoadedWorldData {
             npc_skill_levels,
             npc_ai_types,
             raid_minion_ids,
+            minion_groups,
+            grand_boss_ambient_spawns,
             zones,
             water_zones,
             clan_halls,
@@ -1361,6 +1380,8 @@ impl LoadedWorldData {
             npc_skill_levels: HashMap::new(),
             npc_ai_types: HashMap::new(),
             raid_minion_ids: HashSet::new(),
+            minion_groups: HashMap::new(),
+            grand_boss_ambient_spawns: Vec::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
             clan_halls: Vec::new(),
@@ -4990,6 +5011,153 @@ fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
             });
         }
     }
+}
+
+fn load_minion_groups_and_ambient(
+    data_dir: &Path,
+) -> Result<(HashMap<u32, Vec<MinionGroupDef>>, Vec<NpcSpawnArea>), DataLoadError> {
+    let mut groups: HashMap<u32, Vec<MinionGroupDef>> = HashMap::new();
+    let mut ambient: Vec<NpcSpawnArea> = Vec::new();
+
+    let push_simple_file = |rel: &[&str], default_respawn_ms: u64, out: &mut HashMap<u32, Vec<MinionGroupDef>>| -> Result<(), DataLoadError> {
+        let mut p = data_dir.to_path_buf();
+        for seg in rel {
+            p.push(seg);
+        }
+        if !p.is_file() {
+            return Ok(());
+        }
+        let root = read_json_file(&p)?;
+        if let Some(arr) = root.as_array() {
+            for row in arr {
+                let Some(boss_id) = row.get("bossId").and_then(JsonValue::as_u32) else {
+                    continue;
+                };
+                let Some(minion_id) = row.get("minionId").and_then(JsonValue::as_u32) else {
+                    continue;
+                };
+                let min = row.get("min").and_then(JsonValue::as_u32).unwrap_or(1);
+                let max = row.get("max").and_then(JsonValue::as_u32).unwrap_or(min).max(min);
+                let respawn_ms = row
+                    .get("respawnMs")
+                    .and_then(JsonValue::as_i64)
+                    .map(|v| v.max(0) as u64)
+                    .unwrap_or(default_respawn_ms);
+                let passive = row.get("passive").and_then(JsonValue::as_bool).unwrap_or(false);
+                out.entry(boss_id).or_default().push(MinionGroupDef {
+                    boss_id,
+                    minion_id,
+                    min,
+                    max,
+                    respawn_ms,
+                    coords: Vec::new(),
+                    passive,
+                });
+            }
+        }
+        Ok(())
+    };
+
+    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if gb_path.is_file() {
+        let root = read_json_file(&gb_path)?;
+        if let Some(arr) = root.get("minions").and_then(JsonValue::as_array) {
+            for row in arr {
+                let Some(boss_id) = row.get("bossId").and_then(JsonValue::as_u32) else {
+                    continue;
+                };
+                let Some(minion_id) = row.get("minionId").and_then(JsonValue::as_u32) else {
+                    continue;
+                };
+                let min = row.get("min").and_then(JsonValue::as_u32).unwrap_or(1);
+                let max = row.get("max").and_then(JsonValue::as_u32).unwrap_or(min).max(min);
+                let respawn_ms = row
+                    .get("respawnMs")
+                    .and_then(JsonValue::as_i64)
+                    .map(|v| v.max(0) as u64)
+                    .unwrap_or(0);
+                let passive = row.get("passive").and_then(JsonValue::as_bool).unwrap_or(false);
+                let coords = row
+                    .get("coords")
+                    .and_then(JsonValue::as_array)
+                    .map(|c_arr| {
+                        c_arr
+                            .iter()
+                            .filter_map(|c| {
+                                Some(NpcSpawnCoord {
+                                    loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
+                                    loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
+                                    loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
+                                    head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                groups.entry(boss_id).or_default().push(MinionGroupDef {
+                    boss_id,
+                    minion_id,
+                    min,
+                    max,
+                    respawn_ms,
+                    coords,
+                    passive,
+                });
+            }
+        }
+        if let Some(arr) = root.get("ambientSpawns").and_then(JsonValue::as_array) {
+            let mut spawns = Vec::with_capacity(arr.len());
+            for s in arr {
+                let Some(npc_self_id) = s.get("selfId").and_then(JsonValue::as_u32) else {
+                    continue;
+                };
+                let name = s
+                    .get("name")
+                    .and_then(JsonValue::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let coords = s
+                    .get("coords")
+                    .and_then(JsonValue::as_array)
+                    .map(|c_arr| {
+                        c_arr
+                            .iter()
+                            .filter_map(|c| {
+                                Some(NpcSpawnCoord {
+                                    loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
+                                    loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
+                                    loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
+                                    head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let total = s.get("total").and_then(JsonValue::as_u32).unwrap_or(1);
+                let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(360);
+                let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
+                spawns.push(NpcSpawnDef {
+                    self_id: npc_self_id,
+                    name,
+                    coords,
+                    total,
+                    respawn_sec,
+                    bias_sec,
+                    period: SpawnPeriod::Always,
+                });
+            }
+            if !spawns.is_empty() {
+                ambient.push(NpcSpawnArea {
+                    self_id: "grand_boss_ambient".to_string(),
+                    bounds: Vec::new(),
+                    spawns,
+                });
+            }
+        }
+    }
+    push_simple_file(&["Npcs", "Minions", "c4_raid_bosses.json"], 360_000, &mut groups)?;
+    push_simple_file(&["Npcs", "Minions", "c4_group_leaders.json"], 120_000, &mut groups)?;
+    Ok((groups, ambient))
 }
 
 fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {

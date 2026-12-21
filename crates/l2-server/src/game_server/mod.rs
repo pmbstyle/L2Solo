@@ -1681,6 +1681,15 @@ impl GameServer {
                 &mut aoi_grid,
             );
         }
+        if !world_data.grand_boss_ambient_spawns.is_empty() {
+            npc_count += spawn_extra_npc_areas(
+                &world_data.grand_boss_ambient_spawns,
+                &world_data,
+                &mut npc_world,
+                &mut hot_world,
+                &mut aoi_grid,
+            );
+        }
         if npc_count > 0 || !world_data.npc_templates.is_empty() {
             eprintln!(
                 "l2-server: spawned {} NPCs ({} shared templates)",

@@ -660,7 +660,7 @@ fn apply_damage_to_npc(
             .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));
         if let Some(bp) = blueprint {
             let boss_id = bp.template.self_id;
-            if let Some(delay_ms) = state.npc_world.schedule_respawn(bp, now_ms) {
+            if let Some(delay_ms) = state.npc_world.schedule_respawn_for_npc(Some(npc_id), bp, now_ms) {
                 if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
                     if let Some((_, store)) = refresh {
                         let epoch_now = state.epoch_now_ms();
