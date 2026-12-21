@@ -13774,7 +13774,7 @@
           "pvpMultiplier"
         ]
       },
-      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately \u2014 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately — 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
       "leanSpecModule": "formal/c4-spec/C4Spec/Modifiers.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
@@ -20503,7 +20503,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Craft level resolution, automatic common craft level and recipe learning \u2014 autoCommonCraftLevel(level) = count(req in [5,20,28,36,43,49,55,62,70] : req <= level); automaticCommonSkills(level) = [{1322,1}] + (auto > 0 ? [{1320,auto}] : []); dwarvenCraftLevel = learnedSkill172 ?? (isCrafter ? 1 : 0); commonCraftLevel = learnedSkill1320 ?? autoCommonCraftLevel(characterLevel); useRecipeItem: learnable = !known && craftLevel >= recipeLevel; consumed = learned = learnable; scrollAfter = scrollCount - (learnable ? 1 : 0)"
+      "finalTarget": "Craft level resolution, automatic common craft level and recipe learning — autoCommonCraftLevel(level) = count(req in [5,20,28,36,43,49,55,62,70] : req <= level); automaticCommonSkills(level) = [{1322,1}] + (auto > 0 ? [{1320,auto}] : []); dwarvenCraftLevel = learnedSkill172 ?? (isCrafter ? 1 : 0); commonCraftLevel = learnedSkill1320 ?? autoCommonCraftLevel(characterLevel); useRecipeItem: learnable = !known && craftLevel >= recipeLevel; consumed = learned = learnable; scrollAfter = scrollCount - (learnable ? 1 : 0)"
     },
     {
       "id": "craft.material_and_limits",
@@ -22138,7 +22138,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Private store limits, title/row guards, listing restrictions and buy-store gap \u2014 sellLimit(race, level) = 3 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); buyLimit(race, level) = 4 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); titleValid = length <= 52; rowCountAllowed = 1 <= count <= limit; restricted(selfId, kind, class2) = selfId in {0,57,3870} || selfId in 6834..6841 || selfId in {5789,5790} || kind in {Other.Quest, Other.PetCollar} || class2 == 3; sell row: !equipped && !petLocked && count in 1..owned && price >= 0 && unique objectId; buy row: !restricted && enchant in i16 && count >= 1 && price >= 1 && unique selfId"
+      "finalTarget": "Private store limits, title/row guards, listing restrictions and buy-store gap — sellLimit(race, level) = 3 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); buyLimit(race, level) = 4 + (race == 4 ? 1 : 0) + clamp(level, 0, 8); titleValid = length <= 52; rowCountAllowed = 1 <= count <= limit; restricted(selfId, kind, class2) = selfId in {0,57,3870} || selfId in 6834..6841 || selfId in {5789,5790} || kind in {Other.Quest, Other.PetCollar} || class2 == 3; sell row: !equipped && !petLocked && count in 1..owned && price >= 0 && unique objectId; buy row: !restricted && enchant in i16 && count >= 1 && price >= 1 && unique selfId"
     },
     {
       "id": "store.settlement_conservation",
@@ -22392,7 +22392,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Buy-from-sell-store settlement conservation and atomicity \u2014 lines 1..12; each line has unique objectId >= 1 (duplicate objectId rejects); per line amount in 1..i32max, price in 0..i32max, lineTotal = amount*price <= i32max; required stock per (selfId, enchant) = sum of line amounts <= seller stock; grandTotal = sum(lineTotal) <= i32max && buyerAdena >= grandTotal && sellerAdena + grandTotal <= MAX_ADENA && seller owns amount; after: buyerAdena -= grandTotal, sellerAdena += grandTotal; item key totals buyer+seller unchanged; buyer delivered total per key <= MAX_STACK; Adena conserved"
+      "finalTarget": "Buy-from-sell-store settlement conservation and atomicity — lines 1..12; each line has unique objectId >= 1 (duplicate objectId rejects); per line amount in 1..i32max, price in 0..i32max, lineTotal = amount*price <= i32max; required stock per (selfId, enchant) = sum of line amounts <= seller stock; grandTotal = sum(lineTotal) <= i32max && buyerAdena >= grandTotal && sellerAdena + grandTotal <= MAX_ADENA && seller owns amount; after: buyerAdena -= grandTotal, sellerAdena += grandTotal; item key totals buyer+seller unchanged; buyer delivered total per key <= MAX_STACK; Adena conserved"
     },
     {
       "id": "item.pet_locked_guards",
@@ -27118,7 +27118,7 @@
       "id": "siege.castle_services_and_recovery",
       "title": "Castle lord services, fees, regalia and recovery scope",
       "description": "Castle lord service fees, auto-renewal/deletion on insufficient treasury (no weekly-rent reserve), regalia, mercenary posting, recovery scope and mass teleporter delay. Final target: service fee/period per hall and function (teleport, support, items, guards, regalia, mercenary), auto-renewal and deletion when the treasury cannot pay the period fee, posting gates for regalia/mercenaries, recovery scope and mass-teleporter delay (30000 ms per use; 480000 ms delay), with no weekly-rent protected reserve; four-build/service data define the fee/period tables; two-week reserve applies only to L2Solo clan-hall policy. Partial kernel refinement (mass-teleporter delay kernel only) is Goal v15 one-pass clean-core runtime-equivalence obligations; runtime state is Goal v15 one-pass clean-core runtime handoff #212/#334.",
-      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted \u2014 castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
+      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted — castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -31464,7 +31464,7 @@
       "id": "fishing.extractable_catch",
       "title": "Extractable container CSV parsing and product rolling",
       "description": "Extractable container CSV parsing and product rolling: roll = floor(rng*100), inclusive group ranges, no fallback and empty no-match output.",
-      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list \u2014 there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
+      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list — there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -32295,7 +32295,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Quest registry activation, disabled reasons and family counts \u2014 Every active entry in the pre-cutover quest registry is either registered with a dispatchable handler or carries an explicit disabled reason; registry sets, disabled reasons and handler counts must agree with pre-cutover JS and content availability. Audited: 180 defined (5 beginner, 36 low-level, 82 scripted, 17 mid, 25 second-prof, 5 forest, 7 recipe, 1 third-prof, 2 clan), 16 disabled (all scripted), 164 active; native registers 41 (beginner+low-level), so 123 are missing; handles_npc hides links for non-declarative quest NPCs."
+      "finalTarget": "Quest registry activation, disabled reasons and family counts — Every active entry in the pre-cutover quest registry is either registered with a dispatchable handler or carries an explicit disabled reason; registry sets, disabled reasons and handler counts must agree with pre-cutover JS and content availability. Audited: 180 defined (5 beginner, 36 low-level, 82 scripted, 17 mid, 25 second-prof, 5 forest, 7 recipe, 1 third-prof, 2 clan), 16 disabled (all scripted), 164 active; native registers 41 (beginner+low-level), so 123 are missing; handles_npc hides links for non-declarative quest NPCs."
     },
     {
       "id": "quest.family_runtime_adapters",
@@ -32561,7 +32561,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Host adapters and action executors for non-declarative quest families \u2014 Each non-declarative family needs a host adapter that builds its typed context from actor/DB/world/party/clan/pet/quest state, maps pure outcome actions to atomic host effects, and commits state/variables/items/EXP/SP/radar/spawn/class-transfer in the same observable order as pre-cutover JS. Required contexts: scripted (equipped weapon, formal cond, spoil flag, int vars), mid (PK count, sin-eater, active quest/NPC talk, kill level, owned spawns, Adena rate), second-prof (actor coords/mounted/weapon, active/target NPC, personal spawn/summon, pet/source/damage/skill/spoil/hatchling, Adena rate), forest (kills JSON, previous/next chapter), third-prof (class/cond/kills/target class), recipe (kills/reward choice/completed-once/required contract)."
+      "finalTarget": "Host adapters and action executors for non-declarative quest families — Each non-declarative family needs a host adapter that builds its typed context from actor/DB/world/party/clan/pet/quest state, maps pure outcome actions to atomic host effects, and commits state/variables/items/EXP/SP/radar/spawn/class-transfer in the same observable order as pre-cutover JS. Required contexts: scripted (equipped weapon, formal cond, spoil flag, int vars), mid (PK count, sin-eater, active quest/NPC talk, kill level, owned spawns, Adena rate), second-prof (actor coords/mounted/weapon, active/target NPC, personal spawn/summon, pet/source/damage/skill/spoil/hatchling, Adena rate), forest (kills JSON, previous/next chapter), third-prof (class/cond/kills/target class), recipe (kills/reward choice/completed-once/required contract)."
     },
     {
       "id": "quest.talk_selection",
@@ -32758,7 +32758,22 @@
         "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition, read-only hasTalk, and DirectTalk/QuestLink dialog routing policy (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
-      "knownDivergences": [],
+      "knownDivergences": [
+        {
+          "classification": "documented_policy_divergence",
+          "severity": "low",
+          "summary": "The 12 dialog_route vectors (method c4_dialog_policy_spec) record 4 intentional C4 dialog UX improvements over pre-cutover NpcTalk.js (b7df731ac): (1) hasServiceHtmlBypass treats HTML-declared service bypasses as primary service; (2) isBlacksmithService (dual-sword smith) is treated as primary service so quests cannot hijack dual-sword smiths; (3) DirectTalk on non-service quest NPCs with no eligible/started quest returns default_greeting with questLink: true (preventing false quest refusals on normal clicks); (4) missing data/Html/<id>.html falls back to a neutral default_greeting instead of noquest.html.",
+          "resolution": {
+            "status": "final",
+            "category": "documented-final",
+            "referenceFinal": true,
+            "runtimeObligation": false,
+            "rationale": "Intentional C4 dialog UX policy preventing quest interception on service NPCs and false noquest/refusal popups on DirectTalk; formalized in C4Spec/QuestRuntime.lean and verified by c4_dialog_policy_spec vectors (TON14/L2Solo#478).",
+            "conditionalOn": null,
+            "goalRef": "Goal v15 one-pass clean-core runtime (reference final; no runtime-equivalence obligation)"
+          }
+        }
+      ],
       "citationIds": [
         "l2solo-js-quest-registry",
         "l2solo-js-quest-service",
@@ -33008,7 +33023,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (25 audited theorems): full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed via bypassCtxFromTalk; start identity/prerequisite composition; and the Rust native handle_bypass_quest order modelled (npc in handler npcs; show_quest -> handler can_talk, else event_permits_npc; show_quest branch taken before eventNpc; native checks neither personalNpcs nor quest-spawn ownership \u2014 the D7-G7 forged-show_quest divergence). Active-talk existence is a caller precondition outside BypassContext (both the pre-cutover gate and native handle_bypass_quest only evaluate after the session has an active NPC talk, session.active_npc_talk); BypassContext models the five gate conditions. The remaining opaque input facts are eventNpc stage-global resolution, the personalNpcs list and live quest-spawn ownership. bypassEventAllowed is the rule-formula conjunction abstraction over all five clauses; the Rust native show_quest/eventNpc split and D7-G7 divergence are modelled separately by nativeBypassAllowed (target B+limit covers the split and opaque facts).",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (25 audited theorems): full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed via bypassCtxFromTalk; start identity/prerequisite composition; and the Rust native handle_bypass_quest order modelled (npc in handler npcs; show_quest -> handler can_talk, else event_permits_npc; show_quest branch taken before eventNpc; native checks neither personalNpcs nor quest-spawn ownership — the D7-G7 forged-show_quest divergence). Active-talk existence is a caller precondition outside BypassContext (both the pre-cutover gate and native handle_bypass_quest only evaluate after the session has an active NPC talk, session.active_npc_talk); BypassContext models the five gate conditions. The remaining opaque input facts are eventNpc stage-global resolution, the personalNpcs list and live quest-spawn ownership. bypassEventAllowed is the rule-formula conjunction abstraction over all five clauses; the Rust native show_quest/eventNpc split and D7-G7 divergence are modelled separately by nativeBypassAllowed (target B+limit covers the split and opaque facts).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33496,7 +33511,7 @@
           "C4Spec.Proofs.QuestRuntime.rewardGranted_present"
         ],
         "status": "proven",
-        "notes": "total abortStep transition over arbitrary AbortState \u2014 missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters  (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters  (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       },
       "knownDivergences": [],
@@ -33511,7 +33526,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState \u2014 missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact state.vars/keptVars/completions/cashouts formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. Scope: the caller passes the pre-filtered unequipped held items (equipped inventory is a separate field) and receipt variables whose keys follow the reward:* convention with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact state.vars/keptVars/completions/cashouts formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. Scope: the caller passes the pre-filtered unequipped held items (equipped inventory is a separate field) and receipt variables whose keys follow the reward:* convention with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_abort"
@@ -33635,7 +33650,7 @@
           "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_level_boundary"
         ],
         "status": "proven",
-        "notes": "first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome \u2014 success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligibl (10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligibl (10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -33647,7 +33662,7 @@
       "inScope": true,
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (10 audited theorems): first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome \u2014 success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligible requests do nothing. The scripted AwardFirstProfession trigger (verified final hand-in only), failure HTML for level/other reasons, the route map keyed by current class, dead/eligibility reason ordering, skill/stat/vital refresh and packet broadcasts are unmodelled caller/runtime clauses.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (10 audited theorems): first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligible requests do nothing. The scripted AwardFirstProfession trigger (verified final hand-in only), failure HTML for level/other reasons, the route map keyed by current class, dead/eligibility reason ordering, skill/stat/vital refresh and packet broadcasts are unmodelled caller/runtime clauses.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33683,7 +33698,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "First-profession quest transfer atomicity and eligibility \u2014 Scripted first-profession quests emit AwardFirstProfession { targetClassId, failLevelHtml, failOtherHtml } only on the verified final hand-in; the host performs ClassTransfer.transfer(session, targetClassId, { firstProfessionOnly: true }): target in the first-profession map for the current class and level >= 20; persistence updates class id, then refreshes skills/stats/vitals and broadcasts packets; on persistence failure the old class is restored; quest completion must not commit if the transfer fails; failure HTML is returned for level/other reasons."
+      "finalTarget": "First-profession quest transfer atomicity and eligibility — Scripted first-profession quests emit AwardFirstProfession { targetClassId, failLevelHtml, failOtherHtml } only on the verified final hand-in; the host performs ClassTransfer.transfer(session, targetClassId, { firstProfessionOnly: true }): target in the first-profession map for the current class and level >= 20; persistence updates class id, then refreshes skills/stats/vitals and broadcasts packets; on persistence failure the old class is restored; quest completion must not commit if the transfer fails; failure HTML is returned for level/other reasons."
     },
     {
       "id": "quest.quest_spawn_ownership",
@@ -33846,7 +33861,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Dynamic quest-spawn ownership and radar lifetime \u2014 QuestState.addSpawn/spawnQuestNpc creates a dynamic NPC at the actor location (or explicit coords) with ownerId=actor, questId, optional despawnDelay; it has no static respawn entry and only the owner quest progress sees it; despawnQuestNpc/timer removes it and its grid/AoI visibility; addRadar/removeRadar store session-local waypoint keys and send arming/visible/remove packets without durable persistence; Q501 chest template uses ClanAllianceRules.CHEST_HP; quest-exclusive spawns are excluded from the static catalogue."
+      "finalTarget": "Dynamic quest-spawn ownership and radar lifetime — QuestState.addSpawn/spawnQuestNpc creates a dynamic NPC at the actor location (or explicit coords) with ownerId=actor, questId, optional despawnDelay; it has no static respawn entry and only the owner quest progress sees it; despawnQuestNpc/timer removes it and its grid/AoI visibility; addRadar/removeRadar store session-local waypoint keys and send arming/visible/remove packets without durable persistence; Q501 chest template uses ClanAllianceRules.CHEST_HP; quest-exclusive spawns are excluded from the static catalogue."
     },
     {
       "id": "quest.declarative_requirements",
@@ -35649,7 +35664,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Forest-watch chapter chain, kill tracker and abandon semantics \u2014 Five forest-watch chapters Q1002-Q1006 form a chain: chapter 0 requires level >= 65; chapter i>0 requires the previous chapter completed; next_started_or_completed gates early access for later chapters; kills are tracked per chapter in JSON-encoded kills variable; on_kill updates count/objectives; talk/advance/abandon/confirm_abandon events; clientJournal false; decode_kills_var handles corrupt/negative/wrong-shape values; metadata derives NPCs/kill NPCs/item IDs from stage hunts/takes."
+      "finalTarget": "Forest-watch chapter chain, kill tracker and abandon semantics — Five forest-watch chapters Q1002-Q1006 form a chain: chapter 0 requires level >= 65; chapter i>0 requires the previous chapter completed; next_started_or_completed gates early access for later chapters; kills are tracked per chapter in JSON-encoded kills variable; on_kill updates count/objectives; talk/advance/abandon/confirm_abandon events; clientJournal false; decode_kills_var handles corrupt/negative/wrong-shape values; metadata derives NPCs/kill NPCs/item IDs from stage hunts/takes."
     },
     {
       "id": "quest.recipe_field_contract",
@@ -43433,7 +43448,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Geodata line-of-sight clearance and blocking branches \u2014 see_over_clear(curZ,refZ) = curZ-refZ <= 64; same cell: !hasData || z==tz; dx*dx+dy*dy < 4096 (2-D distance < 64, strict): |z-tz|<=64; else major-axis walk with near-point reference Z and per-cell clearance; closed cell/barrier -> false; missing data -> clear",
+      "finalTarget": "Geodata line-of-sight clearance and blocking branches — see_over_clear(curZ,refZ) = curZ-refZ <= 64; same cell: !hasData || z==tz; dx*dx+dy*dy < 4096 (2-D distance < 64, strict): |z-tz|<=64; else major-axis walk with near-point reference Z and per-cell clearance; closed cell/barrier -> false; missing data -> clear",
       "provenScope": "component"
     },
     {
@@ -43756,7 +43771,7 @@
       "id": "geodata.barrier_siege",
       "title": "Castle siege door barrier planes and closed-mask blocking",
       "description": "Castle door/barrier planes from the C4 castle catalogue (l2-siege-core catalog_data.rs: 7 castles with bounds, footprint, interior/default_open; per-door closed masks) block straight-walk/LOS/path when a closed door plane intersects the segment within its bounds and along-range. Footprint construction uses the two longest footprint edges, a one-unit padding for non-wall groups (closing the two-unit seam), and an optional allowDoorTarget bypass for an endpoint on the door position.",
-      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points\u00b7t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
+      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
       "authority": "C4/Lisvus castle door/siege geometry > pre-cutover Siege/Barriers.js + generated typed C4 castle catalog",
       "referenceSources": [
         {
@@ -43954,7 +43969,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Castle siege door barrier planes and closed-mask blocking \u2014 footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points\u00b7t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints"
+      "finalTarget": "Castle siege door barrier planes and closed-mask blocking — footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints"
     },
     {
       "id": "movement.player_destination",
@@ -44172,7 +44187,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "MoveToLocation destination Z normalization and geodata end-cell snap \u2014 to.z = trunc(dstZ + size); if flying|water|boat -> unchanged; if hypot(to-from) > 9900 -> unchanged; if !hasGeo(from)||!hasGeo(to) -> unchanged; if |startCell.z-from.z|>64 || |endCell.z-to.z|>64 -> unchanged; if endCell.z==to.z -> unchanged; if canWalkStraight(from,to,endCell.z) -> locZ=endCell.z; else unchanged"
+      "finalTarget": "MoveToLocation destination Z normalization and geodata end-cell snap — to.z = trunc(dstZ + size); if flying|water|boat -> unchanged; if hypot(to-from) > 9900 -> unchanged; if !hasGeo(from)||!hasGeo(to) -> unchanged; if |startCell.z-from.z|>64 || |endCell.z-to.z|>64 -> unchanged; if endCell.z==to.z -> unchanged; if canWalkStraight(from,to,endCell.z) -> locZ=endCell.z; else unchanged"
     },
     {
       "id": "movement.stop_move",
@@ -45263,7 +45278,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "C4 water zones, breath duration and drowning damage \u2014 region = floor(coord/32768); inWaterZone: global z bounds, z in [zone.minZ,maxZ], x>=minX,y>=minY, and (Cuboid: x<=maxX&&y<=maxY | NPoly: x<maxX&&y<maxY); duration=max(0,floor(60000*breathMul+breathAdd)); tick=1000ms; damage=max(1,maxHp/100); console=floor(damage)"
+      "finalTarget": "C4 water zones, breath duration and drowning damage — region = floor(coord/32768); inWaterZone: global z bounds, z in [zone.minZ,maxZ], x>=minX,y>=minY, and (Cuboid: x<=maxX&&y<=maxY | NPoly: x<maxX&&y<maxY); duration=max(0,floor(60000*breathMul+breathAdd)); tick=1000ms; damage=max(1,maxHp/100); console=floor(damage)"
     },
     {
       "id": "zone.arena_giran",
@@ -47539,7 +47554,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Grand Boss integer-hour respawn roll and persisted RaidBossState \u2014 hours=respawnHours[id]; roll=clamp(random,0,0.999999999); delayMs=(hours[0]-hours[1]+floor(roll*(2*hours[1]+1)))*3600000; other NPCs -> null (ordinary formula); persisted RaidBossState respawnTime gates boot/spawn"
+      "finalTarget": "Grand Boss integer-hour respawn roll and persisted RaidBossState — hours=respawnHours[id]; roll=clamp(random,0,0.999999999); delayMs=(hours[0]-hours[1]+floor(roll*(2*hours[1]+1)))*3600000; other NPCs -> null (ordinary formula); persisted RaidBossState respawnTime gates boot/spawn"
     },
     {
       "id": "spawn.day_night_period",
@@ -47773,7 +47788,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Spawn periods and day/night mode switch (periodRevision) \u2014 normalizePeriod(day|night, else always); active = period==always || period==mode; mode change -> periodRevision += 1, remove inactive periodic NPCs, spawn newly active not-present definitions, broadcast sunrise/sunset; GameTime: cycle 4 h, 10 s/game minute, night = gameMinute < 360"
+      "finalTarget": "Spawn periods and day/night mode switch (periodRevision) — normalizePeriod(day|night, else always); active = period==always || period==mode; mode change -> periodRevision += 1, remove inactive periodic NPCs, spawn newly active not-present definitions, broadcast sunrise/sunset; GameTime: cycle 4 h, 10 s/game minute, night = gameMinute < 360"
     },
     {
       "id": "spawn.corpse_decay",
@@ -48171,7 +48186,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Special spawn groups: minions, ambient spawns, quest-exclusive/siege/seal management \u2014 exclude quest-exclusive ids; if sieges enabled exclude siege MANAGED_NPCS; if signs enabled exclude [10283,10286,8092,8126] but keep ordinals; attach minions (min/max/respawnMs/passive), ambient spawns, orfen lair/zone; group-leader/raid-boss minion templates 76/284"
+      "finalTarget": "Special spawn groups: minions, ambient spawns, quest-exclusive/siege/seal management — exclude quest-exclusive ids; if sieges enabled exclude siege MANAGED_NPCS; if signs enabled exclude [10283,10286,8092,8126] but keep ordinals; attach minions (min/max/respawnMs/passive), ambient spawns, orfen lair/zone; group-leader/raid-boss minion templates 76/284"
     },
     {
       "id": "restart.location_flags",
@@ -48425,7 +48440,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason \u2014 loc1: hallRestart=!siege&&hall; loc2: castleRestart=castle; loc3: flagRestart=hq; missing required -> ActionFailed; dest = arenaDeath?arena : hall?clanHall : castle?castle : flag?hq : siegeTown?siegeTown : town; reason = (hallRestart&&!arenaDeath)?restart_to_clan_hall:restart_to_town; followCompanions=!(castle||flag); dieFlags=(!siege&&hall, castle, hq)"
+      "finalTarget": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason — loc1: hallRestart=!siege&&hall; loc2: castleRestart=castle; loc3: flagRestart=hq; missing required -> ActionFailed; dest = arenaDeath?arena : hall?clanHall : castle?castle : flag?hq : siegeTown?siegeTown : town; reason = (hallRestart&&!arenaDeath)?restart_to_clan_hall:restart_to_town; followCompanions=!(castle||flag); dieFlags=(!siege&&hall, castle, hq)"
     },
     {
       "id": "restart.arena_death",
@@ -48845,7 +48860,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Escape/recall destination and route policy for chaotic characters \u2014 closesTowns(karma) = karma>0; townFor(karma,town) = closesTowns ? 'Floran Village' : town; meetingRouteAllowed = !closesTowns || (town=='Floran Village' && fee==0 && !scroll && (method=='walk' || /^meeting:[1-9][0-9]*$/))"
+      "finalTarget": "Escape/recall destination and route policy for chaotic characters — closesTowns(karma) = karma>0; townFor(karma,town) = closesTowns ? 'Floran Village' : town; meetingRouteAllowed = !closesTowns || (town=='Floran Village' && fee==0 && !scroll && (method=='walk' || /^meeting:[1-9][0-9]*$/))"
     },
     {
       "id": "npc.ai.combat_skill_choice",
@@ -49477,7 +49492,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Random walk and return-home (C4 thresholds vs L2Solo caps) \u2014 eligible set above; WALK_RATE=30; DRIFT_RANGE=200; TERRITORY_RADIUS=300; fixed home away when distance>400; territory away when (distance>300 || outside) && homeInside; step capped at 400 (L2Solo); walk roll floor(random*30)==0; return-home teleport when unseen/blocked"
+      "finalTarget": "Random walk and return-home (C4 thresholds vs L2Solo caps) — eligible set above; WALK_RATE=30; DRIFT_RANGE=200; TERRITORY_RADIUS=300; fixed home away when distance>400; territory away when (distance>300 || outside) && homeInside; step capped at 400 (L2Solo); walk roll floor(random*30)==0; return-home teleport when unseen/blocked"
     },
     {
       "id": "npc.ai.control_suspend",
@@ -51324,7 +51339,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "PvP-zone (ZONE_PVP) consequence suppression mapping \u2014 inputs atkPvp,victimPvp,killerPlayable,victimHasKarma,bothClans,eitherDirectionWar,siegeZone,victimSiegeParticipant,killerSiegeNpc,gm,gmCanDrop -> flagAllowed=!(atkPvp&&victimPvp); nonOffensiveCastFlagAllowed=!atkPvp; tallySuppressed=atkPvp||victimPvp; pkDropSuppressed=(victimPvp&&killerPlayable)||(gm&&!gmCanDrop)||(!victimHasKarma&&killerPlayable&&bothClans&&eitherDirectionWar); karmaWashSuppressed=victimPvp&&!gm; deathPenaltySuppressed=victimPvp && (siegeZone ? (victimSiegeParticipant && (killerPlayable||killerSiegeNpc)) : killerPlayable)"
+      "finalTarget": "PvP-zone (ZONE_PVP) consequence suppression mapping — inputs atkPvp,victimPvp,killerPlayable,victimHasKarma,bothClans,eitherDirectionWar,siegeZone,victimSiegeParticipant,killerSiegeNpc,gm,gmCanDrop -> flagAllowed=!(atkPvp&&victimPvp); nonOffensiveCastFlagAllowed=!atkPvp; tallySuppressed=atkPvp||victimPvp; pkDropSuppressed=(victimPvp&&killerPlayable)||(gm&&!gmCanDrop)||(!victimHasKarma&&killerPlayable&&bothClans&&eitherDirectionWar); karmaWashSuppressed=victimPvp&&!gm; deathPenaltySuppressed=victimPvp && (siegeZone ? (victimSiegeParticipant && (killerPlayable||killerSiegeNpc)) : killerPlayable)"
     },
     {
       "id": "karma.pk_state",
@@ -55852,7 +55867,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Behind-target and positioning situational stat blocks and multipliers \u2014 situational block applies when position matches (behind/front/side) and its weapon-kind/condition requirements hold; effective stat = base/add/mul accumulation with situational additive and multiplicative terms applied; crit rate = collectiveCrit * pCritRateMul + pCritRateAdd (situational terms included at hit time)"
+      "finalTarget": "Behind-target and positioning situational stat blocks and multipliers — situational block applies when position matches (behind/front/side) and its weapon-kind/condition requirements hold; effective stat = base/add/mul accumulation with situational additive and multiplicative terms applied; crit rate = collectiveCrit * pCritRateMul + pCritRateAdd (situational terms included at hit time)"
     },
     {
       "id": "hit.physical",
@@ -59010,7 +59025,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Melee damage reflection split, max-HP cap and reflected-damage application \u2014 redirected = (bow || pct<=0 || damage<=0) ? 0 : min(damage, floor(damage*pct/100)); reflected = min(redirected, max(0,maxHp)); out = damage - redirected; bow redirects none; out+reflected <= damage and reflected <= damage,maxHp under the proven product bound",
+      "finalTarget": "Melee damage reflection split, max-HP cap and reflected-damage application — redirected = (bow || pct<=0 || damage<=0) ? 0 : min(damage, floor(damage*pct/100)); reflected = min(redirected, max(0,maxHp)); out = damage - redirected; bow redirects none; out+reflected <= damage and reflected <= damage,maxHp under the proven product bound",
       "provenScope": "component"
     },
     {
@@ -59184,7 +59199,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Life-steal heal from absorbDam on normal melee hits \u2014 heal = max(0, min(max(0, maxHp - hp), floor(percent/100 * max(0, hpDamage)))); percent<=0 -> 0; applied after HP damage on non-bow normal melee, capped at missing HP; cannot revive"
+      "finalTarget": "Life-steal heal from absorbDam on normal melee hits — heal = max(0, min(max(0, maxHp - hp), floor(percent/100 * max(0, hpDamage)))); percent<=0 -> 0; applied after HP damage on non-bow normal melee, capped at missing HP; cannot revive"
     },
     {
       "id": "damage.overhit_capture",
@@ -59951,7 +59966,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Passive gear requirement bitmask evaluator and wire-vs-retire decision \u2014 if req_flags == 0 -> true; else AND of: weapon?((gearWeapon & reqWeapon)!=0), armorAll?((gearArmor & reqArmorAll)==reqArmorAll), armorAny?((gearArmor & reqArmorAny)!=0), exclArmor?((gearArmor & exclArmor)==0), set?((gearSet & reqSet)!=0), exclSet?((gearSet & exclSet)==0), shield?(gearShield)",
+      "finalTarget": "Passive gear requirement bitmask evaluator and wire-vs-retire decision — if req_flags == 0 -> true; else AND of: weapon?((gearWeapon & reqWeapon)!=0), armorAll?((gearArmor & reqArmorAll)==reqArmorAll), armorAny?((gearArmor & reqArmorAny)!=0), exclArmor?((gearArmor & exclArmor)==0), set?((gearSet & reqSet)!=0), exclSet?((gearSet & exclSet)==0), shield?(gearShield)",
       "provenScope": "full"
     },
     {
@@ -60507,7 +60522,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Area, party, ally, clan and aura skill target resolution \u2014 targets = resolveSkillTargets(sourceTarget, targetKind, radius, caster, primary, world): party/ally/clan list membership within radius; area/front_area/aura spatial fanout with distance2d <= radius and front 120-degree cone; corpse explosion centers on corpse; enemy-only constraints for area/aura; dedupe targets"
+      "finalTarget": "Area, party, ally, clan and aura skill target resolution — targets = resolveSkillTargets(sourceTarget, targetKind, radius, caster, primary, world): party/ally/clan list membership within radius; area/front_area/aura spatial fanout with distance2d <= radius and front 120-degree cone; corpse explosion centers on corpse; enemy-only constraints for area/aura; dedupe targets"
     },
     {
       "id": "skill.heal",
@@ -60873,7 +60888,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Mana recharge, mana heal and mana-heal-percent formulas with level-difference penalty \u2014 manaRecharge: amount = power + gainMp; if targetLevel - casterLevel > 5 && amount > 0: amount -= (targetLevel-casterLevel)*(amount/20); amount = max(0, amount); min(maxMp, mp+amount); manaHeal: round(power) clamped; manaHealPercent: round(maxMp * pct/100) clamped"
+      "finalTarget": "Mana recharge, mana heal and mana-heal-percent formulas with level-difference penalty — manaRecharge: amount = power + gainMp; if targetLevel - casterLevel > 5 && amount > 0: amount -= (targetLevel-casterLevel)*(amount/20); amount = max(0, amount); min(maxMp, mp+amount); manaHeal: round(power) clamped; manaHealPercent: round(maxMp * pct/100) clamped"
     },
     {
       "id": "skill.cp_and_balance",
@@ -61021,7 +61036,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "CP heal, CP damage and party balance-life formulas \u2014 combatPointHeal: min(maxCp, cp + round(power)); combatPointDamage: cp = max(0, cp - min(cp, round(maxCp * pct/100))); balanceLife: avg = mean(hp/maxHp) over alive party members, member.hp = floor(maxHp*avg); giveSp (D1): sp += round(power)"
+      "finalTarget": "CP heal, CP damage and party balance-life formulas — combatPointHeal: min(maxCp, cp + round(power)); combatPointDamage: cp = max(0, cp - min(cp, round(maxCp * pct/100))); balanceLife: avg = mean(hp/maxHp) over alive party members, member.hp = floor(maxHp*avg); giveSp (D1): sp += round(power)"
     },
     {
       "id": "skill.hot_mana_hot",
@@ -61415,7 +61430,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Consumable and scroll item-skill dispatch through UseItem \u2014 resolve(selfId) -> ItemSkillDef {skillId, level, consume, handler, teleport, foodFor, grade}; if item count >= required: execute skill effect; on success consume item(s) and refresh ItemsList/UserInfo; on failure/rejected target: ActionFailed and no consumption; shot items use the manual-shot load path; recipes/enchant scrolls keep their existing handlers"
+      "finalTarget": "Consumable and scroll item-skill dispatch through UseItem — resolve(selfId) -> ItemSkillDef {skillId, level, consume, handler, teleport, foodFor, grade}; if item count >= required: execute skill effect; on success consume item(s) and refresh ItemsList/UserInfo; on failure/rejected target: ActionFailed and no consumption; shot items use the manual-shot load path; recipes/enchant scrolls keep their existing handlers"
     },
     {
       "id": "skill.cleanse_cancel_bane",
@@ -61796,7 +61811,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Aggro/hate skill effects: aggro points, damage, remove, reduce and turn-back \u2014 hate = floor(150 * aggroPoints / (npcLevel + 7)); aggroDamage adds max(0,power) hate; aggroRemove clears aggro/combat after land roll; aggroReduce subtracts max(0,power) (or current aggro); aggroReduceChar removes actor from target aggro and optionally turns target toward actor (turnBack); provokesNpc classifies NpcAttacked triggers"
+      "finalTarget": "Aggro/hate skill effects: aggro points, damage, remove, reduce and turn-back — hate = floor(150 * aggroPoints / (npcLevel + 7)); aggroDamage adds max(0,power) hate; aggroRemove clears aggro/combat after land roll; aggroReduce subtracts max(0,power) (or current aggro); aggroReduceChar removes actor from target aggro and optionally turns target toward actor (turnBack); provokesNpc classifies NpcAttacked triggers"
     },
     {
       "id": "skill.recall_escape",
@@ -61947,7 +61962,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Recall and escape skills/scrolls: target gates and teleport destination selection \u2014 gates: session exists && target alive && !privateStore && !olympiad && teleportWhereType in {Town, ClanHall, Castle}; destination = ClanHall ? clanHallCoords : Castle ? castleCoords : townRestartCoords(region,karma); followCompanions unless castle; clear loaded shot; scroll item -> consume on success"
+      "finalTarget": "Recall and escape skills/scrolls: target gates and teleport destination selection — gates: session exists && target alive && !privateStore && !olympiad && teleportWhereType in {Town, ClanHall, Castle}; destination = ClanHall ? clanHallCoords : Castle ? castleCoords : townRestartCoords(region,karma); followCompanions unless castle; clear loaded shot; scroll item -> consume on success"
     },
     {
       "id": "skill.lethal_strike",
@@ -62115,7 +62130,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Hot lethal-strike application: Lethal Blow/Shot i_death outcome and 1 HP/1 CP/residual caps \u2014 after landed hit: if semantic.lethal: maxHp<=1 or hp<=1 -> no proc; sourceFormula && guarded -> no proc; sourceFormula: roll calcLethalStrikeChance > rng*100 -> target hp=1, cp=1; else killChance > 0 && killChance >= rng*100 -> hp=1; else halfKillChance > 0 && halfKillChance >= rng*100 -> hp=max(1,floor(maxHp/2)); adjust hit damage so final HP is the strike HP"
+      "finalTarget": "Hot lethal-strike application: Lethal Blow/Shot i_death outcome and 1 HP/1 CP/residual caps — after landed hit: if semantic.lethal: maxHp<=1 or hp<=1 -> no proc; sourceFormula && guarded -> no proc; sourceFormula: roll calcLethalStrikeChance > rng*100 -> target hp=1, cp=1; else killChance > 0 && killChance >= rng*100 -> hp=1; else halfKillChance > 0 && halfKillChance >= rng*100 -> hp=max(1,floor(maxHp/2)); adjust hit damage so final HP is the strike HP"
     },
     {
       "id": "skill.toggle_lifecycle",
@@ -62932,7 +62947,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Pet and cubic summoning, control, feed/revive and cubic skill timers \u2014 cubic: slots = max(1, mastery143Level + 1); cubic skills table 1..8; action timer 10-15s; expiry removes cubic. pet: applySummon pet path; feed/hunger tick; pet inventory/gear; death/revive with D1 pet rules; owner share/reward shares D1-owned"
+      "finalTarget": "Pet and cubic summoning, control, feed/revive and cubic skill timers — cubic: slots = max(1, mastery143Level + 1); cubic skills table 1..8; action timer 10-15s; expiry removes cubic. pet: applySummon pet path; feed/hunger tick; pet inventory/gear; death/revive with D1 pet rules; owner share/reward shares D1-owned"
     },
     {
       "id": "effect.stack_displacement",
@@ -64408,7 +64423,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Skill reflection and runtime reflection application for melee and skill damage \u2014 melee: redirected = (bow || percent<=0 || damage<=0) ? 0 : min(damage, floor(damage*percent/100)); reflected = min(redirected, maxHp); kept = damage - redirected (so kept+reflected <= damage and reflected <= maxHp); non-bow normal melee only; skill: reflectsSkill = reflectSkillMagic/Physic > rng*100; if reflected, redirect effectTarget/cancel/damage to caster except raid boss; refresh attacker HP/packets",
+      "finalTarget": "Skill reflection and runtime reflection application for melee and skill damage — melee: redirected = (bow || percent<=0 || damage<=0) ? 0 : min(damage, floor(damage*percent/100)); reflected = min(redirected, maxHp); kept = damage - redirected (so kept+reflected <= damage and reflected <= maxHp); non-bow normal melee only; skill: reflectsSkill = reflectSkillMagic/Physic > rng*100; if reflected, redirect effectTarget/cancel/damage to caster except raid boss; refresh attacker HP/packets",
       "provenScope": "component"
     },
     {
@@ -64586,7 +64601,7 @@
       "limitations": [],
       "evidenceConfidence": "medium-high",
       "status": "runtime-handoff",
-      "finalTarget": "Weapon SA Cheap Shot bow MP cost and Miser soulshot count modifiers \u2014 cheapShot: if rng*100 < chance then min(normalBowMp, mp) else normalBowMp; expectedBowMp = mp - (chance/100)*(mp - min(mp, mpCost)); miser: if rng*100 < chance then min(normalShots, count) else normalShots; no modifier when cost/fields absent or rng miss"
+      "finalTarget": "Weapon SA Cheap Shot bow MP cost and Miser soulshot count modifiers — cheapShot: if rng*100 < chance then min(normalBowMp, mp) else normalBowMp; expectedBowMp = mp - (chance/100)*(mp - min(mp, mpCost)); miser: if rng*100 < chance then min(normalShots, count) else normalShots; no modifier when cost/fields absent or rng miss"
     },
     {
       "id": "regen.tick_formula",
