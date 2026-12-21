@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build the Lean 4 projects for the Aeneas-verified cores, check that no proof uses
-# sorry/admit, and audit #print axioms for every public theorem.
+# sorry/admit or kernel-bypass/unverified-decision anti-cheat tokens, and audit
+# #print axioms for every public theorem.
 #
 # The build step also enforces a zero-warning gate on source-located Lean linter
 # warnings (`warning: <path>.lean:<line>:<col>:`); non-source Lake notices such as
 # "ignoring missing manifest" are not counted. This keeps proof files warning-free
 # without adding global linter suppressions.
 #
-#   verification/check-proofs.sh [<key>|all|all-promoted|c4-spec|c4-refinement|c4]   (default: progression)
+#   verification/check-proofs.sh [<key>|all|all-promoted|c4-spec|c4-refinement|c4|--selftest]   (default: progression)
 #
 #   <key>        = progression | c4-rules | economy | combat | stat | geodata | planner | wish
 #   all          = progression c4-rules economy (the original canonical cores)
@@ -25,7 +26,105 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
+# Static Lean soundness anti-cheat scan: rejects incomplete-proof tokens,
+# kernel-bypass options/API calls, and compiler-trusting decision tactics before
+# Lake builds.
+ANTICHEAT_TOKENS_RE='\b(sorry|admit|debug\.skipKernelTC|addDeclWithoutChecking|native_decide|bv_decide)\b'
+
+scan_anticheat_tokens() {
+  local label="$1"
+  shift
+  local matches=""
+  local rc=0
+  matches="$(grep -rnE --exclude-dir=.lake "$ANTICHEAT_TOKENS_RE" "$@")" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf '%s\n' "$matches" >&2
+    echo "error: forbidden Lean soundness token found in Lean sources for $label" >&2
+    return 1
+  elif [ "$rc" -gt 1 ]; then
+    echo "error: static soundness scan failed (grep exit $rc) for $label" >&2
+    return "$rc"
+  fi
+  return 0
+}
+
+run_selftest() {
+  (
+    set -euo pipefail
+    local tmp
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/l2-check-proofs-selftest.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+
+    # Positive control: clean Lean source + non-matching identifier substrings + .lake dir.
+    local clean_dir="$tmp/clean"
+    mkdir -p "$clean_dir/Demo" "$clean_dir/Demo/.lake/packages/mathlib"
+    cat > "$clean_dir/Demo/Proof.lean" <<'EOF'
+theorem sorry_helper : True := trivial
+theorem my_native_decide_note : 1 + 1 = 2 := by decide
+theorem bv_decided : True := trivial
+EOF
+    printf 'import Demo.Proof\n' > "$clean_dir/Demo.lean"
+    printf 'import Lake\n' > "$clean_dir/lakefile.lean"
+    printf 'example : 1 = 1 := by native_decide\n' > "$clean_dir/Demo/.lake/packages/mathlib/Ignore.lean"
+    scan_anticheat_tokens "selftest-clean" "$clean_dir/Demo" "$clean_dir/Demo.lean" "$clean_dir/lakefile.lean"
+
+    # Negative controls: every blocked token and common qualified/option forms.
+    local i=0
+    local snippet
+    for snippet in \
+      "theorem t : True := by sorry" \
+      "theorem t : True := by admit" \
+      "set_option debug.skipKernelTC true" \
+      "def x := addDeclWithoutChecking" \
+      "def x := Lean.Environment.addDeclWithoutChecking" \
+      "theorem t : 1 + 1 = 2 := by native_decide" \
+      "theorem t : true = true := by bv_decide"; do
+      i=$((i + 1))
+      local bad_dir="$tmp/bad-$i"
+      mkdir -p "$bad_dir/Demo"
+      printf '%s\n' "$snippet" > "$bad_dir/Demo/Bad.lean"
+      local rc=0
+      scan_anticheat_tokens "selftest-bad-$i" "$bad_dir/Demo" >/dev/null 2>&1 || rc=$?
+      if [ "$rc" -ne 1 ]; then
+        echo "selftest FAIL: expected exit 1 for snippet '$snippet', got $rc" >&2
+        exit 1
+      fi
+    done
+
+    # Negative control: missing path must surface grep error (rc > 1), not pass silently.
+    local missing_rc=0
+    scan_anticheat_tokens "selftest-missing" "$tmp/does-not-exist" >/dev/null 2>&1 || missing_rc=$?
+    if [ "$missing_rc" -le 1 ]; then
+      echo "selftest FAIL: expected exit > 1 for missing path, got $missing_rc" >&2
+      exit 1
+    fi
+
+    # Positive control: all 10 Lean projects under formal/ have zero forbidden tokens.
+    local spec key dir module root
+    for spec in \
+      "progression:$REPO/formal/aeneas/progression:ProgressionLean:ProgressionLean.lean" \
+      "c4-rules:$REPO/formal/aeneas/c4-rules:C4Lean:C4Lean.lean" \
+      "economy:$REPO/formal/aeneas/economy:EconomyLean:EconomyLean.lean" \
+      "combat:$REPO/formal/aeneas/combat:CombatLean:CombatLean.lean" \
+      "stat:$REPO/formal/aeneas/stat:StatLean:StatLean.lean" \
+      "geodata:$REPO/formal/aeneas/geodata:GeodataLean:GeodataLean.lean" \
+      "planner:$REPO/formal/aeneas/planner:PlannerLean:PlannerLean.lean" \
+      "wish:$REPO/formal/aeneas/wish:WishLean:WishLean.lean" \
+      "c4-spec:$REPO/formal/c4-spec:C4Spec:C4Spec.lean" \
+      "c4-refinement:$REPO/formal/c4-refinement:C4Refinement:C4Refinement.lean"; do
+      IFS=: read -r key dir module root <<< "$spec"
+      scan_anticheat_tokens "$key" "$dir/$module" "$dir/$root" "$dir/lakefile.lean"
+    done
+
+    echo "OK: check-proofs.sh --selftest passed (1 clean + $i blocked-token + 1 missing-path + 10 formal/ projects)"
+  )
+}
+
 TARGET="${1:-progression}"
+if [ "$TARGET" = "--selftest" ]; then
+  run_selftest
+  exit 0
+fi
 case "$TARGET" in
   all) TARGETS="progression c4-rules economy" ;;
   all-promoted) TARGETS="progression c4-rules economy combat stat geodata planner wish" ;;
@@ -125,7 +224,7 @@ for key in $TARGETS; do
       PROOFS_DIR="$LEAN_DIR/C4Refinement"
       ;;
     *)
-      echo "usage: $0 [progression|c4-rules|economy|combat|stat|geodata|planner|wish|c4-spec|c4-refinement|c4|all|all-promoted]" >&2
+      echo "usage: $0 [progression|c4-rules|economy|combat|stat|geodata|planner|wish|c4-spec|c4-refinement|c4|all|all-promoted|--selftest]" >&2
       exit 2
       ;;
   esac
@@ -187,12 +286,11 @@ for key in $TARGETS; do
     done < <(sed -nE "s/^#print axioms ([A-Za-z0-9_.!?']+).*/\1/p" "$AXIOMS_FILE")
   fi
 
-  echo "== [$key] static sorry/admit check =="
-  if grep -rnE '\b(sorry|admit)\b' "$LEAN_DIR/$MODULE" "$LEAN_DIR/$ROOT" "$LEAN_DIR/lakefile.lean" 2>/dev/null; then
-    echo "error: sorry/admit found in Lean sources for $key" >&2
+  echo "== [$key] static soundness token check =="
+  if ! scan_anticheat_tokens "$key" "$LEAN_DIR/$MODULE" "$LEAN_DIR/$ROOT" "$LEAN_DIR/lakefile.lean"; then
     exit 1
   fi
-  echo "OK: no sorry/admit tokens"
+  echo "OK: no forbidden soundness tokens (sorry/admit/debug.skipKernelTC/addDeclWithoutChecking/native_decide/bv_decide)"
 
   echo "== [$key] lake build (Lean 4.36.0) =="
   BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-build.XXXXXX")"
