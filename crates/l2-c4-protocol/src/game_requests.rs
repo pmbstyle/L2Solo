@@ -488,6 +488,8 @@ pub enum GameRequest {
     /// C4 client opcode `0x2d` (party leader dismisses/disbands the party).
     RequestDismissParty,
     OustPartyMember { name: String },
+    /// C4 client opcode `0xee` (party leader transfers leadership to another member).
+    ChangePartyLeader { name: String },
     SkillUse { skill_id: i32, ctrl: i32, shift: u8 },
     Appeared,
     WarehouseDeposit { pairs_flat: Option<Vec<i32>> },
@@ -657,6 +659,7 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0x2b => Ok(GameRequest::DismissParty),
         0x2c => Ok(GameRequest::OustPartyMember { name: r.read_s()? }),
         0x2d => Ok(GameRequest::RequestDismissParty),
+        0xee => Ok(GameRequest::ChangePartyLeader { name: r.read_s()? }),
         0x2f => Ok(GameRequest::SkillUse {
             skill_id: r.read_d()?,
             ctrl: r.read_d()?,
@@ -1226,6 +1229,12 @@ mod tests {
         assert_eq!(
             decode_game_request(&[0x2d]).unwrap(),
             GameRequest::RequestDismissParty
+        );
+        let mut w_lead = PacketWriter::new(0xee);
+        w_lead.write_s("HeadlessLead");
+        assert_eq!(
+            decode_game_request(&w_lead.finish(false)).unwrap(),
+            GameRequest::ChangePartyLeader { name: "HeadlessLead".to_string() }
         );
     }
 }

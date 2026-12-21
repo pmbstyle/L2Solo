@@ -331,6 +331,23 @@ pub fn tally_after_kill(
 /// C4 gatekeeper refusal line for chaotic (karma > 0) players.
 pub const GATEKEEPER_KARMA_REFUSAL_TEXT: &str = "Go away, you're not welcome here.";
 
+/// Returns whether a victim's PvP flag clears on death (`pvp.flag_state`).
+/// Only credited playable kills clear the flag; NPC deaths leave the timer running.
+#[inline]
+pub const fn should_clear_pvp_flag_on_death(credited_playable_kill: bool) -> bool {
+    credited_playable_kill
+}
+
+/// Restores a cold-bot PvP flag expiry (`pvp.flag_state`). Returns `(restored, expiry)`.
+#[inline]
+pub const fn restore_pvp_flag(restore_until_ms: u64, now_ms: u64) -> (bool, u64) {
+    if restore_until_ms > now_ms {
+        (true, restore_until_ms)
+    } else {
+        (false, 0)
+    }
+}
+
 /// Result of checking gatekeeper access against actor karma (`karma.access_restrictions`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GatekeeperKarmaOutcome {

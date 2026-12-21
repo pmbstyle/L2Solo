@@ -454,7 +454,8 @@ where
     let sk = &skills[skill_idx];
     let spell = (sk.flags & NPC_SKILL_FLAG_SPELL) != 0;
     mp -= sk.consumed_mp;
-    let reuse_until = input.time + sk.reuse_ms;
+    let reuse_until =
+        input.time + crate::fight_loop::npc_skill_reuse_ms(sk.reuse_ms.round() as i64) as f64;
     let cast_ms = mob_skill_cast_ms(input.mob_cast_spd, input.mob_atk_spd, sk);
 
     let mut damage = 0.0_f64;

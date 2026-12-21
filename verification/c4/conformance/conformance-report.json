@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "081c139abf8719754857ee293ba592130564515e4b218c53694a13effc4d9ed1",
-        "bytes": 629212
+        "sha256": "a66a7ed8578317cb6ea26bd4e40e7765b2a84cdf2dd01c6c64625bef6f6c9e5e",
+        "bytes": 629210
       },
       "adapter-results.json": {
-        "sha256": "fa42070f16322a4aa14438139e9fb79e2cd53b69696452c338dd297651cd7d85",
-        "bytes": 150640
+        "sha256": "43feb833df5cb662d2f267d8e1ec7c9eeebc60609342038b1357ccab1f3c01c3",
+        "bytes": 134551
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "17223982a9f6ac11b370d8ec21c5d7e8c29ed6ce685669534427daf361b1c65a",
-        "bytes": 7990
+        "sha256": "965d4ec0bff60c783b0d3d345a9cecf436e3fe17443e82b18cf4b558a9fc0bd0",
+        "bytes": 8093
       },
       "runtime-wiring.json": {
-        "sha256": "bac124aa7cb50e5e3122393a7300ea5af7c04bfdac18ca5d660aa77045578049",
-        "bytes": 78586
+        "sha256": "0cef1046f6533ce03d403e43988a0cf667e8df0f62bc8f62fe1a66cf0134a377",
+        "bytes": 80231
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 238,
+        "pass": 243,
         "fail": 0,
-        "unsupported": 62,
+        "unsupported": 57,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6999,
-      "adapterPass": 6999,
+      "adapterSupported": 7057,
+      "adapterPass": 7057,
       "adapterFail": 0,
-      "adapterUnsupported": 306,
+      "adapterUnsupported": 248,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7052,
-        "upperBound": 7052,
+        "lowerBound": 7110,
+        "upperBound": 7110,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 94.22,
+        "adapterVerdictPct": 95.01,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 94.94,
-        "combinedUpperBoundPct": 94.94
+        "combinedLowerBoundPct": 95.72,
+        "combinedUpperBoundPct": 95.72
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 293,
-      "rulesFullyPassing": 235,
+      "rulesFullyPassing": 240,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 62,
+      "rulesWithUnsupported": 57,
       "rulesAllUnsupported": 4,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6999,
+      "supported": 7057,
       "rulesWithAdapterExecution": 293,
-      "pass": 6999,
+      "pass": 7057,
       "fail": 0,
-      "unsupported": 306
+      "unsupported": 248
     },
     "failures": {
       "adapter": 0,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 306,
-      "rules": 62,
+      "vectors": 248,
+      "rules": 57,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 238,
+      "rules": 242,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 238,
-        "runtimeWired": 231,
+        "total": 242,
+        "runtimeWired": 235,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,15 +197,16 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 78
+      "ruleCount": 74
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 238,
+      "ruleCount": 242,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
         "aggro.festival_swarm",
+        "aggro.hate_table",
         "aggro.social_assist",
         "aggro.spawn_grace",
         "aggro.target_validity",
@@ -281,6 +282,7 @@
         "fishing.extractable_catch",
         "fishing.rod_and_shot",
         "geodata.astar_heuristic",
+        "geodata.cell_decode",
         "geodata.cell_step_rule",
         "geodata.region_cell_index",
         "hit.attack_timing",
@@ -315,6 +317,7 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "npc.ai.control_suspend",
         "npc.ai.wander_return",
         "npc.strong_type_max_hp",
         "party.distribution_mode",
@@ -332,6 +335,7 @@
         "progression.max_level",
         "progression.overcap_policy",
         "pvp.damage_multiplier",
+        "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
         "pvp.relation_state",
@@ -457,13 +461,13 @@
       "rules": 297,
       "executed": 297,
       "notExecuted": 0,
-      "passing": 238,
+      "passing": 243,
       "failing": 0,
-      "unsupported": 59,
+      "unsupported": 54,
       "byStatus": {
-        "pass": 238,
+        "pass": 243,
         "fail": 0,
-        "unsupported": 59,
+        "unsupported": 54,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -471,18 +475,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7302,
-        "adapterSupported": 6999,
-        "unionLowerBound": 7052,
-        "unionUpperBound": 7052
+        "adapterSupported": 7057,
+        "unionLowerBound": 7110,
+        "unionUpperBound": 7110
       },
       "adapter": {
         "rulesWithAdapter": 294,
         "rulesExecuted": 294,
-        "supported": 6999,
+        "supported": 7057,
         "executed": 7302,
-        "pass": 6999,
+        "pass": 7057,
         "fail": 0,
-        "unsupported": 303,
+        "unsupported": 245,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -843,13 +847,13 @@
       "rules": 43,
       "executed": 43,
       "notExecuted": 0,
-      "passing": 29,
+      "passing": 33,
       "failing": 0,
-      "unsupported": 14,
+      "unsupported": 10,
       "byStatus": {
-        "pass": 29,
+        "pass": 33,
         "fail": 0,
-        "unsupported": 14,
+        "unsupported": 10,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -857,18 +861,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 864,
-        "adapterSupported": 811,
-        "unionLowerBound": 811,
-        "unionUpperBound": 811
+        "adapterSupported": 846,
+        "unionLowerBound": 846,
+        "unionUpperBound": 846
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 811,
+        "supported": 846,
         "executed": 864,
-        "pass": 811,
+        "pass": 846,
         "fail": 0,
-        "unsupported": 53,
+        "unsupported": 18,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -888,13 +892,13 @@
       "rules": 20,
       "executed": 20,
       "notExecuted": 0,
-      "passing": 13,
+      "passing": 14,
       "failing": 0,
-      "unsupported": 7,
+      "unsupported": 6,
       "byStatus": {
-        "pass": 13,
+        "pass": 14,
         "fail": 0,
-        "unsupported": 7,
+        "unsupported": 6,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -902,18 +906,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 289,
-        "adapterSupported": 259,
-        "unionLowerBound": 259,
-        "unionUpperBound": 259
+        "adapterSupported": 282,
+        "unionLowerBound": 282,
+        "unionUpperBound": 282
       },
       "adapter": {
         "rulesWithAdapter": 20,
         "rulesExecuted": 20,
-        "supported": 259,
+        "supported": 282,
         "executed": 289,
-        "pass": 259,
+        "pass": 282,
         "fail": 0,
-        "unsupported": 30,
+        "unsupported": 7,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1071,10 +1075,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6999,
-    "adapterPass": 6999,
+    "adapterSupported": 7057,
+    "adapterPass": 7057,
     "adapterFail": 0,
-    "adapterUnsupported": 306,
+    "adapterUnsupported": 248,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1097,16 +1101,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7052,
-      "upperBound": 7052,
+      "lowerBound": 7110,
+      "upperBound": 7110,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 94.22,
+      "adapterVerdictPct": 95.01,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 94.94,
-      "combinedUpperBoundPct": 94.94
+      "combinedLowerBoundPct": 95.72,
+      "combinedUpperBoundPct": 95.72
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1203,17 +1207,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 293,
-    "rulesFullyPassing": 235,
+    "rulesFullyPassing": 240,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 62,
+    "rulesWithUnsupported": 57,
     "rulesAllUnsupported": 4,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6999,
+    "supported": 7057,
     "rulesWithAdapterExecution": 293,
-    "pass": 6999,
+    "pass": 7057,
     "fail": 0,
-    "unsupported": 306
+    "unsupported": 248
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1433,9 +1437,9 @@
     }
   },
   "unsupported": {
-    "vectors": 306,
-    "rules": 62,
-    "withMatchingDivergence": 44,
+    "vectors": 248,
+    "rules": 57,
+    "withMatchingDivergence": 39,
     "allUnsupported": {
       "count": 4,
       "vectors": 81,
@@ -1474,47 +1478,6 @@
         }
       },
       {
-        "ruleId": "party.membership_invariants",
-        "vectors": 20,
-        "messages": [
-          "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"decline\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"dismiss_0x2d\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"timeout\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core",
-          "scenario \"chat\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-        ],
-        "matchingDivergenceIds": [
-          "party.membership_invariants#1",
-          "party.membership_invariants#2"
-        ],
-        "divergences": [
-          {
-            "id": "party.membership_invariants#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "0xEE ChangePartyLeader is not decoded/handled and PartyRoster has no change_leader; only leader-leave promotion exists.",
-            "issue": "https://github.com/TON14/L2Solo/issues/358"
-          },
-          {
-            "id": "party.membership_invariants#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Native implements 0x2d as leader whole-party disband; Lisvus treats 0x2d as a no-op and pre-cutover JS has no handler.",
-            "issue": "https://github.com/TON14/L2Solo/issues/358"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2"
-        }
-      },
-      {
         "ruleId": "shop.price_resolution",
         "vectors": 14,
         "messages": [
@@ -1547,69 +1510,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2"
-        }
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectors": 12,
-        "messages": [
-          "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
-          "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
-          "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
-          "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
-          "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
-        ],
-        "matchingDivergenceIds": [
-          "aggro.hate_table#1"
-        ],
-        "divergences": [
-          {
-            "id": "aggro.hate_table#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot NPCs cannot track multiple attackers, switch to the highest-hate target, reduce/remove hate, or honour enterCombatState(skipAggro); first target sticks until invalid/timeout.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): aggro.hate_table#1"
-        }
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectors": 12,
-        "messages": [
-          "abstract LOS branch \"closed_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-          "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-          "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-          "abstract LOS branch \"near_2d\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-          "abstract LOS branch \"near_2d_boundary\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
-          "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-        ],
-        "matchingDivergenceIds": [
-          "geodata.los#1"
-        ],
-        "divergences": [
-          {
-            "id": "geodata.los#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot aggro/social/guard engagement ignores geodata LOS entirely; JS checks hasLineOfSight whenever geodata is loaded.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.los#1"
         }
       },
       {
@@ -1885,42 +1785,6 @@
         }
       },
       {
-        "ruleId": "geodata.cell_decode",
-        "vectors": 6,
-        "messages": [
-          "data-invariant manifest audit vector (scripts/geodata-release.json)",
-          "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-        ],
-        "matchingDivergenceIds": [
-          "geodata.cell_decode#1",
-          "geodata.cell_decode#2"
-        ],
-        "divergences": [
-          {
-            "id": "geodata.cell_decode#1",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "l2-server build_offset_index stops on an unknown block type while JS advances one byte and continues; shipped .l2j data uses types 0/1/2.",
-            "issue": null
-          },
-          {
-            "id": "geodata.cell_decode#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "data/Geodata is gitignored and bootstrapped from the public release manifest; the audit records the manifest rather than individual region bytes.",
-            "issue": null
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.cell_decode#1, geodata.cell_decode#2"
-        }
-      },
-      {
         "ruleId": "siege.artifacts_and_capture",
         "vectors": 6,
         "messages": [
@@ -1952,34 +1816,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectors": 5,
-        "messages": [
-          "constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not)",
-          "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-        ],
-        "matchingDivergenceIds": [
-          "npc.ai.combat_skill_choice#1"
-        ],
-        "divergences": [
-          {
-            "id": "npc.ai.combat_skill_choice#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Hot NPCs never cast combat skills; only the cold fight/background path uses NpcCombatChoice.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_skill_choice#1"
         }
       },
       {
@@ -2019,42 +1855,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2"
-        }
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectors": 5,
-        "messages": [
-          "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
-          "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
-        ],
-        "matchingDivergenceIds": [
-          "pvp.flag_state#1",
-          "pvp.flag_state#2"
-        ],
-        "divergences": [
-          {
-            "id": "pvp.flag_state#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Victim PvP flag is cleared on any lethal player damage (including NPC kills); JS clears only in credited playable kills and Lisvus only by timer expiry.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          },
-          {
-            "id": "pvp.flag_state#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "L2Solo parity flag is 15000 ms and 0/1; Lisvus C4 defaults are 40000/20000 ms with a 0/1/2 blink in the last 5 s. No cold-bot restore and no re-mark packets on an already-flagged actor.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.flag_state#1, pvp.flag_state#2"
         }
       },
       {
@@ -2328,21 +2128,21 @@
         }
       },
       {
-        "ruleId": "npc.ai.control_suspend",
+        "ruleId": "geodata.los",
         "vectors": 2,
         "messages": [
-          "fight-end/chase-restart action vector: no pure function models the action string"
+          "geodata.los: abstract barrier branch without door/castle coordinates"
         ],
         "matchingDivergenceIds": [
-          "npc.ai.control_suspend#1"
+          "geodata.los#1"
         ],
         "divergences": [
           {
-            "id": "npc.ai.control_suspend#1",
+            "id": "geodata.los#1",
             "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Control suspension itself matches, but control-end target preservation/retarget and path cancellation cannot be completed without the hate table and path loop.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
+            "severity": "high",
+            "summary": "Hot aggro/social/guard engagement ignores geodata LOS entirely; JS checks hasLineOfSight whenever geodata is loaded.",
+            "issue": "https://github.com/TON14/L2Solo/issues/296"
           }
         ],
         "allUnsupported": false,
@@ -2351,7 +2151,7 @@
           "verdict": "unsupported",
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.control_suspend#1"
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.los#1"
         }
       },
       {
@@ -2370,6 +2170,42 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "party.membership_invariants",
+        "vectors": 2,
+        "messages": [
+          "party.membership_invariants: decline branch is host packet flow (no pure fn)",
+          "scenario \"dismiss_0x2d\": not modeled in l2-party-core"
+        ],
+        "matchingDivergenceIds": [
+          "party.membership_invariants#1",
+          "party.membership_invariants#2"
+        ],
+        "divergences": [
+          {
+            "id": "party.membership_invariants#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "0xEE ChangePartyLeader is not decoded/handled and PartyRoster has no change_leader; only leader-leave promotion exists.",
+            "issue": "https://github.com/TON14/L2Solo/issues/358"
+          },
+          {
+            "id": "party.membership_invariants#2",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "Native implements 0x2d as leader whole-party disband; Lisvus treats 0x2d as a no-op and pre-cutover JS has no handler.",
+            "issue": "https://github.com/TON14/L2Solo/issues/358"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2"
         }
       },
       {
@@ -3180,7 +3016,7 @@
         "ruleId": "spawn.corpse_decay",
         "vectors": 1,
         "messages": [
-          "spawn.corpse_decay: JS-source schedule audit not a pure predicate"
+          "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
         ],
         "matchingDivergenceIds": [
           "spawn.corpse_decay#1"
@@ -3286,78 +3122,6 @@
       }
     ],
     "entries": [
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "add-negative",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "add-positive",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "add-zero-engage-point",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "add-zero-to-zero",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "engage-skip-aggro",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "engage-zero-adds-one",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "reduce-all-to-zero",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "reduce-single-to-zero",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "remove-last-ends",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "remove-retargets",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "switch-higher-hate",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "switch-tie-earlier",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
-      },
       {
         "ruleId": "alliance.management",
         "vectorId": "gap-audit",
@@ -3983,112 +3747,16 @@
         "message": "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output"
       },
       {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "geodata-manifest-audit",
-        "file": "geodata-codec-step.json",
-        "message": "data-invariant manifest audit vector (scripts/geodata-release.json)"
-      },
-      {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "multilayer-above",
-        "file": "geodata-codec-step.json",
-        "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-      },
-      {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "multilayer-below",
-        "file": "geodata-codec-step.json",
-        "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-      },
-      {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "multilayer-nearest-high",
-        "file": "geodata-codec-step.json",
-        "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-      },
-      {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "multilayer-nearest-low",
-        "file": "geodata-codec-step.json",
-        "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-      },
-      {
-        "ruleId": "geodata.cell_decode",
-        "vectorId": "multilayer-tie-first",
-        "file": "geodata-codec-step.json",
-        "message": "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "closed-end-cell",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"closed_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "closed-start-cell",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"closed_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
         "ruleId": "geodata.los",
         "vectorId": "garden-barrier-blocks",
         "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "missing-region-treated-clear",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "near-2d-clear-distance-63",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"near_2d\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "near-2d-steep-distance-63",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"near_2d\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "near-boundary-distance-64-not-near-flat",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"near_2d_boundary\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "near-boundary-distance-65-not-near-flat",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"near_2d_boundary\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "same-cell-different-z",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "same-cell-equal-z",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "same-cell-no-data",
-        "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"same_cell\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
+        "message": "geodata.los: abstract barrier branch without door/castle coordinates"
       },
       {
         "ruleId": "geodata.los",
         "vectorId": "siege-barrier-blocks",
         "file": "geodata-codec-step.json",
-        "message": "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
+        "message": "geodata.los: abstract barrier branch without door/castle coordinates"
       },
       {
         "ruleId": "karma.access_restrictions",
@@ -4161,48 +3829,6 @@
         "vectorId": "loop-timing-constants",
         "file": "npc-ai.json",
         "message": "npc.ai.combat_loop: prose timing/pathing audit vector"
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectorId": "debuff-gap-ms",
-        "file": "npc-ai.json",
-        "message": "constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not)"
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectorId": "reuse-0",
-        "file": "npc-ai.json",
-        "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectorId": "reuse-1000",
-        "file": "npc-ai.json",
-        "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectorId": "reuse-500",
-        "file": "npc-ai.json",
-        "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-      },
-      {
-        "ruleId": "npc.ai.combat_skill_choice",
-        "vectorId": "reuse-5000",
-        "file": "npc-ai.json",
-        "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
-      },
-      {
-        "ruleId": "npc.ai.control_suspend",
-        "vectorId": "control-end-restarts-chase",
-        "file": "npc-ai.json",
-        "message": "fight-end/chase-restart action vector: no pure function models the action string"
-      },
-      {
-        "ruleId": "npc.ai.control_suspend",
-        "vectorId": "fake-death-target-ends",
-        "file": "npc-ai.json",
-        "message": "fight-end/chase-restart action vector: no pure function models the action string"
       },
       {
         "ruleId": "npc.grand_boss_overlay",
@@ -4320,123 +3946,15 @@
       },
       {
         "ruleId": "party.membership_invariants",
-        "vectorId": "accept-expired-15s",
-        "file": "party-state.json",
-        "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "accept-requester-left",
-        "file": "party-state.json",
-        "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "accept-valid",
-        "file": "party-state.json",
-        "message": "scenario \"accept\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "change-leader-leader-only",
-        "file": "party-state.json",
-        "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "change-leader-nonleader-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "change-leader-nonmember-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"change_leader\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
         "vectorId": "decline-no-roster-change",
         "file": "party-state.json",
-        "message": "scenario \"decline\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
+        "message": "party.membership_invariants: decline branch is host packet flow (no pure fn)"
       },
       {
         "ruleId": "party.membership_invariants",
         "vectorId": "dismiss-0x2d-native-extension",
         "file": "party-state.json",
-        "message": "scenario \"dismiss_0x2d\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-full-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-leader-adds-member",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-non-leader-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-self-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-solo-requestor-creates-party",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-target-in-party-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-target-offline-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-target-pending-rejected",
-        "file": "party-state.json",
-        "message": "scenario \"invite\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-timeout-14999",
-        "file": "party-state.json",
-        "message": "scenario \"timeout\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "invite-timeout-15000",
-        "file": "party-state.json",
-        "message": "scenario \"timeout\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "party-chat-member",
-        "file": "party-state.json",
-        "message": "scenario \"chat\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "vectorId": "party-chat-nonmember",
-        "file": "party-state.json",
-        "message": "scenario \"chat\": invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
+        "message": "scenario \"dismiss_0x2d\": not modeled in l2-party-core"
       },
       {
         "ruleId": "party.reward_scope",
@@ -4503,36 +4021,6 @@
         "vectorId": "lisvus-and-native-config-audit",
         "file": "pvp-flags.json",
         "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "clear-on-credited-playable-kill",
-        "file": "pvp-flags.json",
-        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "npc-death-keeps-flag-until-timer",
-        "file": "pvp-flags.json",
-        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "relogin-native-starts-zero",
-        "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "restore-cold-bot-flag",
-        "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "restore-expired-cold-bot-flag",
-        "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
       },
       {
         "ruleId": "pvp.kill_tally",
@@ -5048,7 +4536,7 @@
         "ruleId": "spawn.corpse_decay",
         "vectorId": "decay-schedule-audit",
         "file": "spawn-respawn.json",
-        "message": "spawn.corpse_decay: JS-source schedule audit not a pure predicate"
+        "message": "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
       },
       {
         "ruleId": "spawn.grand_boss_respawn",
@@ -5494,6 +4982,7 @@
       "adena.wire_cap",
       "aggro.detection",
       "aggro.festival_swarm",
+      "aggro.hate_table",
       "aggro.social_assist",
       "aggro.spawn_grace",
       "aggro.target_validity",
@@ -5569,6 +5058,7 @@
       "fishing.extractable_catch",
       "fishing.rod_and_shot",
       "geodata.astar_heuristic",
+      "geodata.cell_decode",
       "geodata.cell_step_rule",
       "geodata.region_cell_index",
       "hit.attack_timing",
@@ -5603,6 +5093,7 @@
       "movement.stop_move",
       "movement.underground_snap",
       "movement.validate_position",
+      "npc.ai.control_suspend",
       "npc.ai.wander_return",
       "npc.strong_type_max_hp",
       "party.distribution_mode",
@@ -5620,6 +5111,7 @@
       "progression.max_level",
       "progression.overcap_policy",
       "pvp.damage_multiplier",
+      "pvp.flag_state",
       "pvp.flag_trigger",
       "pvp.kill_credit",
       "pvp.relation_state",
@@ -5745,6 +5237,12 @@
       },
       {
         "ruleId": "aggro.festival_swarm",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "aggro.hate_table",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -6200,6 +5698,12 @@
         "reasons": []
       },
       {
+        "ruleId": "geodata.cell_decode",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "geodata.cell_step_rule",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -6404,6 +5908,12 @@
         "reasons": []
       },
       {
+        "ruleId": "npc.ai.control_suspend",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "npc.ai.wander_return",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -6501,6 +6011,12 @@
       },
       {
         "ruleId": "pvp.damage_multiplier",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "pvp.flag_state",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -7161,8 +6677,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 238,
-      "runtimeWired": 231,
+      "total": 242,
+      "runtimeWired": 235,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -20560,7 +20076,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/22 vectors (pass 10, fail 0, unsupported 12).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 22/22 vectors (pass 22, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/fight_loop.rs::mostHated"
@@ -20569,20 +20085,20 @@
           "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 12 vector(s) unsupported"
+        "adapter: 22/22 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 22,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 22,
+        "unionLowerBound": 22,
+        "unionUpperBound": 22
       },
       "oracleFiles": [
         "oracle-vectors/aggro-hate.json"
@@ -20590,26 +20106,7 @@
       "referenceDivergenceIds": [
         "aggro.hate_table#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "aggro.hate_table#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): aggro.hate_table#1",
-        "divergences": [
-          {
-            "id": "aggro.hate_table#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot NPCs cannot track multiple attackers, switch to the highest-hate target, reduce/remove hate, or honour enterCombatState(skipAggro); first target sticks until invalid/timeout.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -20621,10 +20118,10 @@
         "hasAdapter": true,
         "vectors": 22,
         "executed": 22,
-        "supported": 10,
-        "pass": 10,
+        "supported": 22,
+        "pass": 22,
         "fail": 0,
-        "unsupported": 12,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -21168,7 +20665,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/16 vectors (pass 10, fail 0, unsupported 6).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-geodata-verified/src/lib.rs::decode_cell_z",
@@ -21181,20 +20678,20 @@
           "crates/l2-server/src/game_server/geodata.rs::ensure_region"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) unsupported"
+        "adapter: 16/16 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 16,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 16,
+        "unionLowerBound": 16,
+        "unionUpperBound": 16
       },
       "oracleFiles": [
         "oracle-vectors/geodata-codec-step.json"
@@ -21203,34 +20700,7 @@
         "geodata.cell_decode#1",
         "geodata.cell_decode#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "geodata.cell_decode#1",
-          "geodata.cell_decode#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.cell_decode#1, geodata.cell_decode#2",
-        "divergences": [
-          {
-            "id": "geodata.cell_decode#1",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "l2-server build_offset_index stops on an unknown block type while JS advances one byte and continues; shipped .l2j data uses types 0/1/2.",
-            "issue": null
-          },
-          {
-            "id": "geodata.cell_decode#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "data/Geodata is gitignored and bootstrapped from the public release manifest; the audit records the manifest rather than individual region bytes.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21242,10 +20712,10 @@
         "hasAdapter": true,
         "vectors": 16,
         "executed": 16,
-        "supported": 10,
-        "pass": 10,
+        "supported": 16,
+        "pass": 16,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -21341,7 +20811,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 6/18 vectors (pass 6, fail 0, unsupported 12).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 16/18 vectors (pass 16, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-geodata-verified/src/lib.rs::see_over_clear",
@@ -21354,16 +20824,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 12 vector(s) unsupported"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 18,
-        "adapterSupported": 6,
-        "unionLowerBound": 6,
-        "unionUpperBound": 6
+        "adapterSupported": 16,
+        "unionLowerBound": 16,
+        "unionUpperBound": 16
       },
       "oracleFiles": [
         "oracle-vectors/geodata-codec-step.json"
@@ -21402,10 +20872,10 @@
         "hasAdapter": true,
         "vectors": 18,
         "executed": 18,
-        "supported": 6,
-        "pass": 6,
+        "supported": 16,
+        "pass": 16,
         "fail": 0,
-        "unsupported": 12,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {
@@ -22084,7 +21554,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 39/44 vectors (pass 39, fail 0, unsupported 5).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 44/44 vectors (pass 44, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/npc_choice.rs::ai_type_for",
@@ -22098,18 +21568,18 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) unsupported"
+        "adapter: 44/44 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 44,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 44,
-        "adapterSupported": 39,
-        "unionLowerBound": 39,
-        "unionUpperBound": 39
+        "adapterSupported": 44,
+        "unionLowerBound": 44,
+        "unionUpperBound": 44
       },
       "oracleFiles": [
         "oracle-vectors/npc-ai.json"
@@ -22117,26 +21587,7 @@
       "referenceDivergenceIds": [
         "npc.ai.combat_skill_choice#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "npc.ai.combat_skill_choice#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_skill_choice#1",
-        "divergences": [
-          {
-            "id": "npc.ai.combat_skill_choice#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Hot NPCs never cast combat skills; only the cold fight/background path uses NpcCombatChoice.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -22148,10 +21599,10 @@
         "hasAdapter": true,
         "vectors": 44,
         "executed": 44,
-        "supported": 39,
-        "pass": 39,
+        "supported": 44,
+        "pass": 44,
         "fail": 0,
-        "unsupported": 5,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -22175,7 +21626,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/12 vectors (pass 10, fail 0, unsupported 2).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::can_move",
@@ -22186,20 +21637,20 @@
           "crates/l2-server/src/game_server/effects.rs::npc_impairments"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 2 vector(s) unsupported"
+        "adapter: 12/12 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 12,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/npc-ai.json"
@@ -22207,26 +21658,7 @@
       "referenceDivergenceIds": [
         "npc.ai.control_suspend#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "npc.ai.control_suspend#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.control_suspend#1",
-        "divergences": [
-          {
-            "id": "npc.ai.control_suspend#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Control suspension itself matches, but control-end target preservation/retarget and path cancellation cannot be completed without the hate table and path loop.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -22238,10 +21670,10 @@
         "hasAdapter": true,
         "vectors": 12,
         "executed": 12,
-        "supported": 10,
-        "pass": 10,
+        "supported": 12,
+        "pass": 12,
         "fail": 0,
-        "unsupported": 2,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -24637,7 +24069,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/358",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 12/32 vectors (pass 12, fail 0, unsupported 20).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 30/32 vectors (pass 30, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/roster.rs::PartyRoster",
@@ -24657,16 +24089,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 20 vector(s) unsupported"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 32,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 32,
-        "adapterSupported": 12,
-        "unionLowerBound": 12,
-        "unionUpperBound": 12
+        "adapterSupported": 30,
+        "unionLowerBound": 30,
+        "unionUpperBound": 30
       },
       "oracleFiles": [
         "oracle-vectors/party-state.json"
@@ -24714,10 +24146,10 @@
         "hasAdapter": true,
         "vectors": 32,
         "executed": 32,
-        "supported": 12,
-        "pass": 12,
+        "supported": 30,
+        "pass": 30,
         "fail": 0,
-        "unsupported": 20,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {
@@ -24990,7 +24422,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/15 vectors (pass 10, fail 0, unsupported 5).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS"
@@ -25001,20 +24433,20 @@
           "crates/l2-server/src/game_server/pvp.rs::clear_pvp_flag_on_death"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) unsupported"
+        "adapter: 15/15 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 15,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 15,
+        "unionLowerBound": 15,
+        "unionUpperBound": 15
       },
       "oracleFiles": [
         "oracle-vectors/pvp-flags.json"
@@ -25023,34 +24455,7 @@
         "pvp.flag_state#1",
         "pvp.flag_state#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "pvp.flag_state#1",
-          "pvp.flag_state#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.flag_state#1, pvp.flag_state#2",
-        "divergences": [
-          {
-            "id": "pvp.flag_state#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Victim PvP flag is cleared on any lethal player damage (including NPC kills); JS clears only in credited playable kills and Lisvus only by timer expiry.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          },
-          {
-            "id": "pvp.flag_state#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "L2Solo parity flag is 15000 ms and 0/1; Lisvus C4 defaults are 40000/20000 ms with a 0/1/2 blink in the last 5 s. No cold-bot restore and no re-mark packets on an already-flagged actor.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -25062,10 +24467,10 @@
         "hasAdapter": true,
         "vectors": 15,
         "executed": 15,
-        "supported": 10,
-        "pass": 10,
+        "supported": 15,
+        "pass": 15,
         "fail": 0,
-        "unsupported": 5,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

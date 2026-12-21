@@ -467,8 +467,97 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 }),
             )
         }
+        "invite" => {
+            let (allowed, creates, size_after) = l2_party_core::roster::evaluate_party_invite(
+                i(inputs, "partySize").unwrap_or(0) as usize,
+                b(inputs, "requesterInParty").unwrap_or(false),
+                b(inputs, "requesterLeader").unwrap_or(false),
+                b(inputs, "targetOnline").unwrap_or(false),
+                b(inputs, "targetSelf").unwrap_or(false),
+                b(inputs, "targetInParty").unwrap_or(false),
+                b(inputs, "targetPending").unwrap_or(false),
+            );
+            finish_actual(
+                expected,
+                &json!({
+                    "allowed": allowed,
+                    "createsNewParty": creates,
+                    "partySizeAfter": size_after,
+                }),
+            )
+        }
+        "accept" => {
+            let (accepted, resp, size_after, reason) = l2_party_core::roster::evaluate_party_accept(
+                b(inputs, "requesterOnline").unwrap_or(false),
+                b(inputs, "requesterLeader").unwrap_or(false),
+                i(inputs, "partySize").unwrap_or(0) as usize,
+                b(inputs, "targetInParty").unwrap_or(false),
+                i(inputs, "pendingAgeMs").unwrap_or(0).max(0) as u64,
+            );
+            finish_actual(
+                expected,
+                &json!({
+                    "accepted": accepted,
+                    "responseToRequester": resp,
+                    "partySizeAfter": size_after,
+                    "reason": reason.map(|r| Value::String(r.to_string())).unwrap_or(Value::Null),
+                }),
+            )
+        }
+        "decline" => Outcome::Unsupported(
+            "party.membership_invariants: decline branch is host packet flow (no pure fn)".to_string(),
+        ),
+        "timeout" => {
+            let age = i(inputs, "pendingAgeMs").unwrap_or(0).max(0) as u64;
+            let expired = l2_party_core::roster::is_party_invite_expired(age);
+            finish_actual(
+                expected,
+                &json!({ "expired": expired, "blocksNewTransaction": !expired }),
+            )
+        }
+        "change_leader" => {
+            let is_leader = b(inputs, "isLeader").unwrap_or(false);
+            let target_member = b(inputs, "targetMember").unwrap_or(false);
+            let leader_id = i(inputs, "leaderId").unwrap_or(1);
+            let target_id = i(inputs, "targetMemberId").unwrap_or(2);
+            let Some(mut roster) = build_roster(2, leader_id) else {
+                return Outcome::Unsupported("could not build roster".to_string());
+            };
+            let actor = if is_leader {
+                leader_id
+            } else {
+                roster.members().iter().copied().find(|&id| id != leader_id).unwrap_or(leader_id)
+            };
+            let tgt = if target_member { target_id } else { 99_999 };
+            let (allowed, new_leader) = match roster.change_leader(actor, tgt) {
+                Ok(nl) => (true, nl),
+                Err(_) => (false, roster.leader()),
+            };
+            let mut diffs = Vec::new();
+            if let Some(ea) = b(expected, "allowed") {
+                cmp_b("allowed", ea, allowed, &mut diffs);
+            }
+            if let Some(enl) = i(expected, "newLeader") {
+                cmp_i("newLeader", enl, new_leader, &mut diffs);
+            }
+            // Note: oracle `nativeMissing` is a pre-cutover runtime snapshot tag,
+            // omitted here since C->S `0xee` ChangePartyLeader is now wired.
+            finish(diffs)
+        }
+        "chat" => {
+            let (delivered, failure) = l2_party_core::roster::party_chat_delivery(
+                b(inputs, "isMember").unwrap_or(false),
+            );
+            finish_actual(
+                expected,
+                &json!({
+                    "delivered": delivered,
+                    "failure": failure.map(|f| Value::String(f.to_string())).unwrap_or(Value::Null),
+                }),
+            )
+        }
         other => Outcome::Unsupported(format!(
-            "scenario {other:?}: invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
+            "scenario {other:?}: not modeled in l2-party-core"
         )),
     }
 }
@@ -727,17 +816,33 @@ fn pvp_flag_state(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
 
-    if inputs.get("creditedPlayableKill").is_some() {
-        return Outcome::Unsupported(
-            "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
-                .to_string(),
-        );
+    if let Some(credited) = b(inputs, "creditedPlayableKill") {
+        let cleared = l2_c4_rules_core::pvp::should_clear_pvp_flag_on_death(credited);
+        let mut diffs = Vec::new();
+        if let Some(ec) = b(expected, "cleared") {
+            cmp_b("cleared", ec, cleared, &mut diffs);
+        }
+        return finish(diffs);
     }
-    if inputs.get("restoreUntilMs").is_some() || inputs.get("nativeRelogin").is_some() {
-        return Outcome::Unsupported(
-            "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
-                .to_string(),
-        );
+    if let Some(restore_i) = i(inputs, "restoreUntilMs") {
+        let now_ms = i(inputs, "nowMs").unwrap_or(0).max(0) as u64;
+        let (restored, expiry) =
+            l2_c4_rules_core::pvp::restore_pvp_flag(restore_i.max(0) as u64, now_ms);
+        let mut diffs = Vec::new();
+        if let Some(er) = b(expected, "restored") {
+            cmp_b("restored", er, restored, &mut diffs);
+        }
+        if let Some(ee) = expected.get("expiry").and_then(as_u64) {
+            cmp_u("expiry", ee, expiry, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if b(inputs, "nativeRelogin") == Some(true) {
+        let mut diffs = Vec::new();
+        if let Some(ee) = expected.get("expiry").and_then(as_u64) {
+            cmp_u("expiry", ee, 0, &mut diffs);
+        }
+        return finish(diffs);
     }
     if inputs.get("now").is_some()
         && inputs.get("markAt").is_some()

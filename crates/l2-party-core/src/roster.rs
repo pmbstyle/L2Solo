@@ -229,6 +229,90 @@ impl PartyRoster {
         let members = std::mem::take(&mut self.members);
         DismissOutcome::Disbanded { members }
     }
+
+    /// Transfers leadership to another current member (`ChangePartyLeader` 0xEE).
+    pub fn change_leader(&mut self, actor: i64, target: i64) -> Result<i64, &'static str> {
+        if actor != self.leader {
+            return Err("not_leader");
+        }
+        if actor == target {
+            return Err("same_leader");
+        }
+        if !self.members.contains(&target) {
+            return Err("not_member");
+        }
+        self.leader = target;
+        if let Some(pos) = self.members.iter().position(|&id| id == target) {
+            if pos > 0 {
+                self.members.swap(0, pos);
+            }
+        }
+        Ok(self.leader)
+    }
+}
+
+/// Pending party-invite TTL in milliseconds (`party.membership_invariants`).
+pub const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
+
+/// Pure invite eligibility check (`party.membership_invariants`).
+/// Returns `(allowed, creates_new_party, party_size_after)`.
+#[inline]
+pub fn evaluate_party_invite(
+    party_size: usize,
+    requester_in_party: bool,
+    requester_leader: bool,
+    target_online: bool,
+    target_self: bool,
+    target_in_party: bool,
+    target_pending: bool,
+) -> (bool, bool, usize) {
+    if !target_online || target_self || target_in_party || target_pending {
+        return (false, false, party_size);
+    }
+    if requester_in_party {
+        if !requester_leader || party_size >= MAX_PARTY_MEMBERS {
+            return (false, false, party_size);
+        }
+        (true, false, party_size + 1)
+    } else {
+        (true, true, 2)
+    }
+}
+
+/// Pure invite-accept revalidation (`party.membership_invariants`).
+/// Returns `(accepted, response_to_requester, party_size_after, reason)`.
+#[inline]
+pub fn evaluate_party_accept(
+    requester_online: bool,
+    requester_leader: bool,
+    party_size: usize,
+    target_in_party: bool,
+    pending_age_ms: u64,
+) -> (bool, i32, usize, Option<&'static str>) {
+    if pending_age_ms >= PARTY_INVITE_TIMEOUT_MS {
+        return (false, 0, party_size, Some("timeout"));
+    }
+    if !requester_online || !requester_leader || target_in_party || party_size >= MAX_PARTY_MEMBERS
+    {
+        return (false, 0, party_size, Some("revalidation_failed"));
+    }
+    (true, 1, party_size + 1, None)
+}
+
+/// Pure invite-timeout check (`pending_age_ms >= 15_000`).
+#[inline]
+pub const fn is_party_invite_expired(pending_age_ms: u64) -> bool {
+    pending_age_ms >= PARTY_INVITE_TIMEOUT_MS
+}
+
+/// Pure party-chat eligibility check (`party.membership_invariants`).
+#[inline]
+pub const fn party_chat_delivery(is_member: bool) -> (bool, Option<&'static str>) {
+    if is_member {
+        (true, None)
+    } else {
+        (false, Some("ActionFailed"))
+    }
 }
 
 #[cfg(test)]

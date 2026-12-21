@@ -43,6 +43,27 @@
         }
       ]
     },
+    "aggro.hate_table": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "record_npc_hate"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "engage_npc_hate"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "remove_npc_hate_target"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "apply_hate_table_action"
+        }
+      ]
+    },
     "aggro.social_assist": {
       "status": "runtime-wired",
       "calls": [
@@ -971,6 +992,19 @@
         }
       ]
     },
+    "geodata.cell_decode": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "floor_z"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "register_shared_region"
+        }
+      ]
+    },
     "geodata.cell_step_rule": {
       "status": "runtime-wired",
       "calls": [
@@ -1330,6 +1364,15 @@
         }
       ]
     },
+    "npc.ai.control_suspend": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "control_suspend_transition"
+        }
+      ]
+    },
     "npc.ai.wander_return": {
       "status": "runtime-wired",
       "calls": [
@@ -1532,6 +1575,23 @@
         {
           "file": "crates/l2-server/src/game_server/damage_modifiers.rs",
           "symbol": "pvp_multiplier"
+        }
+      ]
+    },
+    "pvp.flag_state": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "should_clear_pvp_flag_on_death"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "restore_pvp_flag"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "clear_pvp_flag_on_death"
         }
       ]
     },

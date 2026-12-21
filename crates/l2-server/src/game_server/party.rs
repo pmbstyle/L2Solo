@@ -24,7 +24,7 @@ use l2_party_core::command_channel::{
     evaluate_cc_activation, remove_party_from_cc, try_add_party_to_cc, try_oust_party_from_cc,
     CC_MIN_ACTIVATION_PARTIES,
 };
-use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster, MAX_PARTY_MEMBERS};
+use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster};
 
 use super::*;
 
@@ -33,7 +33,10 @@ pub(super) const CHAT_PARTY: i32 = 3;
 /// C4 command-channel chat (`Say2` type 15).
 pub(super) const CHAT_COMMAND_CHANNEL: i32 = 15;
 /// C4 `REQUEST_TIMEOUT` (15 s) for pending party invitations.
-const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
+use l2_party_core::roster::{
+    evaluate_party_accept, evaluate_party_invite, is_party_invite_expired, party_chat_delivery,
+    PARTY_INVITE_TIMEOUT_MS,
+};
 /// Maximum rate for `PartySmallWindowUpdate` packets per member (500 ms).
 const PARTY_HUD_UPDATE_INTERVAL_MS: u64 = 500;
 /// `PartyCompanionService.PARTY_POSITION_UPDATE_DISTANCE` (150 units).
@@ -1107,7 +1110,8 @@ pub(super) fn relay_party_speak(
     let Some(group) = state.sim.parties.groups.get(&party_id) else {
         return false;
     };
-    if !group.roster.contains(char_id) {
+    let (delivered, _) = party_chat_delivery(group.roster.contains(char_id));
+    if !delivered {
         return false;
     }
     let members: Vec<i64> = group.roster.members().to_vec();
@@ -1126,12 +1130,12 @@ fn send_action_failed(state: &mut WorldState, conn_id: u64, outbound: &mut Vec<O
 /// True when the session has a live pending party/trade request or an open
 /// trade. C4's shared transaction state blocks a second invitation or trade.
 pub(super) fn has_pending_transaction(session: &ConnSession, now: u64) -> bool {
-    session
-        .pending_party_invite
-        .is_some_and(|inv| inv.expires_ms > now)
-        || session
-            .outgoing_party_invite
-            .is_some_and(|inv| inv.expires_ms > now)
+    let invite_live = |inv: PendingPartyInvite| {
+        let age = PARTY_INVITE_TIMEOUT_MS.saturating_sub(inv.expires_ms.saturating_sub(now));
+        !is_party_invite_expired(age)
+    };
+    session.pending_party_invite.is_some_and(invite_live)
+        || session.outgoing_party_invite.is_some_and(invite_live)
         || session
             .pending_trade_request
             .is_some_and(|req| req.expires_ms > now)
@@ -1309,26 +1313,36 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        if target_char == requester_char || target_party.is_some() || target_pending {
+        let (party_size, is_leader, stale_party, effective_distribution) = match party_id {
+            Some(pid) => match state.sim.parties.groups.get(&pid) {
+                Some(group) => (
+                    group.roster.len(),
+                    group.roster.is_leader(requester_char),
+                    false,
+                    group.roster.distribution(),
+                ),
+                None => (0, false, true, distribution.max(0)),
+            },
+            None => (0, false, false, distribution.max(0)),
+        };
+        if stale_party {
+            clear_session_party_state(state, conn_id);
             send_action_failed(state, conn_id, outbound);
             return;
         }
-        let effective_distribution = match party_id {
-            Some(pid) => {
-                let Some(group) = state.sim.parties.groups.get(&pid) else {
-                    // Stale party pointer: clear it and treat as solo.
-                    clear_session_party_state(state, conn_id);
-                    send_action_failed(state, conn_id, outbound);
-                    return;
-                };
-                if !group.roster.is_leader(requester_char) || group.roster.len() >= MAX_PARTY_MEMBERS {
-                    send_action_failed(state, conn_id, outbound);
-                    return;
-                }
-                group.roster.distribution()
-            }
-            None => distribution.max(0),
-        };
+        let (invite_ok, _, _) = evaluate_party_invite(
+            party_size,
+            party_id.is_some(),
+            is_leader,
+            true,
+            target_char == requester_char,
+            target_party.is_some(),
+            target_pending,
+        );
+        if !invite_ok {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
         let invite = PendingPartyInvite {
             requestor_char_id: requester_char,
             target_char_id: target_char,
@@ -1407,16 +1421,52 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         }
-        // Re-validate both parties after the invite round-trip.
+        // Re-validate both parties after the invite round-trip via pure core.
         let requester_party = state.sessions.get(&requester_conn).and_then(|s| s.party_id);
+        let responder_in_party = state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.party_id.is_some());
         let requester_char = pending.requestor_char_id;
-        let group_id = match requester_party {
+        let pending_age_ms =
+            PARTY_INVITE_TIMEOUT_MS.saturating_sub(pending.expires_ms.saturating_sub(now));
+        let (req_leader, req_size, group_id_opt) = match requester_party {
+            Some(pid) => match state.sim.parties.groups.get(&pid) {
+                Some(group) => (
+                    group.roster.is_leader(requester_char),
+                    group.roster.len(),
+                    Some(pid),
+                ),
+                None => {
+                    clear_session_party_state(state, requester_conn);
+                    (false, 0, None)
+                }
+            },
+            None => (true, 1, None),
+        };
+        let (accepted, resp_code, _, _) = evaluate_party_accept(
+            requester_online,
+            req_leader,
+            req_size,
+            responder_in_party,
+            pending_age_ms,
+        );
+        if !accepted {
+            if requester_online {
+                let fail = encode_join_party(resp_code);
+                queue_send(&mut state.sessions, requester_conn, &fail, outbound);
+            }
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        let group_id = match group_id_opt {
             Some(pid) => {
-                let valid = state.sim.parties.groups.get(&pid).is_some_and(|group| {
-                    group.roster.is_leader(requester_char)
-                        && group.roster.len() < MAX_PARTY_MEMBERS
-                        && !group.roster.contains(responder_char)
-                });
+                let valid = state
+                    .sim
+                    .parties
+                    .groups
+                    .get(&pid)
+                    .is_some_and(|group| !group.roster.contains(responder_char));
                 if !valid {
                     let fail = encode_join_party(0);
                     queue_send(&mut state.sessions, requester_conn, &fail, outbound);
@@ -1581,6 +1631,44 @@ impl GameRuntime {
         };
         remove_member_from_party(state, party_id, target, outbound);
     }
+
+    /// Handles `ChangePartyLeader` (`0xee`): only the current party leader may
+    /// transfer leadership to another current member.
+    pub(super) fn on_change_party_leader(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, party_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            (s.phase == ConnPhase::InWorld).then_some(())?;
+            Some((s.actor.as_ref()?.char_id, s.party_id?))
+        }) else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        let target_name = name.trim();
+        let new_leader = state.sim.parties.groups.get_mut(&party_id).and_then(|group| {
+            if target_name.is_empty() {
+                return None;
+            }
+            let target = group.names.iter().find_map(|(&member, member_name)| {
+                (member != char_id && member_name.eq_ignore_ascii_case(target_name)).then_some(member)
+            })?;
+            group.roster.change_leader(char_id, target).ok()
+        });
+        let Some(new_leader) = new_leader else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        clear_pending_invites_for_char(state, char_id);
+        let _ = state
+            .sim
+            .parties
+            .propagate_party_leader_to_cc(party_id, new_leader);
+        refresh_all_windows(state, party_id, outbound);
+    }
 }
 
 #[cfg(test)]
@@ -1731,5 +1819,113 @@ mod command_channel_tests {
         out.clear();
         assert!(!remove_member_from_party(&mut state, p1, c1, &mut out));
         assert_eq!(state.sim.parties.command_channel_for_party(p1).unwrap().leader_char_id, c2);
+    }
+
+    #[test]
+    fn d5_party_accept_revalidates_responder_in_party_and_expired_invite() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("d5_party_accept");
+        let mut state = runtime.state.lock().unwrap();
+        let c1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessInv1", 50,
+        );
+        let c2 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessInv2", 50,
+        );
+        let c3 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 3, "headless-account-3", "HeadlessInv3", 50,
+        );
+        let mut out = Vec::new();
+
+        // Positive control: valid invite + accept creates a 2-member party.
+        runtime.on_ask_for_team_up(&mut state, 1, "HeadlessInv2", 0, &mut out);
+        assert!(state.sessions[&2].pending_party_invite.is_some());
+        out.clear();
+        runtime.on_answer_for_team_up(&mut state, 2, 1, &mut out);
+        assert!(state.sessions[&1].party_id.is_some());
+        assert_eq!(state.sessions[&1].party_id, state.sessions[&2].party_id);
+
+        // Negative control: if responder joined another party before accepting,
+        // accept fails cleanly and does not steal the responder.
+        let pid1 = state.sessions[&1].party_id.unwrap();
+        let now = now_ms(&state);
+        let invite = PendingPartyInvite {
+            requestor_char_id: c1,
+            target_char_id: c3,
+            distribution: 0,
+            expires_ms: now.saturating_add(PARTY_INVITE_TIMEOUT_MS),
+        };
+        state.sessions.get_mut(&1).unwrap().outgoing_party_invite = Some(invite);
+        state.sessions.get_mut(&3).unwrap().pending_party_invite = Some(invite);
+        state.sim.parties.insert_test_party(c3, 0, &[(c3, "HeadlessInv3")]);
+        let other_pid = state.sim.parties.group_for_char(c3).unwrap().0;
+        state.sessions.get_mut(&3).unwrap().party_id = Some(other_pid);
+        out.clear();
+        runtime.on_answer_for_team_up(&mut state, 3, 1, &mut out);
+        assert_eq!(state.sessions[&3].party_id, Some(other_pid));
+        assert_eq!(state.sim.parties.groups[&pid1].roster.len(), 2);
+
+        // Negative control 2: expired invite is rejected with ActionFailed.
+        let c4 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 4, "headless-account-4", "HeadlessInv4", 50,
+        );
+        let expired_invite = PendingPartyInvite {
+            requestor_char_id: c1,
+            target_char_id: c4,
+            distribution: 0,
+            expires_ms: now.saturating_sub(1),
+        };
+        state.sessions.get_mut(&1).unwrap().outgoing_party_invite = Some(expired_invite);
+        state.sessions.get_mut(&4).unwrap().pending_party_invite = Some(expired_invite);
+        out.clear();
+        runtime.on_answer_for_team_up(&mut state, 4, 1, &mut out);
+        assert!(state.sessions[&4].party_id.is_none());
+        assert_eq!(state.sim.parties.groups[&pid1].roster.len(), 2);
+        let _ = c2;
+    }
+
+    #[test]
+    fn d5_change_party_leader_enforces_leader_and_member_guards() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("d5_change_leader");
+        let mut state = runtime.state.lock().unwrap();
+        let c1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessLead1", 50,
+        );
+        let c2 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessLead2", 50,
+        );
+        let _c3 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 3, "headless-account-3", "HeadlessLead3", 50,
+        );
+        state.sim.parties.insert_test_party(
+            c1,
+            0,
+            &[(c1, "HeadlessLead1"), (c2, "HeadlessLead2")],
+        );
+        let pid = state.sim.parties.group_for_char(c1).unwrap().0;
+        state.sessions.get_mut(&1).unwrap().party_id = Some(pid);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(pid);
+        let mut out = Vec::new();
+
+        // Negative control: non-leader cannot transfer leadership.
+        runtime.on_change_party_leader(&mut state, 2, "HeadlessLead1", &mut out);
+        assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c1);
+
+        // Negative control: core change_leader rejects self-transfer.
+        assert_eq!(
+            state.sim.parties.groups.get_mut(&pid).unwrap().roster.change_leader(c1, c1),
+            Err("same_leader")
+        );
+
+        // Negative control: leader cannot transfer leadership to non-member.
+        out.clear();
+        runtime.on_change_party_leader(&mut state, 1, "HeadlessLead3", &mut out);
+        assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c1);
+
+        // Positive control: leader transfers leadership to member c2 and refreshes windows.
+        out.clear();
+        runtime.on_change_party_leader(&mut state, 1, "HeadlessLead2", &mut out);
+        assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c2);
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, _))));
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, _))));
     }
 }

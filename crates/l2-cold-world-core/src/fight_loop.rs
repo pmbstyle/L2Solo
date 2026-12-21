@@ -414,6 +414,80 @@ pub fn select_most_hated<'a>(entries: &'a [(&'a str, f64)]) -> (Option<&'a str>,
     (best_id, best_hate)
 }
 
+/// C4 hate-table addition (`NpcHate.add`): a `0` aggro delta adds 1 engage point.
+#[inline]
+pub fn hate_add_with_engage(hate: f64, aggro: f64) -> f64 {
+    let h = if hate.is_finite() { hate } else { 0.0 };
+    let a = if aggro.is_finite() { aggro } else { 0.0 };
+    if a == 0.0 {
+        h + 1.0
+    } else {
+        h + a
+    }
+}
+
+/// Mutation action for pure C4 hate-table transitions (`aggro.hate_table`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum HateTableAction<'a> {
+    Attack { target: &'a str, aggro: f64 },
+    Engage { target: &'a str, skip_aggro: bool },
+    Reduce { target: Option<&'a str>, amount: f64 },
+    Remove { target: &'a str },
+}
+
+/// Applies one C4 hate-table transition and returns `(entries, selected, selected_hate)`.
+pub fn apply_hate_table_action(
+    initial: &[(String, f64)],
+    action: HateTableAction<'_>,
+) -> (Vec<(String, f64)>, Option<String>, f64) {
+    let mut entries: Vec<(String, f64)> = initial.to_vec();
+    match action {
+        HateTableAction::Attack { target, aggro } => {
+            if let Some(pos) = entries.iter().position(|(id, _)| id == target) {
+                entries[pos].1 = hate_add_with_engage(entries[pos].1, aggro);
+            } else {
+                entries.push((target.to_string(), hate_add_with_engage(0.0, aggro)));
+            }
+        }
+        HateTableAction::Engage { target, skip_aggro } => {
+            if let Some(pos) = entries.iter().position(|(id, _)| id == target) {
+                if !skip_aggro {
+                    entries[pos].1 = hate_add_with_engage(entries[pos].1, 0.0);
+                }
+            } else {
+                entries.push((target.to_string(), if skip_aggro { 0.0 } else { 1.0 }));
+            }
+        }
+        HateTableAction::Reduce { target, amount } => {
+            let dec = if amount.is_finite() && amount > 0.0 { amount } else { 0.0 };
+            for (id, hate) in &mut entries {
+                if target.is_none_or(|t| id == t) {
+                    *hate = (*hate - dec).max(0.0);
+                }
+            }
+        }
+        HateTableAction::Remove { target } => {
+            entries.retain(|(id, _)| id != target);
+        }
+    }
+    let (sel_owned, sel_hate) = {
+        let refs: Vec<(&str, f64)> = entries.iter().map(|(id, h)| (id.as_str(), *h)).collect();
+        let (sel, sel_hate) = select_most_hated(&refs);
+        (sel.map(str::to_string), sel_hate)
+    };
+    (entries, sel_owned, sel_hate)
+}
+
+/// Minimum C4 NPC combat skill reuse in milliseconds (`npc.ai.combat_skill_choice`).
+#[inline]
+pub const fn npc_skill_reuse_ms(reuse_ms: i64) -> i64 {
+    if reuse_ms < 1000 {
+        1000
+    } else {
+        reuse_ms
+    }
+}
+
 #[inline]
 fn mob_holder(state: &SoloFightState) -> MobHolder {
     if !state.summon_active || !(state.summon_hp > 0.0) {

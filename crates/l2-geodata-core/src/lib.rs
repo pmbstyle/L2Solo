@@ -44,6 +44,43 @@ pub const MAX_OBSTACLES_PER_REGION: usize = 4096;
 pub const MAX_POLYGON_POINTS: usize = 256;
 pub const MAX_ASTAR_NODES_CAP: u32 = 2_000_000;
 
+/// Selects the nearest multilayer geodata Z layer (tie goes to the earlier index).
+pub fn select_nearest_layer(layers: &[i32], query_z: i32) -> Option<(usize, i32)> {
+    let mut best: Option<(usize, i32, i64)> = None;
+    for (idx, &z) in layers.iter().enumerate() {
+        let dist = (i64::from(z) - i64::from(query_z)).abs();
+        if best.is_none_or(|(_, _, bd)| dist < bd) {
+            best = Some((idx, z, dist));
+        }
+    }
+    best.map(|(i, z, _)| (i, z))
+}
+
+/// Fallback `(z, nswe)` when a geodata region/block is missing (`15`) or blocked (`0`).
+#[inline]
+pub const fn fallback_cell(input_z: i32, blocked: bool) -> (i32, u8) {
+    (input_z, if blocked { 0 } else { 15 })
+}
+
+/// Evaluates pure LOS branch rules (`geodata.los`) matching `GeodataEngine.canSee`.
+#[inline]
+pub fn los_same_cell_clear(has_data: bool, z: i32, tz: i32) -> bool {
+    !has_data || z == tz
+}
+
+/// Pure near-2D LOS check (`distance < 64` requires `|z - tz| <= 64`).
+#[inline]
+pub fn los_near_2d_clear(distance: f64, z: i32, tz: i32) -> bool {
+    if !distance.is_finite() {
+        return false;
+    }
+    if distance < 64.0 {
+        (i64::from(z) - i64::from(tz)).abs() <= 64
+    } else {
+        true
+    }
+}
+
 /// Fast non-cryptographic FxHasher for internal integer coordinate maps (zero external deps).
 #[derive(Default)]
 struct FxHasher {
@@ -163,6 +200,9 @@ impl CellSlot {
     fn nearest_layer(&self, z: f64) -> Option<usize> {
         if self.n == 0 {
             return None;
+        }
+        if z.fract() == 0.0 && z >= (i32::MIN as f64) && z <= (i32::MAX as f64) {
+            return select_nearest_layer(&self.z[..self.n], z as i32).map(|(i, _)| i);
         }
         let mut best: Option<usize> = None;
         let mut best_diff = f64::INFINITY;
@@ -1029,19 +1069,19 @@ impl GeodataWorld {
         let ry = region_y_of(y);
         let rkey = pack_region_key(rx, ry);
         if self.check_virtual_obstacles(x as f64, y as f64, rkey) {
-            return Ok((z, 0));
+            return Ok((z, fallback_cell(0, true).1));
         }
         let r_idx = self.resolve_region(rx, ry, memo)?;
         let region = &self.region_slots[r_idx];
         if region.missing {
-            return Ok((z, 15));
+            return Ok((z, fallback_cell(0, false).1));
         }
         let local_x = x - ((rx - REGION_OFFSET_X) << 15);
         let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
         Self::decode_cell_from_region(region, local_x, local_y, slot_buf);
         match slot_buf.nearest_layer(z) {
             Some(l) => Ok((slot_buf.z[l] as f64, slot_buf.nswe[l])),
-            None => Ok((z, 15)),
+            None => Ok((z, fallback_cell(0, false).1)),
         }
     }
 
@@ -1414,12 +1454,35 @@ impl GeodataWorld {
             return LosOutcome::Result(false);
         }
         if gx == tgx && gy == tgy {
-            return LosOutcome::Result(!slots[cur_idx].has_data() || z == tz);
+            let clear = if z.fract() == 0.0
+                && tz.fract() == 0.0
+                && z >= (i32::MIN as f64)
+                && z <= (i32::MAX as f64)
+                && tz >= (i32::MIN as f64)
+                && tz <= (i32::MAX as f64)
+            {
+                los_same_cell_clear(slots[cur_idx].has_data(), z as i32, tz as i32)
+            } else {
+                !slots[cur_idx].has_data() || z == tz
+            };
+            return LosOutcome::Result(clear);
         }
         let dx = x - tx;
         let dy = y - ty;
-        if (dx * dx) + (dy * dy) < 4096.0 && slots[prev_idx].has_data() && slots[cur_idx].has_data() {
-            return LosOutcome::Result((z - tz).abs() <= (MAX_LAYER_STEP as f64));
+        let dist_sq = (dx * dx) + (dy * dy);
+        if dist_sq < 4096.0 && slots[prev_idx].has_data() && slots[cur_idx].has_data() {
+            let clear = if z.fract() == 0.0
+                && tz.fract() == 0.0
+                && z >= (i32::MIN as f64)
+                && z <= (i32::MAX as f64)
+                && tz >= (i32::MIN as f64)
+                && tz <= (i32::MAX as f64)
+            {
+                los_near_2d_clear(0.0, z as i32, tz as i32)
+            } else {
+                (z - tz).abs() <= (MAX_LAYER_STEP as f64)
+            };
+            return LosOutcome::Result(clear);
         }
 
         let cells_x = (tgx - gx).abs() as f64;
