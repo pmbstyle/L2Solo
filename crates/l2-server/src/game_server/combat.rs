@@ -1492,7 +1492,6 @@ pub(super) fn start_player_melee_swing(
                         .iter()
                         .find(|it| {
                             it.equipped
-                                && it.slot == 128
                                 && matches!(it.self_id, 17 | 1341..=1345)
                                 && it.amount > 0
                         })

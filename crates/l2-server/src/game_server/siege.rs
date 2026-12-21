@@ -1027,6 +1027,7 @@ fn build_structure_template(
         exp: 0.0,
         sp: 0,
         strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
         race: "etc".to_string(),
         undead: false,
         passive_damage_modifiers: Default::default(),
@@ -1079,6 +1080,7 @@ fn spawn_siege_entity(
             show_summon_animation: false,
             combat: None,
             spoil: None,
+            sown: None,
             home_x: f64_to_i32(x),
             home_y: f64_to_i32(y),
             home_z: f64_to_i32(z),
@@ -3394,6 +3396,7 @@ mod tests {
                 show_summon_animation: false,
                 combat: None,
                 spoil: None,
+                sown: None,
                 home_x: x as i32,
                 home_y: y as i32,
                 home_z: z as i32,
@@ -3914,23 +3917,43 @@ mod tests {
         let snap_post = state.hot_world.get_entity(owner_id as u32).unwrap();
         assert!((snap_post.mp - 150.0).abs() < 0.01, "expected 100 MP debit, got {}", snap_post.mp);
         assert!(extract_opcodes(&out, 1).contains(&0x0e), "expected StatusUpdate after support buff");
+        assert!(
+            state.sessions.get(&1).unwrap().effects.iter().any(|e| e.id == 1204),
+            "expected Wind Walk (1204) active effect after support buff"
+        );
 
-        // Bow swing on castle door consumes arrow (self_id 17) and emits ItemList (0x1b).
-        {
+        // Bow swing on castle door prefers equipped arrow stack over an earlier unequipped stack and emits ItemList (0x1b).
+        let (unequipped_arrow_id, equipped_arrow_id) = {
             let mut st = runtime.store.lock().unwrap();
-            st.add_item(
-                atk_id,
-                AddItemSpec {
-                    self_id: 17,
-                    name: "Wooden Arrow".to_string(),
-                    amount: 5,
-                    enchant: 0,
-                    slot: 0,
-                    stackable: true,
-                },
-            )
-            .unwrap();
-        }
+            let uneq = st
+                .add_item(
+                    atk_id,
+                    AddItemSpec {
+                        self_id: 17,
+                        name: "Wooden Arrow".to_string(),
+                        amount: 5,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let eq = st
+                .add_item(
+                    atk_id,
+                    AddItemSpec {
+                        self_id: 1341,
+                        name: "Bone Arrow".to_string(),
+                        amount: 5,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            st.set_item_equip_state(atk_id, eq[0].id, true, 8).unwrap();
+            (uneq[0].id, eq[0].id)
+        };
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
             l2_hot_combat_core::WeaponKind::Bow;
         state.sim.living.sieges[0].active = true;
@@ -3946,18 +3969,14 @@ mod tests {
             1_000,
             &mut out,
         );
-        let arrows_left: i64 = runtime
-            .store
-            .lock()
-            .unwrap()
-            .character_by_id(atk_id)
-            .unwrap()
-            .items
-            .iter()
-            .filter(|i| i.self_id == 17)
-            .map(|i| i.amount)
-            .sum();
-        assert_eq!(arrows_left, 4, "expected 1 arrow consumed on bow door shot");
+        {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(atk_id).unwrap();
+            let uneq_left = ch.items.iter().find(|i| i.id == unequipped_arrow_id).unwrap().amount;
+            let eq_left = ch.items.iter().find(|i| i.id == equipped_arrow_id).unwrap().amount;
+            assert_eq!(uneq_left, 5, "earlier unequipped arrow stack must remain untouched");
+            assert_eq!(eq_left, 4, "equipped arrow stack must be consumed first");
+        }
         assert!(extract_opcodes(&out, 3).contains(&0x1b), "expected ItemList refresh after arrow consume");
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
             l2_hot_combat_core::WeaponKind::Sword;
