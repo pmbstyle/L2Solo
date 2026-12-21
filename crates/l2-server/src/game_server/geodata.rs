@@ -162,6 +162,46 @@ impl NativeGeodata {
         true
     }
 
+    /// Checks straight-line geodata walkability between two world points,
+    /// lazy-loading crossed `.l2j` regions on demand. Missing regions return
+    /// `true` so servers without geodata files remain playable.
+    pub(super) fn can_walk_straight(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+    ) -> bool {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let start_rx = l2_geodata_core::region_x_of(from.0);
+        let start_ry = l2_geodata_core::region_y_of(from.1);
+        let end_rx = l2_geodata_core::region_x_of(to.0);
+        let end_ry = l2_geodata_core::region_y_of(to.1);
+        if !self.ensure_region(start_rx, start_ry) || !self.ensure_region(end_rx, end_ry) {
+            return true;
+        }
+        for _ in 0..16 {
+            match self.world.walk_straight(
+                f64::from(from.0),
+                f64::from(from.1),
+                f64::from(from.2),
+                f64::from(to.0),
+                f64::from(to.1),
+                f64::from(to.2),
+                barriers,
+            ) {
+                l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => return reached,
+                l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                    if !self.ensure_region(rx, ry) {
+                        return true;
+                    }
+                }
+            }
+        }
+        true
+    }
+
     #[cfg(test)]
     pub(super) fn register_test_region(
         &mut self,

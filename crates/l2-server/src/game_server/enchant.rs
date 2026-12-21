@@ -162,11 +162,12 @@ impl GameRuntime {
         object_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        let enchant_cfg = state.sim.config.enchant.clone();
         self.on_enchant_item_with_config(
             state,
             conn_id,
             object_id,
-            &EnchantConfig::default(),
+            &enchant_cfg,
             outbound,
         );
     }
@@ -1248,6 +1249,30 @@ mod tests {
                 .unwrap()
                 .enchant,
             1
+        );
+
+        // Runtime config enforcement: max_weapon = 1 on state.sim.config.enchant blocks +1 -> +2.
+        state.sim.config.enchant.max_weapon = 1;
+        out.clear();
+        rt.on_use_enchant_scroll(&mut state, 1, scroll_id, 955, &mut out);
+        assert!(
+            state.sessions[&1].active_enchant_item.is_some(),
+            "scroll activates before target max check"
+        );
+        rt.on_enchant_item(&mut state, 1, sword_id as i32, &mut out);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == sword_id)
+                .unwrap()
+                .enchant,
+            1,
+            "on_enchant_item must honor state.sim.config.enchant.max_weapon"
         );
     }
 }

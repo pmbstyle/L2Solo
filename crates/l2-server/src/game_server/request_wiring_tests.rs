@@ -269,13 +269,49 @@ fn login_and_enter(port: u16, account: &str, slot: i32) -> RawClient {
     client
 }
 
+fn is_ambient_other_move(pkt: &[u8], self_char_id: i32) -> bool {
+    // Skip ambient NPC/other-actor MoveToLocation (0x01) broadcasts.
+    pkt.len() >= 5
+        && pkt[0] == 0x01
+        && i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]) != self_char_id
+}
+
+fn recv_ignoring_ambient_move(client: &mut RawClient, self_char_id: i32) -> Vec<u8> {
+    loop {
+        let pkt = client.recv_packet();
+        if !is_ambient_other_move(&pkt, self_char_id) {
+            return pkt;
+        }
+    }
+}
+
+fn expect_silence_ignoring_ambient_move(client: &mut RawClient, self_char_id: i32) {
+    let deadline = Instant::now() + Duration::from_millis(150);
+    while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
+        if remaining.is_zero() {
+            break;
+        }
+        if let Some(pkt) = client.try_recv_packet(remaining) {
+            if is_ambient_other_move(&pkt, self_char_id) {
+                continue;
+            }
+            let op = pkt.first().copied().unwrap_or(0);
+            panic!(
+                "expected no response packet, got opcode 0x{op:02x} (len {})",
+                pkt.len()
+            );
+        }
+    }
+}
+
 fn expect_silence(client: &mut RawClient) {
-    assert!(
-        client
-            .try_recv_packet(Duration::from_millis(150))
-            .is_none(),
-        "expected no response packet"
-    );
+    if let Some(pkt) = client.try_recv_packet(Duration::from_millis(150)) {
+        let op = pkt.first().copied().unwrap_or(0);
+        panic!(
+            "expected no response packet, got opcode 0x{op:02x} (len {})",
+            pkt.len()
+        );
+    }
 }
 
 /// Drains queued broadcast packets (for example the clan crest appearance
@@ -2769,26 +2805,26 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     // sends deleteItem ItemsList/load StatusUpdate, shot SkillStarted 2039 and
     // the UseItem wrapper's UserInfo/CharInfo/ItemsList refresh.
     c.send_packet(d_packet(0x14, soulshot_id as i32));
-    assert_eq!(c.recv_packet()[0], 0x1b, "manual shot use -> ItemsList");
-    assert_eq!(c.recv_packet()[0], 0x0e, "manual shot use -> load StatusUpdate");
-    let charge = c.recv_packet();
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b, "manual shot use -> ItemsList");
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x0e, "manual shot use -> load StatusUpdate");
+    let charge = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(charge[0], 0x48, "manual shot use -> SkillStarted");
     let mut cr = PacketReader::new(&charge);
     assert_eq!(cr.read_d().unwrap(), char_id as i32);
     assert_eq!(cr.read_d().unwrap(), char_id as i32);
     assert_eq!(cr.read_d().unwrap(), 2039, "soulshot 1835 item skill");
-    assert_eq!(c.recv_packet()[0], 0x04, "manual shot use -> UserInfo");
-    assert_eq!(c.recv_packet()[0], 0x1b, "manual shot use -> wrapper ItemsList");
-    expect_silence(&mut c);
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x04, "manual shot use -> UserInfo");
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b, "manual shot use -> wrapper ItemsList");
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(item_total(&env.store, char_id, 1835), 8);
     assert_eq!(shot_state(&env, char_id), (true, false, false, vec![]));
 
     // Manual use while the matching shot is already loaded: no consumption and
     // no charge animation, only the wrapper refresh.
     c.send_packet(d_packet(0x14, soulshot_id as i32));
-    assert_eq!(c.recv_packet()[0], 0x04);
-    assert_eq!(c.recv_packet()[0], 0x1b);
-    expect_silence(&mut c);
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x04);
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b);
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(item_total(&env.store, char_id, 1835), 8);
     assert_eq!(shot_state(&env, char_id), (true, false, false, vec![]));
 
@@ -2808,13 +2844,13 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     push_d(&mut on_beginner, 5789);
     push_d(&mut on_beginner, 1);
     c.send_packet(on_beginner);
-    let ack = c.recv_packet();
+    let ack = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(ack[0], 0xfe);
     let mut ar = PacketReader::new(&ack);
     assert_eq!(ar.read_h().unwrap(), 0x12);
     assert_eq!(ar.read_d().unwrap(), 5789);
     assert_eq!(ar.read_d().unwrap(), 1);
-    expect_silence(&mut c);
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(item_total(&env.store, char_id, 5789), 1);
     assert_eq!(shot_state(&env, char_id), (false, false, false, vec![5789]));
     let mut off_beginner = vec![0xd0];
@@ -2822,8 +2858,8 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     push_d(&mut off_beginner, 5789);
     push_d(&mut off_beginner, 0);
     c.send_packet(off_beginner);
-    assert_eq!(c.recv_packet()[0], 0xfe);
-    expect_silence(&mut c);
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0xfe);
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
 
     // Auto enable 1835 with 8 owned: first charge consumes 2 (8 -> 6), sets the
     // loaded flag and sends ExAutoSoulShot, ItemsList, load StatusUpdate, 0x48.
@@ -2832,21 +2868,21 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     push_d(&mut on, 1835);
     push_d(&mut on, 1);
     c.send_packet(on);
-    let auto_on = c.recv_packet();
+    let auto_on = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(auto_on[0], 0xfe);
     let mut ar = PacketReader::new(&auto_on);
     assert_eq!(ar.read_h().unwrap(), 0x12);
     assert_eq!(ar.read_d().unwrap(), 1835);
     assert_eq!(ar.read_d().unwrap(), 1);
-    assert_eq!(c.recv_packet()[0], 0x1b, "auto first charge -> ItemsList");
-    assert_eq!(c.recv_packet()[0], 0x0e, "auto first charge -> load StatusUpdate");
-    let skill = c.recv_packet();
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x1b, "auto first charge -> ItemsList");
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0x0e, "auto first charge -> load StatusUpdate");
+    let skill = recv_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(skill[0], 0x48, "auto first charge -> SkillStarted");
     let mut sr = PacketReader::new(&skill);
     assert_eq!(sr.read_d().unwrap(), char_id as i32);
     assert_eq!(sr.read_d().unwrap(), char_id as i32);
     assert_eq!(sr.read_d().unwrap(), 2039);
-    expect_silence(&mut c);
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(item_total(&env.store, char_id, 1835), 6);
     assert_eq!(shot_state(&env, char_id), (true, false, false, vec![1835]));
 
@@ -2856,8 +2892,8 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     push_d(&mut on2, 1835);
     push_d(&mut on2, 1);
     c.send_packet(on2);
-    assert_eq!(c.recv_packet()[0], 0xfe);
-    expect_silence(&mut c);
+    assert_eq!(recv_ignoring_ambient_move(&mut c, char_id as i32)[0], 0xfe);
+    expect_silence_ignoring_ambient_move(&mut c, char_id as i32);
     assert_eq!(item_total(&env.store, char_id, 1835), 6);
     assert_eq!(shot_state(&env, char_id), (true, false, false, vec![1835]));
 

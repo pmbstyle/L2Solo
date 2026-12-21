@@ -1383,6 +1383,14 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        sync_day_night_spawns(
+            &self.world_data,
+            &mut state,
+            stat_sources::is_game_night_now(),
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
         tick_npc_lifecycle(
             &mut state,
             now_ms,
@@ -1390,6 +1398,16 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        if !state.npc_world.respawned_boss_ids.is_empty() {
+            let drained: Vec<u32> = state.npc_world.respawned_boss_ids.drain(..).collect();
+            if let Ok(st) = self.store.lock() {
+                for boss_id in drained {
+                    if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
+                        eprintln!("l2-server: failed to clear raid_boss_state for {boss_id}: {err}");
+                    }
+                }
+            }
+        }
         tick_npc_wander(
             &self.world_data,
             &mut state,
@@ -1552,6 +1570,78 @@ impl GameServer {
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;
         npc_world.aoi_radius = normalized_opts.aoi_radius;
+        let epoch_origin_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        if let Ok(st) = store.lock() {
+            if let Ok(dead_bosses) = st.load_raid_boss_respawns() {
+                for (boss_id, respawn_at_ms) in dead_bosses {
+                    if respawn_at_ms > epoch_origin_ms {
+                        let delta_ms = (respawn_at_ms - epoch_origin_ms) as u64;
+                        let bp = world_data
+                            .npc_templates
+                            .get(&boss_id)
+                            .and_then(|tmpl| {
+                                world_data
+                                    .npc_spawns
+                                    .iter()
+                                    .find_map(|area| {
+                                        area.spawns
+                                            .iter()
+                                            .find(|sd| sd.self_id == boss_id)
+                                            .map(|sd| (area, sd))
+                                    })
+                                    .map(|(area, sd)| {
+                                        let fixed = if boss_id == 12169 && !sd.coords.is_empty() {
+                                            let idx = l2_world_data::spawn::orfen_spawn_coord_index(
+                                                npc_world.rng.next_f64(),
+                                            );
+                                            sd.coords.get(idx).or_else(|| sd.coords.first()).copied()
+                                        } else {
+                                            sd.coords.first().copied()
+                                        };
+                                        let (clan_name, help_radius) = world_data
+                                            .npc_clans
+                                            .get(&boss_id)
+                                            .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+                                            .unwrap_or_else(|| (Arc::from(""), 0.0));
+                                        let has_spoils = world_data
+                                            .static_world
+                                            .get_reward(boss_id)
+                                            .is_some_and(|r| {
+                                                r.spoils.iter().any(|g| !g.items.is_empty())
+                                            });
+                                        Arc::new(npc_world::SpawnBlueprint {
+                                            template: Arc::clone(tmpl),
+                                            fixed_coord: fixed,
+                                            bounds: Arc::from(area.bounds.as_slice()),
+                                            respawn_sec: sd.respawn_sec,
+                                            bias_sec: sd.bias_sec,
+                                            period: sd.period,
+                                            aggro_radius: world_data
+                                                .npc_aggro_ranges
+                                                .get(&boss_id)
+                                                .copied()
+                                                .unwrap_or(npc_world::DEFAULT_HOSTILE_AGGRO_RANGE),
+                                            clan_name,
+                                            help_radius,
+                                            has_spoils,
+                                        })
+                                    })
+                            });
+                        if let Some(bp) = bp {
+                            npc_world.suppressed_boss_spawns.insert(boss_id);
+                            npc_world.schedule_respawn_at(bp, start_ms.saturating_add(delta_ms));
+                        } else if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
+                            eprintln!("l2-server: failed to prune orphan raid_boss_state for {boss_id}: {err}");
+                        }
+                    } else if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
+                        eprintln!("l2-server: failed to clear expired raid_boss_state for {boss_id}: {err}");
+                    }
+                }
+            }
+        }
         let mut npc_count =
             spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
         if sim_config.seven_signs.enabled {

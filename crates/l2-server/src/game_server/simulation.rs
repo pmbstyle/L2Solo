@@ -23,6 +23,7 @@ pub struct SimulationConfig {
     pub clan_simulation: ClanSimulationConfig,
     pub sieges: SiegesConfig,
     pub clan_wars: ClanWarsConfig,
+    pub enchant: l2_items_core::enchant_rules::EnchantConfig,
     /// Observer instance (when enabled) that receives the live world projection.
     pub observer: Option<Arc<ObserverShared>>,
     /// Data directory (used for on-demand geodata region loading).
@@ -51,6 +52,7 @@ impl std::fmt::Debug for SimulationConfig {
             .field("clan_simulation", &self.clan_simulation)
             .field("sieges", &self.sieges)
             .field("clan_wars", &self.clan_wars)
+            .field("enchant", &self.enchant)
             .field("observer", &self.observer.is_some())
             .field("world_time_scale", &self.world_time_scale)
             .field("player_warehouse_slots", &self.player_warehouse_slots)
@@ -83,6 +85,7 @@ impl Default for SimulationConfig {
                 ..SiegesConfig::default()
             },
             clan_wars: ClanWarsConfig { enabled: false },
+            enchant: l2_items_core::enchant_rules::EnchantConfig::default(),
             observer: None,
             data_dir: PathBuf::from("data"),
             geodata_dir: PathBuf::from("data/Geodata"),
@@ -104,6 +107,7 @@ impl SimulationConfig {
             clan_simulation: config.clan_simulation.clone(),
             sieges: config.sieges.clone(),
             clan_wars: config.clan_wars.clone(),
+            enchant: config.enchant.clone(),
             observer: None,
             data_dir: config.runtime.data_dir.clone(),
             geodata_dir: std::env::var_os("L2NODE_GEODATA_DIR")
