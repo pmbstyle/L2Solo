@@ -605,8 +605,6 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
 fn ensure_town_shop_places(
     shop_places: &mut ShopPlacesRegistry,
     town: &str,
@@ -619,24 +617,46 @@ fn ensure_town_shop_places(
         return;
     };
     let raw_xy = candidates_for_town(town);
+    // Snapshot only the needed Arc<RegionData> handles while holding the lock briefly.
+    let mut tmp_geo: Option<l2_geodata_core::GeodataWorld> = None;
+    if let Some(cache) = geodata_cache {
+        let mut needed: HashSet<(i32, i32)> = HashSet::new();
+        for pair in raw_xy.chunks_exact(2) {
+            needed.insert((
+                l2_geodata_core::region_x_of(pair[0]),
+                l2_geodata_core::region_y_of(pair[1]),
+            ));
+        }
+        let regions: Vec<((i32, i32), Arc<l2_geodata_core::RegionData>)> = cache
+            .lock()
+            .ok()
+            .map(|map| {
+                needed
+                    .into_iter()
+                    .filter_map(|key| map.get(&key).map(|r| (key, Arc::clone(r))))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !regions.is_empty() {
+            let mut world = l2_geodata_core::GeodataWorld::new();
+            super::geodata::register_default_virtual_obstacles(&mut world);
+            for ((rx, ry), region) in regions {
+                let _ = world.register_shared_region(rx, ry, region);
+            }
+            tmp_geo = Some(world);
+        }
+    }
     let mut xyz = Vec::with_capacity((raw_xy.len() / 2) * 3);
-    let cache_guard = geodata_cache.and_then(|c| c.lock().ok());
     for pair in raw_xy.chunks_exact(2) {
         let x = pair[0];
         let y = pair[1];
         let mut z = plaza.loc_z;
-        if let Some(ref map) = cache_guard {
-            let rx = l2_geodata_core::region_x_of(x);
-            let ry = l2_geodata_core::region_y_of(y);
-            if let Some(region) = map.get(&(rx, ry)) {
-                let mut tmp = l2_geodata_core::GeodataWorld::new();
-                let _ = tmp.register_shared_region(rx, ry, Arc::clone(region));
-                if let Some(fz) = tmp.floor_z(x, y, z) {
-                    if tmp.stand_point_walkable(x, y, fz, 128) == Some(false) {
-                        continue;
-                    }
-                    z = fz;
-                }
+        if let Some(ref world) = tmp_geo {
+            if world.stand_point_walkable(x, y, plaza.loc_z, 128) == Some(false) {
+                continue;
+            }
+            if let Some(fz) = world.floor_z(x, y, plaza.loc_z) {
+                z = fz;
             }
         }
         xyz.push(x);
@@ -646,6 +666,7 @@ fn ensure_town_shop_places(
     let _ = shop_places.init_town(town, &xyz);
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn make_bot(
     world: &LoadedWorldData,
@@ -818,7 +839,7 @@ fn make_bot_with_class(
     let mut temp_shop_key: Option<String> = None;
     let mut shop_places = shop_places;
     if merchant {
-        if let Some(plaza) = find_plaza(&town) {
+        if find_plaza(&town).is_some() {
             let slot = if let Some(reg) = shop_places.as_deref_mut() {
                 ensure_town_shop_places(reg, &town, geodata_cache);
                 let owner = format!("spawn:{seq}");
@@ -844,7 +865,6 @@ fn make_bot_with_class(
                 bot.target_y = loc.loc_y;
                 bot.target_z = loc.loc_z;
                 bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
-                let _ = plaza;
             }
         } else if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
             .iter()
@@ -1502,12 +1522,15 @@ impl LivingWorld {
                     }
                 }
                 for bot in &self.bots {
-                    let craft_town = bot
-                        .extra_stats
-                        .get("craftShop")
+                    let craft_shop = bot.extra_stats.get("craftShop").and_then(Value::as_object);
+                    let is_open = craft_shop
+                        .and_then(|v| v.get("open"))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true);
+                    let craft_town = craft_shop
                         .and_then(|v| v.get("town"))
                         .and_then(Value::as_str);
-                    if bot.activity == "crafting" && craft_town == Some("Giran") {
+                    if bot.activity == "crafting" && is_open && craft_town == Some("Giran") {
                         self.shop_places.occupy(
                             &format!("state:{}", bot.id),
                             "Giran",
@@ -1589,7 +1612,11 @@ impl LivingWorld {
                     }
                 }
             }
+            let mut seen_owners = HashSet::new();
             for shop in active_shops {
+                if shop.lines.is_empty() || !seen_owners.insert(shop.owner_id) {
+                    continue;
+                }
                 let shop_town = shop
                     .town
                     .clone()

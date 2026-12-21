@@ -1,6 +1,6 @@
-//! Track 2 PR 2A Oracle-First parity tests (bot state & geodata foundation).
+//! Track 2 Oracle-First parity tests (PR 2A foundation + PR 2B merchant seating).
 //!
-//! Verifies pre-cutover JS (`b7df731ac`) parity for PR 2A:
+//! Verifies pre-cutover JS (`b7df731ac`) parity across:
 //! 1. Lossless `bot_life_state.statsJson` persistence (deep values preserved).
 //! 2. Non-hunting town activities (`crafting`, `shopping`, `resting`,
 //!    `traveling`, `grouped`) never reassigned by `apply_spot`, never have
@@ -10,9 +10,9 @@
 //!    Obelisk polygon in region `17_25`, incl. near-edge checks) and wall-safe
 //!    `find_path` string-pulling exercised on a serpentine maze (every
 //!    consecutive segment must pass `can_walk_straight` from start to goal).
+//! 4. Merchant plaza seating and idempotent `giranShopDistributionV1` migration.
 //!
-//! Wave checks for merchant seating (PR 2B) and disk-backed hot-bot movement
-//! (PR 2C) land in their respective PRs and the combined suite lands in PR 2D.
+//! Disk-backed hot-bot movement checks land in PR 2C and the full suite in PR 2D.
 //! Oracle-First rule: do NOT weaken or skip any assertion below.
 
 use std::path::PathBuf;
@@ -558,13 +558,30 @@ fn oracle_giran_merchant_seating_covers_plaza_without_overlap() {
         }
     }
 
-    // Explicit Giran hole positive check on Registry output.
-    for p in reg.places("Giran").into_iter().take(40) {
+    // Explicit Giran hole & hardcoded bounds check on ALL Registry slots + first 4 cover all 4 quadrants.
+    let all_giran_slots = reg.places("Giran");
+    assert!(all_giran_slots.len() >= 100);
+    for p in &all_giran_slots {
         assert!(
             !in_hole(f64::from(p.loc_x), f64::from(p.loc_y), hole),
-            "positive control failed: ShopPlacesRegistry returned point inside Giran hole"
+            "positive control failed: ShopPlacesRegistry returned point inside Giran hole: {p:?}"
+        );
+        assert!(
+            f64::from(p.loc_x) >= 80911.0 + 60.0
+                && f64::from(p.loc_x) <= 82947.0 - 60.0
+                && f64::from(p.loc_y) >= 147662.0 + 60.0
+                && f64::from(p.loc_y) <= 149550.0 - 60.0,
+            "ShopPlacesRegistry slot outside hardcoded Giran stall area: {p:?}"
         );
     }
+    let mut reg_quads = [false; 4];
+    for q_idx in 0..4 {
+        let slot = reg.take("Giran", &format!("oracle_reg:{q_idx}")).expect("giran slot");
+        let q = (usize::from(f64::from(slot.loc_x) >= mid_x) << 1)
+            | usize::from(f64::from(slot.loc_y) >= mid_y);
+        reg_quads[q] = true;
+    }
+    assert_eq!(reg_quads, [true; 4], "first 4 Giran registry slots must cover all 4 quadrants");
 
     let mut failures = Vec::new();
     if !outside_stall.is_empty() {
@@ -645,11 +662,18 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
         store.lock().unwrap().has_world_meta("giranShopDistributionV1").unwrap(),
         "expected giranShopDistributionV1 marker to be persisted"
     );
-    let giran = find_plaza("Giran").expect("Giran plaza");
-    let hole = &giran.holes[0];
+    // Independent hardcoded Giran plaza constants (b7df731ac ShopPlaces.js).
+    const REF_MIN_X: f64 = 80911.0;
+    const REF_MAX_X: f64 = 82947.0;
+    const REF_MIN_Y: f64 = 147662.0;
+    const REF_MAX_Y: f64 = 149550.0;
+    const REF_MARGIN: f64 = 60.0;
+    const REF_HOLE: (f64, f64, f64, f64, f64) = (81667.0, 82174.0, 148354.0, 148857.0, 80.0);
+    const REF_SPACING: f64 = 40.0;
+
     let mut quads = [false; 4];
-    let mid_x = (80911.0 + 82947.0) / 2.0;
-    let mid_y = (147662.0 + 149550.0) / 2.0;
+    let mid_x = (REF_MIN_X + REF_MAX_X) / 2.0;
+    let mid_y = (REF_MIN_Y + REF_MAX_Y) / 2.0;
     let mut placed_after_first = Vec::new();
     for &(id, store_type, title, _, _) in &ids {
         let bot = living.bots.iter().find(|b| b.id == id).expect("loaded shop bot");
@@ -660,12 +684,46 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
         assert_eq!(shop.revision, 2, "expected revision bump after relocation");
         let fx = f64::from(bot.loc_x);
         let fy = f64::from(bot.loc_y);
-        assert!(is_stall_area("Giran", fx, fy), "{title} outside stall area: ({fx}, {fy})");
-        assert!(!in_hole(fx, fy, hole), "{title} inside Giran hole: ({fx}, {fy})");
+        assert!(
+            fx >= REF_MIN_X + REF_MARGIN
+                && fx <= REF_MAX_X - REF_MARGIN
+                && fy >= REF_MIN_Y + REF_MARGIN
+                && fy <= REF_MAX_Y - REF_MARGIN,
+            "{title} outside hardcoded Giran stall area: ({fx}, {fy})"
+        );
+        let in_ref_hole = fx >= REF_HOLE.0 - REF_HOLE.4
+            && fx <= REF_HOLE.1 + REF_HOLE.4
+            && fy >= REF_HOLE.2 - REF_HOLE.4
+            && fy <= REF_HOLE.3 + REF_HOLE.4;
+        assert!(!in_ref_hole, "{title} inside hardcoded Giran hole: ({fx}, {fy})");
         quads[(usize::from(fx >= mid_x) << 1) | usize::from(fy >= mid_y)] = true;
         placed_after_first.push((id, bot.loc_x, bot.loc_y, shop.revision));
     }
+    for i in 0..placed_after_first.len() {
+        for j in (i + 1)..placed_after_first.len() {
+            let d = f64::hypot(
+                f64::from(placed_after_first[i].1 - placed_after_first[j].1),
+                f64::from(placed_after_first[i].2 - placed_after_first[j].2),
+            );
+            assert!(d >= REF_SPACING, "relocated Giran shops closer than {REF_SPACING}: {d}");
+        }
+    }
     assert_eq!(quads, [true; 4], "all 4 Giran quadrants must be covered");
+
+    // Verify persisted bot_life_state and characters coordinates directly in SQLite.
+    {
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite for coord check");
+        for &(id, x, y, _) in &placed_after_first {
+            let life_xy: (i32, i32) = conn
+                .query_row("SELECT locX, locY FROM bot_life_state WHERE characterId = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            let char_xy: (i32, i32) = conn
+                .query_row("SELECT locX, locY FROM characters WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(life_xy, (x, y), "bot_life_state coords must match relocated shop");
+            assert_eq!(char_xy, (x, y), "characters coords must match relocated shop");
+        }
+    }
 
     // Re-initialize: migration marker must prevent a second relocation/revision bump.
     let mut living2 = LivingWorld::default();

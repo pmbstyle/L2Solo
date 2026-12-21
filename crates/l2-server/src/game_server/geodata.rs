@@ -58,6 +58,10 @@ fn talking_island_obelisk_shape() -> ObstacleShape {
     }
 }
 
+pub(super) fn register_default_virtual_obstacles(world: &mut GeodataWorld) {
+    let _ = world.set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()]);
+}
+
 pub(super) struct NativeGeodata {
     dir: PathBuf,
     world: GeodataWorld,
