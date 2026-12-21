@@ -13,8 +13,9 @@ use crate::wire::{wire_d_bounded, PacketWriter};
 /// `76..=89` relation, mount_type, private_store_type, is_crafter, pk, pvp,
 ///           abnormal_mask, privileges, rec_remain, eval_score, mount_npc_id, inv_limit,
 ///           max_cp, cp;
-/// `90..=91` enchant_effect, large_crest_id.
-pub const USER_INFO_INTS_LEN: usize = 92;
+/// `90..=91` enchant_effect, large_crest_id;
+/// `92..=93` is_noble, is_hero.
+pub const USER_INFO_INTS_LEN: usize = 94;
 /// Fixed `f64` slot layout for `encode_user_info`:
 /// `[total_load, max_load, move_mult, atk_spd_mult, radius, size]`.
 pub const USER_INFO_F64S_LEN: usize = 6;
@@ -134,8 +135,8 @@ pub fn encode_user_info(
         .write_c((ints[90] & 0xff) as u8) // enchant_effect
         .write_c(0x00) // team circle
         .write_d(ints[91]) // large_crest_id
-        .write_c(0x00) // noble
-        .write_c(0x00) // hero
+        .write_c((ints[92] & 0xff) as u8) // noble
+        .write_c((ints[93] & 0xff) as u8) // hero
         .write_c(0x00) // fishing
         .write_d(0)
         .write_d(0)
@@ -152,8 +153,9 @@ pub fn encode_user_info(
 /// `24..=26` hair, hair_color, face;
 /// `27..=30` clan_id, crest_id, ally_id, ally_crest_id;
 /// `31..=35` standing, running, dead, mount_type, private_store_type;
-/// `36..=41` abnormal_mask, swimming, eval_score, mount_npc_id, enchant_effect, large_crest_id.
-pub const CHAR_INFO_INTS_LEN: usize = 42;
+/// `36..=41` abnormal_mask, swimming, eval_score, mount_npc_id, enchant_effect, large_crest_id;
+/// `42..=43` is_noble, is_hero.
+pub const CHAR_INFO_INTS_LEN: usize = 44;
 /// Fixed `f64` slot layout for `encode_char_info`: `[move_mult, atk_spd_mult, radius, size]`.
 pub const CHAR_INFO_F64S_LEN: usize = 4;
 
@@ -246,8 +248,8 @@ pub fn encode_char_info(
         .write_c((ints[40] & 0xff) as u8) // enchant_effect
         .write_c(0x00) // team circle
         .write_d(ints[41]) // large_crest_id
-        .write_c(0x00) // noble
-        .write_c(0x00) // hero
+        .write_c((ints[42] & 0xff) as u8) // noble
+        .write_c((ints[43] & 0xff) as u8) // hero
         .write_c(0x00) // fishing
         .write_d(0)
         .write_d(0)
@@ -593,6 +595,31 @@ mod tests {
         assert_eq!(cr.read_d().unwrap(), 0);
         assert_eq!(cr.read_d().unwrap(), 2_000_002);
         assert_eq!(cr.read_s().unwrap(), "Other");
+
+        // Verify noble/hero aura flag bytes precede fishing(1) + 3*d(12) + name_color(0x00ff_ffff).
+        let read_noble_hero = |pkt: &[u8]| -> (u8, u8, u8) {
+            let marker = 0x00ff_ffffu32.to_le_bytes();
+            let pos = pkt
+                .windows(4)
+                .rposition(|w| w == marker)
+                .expect("name_color marker 0x00ffffff");
+            (pkt[pos - 15], pkt[pos - 14], pkt[pos - 13])
+        };
+        let mut ui_h = [0i32; USER_INFO_INTS_LEN];
+        ui_h[92] = 1;
+        ui_h[93] = 1;
+        let ubuf_h = encode_user_info(&ui_h, &uf, "Hero", "Title", &[]);
+        assert_eq!(read_noble_hero(&ubuf_h), (1, 1, 0), "UserInfo noble/hero/fishing");
+        let ubuf_0 = encode_user_info(&ui, &uf, "Hero", "Title", &[]);
+        assert_eq!(read_noble_hero(&ubuf_0), (0, 0, 0), "UserInfo zero control");
+
+        let mut ci_h = [0i32; CHAR_INFO_INTS_LEN];
+        ci_h[42] = 1;
+        ci_h[43] = 1;
+        let cbuf_h = encode_char_info(&ci_h, &[1.0, 1.0, 8.0, 24.0], "Other", "Shop", &[]);
+        assert_eq!(read_noble_hero(&cbuf_h), (1, 1, 0), "CharInfo noble/hero/fishing");
+        let cbuf_0 = encode_char_info(&ci, &[1.0, 1.0, 8.0, 24.0], "Other", "Shop", &[]);
+        assert_eq!(read_noble_hero(&cbuf_0), (0, 0, 0), "CharInfo zero control");
 
         let mut ni = [0i32; NPC_INFO_INTS_LEN];
         ni[0] = 3_000_001;

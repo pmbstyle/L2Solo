@@ -399,6 +399,7 @@ impl GameRuntime {
             if amount_req > item.amount
                 || (!stackable && amount_req != 1)
                 || is_drop_restricted(item.self_id)
+                || super::olympiad::is_hero_weapon_undroppable(item.self_id)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);

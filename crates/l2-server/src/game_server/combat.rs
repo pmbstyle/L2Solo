@@ -216,7 +216,10 @@ fn apply_damage_inner(
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
 ) -> i32 {
-    if attacker_id != target_id && !super::arena::check_arena_interaction(state, attacker_id, target_id).0
+    if attacker_id != target_id
+        && (!super::arena::check_arena_interaction(state, attacker_id, target_id).0
+            || super::olympiad::check_olympiad_interaction(state, attacker_id, target_id)
+                .is_some_and(|(can_interact, _)| !can_interact))
     {
         return 0;
     }
@@ -655,6 +658,14 @@ fn apply_damage_to_player(
     let hp_dmg = (dmg - cp_absorbed).max(0.0);
     let new_hp = (snap.hp - hp_dmg).max(0.0);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
+    if hp_lost > 0 || cp_absorbed > 0.0 {
+        super::olympiad::on_player_damage(
+            state,
+            attacker_id,
+            player_id,
+            (hp_dmg + cp_absorbed).round() as i32,
+        );
+    }
     let _ = state.hot_world.set_vitals(
         player_id,
         new_hp,
@@ -698,6 +709,7 @@ fn apply_damage_to_player(
             .set_flags(player_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
         let _ = state.hot_world.stop_movement(player_id);
         super::arena::on_player_death(state, player_id, attacker_id);
+        super::olympiad::on_player_death(state, player_id, attacker_id);
         if let Some((world_data, store)) = refresh {
             let _ = super::death::on_player_died(
                 world_data,
@@ -1134,9 +1146,11 @@ impl GameRuntime {
             return;
         };
 
-        // Giran Arena combat isolation (`arena.combat_isolation`).
+        // Giran Arena and Olympiad combat isolation.
         if player_id != target_u32
-            && !super::arena::check_arena_interaction(state, player_id, target_u32).0
+            && (!super::arena::check_arena_interaction(state, player_id, target_u32).0
+                || super::olympiad::check_olympiad_interaction(state, player_id, target_u32)
+                    .is_some_and(|(can_interact, _)| !can_interact))
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);

@@ -383,8 +383,13 @@ fn target_is_valid(
         return Err(None);
     };
     let target_i64 = i64::from(target_id);
-    // Giran Arena combat isolation (`arena.combat_isolation`).
+    // Giran Arena and Olympiad combat isolation.
     if !super::arena::check_arena_interaction(state, player_id, target_id).0 {
+        return Err(None);
+    }
+    if super::olympiad::check_olympiad_interaction(state, player_id, target_id)
+        .is_some_and(|(can_interact, _)| !can_interact)
+    {
         return Err(None);
     }
     if super::arena::is_arena_opponent(state, target_id) {
@@ -2712,7 +2717,10 @@ fn apply_combat_point_damage(
 
     let mut targets = Vec::new();
     if cast.target_id != player_id && !in_caster_party(i64::from(cast.target_id)) {
-        let primary_ok = if !super::arena::check_arena_interaction(state, player_id, cast.target_id).0 {
+        let primary_ok = if !super::arena::check_arena_interaction(state, player_id, cast.target_id).0
+            || super::olympiad::check_olympiad_interaction(state, player_id, cast.target_id)
+                .is_some_and(|(can_interact, _)| !can_interact)
+        {
             false
         } else if super::arena::is_arena_opponent(state, cast.target_id) {
             super::arena::opponent_alive(state, cast.target_id)
@@ -3178,7 +3186,7 @@ fn apply_skill_recall(
                 has_session: true,
                 alive,
                 private_store: private_store_type != 0,
-                olympiad: false,
+                olympiad: super::olympiad::is_in_active_olympiad_match(state, i64::from(tid)),
                 has_clan_hall: false,
                 has_castle: castle_id > 0,
                 karma: i64::from(karma),

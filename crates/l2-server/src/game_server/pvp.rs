@@ -231,6 +231,11 @@ pub(super) fn mark_attack_on_bot(
     if !can_interact || suppress {
         return;
     }
+    if super::olympiad::check_olympiad_interaction(state, player_id, target_id)
+        .is_some_and(|(ok, sup)| !ok || sup)
+    {
+        return;
+    }
     if entity_in_giran_arena(state, player_id) && entity_in_giran_arena(state, target_id) {
         return;
     }
@@ -331,6 +336,11 @@ pub(super) fn on_bot_killed(
     let bot_i64 = i64::from(bot_id);
     let (can_interact, suppress) = super::arena::check_arena_interaction(state, attacker_id, bot_id);
     if !can_interact || suppress {
+        return;
+    }
+    if super::olympiad::check_olympiad_interaction(state, attacker_id, bot_id)
+        .is_some_and(|(ok, sup)| !ok || sup)
+    {
         return;
     }
     if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {

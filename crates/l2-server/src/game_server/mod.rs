@@ -72,6 +72,7 @@ mod movement;
 mod npc_dialog;
 mod npc_world;
 mod observer_bridge;
+mod olympiad;
 mod party;
 mod party_rewards;
 mod packets;
@@ -275,6 +276,9 @@ struct PlayerActorView {
     /// C4 Weight Penalty (skill 4270) grade 0..4; reported via EtcStatusUpdate
     /// and enforced by the movement/attack/skill guards.
     weight_penalty: i32,
+    /// C4 Noblesse and active Hero aura flags for UserInfo/CharInfo.
+    is_noble: bool,
+    is_hero: bool,
 }
 
 impl PlayerActorView {
@@ -1358,6 +1362,7 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        olympiad::tick_olympiad(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,

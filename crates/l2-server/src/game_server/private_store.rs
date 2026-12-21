@@ -537,6 +537,7 @@ impl GameRuntime {
                 if is_restricted_store_item(&self.world_data, item)
                     || qty > item.amount
                     || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+                    || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     break;
                 }

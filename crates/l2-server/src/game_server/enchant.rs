@@ -56,6 +56,9 @@ fn validate_enchant_plan<'a>(
     let target = items
         .iter()
         .find(|it| it.id == target_object_id && it.amount > 0)?;
+    if super::olympiad::is_hero_weapon_unenchantable(target.self_id) {
+        return None;
+    }
     let scroll_rule = resolve_enchant_scroll(scroll.self_id)?;
 
     let tmpl = world_data.static_world.get_item(target.self_id)?;

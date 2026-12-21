@@ -144,6 +144,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
             )
         })
         .unwrap_or(0);
+    let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
     let stat_ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -157,6 +158,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
         now_ms,
         pvp_flag,
         siege_relation,
+        is_noble,
+        is_hero,
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
@@ -390,6 +393,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             )
         })
         .unwrap_or(0);
+    let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
     let stat_ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -403,6 +407,8 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         now_ms,
         pvp_flag,
         siege_relation,
+        is_noble,
+        is_hero,
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
