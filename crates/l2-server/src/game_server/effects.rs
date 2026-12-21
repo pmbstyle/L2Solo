@@ -19,7 +19,7 @@ use l2_hot_combat_core::{
     abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, is_effect_active,
     js_round, limit_packet_effects, ordered_effect_indices, resolve_effect_stack_order,
     select_slot_evictions, EffectImpairments, EffectKind, EffectStackMeta, EffectStatModifiers,
-    SELF_PACKET_LIMIT,
+    HP_REGEN_UP_SKILL_IDS as HP_REGEN_SKILL_IDS, SELF_PACKET_LIMIT,
 };
 use l2_quest_core::json::JsonValue as OutJson;
 use l2_skills_core::skill_rules::{resolve_rule, ResolvedTick, SkillSemantic, StatValue};
@@ -29,7 +29,6 @@ use crate::json::{parse_json, JsonValue};
 use super::*;
 
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
-const HP_REGEN_SKILL_IDS: [u32; 3] = [1044, 2139, 4326];
 const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
@@ -867,11 +866,56 @@ fn parse_conditional_stats(
 }
 
 /// Serializes active non-debuff, non-toggle buffs into JS-compatible `characters.effects` JSON.
+const MAX_PERSISTED_TICK_INTERVAL_MS: u64 = 3_600_000;
+const MAX_PERSISTED_TICK_REMAINING: u32 = 1_000;
+
+fn periodic_tick_to_json(tick: &PeriodicTick, now_ms: u64, unix_ms: u64) -> OutJson {
+    let next_abs = unix_ms.saturating_add(tick.next_at_ms.saturating_sub(now_ms));
+    OutJson::Object(vec![
+        ("intervalMs".to_string(), OutJson::Number(tick.interval_ms.min(MAX_PERSISTED_TICK_INTERVAL_MS) as f64)),
+        ("remaining".to_string(), OutJson::Number(f64::from(tick.remaining.min(MAX_PERSISTED_TICK_REMAINING)))),
+        ("amount".to_string(), OutJson::Number(tick.amount)),
+        ("nextAt".to_string(), OutJson::Number(next_abs as f64)),
+    ])
+}
+
+fn parse_periodic_tick_json(val: Option<&JsonValue>, now_ms: u64, unix_ms: u64) -> Option<PeriodicTick> {
+    let obj = val?.as_object()?;
+    let interval_ms = obj.get("intervalMs").and_then(JsonValue::as_f64).unwrap_or(0.0);
+    let remaining = obj.get("remaining").and_then(JsonValue::as_f64).unwrap_or(0.0);
+    let amount = obj.get("amount").and_then(JsonValue::as_f64).unwrap_or(0.0);
+    if !interval_ms.is_finite()
+        || interval_ms <= 0.0
+        || interval_ms > MAX_PERSISTED_TICK_INTERVAL_MS as f64
+        || !remaining.is_finite()
+        || remaining <= 0.0
+        || remaining > f64::from(MAX_PERSISTED_TICK_REMAINING)
+        || !amount.is_finite()
+        || amount <= 0.0
+    {
+        return None;
+    }
+    let next_abs = obj.get("nextAt").and_then(JsonValue::as_f64).unwrap_or(0.0);
+    let delta_ms = if next_abs.is_finite() && next_abs > (unix_ms as f64) {
+        ((next_abs - (unix_ms as f64)).round() as u64).min(MAX_PERSISTED_TICK_INTERVAL_MS)
+    } else {
+        interval_ms.round() as u64
+    };
+    Some(PeriodicTick {
+        interval_ms: (interval_ms.round() as u64).clamp(1, MAX_PERSISTED_TICK_INTERVAL_MS),
+        remaining: (remaining.round() as u32).clamp(1, MAX_PERSISTED_TICK_REMAINING),
+        amount,
+        next_at_ms: now_ms.saturating_add(delta_ms.max(1)),
+    })
+}
+
 pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> String {
     let unix_ms = unix_now_ms();
     let mut rows = Vec::new();
     for eff in effects {
-        if eff.kind == EffectKind::Debuff || eff.toggle {
+        // Toggles are not persisted until `session.toggle_states` reconstruction on
+        // login is implemented (otherwise they become free permanent effects).
+        if eff.toggle {
             continue;
         }
         let Some(exp) = eff.expires_at_ms else {
@@ -880,8 +924,14 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
         if exp <= now_ms {
             continue;
         }
-        let abs_expires_at = unix_ms.saturating_add(exp.saturating_sub(now_ms));
-        // JS persists effect stats as one object that may contain booleans
+        let abs_expires_val =
+            OutJson::Number(unix_ms.saturating_add(exp.saturating_sub(now_ms)) as f64);
+        let eff_type = if eff.kind == EffectKind::Debuff {
+            "debuff"
+        } else {
+            "buff"
+        };
+        // Persist effect stats as one object that may contain booleans
         // (e.g. `physicalMute`, `magicMute`, `immobile`); keep both kinds.
         let mut stat_fields: Vec<(String, OutJson)> = eff
             .stats
@@ -896,7 +946,7 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
             ("key".to_string(), OutJson::String(eff.key.clone())),
             ("id".to_string(), OutJson::Number(f64::from(eff.id))),
             ("level".to_string(), OutJson::Number(f64::from(eff.level))),
-            ("type".to_string(), OutJson::String("buff".to_string())),
+            ("type".to_string(), OutJson::String(eff_type.to_string())),
             ("name".to_string(), OutJson::String(eff.name.clone())),
             (
                 "category".to_string(),
@@ -911,25 +961,36 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
             ),
             ("stackOrder".to_string(), OutJson::Number(eff.stack_order)),
             ("dispellable".to_string(), OutJson::Bool(eff.dispellable)),
-            ("toggle".to_string(), OutJson::Bool(false)),
+            ("toggle".to_string(), OutJson::Bool(eff.toggle)),
             ("stats".to_string(), stats_obj),
             (
                 "conditionalStats".to_string(),
                 conditional_stats_to_json(eff),
             ),
-            (
-                "expiresAt".to_string(),
-                OutJson::Number(abs_expires_at as f64),
-            ),
+            ("expiresAt".to_string(), abs_expires_val),
             ("sequence".to_string(), OutJson::Number(eff.sequence as f64)),
         ];
+        if let Some(ref tick) = eff.dot {
+            fields.push(("dot".to_string(), periodic_tick_to_json(tick, now_ms, unix_ms)));
+        }
+        if let Some(ref tick) = eff.hot {
+            fields.push(("hot".to_string(), periodic_tick_to_json(tick, now_ms, unix_ms)));
+        }
+        if let Some(ref tick) = eff.mana_dot {
+            fields.push(("manaDot".to_string(), periodic_tick_to_json(tick, now_ms, unix_ms)));
+        }
+        if let Some(ref tick) = eff.mana_hot {
+            fields.push(("manaHot".to_string(), periodic_tick_to_json(tick, now_ms, unix_ms)));
+        }
         fields.shrink_to_fit();
         rows.push(OutJson::Object(fields));
     }
     OutJson::Array(rows).to_json_string()
 }
 
-/// Restores non-expired active buffs from `characters.effects` JSON (`CharacterStatus.restoreEffects`).
+/// Restores non-expired active effects (buffs, debuffs, periodic ticks) from
+/// `characters.effects` JSON (`CharacterStatus.restoreEffects`). Toggles are skipped
+/// until `session.toggle_states` login reconstruction is wired.
 pub(super) fn restore_effects_from_json(
     raw_json: &str,
     now_ms: u64,
@@ -949,11 +1010,16 @@ pub(super) fn restore_effects_from_json(
             continue;
         };
         let eff_type = obj.get("type").and_then(JsonValue::as_str).unwrap_or("buff");
+        let kind = if eff_type.eq_ignore_ascii_case("debuff") {
+            EffectKind::Debuff
+        } else {
+            EffectKind::Buff
+        };
         let toggle = obj
             .get("toggle")
             .and_then(JsonValue::as_bool)
             .unwrap_or(false);
-        if eff_type == "debuff" || toggle {
+        if toggle {
             continue;
         }
         let key = obj
@@ -962,14 +1028,18 @@ pub(super) fn restore_effects_from_json(
             .unwrap_or("")
             .trim();
         let id = obj.get("id").and_then(JsonValue::as_u32).unwrap_or(0);
+        if key.is_empty() || id == 0 {
+            continue;
+        }
         let abs_exp = obj
             .get("expiresAt")
             .and_then(JsonValue::as_f64)
             .unwrap_or(0.0);
-        if key.is_empty() || id == 0 || !abs_exp.is_finite() || abs_exp <= (unix_ms as f64) {
+        if !abs_exp.is_finite() || abs_exp <= (unix_ms as f64) {
             continue;
         }
         let remaining_ms = (abs_exp - (unix_ms as f64)).max(1.0).round() as u64;
+        let expires_at_ms = Some(now_ms.saturating_add(remaining_ms));
         let level = obj.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
         let name = obj
             .get("name")
@@ -994,7 +1064,9 @@ pub(super) fn restore_effects_from_json(
         if let Some(stats_map) = obj.get("stats").and_then(JsonValue::as_object) {
             for (k, v) in stats_map {
                 if let Some(n) = v.as_f64() {
-                    stats.push((k.clone(), n));
+                    if n.is_finite() {
+                        stats.push((k.clone(), n));
+                    }
                 } else if let Some(b) = v.as_bool() {
                     bool_stats.push((k.clone(), b));
                 }
@@ -1014,27 +1086,31 @@ pub(super) fn restore_effects_from_json(
             .filter(|v| v.is_finite() && *v > 0.0)
             .map(|v| v as u64)
             .unwrap_or(0);
+        let dot = parse_periodic_tick_json(obj.get("dot"), now_ms, unix_ms);
+        let hot = parse_periodic_tick_json(obj.get("hot"), now_ms, unix_ms);
+        let mana_dot = parse_periodic_tick_json(obj.get("manaDot"), now_ms, unix_ms);
+        let mana_hot = parse_periodic_tick_json(obj.get("manaHot"), now_ms, unix_ms);
 
         let effect = ActiveEffect {
             key: key.to_string(),
             id,
             level: level.max(1),
             name,
-            kind: EffectKind::Buff,
+            kind,
             category,
             stack_family,
             stack_order,
             dispellable,
-            toggle: false,
+            toggle,
             stats,
             conditional_stats,
             bool_stats,
-            dot: None,
-            hot: None,
-            mana_dot: None,
-            mana_hot: None,
+            dot,
+            hot,
+            mana_dot,
+            mana_hot,
             source_id: 0,
-            expires_at_ms: Some(now_ms.saturating_add(remaining_ms)),
+            expires_at_ms,
             sequence: seq,
         };
         let _ = apply_to_store(&mut restored, next_seq, effect, now_ms);
@@ -2303,7 +2379,7 @@ mod tests {
         let json = serialize_effects_json(std::slice::from_ref(&eff), now);
         assert!(json.contains("\"conditionalStats\""), "conditionalStats persisted: {json}");
         assert!(json.contains("\"silentMoving\":true"), "bool stats persisted in stats: {json}");
-        assert!(!json.contains("\"dot\""), "periodic tick state is not persisted: {json}");
+        assert!(json.contains("\"dot\""), "periodic tick state is persisted: {json}");
         let mut next_seq = 2;
         let restored = restore_effects_from_json(&json, now + 500, &mut next_seq);
         assert_eq!(restored.len(), 1, "buff restored");
@@ -2315,10 +2391,43 @@ mod tests {
         );
         assert_eq!(r.conditional_stats, eff.conditional_stats);
         assert_eq!(r.bool_stats, eff.bool_stats);
-        assert!(
-            r.dot.is_none() && r.hot.is_none(),
-            "DoT/HoT tick state is not restored (documented persistence gap)"
-        );
+        let rdot = r.dot.as_ref().expect("DoT tick state restored");
+        let rhot = r.hot.as_ref().expect("HoT tick state restored");
+        assert_eq!(rdot.amount, 10.0);
+        assert_eq!(rdot.remaining, 3);
+        assert_eq!(rdot.interval_ms, 1000);
+        assert_eq!(rhot.amount, 20.0);
+        assert_eq!(rhot.remaining, 3);
+
+        // Debuff with mana_dot/mana_hot round-trips; expired debuff and toggles are dropped.
+        let mut debuff = make(vec![("pAtkMul".to_string(), 0.9)], Vec::new(), Vec::new(), None, None);
+        debuff.key = "test_debuff".to_string();
+        debuff.id = 9903;
+        debuff.kind = EffectKind::Debuff;
+        debuff.mana_dot = Some(tick(7.0));
+        debuff.mana_hot = Some(tick(3.0));
+        let mut toggle_eff = make(vec![("pAtkAdd".to_string(), 10.0)], Vec::new(), Vec::new(), None, None);
+        toggle_eff.key = "test_toggle".to_string();
+        toggle_eff.id = 9904;
+        toggle_eff.toggle = true;
+        toggle_eff.expires_at_ms = None;
+        let mut expired_debuff = debuff.clone();
+        expired_debuff.key = "expired_debuff".to_string();
+        expired_debuff.id = 9905;
+        expired_debuff.expires_at_ms = Some(now);
+        let mixed_json = serialize_effects_json(&[debuff, toggle_eff, expired_debuff], now);
+        assert!(!mixed_json.contains("test_toggle"), "toggles must not persist until toggle_states restores");
+        assert!(!mixed_json.contains("expired_debuff"), "expired debuffs must not persist");
+        let mut seq2 = 1;
+        let mixed_restored = restore_effects_from_json(&mixed_json, now, &mut seq2);
+        assert_eq!(mixed_restored.len(), 1);
+        assert_eq!(mixed_restored[0].kind, EffectKind::Debuff);
+        assert_eq!(mixed_restored[0].mana_dot.as_ref().map(|t| t.amount), Some(7.0));
+        assert_eq!(mixed_restored[0].mana_hot.as_ref().map(|t| t.amount), Some(3.0));
+
+        // Corrupt oversized periodic ticks are rejected by parse_periodic_tick_json.
+        let bad_tick = parse_json("{\"intervalMs\":999999999,\"remaining\":999999,\"amount\":10,\"nextAt\":0}").unwrap();
+        assert!(parse_periodic_tick_json(Some(&bad_tick), now, unix_now_ms()).is_none());
         assert!(r.has_stats());
         // has_stats also holds when only conditional stats are present, and stays
         // false for a periodic-only effect with no stat payload.

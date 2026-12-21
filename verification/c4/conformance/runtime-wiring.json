@@ -467,6 +467,19 @@
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
     },
+    "crit.magic": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "magic_critical_rate"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "resolve_magic_skill_hit"
+        }
+      ]
+    },
     "crit.physical": {
       "status": "runtime-wired",
       "calls": [
@@ -557,6 +570,15 @@
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "resolve_melee_hit"
+        }
+      ]
+    },
+    "damage.rounding_and_minimum": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "resolve_damage_edge_rounding"
         }
       ]
     },
@@ -727,6 +749,20 @@
           "symbol": "dot_tick_damage"
         }
       ]
+    },
+    "effect.stack_displacement": {
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "check_effect_displacement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "kind": "const",
+          "symbol": "HP_REGEN_SKILL_IDS"
+        }
+      ],
+      "status": "runtime-wired"
     },
     "enchant.chance_and_safe": {
       "status": "runtime-wired",
@@ -2023,6 +2059,15 @@
         }
       ]
     },
+    "sets.armor_set_bonus": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/stat_sources.rs",
+          "symbol": "active_set_indices"
+        }
+      ]
+    },
     "seven_signs.certificates": {
       "status": "runtime-wired",
       "calls": [
@@ -2166,6 +2211,15 @@
         }
       ]
     },
+    "shot.item_grade_compatibility": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/shots.rs",
+          "symbol": "is_compatible"
+        }
+      ]
+    },
     "shot.loading_consumption": {
       "status": "runtime-wired",
       "calls": [
@@ -2277,6 +2331,28 @@
         }
       ]
     },
+    "skill.aggro_effects": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "aggro_hate_for_skill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "aggro_reduce_amount"
+        }
+      ]
+    },
+    "skill.area_and_party_targets": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "select_skill_targets"
+        }
+      ]
+    },
     "skill.cast_timeline": {
       "status": "runtime-wired",
       "calls": [
@@ -2287,6 +2363,27 @@
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
           "symbol": "compute_skill_cool_time_ms"
+        }
+      ]
+    },
+    "skill.cleanse_cancel_bane": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "cleanse_matches"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "select_cancel_effects"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "select_bane_effects"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "select_negate_effects"
         }
       ]
     },
@@ -2304,6 +2401,23 @@
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
           "symbol": "balance_life"
+        }
+      ]
+    },
+    "skill.heal": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "calc_heal_percent"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "calc_heal_with_gain_mul"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "calc_heal_clamped"
         }
       ]
     },
@@ -2715,6 +2829,19 @@
           "symbol": "is_warehouse_npc"
         }
       ]
+    },
+    "weight.penalty_grade_and_effects": {
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/items.rs",
+          "symbol": "weight_penalty_blocks_combat"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/items.rs",
+          "symbol": "weight_penalty_blocks_move"
+        }
+      ],
+      "status": "runtime-wired"
     },
     "zone.arena_giran": {
       "status": "runtime-wired",

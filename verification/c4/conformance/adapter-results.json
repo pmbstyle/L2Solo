@@ -416,10 +416,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 19,
       "ruleId": "crit.magic",
-      "supported": 16,
-      "unsupported": 3,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
@@ -516,10 +516,10 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 17,
       "ruleId": "damage.rounding_and_minimum",
-      "supported": 8,
-      "unsupported": 9,
+      "supported": 17,
+      "unsupported": 0,
       "vectors": 17
     },
     {
@@ -696,10 +696,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 8,
       "ruleId": "effect.damage_reflection",
-      "supported": 4,
-      "unsupported": 5,
+      "supported": 8,
+      "unsupported": 1,
       "vectors": 9
     },
     {
@@ -736,10 +736,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "effect.stack_displacement",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -2106,10 +2106,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 15,
       "ruleId": "regen.posture_residence",
-      "supported": 11,
-      "unsupported": 5,
+      "supported": 15,
+      "unsupported": 1,
       "vectors": 16
     },
     {
@@ -2346,10 +2346,10 @@
       "executed": 14,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 14,
       "ruleId": "sets.armor_set_bonus",
-      "supported": 13,
-      "unsupported": 1,
+      "supported": 14,
+      "unsupported": 0,
       "vectors": 14
     },
     {
@@ -2536,10 +2536,10 @@
       "executed": 86,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 77,
+      "pass": 86,
       "ruleId": "shot.item_grade_compatibility",
-      "supported": 77,
-      "unsupported": 9,
+      "supported": 86,
+      "unsupported": 0,
       "vectors": 86
     },
     {
@@ -2646,20 +2646,20 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 15,
       "ruleId": "skill.aggro_effects",
-      "supported": 7,
-      "unsupported": 8,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 15,
       "ruleId": "skill.area_and_party_targets",
-      "supported": 9,
-      "unsupported": 6,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -2676,10 +2676,10 @@
       "executed": 27,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 27,
       "ruleId": "skill.cleanse_cancel_bane",
-      "supported": 6,
-      "unsupported": 21,
+      "supported": 27,
+      "unsupported": 0,
       "vectors": 27
     },
     {
@@ -2696,10 +2696,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 18,
       "ruleId": "skill.heal",
-      "supported": 9,
-      "unsupported": 9,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -3106,10 +3106,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "weight.penalty_grade_and_effects",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7305,
     "fail": 0,
-    "pass": 6923,
+    "pass": 6999,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 293,
-    "supported": 6923,
-    "unsupported": 382,
+    "supported": 6999,
+    "unsupported": 306,
     "vectors": 7428
   },
   "unsupported": [
@@ -3400,60 +3400,6 @@
       "vectorId": "geodata-proof-inventory"
     },
     {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "edge-perfect-block"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "edge-magic-half-0.5"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "edge-magic-half-1.5"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "edge-magic-half-2.4"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "edge-magic-full-resist"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "trunc-0.5"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "trunc-1.5"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "trunc-2.4"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "trunc-negative-0.6"
-    },
-    {
       "file": "damage-modifiers.json",
       "message": "damage.target_modifiers: static NPC data-audit vector",
       "ruleId": "damage.target_modifiers",
@@ -3473,12 +3419,6 @@
     },
     {
       "file": "effects.json",
-      "message": "effect.stack_displacement: data-audit vector",
-      "ruleId": "effect.stack_displacement",
-      "vectorId": "stack-family-order-audit"
-    },
-    {
-      "file": "effects.json",
       "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)",
       "ruleId": "effect.expiry_persistence",
       "vectorId": "restore-persist-all-policy-audit"
@@ -3491,31 +3431,7 @@
     },
     {
       "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "skill-reflect-reflect-below"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "skill-reflect-reflect-above"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "skill-reflect-reflect-zero"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "skill-reflect-reflect-at-boundary"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: data-audit vector",
+      "message": "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)",
       "ruleId": "effect.damage_reflection",
       "vectorId": "reflect-source-audit"
     },
@@ -4124,24 +4040,6 @@
       "message": "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
       "ruleId": "geodata.los",
       "vectorId": "missing-region-treated-clear"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline",
-      "ruleId": "crit.magic",
-      "vectorId": "magic-noncrit"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline",
-      "ruleId": "crit.magic",
-      "vectorId": "magic-crit"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.magic: static skill data-audit vector has no pure-core evaluator",
-      "ruleId": "crit.magic",
-      "vectorId": "data-audit-mcrit-rate-skills"
     },
     {
       "file": "karma-pk.json",
@@ -4763,31 +4661,7 @@
     },
     {
       "file": "regen.json",
-      "message": "regen.posture_residence: residence rate formula has no pure-core helper",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "residence-no-residence"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: residence rate formula has no pure-core helper",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "residence-hall-20"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: residence rate formula has no pure-core helper",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "residence-castle-30"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: residence rate formula has no pure-core helper",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "residence-hall-castle"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: data-audit vector",
+      "message": "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function",
       "ruleId": "regen.posture_residence",
       "vectorId": "npc-unscaled-audit"
     },
@@ -4811,7 +4685,7 @@
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-5606'",
+      "message": "sa.weapon_procs: proc-5606 chance not found in weapon_sa.json",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-5606"
     },
@@ -4826,12 +4700,6 @@
       "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-magic-paralyze-bindings"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sets.armor_set_bonus: conditional/audit shape",
-      "ruleId": "sets.armor_set_bonus",
-      "vectorId": "armor-set-conditional-audit"
     },
     {
       "file": "seven-signs.json",
@@ -4940,60 +4808,6 @@
       "message": "shop.castle_tax: unrecognized vector shape",
       "ruleId": "shop.castle_tax",
       "vectorId": "residence-tax-complement-audit"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-2"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-69"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-10"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-2369"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-6"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-5285"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-271"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: weapon template rank/cost requires data loader",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-4824"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.item_grade_compatibility: unknown vector shape",
-      "ruleId": "shot.item_grade_compatibility",
-      "vectorId": "weapon-audit-totals"
     },
     {
       "file": "siege-rules.json",
@@ -5122,270 +4936,6 @@
       "vectorId": "hq-already-placed"
     },
     {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-gain-hp-1.2"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-gain-hp-cap"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-healpercent-10"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-healpercent-33"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-healpercent-round"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-heal-static-ignores-gain"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-heal-cleans-before"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-heal-clamp-to-max"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
-      "ruleId": "skill.heal",
-      "vectorId": "heal-heal-overshoot-clamp"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-level-0"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-level-1"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-level-2"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-level-5"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-level-10"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "bane-roll-fail"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-buff-rate-rolls"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-maxcancelled-1"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-maxcancelled-2-roll-fail"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-skip-nondispellable-and-debuff"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-zero-maxcancelled-unlimited"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-magiclevel-ignored"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cancel-land-fail"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-stun-shock"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-mute-both"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-buff-power-0-all"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-buff-power-6"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-buff-power-9"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-combined-types"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-maxcancelled-ignored"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "negate-land-fail"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-area-radius-100"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-area-radius-600"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-party-radius-200"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-party-radius-0"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-front-area-100"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
-      "ruleId": "skill.area_and_party_targets",
-      "vectorId": "targets-front-area-behind-caster"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-hate-10-1"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-hate-100-20"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-hate-150-43"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-hate-500-78"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-hate-0-20"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-reduce-reduce-50"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-reduce-reduce-to-zero"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper",
-      "ruleId": "skill.aggro_effects",
-      "vectorId": "aggro-reduce-reduce-zero-removes-all"
-    },
-    {
       "file": "skill-targets-summon.json",
       "message": "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map",
       "ruleId": "summon.servitor_lifecycle",
@@ -5420,12 +4970,6 @@
       "message": "spawn.managed_spawns: prose questExclusiveHandling audit",
       "ruleId": "spawn.managed_spawns",
       "vectorId": "special-groups-audit"
-    },
-    {
-      "file": "weight-penalty.json",
-      "message": "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "vectorId": "weight-effect-table"
     },
     {
       "file": "zones-water.json",

@@ -826,10 +826,49 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
 
 fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    if s(inputs, "audit") == Some("grade effects") {
+        use l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects;
+        let Some(expected) = vector.get("expected") else {
+            return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
+        };
+        let sample_loads = [10.0, 55.0, 70.0, 85.0, 100.0];
+        let mut run_spd = Vec::with_capacity(5);
+        let mut regen = Vec::with_capacity(5);
+        let mut wire_mul = Vec::with_capacity(5);
+        let mut blocks_combat = Vec::with_capacity(5);
+        let mut blocks_move = Vec::with_capacity(5);
+        for load in sample_loads {
+            let (_g, rspd, reg, bc, bm) = c4_weight_penalty_effects(load, 100.0);
+            run_spd.push(json!(rspd));
+            regen.push(json!(reg));
+            let mul = f64::from(rspd) / 100.0;
+            wire_mul.push(if mul == mul.trunc() { json!(mul as i64) } else { json!(mul) });
+            blocks_combat.push(json!(bc));
+            blocks_move.push(json!(bm));
+        }
+        let mut diffs = Vec::new();
+        for (k, actual) in [
+            ("runSpdPct", Value::Array(run_spd.clone())),
+            ("wireRunSpdPct", Value::Array(run_spd.clone())),
+            ("provenRunSpdPct", Value::Array(run_spd)),
+            ("regenPct", Value::Array(regen.clone())),
+            ("hpRegenPct", Value::Array(regen.clone())),
+            ("mpRegenPct", Value::Array(regen)),
+            ("wireRunSpdMul", Value::Array(wire_mul)),
+            ("blocksCombat", Value::Array(blocks_combat)),
+            ("blocksMove", Value::Array(blocks_move)),
+        ] {
+            if let Some(exp_v) = expected.get(k) {
+                if exp_v != &actual {
+                    diffs.push(format!("{k}: expected {exp_v}, actual {actual}"));
+                }
+            }
+        }
+        return finish(diffs);
+    }
     if inputs.get("audit").is_some() {
         return Outcome::Unsupported(
-            "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator"
-                .into(),
+            "weight.penalty_grade_and_effects: unknown audit vector".into(),
         );
     }
     let (Some(load), Some(max_load)) = (number_field(inputs, "load"), number_field(inputs, "maxLoad")) else {

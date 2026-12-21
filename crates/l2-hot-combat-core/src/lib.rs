@@ -20,9 +20,11 @@ pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     can_use_basic_action, check_effect_displacement, cubic_slots, included_in_buff_count,
+    HP_REGEN_UP_SKILL_IDS, STACK_FAMILY_ORDER_STATS,
     is_effect_active,
     limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
-    select_slot_evictions, should_persist_effect_all, EffectImpairments, EffectKind,
+    select_slot_evictions, should_persist_effect_all, skill_reflects, residence_regen_rate,
+    EffectImpairments, EffectKind,
     EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,
     ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON, ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE,
     ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT,
@@ -1855,6 +1857,63 @@ pub fn resolve_magic_skill_hit(
         resisted: false,
         half_resisted,
     }
+}
+
+/// Pure C4 damage rounding/minimum edge-case resolver (`damage.rounding_and_minimum`).
+/// Returns `(native_damage, c4_magic_failure_damage, trunc)`.
+#[inline]
+pub fn resolve_damage_edge_rounding(raw: f64, kind: &str) -> (f64, Option<f64>, Option<f64>) {
+    let safe_raw = if raw.is_finite() { raw } else { 0.0 };
+    match kind {
+        "perfectBlock" => (1.0, None, None),
+        "magicHalf" => ((safe_raw * 0.5).trunc().max(0.0), None, None),
+        "magicResist" => (0.0, Some(1.0), None),
+        "truncTowardZero" => {
+            let t = safe_raw.trunc();
+            let norm = if t == 0.0 { 0.0 } else { t };
+            (norm.max(0.0), None, Some(norm))
+        }
+        _ => {
+            let r = js_round(safe_raw);
+            (r.max(0.0), None, None)
+        }
+    }
+}
+
+/// Canonical C4 unrounded magic skill raw damage (`91 * sqrt(mAtk) * power / mDef`).
+#[inline]
+pub fn c4_magic_raw_damage(m_atk: f64, power: f64, m_def: f64) -> f64 {
+    if m_atk.is_finite() && power.is_finite() && m_def.is_finite() && m_def > 0.0 {
+        91.0 * m_atk.max(0.0).sqrt() * power.max(0.0) / m_def
+    } else {
+        0.0
+    }
+}
+
+/// Pure C4 SA magic-proc extra damage (`sa.weapon_procs`, e.g. weapon 5606).
+#[inline]
+pub fn sa_proc_extra_damage(m_atk: f64, power: f64, m_def: f64) -> f64 {
+    c4_magic_raw_damage(m_atk, power, m_def)
+}
+
+/// Pure C4 combined magic crit rate, critical flag, and raw/final magic damage
+/// (`crit.magic`): delegates to `c4_magic_crit_rate_pct` (no clamp) and
+/// `c4_magic_raw_damage` with 4x multiplier on critical hit.
+#[inline]
+pub fn magic_crit_and_damage(
+    wit_factor: f64,
+    mul: f64,
+    add: f64,
+    m_atk: f64,
+    power: f64,
+    m_def: f64,
+    crit_roll: f64,
+) -> (f64, bool, f64) {
+    let rate = c4_magic_crit_rate_pct(wit_factor, mul, add);
+    let crit = crit_roll.is_finite() && crit_roll * 100.0 < rate;
+    let base = js_round(c4_magic_raw_damage(m_atk, power, m_def));
+    let dmg = if crit { base * 4.0 } else { base };
+    (rate, crit, dmg)
 }
 
 #[cfg(test)]

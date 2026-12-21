@@ -306,6 +306,346 @@ pub fn should_upsert_skill_level(stored_level: i32, resolved_level: i32) -> bool
     resolved_level > stored_level
 }
 
+// ---------------------------------------------------------------------------
+// Cancel / Bane / Negate selection (C4Spec/Skills.lean)
+// ---------------------------------------------------------------------------
+
+/// `C4Spec.Skills.cancelRate`: `clamp(150 / (1 + level), 25, 75)`.
+#[inline]
+pub fn cancel_rate(level: i64) -> f64 {
+    let lv = level.max(0) as f64;
+    (150.0 / (1.0 + lv)).clamp(25.0, 75.0)
+}
+
+/// `C4Spec.Skills.baneRate`: `clamp(180 / (1 + level), 40, 95)`.
+#[inline]
+pub fn bane_rate(level: i64) -> f64 {
+    let lv = level.max(0) as f64;
+    (180.0 / (1.0 + lv)).clamp(40.0, 95.0)
+}
+
+/// Minimal effect metadata used by pure bane/cancel/negate selection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CleanEffectEntry<'a> {
+    pub key: &'a str,
+    pub category: &'a str,
+    pub stack_family: Option<&'a str>,
+    pub kind_type: &'a str,
+    pub level: i64,
+    pub magic_level: i64,
+    pub dispellable: bool,
+    pub debuff: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CleanAttempt<'a> {
+    pub key: &'a str,
+    pub level: i64,
+    pub rate: f64,
+    pub roll: f64,
+    pub hit: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CleanSelection<'a> {
+    pub removed: Vec<&'a str>,
+    pub kept: Vec<&'a str>,
+    pub attempts: Vec<CleanAttempt<'a>>,
+    pub rate: f64,
+}
+
+/// Pure C4 cleanse skill-type check (`cleanse` | `healCleanse`).
+#[inline]
+pub fn is_cleanse_skill_type(skill_type: &str) -> bool {
+    matches!(skill_type, "cleanse" | "healCleanse")
+}
+
+/// Pure C4 heal-cleanse predicate (`skill.heal`): returns `true` for `healCleanse`.
+#[inline]
+pub fn skill_type_cleanses_before_heal(skill_type: &str) -> bool {
+    skill_type == "healCleanse"
+}
+
+/// Pure bane selection: removes dispellable non-debuff effects matching `family`
+/// when `roll * 100 < bane_rate(level)`. Uses one shared `roll` across the family
+/// (matching the C4 bane oracle contract).
+pub fn select_bane_effects<'a>(
+    effects: &[CleanEffectEntry<'a>],
+    family: &str,
+    level: i64,
+    roll: f64,
+) -> CleanSelection<'a> {
+    let rate = bane_rate(level);
+    let hit = roll.is_finite() && roll * 100.0 < rate;
+    let mut removed = Vec::new();
+    let mut kept = Vec::new();
+    for e in effects {
+        let candidate = !e.debuff && e.dispellable && e.stack_family == Some(family);
+        if candidate && hit {
+            removed.push(e.key);
+        } else {
+            kept.push(e.key);
+        }
+    }
+    CleanSelection {
+        removed,
+        kept,
+        attempts: Vec::new(),
+        rate,
+    }
+}
+
+/// Pure cancel selection: rolls each dispellable non-debuff effect against
+/// `cancel_rate(e.level)` in order, stopping when `max_cancelled > 0` hits reach the cap.
+pub fn select_cancel_effects<'a>(
+    effects: &[CleanEffectEntry<'a>],
+    max_cancelled: usize,
+    rolls: &[f64],
+    landed: bool,
+) -> CleanSelection<'a> {
+    if !landed {
+        return CleanSelection {
+            removed: Vec::new(),
+            kept: effects.iter().map(|e| e.key).collect(),
+            attempts: Vec::new(),
+            rate: 0.0,
+        };
+    }
+    let mut removed = Vec::new();
+    let mut kept = Vec::new();
+    let mut attempts = Vec::new();
+    let mut roll_idx = 0usize;
+    let mut capped = false;
+    for e in effects {
+        let candidate = !e.debuff && e.dispellable;
+        if candidate && !capped {
+            let rate = cancel_rate(e.level);
+            let roll = rolls.get(roll_idx).copied().unwrap_or(1.0);
+            roll_idx += 1;
+            let hit = roll.is_finite() && roll * 100.0 < rate;
+            attempts.push(CleanAttempt {
+                key: e.key,
+                level: e.level,
+                rate,
+                roll,
+                hit,
+            });
+            if hit {
+                removed.push(e.key);
+                if max_cancelled > 0 && removed.len() >= max_cancelled {
+                    capped = true;
+                }
+            } else {
+                kept.push(e.key);
+            }
+        } else {
+            kept.push(e.key);
+        }
+    }
+    CleanSelection {
+        removed,
+        kept,
+        attempts,
+        rate: 0.0,
+    }
+}
+
+fn infer_negate_type(e: &CleanEffectEntry<'_>) -> String {
+    if e.kind_type.eq_ignore_ascii_case("debuff") || e.debuff {
+        let cat = if e.category.is_empty() {
+            e.key
+        } else {
+            e.category
+        };
+        cat.to_ascii_uppercase()
+    } else {
+        "BUFF".to_string()
+    }
+}
+
+/// Pure negate matching (`C4Spec.Skills.negateMatches`).
+pub fn select_negate_effects<'a>(
+    effects: &[CleanEffectEntry<'a>],
+    negate_stats: &[&str],
+    negate_power: i64,
+    landed: bool,
+) -> CleanSelection<'a> {
+    if !landed {
+        return CleanSelection {
+            removed: Vec::new(),
+            kept: effects.iter().map(|e| e.key).collect(),
+            attempts: Vec::new(),
+            rate: 0.0,
+        };
+    }
+    let upper: Vec<String> = negate_stats.iter().map(|s| s.to_ascii_uppercase()).collect();
+    let mut removed = Vec::new();
+    let mut kept = Vec::new();
+    for e in effects {
+        let cat = if e.category.is_empty() {
+            e.key.to_ascii_uppercase()
+        } else {
+            e.category.to_ascii_uppercase()
+        };
+        let ntype = infer_negate_type(e);
+        let type_match = upper.contains(&ntype)
+            || upper.contains(&cat)
+            || (upper.iter().any(|u| u == "STUN") && cat == "SHOCK")
+            || (upper.iter().any(|u| u == "MUTE")
+                && (cat == "PHYSICAL_MUTE" || cat == "MAGIC_MUTE"));
+        let power_ok = negate_power <= 0
+            || e.magic_level <= 0
+            || e.magic_level <= negate_power.saturating_mul(10);
+        if e.dispellable && type_match && power_ok {
+            removed.push(e.key);
+        } else {
+            kept.push(e.key);
+        }
+    }
+    CleanSelection {
+        removed,
+        kept,
+        attempts: Vec::new(),
+        rate: 0.0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Heal / Aggro / Area-Party targets (C4Spec/SkillTargets.lean)
+// ---------------------------------------------------------------------------
+
+#[inline]
+fn js_round_local(x: f64) -> f64 {
+    if !x.is_finite() {
+        return 0.0;
+    }
+    if x == 0.0 || (-0.5..0.0).contains(&x) {
+        0.0
+    } else {
+        let f = x.floor();
+        if x - f >= 0.5 {
+            f + 1.0
+        } else {
+            f
+        }
+    }
+}
+
+/// Applies `gainHpMul` multiplier to a non-static heal power.
+#[inline]
+pub fn calc_heal_with_gain_mul(power: f64, gain_hp_mul: f64) -> f64 {
+    if !power.is_finite() || power <= 0.0 {
+        return 0.0;
+    }
+    let mul = if gain_hp_mul.is_finite() && gain_hp_mul > 0.0 {
+        gain_hp_mul
+    } else {
+        1.0
+    };
+    js_round_local(power * mul)
+}
+
+/// C4 `healPercent`: `Math.round(maxHp * pct / 100)`.
+#[inline]
+pub fn calc_heal_percent(max_hp: f64, pct: f64) -> f64 {
+    if !max_hp.is_finite() || !pct.is_finite() || max_hp <= 0.0 || pct <= 0.0 {
+        return 0.0;
+    }
+    js_round_local((max_hp * pct) / 100.0)
+}
+
+/// Clamps `hp + heal` to `[0, max_hp]`.
+#[inline]
+pub fn calc_heal_clamped(hp: f64, max_hp: f64, power: f64) -> f64 {
+    let safe_max = if max_hp.is_finite() && max_hp > 0.0 {
+        max_hp
+    } else {
+        0.0
+    };
+    let safe_hp = if hp.is_finite() { hp } else { 0.0 };
+    let safe_power = if power.is_finite() && power > 0.0 {
+        power
+    } else {
+        0.0
+    };
+    (safe_hp + safe_power).clamp(0.0, safe_max)
+}
+
+/// `C4Spec.SkillTargets.aggroHate`: `floor(150 * points / (npc_level + 7))`,
+/// clamped to `[0, i64::MAX]`.
+#[inline]
+pub fn aggro_hate_for_skill(points: i64, npc_level: i64) -> i64 {
+    if points <= 0 {
+        return 0;
+    }
+    let denom = npc_level.max(0).saturating_add(7);
+    let raw = i128::from(points) * 150 / i128::from(denom);
+    raw.clamp(0, i128::from(i64::MAX)) as i64
+}
+
+/// `C4Spec.SkillTargets.aggroReduce`: `reduce == 0` removes all aggro; else saturating subtract.
+#[inline]
+pub fn aggro_reduce_amount(current: i64, reduce: i64) -> i64 {
+    if reduce <= 0 {
+        0
+    } else {
+        current.saturating_sub(reduce).max(0)
+    }
+}
+
+/// Actor candidate for pure area/party/front_area skill target selection.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TargetCandidate {
+    pub id: i64,
+    pub x: f64,
+    pub y: f64,
+    pub party: bool,
+    pub enemy: bool,
+    pub alive: bool,
+}
+
+/// Selects matching skill target ids for `area`, `party`, and `front_area`.
+pub fn select_skill_targets(
+    kind: &str,
+    radius: f64,
+    caster_x: f64,
+    caster_y: f64,
+    caster_heading_rad: f64,
+    actors: &[TargetCandidate],
+) -> Vec<i64> {
+    let r = if radius.is_finite() && radius > 0.0 {
+        radius
+    } else {
+        0.0
+    };
+    let r_sq = r * r;
+    let fx = caster_heading_rad.cos();
+    let fy = caster_heading_rad.sin();
+    let mut out = Vec::new();
+    for a in actors {
+        if !a.alive {
+            continue;
+        }
+        let dx = a.x - caster_x;
+        let dy = a.y - caster_y;
+        if !dx.is_finite() || !dy.is_finite() {
+            continue;
+        }
+        let dist_sq = dx * dx + dy * dy;
+        let in_range = r <= 0.0 || dist_sq <= r_sq;
+        let matched = match kind {
+            "area" => a.enemy && in_range,
+            "party" => a.party && in_range,
+            "front_area" => a.enemy && in_range && (dx * fx + dy * fy) >= 0.0,
+            _ => false,
+        };
+        if matched {
+            out.push(a.id);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

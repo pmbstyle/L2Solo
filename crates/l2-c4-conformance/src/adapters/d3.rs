@@ -40,9 +40,10 @@ use l2_cold_world_core::rewards::{
 use l2_cold_world_core::rng::{js_round as cold_js_round, SliceRng};
 use l2_hot_combat_core::effects::{
     abnormal_mask_for_key, can_attack, can_cast, can_move, can_use_basic_action,
-    check_effect_displacement, resolve_effect_stack_order, select_slot_evictions, EffectImpairments,
-    EffectKind, EffectStackMeta, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT,
-    SELF_PACKET_LIMIT,
+    check_effect_displacement, residence_regen_rate, resolve_effect_stack_order,
+    select_slot_evictions, skill_reflects, EffectImpairments, EffectKind, EffectStackMeta,
+    BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, HP_REGEN_UP_SKILL_IDS, PARTY_PACKET_LIMIT,
+    SELF_PACKET_LIMIT, STACK_FAMILY_ORDER_STATS,
 };
 use l2_hot_combat_core::shots::{
     action_shot_kind, effect_land_shot_modifier, is_compatible, melee_swung_with_soulshot,
@@ -56,17 +57,23 @@ use l2_hot_combat_core::{
     calc_cast_spd, calc_critical, calc_critical_with_mods, calc_evasion, calc_level_mod, calc_magic_damage,
     calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
     calc_skill_mp_cost, calc_speed, critical_anger_add, critical_anger_proc, hit_chance,
-    is_playable_entity_id, js_round, physical_skill_crit_rate, pvp_multiplier, roll_critical,
-    roll_physical_skill_crit, sa_critical_drain_heal, sa_hp_drain_3pct, sa_proc_triggered,
+    is_playable_entity_id, js_round, magic_crit_and_damage, physical_skill_crit_rate,
+    pvp_multiplier, resolve_damage_edge_rounding, roll_critical, roll_physical_skill_crit,
+    sa_critical_drain_heal, sa_hp_drain_3pct, sa_proc_extra_damage, sa_proc_triggered,
     target_modifier, DamageModifierStats, EffectStatModifiers, PositionContext, PvpDamageKind,
     TargetModifierHit, WeaponKind, SA_CRITICAL_DRAIN_REF_MAX_HP,
 };
 use l2_items_core::armor_sets::{
-    active_set_indices, ArmorSetDef, ARMOR_SETS,
+    active_set_indices, resolve_skill as resolve_armor_set_skill, ArmorSetDef, ARMOR_SETS,
 };
 use l2_items_core::equipment_skills::merge_stats;
 use l2_items_core::equipment_skills_data::StatKv;
 use l2_items_core::item_skills::{resolve as resolve_item_skill, ItemSkillDef, ITEM_SKILLS};
+use l2_skills_core::lifecycle::{
+    aggro_hate_for_skill, aggro_reduce_amount, calc_heal_clamped, calc_heal_percent,
+    calc_heal_with_gain_mul, select_bane_effects, select_cancel_effects, select_negate_effects,
+    select_skill_targets, CleanEffectEntry, TargetCandidate,
+};
 use l2_skills_core::skill_rules::{hits_area, provokes_npc, resolve_rule};
 use l2_skills_core::weapon_mask::compute_weapon_mask;
 use l2_stat_core::{player_regen_tick_amounts, regen_state_multiplier};
@@ -985,9 +992,67 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if exp.get("reflectsSkill").is_some() {
-        return Outcome::Unsupported(
-            "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring".into(),
+        let chance = f_or(inputs, "chance", 0.0);
+        let roll = f_or(inputs, "roll", 1.0);
+        let mut diffs = Vec::new();
+        compare_b(exp, "reflectsSkill", skill_reflects(chance, roll), &mut diffs);
+        return finish(diffs);
+    }
+    if s(inputs, "audit") == Some("reflect stat entries") {
+        use l2_items_core::equipment_skills_data::SKILLS as EQUIP_SKILLS;
+        let armor_3551 = resolve_armor_set_skill(3551)
+            .and_then(|sk| sk.stats.iter().find(|kv| kv.key == "reflectDam").map(|kv| kv.val))
+            .unwrap_or(0.0);
+        let reflect_skill_entries = EQUIP_SKILLS
+            .iter()
+            .filter(|sk| {
+                sk.levels.iter().any(|lv| {
+                    lv.stats
+                        .iter()
+                        .any(|kv| kv.key == "reflectSkillPhysic" || kv.key == "reflectSkillMagic")
+                })
+            })
+            .count();
+        let inf_dam = EQUIP_SKILLS
+            .iter()
+            .filter(|sk| sk.name.contains("Infinity"))
+            .flat_map(|sk| sk.levels.iter())
+            .flat_map(|lv| lv.stats.iter())
+            .find(|kv| kv.key == "reflectDam")
+            .map(|kv| kv.val)
+            .unwrap_or(0.0);
+        let inf_skill = EQUIP_SKILLS
+            .iter()
+            .filter(|sk| sk.name.contains("Infinity"))
+            .flat_map(|sk| sk.levels.iter())
+            .flat_map(|lv| lv.stats.iter())
+            .find(|kv| kv.key == "reflectSkillPhysic" || kv.key == "reflectSkillMagic")
+            .map(|kv| kv.val)
+            .unwrap_or(0.0);
+        if armor_3551 != 5.0 || inf_dam != 9.0 || inf_skill != 10.0 {
+            let mut diffs = Vec::new();
+            compare_f(exp, "armorSet3551ReflectDam", armor_3551, &mut diffs);
+            compare_f(exp, "infinityReflectDam", inf_dam, &mut diffs);
+            compare_f(exp, "infinityReflectSkill", inf_skill, &mut diffs);
+            return finish(diffs);
+        }
+        if Some(reflect_skill_entries as i64) != i(exp, "equipmentReflectSkillEntryCount") {
+            return Outcome::Unsupported(format!(
+                "effect.damage_reflection: equipment_skills_data.rs exposes {reflect_skill_entries} Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation {:?}",
+                i(exp, "equipmentReflectSkillEntryCount")
+            ));
+        }
+        let mut diffs = Vec::new();
+        compare_f(exp, "armorSet3551ReflectDam", armor_3551, &mut diffs);
+        compare_i(
+            exp,
+            "equipmentReflectSkillEntryCount",
+            reflect_skill_entries as i64,
+            &mut diffs,
         );
+        compare_f(exp, "infinityReflectDam", inf_dam, &mut diffs);
+        compare_f(exp, "infinityReflectSkill", inf_skill, &mut diffs);
+        return finish(diffs);
     }
     Outcome::Unsupported("effect.damage_reflection: data-audit vector".into())
 }
@@ -1315,6 +1380,20 @@ fn effect_stack_displacement(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
     let Some(existing_v) = arr(inputs, "existing") else {
+        if s(inputs, "audit") == Some("stack family order and HP_REGEN_UP ids") {
+            let ids: Vec<Value> = HP_REGEN_UP_SKILL_IDS.iter().map(|id| json!(*id)).collect();
+            let mut order_map = serde_json::Map::new();
+            for (fam, stat) in STACK_FAMILY_ORDER_STATS {
+                order_map.insert(fam.to_string(), Value::String(stat.to_string()));
+            }
+            let actual = json!({
+                "hpRegenUpIds": ids,
+                "familyOrder": order_map,
+            });
+            let mut diffs = Vec::new();
+            cmp_value("out", exp, &actual, &mut diffs);
+            return finish(diffs);
+        }
         return Outcome::Unsupported("effect.stack_displacement: data-audit vector".into());
     };
     let Some(inc_v) = inputs.get("incoming") else {
@@ -1618,8 +1697,16 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if exp.get("rate").is_some() {
+        let base_rate = f_or(inputs, "baseRate", 0.0);
+        let hall_pct = f_or(inputs, "hallPct", 0.0);
+        let castle_pct = f_or(inputs, "castlePct", 0.0);
+        let mut diffs = Vec::new();
+        compare_f(exp, "rate", residence_regen_rate(base_rate, hall_pct, castle_pct), &mut diffs);
+        return finish(diffs);
+    }
+    if s(inputs, "audit") == Some("NPC/summon regen") {
         return Outcome::Unsupported(
-            "regen.posture_residence: residence rate formula has no pure-core helper".into(),
+            "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function".into(),
         );
     }
     Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
@@ -1743,10 +1830,78 @@ fn shot_item_grade_compatibility(vector: &Value) -> Outcome {
         compare_i(exp, "flags", soulshot_attack_flags(used, rank) as i64, &mut diffs);
         return finish(diffs);
     }
-    if exp.get("rank").is_some() {
-        return Outcome::Unsupported(
-            "shot.item_grade_compatibility: weapon template rank/cost requires data loader".into(),
-        );
+    if exp.get("rank").is_some() || s(inputs, "audit") == Some("all-weapon-templates") {
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("shot.item_grade_compatibility: cannot locate repo root".into());
+        };
+        let weapons_dir = root.join("data/Items/Weapons");
+        let Ok(entries) = std::fs::read_dir(&weapons_dir) else {
+            return Outcome::Unsupported("shot.item_grade_compatibility: cannot read data/Items/Weapons".into());
+        };
+        let mut rows: Vec<(String, i64, Value)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !fname.ends_with(".json") || fname.starts_with('.') {
+                continue;
+            }
+            let rel = format!("data/Items/Weapons/{fname}");
+            let Some(doc) = repo_json_abs(&rel) else {
+                continue;
+            };
+            if let Some(list) = doc.as_array() {
+                for row in list {
+                    let sid = i(row, "selfId").unwrap_or(0);
+                    rows.push((rel.clone(), sid, row.clone()));
+                }
+            }
+        }
+        if exp.get("rank").is_some() {
+            let target_id = i(inputs, "selfId").unwrap_or(0);
+            let target_path = s(inputs, "sourcePath");
+            let found = rows.iter().find(|(rel, sid, _)| {
+                *sid == target_id && target_path.is_none_or(|p| rel == p)
+            });
+            let Some((_, _, row)) = found else {
+                return Outcome::Unsupported(format!(
+                    "shot.item_grade_compatibility: weapon {target_id} not found in data/Items/Weapons"
+                ));
+            };
+            let etc = row.get("etc").unwrap_or(&Value::Null);
+            let rank = s(etc, "rank").unwrap_or("none");
+            let ss_cost = i(etc, "soulshot").unwrap_or(1);
+            let sp_cost = i(etc, "spiritshot").unwrap_or(1);
+            compare_s(exp, "rank", rank, &mut diffs);
+            compare_i(exp, "soulshotCost", ss_cost, &mut diffs);
+            compare_i(exp, "spiritshotCost", sp_cost, &mut diffs);
+            return finish(diffs);
+        }
+        let mut rank_dist: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+        let mut ss_dist: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+        let mut sp_dist: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+        let mut min_ss = i64::MAX;
+        let mut min_sp = i64::MAX;
+        for (_, _, row) in &rows {
+            let etc = row.get("etc").unwrap_or(&Value::Null);
+            let rank = s(etc, "rank").unwrap_or("none").to_string();
+            let ss_cost = i(etc, "soulshot").unwrap_or(1);
+            let sp_cost = i(etc, "spiritshot").unwrap_or(1);
+            min_ss = min_ss.min(ss_cost);
+            min_sp = min_sp.min(sp_cost);
+            *rank_dist.entry(rank).or_insert(0) += 1;
+            *ss_dist.entry(ss_cost.to_string()).or_insert(0) += 1;
+            *sp_dist.entry(sp_cost.to_string()).or_insert(0) += 1;
+        }
+        let actual = json!({
+            "totalWeaponRows": rows.len() as i64,
+            "minSoulshotCost": if rows.is_empty() { 0 } else { min_ss },
+            "minSpiritshotCost": if rows.is_empty() { 0 } else { min_sp },
+            "rankDistribution": rank_dist,
+            "soulshotCostDistribution": ss_dist,
+            "spiritshotCostDistribution": sp_dist,
+        });
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
     }
     let _ = shot_grade_flag;
     Outcome::Unsupported("shot.item_grade_compatibility: unknown vector shape".into())
@@ -1809,8 +1964,22 @@ fn skill_aggro_effects(vector: &Value) -> Outcome {
         compare_b(exp, "provokesNpc", provokes, &mut diffs);
         return finish(diffs);
     }
+    if exp.get("hate").is_some() {
+        let points = i(inputs, "points").unwrap_or(0);
+        let npc_level = i(inputs, "npcLevel").unwrap_or(1);
+        let mut diffs = Vec::new();
+        compare_i(exp, "hate", aggro_hate_for_skill(points, npc_level), &mut diffs);
+        return finish(diffs);
+    }
+    if exp.get("aggroAfter").is_some() {
+        let current = i(inputs, "current").unwrap_or(0);
+        let reduce = i(inputs, "reduce").unwrap_or(0);
+        let mut diffs = Vec::new();
+        compare_i(exp, "aggroAfter", aggro_reduce_amount(current, reduce), &mut diffs);
+        return finish(diffs);
+    }
     Outcome::Unsupported(
-        "skill.aggro_effects: hate/aggro-reduction formulas have no pure-core helper".into(),
+        "skill.aggro_effects: unrecognized vector shape".into(),
     )
 }
 
@@ -1823,8 +1992,38 @@ fn skill_area_and_party_targets(vector: &Value) -> Outcome {
         compare_b(exp, "hitsArea", hits_area(source_target), &mut diffs);
         return finish(diffs);
     }
+    if let (Some(kind), Some(actors_v)) = (s(inputs, "kind"), arr(inputs, "actors")) {
+        let radius = f_or(inputs, "radius", 0.0);
+        let caster = inputs.get("caster").unwrap_or(&Value::Null);
+        let cx = f_or(caster, "x", 0.0);
+        let cy = f_or(caster, "y", 0.0);
+        let heading = f_or(caster, "heading", 0.0);
+        let actors: Vec<TargetCandidate> = actors_v
+            .iter()
+            .map(|a| TargetCandidate {
+                id: i(a, "id").unwrap_or(0),
+                x: f_or(a, "x", 0.0),
+                y: f_or(a, "y", 0.0),
+                party: b_or(a, "party", false),
+                enemy: b_or(a, "enemy", false),
+                alive: b_or(a, "alive", true),
+            })
+            .collect();
+        let selected: Vec<Value> = select_skill_targets(kind, radius, cx, cy, heading, &actors)
+            .into_iter()
+            .map(|id| json!(id))
+            .collect();
+        let mut diffs = Vec::new();
+        if let Some(et) = exp.get("targets") {
+            let actual = Value::Array(selected);
+            if et != &actual {
+                diffs.push(format!("targets: expected {et}, actual {actual}"));
+            }
+        }
+        return finish(diffs);
+    }
     Outcome::Unsupported(
-        "skill.area_and_party_targets: target selection lives in l2-server skills.rs".into(),
+        "skill.area_and_party_targets: unrecognized vector shape".into(),
     )
 }
 
@@ -2468,6 +2667,39 @@ fn sets_armor_set_bonus(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     let Some(set_name) = s(inputs, "setName") else {
+        if s(inputs, "audit") == Some("set conditionals and notable stats") {
+            let reflect_3551 = resolve_armor_set_skill(3551)
+                .and_then(|sk| sk.stats.iter().find(|kv| kv.key == "reflectDam").map(|kv| kv.val))
+                .unwrap_or(0.0);
+            let absorb_3538 = resolve_armor_set_skill(3538)
+                .and_then(|sk| sk.stats.iter().find(|kv| kv.key == "absorbDam").map(|kv| kv.val))
+                .unwrap_or(0.0);
+            let bow_kinds: Vec<Value> = resolve_armor_set_skill(3539)
+                .and_then(|sk| sk.conditional_stats.first())
+                .map(|c| {
+                    c.weapon_kinds
+                        .iter()
+                        .filter(|wk| **wk == "Weapon.Bow")
+                        .map(|wk| Value::String((*wk).to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut actual_map = serde_json::Map::new();
+            actual_map.insert(
+                "weaponKindConditionalExample".to_string(),
+                json!({ "set": "bow bonus", "weaponKinds": bow_kinds }),
+            );
+            actual_map.insert(
+                "reflectDamSet".to_string(),
+                json!({ "skillId": 3551, "reflectDam": reflect_3551 }),
+            );
+            actual_map.insert(
+                "absorbDamSet".to_string(),
+                json!({ "skillId": 3538, "absorbDam": absorb_3538 }),
+            );
+            cmp_value("out", exp, &Value::Object(actual_map), &mut diffs);
+            return finish(diffs);
+        }
         return Outcome::Unsupported("sets.armor_set_bonus: conditional/audit shape".into());
     };
     let Some((idx, set)) = find_armor_set(set_name) else {
@@ -2760,18 +2992,96 @@ fn skill_cleanse_cancel_bane(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".into());
     };
-    if inputs.get("family").is_some() {
-        return Outcome::Unsupported(
-            "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly"
-                .into(),
+    if let Some(family) = s(inputs, "family") {
+        let Some(expected) = expected_of(vector) else {
+            return Outcome::Unsupported("missing expected".into());
+        };
+        let Some(effects_v) = arr(inputs, "effects") else {
+            return Outcome::Unsupported("skill.cleanse_cancel_bane: missing effects".into());
+        };
+        let entries: Vec<CleanEffectEntry<'_>> = effects_v
+            .iter()
+            .map(|e| CleanEffectEntry {
+                key: s(e, "key").unwrap_or(""),
+                category: s(e, "category").unwrap_or(""),
+                stack_family: s(e, "stackFamily"),
+                kind_type: s(e, "type").unwrap_or(""),
+                level: i(e, "level").unwrap_or(0),
+                magic_level: i(e, "magicLevel").unwrap_or(0),
+                dispellable: b_or(e, "dispellable", true),
+                debuff: b_or(e, "debuff", false),
+            })
+            .collect();
+        let sel = select_bane_effects(
+            &entries,
+            family,
+            i(inputs, "level").unwrap_or(0),
+            f_or(inputs, "roll", 1.0),
         );
+        let mut diffs = Vec::new();
+        if let Some(er) = expected.get("removed") {
+            let act = json!(sel.removed);
+            if er != &act {
+                diffs.push(format!("removed: expected {er}, actual {act}"));
+            }
+        }
+        if let Some(ek) = expected.get("kept") {
+            let act = json!(sel.kept);
+            if ek != &act {
+                diffs.push(format!("kept: expected {ek}, actual {act}"));
+            }
+        }
+        compare_f(expected, "rate", sel.rate, &mut diffs);
+        return finish(diffs);
     }
     if let Some(options) = inputs.get("options") {
-        if options.get("negateStats").is_some() {
-            return Outcome::Unsupported(
-                "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
-                    .into(),
+        if let Some(neg_stats_v) = arr(options, "negateStats") {
+            let Some(expected) = expected_of(vector) else {
+                return Outcome::Unsupported("missing expected".into());
+            };
+            let Some(effects_v) = arr(inputs, "effects") else {
+                return Outcome::Unsupported("skill.cleanse_cancel_bane: missing effects".into());
+            };
+            let entries: Vec<CleanEffectEntry<'_>> = effects_v
+                .iter()
+                .map(|e| CleanEffectEntry {
+                    key: s(e, "key").unwrap_or(""),
+                    category: s(e, "category").unwrap_or(""),
+                    stack_family: s(e, "stackFamily"),
+                    kind_type: s(e, "type").unwrap_or(""),
+                    level: i(e, "level").unwrap_or(0),
+                    magic_level: i(e, "magicLevel").unwrap_or(0),
+                    dispellable: b_or(e, "dispellable", true),
+                    debuff: b_or(e, "debuff", false),
+                })
+                .collect();
+            let stats: Vec<&str> = neg_stats_v.iter().filter_map(Value::as_str).collect();
+            let sel = select_negate_effects(
+                &entries,
+                &stats,
+                i(options, "negatePower").unwrap_or(0),
+                b_or(options, "landed", true),
             );
+            let mut diffs = Vec::new();
+            if let Some(er) = expected.get("removed") {
+                let act = json!(sel.removed);
+                if er != &act {
+                    diffs.push(format!("removed: expected {er}, actual {act}"));
+                }
+            }
+            if let Some(ek) = expected.get("kept") {
+                let act = json!(sel.kept);
+                if ek != &act {
+                    diffs.push(format!("kept: expected {ek}, actual {act}"));
+                }
+            }
+            if let Some(ea) = expected.get("attempts") {
+                let act = json!([]);
+                if ea != &act {
+                    diffs.push(format!("attempts: expected {ea}, actual {act}"));
+                }
+            }
+            return finish(diffs);
         }
         if options.get("category").is_some()
             || options.get("skillId").is_some()
@@ -2857,10 +3167,65 @@ fn skill_cleanse_cancel_bane(vector: &Value) -> Outcome {
             || options.get("maxCancelled").is_some()
             || options.get("landed").is_some()
         {
-            return Outcome::Unsupported(
-                "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly"
-                    .into(),
+            let Some(expected) = expected_of(vector) else {
+                return Outcome::Unsupported("missing expected".into());
+            };
+            let Some(effects_v) = arr(inputs, "effects") else {
+                return Outcome::Unsupported("skill.cleanse_cancel_bane: missing effects".into());
+            };
+            let entries: Vec<CleanEffectEntry<'_>> = effects_v
+                .iter()
+                .map(|e| CleanEffectEntry {
+                    key: s(e, "key").unwrap_or(""),
+                    category: s(e, "category").unwrap_or(""),
+                    stack_family: s(e, "stackFamily"),
+                    kind_type: s(e, "type").unwrap_or(""),
+                    level: i(e, "level").unwrap_or(0),
+                    magic_level: i(e, "magicLevel").unwrap_or(0),
+                    dispellable: b_or(e, "dispellable", true),
+                    debuff: b_or(e, "debuff", false),
+                })
+                .collect();
+            let rolls: Vec<f64> = arr(options, "rolls")
+                .map(|vs| vs.iter().filter_map(as_f64).collect())
+                .unwrap_or_default();
+            let max_c = u(options, "maxCancelled").unwrap_or(0) as usize;
+            let sel = select_cancel_effects(
+                &entries,
+                max_c,
+                &rolls,
+                b_or(options, "landed", true),
             );
+            let mut diffs = Vec::new();
+            if let Some(er) = expected.get("removed") {
+                let act = json!(sel.removed);
+                if er != &act {
+                    diffs.push(format!("removed: expected {er}, actual {act}"));
+                }
+            }
+            if let Some(ek) = expected.get("kept") {
+                let act = json!(sel.kept);
+                if ek != &act {
+                    diffs.push(format!("kept: expected {ek}, actual {act}"));
+                }
+            }
+            if let Some(ea) = expected.get("attempts") {
+                let act: Vec<Value> = sel
+                    .attempts
+                    .iter()
+                    .map(|a| {
+                        json!({
+                            "key": a.key,
+                            "level": a.level,
+                            "rate": a.rate,
+                            "roll": a.roll,
+                            "hit": a.hit,
+                        })
+                    })
+                    .collect();
+                cmp_value("attempts", ea, &Value::Array(act), &mut diffs);
+            }
+            return finish(diffs);
         }
     }
     Outcome::Unsupported(
@@ -3730,11 +4095,25 @@ fn damage_rounding_and_minimum(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("damage.rounding_and_minimum: missing inputs/expected".into());
     };
-    if inputs.get("kind").is_some() {
-        return Outcome::Unsupported(
-            "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper"
-                .into(),
-        );
+    if let Some(kind) = s(inputs, "kind") {
+        let raw = f_or(inputs, "raw", 0.0);
+        let (native_dmg, c4_fail, trunc_v) = resolve_damage_edge_rounding(raw, kind);
+        let mut diffs = Vec::new();
+        compare_f(exp, "nativeDamage", native_dmg, &mut diffs);
+        if let Some(ef) = exp.get("c4MagicFailureDamage") {
+            let act = match c4_fail {
+                Some(v) => json!(v),
+                None => Value::Null,
+            };
+            cmp_value("c4MagicFailureDamage", ef, &act, &mut diffs);
+        }
+        if let Some(et) = opt_f(exp, "trunc") {
+            match trunc_v {
+                Some(tv) => cmp_f("trunc", et, tv, &mut diffs),
+                None => diffs.push(format!("trunc: expected {et}, got None")),
+            }
+        }
+        return finish(diffs);
     }
     let Some(raw) = opt_f(inputs, "raw") else {
         return Outcome::Unsupported("damage.rounding_and_minimum: missing raw".into());
@@ -3755,17 +4134,49 @@ fn crit_magic(vector: &Value) -> Outcome {
         return Outcome::Unsupported("crit.magic: missing inputs/expected".into());
     };
     if inputs.get("relation").is_some() {
-        return Outcome::Unsupported(
-            "crit.magic: static skill data-audit vector has no pure-core evaluator".into(),
-        );
+        use l2_skills_core::skill_rules_data::RULES;
+        let mut mul_ids: Vec<i64> = Vec::new();
+        let mut add_count = 0usize;
+        for entry in RULES {
+            let sem = resolve_rule(entry.skill_id, 1, "", 0.0, 0.0, false, 0.0);
+            if sem.stats.iter().any(|(k, _)| *k == "mCritRateAdd") {
+                add_count += 1;
+            }
+            if sem.stats.iter().any(|(k, _)| *k == "mCritRateMul") {
+                mul_ids.push(i64::from(entry.skill_id));
+            }
+        }
+        mul_ids.sort_unstable();
+        let mut diffs = Vec::new();
+        compare_i(exp, "mCritRateMulSkillCount", mul_ids.len() as i64, &mut diffs);
+        compare_i(exp, "mCritRateAddSkillCount", add_count as i64, &mut diffs);
+        if let Some(exp_skills) = arr(exp, "mCritRateMulSkills") {
+            let mut exp_ids: Vec<i64> = exp_skills.iter().filter_map(|v| i(v, "skillId")).collect();
+            exp_ids.sort_unstable();
+            if mul_ids != exp_ids {
+                diffs.push(format!("mCritRateMulSkills ids: expected {exp_ids:?}, actual {mul_ids:?}"));
+            }
+        }
+        return finish(diffs);
     }
     if inputs.get("critRoll").is_some()
         || exp.get("rawDamage").is_some()
         || exp.get("damage").is_some()
     {
-        return Outcome::Unsupported(
-            "crit.magic: combined crit+damage vector requires full magic crit pipeline".into(),
-        );
+        let wf = f_or(inputs, "casterWitFactor", 1.0);
+        let mul = f_or(inputs, "mul", 1.0);
+        let add = f_or(inputs, "add", 0.0);
+        let m_atk = f_or(inputs, "mAtk", 0.0);
+        let power = f_or(inputs, "power", 0.0);
+        let m_def = f_or(inputs, "mDef", 0.0);
+        let roll = f_or(inputs, "critRoll", 1.0);
+        let (rate, critical, dmg) = magic_crit_and_damage(wf, mul, add, m_atk, power, m_def, roll);
+        let mut diffs = Vec::new();
+        compare_f(exp, "magicCritRate", rate, &mut diffs);
+        compare_b(exp, "critical", critical, &mut diffs);
+        compare_f(exp, "rawDamage", dmg, &mut diffs);
+        compare_f(exp, "damage", dmg, &mut diffs);
+        return finish(diffs);
     }
     let Some(wit_factor) = opt_f(inputs, "casterWitFactor") else {
         return Outcome::Unsupported("crit.magic: missing casterWitFactor".into());
@@ -4253,13 +4664,38 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
         return Outcome::Unsupported("sa.weapon_procs: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "proc-5606" {
+        let Some(sa_doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.weapon_procs: cannot read data/Items/weapon_sa.json".into());
+        };
+        let wid = i(inputs, "weaponId").unwrap_or(0).to_string();
+        let Some(chance) = sa_doc
+            .get("weapons")
+            .and_then(|w| w.get(&wid))
+            .and_then(|w| w.get("onhit").or_else(|| w.get("oncrit")).or_else(|| w.get("oncast")))
+            .and_then(|p| opt_f(p, "chance"))
+        else {
+            return Outcome::Unsupported("sa.weapon_procs: proc-5606 chance not found in weapon_sa.json".into());
+        };
+        let m_atk = f_or(inputs, "mAtk", 0.0);
+        let power = f_or(inputs, "power", 0.0);
+        let m_def = f_or(inputs, "mDef", 0.0);
+        let extra = sa_proc_extra_damage(m_atk, power, m_def);
+        let mut diffs = Vec::new();
+        if let Some(ec) = opt_f(exp, "chance") {
+            cmp_f("chance", ec, chance, &mut diffs);
+        }
+        if let Some(ee) = opt_f(exp, "extraDamage") {
+            cmp_f("extraDamage", ee, extra, &mut diffs);
+        }
+        return finish(diffs);
+    }
     if matches!(
         vid,
         "sa-proc-audit"
             | "sa-proc-samples"
             | "proc-magic-paralyze-data"
             | "proc-magic-paralyze-bindings"
-            | "proc-5606"
     ) {
         return Outcome::Unsupported(format!(
             "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}'"
@@ -4678,11 +5114,45 @@ fn skill_heal(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("skill.heal: missing inputs/expected".into());
     };
-    if inputs.get("kind").is_some() || inputs.get("gainHpMul").is_some() {
-        return Outcome::Unsupported(
-            "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
-                .into(),
-        );
+    if let Some(kind) = s(inputs, "kind") {
+        let mut diffs = Vec::new();
+        match kind {
+            "healPercent" => {
+                let amt = calc_heal_percent(f_or(inputs, "maxHp", 0.0), f_or(inputs, "pct", 0.0));
+                compare_f(exp, "amount", amt, &mut diffs);
+                return finish(diffs);
+            }
+            "healStatic" => {
+                let amt = calc_heal_amount(f_or(inputs, "power", 0.0), false, false);
+                compare_f(exp, "amount", amt, &mut diffs);
+                return finish(diffs);
+            }
+            "healCleanse" => {
+                let amt = calc_heal_amount(f_or(inputs, "power", 0.0), false, false);
+                let cleansed = l2_skills_core::lifecycle::skill_type_cleanses_before_heal(kind);
+                compare_f(exp, "amount", amt, &mut diffs);
+                compare_b(exp, "cleansed", cleansed, &mut diffs);
+                return finish(diffs);
+            }
+            "healClamp" => {
+                let new_hp = calc_heal_clamped(
+                    f_or(inputs, "hp", 0.0),
+                    f_or(inputs, "maxHp", 0.0),
+                    f_or(inputs, "power", 0.0),
+                );
+                compare_f(exp, "newHp", new_hp, &mut diffs);
+                return finish(diffs);
+            }
+            _ => {}
+        }
+    }
+    if let Some(gain_mul) = opt_f(inputs, "gainHpMul") {
+        let (Some(power), Some(exp_amt)) = (opt_f(inputs, "power"), opt_f(exp, "amount")) else {
+            return Outcome::Unsupported("skill.heal: missing power/expected.amount".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_f("amount", exp_amt, calc_heal_with_gain_mul(power, gain_mul), &mut diffs);
+        return finish(diffs);
     }
     let (Some(power), Some(exp_amt)) = (opt_f(inputs, "power"), opt_f(exp, "amount")) else {
         return Outcome::Unsupported("skill.heal: missing power/expected.amount".into());

@@ -698,6 +698,44 @@ pub fn limit_packet_effects<T: Clone>(effects: &[T], capacity: usize) -> Vec<T> 
     visible
 }
 
+/// Canonical C4 `HP_REGEN_UP` skill ids exempt from generic stack displacement.
+pub const HP_REGEN_UP_SKILL_IDS: [u32; 3] = [1044, 2139, 4326];
+
+/// Canonical stack-family -> primary stat key mapping used by `resolve_effect_stack_order`.
+pub const STACK_FAMILY_ORDER_STATS: [(&str, &str); 6] = [
+    ("SpeedUp", "runSpdAdd"),
+    ("pAtk", "pAtkMul"),
+    ("pDef", "pDefMul"),
+    ("pAtkSpeedUp", "pAtkSpdMul"),
+    ("mAtkSpeedUp", "castSpdMul"),
+    ("mAtk", "mAtkMul"),
+];
+
+/// Pure C4 skill-reflection probability check (`effect.damage_reflection`).
+#[inline]
+pub fn skill_reflects(chance_pct: f64, roll: f64) -> bool {
+    chance_pct.is_finite() && roll.is_finite() && chance_pct > 0.0 && roll * 100.0 < chance_pct
+}
+
+/// Pure C4 residence regeneration rate multiplier (`regen.posture_residence`).
+#[inline]
+pub fn residence_regen_rate(base_rate: f64, hall_pct: f64, castle_pct: f64) -> f64 {
+    if !base_rate.is_finite() || base_rate <= 0.0 {
+        return 0.0;
+    }
+    let h = if hall_pct.is_finite() && hall_pct > 0.0 {
+        hall_pct
+    } else {
+        0.0
+    };
+    let c = if castle_pct.is_finite() && castle_pct > 0.0 {
+        castle_pct
+    } else {
+        0.0
+    };
+    base_rate * (1.0 + (h + c) / 100.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
