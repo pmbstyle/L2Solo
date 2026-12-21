@@ -1314,7 +1314,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Atomically debits `sp_cost` from `characters.sp` and upserts `skills`
     /// inside a single `IMMEDIATE` transaction, flushing any pending WAL entry
     /// for `character_id` inside that transaction first so stale SP cannot
@@ -1669,7 +1668,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     #[cfg(test)]
     pub(crate) fn conn_execute_for_test(&self, sql: &str) {
         self.conn.execute(sql, []).expect("test sql failed");
@@ -1718,7 +1716,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Reads the serialized `characters.skillCooldowns` JSON column for `character_id`
     /// (empty string when absent). The value is a JS-compatible array of
     /// `{id, until, level, duration}` rows.
@@ -1751,7 +1748,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     pub fn account_exists(&self, username: &str) -> bool {
         self.conn
@@ -6850,7 +6846,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Returns total unclaimed festival prize Ancient Adena across all cycles for `character_id`.
     pub fn pending_festival_prize_total(&self, character_id: i64) -> io::Result<i64> {
         let total: Option<i64> = self
@@ -8927,7 +8922,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     pub fn load_manor_production(
         &self,
         castle_id: i64,
@@ -9016,7 +9010,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     pub fn upsert_manor_production(&mut self, row: &ManorProductionRow) -> io::Result<()> {
         if row.castle_id <= 0
             || row.seed_id <= 0
@@ -9055,7 +9048,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     pub fn upsert_manor_procure(&mut self, row: &ManorProcureRow) -> io::Result<()> {
         if row.castle_id <= 0
@@ -9098,7 +9090,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     /// Credits a manor harvest crop into the player's inventory with `i32::MAX`-safe
     /// multi-stack splitting and capacity/weight validation.
@@ -9436,7 +9427,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Configures a next-period (period 1) crop procurement order gated by
     /// `manor_configure_allowed_at` and `evaluate_manor_reserve` (crop budget only).
     pub fn manor_configure_crop(
@@ -9502,7 +9492,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Approves the castle's next-period manor orders during the open 20:00..06:00 window.
     pub fn manor_approve_next_period(&mut self, castle_id: i64, now_ms: i64) -> io::Result<()> {
         if castle_id <= 0 || !l2_siege_core::manor::is_manor_config_window_open(now_ms) {
@@ -9542,7 +9531,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     /// Reserves remaining projected crop procurement budget from castle treasury
     /// once the daily configuration window closes (`06:00`). Seeds are paid by
@@ -9830,7 +9818,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Atomically debits `cost` Adena from `character_id` (splitting stacks safely,
     /// `i32::MAX`-bounded) and upserts `row` into `castle_functions`.
     pub fn purchase_castle_function_atomic(
@@ -9875,7 +9862,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     /// Atomically debits `amount` Adena from `character_id` (split-stack safe, `MAX_ADENA`-bounded).
     pub fn debit_character_adena_atomic(
@@ -10042,7 +10028,6 @@ impl WorldStore {
         Ok(())
     }
 
-
     /// Atomically persists castle `ownerClanId` and `formerOwners` inside `castle_sieges.state`
     /// (preserving `residence` tax/treasury fields) and optionally clears `castle_functions`.
     pub fn save_castle_ownership_atomic(
@@ -10123,7 +10108,6 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
-
 
     /// Loads persisted castle ownership snapshots from `castle_sieges.state`.
     pub fn load_castle_ownership(&self) -> io::Result<Vec<CastleOwnershipRow>> {
@@ -15546,7 +15530,6 @@ mod tests {
         assert_eq!(trade_item_total(&s, a_id, 57), 10);
         assert_eq!(trade_item_total(&s, a_id, 10), 2);
     }
-
 
     #[test]
     fn death_restore_rounding_percent_extremes_and_db_credit_semantics() {

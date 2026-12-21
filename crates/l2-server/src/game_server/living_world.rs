@@ -307,6 +307,11 @@ struct GeodataResult {
     route: Option<Vec<(i32, i32, i32)>>,
 }
 
+enum PersistCmd {
+    Upsert(Vec<BotLifeRow>),
+    Barrier(std::sync::mpsc::SyncSender<()>),
+}
+
 #[derive(Default)]
 pub(super) struct LivingWorld {
     pub initialized: bool,
@@ -343,7 +348,7 @@ pub(super) struct LivingWorld {
     pending_spawns: Vec<PendingSpawn>,
     geodata_tx: Option<std::sync::mpsc::Sender<GeodataRequest>>,
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
-    persist_tx: Option<std::sync::mpsc::Sender<Vec<BotLifeRow>>>,
+    persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -1381,14 +1386,21 @@ impl LivingWorld {
     ) {
         // Off-tick bot life persistence.
         if self.persist_tx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel::<Vec<BotLifeRow>>();
+            let (tx, rx) = std::sync::mpsc::channel::<PersistCmd>();
             let store_bg = Arc::clone(store);
             let spawned = std::thread::Builder::new()
                 .name("l2-bot-persist".to_string())
                 .spawn(move || {
-                    while let Ok(batch) = rx.recv() {
-                        if let Ok(mut st) = store_bg.lock() {
-                            let _ = st.upsert_bot_life_states(&batch);
+                    while let Ok(cmd) = rx.recv() {
+                        match cmd {
+                            PersistCmd::Upsert(batch) => {
+                                if let Ok(mut st) = store_bg.lock() {
+                                    let _ = st.upsert_bot_life_states(&batch);
+                                }
+                            }
+                            PersistCmd::Barrier(ack) => {
+                                let _ = ack.send(());
+                            }
                         }
                     }
                 })
@@ -1809,7 +1821,7 @@ impl LivingWorld {
                 .map(|bot| bot_life_row(bot, now_ms))
                 .collect();
             if let Some(tx) = &self.persist_tx {
-                let _ = tx.send(rows);
+                let _ = tx.send(PersistCmd::Upsert(rows));
             } else if let Ok(mut st) = store.lock() {
                 let _ = st.upsert_bot_life_states(&rows);
             }
@@ -1919,6 +1931,7 @@ impl LivingWorld {
         // Monotonic C4 clan level-up via `l2_clan_core::lifecycle::check_clan_level_up`
         // (capped at CLAN_MAX_LEVEL = 5; never decreases when low-level members join).
         let mut level_up_events: Vec<String> = Vec::new();
+        let mut barrier_flushed = false;
         for clan in &mut self.clans {
             if clan.level >= CLAN_MAX_LEVEL {
                 continue;
@@ -1946,6 +1959,17 @@ impl LivingWorld {
                 leader.adena,
                 proof_item_id,
             ) {
+                // Fence queued async bot-life batches before writing leader SP/Adena
+                // synchronously so stale snapshots cannot overwrite the debit.
+                if !barrier_flushed {
+                    if let Some(tx) = &self.persist_tx {
+                        let (ack_tx, ack_rx) = std::sync::mpsc::sync_channel(1);
+                        if tx.send(PersistCmd::Barrier(ack_tx)).is_ok() {
+                            let _ = ack_rx.recv();
+                        }
+                    }
+                    barrier_flushed = true;
+                }
                 let committed = store
                     .lock()
                     .ok()
@@ -4277,6 +4301,18 @@ mod tests {
         buyer.adena = 0;
         let seller_id = seller.id;
         let buyer_id = buyer.id;
+        living.spots.push(BotSpot {
+            key: "test_spot".to_string(),
+            x: 100,
+            y: 200,
+            z: 0,
+            npc_id: 1,
+            npc_name: "TestMob".to_string(),
+            npc_level: 10.0,
+            npc_exp: 500.0,
+            npc_sp: 50.0,
+            npc_max_hp: 100.0,
+        });
         living.add_bot(seller);
         living.add_bot(buyer);
 
@@ -4289,17 +4325,26 @@ mod tests {
             "total adena conserved on empty buyer"
         );
 
-        // Positive control: fund buyer -> trade executes, Adena conserved, stock hits 0 and closes shop.
+        // Positive control: fund buyer -> trade executes, Adena conserved, exact wallet deltas,
+        // stock hits 0, shop closes, market listing is pruned, and hunting spot is assigned.
         living.bots[living.by_id[&buyer_id]].adena = 100_000;
+        let buyer_before = living.bots[living.by_id[&buyer_id]].adena;
+        let seller_before = living.bots[living.by_id[&seller_id]].adena;
         let total_before = living.bots.iter().map(|b| b.adena).sum::<i64>();
         living.tick_market(&world, 20_000);
         assert_eq!(living.market_trades, 1);
+        let traded = living.market_adena;
+        assert!(traded > 0);
+        assert_eq!(living.bots[living.by_id[&buyer_id]].adena, buyer_before - traded);
+        assert_eq!(living.bots[living.by_id[&seller_id]].adena, seller_before + traded);
         let total_after = living.bots.iter().map(|b| b.adena).sum::<i64>();
         assert_eq!(total_after, total_before, "AFK market must strictly conserve Adena (TON14/L2Solo#308)");
         let s = &living.bots[living.by_id[&seller_id]];
         assert_eq!(s.market_stock, Some(0));
         assert!(s.merchant_title.is_none(), "sold-out shop must close");
         assert_eq!(s.activity, "hunting");
+        assert_eq!(s.spot_id, "test_spot", "sold-out merchant must be assigned a hunting spot");
+        assert!(living.market.is_empty(), "sold-out listing must be pruned from self.market");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4313,6 +4358,11 @@ mod tests {
         leader.sp = 50_000;
         leader.adena = 1_000_000;
         let lid = leader.id;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&leader, 1_000)])
+            .expect("seed leader bot_life_state row");
         let clan_id = store
             .lock()
             .unwrap()
@@ -4342,6 +4392,26 @@ mod tests {
         assert_eq!(living.clans[0].level, 1, "clan levels 0->1 with sufficient SP+Adena");
         assert_eq!(living.bots[living.by_id[&lid]].sp, 20_000);
         assert_eq!(living.bots[living.by_id[&lid]].adena, 350_000);
+        // Verify all 3 SQLite tables committed atomically and stale expected_level returns Ok(false).
+        {
+            let mut st = store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
+            assert_eq!(st.character_by_id(lid).unwrap().sp, 20_000);
+            let bls = st
+                .load_bot_life_states()
+                .into_iter()
+                .find(|r| r.character_id == lid)
+                .unwrap();
+            assert_eq!(bls.sp, 20_000);
+            assert_eq!(bls.adena, 350_000);
+            assert_eq!(
+                st.level_up_bot_clan_atomic(clan_id, 0, 2, lid, 0, 0).unwrap(),
+                false,
+                "stale expected_level must not mutate clan or leader resources"
+            );
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
+            assert_eq!(st.character_by_id(lid).unwrap().sp, 20_000);
+        }
         // Must NEVER regress even with low-level member and 0 SP/Adena.
         living.bots[living.by_id[&lid]].sp = 0;
         living.bots[living.by_id[&lid]].adena = 0;
