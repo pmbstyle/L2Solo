@@ -80,8 +80,23 @@ pub fn is_restricted_store_item(
     class2: i32,
     kind: Option<&str>,
 ) -> bool {
+    is_restricted_store_item_with_pet(self_id, amount, equipped, class2, kind, false)
+}
+
+/// Returns `true` when an item cannot be traded via a private store, including
+/// pet-collar lock state (`item.pet_locked_guards`).
+#[inline]
+pub fn is_restricted_store_item_with_pet(
+    self_id: u32,
+    amount: i64,
+    equipped: bool,
+    class2: i32,
+    kind: Option<&str>,
+    pet_locked: bool,
+) -> bool {
     if amount <= 0
         || equipped
+        || pet_locked
         || self_id == ADENA_ITEM_ID
         || is_drop_restricted(self_id)
         || class2 == 3
@@ -228,6 +243,156 @@ where
     Some((plan, consumed_load))
 }
 
+/// Outcome of evaluating craft capacity/stack/weight limits (`craft.material_and_limits`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CraftLimitBreakdown {
+    pub allowed: bool,
+    pub reason: Option<&'static str>,
+    pub needed_slots: i64,
+    pub net_added_slots: i64,
+    pub delta_load: f64,
+}
+
+/// Evaluates stack overflow, inventory slot capacity, and weight delta limits
+/// returning the structured breakdown used by both `check_craft_limits` and
+/// conformance adapters.
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_craft_limits(
+    existing_amount: i64,
+    product_count: i64,
+    has_existing_stack: bool,
+    product_stackable: bool,
+    freed_slots: i64,
+    active_items: i64,
+    inv_limit: i64,
+    consumed_load: f64,
+    product_mass: f64,
+    current_load: f64,
+    max_load: f64,
+) -> CraftLimitBreakdown {
+    let needed_slots = if has_existing_stack && product_stackable {
+        0
+    } else if product_stackable {
+        1
+    } else {
+        product_count.max(0)
+    };
+    let net_added_slots = needed_slots.saturating_sub(freed_slots.max(0));
+    let safe_mass = if product_mass.is_finite() && product_mass > 0.0 {
+        product_mass
+    } else {
+        0.0
+    };
+    let safe_consumed = if consumed_load.is_finite() && consumed_load > 0.0 {
+        consumed_load
+    } else {
+        0.0
+    };
+    let delta_load = (safe_mass * (product_count as f64)) - safe_consumed;
+
+    if product_count <= 0 || product_count > i64::from(i32::MAX) {
+        return CraftLimitBreakdown {
+            allowed: false,
+            reason: Some("stack"),
+            needed_slots,
+            net_added_slots,
+            delta_load,
+        };
+    }
+    if !product_stackable && product_count > MAX_NON_STACKABLE_CRAFT_PRODUCT {
+        return CraftLimitBreakdown {
+            allowed: false,
+            reason: Some("slots"),
+            needed_slots,
+            net_added_slots,
+            delta_load,
+        };
+    }
+    if existing_amount < 0 {
+        return CraftLimitBreakdown {
+            allowed: false,
+            reason: Some("stack"),
+            needed_slots,
+            net_added_slots,
+            delta_load,
+        };
+    }
+    if product_stackable {
+        let projected = existing_amount.checked_add(product_count);
+        if !projected.is_some_and(|p| p > 0 && p <= i64::from(i32::MAX)) {
+            return CraftLimitBreakdown {
+                allowed: false,
+                reason: Some("stack"),
+                needed_slots,
+                net_added_slots,
+                delta_load,
+            };
+        }
+    }
+    if net_added_slots > 0 && active_items.saturating_add(net_added_slots) > inv_limit {
+        return CraftLimitBreakdown {
+            allowed: false,
+            reason: Some("slots"),
+            needed_slots,
+            net_added_slots,
+            delta_load,
+        };
+    }
+    if max_load.is_finite()
+        && max_load > 0.0
+        && (!current_load.is_finite() || (delta_load > 0.0 && current_load + delta_load > max_load))
+    {
+        return CraftLimitBreakdown {
+            allowed: false,
+            reason: Some("weight"),
+            needed_slots,
+            net_added_slots,
+            delta_load,
+        };
+    }
+    CraftLimitBreakdown {
+        allowed: true,
+        reason: None,
+        needed_slots,
+        net_added_slots,
+        delta_load,
+    }
+}
+
+/// Evaluates a craft success roll (`roll_percent < success_rate`, C4 integer 0..99).
+/// Materials and MP are always consumed on an admitted craft attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CraftRollOutcome {
+    pub success: bool,
+    pub consumes_materials: bool,
+    pub consumes_mp: bool,
+}
+
+#[inline]
+pub fn evaluate_craft_success_roll(success_rate: i64, roll_percent: i64) -> CraftRollOutcome {
+    let success = success_rate >= 100
+        || (success_rate > 0 && (0..100).contains(&roll_percent) && roll_percent < success_rate);
+    CraftRollOutcome {
+        success,
+        consumes_materials: true,
+        consumes_mp: true,
+    }
+}
+
+/// Evaluates MP admission and resulting MP for a craft attempt.
+#[inline]
+pub fn check_craft_mp(mp: f64, mp_cost: f64) -> (bool, f64) {
+    if !mp.is_finite() || !mp_cost.is_finite() {
+        return (false, if mp.is_finite() { mp } else { 0.0 });
+    }
+    let cost = mp_cost.max(0.0);
+    if mp < cost {
+        (false, mp)
+    } else {
+        (true, (mp - cost).max(0.0))
+    }
+}
+
 /// Check stack overflow, inventory slot capacity, and weight limits for a craft product.
 #[allow(clippy::too_many_arguments)]
 pub fn check_craft_limits(
@@ -254,8 +419,8 @@ pub fn check_craft_limits(
         *consumed_by_id.entry(row_id).or_insert(0) += amt;
     }
 
-    let mut active_items = 0isize;
-    let mut freed_slots = 0isize;
+    let mut active_items = 0i64;
+    let mut freed_slots = 0i64;
     let mut lowest_product_id = i64::MAX;
     let mut existing_product_amount = 0i64;
     let mut has_remaining_product_stack = false;
@@ -281,38 +446,20 @@ pub fn check_craft_limits(
         }
     }
 
-    let Some(projected) = existing_product_amount.checked_add(product_count) else {
-        return false;
-    };
-    if projected <= 0 || projected > i64::from(i32::MAX) {
-        return false;
-    }
-
-    let needed_slots = if has_remaining_product_stack {
-        0isize
-    } else if product_stackable {
-        1isize
-    } else {
-        product_count as isize
-    };
-    let net_added = needed_slots.saturating_sub(freed_slots);
-    if net_added > 0 && active_items.saturating_add(net_added) > inv_limit as isize {
-        return false;
-    }
-
-    if max_load.is_finite() && max_load > 0.0 {
-        let safe_mass = if product_mass.is_finite() && product_mass > 0.0 {
-            product_mass
-        } else {
-            0.0
-        };
-        let delta_load = (safe_mass * (product_count as f64)) - consumed_load;
-        if delta_load > 0.0 && current_load + delta_load > max_load {
-            return false;
-        }
-    }
-
-    true
+    evaluate_craft_limits(
+        existing_product_amount,
+        product_count,
+        has_remaining_product_stack,
+        product_stackable,
+        freed_slots,
+        active_items,
+        i64::from(inv_limit),
+        consumed_load,
+        product_mass,
+        current_load,
+        max_load,
+    )
+    .allowed
 }
 
 /// Maximum manufacture batches allowed in one C4 station order.

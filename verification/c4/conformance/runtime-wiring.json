@@ -442,6 +442,27 @@
         }
       ]
     },
+    "craft.material_and_limits": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "check_craft_mp"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "evaluate_craft_success_roll"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "check_craft_limits_core"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "build_material_plan_core"
+        }
+      ]
+    },
     "craft.recipe_data": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
@@ -1060,9 +1081,72 @@
         }
       ]
     },
+    "item.data_bounds": {
+      "status": "data-only",
+      "reason": "static C4 item price/mass/stackable/reward/recipe bounds audit over data/"
+    },
     "item.data_reference_integrity": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
+    },
+    "item.drop_restrictions_and_pet_metadata": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "check_drop_item_allowed"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "plan_item_spawn"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "is_drop_restricted"
+        }
+      ]
+    },
+    "item.pet_locked_guards": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/summon.rs",
+          "symbol": "is_pet_locked"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/shop.rs",
+          "symbol": "is_npc_sellable_item"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/private_store.rs",
+          "symbol": "is_restricted_store_item_with_pet"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "is_droppable_item"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/craft.rs",
+          "symbol": "is_craft_material_allowed"
+        }
+      ]
+    },
+    "item.stackable_semantics": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "is_valid_item_row_amount"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "stacks_merge_compatible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/ground_items.rs",
+          "symbol": "can_pickup_merge_stack"
+        }
+      ]
     },
     "karma.exp_wash": {
       "status": "runtime-wired",

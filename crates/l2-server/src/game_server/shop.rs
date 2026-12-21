@@ -9,7 +9,6 @@ use l2_c4_protocol::game_requests::PurchaseRequest;
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_speak};
 use l2_c4_rules_core::npc_buy_price;
 use l2_items_core::npc_shop_buy_lists;
-use l2_items_core::paperdoll::is_castle_regalia;
 use l2_siege_core::rules::territory_castle_id;
 use l2_siege_core::tax::{
     display_price_at_rate, distribute_tax, purchase_charge, quote_changed, shop_tax_quote,
@@ -29,8 +28,6 @@ use super::*;
 
 const MERCHANT_INTERACTION_RADIUS: f64 = 300.0;
 const MAX_INVENTORY_CAPACITY: usize = 250;
-const BEGINNER_SOULSHOT_ID: u32 = 5789;
-const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
 /// `CastleServices.purchaseTaxedShop` bounds each requested quantity and the
 /// aggregate per item id at 5000, and the basket at 100 lines.
 const TAXED_SHOP_MAX_PER_ITEM: i64 = 5000;
@@ -143,23 +140,18 @@ fn reject_with_speak(
 
 /// Mirrors `NpcSellRules.canSell(item)` + `NpcSellRules.npcBuyPrice`.
 pub(super) fn can_sell_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
-    if item.amount <= 0 || item.equipped || item.self_id == ADENA_ITEM_ID {
-        return false;
-    }
-    if item.self_id == BEGINNER_SOULSHOT_ID || item.self_id == BEGINNER_SPIRITSHOT_ID {
-        return false;
-    }
-    if is_castle_regalia(item.self_id)
-        || item.class2 == 3
-        || l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
-    {
-        return false;
-    }
-    let is_quest = world_data
+    let kind = world_data
         .static_world
         .get_item_meta(item.self_id)
-        .is_some_and(|m| m.kind == "Other.Quest");
-    !is_quest
+        .map(|m| m.kind.as_str());
+    l2_items_core::eligibility::is_npc_sellable_item(
+        item.self_id,
+        item.amount,
+        item.equipped,
+        i32::from(item.class2),
+        kind,
+        false,
+    ) && !l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
 }
 
 fn sell_unit_price(world_data: &LoadedWorldData, self_id: u32) -> i64 {
@@ -218,14 +210,20 @@ fn is_nearby_npc_talk(
         && dz <= MERCHANT_INTERACTION_RADIUS
 }
 
-fn build_sell_rows_and_map(
+pub(super) fn build_sell_rows_and_map(
     world_data: &LoadedWorldData,
+    state: &WorldState,
+    store: &crate::persistence::WorldStore,
+    char_id: i64,
     items: &[ItemRecord],
     login_max_item_id: i64,
 ) -> (Vec<f64>, HashMap<i64, (u32, i64)>) {
     let mut sellable: Vec<&ItemRecord> = items
         .iter()
-        .filter(|it| can_sell_item(world_data, it))
+        .filter(|it| {
+            can_sell_item(world_data, it)
+                && !super::summon::is_pet_control_item_locked(state, store, char_id, it.id)
+        })
         .collect();
     sellable.sort_by_key(|it| {
         if it.id <= login_max_item_id {
@@ -382,17 +380,23 @@ pub(super) fn handle_bypass_sell_shop(
         return;
     };
 
-    let (adena, items) = {
+    let (adena, rows, item_map) = {
         let Ok(st) = runtime.store.lock() else {
             return;
         };
         let Some(ch) = st.character_by_id(char_id) else {
             return;
         };
-        (total_adena_of(&ch.items).0, ch.items)
+        let (rows, item_map) = build_sell_rows_and_map(
+            &runtime.world_data,
+            state,
+            &st,
+            char_id,
+            &ch.items,
+            login_max_item_id,
+        );
+        (total_adena_of(&ch.items).0, rows, item_map)
     };
-
-    let (rows, item_map) = build_sell_rows_and_map(&runtime.world_data, &items, login_max_item_id);
     let talk_ref = active_talk.unwrap_or(ActiveNpcTalk {
         self_id: 0,
         object_id: 0,
@@ -958,12 +962,24 @@ impl GameRuntime {
                 let Some(&(offered_self_id, unit_price)) = shop.items.get(&object_id) else {
                     break;
                 };
-                if !can_sell_item(&self.world_data, item)
-                    || item.self_id != self_id
+                let pet_locked =
+                    super::summon::is_pet_control_item_locked(state, &st, char_id, object_id);
+                let kind = self
+                    .world_data
+                    .static_world
+                    .get_item_meta(item.self_id)
+                    .map(|m| m.kind.as_str());
+                if !l2_items_core::eligibility::is_npc_sellable_item(
+                    item.self_id,
+                    item.amount,
+                    item.equipped,
+                    i32::from(item.class2),
+                    kind,
+                    pet_locked,
+                ) || item.self_id != self_id
                     || offered_self_id != self_id
                     || amount > item.amount
                     || unit_price < 0
-                    || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     break;
@@ -1001,8 +1017,19 @@ impl GameRuntime {
             .sessions
             .get(&conn_id)
             .map_or(0, |s| s.login_max_item_id);
-        let (rows, new_map) =
-            build_sell_rows_and_map(&self.world_data, &updated_items, login_max_item_id);
+        let (rows, new_map) = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            build_sell_rows_and_map(
+                &self.world_data,
+                state,
+                &st,
+                char_id,
+                &updated_items,
+                login_max_item_id,
+            )
+        };
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             if let Some(s) = session.active_npc_sell_shop.as_mut() {
                 s.items = new_map;

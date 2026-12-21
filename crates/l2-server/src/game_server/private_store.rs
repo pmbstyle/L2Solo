@@ -13,8 +13,7 @@ use l2_c4_protocol::game_responses::{
     encode_private_store_msg, ConsoleParam,
 };
 use l2_items_core::store_craft::{
-    is_restricted_store_item as is_restricted_store_item_core,
-    MAX_STORE_TITLE_CHARS,
+    is_restricted_store_item_with_pet, MAX_STORE_TITLE_CHARS,
 };
 use l2_world_data::ADENA_ITEM_ID;
 
@@ -95,15 +94,6 @@ fn item_ref_price(world_data: &LoadedWorldData, self_id: u32) -> f64 {
         .map(|w| w.price)
         .filter(|p| p.is_finite() && *p >= 0.0)
         .unwrap_or(0.0)
-}
-
-#[inline]
-fn is_restricted_store_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
-    let kind = world_data
-        .static_world
-        .get_item_meta(item.self_id)
-        .map(|m| m.kind.as_str());
-    is_restricted_store_item_core(item.self_id, item.amount, item.equipped, i32::from(item.class2), kind)
 }
 
 pub(super) fn send_ex_storage_max_count(
@@ -534,9 +524,21 @@ impl GameRuntime {
                 let Some(item) = ch.items.iter().find(|it| it.id == object_id) else {
                     break;
                 };
-                if is_restricted_store_item(&self.world_data, item)
-                    || qty > item.amount
-                    || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+                let pet_locked =
+                    super::summon::is_pet_control_item_locked(state, &st, char_id, object_id);
+                let kind = self
+                    .world_data
+                    .static_world
+                    .get_item_meta(item.self_id)
+                    .map(|m| m.kind.as_str());
+                if is_restricted_store_item_with_pet(
+                    item.self_id,
+                    item.amount,
+                    item.equipped,
+                    i32::from(item.class2),
+                    kind,
+                    pet_locked,
+                ) || qty > item.amount
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     break;
@@ -933,6 +935,14 @@ impl GameRuntime {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
+            if buy_specs.iter().any(|b| {
+                super::summon::is_pet_control_item_locked(state, &st, seller_id, b.object_id)
+            }) {
+                drop(st);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             st.buy_items_from_live_private_store(buyer_id, seller_id, &buy_specs, buyer_max_load)
         };
         let Ok(settled) = outcome else {

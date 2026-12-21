@@ -135,6 +135,23 @@ pub(super) fn is_summoned_pet_control_item(
         .is_some_and(|s| s.is_pet && s.control_item_id == Some(item_object_id))
 }
 
+/// Returns true if `item_object_id` is locked as a pet control item because
+/// it is currently summoned OR persisted as dead (`l2_items_core::eligibility::is_pet_locked`).
+pub(super) fn is_pet_control_item_locked(
+    state: &WorldState,
+    store: &crate::persistence::WorldStore,
+    char_id: i64,
+    item_object_id: i64,
+) -> bool {
+    let in_use = is_summoned_pet_control_item(state, char_id, item_object_id);
+    let dead = match store.load_pet_data(item_object_id) {
+        Ok(Some(rec)) => rec.dead,
+        Ok(None) => false,
+        Err(_) => true, // fail closed on DB read error
+    };
+    l2_items_core::eligibility::is_pet_locked(in_use, dead, false)
+}
+
 /// Helper returning `(exp_this, exp_next)` thresholds for a pet level.
 pub(super) fn pet_exp_bounds(
     world_data: &LoadedWorldData,

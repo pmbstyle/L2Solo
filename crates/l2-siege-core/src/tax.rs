@@ -226,6 +226,50 @@ pub fn distribute_tax(
     })
 }
 
+/// Residence tax reporter split (`shop.castle_tax`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResidenceReporterSplit {
+    pub gross: i64,
+    pub parent_tribute: i64,
+    pub child_temporary_income: i64,
+    pub parent_income: i64,
+    pub reported_to_parent: bool,
+}
+
+/// Splits tax income using the C4 residence tax-complement and parent tribute rates:
+/// `gross = floor(n_tax * (100 - complement) / 100)`. When `parent_id > 0`,
+/// `parent_tribute = floor(gross * tribute_rate / 100)` is reported to the parent.
+#[inline]
+pub fn residence_reporter_split(
+    n_tax: i64,
+    residence_tax_complement: i64,
+    parent_id: i64,
+    tribute_rate: i64,
+) -> ResidenceReporterSplit {
+    let complement = residence_tax_complement.clamp(0, 100);
+    let trib_rate = tribute_rate.clamp(0, 100);
+    let safe_tax = n_tax.max(0);
+    let gross = ((i128::from(safe_tax) * i128::from(100 - complement)) / 100) as i64;
+    if parent_id > 0 {
+        let parent_tribute = ((i128::from(gross) * i128::from(trib_rate)) / 100) as i64;
+        ResidenceReporterSplit {
+            gross,
+            parent_tribute,
+            child_temporary_income: gross - parent_tribute,
+            parent_income: parent_tribute,
+            reported_to_parent: true,
+        }
+    } else {
+        ResidenceReporterSplit {
+            gross,
+            parent_tribute: 0,
+            child_temporary_income: gross,
+            parent_income: 0,
+            reported_to_parent: false,
+        }
+    }
+}
+
 /// `castle_tax_income` bucket minute (`Math.floor(now / 60000)`).
 #[inline]
 pub fn tax_income_minute(now_ms: i64) -> i64 {

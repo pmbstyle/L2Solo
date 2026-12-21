@@ -396,10 +396,10 @@
       "executed": 30,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 30,
       "ruleId": "craft.material_and_limits",
-      "supported": 6,
-      "unsupported": 24,
+      "supported": 30,
+      "unsupported": 0,
       "vectors": 30
     },
     {
@@ -1136,10 +1136,10 @@
       "executed": 4,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 4,
       "ruleId": "item.data_bounds",
-      "supported": 1,
-      "unsupported": 3,
+      "supported": 4,
+      "unsupported": 0,
       "vectors": 4
     },
     {
@@ -1156,30 +1156,30 @@
       "executed": 28,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 28,
       "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "supported": 11,
-      "unsupported": 17,
+      "supported": 28,
+      "unsupported": 0,
       "vectors": 28
     },
     {
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 19,
       "ruleId": "item.pet_locked_guards",
-      "supported": 11,
-      "unsupported": 8,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 22,
       "ruleId": "item.stackable_semantics",
-      "supported": 11,
-      "unsupported": 11,
+      "supported": 22,
+      "unsupported": 0,
       "vectors": 22
     },
     {
@@ -2486,10 +2486,10 @@
       "executed": 56,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 50,
+      "pass": 55,
       "ruleId": "shop.castle_tax",
-      "supported": 50,
-      "unsupported": 6,
+      "supported": 55,
+      "unsupported": 1,
       "vectors": 56
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7305,
     "fail": 0,
-    "pass": 6855,
+    "pass": 6923,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 293,
-    "supported": 6855,
-    "unsupported": 450,
+    "supported": 6923,
+    "unsupported": 382,
     "vectors": 7428
   },
   "unsupported": [
@@ -3308,150 +3308,6 @@
       "message": "alliance.management: implementation gap/authority audit",
       "ruleId": "alliance.management",
       "vectorId": "gap-audit"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-normal-new-stack"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-merge-existing-stack"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-stack-overflow"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-freed-slot-offsets"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-full-bag-new-product"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-nonstackable-product-slots"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-weight-delta-ok"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-weight-delta-over"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "limit-consumed-load-offsets-weight"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-100-0"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-100-99"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-60-0"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-60-59"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-60-60"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-60-99"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-70-69"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-70-70"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-25-24"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-25-25"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "success-0-0"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "mp-enough-mp"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "mp-exact-mp"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "mp-insufficient-mp"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
-      "ruleId": "craft.material_and_limits",
-      "vectorId": "mp-insufficient-mp-large-cost"
     },
     {
       "file": "d2-reconciliation.json",
@@ -4288,240 +4144,6 @@
       "vectorId": "data-audit-mcrit-rate-skills"
     },
     {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-true-1"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-true-0"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-true-5"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-false-1"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-false-2"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "row-amount-false-0"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "merge-key-0"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "merge-key-1"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "merge-key-2"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "merge-key-3"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates",
-      "ruleId": "item.stackable_semantics",
-      "vectorId": "merge-key-4"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader",
-      "ruleId": "item.data_bounds",
-      "vectorId": "price-mass-bounds"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader",
-      "ruleId": "item.data_bounds",
-      "vectorId": "stackable-flag-bounds"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader",
-      "ruleId": "item.data_bounds",
-      "vectorId": "reward-group-and-item-bounds"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-normal-stackable"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-normal-nonstackable"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-nonstackable-count-2"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-count-zero"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-count-over-owned"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-dead-actor"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-range-xy-exact"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-range-xy-exceeded"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-range-xyz-exceeded"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-range-z-exact"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-range-z-exceeded"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-restricted-seal"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "drop-blocked-trade"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "spawn-true-50"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "spawn-true-1"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "spawn-false-1"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure",
-      "ruleId": "item.drop_restrictions_and_pet_metadata",
-      "vectorId": "spawn-false-3"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-sell-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-sell-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-private-store-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-private-store-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-drop-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-drop-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-craft-material-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-craft-material-locked"
-    },
-    {
       "file": "karma-pk.json",
       "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)",
       "ruleId": "karma.pk_state",
@@ -5318,36 +4940,6 @@
       "message": "shop.castle_tax: unrecognized vector shape",
       "ruleId": "shop.castle_tax",
       "vectorId": "residence-tax-complement-audit"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-reporter-giran-75-no-parent"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-reporter-gludio-40-child-aden"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-reporter-innadrile-0-child-aden"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-reporter-bandits-50-parent-tribute50"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: unrecognized vector shape",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-reporter-giran-75-child-aden-tribute50"
     },
     {
       "file": "shots.json",

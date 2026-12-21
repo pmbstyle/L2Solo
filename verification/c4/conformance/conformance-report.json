@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "47b88c44032eeaf736964d63f5e1e98e13d6a9931aab970e526e16d34ad0c345",
-        "bytes": 629196
+        "sha256": "9e205d5ca6b69c3ac8c6df617a2b6b3deae29ec9ee75b695a19d5ddb7c23e898",
+        "bytes": 629194
       },
       "adapter-results.json": {
-        "sha256": "1a56b228a3d1212bff48834570e73d1132f778b27fb2a9ec58dca1140ccc0f6d",
-        "bytes": 188659
+        "sha256": "a756bd5bfa8dee7a799b8ab3a84cfcd6a543692d1b37fc965f0ab70d092dca64",
+        "bytes": 171337
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "329961d0b0dc54b29de8f6cf2ad7e5e7b5a3f4670a2023ea5fe791f509a9e34f",
-        "bytes": 7519
+        "sha256": "dab1f472cde38f63cf90e4f997116e7b45bcde3ff2adafcfaef5a1da7d4100be",
+        "bytes": 7685
       },
       "runtime-wiring.json": {
-        "sha256": "1fa1518eb478c431cb468ed76d63b44b7f233d5494814d8cf3b0d884e822d163",
-        "bytes": 72604
+        "sha256": "1cc252a0af463d1059821bf96b80312c852df7cb53b61648b607ec210773c885",
+        "bytes": 75147
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 223,
+        "pass": 228,
         "fail": 0,
-        "unsupported": 77,
+        "unsupported": 72,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6855,
-      "adapterPass": 6855,
+      "adapterSupported": 6923,
+      "adapterPass": 6923,
       "adapterFail": 0,
-      "adapterUnsupported": 450,
+      "adapterUnsupported": 382,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6908,
-        "upperBound": 6908,
+        "lowerBound": 6976,
+        "upperBound": 6976,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 92.29,
+        "adapterVerdictPct": 93.2,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 93,
-        "combinedUpperBoundPct": 93
+        "combinedLowerBoundPct": 93.91,
+        "combinedUpperBoundPct": 93.91
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 293,
-      "rulesFullyPassing": 220,
+      "rulesFullyPassing": 225,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 77,
+      "rulesWithUnsupported": 72,
       "rulesAllUnsupported": 4,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6855,
+      "supported": 6923,
       "rulesWithAdapterExecution": 293,
-      "pass": 6855,
+      "pass": 6923,
       "fail": 0,
-      "unsupported": 450
+      "unsupported": 382
     },
     "failures": {
       "adapter": 0,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 450,
-      "rules": 77,
+      "vectors": 382,
+      "rules": 72,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -182,26 +182,26 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 223,
+      "rules": 228,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 223,
-        "runtimeWired": 217,
+        "total": 228,
+        "runtimeWired": 221,
         "coreOnly": 0,
-        "dataOnly": 6
+        "dataOnly": 7
       }
     }
   },
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 93
+      "ruleCount": 88
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 223,
+      "ruleCount": 228,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -234,6 +234,7 @@
         "content.hash_manifest",
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
+        "craft.material_and_limits",
         "craft.recipe_data",
         "crit.physical",
         "crit.physical_skill",
@@ -291,7 +292,11 @@
         "inventory.pickup_capacity",
         "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
+        "item.data_bounds",
         "item.data_reference_integrity",
+        "item.drop_restrictions_and_pet_metadata",
+        "item.pet_locked_guards",
+        "item.stackable_semantics",
         "karma.exp_wash",
         "karma.guard_engagement",
         "karma.town_travel_bot",
@@ -442,13 +447,13 @@
       "rules": 297,
       "executed": 297,
       "notExecuted": 0,
-      "passing": 223,
+      "passing": 228,
       "failing": 0,
-      "unsupported": 74,
+      "unsupported": 69,
       "byStatus": {
-        "pass": 223,
+        "pass": 228,
         "fail": 0,
-        "unsupported": 74,
+        "unsupported": 69,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -456,18 +461,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7302,
-        "adapterSupported": 6855,
-        "unionLowerBound": 6908,
-        "unionUpperBound": 6908
+        "adapterSupported": 6923,
+        "unionLowerBound": 6976,
+        "unionUpperBound": 6976
       },
       "adapter": {
         "rulesWithAdapter": 294,
         "rulesExecuted": 294,
-        "supported": 6855,
+        "supported": 6923,
         "executed": 7302,
-        "pass": 6855,
+        "pass": 6923,
         "fail": 0,
-        "unsupported": 447,
+        "unsupported": 379,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -740,13 +745,13 @@
       "rules": 40,
       "executed": 40,
       "notExecuted": 0,
-      "passing": 32,
+      "passing": 37,
       "failing": 0,
-      "unsupported": 8,
+      "unsupported": 3,
       "byStatus": {
-        "pass": 32,
+        "pass": 37,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 3,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -754,18 +759,18 @@
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
         "adapterHandled": 1016,
-        "adapterSupported": 932,
-        "unionLowerBound": 980,
-        "unionUpperBound": 980
+        "adapterSupported": 1000,
+        "unionLowerBound": 1048,
+        "unionUpperBound": 1048
       },
       "adapter": {
         "rulesWithAdapter": 39,
         "rulesExecuted": 39,
-        "supported": 932,
+        "supported": 1000,
         "executed": 1016,
-        "pass": 932,
+        "pass": 1000,
         "fail": 0,
-        "unsupported": 84,
+        "unsupported": 16,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1056,10 +1061,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6855,
-    "adapterPass": 6855,
+    "adapterSupported": 6923,
+    "adapterPass": 6923,
     "adapterFail": 0,
-    "adapterUnsupported": 450,
+    "adapterUnsupported": 382,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1082,16 +1087,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6908,
-      "upperBound": 6908,
+      "lowerBound": 6976,
+      "upperBound": 6976,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 92.29,
+      "adapterVerdictPct": 93.2,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 93,
-      "combinedUpperBoundPct": 93
+      "combinedLowerBoundPct": 93.91,
+      "combinedUpperBoundPct": 93.91
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1188,17 +1193,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 293,
-    "rulesFullyPassing": 220,
+    "rulesFullyPassing": 225,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 77,
+    "rulesWithUnsupported": 72,
     "rulesAllUnsupported": 4,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6855,
+    "supported": 6923,
     "rulesWithAdapterExecution": 293,
-    "pass": 6855,
+    "pass": 6923,
     "fail": 0,
-    "unsupported": 450
+    "unsupported": 382
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1418,9 +1423,9 @@
     }
   },
   "unsupported": {
-    "vectors": 450,
-    "rules": 77,
-    "withMatchingDivergence": 57,
+    "vectors": 382,
+    "rules": 72,
+    "withMatchingDivergence": 52,
     "allUnsupported": {
       "count": 4,
       "vectors": 81,
@@ -1456,57 +1461,6 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 78 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule remains executable via existing test coverage only; no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectors": 24,
-        "messages": [
-          "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-        ],
-        "matchingDivergenceIds": [
-          "craft.material_and_limits#1",
-          "craft.material_and_limits#2",
-          "craft.material_and_limits#3",
-          "craft.material_and_limits#4"
-        ],
-        "divergences": [
-          {
-            "id": "craft.material_and_limits#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native craft guards omit pre-cutover JS private-store/trade/pet-locked checks and consumedValid material validation; product-stack matching filters enchant == 0 while JS matches by selfId (issue 337 / inventory.slot_accounting).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#2",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native material plan sorts candidate rows by id while pre-cutover JS iterates backpack order; duplicate-stack row order could differ on legacy data.",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#3",
-            "classification": "reference_data",
-            "severity": "medium",
-            "summary": "Full C4 snapshot contains all missing recipe material/product items (part of the 179 recipe-referenced ids; canonical 6,865 refs / 0 missing; public CSV 7,779 refs / 0 missing), so affected local recipes close at reference level while the limit arithmetic matches. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318/#337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#4",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "MP is checked before deduction; insufficient MP rejects before computing/persisting next_mp, so rejected crafts leave MP unchanged while admitted crafts deduct mp - mpCost (no max(0, ...) clamp is reachable because mp >= mpCost is enforced first).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.material_and_limits#1, craft.material_and_limits#2, craft.material_and_limits#3, craft.material_and_limits#4"
         }
       },
       {
@@ -1585,41 +1539,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2"
-        }
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectors": 17,
-        "messages": [
-          "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-        ],
-        "matchingDivergenceIds": [
-          "item.drop_restrictions_and_pet_metadata#1",
-          "item.drop_restrictions_and_pet_metadata#2"
-        ],
-        "divergences": [
-          {
-            "id": "item.drop_restrictions_and_pet_metadata#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native GroundItem/AddItemSpec have no pet metadata field and on_drop_item omits pet-locked and blocked-state guards; pre-cutover JS preserves metadata and refuses pet-locked/blocked drops (issue 337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "item.drop_restrictions_and_pet_metadata#2",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "Ground-item world size is bounded with oldest eviction natively; this is a memory-safety policy, not JS/C4 parity.",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): item.drop_restrictions_and_pet_metadata#1, item.drop_restrictions_and_pet_metadata#2"
         }
       },
       {
@@ -1718,41 +1637,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.los#1"
-        }
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectors": 11,
-        "messages": [
-          "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-        ],
-        "matchingDivergenceIds": [
-          "item.stackable_semantics#1",
-          "item.stackable_semantics#2"
-        ],
-        "divergences": [
-          {
-            "id": "item.stackable_semantics#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Final strict-vs-permissive helper target: strict callers use etc.stackable === true (missing -> non-stackable), matching Item.fetchStackable and native is_stackable_strict; permissive loader paths (ItemTemplate::is_stackable / StaticWorldData::is_item_stackable / JSON loader ITEM_FLAG_STACKABLE) treat missing as stackable. The four-build canonical snapshot makes stackable explicit for all 7,849 items (5,455 true / 2,394 false), so the local missing-flag default is pinned as canonical non-stackable; callers must use the matching helper. Local flag import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          },
-          {
-            "id": "item.stackable_semantics#2",
-            "classification": "reference_data",
-            "severity": "medium",
-            "summary": "Local catalog: 1,670 data/Items templates and 3 grand-boss templates have no explicit stackable flag, 5 item selfIds (5550-5554) are duplicated; full C4 snapshot (7,849 items) pins explicit canonical flags (5,455 true / 2,394 false; all 1,673 missing-local items are canonical non-stackable, with 200 local false->canonical true and 22 local true->canonical false) and one row per duplicate id. Pinned by the data reconciliation baseline; local import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): item.stackable_semantics#1, item.stackable_semantics#2"
         }
       },
       {
@@ -1893,36 +1777,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2"
-        }
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectors": 8,
-        "messages": [
-          "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
-          "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
-          "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
-          "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
-        ],
-        "matchingDivergenceIds": [
-          "item.pet_locked_guards#1"
-        ],
-        "divergences": [
-          {
-            "id": "item.pet_locked_guards#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native pet-locked guards are inconsistent: sell rejects any pet metadata row while trade/warehouse/store/drop/craft accept pet-locked items; pre-cutover JS refuses pet-locked at every boundary and allows selling an alive unused pet (issue 337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): item.pet_locked_guards#1"
         }
       },
       {
@@ -2224,105 +2078,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.cell_decode#1, geodata.cell_decode#2"
-        }
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectors": 6,
-        "messages": [
-          "shop.castle_tax: unrecognized vector shape"
-        ],
-        "matchingDivergenceIds": [
-          "shop.castle_tax#1",
-          "shop.castle_tax#10",
-          "shop.castle_tax#2",
-          "shop.castle_tax#3",
-          "shop.castle_tax#4",
-          "shop.castle_tax#5",
-          "shop.castle_tax#6",
-          "shop.castle_tax#7",
-          "shop.castle_tax#8",
-          "shop.castle_tax#9"
-        ],
-        "divergences": [
-          {
-            "id": "shop.castle_tax#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#10",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "D-11/Goal v9 shop-tax field mapping (internal reference review; four-build cross-check): residence carries current and requested parent tax rate (parent setter / DB save type 1; DB load -1 maps to current), current and requested child tax rate (child setter / type 2), and treasury plus temporary shop-income balances (both persisted). The reporter derives nTax from the DB tax-report packet, gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, remainder to temporary income. Final provenance: the tax-complement field is the system tax-take rate loaded from the reference castle data script by the reference script parser (residence tax-complement grammar action); it is not a builder/DB command. No blocking vector change; runtime/DB nTax sender and settlement are Goal v15 one-pass clean-core runtime-equivalence obligations (TON14/L2Solo#317).",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75).",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#3",
-            "classification": "intentional_divergence",
-            "severity": "low",
-            "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#4",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit).",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#5",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#6",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Merchant proximity and in-flight transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or the castle-service in-flight/characterLeaving flags are set; native has no such busy/leaving check on this path. Ordinary in-range purchases match; these edge states can differ.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#7",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#8",
-            "classification": "modeling_edge",
-            "severity": "low",
-            "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          },
-          {
-            "id": "shop.castle_tax#9",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields.",
-            "issue": "https://github.com/TON14/L2Solo/issues/317"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9"
         }
       },
       {
@@ -2776,33 +2531,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.exp_mul_application#1"
-        }
-      },
-      {
-        "ruleId": "item.data_bounds",
-        "vectors": 3,
-        "messages": [
-          "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader"
-        ],
-        "matchingDivergenceIds": [
-          "item.data_bounds#1"
-        ],
-        "divergences": [
-          {
-            "id": "item.data_bounds#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Reference data bounds are pinned by the D2 baseline and full C4 reconciliation audit: local bounds clean (0 bad prices/masses; 0 malformed recipe/reward rows); canonical snapshot anchors 7,849 items and 782 recipes with 0 missing reference closure; malformed local rows would load unless the audit is re-run, and a loader hard-fail on drift is a Goal v15 one-pass clean-core runtime-equivalence obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): item.data_bounds#1"
         }
       },
       {
@@ -3633,6 +3361,105 @@
         }
       },
       {
+        "ruleId": "shop.castle_tax",
+        "vectors": 1,
+        "messages": [
+          "shop.castle_tax: unrecognized vector shape"
+        ],
+        "matchingDivergenceIds": [
+          "shop.castle_tax#1",
+          "shop.castle_tax#10",
+          "shop.castle_tax#2",
+          "shop.castle_tax#3",
+          "shop.castle_tax#4",
+          "shop.castle_tax#5",
+          "shop.castle_tax#6",
+          "shop.castle_tax#7",
+          "shop.castle_tax#8",
+          "shop.castle_tax#9"
+        ],
+        "divergences": [
+          {
+            "id": "shop.castle_tax#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#10",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "D-11/Goal v9 shop-tax field mapping (internal reference review; four-build cross-check): residence carries current and requested parent tax rate (parent setter / DB save type 1; DB load -1 maps to current), current and requested child tax rate (child setter / type 2), and treasury plus temporary shop-income balances (both persisted). The reporter derives nTax from the DB tax-report packet, gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, remainder to temporary income. Final provenance: the tax-complement field is the system tax-take rate loaded from the reference castle data script by the reference script parser (residence tax-complement grammar action); it is not a builder/DB command. No blocking vector change; runtime/DB nTax sender and settlement are Goal v15 one-pass clean-core runtime-equivalence obligations (TON14/L2Solo#317).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#2",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#3",
+            "classification": "intentional_divergence",
+            "severity": "low",
+            "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#4",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#5",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#6",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Merchant proximity and in-flight transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or the castle-service in-flight/characterLeaving flags are set; native has no such busy/leaving check on this path. Ordinary in-range purchases match; these edge states can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#7",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#8",
+            "classification": "modeling_edge",
+            "severity": "low",
+            "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#9",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9"
+        }
+      },
+      {
         "ruleId": "spawn.corpse_decay",
         "vectors": 1,
         "messages": [
@@ -3916,150 +3743,6 @@
         "vectorId": "policy-timers",
         "file": "clan-war.json",
         "message": "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-consumed-load-offsets-weight",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-freed-slot-offsets",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-full-bag-new-product",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-merge-existing-stack",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-nonstackable-product-slots",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-normal-new-stack",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-stack-overflow",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-weight-delta-ok",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "limit-weight-delta-over",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "mp-enough-mp",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "mp-exact-mp",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "mp-insufficient-mp",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "mp-insufficient-mp-large-cost",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-0-0",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-100-0",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-100-99",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-25-24",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-25-25",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-60-0",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-60-59",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-60-60",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-60-99",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-70-69",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "vectorId": "success-70-70",
-        "file": "craft.json",
-        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
       },
       {
         "ruleId": "crit.magic",
@@ -4836,240 +4519,6 @@
         "message": "abstract LOS branch \"barrier\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
       },
       {
-        "ruleId": "item.data_bounds",
-        "vectorId": "price-mass-bounds",
-        "file": "item-rules.json",
-        "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader"
-      },
-      {
-        "ruleId": "item.data_bounds",
-        "vectorId": "reward-group-and-item-bounds",
-        "file": "item-rules.json",
-        "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader"
-      },
-      {
-        "ruleId": "item.data_bounds",
-        "vectorId": "stackable-flag-bounds",
-        "file": "item-rules.json",
-        "message": "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-blocked-trade",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-count-over-owned",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-count-zero",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-dead-actor",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-nonstackable-count-2",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-normal-nonstackable",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-normal-stackable",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-range-xy-exact",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-range-xy-exceeded",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-range-xyz-exceeded",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-range-z-exact",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-range-z-exceeded",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "drop-restricted-seal",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "spawn-false-1",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "spawn-false-3",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "spawn-true-1",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.drop_restrictions_and_pet_metadata",
-        "vectorId": "spawn-true-50",
-        "file": "item-rules.json",
-        "message": "item.drop_restrictions_and_pet_metadata: guard/spawn shapes live in l2-server runtime (ground_items/kill_rewards); only is_drop_restricted is pure"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-craft-material-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-craft-material-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-drop-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-drop-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-private-store-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-private-store-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-sell-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-sell-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "merge-key-0",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "merge-key-1",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "merge-key-2",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "merge-key-3",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "merge-key-4",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-false-0",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-false-1",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-false-2",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-true-0",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-true-1",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
-        "ruleId": "item.stackable_semantics",
-        "vectorId": "row-amount-true-5",
-        "file": "item-rules.json",
-        "message": "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates"
-      },
-      {
         "ruleId": "karma.access_restrictions",
         "vectorId": "alt-karma-defaults",
         "file": "karma-pk.json",
@@ -5836,36 +5285,6 @@
         "vectorId": "strife-validate-dusk-controls",
         "file": "seven-signs.json",
         "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core"
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectorId": "residence-reporter-bandits-50-parent-tribute50",
-        "file": "shop-tax.json",
-        "message": "shop.castle_tax: unrecognized vector shape"
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectorId": "residence-reporter-giran-75-child-aden-tribute50",
-        "file": "shop-tax.json",
-        "message": "shop.castle_tax: unrecognized vector shape"
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectorId": "residence-reporter-giran-75-no-parent",
-        "file": "shop-tax.json",
-        "message": "shop.castle_tax: unrecognized vector shape"
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectorId": "residence-reporter-gludio-40-child-aden",
-        "file": "shop-tax.json",
-        "message": "shop.castle_tax: unrecognized vector shape"
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "vectorId": "residence-reporter-innadrile-0-child-aden",
-        "file": "shop-tax.json",
-        "message": "shop.castle_tax: unrecognized vector shape"
       },
       {
         "ruleId": "shop.castle_tax",
@@ -6885,6 +6304,7 @@
       "content.hash_manifest",
       "craft.craft_level_and_learning",
       "craft.manufacture_station",
+      "craft.material_and_limits",
       "craft.recipe_data",
       "crit.physical",
       "crit.physical_skill",
@@ -6942,7 +6362,11 @@
       "inventory.pickup_capacity",
       "inventory.slot_accounting",
       "inventory.weight_limit_and_penalty",
+      "item.data_bounds",
       "item.data_reference_integrity",
+      "item.drop_restrictions_and_pet_metadata",
+      "item.pet_locked_guards",
+      "item.stackable_semantics",
       "karma.exp_wash",
       "karma.guard_engagement",
       "karma.town_travel_bot",
@@ -7261,6 +6685,12 @@
       },
       {
         "ruleId": "craft.manufacture_station",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "craft.material_and_limits",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -7608,9 +7038,33 @@
         "reasons": []
       },
       {
+        "ruleId": "item.data_bounds",
+        "status": "pass",
+        "wiring": "data-only",
+        "reasons": []
+      },
+      {
         "ruleId": "item.data_reference_integrity",
         "status": "pass",
         "wiring": "data-only",
+        "reasons": []
+      },
+      {
+        "ruleId": "item.drop_restrictions_and_pet_metadata",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "item.pet_locked_guards",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "item.stackable_semantics",
+        "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8419,10 +7873,10 @@
       }
     ],
     "runtimeWiring": {
-      "total": 223,
-      "runtimeWired": 217,
+      "total": 228,
+      "runtimeWired": 221,
       "coreOnly": 0,
-      "dataOnly": 6
+      "dataOnly": 7
     },
     "existingTestsPass": true,
     "existingTests": {
@@ -12895,7 +12349,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 4,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 6/30 vectors (pass 6, fail 0, unsupported 24).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 30/30 vectors (pass 30, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/craft.rs::build_material_plan",
@@ -12906,20 +12360,20 @@
           "crates/l2-server/src/persistence.rs::craft_items"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 24 vector(s) unsupported"
+        "adapter: 30/30 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 30,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 30,
-        "adapterSupported": 6,
-        "unionLowerBound": 6,
-        "unionUpperBound": 6
+        "adapterSupported": 30,
+        "unionLowerBound": 30,
+        "unionUpperBound": 30
       },
       "oracleFiles": [
         "oracle-vectors/craft.json"
@@ -12930,50 +12384,7 @@
         "craft.material_and_limits#3",
         "craft.material_and_limits#4"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "craft.material_and_limits#1",
-          "craft.material_and_limits#2",
-          "craft.material_and_limits#3",
-          "craft.material_and_limits#4"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.material_and_limits#1, craft.material_and_limits#2, craft.material_and_limits#3, craft.material_and_limits#4",
-        "divergences": [
-          {
-            "id": "craft.material_and_limits#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native craft guards omit pre-cutover JS private-store/trade/pet-locked checks and consumedValid material validation; product-stack matching filters enchant == 0 while JS matches by selfId (issue 337 / inventory.slot_accounting).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#2",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native material plan sorts candidate rows by id while pre-cutover JS iterates backpack order; duplicate-stack row order could differ on legacy data.",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#3",
-            "classification": "reference_data",
-            "severity": "medium",
-            "summary": "Full C4 snapshot contains all missing recipe material/product items (part of the 179 recipe-referenced ids; canonical 6,865 refs / 0 missing; public CSV 7,779 refs / 0 missing), so affected local recipes close at reference level while the limit arithmetic matches. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318/#337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "craft.material_and_limits#4",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "MP is checked before deduction; insufficient MP rejects before computing/persisting next_mp, so rejected crafts leave MP unchanged while admitted crafts deduct mp - mpCost (no max(0, ...) clamp is reachable because mp >= mpCost is enforced first).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -12985,10 +12396,10 @@
         "hasAdapter": true,
         "vectors": 30,
         "executed": 30,
-        "supported": 6,
-        "pass": 6,
+        "supported": 30,
+        "pass": 30,
         "fail": 0,
-        "unsupported": 24,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -14234,7 +13645,7 @@
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 1/4 vectors (pass 1, fail 0, unsupported 3).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/recipe_items.rs::parse_recipes_csv"
@@ -14245,20 +13656,20 @@
           "crates/l2-server/src/data_loader.rs::load_recipes"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) unsupported"
+        "adapter: 4/4 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 4,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 4,
-        "adapterSupported": 1,
-        "unionLowerBound": 1,
-        "unionUpperBound": 1
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/item-rules.json"
@@ -14266,26 +13677,7 @@
       "referenceDivergenceIds": [
         "item.data_bounds#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "item.data_bounds#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): item.data_bounds#1",
-        "divergences": [
-          {
-            "id": "item.data_bounds#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Reference data bounds are pinned by the D2 baseline and full C4 reconciliation audit: local bounds clean (0 bad prices/masses; 0 malformed recipe/reward rows); canonical snapshot anchors 7,849 items and 782 recipes with 0 missing reference closure; malformed local rows would load unless the audit is re-run, and a loader hard-fail on drift is a Goal v15 one-pass clean-core runtime-equivalence obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -14297,10 +13689,10 @@
         "hasAdapter": true,
         "vectors": 4,
         "executed": 4,
-        "supported": 1,
-        "pass": 1,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
-        "unsupported": 3,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -14410,7 +13802,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 11/28 vectors (pass 11, fail 0, unsupported 17).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 28/28 vectors (pass 28, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/paperdoll.rs::is_drop_restricted",
@@ -14423,20 +13815,20 @@
           "crates/l2-server/src/game_server/kill_rewards.rs::drop_instances"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 17 vector(s) unsupported"
+        "adapter: 28/28 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 28,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 28,
-        "adapterSupported": 11,
-        "unionLowerBound": 11,
-        "unionUpperBound": 11
+        "adapterSupported": 28,
+        "unionLowerBound": 28,
+        "unionUpperBound": 28
       },
       "oracleFiles": [
         "oracle-vectors/item-rules.json"
@@ -14445,34 +13837,7 @@
         "item.drop_restrictions_and_pet_metadata#1",
         "item.drop_restrictions_and_pet_metadata#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "item.drop_restrictions_and_pet_metadata#1",
-          "item.drop_restrictions_and_pet_metadata#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): item.drop_restrictions_and_pet_metadata#1, item.drop_restrictions_and_pet_metadata#2",
-        "divergences": [
-          {
-            "id": "item.drop_restrictions_and_pet_metadata#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native GroundItem/AddItemSpec have no pet metadata field and on_drop_item omits pet-locked and blocked-state guards; pre-cutover JS preserves metadata and refuses pet-locked/blocked drops (issue 337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          },
-          {
-            "id": "item.drop_restrictions_and_pet_metadata#2",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "Ground-item world size is bounded with oldest eviction natively; this is a memory-safety policy, not JS/C4 parity.",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -14484,10 +13849,10 @@
         "hasAdapter": true,
         "vectors": 28,
         "executed": 28,
-        "supported": 11,
-        "pass": 11,
+        "supported": 28,
+        "pass": 28,
         "fail": 0,
-        "unsupported": 17,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -14511,7 +13876,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 11/19 vectors (pass 11, fail 0, unsupported 8).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 19/19 vectors (pass 19, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/paperdoll.rs::is_drop_restricted"
@@ -14525,20 +13890,20 @@
           "crates/l2-server/src/persistence.rs::sell_to_npc"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported"
+        "adapter: 19/19 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 19,
-        "adapterSupported": 11,
-        "unionLowerBound": 11,
-        "unionUpperBound": 11
+        "adapterSupported": 19,
+        "unionLowerBound": 19,
+        "unionUpperBound": 19
       },
       "oracleFiles": [
         "oracle-vectors/item-rules.json"
@@ -14546,26 +13911,7 @@
       "referenceDivergenceIds": [
         "item.pet_locked_guards#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "item.pet_locked_guards#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): item.pet_locked_guards#1",
-        "divergences": [
-          {
-            "id": "item.pet_locked_guards#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native pet-locked guards are inconsistent: sell rejects any pet metadata row while trade/warehouse/store/drop/craft accept pet-locked items; pre-cutover JS refuses pet-locked at every boundary and allows selling an alive unused pet (issue 337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -14577,10 +13923,10 @@
         "hasAdapter": true,
         "vectors": 19,
         "executed": 19,
-        "supported": 11,
-        "pass": 11,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -14604,7 +13950,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 11/22 vectors (pass 11, fail 0, unsupported 11).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 22/22 vectors (pass 22, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/lib.rs::is_stackable",
@@ -14617,20 +13963,20 @@
           "crates/l2-server/src/game_server/ground_items.rs::item_wire_props"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 11 vector(s) unsupported"
+        "adapter: 22/22 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 22,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
-        "adapterSupported": 11,
-        "unionLowerBound": 11,
-        "unionUpperBound": 11
+        "adapterSupported": 22,
+        "unionLowerBound": 22,
+        "unionUpperBound": 22
       },
       "oracleFiles": [
         "oracle-vectors/item-rules.json"
@@ -14639,34 +13985,7 @@
         "item.stackable_semantics#1",
         "item.stackable_semantics#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "item.stackable_semantics#1",
-          "item.stackable_semantics#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): item.stackable_semantics#1, item.stackable_semantics#2",
-        "divergences": [
-          {
-            "id": "item.stackable_semantics#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Final strict-vs-permissive helper target: strict callers use etc.stackable === true (missing -> non-stackable), matching Item.fetchStackable and native is_stackable_strict; permissive loader paths (ItemTemplate::is_stackable / StaticWorldData::is_item_stackable / JSON loader ITEM_FLAG_STACKABLE) treat missing as stackable. The four-build canonical snapshot makes stackable explicit for all 7,849 items (5,455 true / 2,394 false), so the local missing-flag default is pinned as canonical non-stackable; callers must use the matching helper. Local flag import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          },
-          {
-            "id": "item.stackable_semantics#2",
-            "classification": "reference_data",
-            "severity": "medium",
-            "summary": "Local catalog: 1,670 data/Items templates and 3 grand-boss templates have no explicit stackable flag, 5 item selfIds (5550-5554) are duplicated; full C4 snapshot (7,849 items) pins explicit canonical flags (5,455 true / 2,394 false; all 1,673 missing-local items are canonical non-stackable, with 200 local false->canonical true and 22 local true->canonical false) and one row per duplicate id. Pinned by the data reconciliation baseline; local import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
-            "issue": "https://github.com/TON14/L2Solo/issues/318"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -14678,10 +13997,10 @@
         "hasAdapter": true,
         "vectors": 22,
         "executed": 22,
-        "supported": 11,
-        "pass": 11,
+        "supported": 22,
+        "pass": 22,
         "fail": 0,
-        "unsupported": 11,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -14776,7 +14095,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/317",
       "knownDivergences": 10,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 50/56 vectors (pass 50, fail 0, unsupported 6).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 55/56 vectors (pass 55, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/tax.rs::tax_limit_pct",
@@ -14802,16 +14121,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 6 vector(s) unsupported"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 56,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 56,
-        "adapterSupported": 50,
-        "unionLowerBound": 50,
-        "unionUpperBound": 50
+        "adapterSupported": 55,
+        "unionLowerBound": 55,
+        "unionUpperBound": 55
       },
       "oracleFiles": [
         "oracle-vectors/shop-tax.json"
@@ -14933,10 +14252,10 @@
         "hasAdapter": true,
         "vectors": 56,
         "executed": 56,
-        "supported": 50,
-        "pass": 50,
+        "supported": 55,
+        "pass": 55,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
