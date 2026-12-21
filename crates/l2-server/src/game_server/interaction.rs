@@ -227,6 +227,30 @@ impl GameRuntime {
 
         // Ephemeral Giran Arena duel opponent: first click selects, second attacks.
         if let Ok(target_u32) = u32::try_from(target_id) {
+            if super::siege::is_castle_door_id(state, target_u32) {
+                if prev_target != Some(target_id) {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        session.target_id = Some(target_id);
+                    }
+                    if let Some(door) = state.npc_world.siege_runtime.doors.get(&target_u32) {
+                        let sel_pkt = encode_dest_selected(target_id, 0);
+                        let status_pkt = build_vitals_status_update(
+                            target_id,
+                            door.hp as f64,
+                            door.max_hp as f64,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                        );
+                        queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+                        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                    }
+                } else {
+                    self.on_attack_request(state, conn_id, target_id, false, outbound);
+                }
+                return;
+            }
             if super::arena::is_arena_opponent(state, target_u32) {
                 if !super::arena::handle_opponent_click(
                     state,
@@ -563,6 +587,13 @@ impl GameRuntime {
         } else {
             None
         };
+        let hq_coords = super::siege::can_restart_at_hq(
+            state,
+            clan_id,
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+        );
         let has_clan_hall = clan_hall_coords.is_some();
         let arena_death = super::arena::is_arena_death(state, entity_id);
         let duel_active = super::arena::is_duel_active_for_player(state, entity_id);
@@ -571,7 +602,7 @@ impl GameRuntime {
             active_siege,
             has_clan_hall,
             can_restart_castle,
-            false,
+            hq_coords.is_some(),
             arena_death,
             duel_active,
             false,
@@ -607,6 +638,14 @@ impl GameRuntime {
                 castle_id_opt.and_then(super::siege::castle_defender_restart_coords)
             {
                 (loc_x, loc_y, loc_z)
+            } else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        } else if location == 3 {
+            if let Some(coords) = hq_coords {
+                coords
             } else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);

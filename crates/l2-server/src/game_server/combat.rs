@@ -223,6 +223,9 @@ fn apply_damage_inner(
     if super::arena::is_arena_opponent(state, target_id) {
         return super::arena::apply_damage_to_opponent(state, attacker_id, target_id, damage, outbound);
     }
+    if super::siege::is_castle_door_id(state, target_id) {
+        return super::siege::apply_damage_to_door(state, attacker_id, target_id, damage, outbound);
+    }
     if super::bot_visibility::is_bot_id(state, target_id) {
         return super::bot_visibility::apply_damage_to_bot(
             state, attacker_id, target_id, damage, now_ms, outbound, refresh,
@@ -537,6 +540,7 @@ fn apply_damage_to_npc(
         let _ = state
             .hot_world
             .set_flags(npc_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
+        super::siege::on_siege_npc_killed(state, npc_id, now_ms);
 
         // Clear active auto-attack/approach of any player targeting the slain NPC.
         for session in state.sessions.values_mut() {
@@ -748,9 +752,23 @@ fn apply_damage_to_player(
             f64::from(snap.y),
             f64::from(snap.z),
         );
+        let can_restart_hq = super::siege::can_restart_at_hq(
+            state,
+            victim_clan_id,
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+        )
+        .is_some();
         let playable_kill =
             super::death::is_playable_death_source(state, player_id, attacker_id);
-        let die_pkt = encode_die(player_id as i32, false, false, can_restart_castle, false);
+        let die_pkt = encode_die(
+            player_id as i32,
+            false,
+            false,
+            can_restart_castle,
+            can_restart_hq,
+        );
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner_with_store(
             state,
@@ -1127,19 +1145,30 @@ impl GameRuntime {
 
         // Ephemeral arena duel opponent target.
         let target_is_arena_opp = super::arena::is_arena_opponent(state, target_u32);
+        let target_is_door = !target_is_arena_opp && super::siege::is_castle_door_id(state, target_u32);
         // A visible hot bot target: neutral bots are only attackable with an
         // explicit Ctrl/force attack or when at karma/clan war (matching the
         // RelationChanged auto-attackable bit).
         let target_is_bot = !target_is_arena_opp
+            && !target_is_door
             && state
                 .sessions
                 .get(&conn_id)
                 .is_some_and(|s| s.known_bots.contains(&i64::from(target_id)))
             && super::bot_visibility::is_bot_id(state, target_u32);
-        // Validate target exists as a visible, living, attackable NPC, bot, or arena opponent.
+        // Validate target exists as a visible, living, attackable NPC, door, bot, or arena opponent.
         let target_info = if target_is_arena_opp {
             super::arena::opponent_attack_target(state, target_u32)
                 .map(|(dead, radius, x, y, z)| (true, dead, radius, x, y, z))
+        } else if target_is_door {
+            super::siege::door_attack_target(state, target_u32)
+                .and_then(|(attackable, dead, radius, x, y, z)| {
+                    if attackable {
+                        Some((true, dead, radius, x, y, z))
+                    } else {
+                        None
+                    }
+                })
         } else if target_is_bot {
             let attackable = ctrl
                 || super::bot_visibility::bot_relation_attackable(
@@ -1333,7 +1362,14 @@ fn begin_player_approach(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
-    let Some(tsnap) = state.hot_world.get_entity(target_id) else {
+    let (tx, ty, tz, target_radius) = if let Some(tsnap) = state.hot_world.get_entity(target_id) {
+        let Some(r) = super::bot_visibility::approach_target_radius(state, target_id) else {
+            return;
+        };
+        (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z), r)
+    } else if let Some((_, _, r, x, y, z)) = super::siege::door_attack_target(state, target_id) {
+        (x, y, z, r)
+    } else {
         return;
     };
     let Some((player_radius, run_speed, walk_speed, walking, prev_head)) = state
@@ -1347,16 +1383,10 @@ fn begin_player_approach(
     else {
         return;
     };
-    let Some(target_radius) = super::bot_visibility::approach_target_radius(state, target_id) else {
-        return;
-    };
 
     let px = f64::from(psnap.x);
     let py = f64::from(psnap.y);
     let pz = f64::from(psnap.z);
-    let tx = f64::from(tsnap.x);
-    let ty = f64::from(tsnap.y);
-    let tz = f64::from(tsnap.z);
 
     let eff_range = l2_hot_combat_core::effective_range(player_radius, target_radius, attack_range);
     let move_radius = movement_stop_radius(eff_range);
@@ -1412,6 +1442,63 @@ pub(super) fn start_player_melee_swing(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
+    if let Some(door) = state.npc_world.siege_runtime.doors.get(&target_id) {
+        let (attackable, dead, _, tx, ty, tz) = match super::siege::door_attack_target(state, target_id) {
+            Some(v) => v,
+            None => return,
+        };
+        if !attackable || dead || (psnap.flags & FLAG_ALIVE) == 0 {
+            return;
+        }
+        let Some((combat_stats, prev_head)) = state.sessions.get(&conn_id).and_then(|s| {
+            s.actor.as_ref().map(|a| (a.combat, a.head))
+        }) else {
+            return;
+        };
+        let timing = attack_times(
+            f64::from(combat_stats.atk_spd),
+            combat_stats.weapon_kind.is_bow(),
+            0.0,
+            1.0,
+        );
+        let raw_dmg = ((combat_stats.p_atk * 70.0) / f64::from(door.p_def.max(1)))
+            .round()
+            .max(1.0) as i32;
+        let px = f64::from(psnap.x);
+        let py = f64::from(psnap.y);
+        let pz = f64::from(psnap.z);
+        let new_head = compute_l2_heading(tx - px, ty - py, prev_head);
+        let hit_at_ms = now_ms.saturating_add(timing.draw_ms.round() as u64);
+        let swing_end_ms = now_ms.saturating_add(timing.cycle_ms.round() as u64);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            if let Some(a) = s.actor.as_mut() {
+                a.head = new_head;
+            }
+            s.combat.swing_end_ms = swing_end_ms;
+            s.combat.auto_target_id = Some(target_id);
+            s.combat.pending_hit = Some(PlayerPendingHit {
+                target_id,
+                hit_at_ms,
+                damage: raw_dmg,
+                landed: true,
+                reflected: 0,
+                critical_anger_hp_cost: 0.0,
+            });
+        }
+        let atk_pkt = encode_attack(
+            player_id as i32,
+            target_id as i32,
+            raw_dmg,
+            0,
+            f64_to_i32(px),
+            f64_to_i32(py),
+            f64_to_i32(pz),
+            &[],
+        );
+        broadcast_to_player_and_viewers(state, conn_id, &atk_pkt, outbound);
+        let _ = tz;
+        return;
+    }
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
@@ -2385,23 +2472,35 @@ fn tick_player_combat(
                     break;
                 }
                 let target_is_arena_opp_hit = super::arena::is_arena_opponent(state, hit.target_id);
+                let target_is_door_hit = super::siege::is_castle_door_id(state, hit.target_id);
                 let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
-                let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
-                    let d = distance_2d(
-                        f64::from(psnap.x),
-                        f64::from(psnap.y),
-                        f64::from(ts.x),
-                        f64::from(ts.y),
-                    );
-                    d < WORLD_CLIENT_VIEW_RADIUS
-                        && if target_is_arena_opp_hit {
-                            super::arena::opponent_alive(state, hit.target_id)
-                        } else if target_is_bot_hit {
-                            super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
-                        } else {
-                            state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
-                        }
-                });
+                let target_ok = if target_is_door_hit {
+                    super::siege::door_attack_target(state, hit.target_id).is_some_and(
+                        |(attackable, dead, _, tx, ty, _)| {
+                            attackable
+                                && !dead
+                                && distance_2d(f64::from(psnap.x), f64::from(psnap.y), tx, ty)
+                                    < WORLD_CLIENT_VIEW_RADIUS
+                        },
+                    )
+                } else {
+                    state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
+                        let d = distance_2d(
+                            f64::from(psnap.x),
+                            f64::from(psnap.y),
+                            f64::from(ts.x),
+                            f64::from(ts.y),
+                        );
+                        d < WORLD_CLIENT_VIEW_RADIUS
+                            && if target_is_arena_opp_hit {
+                                super::arena::opponent_alive(state, hit.target_id)
+                            } else if target_is_bot_hit {
+                                super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
+                            } else {
+                                state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
+                            }
+                    })
+                };
                 if !(target_ok && l2_hot_combat_core::can_attack(&impairments)) {
                     continue;
                 }

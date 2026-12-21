@@ -179,6 +179,17 @@ pub struct ClanHallBidRow {
     pub placed_at: i64,
 }
 
+/// One row of the `castle_functions` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CastleFunctionRow {
+    pub castle_id: i64,
+    pub func_type: i32,
+    pub level: i32,
+    pub lease: i64,
+    pub rate: i64,
+    pub end_time: i64,
+}
+
 /// One clan member in `PledgeShowMemberListAll` order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanMemberRow {
@@ -708,7 +719,16 @@ impl WorldStore {
                 approved INTEGER NOT NULL DEFAULT 0,
                 reservedBudget INTEGER NOT NULL DEFAULT 0,
                 spentBudget INTEGER NOT NULL DEFAULT 0
-            );",
+            );
+            CREATE TABLE IF NOT EXISTS castle_functions (
+                castleId INTEGER NOT NULL,
+                type INTEGER NOT NULL,
+                level INTEGER NOT NULL DEFAULT 0,
+                lease INTEGER NOT NULL DEFAULT 0,
+                rate INTEGER NOT NULL DEFAULT 0,
+                endTime INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (castleId, type)
+            ) WITHOUT ROWID;",
         )
         .map_err(sql_err)?;
         // Idempotent column migrations for older saves.
@@ -4789,6 +4809,44 @@ fn tx_debit_by_self_id(
 /// Updates `castle_sieges.state.residence.tax` / `treasury` for one castle while
 /// preserving any other state JSON fields written by the JS server (owner,
 /// schedule, functions, ...).
+fn validate_castle_function_row(row: &CastleFunctionRow) -> io::Result<()> {
+    if row.castle_id <= 0
+        || row.func_type <= 0
+        || row.level < 0
+        || row.lease < 0
+        || row.lease > l2_siege_core::tax::MAX_ADENA
+        || row.rate < 0
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid castle function row",
+        ));
+    }
+    Ok(())
+}
+
+fn tx_upsert_castle_function(tx: &Transaction<'_>, row: &CastleFunctionRow) -> io::Result<()> {
+    tx.execute(
+        "INSERT INTO castle_functions (castleId, type, level, lease, rate, endTime) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+         ON CONFLICT(castleId, type) DO UPDATE SET \
+             level = excluded.level, \
+             lease = excluded.lease, \
+             rate = excluded.rate, \
+             endTime = excluded.endTime",
+        params![
+            row.castle_id,
+            row.func_type,
+            row.level,
+            row.lease,
+            row.rate,
+            row.end_time
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
 fn tx_save_castle_finance(tx: &Transaction<'_>, update: &CastleFinanceUpdate) -> io::Result<()> {
     let existing: Option<String> = tx
         .query_row(
@@ -7985,6 +8043,115 @@ impl WorldStore {
             transferred_crops,
             next_turnover_ms,
         })
+    }
+
+    /// Reads all active `castle_functions` rows for `castle_id`.
+    pub fn fetch_castle_functions(&self, castle_id: i64) -> io::Result<Vec<CastleFunctionRow>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT castleId, type, level, lease, rate, endTime \
+                 FROM castle_functions WHERE castleId = ?1 ORDER BY type",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![castle_id], |r| {
+                Ok(CastleFunctionRow {
+                    castle_id: r.get(0)?,
+                    func_type: r.get(1)?,
+                    level: r.get(2)?,
+                    lease: r.get(3)?,
+                    rate: r.get(4)?,
+                    end_time: r.get(5)?,
+                })
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(sql_err)?);
+        }
+        Ok(out)
+    }
+
+    /// Reads a single `castle_functions` row by `(castle_id, func_type)`.
+    pub fn castle_function(
+        &self,
+        castle_id: i64,
+        func_type: i32,
+    ) -> io::Result<Option<CastleFunctionRow>> {
+        self.conn
+            .query_row(
+                "SELECT castleId, type, level, lease, rate, endTime \
+                 FROM castle_functions WHERE castleId = ?1 AND type = ?2",
+                params![castle_id, func_type],
+                |r| {
+                    Ok(CastleFunctionRow {
+                        castle_id: r.get(0)?,
+                        func_type: r.get(1)?,
+                        level: r.get(2)?,
+                        lease: r.get(3)?,
+                        rate: r.get(4)?,
+                        end_time: r.get(5)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Upserts a `castle_functions` row inside an `IMMEDIATE` transaction.
+    pub fn upsert_castle_function(&mut self, row: &CastleFunctionRow) -> io::Result<()> {
+        validate_castle_function_row(row)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_upsert_castle_function(&tx, row)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Atomically debits `cost` Adena from `character_id` (splitting stacks safely,
+    /// `i32::MAX`-bounded) and upserts `row` into `castle_functions`.
+    pub fn purchase_castle_function_atomic(
+        &mut self,
+        character_id: i64,
+        cost: i64,
+        row: &CastleFunctionRow,
+    ) -> io::Result<()> {
+        validate_castle_function_row(row)?;
+        if cost < 0 || cost > l2_siege_core::tax::MAX_ADENA {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle function cost",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        if cost > 0 {
+            tx_debit_adena(&tx, character_id, cost)?;
+        }
+        tx_upsert_castle_function(&tx, row)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Removes a `castle_functions` row (e.g. on expiration or ownership transfer).
+    pub fn delete_castle_function(&mut self, castle_id: i64, func_type: i32) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx.execute(
+            "DELETE FROM castle_functions WHERE castleId = ?1 AND type = ?2",
+            params![castle_id, func_type],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
     }
 
     /// Sums `castle_tax_income` for the 24h window ending at `now_ms`, mirroring

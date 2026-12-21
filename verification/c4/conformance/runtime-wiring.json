@@ -2062,8 +2062,21 @@
       ]
     },
     "siege.castle_services_and_recovery": {
-      "status": "core-only",
-      "reason": "siege_mass_teleporter_delay_ms has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "siege_mass_teleporter_delay_ms"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "purchase_castle_function_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_dialog.rs",
+          "symbol": "castle_service_npc_talk"
+        }
+      ]
     },
     "siege.death_and_restart": {
       "status": "runtime-wired",
@@ -2109,8 +2122,33 @@
       ]
     },
     "siege.structures_and_guards": {
-      "status": "core-only",
-      "reason": "siege.rs has no tower/door structure handling; evaluate_siege_guard_respawn has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "evaluate_siege_guard_respawn"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "check_hq_placement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "check_seal_of_ruler"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "evaluate_artifact_capture"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "encode_door_status_update"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/aoi.rs",
+          "symbol": "sync_door_aoi"
+        }
+      ]
     },
     "siege.zone_and_territory": {
       "status": "runtime-wired",

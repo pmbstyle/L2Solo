@@ -289,6 +289,8 @@ pub(super) fn refresh_all_aoi(
                 session.known_ground_items.remove(&ground_id);
             }
         }
+
+        super::siege::sync_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
     }
 }
 

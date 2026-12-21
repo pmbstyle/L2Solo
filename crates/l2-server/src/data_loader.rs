@@ -571,8 +571,85 @@ pub struct LoadedWorldData {
     pub water_zones: Vec<l2_world_data::zones::WaterZone>,
     /// C4 clan hall catalog (`data/ClanHalls/catalog.json`).
     pub clan_halls: Vec<ClanHallDef>,
+    /// C4 castle services catalog (`data/World/c4_castle_services.json`).
+    pub castle_services: CastleServicesCatalog,
     /// C4 pet stats and collision catalog (`data/Pets/c4-stats.json`, `c4-collision.json`).
     pub pet_catalog: PetCatalog,
+}
+
+/// C4 castle support buff entry loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastleSupportBuffDef {
+    pub id: u32,
+    pub level: i32,
+    pub name: String,
+    pub mp: i32,
+}
+
+/// C4 castle service NPC spawn entry loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastleServiceNpcDef {
+    pub role: String,
+    pub npc_id: u32,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+}
+
+/// C4 castle gate toggle action loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastleGateActionDef {
+    pub open: bool,
+    pub door_ids: Vec<u32>,
+    pub label: String,
+}
+
+/// C4 castle chamberlain teleport destination loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastleTeleportDestDef {
+    pub id: u32,
+    pub name: String,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub price: i64,
+}
+
+/// Per-castle service definition loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, Default)]
+pub struct CastleServiceDef {
+    pub id: u32,
+    pub mass_bounds: Option<[f64; 6]>,
+    pub mass_arrival: Option<[i32; 5]>,
+    pub throne: Option<(u32, i32, i32, i32)>,
+    pub npcs: Vec<CastleServiceNpcDef>,
+    pub gates: HashMap<u32, Vec<CastleGateActionDef>>,
+    pub travel: HashMap<i32, Vec<CastleTeleportDestDef>>,
+}
+
+/// Castle services catalog loaded from `data/World/c4_castle_services.json`.
+#[derive(Debug, Clone, Default)]
+pub struct CastleServicesCatalog {
+    pub support: HashMap<i32, Vec<CastleSupportBuffDef>>,
+    pub castles: Vec<CastleServiceDef>,
+}
+
+impl CastleServicesCatalog {
+    pub fn castle(&self, castle_id: u32) -> Option<&CastleServiceDef> {
+        self.castles.iter().find(|c| c.id == castle_id)
+    }
+
+    pub fn role_castle_id(&self, role: &str, npc_self_id: u32) -> Option<u32> {
+        self.castles
+            .iter()
+            .find(|c| {
+                c.npcs
+                    .iter()
+                    .any(|n| n.role == role && n.npc_id == npc_self_id)
+            })
+            .map(|c| c.id)
+    }
 }
 
 /// C4 Clan Hall catalog entry loaded from `data/ClanHalls/catalog.json`.
@@ -678,6 +755,7 @@ impl LoadedWorldData {
         let pet_catalog = load_pet_catalog(data_dir)?;
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
+        let castle_services = load_castle_services(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -728,6 +806,7 @@ impl LoadedWorldData {
             zones,
             water_zones,
             clan_halls,
+            castle_services,
             pet_catalog,
         })
     }
@@ -1243,6 +1322,7 @@ impl LoadedWorldData {
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
             clan_halls: Vec::new(),
+            castle_services: CastleServicesCatalog::default(),
             pet_catalog: PetCatalog::default(),
         }
     }
@@ -3022,6 +3102,176 @@ fn load_clan_halls(data_dir: &Path) -> Result<Vec<ClanHallDef>, DataLoadError> {
         });
     }
     Ok(out)
+}
+
+fn load_castle_services(data_dir: &Path) -> Result<CastleServicesCatalog, DataLoadError> {
+    let path = data_dir.join("World").join("c4_castle_services.json");
+    if !path.exists() {
+        return Ok(CastleServicesCatalog::default());
+    }
+    let root = read_json_file(&path)?;
+    let mut support: HashMap<i32, Vec<CastleSupportBuffDef>> = HashMap::new();
+    if let Some(sup_obj) = root.get("support").and_then(JsonValue::as_object) {
+        for (lvl_key, val) in sup_obj {
+            let Ok(lvl) = lvl_key.parse::<i32>() else {
+                continue;
+            };
+            let Some(rows) = val.as_array() else {
+                continue;
+            };
+            let buffs = rows
+                .iter()
+                .filter_map(|b| {
+                    let id = b.get("id").and_then(JsonValue::as_i64).and_then(|v| u32::try_from(v).ok())?;
+                    let level = b.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
+                    let name = b.get("name").and_then(JsonValue::as_str).unwrap_or("").to_string();
+                    let mp = b.get("mp").and_then(JsonValue::as_i64).unwrap_or(0) as i32;
+                    Some(CastleSupportBuffDef { id, level, name, mp })
+                })
+                .collect();
+            support.insert(lvl, buffs);
+        }
+    }
+    let mut castles = Vec::new();
+    if let Some(rows) = root.get("castles").and_then(JsonValue::as_array) {
+        for raw in rows {
+            let Some(id) = raw.get("id").and_then(JsonValue::as_i64).and_then(|v| u32::try_from(v).ok()) else {
+                continue;
+            };
+            let mass_bounds = raw
+                .get("mass")
+                .and_then(|m| m.get("bounds"))
+                .and_then(JsonValue::as_array)
+                .filter(|a| a.len() == 6)
+                .map(|a| {
+                    [
+                        a[0].as_f64().unwrap_or(0.0),
+                        a[1].as_f64().unwrap_or(0.0),
+                        a[2].as_f64().unwrap_or(0.0),
+                        a[3].as_f64().unwrap_or(0.0),
+                        a[4].as_f64().unwrap_or(0.0),
+                        a[5].as_f64().unwrap_or(0.0),
+                    ]
+                });
+            let mass_arrival = raw
+                .get("mass")
+                .and_then(|m| m.get("arrival"))
+                .and_then(JsonValue::as_array)
+                .filter(|a| a.len() == 5)
+                .map(|a| {
+                    [
+                        a[0].as_i64().unwrap_or(0) as i32,
+                        a[1].as_i64().unwrap_or(0) as i32,
+                        a[2].as_i64().unwrap_or(0) as i32,
+                        a[3].as_i64().unwrap_or(0) as i32,
+                        a[4].as_i64().unwrap_or(0) as i32,
+                    ]
+                });
+            let throne = raw
+                .get("throne")
+                .and_then(JsonValue::as_array)
+                .filter(|a| a.len() >= 4)
+                .and_then(|a| {
+                    let door_id = a[0].as_i64().and_then(|v| u32::try_from(v).ok())?;
+                    Some((
+                        door_id,
+                        a[1].as_i64().unwrap_or(0) as i32,
+                        a[2].as_i64().unwrap_or(0) as i32,
+                        a[3].as_i64().unwrap_or(0) as i32,
+                    ))
+                });
+            let mut npcs = Vec::new();
+            if let Some(npc_rows) = raw.get("npcs").and_then(JsonValue::as_array) {
+                for n in npc_rows {
+                    let Some(arr) = n.as_array().filter(|a| a.len() >= 6) else {
+                        continue;
+                    };
+                    let Some(role) = arr[0].as_str() else {
+                        continue;
+                    };
+                    let Some(npc_id) = arr[1].as_i64().and_then(|v| u32::try_from(v).ok()) else {
+                        continue;
+                    };
+                    npcs.push(CastleServiceNpcDef {
+                        role: role.to_string(),
+                        npc_id,
+                        loc_x: arr[2].as_i64().unwrap_or(0) as i32,
+                        loc_y: arr[3].as_i64().unwrap_or(0) as i32,
+                        loc_z: arr[4].as_i64().unwrap_or(0) as i32,
+                        head: arr[5].as_i64().unwrap_or(0) as i32,
+                    });
+                }
+            }
+            let mut gates: HashMap<u32, Vec<CastleGateActionDef>> = HashMap::new();
+            if let Some(gobj) = raw.get("gates").and_then(JsonValue::as_object) {
+                for (npc_key, val) in gobj {
+                    let Ok(npc_id) = npc_key.parse::<u32>() else {
+                        continue;
+                    };
+                    let Some(actions) = val.as_array() else {
+                        continue;
+                    };
+                    let parsed = actions
+                        .iter()
+                        .filter_map(|act| {
+                            let arr = act.as_array().filter(|a| a.len() >= 3)?;
+                            let open = arr[0].as_bool()?;
+                            let door_ids = arr[1]
+                                .as_array()?
+                                .iter()
+                                .filter_map(|v| v.as_i64().and_then(|n| u32::try_from(n).ok()))
+                                .collect();
+                            let label = arr[2].as_str().unwrap_or("").to_string();
+                            Some(CastleGateActionDef {
+                                open,
+                                door_ids,
+                                label,
+                            })
+                        })
+                        .collect();
+                    gates.insert(npc_id, parsed);
+                }
+            }
+            let mut travel: HashMap<i32, Vec<CastleTeleportDestDef>> = HashMap::new();
+            if let Some(tobj) = raw.get("travel").and_then(JsonValue::as_object) {
+                for (stage_key, val) in tobj {
+                    let Ok(stage) = stage_key.parse::<i32>() else {
+                        continue;
+                    };
+                    let Some(dests) = val.as_array() else {
+                        continue;
+                    };
+                    let parsed = dests
+                        .iter()
+                        .filter_map(|d| {
+                            let arr = d.as_array().filter(|a| a.len() >= 6)?;
+                            let dest_id = arr[0].as_i64().and_then(|n| u32::try_from(n).ok())?;
+                            let name = arr[1].as_str().unwrap_or("").to_string();
+                            Some(CastleTeleportDestDef {
+                                id: dest_id,
+                                name,
+                                loc_x: arr[2].as_i64().unwrap_or(0) as i32,
+                                loc_y: arr[3].as_i64().unwrap_or(0) as i32,
+                                loc_z: arr[4].as_i64().unwrap_or(0) as i32,
+                                price: arr[5].as_i64().unwrap_or(0),
+                            })
+                        })
+                        .collect();
+                    travel.insert(stage, parsed);
+                }
+            }
+            castles.push(CastleServiceDef {
+                id,
+                mass_bounds,
+                mass_arrival,
+                throne,
+                npcs,
+                gates,
+                travel,
+            });
+        }
+    }
+    Ok(CastleServicesCatalog { support, castles })
 }
 
 fn load_water_zones(
