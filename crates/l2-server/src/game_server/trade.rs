@@ -682,13 +682,14 @@ impl GameRuntime {
         }
         let object_id = i64::from(object_id);
         let count = i64::from(count);
-        let ch = {
+        let (ch, pet_locked) = {
             let Ok(store) = self.store.lock() else {
                 send_action_failed(state, conn_id, outbound);
                 return;
             };
+            let locked = super::summon::is_pet_control_item_locked(state, &store, char_id, object_id);
             match store.character_by_id(char_id) {
-                Some(ch) => ch,
+                Some(ch) => (ch, locked),
                 None => {
                     send_action_failed(state, conn_id, outbound);
                     return;
@@ -700,7 +701,7 @@ impl GameRuntime {
             return;
         };
         if !is_tradeable_item(&self.world_data, item)
-            || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
+            || pet_locked
             || super::olympiad::is_hero_weapon_untradeable(item.self_id)
         {
             send_action_failed(state, conn_id, outbound);
@@ -845,6 +846,17 @@ impl GameRuntime {
                 cancel_trade_pair(state, char_id, partner_char, outbound);
                 return;
             };
+            let own_dead_or_summoned = active.items.iter().any(|l| {
+                super::summon::is_pet_control_item_locked(state, &store, char_id, l.object_id)
+            });
+            let partner_dead_or_summoned = partner_trade.items.iter().any(|l| {
+                super::summon::is_pet_control_item_locked(state, &store, partner_char, l.object_id)
+            });
+            if own_dead_or_summoned || partner_dead_or_summoned {
+                drop(store);
+                cancel_trade_pair(state, char_id, partner_char, outbound);
+                return;
+            }
             store.settle_player_trade(
                 char_id,
                 partner_char,

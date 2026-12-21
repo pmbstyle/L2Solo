@@ -154,12 +154,18 @@ fn pack_warehouse_rows(items: &[ItemRecord]) -> Vec<f64> {
 
 fn sorted_deposit_items<'a>(
     world_data: &LoadedWorldData,
+    state: &WorldState,
+    store: &crate::persistence::WorldStore,
+    char_id: i64,
     items: &'a [ItemRecord],
     login_max_item_id: i64,
 ) -> Vec<&'a ItemRecord> {
     let mut out: Vec<&ItemRecord> = items
         .iter()
-        .filter(|it| can_deposit_item(world_data, it))
+        .filter(|it| {
+            can_deposit_item(world_data, it)
+                && !super::summon::is_pet_control_item_locked(state, store, char_id, it.id)
+        })
         .collect();
     out.sort_by_key(|it| {
         if it.id <= login_max_item_id {
@@ -237,22 +243,32 @@ pub(super) fn handle_bypass_warehouse(
     let mode = parts.get(1).copied().unwrap_or("");
     match mode {
         "deposit" => {
-            let (adena, items) = {
+            let (adena, deposit_items) = {
                 let Ok(st) = runtime.store.lock() else {
                     return;
                 };
                 let Some(ch) = st.character_by_id(char_id) else {
                     return;
                 };
-                (total_adena_of(&ch.items), ch.items)
+                let adena = total_adena_of(&ch.items);
+                let sorted = sorted_deposit_items(
+                    &runtime.world_data,
+                    state,
+                    &st,
+                    char_id,
+                    &ch.items,
+                    login_max_item_id,
+                )
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>();
+                (adena, sorted)
             };
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_warehouse = Some(ActiveWarehouse {
                     mode: WarehouseMode::Deposit,
                 });
             }
-            let deposit_items =
-                sorted_deposit_items(&runtime.world_data, &items, login_max_item_id);
             let mut rows = Vec::with_capacity(deposit_items.len() * WAREHOUSE_ITEM_F64_STRIDE);
             for it in deposit_items {
                 rows.push(f64::from(it.class1));
@@ -260,7 +276,7 @@ pub(super) fn handle_bypass_warehouse(
                 rows.push(f64::from(it.self_id));
                 rows.push(it.amount as f64);
                 rows.push(f64::from(it.class2));
-                rows.push(item_body_part(it));
+                rows.push(item_body_part(&it));
                 rows.push(f64::from(it.enchant));
             }
             let list_pkt = encode_ware_house_deposit_list(1, adena as i32, &rows);
@@ -380,7 +396,7 @@ impl GameRuntime {
                 };
                 if !can_deposit_item(&self.world_data, item)
                     || amount > item.amount
-                    || super::summon::is_summoned_pet_control_item(state, char_id, item_id)
+                    || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
                 {
                     valid = false;
@@ -503,7 +519,9 @@ impl GameRuntime {
                             valid = false;
                             break;
                         };
-                        if amount > item.amount {
+                        if amount > item.amount
+                            || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
+                        {
                             valid = false;
                             break;
                         }

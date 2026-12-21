@@ -134,6 +134,40 @@ pub fn validate_trade_offer_line(
     None
 }
 
+/// Returns `true` when an inventory item may be sold to an NPC shop.
+#[inline]
+pub fn is_npc_sellable_item(
+    self_id: u32,
+    amount: i64,
+    equipped: bool,
+    class2: i32,
+    kind: Option<&str>,
+    pet_locked: bool,
+) -> bool {
+    if amount <= 0
+        || equipped
+        || pet_locked
+        || self_id == 57
+        || is_drop_restricted(self_id)
+        || class2 == 3
+    {
+        return false;
+    }
+    !matches!(kind, Some("Other.Quest"))
+}
+
+/// Returns `true` when an item is eligible to be consumed as a craft material.
+#[inline]
+pub fn is_craft_material_allowed(pet_locked: bool, otherwise_eligible: bool) -> bool {
+    otherwise_eligible && !pet_locked
+}
+
+/// Returns `true` when an item may be dropped onto the ground (pet-lock aware).
+#[inline]
+pub fn is_droppable_item(self_id: u32, pet_locked: bool, otherwise_eligible: bool) -> bool {
+    otherwise_eligible && !pet_locked && !is_drop_restricted(self_id)
+}
+
 /// Returns `true` when a pet collar item is locked by active summon/death/expiry state.
 #[inline]
 pub fn is_pet_locked(in_use: bool, dead: bool, expired: bool) -> bool {

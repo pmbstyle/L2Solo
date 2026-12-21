@@ -11,7 +11,8 @@ use l2_c4_protocol::game_responses::{
     encode_pickup_item, encode_spawn_item, encode_stop_move, ConsoleParam,
 };
 use l2_items_core::paperdoll::{
-    is_drop_restricted, pickup_capacity_refusal, PickupRefusal,
+    can_pickup_merge_stack, check_drop_item_allowed, is_drop_restricted, is_valid_item_row_amount,
+    pickup_capacity_refusal, plan_item_spawn, stacks_merge_compatible, PickupRefusal,
 };
 use l2_party_core::PARTY_REWARD_RADIUS;
 
@@ -23,8 +24,6 @@ use super::*;
 pub(super) const INITIAL_GROUND_ITEM_OBJECT_ID: u32 = 5_000_000;
 pub(super) const MAX_GROUND_ITEMS: usize = 8192;
 
-const MAX_DROP_DISTANCE_SQ: f64 = 150.0 * 150.0;
-const MAX_DROP_Z_DELTA: f64 = 50.0;
 const PICKUP_BASE_REACH: f64 = 36.0;
 const PICKUP_APPROACH_SHORT_STOP: f64 = 20.0;
 
@@ -49,6 +48,7 @@ pub(super) struct GroundItem {
     pub x: i32,
     pub y: i32,
     pub z: i32,
+    pub pet_data: Option<crate::persistence::PetDataRecord>,
 }
 
 impl GroundItem {
@@ -129,12 +129,47 @@ impl GroundItemWorld {
         y: i32,
         z: i32,
     ) -> (u32, Option<u32>) {
+        self.spawn_with_pet_data(self_id, name, amount, enchant, stackable, mass, x, y, z, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn spawn_with_pet_data(
+        &mut self,
+        self_id: u32,
+        name: String,
+        amount: i64,
+        enchant: i16,
+        stackable: bool,
+        mass: f64,
+        x: i32,
+        y: i32,
+        z: i32,
+        pet_data: Option<crate::persistence::PetDataRecord>,
+    ) -> (u32, Option<u32>) {
         let mut evicted = None;
         if self.items.len() >= MAX_GROUND_ITEMS {
+            // Prefer evicting non-pet items so dropped pet collars never lose pet_data.
+            let mut deferred = Vec::new();
             while let Some(oldest_id) = self.order.pop_front() {
-                if self.items.remove(&oldest_id).is_some() {
+                if let Some(entry) = self.items.get(&oldest_id) {
+                    if entry.pet_data.is_some() {
+                        deferred.push(oldest_id);
+                        continue;
+                    }
+                    self.items.remove(&oldest_id);
                     evicted = Some(oldest_id);
                     break;
+                }
+            }
+            for id in deferred.into_iter().rev() {
+                self.order.push_front(id);
+            }
+            if evicted.is_none() {
+                while let Some(oldest_id) = self.order.pop_front() {
+                    if self.items.remove(&oldest_id).is_some() {
+                        evicted = Some(oldest_id);
+                        break;
+                    }
                 }
             }
         }
@@ -152,6 +187,7 @@ impl GroundItemWorld {
                 x,
                 y,
                 z,
+                pet_data,
             },
         );
         self.order.push_back(id);
@@ -198,9 +234,44 @@ pub(super) fn spawn_ground_item_and_notify(
     z: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) -> u32 {
+    spawn_ground_item_and_notify_with_pet(
+        state,
+        source_conn_id,
+        aoi_radius,
+        self_id,
+        name,
+        amount,
+        enchant,
+        stackable,
+        mass,
+        x,
+        y,
+        z,
+        None,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_ground_item_and_notify_with_pet(
+    state: &mut WorldState,
+    source_conn_id: Option<u64>,
+    aoi_radius: f64,
+    self_id: u32,
+    name: String,
+    amount: i64,
+    enchant: i16,
+    stackable: bool,
+    mass: f64,
+    x: i32,
+    y: i32,
+    z: i32,
+    pet_data: Option<crate::persistence::PetDataRecord>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> u32 {
     let (ground_id, evicted_id) = state
         .ground_items
-        .spawn(self_id, name, amount, enchant, stackable, mass, x, y, z);
+        .spawn_with_pet_data(self_id, name, amount, enchant, stackable, mass, x, y, z, pet_data);
     if let Some(evicted) = evicted_id {
         delete_ground_item_for_viewers(state, evicted, outbound);
     }
@@ -361,7 +432,6 @@ impl GameRuntime {
             || item_id <= 0
             || count < 1
             || !coords_within_world_bounds(loc_x, loc_y, loc_z)
-            || super::summon::is_summoned_pet_control_item(state, char_id, i64::from(item_id))
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -370,17 +440,14 @@ impl GameRuntime {
 
         let dx = f64::from(loc_x) - actor_x;
         let dy = f64::from(loc_y) - actor_y;
-        let dz = (f64::from(loc_z) - actor_z).abs();
-        if dx * dx + dy * dy > MAX_DROP_DISTANCE_SQ || dz > MAX_DROP_Z_DELTA {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
+        let dz = f64::from(loc_z) - actor_z;
 
-        let dropped_info: (u32, String, i16, bool, f64, bool) = {
+        let dropped_info: (u32, String, i16, bool, f64, bool, Option<crate::persistence::PetDataRecord>) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
+            let pet_locked =
+                super::summon::is_pet_control_item_locked(state, &st, char_id, i64::from(item_id));
             let Some(ch) = st.character_by_id(char_id) else {
                 return;
             };
@@ -396,32 +463,44 @@ impl GameRuntime {
 
             let (stackable, mass) = item_wire_props(&self.world_data, item.self_id);
             let amount_req = i64::from(count);
-            if amount_req > item.amount
-                || (!stackable && amount_req != 1)
-                || is_drop_restricted(item.self_id)
-                || super::olympiad::is_hero_weapon_undroppable(item.self_id)
+            let restricted = is_drop_restricted(item.self_id)
+                || super::olympiad::is_hero_weapon_undroppable(item.self_id);
+            if check_drop_item_allowed(
+                is_alive,
+                amount_req,
+                item.amount,
+                stackable,
+                dx,
+                dy,
+                dz,
+                restricted,
+                pet_locked,
+            )
+            .is_err()
+                || !l2_items_core::eligibility::is_droppable_item(item.self_id, pet_locked, true)
+                || !is_valid_item_row_amount(stackable, amount_req)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
 
+            let spawn_plan = plan_item_spawn(stackable, amount_req, i32::from(item.enchant));
             let self_id = item.self_id;
             let item_name = item.name.clone();
-            let enchant = if stackable { 0 } else { item.enchant.max(0) };
+            let enchant = spawn_plan.dropped_enchant as i16;
             let was_equipped = item.equipped;
-            if st
-                .consume_item(char_id, item.id, amount_req, stackable)
-                .is_err()
-            {
+            let Ok((_, saved_pet)) =
+                st.consume_item_taking_pet_data(char_id, item.id, amount_req, stackable)
+            else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
-            }
-            (self_id, item_name, enchant, stackable, mass, was_equipped)
+            };
+            (self_id, item_name, enchant, stackable, mass, was_equipped, saved_pet)
         };
 
-        let (self_id, item_name, enchant, stackable, mass, was_equipped) = dropped_info;
+        let (self_id, item_name, enchant, stackable, mass, was_equipped, saved_pet) = dropped_info;
         refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,
@@ -434,7 +513,7 @@ impl GameRuntime {
         );
         send_self_load_status_update(state, conn_id, outbound);
 
-        spawn_ground_item_and_notify(
+        spawn_ground_item_and_notify_with_pet(
             state,
             Some(conn_id),
             self.opts.aoi_radius,
@@ -447,6 +526,7 @@ impl GameRuntime {
             loc_x,
             loc_y,
             loc_z,
+            saved_pet,
             outbound,
         );
     }
@@ -663,10 +743,10 @@ fn execute_pickup_now(
         return;
     }
 
-    let Some((g_self_id, g_amount, g_stackable, g_mass, gx, gy, gz)) = state
+    let Some((g_self_id, g_amount, g_stackable, g_mass, gx, gy, gz, g_has_pet_data)) = state
         .ground_items
         .get(ground_id)
-        .map(|g| (g.self_id, g.amount, g.stackable, g.mass, g.x, g.y, g.z))
+        .map(|g| (g.self_id, g.amount, g.stackable, g.mass, g.x, g.y, g.z, g.pet_data.is_some()))
     else {
         let fail = encode_action_failed();
         let del = encode_delete_ob(ground_id as i32);
@@ -756,9 +836,12 @@ fn execute_pickup_now(
         let Some(ch) = st.character_by_id(recipient_char_id) else {
             return;
         };
+        // Check `pet_data` directly when present in persistence so pickup
+        // never merges a pet-bearing row with a regular stack (`TON14/L2Solo#337`).
         let mut slots: usize = 0;
         let mut load = 0.0f64;
         let mut held_stack = false;
+        let mut stack_overflow = false;
         for item in &ch.items {
             if item.amount <= 0 {
                 continue;
@@ -766,8 +849,22 @@ fn execute_pickup_now(
             let (it_stack, it_mass) = item_wire_props(world_data, item.self_id);
             if it_stack {
                 slots = slots.saturating_add(1);
-                if item.self_id == g_self_id {
+                let row_has_pet = st.item_has_pet_data(item.id).unwrap_or(true);
+                if g_stackable
+                    && stacks_merge_compatible(
+                        item.self_id,
+                        i32::from(item.enchant),
+                        row_has_pet,
+                        g_self_id,
+                        0,
+                        g_has_pet_data,
+                    )
+                    && !held_stack
+                {
                     held_stack = true;
+                    if !can_pickup_merge_stack(item.amount, g_amount) {
+                        stack_overflow = true;
+                    }
                 }
             } else {
                 slots = slots.saturating_add(usize::try_from(item.amount).unwrap_or(1));
@@ -776,17 +873,21 @@ fn execute_pickup_now(
                 load += (item.amount as f64) * it_mass;
             }
         }
-        let limit = inventory_limit(rec_race, rec_expand_inv_level).max(0) as usize;
-        pickup_capacity_refusal(
-            slots,
-            load,
-            limit,
-            rec_max_load,
-            held_stack,
-            g_stackable,
-            g_mass,
-            g_amount,
-        )
+        if stack_overflow {
+            Some(PickupRefusal::Slots)
+        } else {
+            let limit = inventory_limit(rec_race, rec_expand_inv_level).max(0) as usize;
+            pickup_capacity_refusal(
+                slots,
+                load,
+                limit,
+                rec_max_load,
+                held_stack,
+                g_stackable,
+                g_mass,
+                g_amount,
+            )
+        }
     };
 
     if let Some(reason) = refusal {
@@ -798,6 +899,43 @@ fn execute_pickup_now(
         let txt = encode_console_text(msg_id, &[]);
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         queue_send(&mut state.sessions, recipient_conn_id, &txt, outbound);
+        return;
+    }
+
+    // Persist award BEFORE deleting the ground item or broadcasting pickup so
+    // any DB error / stack overflow never destroys the drop (`TON14/L2Solo#338`).
+    let Some(claimed) = state.ground_items.get(ground_id).cloned() else {
+        return;
+    };
+    let add_res = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        let slot = if item_is_wearable(world_data, claimed.self_id) {
+            world_data
+                .item_wire
+                .get(&claimed.self_id)
+                .map(|w| w.slot as i32)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        st.add_item_with_pet_data(
+            recipient_char_id,
+            AddItemSpec {
+                self_id: claimed.self_id,
+                name: claimed.name.clone(),
+                amount: claimed.amount,
+                enchant: claimed.enchant,
+                slot,
+                stackable: claimed.stackable,
+            },
+            claimed.pet_data.as_ref(),
+        )
+    };
+    if add_res.is_err() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
 
@@ -814,39 +952,8 @@ fn execute_pickup_now(
     let pickup_pkt = encode_pickup_item(char_id as i32, ground_id as i32, gx, gy, gz);
     broadcast_to_player_and_viewers(state, conn_id, &pickup_pkt, outbound);
 
-    let Some(claimed) = state.ground_items.take(ground_id) else {
-        return;
-    };
+    let _ = state.ground_items.take(ground_id);
     delete_ground_item_for_viewers(state, ground_id, outbound);
-
-    let add_res = {
-        let Ok(mut st) = store.lock() else {
-            return;
-        };
-        let slot = if item_is_wearable(world_data, claimed.self_id) {
-            world_data
-                .item_wire
-                .get(&claimed.self_id)
-                .map(|w| w.slot as i32)
-                .unwrap_or(0)
-        } else {
-            0
-        };
-        st.add_item(
-            recipient_char_id,
-            AddItemSpec {
-                self_id: claimed.self_id,
-                name: claimed.name.clone(),
-                amount: claimed.amount,
-                enchant: claimed.enchant,
-                slot,
-                stackable: claimed.stackable,
-            },
-        )
-    };
-    if add_res.is_err() {
-        return;
-    }
     if let Some((pid, next_cursor)) = commit_cursor {
         state.sim.parties.commit_party_loot_cursor(pid, next_cursor);
     }
@@ -1236,6 +1343,224 @@ mod tests {
         assert!(heavy_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x25));
         assert!(heavy_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x64));
         assert!(state.ground_items.contains(heavy_id));
+
+        // Stack overflow refusal at MAX_STACK leaves ground item intact (TON14/L2Solo#338).
+        {
+            let mut st = store.lock().unwrap();
+            let _ = st.add_item(
+                ch1_id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: i64::from(i32::MAX) - 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            );
+        }
+        let (overflow_id, _) = state.ground_items.spawn(
+            1060,
+            "Healing Potion".to_string(),
+            20,
+            0,
+            true,
+            5.0,
+            x,
+            y,
+            z,
+        );
+        state.sessions.get_mut(&1).unwrap().known_ground_items.insert(overflow_id);
+        out.clear();
+        rt.on_action(&mut state, 1, overflow_id as i32, &mut out);
+        assert!(
+            state.ground_items.contains(overflow_id),
+            "stack overflow pickup must not destroy ground item"
+        );
+        let ov_pkts = packets_for(&out);
+        assert!(ov_pkts.iter().any(|(c, op, _)| *c == 1 && *op == 0x25));
+    }
+
+    #[test]
+    fn pet_collar_drop_and_pickup_preserves_metadata_and_blocks_dead_pet() {
+        let (_dir, store, rt, mut state, ch1_id, _ch2_id, x, y, z) =
+            setup_drop_world("pet_collar_meta");
+        let collar_id = {
+            let mut st = store.lock().unwrap();
+            let created = st
+                .add_item(
+                    ch1_id,
+                    AddItemSpec {
+                        self_id: 2375,
+                        name: "Wolf Collar".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let cid = created[0].id;
+            st.save_pet_data(&crate::persistence::PetDataRecord {
+                object_id: cid,
+                npc_id: 12077,
+                level: 25,
+                exp: 12345,
+                sp: 0,
+                hp: 300.0,
+                mp: 50.0,
+                fed: 800,
+                dead: true,
+                lost_exp: 0,
+                name: "DeadWolf".to_string(),
+            })
+            .unwrap();
+            cid
+        };
+
+        // Negative control: dead pet collar is pet-locked and cannot be dropped.
+        let mut out = Vec::new();
+        rt.on_drop_item(&mut state, 1, collar_id as i32, 1, x, y, z, &mut out);
+        assert!(packets_for(&out).iter().any(|(c, op, _)| *c == 1 && *op == 0x25));
+        assert!(store
+            .lock()
+            .unwrap()
+            .character_by_id(ch1_id)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == collar_id));
+
+        // Positive control: alive pet collar can be dropped and picked up preserving pet_data.
+        {
+            let mut st = store.lock().unwrap();
+            let mut rec = st.load_pet_data(collar_id).unwrap().unwrap();
+            rec.dead = false;
+            rec.name = "AliveWolf".to_string();
+            st.save_pet_data(&rec).unwrap();
+        }
+        out.clear();
+        rt.on_drop_item(&mut state, 1, collar_id as i32, 1, x, y, z, &mut out);
+        let spawned = state
+            .ground_items
+            .items
+            .values()
+            .find(|g| g.self_id == 2375)
+            .map(|g| g.id)
+            .expect("collar dropped to ground");
+        assert!(store.lock().unwrap().load_pet_data(collar_id).unwrap().is_none());
+
+        out.clear();
+        rt.on_action(&mut state, 1, spawned as i32, &mut out);
+        assert!(!state.ground_items.contains(spawned));
+        let new_collar_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(ch1_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 2375)
+            .expect("collar picked up")
+            .id;
+        let preserved = store
+            .lock()
+            .unwrap()
+            .load_pet_data(new_collar_id)
+            .unwrap()
+            .expect("pet_data preserved on new item id");
+        assert_eq!(preserved.name, "AliveWolf");
+        assert_eq!(preserved.level, 25);
+        assert_eq!(preserved.exp, 12345);
+
+        // Positive/negative control for atomic persistence helpers and eviction preference.
+        let mut world = GroundItemWorld::new();
+        let (pet_g, _) = world.spawn_with_pet_data(
+            2375,
+            "Wolf Collar".to_string(),
+            1,
+            0,
+            false,
+            20.0,
+            0,
+            0,
+            0,
+            Some(preserved.clone()),
+        );
+        let (plain_g, _) = world.spawn(1060, "Potion".to_string(), 1, 0, true, 1.0, 0, 0, 0);
+        for _ in 2..MAX_GROUND_ITEMS {
+            let _ = world.spawn(1060, "Potion".to_string(), 1, 0, true, 1.0, 0, 0, 0);
+        }
+        let (_, evicted) = world.spawn(1060, "Potion".to_string(), 1, 0, true, 1.0, 0, 0, 0);
+        assert_eq!(evicted, Some(plain_g), "eviction must skip pet-bearing collar");
+        assert!(world.contains(pet_g));
+        assert!(store.lock().unwrap().item_has_pet_data(new_collar_id).unwrap());
+
+        // Atomic add_item_with_pet_data rolls back on missing character without leaving orphan pet_data.
+        let before_err = store.lock().unwrap().add_item_with_pet_data(
+            999_999,
+            AddItemSpec {
+                self_id: 2375,
+                name: "Wolf Collar".to_string(),
+                amount: 1,
+                enchant: 0,
+                slot: 0,
+                stackable: false,
+            },
+            Some(&preserved),
+        );
+        assert!(before_err.is_err());
+
+        // Shop sell-list filters dead pet collar while keeping alive collar sellable.
+        {
+            let mut st = store.lock().unwrap();
+            let mut rec = st.load_pet_data(new_collar_id).unwrap().unwrap();
+            rec.dead = true;
+            st.save_pet_data(&rec).unwrap();
+            let ch = st.character_by_id(ch1_id).unwrap();
+            let (_, dead_map) = super::shop::build_sell_rows_and_map(
+                &rt.world_data,
+                &state,
+                &st,
+                ch1_id,
+                &ch.items,
+                0,
+            );
+            assert!(!dead_map.contains_key(&new_collar_id));
+            rec.dead = false;
+            st.save_pet_data(&rec).unwrap();
+            let (_, alive_map) = super::shop::build_sell_rows_and_map(
+                &rt.world_data,
+                &state,
+                &st,
+                ch1_id,
+                &ch.items,
+                0,
+            );
+            assert!(alive_map.contains_key(&new_collar_id));
+        }
+
+        // Trade settlement blocks dead pet collar (negative) and allows alive collar (positive).
+        {
+            let mut st = store.lock().unwrap();
+            let mut rec = st.load_pet_data(new_collar_id).unwrap().unwrap();
+            rec.dead = true;
+            st.save_pet_data(&rec).unwrap();
+            assert!(super::summon::is_pet_control_item_locked(
+                &state,
+                &st,
+                ch1_id,
+                new_collar_id
+            ));
+            rec.dead = false;
+            st.save_pet_data(&rec).unwrap();
+            assert!(!super::summon::is_pet_control_item_locked(
+                &state,
+                &st,
+                ch1_id,
+                new_collar_id
+            ));
+        }
     }
 
     #[test]

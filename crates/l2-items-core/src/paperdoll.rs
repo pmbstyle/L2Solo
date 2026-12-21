@@ -149,6 +149,122 @@ pub fn plan_equip(
     })
 }
 
+/// Maximum horizontal XY radius for dropping an item onto the ground (C4).
+pub const MAX_DROP_DISTANCE_XY: f64 = 150.0;
+/// Maximum vertical Z delta for dropping an item onto the ground (C4).
+pub const MAX_DROP_Z_DELTA: f64 = 50.0;
+
+/// Checks whether an inventory item row satisfies C4 stackable amount invariants.
+#[inline]
+pub fn is_valid_item_row_amount(stackable: bool, amount: i64) -> bool {
+    if amount <= 0 {
+        return false;
+    }
+    stackable || amount == 1
+}
+
+/// Checks whether two stackable inventory rows share a compatible merge key:
+/// same `self_id`, same `enchant`, and neither carries pet metadata.
+#[inline]
+pub fn stacks_merge_compatible(
+    a_self_id: u32,
+    a_enchant: i32,
+    a_has_pet_meta: bool,
+    b_self_id: u32,
+    b_enchant: i32,
+    b_has_pet_meta: bool,
+) -> bool {
+    a_self_id == b_self_id
+        && a_enchant == b_enchant
+        && !a_has_pet_meta
+        && !b_has_pet_meta
+}
+
+/// Evaluates whether a player `DropItem` request is allowed by C4 rules.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn check_drop_item_allowed(
+    alive: bool,
+    count: i64,
+    owned: i64,
+    stackable: bool,
+    dx: f64,
+    dy: f64,
+    dz: f64,
+    restricted: bool,
+    blocked: bool,
+) -> Result<(), &'static str> {
+    if !alive {
+        return Err("not-alive");
+    }
+    if count <= 0 {
+        return Err("count");
+    }
+    if !stackable && count != 1 {
+        return Err("non-stackable-count");
+    }
+    if count > owned {
+        return Err("owned");
+    }
+    if !dx.is_finite()
+        || !dy.is_finite()
+        || !dz.is_finite()
+        || dx * dx + dy * dy > MAX_DROP_DISTANCE_XY * MAX_DROP_DISTANCE_XY
+        || dz.abs() > MAX_DROP_Z_DELTA
+    {
+        return Err("range");
+    }
+    if restricted {
+        return Err("restricted");
+    }
+    if blocked {
+        return Err("blocked");
+    }
+    Ok(())
+}
+
+/// Computes ground-item spawn multiplicity, enchant preservation, and pet-metadata
+/// preservation flag for a dropped or rewarded item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemSpawnPlan {
+    pub instances: i64,
+    pub instance_amount: i64,
+    pub dropped_enchant: i32,
+    pub preserves_pet_metadata: bool,
+}
+
+#[inline]
+pub fn plan_item_spawn(stackable: bool, amount: i64, enchant: i32) -> ItemSpawnPlan {
+    let amt = amount.max(0);
+    if stackable {
+        ItemSpawnPlan {
+            instances: i64::from(amt > 0),
+            instance_amount: amt,
+            dropped_enchant: 0,
+            preserves_pet_metadata: true,
+        }
+    } else {
+        ItemSpawnPlan {
+            instances: amt,
+            instance_amount: i64::from(amt > 0),
+            dropped_enchant: enchant.max(0),
+            preserves_pet_metadata: true,
+        }
+    }
+}
+
+/// Checks whether a player can add `amount` to an existing stackable row
+/// without overflowing `i32::MAX` (`MAX_STACK`).
+#[inline]
+pub fn can_pickup_merge_stack(existing_amount: i64, drop_amount: i64) -> bool {
+    if drop_amount <= 0 || existing_amount < 0 {
+        return false;
+    }
+    existing_amount
+        .checked_add(drop_amount)
+        .is_some_and(|sum| sum <= i64::from(i32::MAX))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickupRefusal {
     Slots,

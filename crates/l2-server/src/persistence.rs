@@ -2969,64 +2969,40 @@ impl WorldStore {
 
     /// Loads a persisted pet state row keyed by control item `object_id`.
     pub fn load_pet_data(&self, object_id: i64) -> io::Result<Option<PetDataRecord>> {
-        self.conn
-            .query_row(
-                "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
-                 FROM pet_data WHERE object_id = ?1",
-                params![object_id],
-                |r| {
-                    Ok(PetDataRecord {
-                        object_id: r.get(0)?,
-                        npc_id: r.get::<_, i64>(1)?.max(0) as u32,
-                        level: r.get::<_, i64>(2)?.max(1) as i32,
-                        exp: r.get(3)?,
-                        sp: r.get(4)?,
-                        hp: r.get(5)?,
-                        mp: r.get(6)?,
-                        fed: r.get::<_, i64>(7)? as i32,
-                        dead: r.get::<_, i64>(8)? != 0,
-                        lost_exp: r.get::<_, i64>(9)?.max(0),
-                        name: r.get(10)?,
-                    })
-                },
-            )
-            .optional()
-            .map_err(sql_err)
+        tx_load_pet_data(&self.conn, object_id)
     }
 
     /// Inserts or updates a persistent pet state row keyed by control item `object_id`.
     pub fn save_pet_data(&mut self, record: &PetDataRecord) -> io::Result<()> {
-        self.conn
-            .execute(
-                "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
-                 ON CONFLICT(object_id) DO UPDATE SET \
-                     npc_id = excluded.npc_id, \
-                     level = excluded.level, \
-                     exp = excluded.exp, \
-                     sp = excluded.sp, \
-                     hp = excluded.hp, \
-                     mp = excluded.mp, \
-                     fed = excluded.fed, \
-                     dead = excluded.dead, \
-                     lost_exp = excluded.lost_exp, \
-                     name = excluded.name",
-                params![
-                    record.object_id,
-                    i64::from(record.npc_id),
-                    i64::from(record.level.max(1)),
-                    record.exp.max(0),
-                    record.sp.max(0),
-                    record.hp.max(0.0),
-                    record.mp.max(0.0),
-                    i64::from(record.fed.max(0)),
-                    i64::from(record.dead),
-                    record.lost_exp.max(0),
-                    record.name,
-                ],
+        tx_save_pet_data(&self.conn, record)
+    }
+
+    /// Returns `true` if `item_id` carries inline `items.petData` or a `pet_data` row.
+    pub fn item_has_pet_data(&self, item_id: i64) -> io::Result<bool> {
+        let has_inline: bool = self
+            .conn
+            .query_row(
+                "SELECT petData IS NOT NULL FROM items WHERE id = ?1",
+                params![item_id],
+                |r| r.get::<_, i64>(0),
             )
-            .map_err(sql_err)?;
-        Ok(())
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0)
+            != 0;
+        if has_inline {
+            return Ok(true);
+        }
+        let has_row: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pet_data WHERE object_id = ?1)",
+                params![item_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(sql_err)?
+            != 0;
+        Ok(has_row)
     }
 
     /// Deletes a persistent pet state row keyed by control item `object_id`.
@@ -4866,6 +4842,64 @@ fn tx_set_item_enchant(
     ))
 }
 
+fn tx_load_pet_data(conn: &Connection, object_id: i64) -> io::Result<Option<PetDataRecord>> {
+    conn.query_row(
+        "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
+         FROM pet_data WHERE object_id = ?1",
+        params![object_id],
+        |r| {
+            Ok(PetDataRecord {
+                object_id: r.get(0)?,
+                npc_id: r.get::<_, i64>(1)?.max(0) as u32,
+                level: r.get::<_, i64>(2)?.max(1) as i32,
+                exp: r.get(3)?,
+                sp: r.get(4)?,
+                hp: r.get(5)?,
+                mp: r.get(6)?,
+                fed: r.get::<_, i64>(7)? as i32,
+                dead: r.get::<_, i64>(8)? != 0,
+                lost_exp: r.get::<_, i64>(9)?.max(0),
+                name: r.get(10)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(sql_err)
+}
+
+fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()> {
+    conn.execute(
+        "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+         ON CONFLICT(object_id) DO UPDATE SET \
+             npc_id = excluded.npc_id, \
+             level = excluded.level, \
+             exp = excluded.exp, \
+             sp = excluded.sp, \
+             hp = excluded.hp, \
+             mp = excluded.mp, \
+             fed = excluded.fed, \
+             dead = excluded.dead, \
+             lost_exp = excluded.lost_exp, \
+             name = excluded.name",
+        params![
+            record.object_id,
+            i64::from(record.npc_id),
+            i64::from(record.level.max(1)),
+            record.exp.max(0),
+            record.sp.max(0),
+            record.hp.max(0.0),
+            record.mp.max(0.0),
+            i64::from(record.fed.max(0)),
+            i64::from(record.dead),
+            record.lost_exp.max(0),
+            record.name,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
 fn tx_consume_item(
     tx: &Transaction<'_>,
     world_data: Option<&LoadedWorldData>,
@@ -6087,6 +6121,79 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(created)
+    }
+
+    /// Adds an item and optionally saves associated `pet_data` inside ONE `IMMEDIATE` transaction.
+    pub fn add_item_with_pet_data(
+        &mut self,
+        character_id: i64,
+        spec: AddItemSpec,
+        pet_data: Option<&PetDataRecord>,
+    ) -> io::Result<Vec<ItemRecord>> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let created = tx_add_item(&tx, world_data.as_deref(), character_id, spec)?;
+        if let Some(pet_rec) = pet_data {
+            let new_item = created.first().ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::Other,
+                    "missing created item row for pet_data attachment",
+                )
+            })?;
+            let mut rebound = pet_rec.clone();
+            rebound.object_id = new_item.id;
+            tx_save_pet_data(&tx, &rebound)?;
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
+    }
+
+    /// Atomically consumes an item and, when non-stackable and deleted, takes & deletes
+    /// its `pet_data` row inside ONE `IMMEDIATE` transaction.
+    pub fn consume_item_taking_pet_data(
+        &mut self,
+        character_id: i64,
+        item_id: i64,
+        amount: i64,
+        stackable: bool,
+    ) -> io::Result<(ConsumeItemOutcome, Option<PetDataRecord>)> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let saved_pet = if !stackable {
+            tx_load_pet_data(&tx, item_id)?
+        } else {
+            None
+        };
+        let outcome = tx_consume_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            item_id,
+            amount,
+            stackable,
+        )?;
+        if saved_pet.is_some() {
+            tx.execute(
+                "DELETE FROM pet_data WHERE object_id = ?1",
+                params![item_id],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok((outcome, saved_pet))
     }
 
     /// Consumes `amount` from item `item_id` owned by `character_id`, deleting the row when the

@@ -132,7 +132,12 @@ impl GameRuntime {
         let Some(session) = state.sessions.get_mut(&conn_id) else {
             return;
         };
-        if session.combat.active_cast.is_some() || session.skill_approach.is_some() {
+        if session.combat.active_cast.is_some()
+            || session.skill_approach.is_some()
+            || session.active_trade.is_some()
+            || session.private_store.is_some()
+            || session.actor.as_ref().is_some_and(|a| a.private_store_type != 0)
+        {
             return;
         }
         session.active_enchant_item = Some(ActiveEnchantItem { item_id, self_id });
@@ -184,7 +189,10 @@ impl GameRuntime {
             let alive = (snap.flags & FLAG_ALIVE) != 0;
             let busy = s.combat.active_cast.is_some()
                 || s.combat.pending_hit.is_some()
-                || s.skill_approach.is_some();
+                || s.skill_approach.is_some()
+                || s.active_trade.is_some()
+                || s.private_store.is_some()
+                || actor.private_store_type != 0;
             Some((actor.char_id, alive, busy, active))
         }) else {
             return;
@@ -1035,5 +1043,211 @@ mod tests {
         send_logout(&mut c1);
         let _ = c1.recv_until_opcode(0x7e);
         server.close();
+    }
+
+    #[test]
+    fn enchant_blocked_during_active_trade_and_private_store() {
+        let dir = LocalTempDir::new("enchant_state_guards");
+        let db = dir.path.join("world.sqlite");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut st, _) = WorldStore::open(&db).unwrap();
+        st.set_world_data(Arc::clone(&world_data));
+        st.ensure_account("headless_eg", "").unwrap();
+        let spawn = world_data.default_spawn_for_class(0);
+        let ch = st
+            .create_character(NewCharacterSpec {
+                username: "headless_eg".to_string(),
+                name: "EnchantGuard".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: spawn.loc_x,
+                loc_y: spawn.loc_y,
+                loc_z: spawn.loc_z,
+                starter_items: vec![
+                    NewItemSpec {
+                        self_id: 955,
+                        name: "Scroll: Enchant Weapon (D)".to_string(),
+                        amount: 2,
+                        equipped: false,
+                        slot: 0,
+                        class1: 4,
+                        class2: 5,
+                    },
+                    NewItemSpec {
+                        self_id: 129,
+                        name: "Sword of Revolution".to_string(),
+                        amount: 1,
+                        equipped: false,
+                        slot: 7,
+                        class1: 0,
+                        class2: 0,
+                    },
+                ],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let char_id = ch.id;
+        let scroll_id = ch.items.iter().find(|i| i.self_id == 955).unwrap().id;
+        let sword_id = ch.items.iter().find(|i| i.self_id == 129).unwrap().id;
+        let store = Arc::new(Mutex::new(st));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let make_state = || WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: super::ground_items::GroundItemWorld::new(),
+            geodata: super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock: wall_clock.clone(),
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(make_state()),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        let mut state = make_state();
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+        session.actor = Some(view);
+        session.active_trade = Some(super::trade::ActiveTrade {
+            partner_char_id: char_id + 1,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: char_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 50.0,
+            max_cp: 50.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: spawn.loc_x as f32,
+            y: spawn.loc_y as f32,
+            z: spawn.loc_z as f32,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.sessions.insert(1, session);
+        state.char_to_conn.insert(char_id, 1);
+
+        // Negative control 1: active trade blocks scroll activation.
+        let mut out = Vec::new();
+        rt.on_use_enchant_scroll(&mut state, 1, scroll_id, 955, &mut out);
+        assert!(state.sessions[&1].active_enchant_item.is_none());
+
+        // Negative control 2: private store blocks scroll activation.
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        out.clear();
+        rt.on_use_enchant_scroll(&mut state, 1, scroll_id, 955, &mut out);
+        assert!(state.sessions[&1].active_enchant_item.is_none());
+
+        // Negative control 3: active trade blocks on_enchant_item even if scroll was already active.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+        state.sessions.get_mut(&1).unwrap().active_enchant_item = Some(ActiveEnchantItem {
+            item_id: scroll_id,
+            self_id: 955,
+        });
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::trade::ActiveTrade {
+            partner_char_id: char_id + 1,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        out.clear();
+        rt.on_enchant_item(&mut state, 1, sword_id as i32, &mut out);
+        assert!(state.sessions[&1].active_enchant_item.is_none());
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == sword_id)
+                .unwrap()
+                .enchant,
+            0
+        );
+
+        // Negative control 4: session.private_store alone blocks scroll activation.
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+        state.sessions.get_mut(&1).unwrap().private_store =
+            Some(super::private_store::PlayerPrivateStore {
+                store_type: 1,
+                package_sale: false,
+                title: String::new(),
+                items: Vec::new(),
+                revision: 0,
+            });
+        out.clear();
+        rt.on_use_enchant_scroll(&mut state, 1, scroll_id, 955, &mut out);
+        assert!(state.sessions[&1].active_enchant_item.is_none());
+
+        // Positive control: idle actor can activate and complete safe enchant.
+        state.sessions.get_mut(&1).unwrap().private_store = None;
+        out.clear();
+        rt.on_use_enchant_scroll(&mut state, 1, scroll_id, 955, &mut out);
+        assert!(state.sessions[&1].active_enchant_item.is_some());
+        rt.on_enchant_item(&mut state, 1, sword_id as i32, &mut out);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == sword_id)
+                .unwrap()
+                .enchant,
+            1
+        );
     }
 }

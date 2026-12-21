@@ -1184,6 +1184,42 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
+    if let Some(n_tax) = i(vector, "nTax") {
+        let complement = i(vector, "residenceTaxComplement").unwrap_or(0);
+        let parent_id = i(vector, "parentId").unwrap_or(0);
+        let tribute_rate = i(vector, "tributeRate").unwrap_or(0);
+        let split = l2_siege_core::tax::residence_reporter_split(
+            n_tax,
+            complement,
+            parent_id,
+            tribute_rate,
+        );
+        let mut checked = 0usize;
+        if let Some(x) = expected.get("gross").and_then(as_i64) {
+            cmp_i("gross", x, split.gross, &mut diffs);
+            checked += 1;
+        }
+        if let Some(x) = expected.get("parentTribute").and_then(as_i64) {
+            cmp_i("parentTribute", x, split.parent_tribute, &mut diffs);
+            checked += 1;
+        }
+        if let Some(x) = expected.get("childTemporaryIncome").and_then(as_i64) {
+            cmp_i("childTemporaryIncome", x, split.child_temporary_income, &mut diffs);
+            checked += 1;
+        }
+        if let Some(x) = expected.get("parentIncome").and_then(as_i64) {
+            cmp_i("parentIncome", x, split.parent_income, &mut diffs);
+            checked += 1;
+        }
+        if let Some(x) = expected.get("reportedToParent").and_then(Value::as_bool) {
+            cmp_b("reportedToParent", x, split.reported_to_parent, &mut diffs);
+            checked += 1;
+        }
+        if checked == 0 {
+            return Outcome::Unsupported("shop.castle_tax: empty expected for residence reporter".into());
+        }
+        return finish(diffs);
+    }
     if vector.get("basePrice").is_some() {
         let base = i(vector, "basePrice").unwrap_or(0);
         if let Some(x) = expected.get("npcBuyPrice").and_then(as_i64) {
@@ -1643,13 +1679,72 @@ fn item_drop_restrictions_and_pet_metadata(vector: &Value) -> Outcome {
     let vector = full.get("inputs").unwrap_or(&Value::Null);
 
     if let Some(expected) = full.get("expected") {
+        let mut diffs = Vec::new();
         if expected.get("dropRestricted").is_some() {
             let Some(self_id) = u(vector, "selfId") else {
                 return Outcome::Unsupported("item.drop_restrictions: missing selfId".into());
             };
             let restricted = is_drop_restricted(self_id as u32);
-            let mut diffs = Vec::new();
             cmp_b("dropRestricted", expected.get("dropRestricted").and_then(Value::as_bool).unwrap_or(restricted), restricted, &mut diffs);
+            return finish(diffs);
+        }
+        if vector.get("alive").is_some() && vector.get("count").is_some() {
+            let alive = b(vector, "alive").unwrap_or(false);
+            let count = i(vector, "count").unwrap_or(0);
+            let owned = i(vector, "owned").unwrap_or(0);
+            let stackable = b(vector, "stackable").unwrap_or(false);
+            let dx = number_field(vector, "dx").unwrap_or(0.0);
+            let dy = number_field(vector, "dy").unwrap_or(0.0);
+            let dz = number_field(vector, "dz").unwrap_or(0.0);
+            let restricted = b(vector, "restricted").unwrap_or(false);
+            let blocked = b(vector, "blocked").unwrap_or(false);
+            let res = l2_items_core::paperdoll::check_drop_item_allowed(
+                alive, count, owned, stackable, dx, dy, dz, restricted, blocked,
+            );
+            let allowed = res.is_ok();
+            let reason = match res {
+                Ok(()) => Value::Null,
+                Err(r) => Value::String(r.to_string()),
+            };
+            let mut checked = 0usize;
+            if let Some(x) = expected.get("allowed").and_then(Value::as_bool) {
+                cmp_b("allowed", x, allowed, &mut diffs);
+                checked += 1;
+            }
+            if let Some(exp_r) = expected.get("reason") {
+                if exp_r != &reason {
+                    diffs.push(format!("reason: expected {exp_r}, actual {reason}"));
+                }
+                checked += 1;
+            }
+            if checked == 0 {
+                return Outcome::Unsupported("item.drop_restrictions: empty expected for drop guard".into());
+            }
+            return finish(diffs);
+        }
+        if let (Some(stackable), Some(amount)) = (b(vector, "stackable"), i(vector, "amount")) {
+            let enchant = i(vector, "enchant").unwrap_or(0) as i32;
+            let plan = l2_items_core::paperdoll::plan_item_spawn(stackable, amount, enchant);
+            let mut checked = 0usize;
+            if let Some(x) = expected.get("instances").and_then(as_i64) {
+                cmp_i("instances", x, plan.instances, &mut diffs);
+                checked += 1;
+            }
+            if let Some(x) = expected.get("instanceAmount").and_then(as_i64) {
+                cmp_i("instanceAmount", x, plan.instance_amount, &mut diffs);
+                checked += 1;
+            }
+            if let Some(x) = expected.get("droppedEnchant").and_then(as_i64) {
+                cmp_i("droppedEnchant", x, i64::from(plan.dropped_enchant), &mut diffs);
+                checked += 1;
+            }
+            if let Some(x) = expected.get("preservesPetMetadata").and_then(Value::as_bool) {
+                cmp_b("preservesPetMetadata", x, plan.preserves_pet_metadata, &mut diffs);
+                checked += 1;
+            }
+            if checked == 0 {
+                return Outcome::Unsupported("item.drop_restrictions: empty expected for spawn plan".into());
+            }
             return finish(diffs);
         }
     }
@@ -1731,6 +1826,28 @@ fn item_stackable_semantics(vector: &Value) -> Outcome {
         };
         let explicit = row.get("etc").and_then(|e| e.get("stackable")).and_then(Value::as_bool);
         (explicit, true)
+    } else if let (Some(stackable), Some(amount)) = (b(vector, "stackable"), i(vector, "amount")) {
+        let valid = l2_items_core::paperdoll::is_valid_item_row_amount(stackable, amount);
+        let Some(x) = expected.get("valid").and_then(Value::as_bool) else {
+            return Outcome::Unsupported("item.stackable_semantics: missing expected.valid".into());
+        };
+        cmp_b("valid", x, valid, &mut diffs);
+        return finish(diffs);
+    } else if let (Some(a), Some(b_obj)) = (vector.get("a"), vector.get("b")) {
+        let a_self = u(a, "selfId").unwrap_or(0) as u32;
+        let a_ench = i(a, "enchant").unwrap_or(0) as i32;
+        let a_pet = a.get("petMeta").is_some_and(|v| !v.is_null());
+        let b_self = u(b_obj, "selfId").unwrap_or(0) as u32;
+        let b_ench = i(b_obj, "enchant").unwrap_or(0) as i32;
+        let b_pet = b_obj.get("petMeta").is_some_and(|v| !v.is_null());
+        let compatible = l2_items_core::paperdoll::stacks_merge_compatible(
+            a_self, a_ench, a_pet, b_self, b_ench, b_pet,
+        );
+        let Some(x) = expected.get("compatible").and_then(Value::as_bool) else {
+            return Outcome::Unsupported("item.stackable_semantics: missing expected.compatible".into());
+        };
+        cmp_b("compatible", x, compatible, &mut diffs);
+        return finish(diffs);
     } else {
         return Outcome::Unsupported(
             "item.stackable_semantics: row-amount/merge-key semantics are not exposed as pure functions in dependency crates".into(),
@@ -2082,9 +2199,42 @@ fn item_data_bounds(vector: &Value) -> Outcome {
         compare_expected_subset("recipe_bounds", expected, &census, &mut diffs);
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "item.data_bounds: only recipe_bounds has a pure parser (parse_recipes_csv); item catalog / reward-group / stackable-flag audits require the l2-server data loader".into(),
-    )
+    if let Some(audit) = s(vector, "audit") {
+        let catalog = match load_item_data_catalog() {
+            Ok(c) => c,
+            Err(err) => return Outcome::Unsupported(format!("item.data_bounds: {err}")),
+        };
+        let actual = match audit {
+            "item_price_mass_bounds" => item_price_mass_bounds_json(&catalog),
+            "item_stackable_flag_census" => item_stackable_census_json(&catalog),
+            "npc_reward_bounds" => {
+                let reward = match reward_closure_json(&catalog) {
+                    Ok(v) => v,
+                    Err(err) => return Outcome::Unsupported(format!("item.data_bounds: {err}")),
+                };
+                let o100 = reward.get("overallOver100");
+                json!({
+                    "badOverall": reward.get("badOverall").cloned().unwrap_or(Value::Null),
+                    "badChance": reward.get("badChance").cloned().unwrap_or(Value::Null),
+                    "badMin": reward.get("badMin").cloned().unwrap_or(Value::Null),
+                    "badMax": reward.get("badMax").cloned().unwrap_or(Value::Null),
+                    "minGreaterThanMax": reward.get("minGreaterThanMax").cloned().unwrap_or(Value::Null),
+                    "badItemSelfIds": reward.get("badItemSelfIds").cloned().unwrap_or(Value::Null),
+                    "overallOver100Groups": o100.and_then(|o| o.get("groups")).cloned().unwrap_or(Value::Null),
+                    "overallOver100Max": o100.and_then(|o| o.get("max")).cloned().unwrap_or(Value::Null),
+                })
+            }
+            _ => {
+                return Outcome::Unsupported(
+                    "item.data_bounds: unrecognized audit kind".into(),
+                );
+            }
+        };
+        let mut diffs = Vec::new();
+        compare_expected_subset(audit, expected, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("item.data_bounds: missing audit".into())
 }
 
 #[allow(dead_code)]
@@ -3418,6 +3568,32 @@ fn item_pet_locked_guards(vector: &Value) -> Outcome {
                 otherwise && can_deposit_item(1060, 1, false, 5, Some("Other.Potion"), pet_locked)
             }
             "warehouse-withdraw" => otherwise && can_withdraw_item(true, pet_locked, true, 1, 1),
+            "sell" => {
+                otherwise
+                    && l2_items_core::eligibility::is_npc_sellable_item(
+                        1060,
+                        1,
+                        false,
+                        5,
+                        Some("Other.Potion"),
+                        pet_locked,
+                    )
+            }
+            "private-store" => {
+                otherwise
+                    && !l2_items_core::store_craft::is_restricted_store_item_with_pet(
+                        1060,
+                        1,
+                        false,
+                        5,
+                        Some("Other.Potion"),
+                        pet_locked,
+                    )
+            }
+            "drop" => l2_items_core::eligibility::is_droppable_item(1060, pet_locked, otherwise),
+            "craft-material" => {
+                l2_items_core::eligibility::is_craft_material_allowed(pet_locked, otherwise)
+            }
             _ => {
                 return Outcome::Unsupported(format!(
                     "item.pet_locked_guards: boundary '{boundary}' has no pure-core pet_locked parameter"
@@ -4046,7 +4222,72 @@ fn craft_material_and_limits(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    // Shapes 2-4 (limit breakdown, success roll, MP check): no full pure-core breakdown helper extracted.
+    // Shape 2-4: limit breakdown, success roll, MP check.
+    if inputs.get("productCount").is_some() && inputs.get("capacity").is_some() {
+        let existing = i(inputs, "existing").unwrap_or(0);
+        let product_count = i(inputs, "productCount").unwrap_or(0);
+        let has_existing_stack = b(inputs, "hasExistingStack").unwrap_or(false);
+        let stackable = b(inputs, "stackable").unwrap_or(false);
+        let freed_slots = i(inputs, "freedSlots").unwrap_or(0);
+        let items = i(inputs, "items").unwrap_or(0);
+        let capacity = i(inputs, "capacity").unwrap_or(0);
+        let consumed_load = number_field(inputs, "consumedLoad").unwrap_or(0.0);
+        let product_mass = number_field(inputs, "productMass").unwrap_or(0.0);
+        let load = number_field(inputs, "load").unwrap_or(0.0);
+        let max_load = number_field(inputs, "maxLoad").unwrap_or(0.0);
+        let out = l2_items_core::store_craft::evaluate_craft_limits(
+            existing,
+            product_count,
+            has_existing_stack,
+            stackable,
+            freed_slots,
+            items,
+            capacity,
+            consumed_load,
+            product_mass,
+            load,
+            max_load,
+        );
+        expect_b(expected, "allowed", out.allowed, &mut diffs);
+        if let Some(exp_reason) = expected.get("reason") {
+            let act_reason = match out.reason {
+                Some(r) => Value::String(r.to_string()),
+                None => Value::Null,
+            };
+            if exp_reason != &act_reason {
+                diffs.push(format!("reason: expected {exp_reason}, actual {act_reason}"));
+            }
+        }
+        if let Some(x) = expected.get("neededSlots").and_then(as_i64) {
+            cmp_i("neededSlots", x, out.needed_slots, &mut diffs);
+        }
+        if let Some(x) = expected.get("netAddedSlots").and_then(as_i64) {
+            cmp_i("netAddedSlots", x, out.net_added_slots, &mut diffs);
+        }
+        if let Some(x) = expected.get("deltaLoad").and_then(as_f64) {
+            cmp_f("deltaLoad", x, out.delta_load, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if let (Some(success_rate), Some(roll_percent)) =
+        (i(inputs, "successRate"), i(inputs, "rollPercent"))
+    {
+        let out = l2_items_core::store_craft::evaluate_craft_success_roll(success_rate, roll_percent);
+        expect_b(expected, "success", out.success, &mut diffs);
+        expect_b(expected, "consumesMaterials", out.consumes_materials, &mut diffs);
+        expect_b(expected, "consumesMp", out.consumes_mp, &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(mp), Some(mp_cost)) =
+        (number_field(inputs, "mp"), number_field(inputs, "mpCost"))
+    {
+        let (allowed, mp_after) = l2_items_core::store_craft::check_craft_mp(mp, mp_cost);
+        expect_b(expected, "allowed", allowed, &mut diffs);
+        if let Some(x) = expected.get("mpAfter").and_then(as_f64) {
+            cmp_f("mpAfter", x, mp_after, &mut diffs);
+        }
+        return finish(diffs);
+    }
     Outcome::Unsupported("craft.material_and_limits: shape not covered by pure-core build_material_plan".into())
 }
 

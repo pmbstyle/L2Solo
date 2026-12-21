@@ -349,16 +349,24 @@ impl GameRuntime {
             return;
         };
 
-        let mp_cost = f64::from(recipe.mp_cost.max(0));
-        if mp < mp_cost {
+        let (mp_ok, next_mp) =
+            l2_items_core::store_craft::check_craft_mp(mp, f64::from(recipe.mp_cost.max(0)));
+        if !mp_ok {
             fail_with_info(state, outbound);
             return;
         }
-        let next_mp = (mp - mp_cost).max(0.0);
         let inv_limit = inventory_limit(race, expand_inv_level);
-        let rolled_unit = state.npc_world.rng.next_f64();
-        let success =
-            recipe.success_rate >= 100 || (rolled_unit * 100.0) < f64::from(recipe.success_rate);
+        let raw_roll = state.npc_world.rng.next_f64();
+        let roll_percent = if raw_roll.is_finite() {
+            (raw_roll.clamp(0.0, 1.0 - f64::EPSILON) * 100.0).floor() as i64
+        } else {
+            99
+        };
+        let success = l2_items_core::store_craft::evaluate_craft_success_roll(
+            i64::from(recipe.success_rate),
+            roll_percent,
+        )
+        .success;
 
         let product_spec = AddItemSpec {
             self_id: product_wire.self_id,
@@ -385,6 +393,15 @@ impl GameRuntime {
                 fail_with_info(state, outbound);
                 return;
             };
+            if consumed.iter().any(|&(row_id, _, _)| {
+                let pet_locked =
+                    super::summon::is_pet_control_item_locked(state, &st, char_id, row_id);
+                !l2_items_core::eligibility::is_craft_material_allowed(pet_locked, true)
+            }) {
+                drop(st);
+                fail_with_info(state, outbound);
+                return;
+            }
             if !check_craft_limits(
                 &ch.items,
                 &consumed,
