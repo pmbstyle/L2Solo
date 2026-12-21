@@ -233,8 +233,9 @@ pub(super) fn start_player_move_to(
     dst_x: i32,
     dst_y: i32,
     dst_z: i32,
+    water_zones: &[l2_world_data::zones::WaterZone],
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     let Some((char_id, run_speed, walk_speed, walking, prev_head, neighbors)) = state
         .sessions
         .get(&conn_id)
@@ -252,17 +253,17 @@ pub(super) fn start_player_move_to(
             })
         })
     else {
-        return;
+        return false;
     };
 
     let entity_id = char_id as u32;
     let Some(snap) = state.hot_world.get_entity(entity_id) else {
-        return;
+        return false;
     };
     if (snap.flags & FLAG_ALIVE) == 0
         || super::olympiad::is_in_olympiad_prep(state, char_id)
     {
-        return;
+        return false;
     }
     let cur_x = f64_to_i32(f64::from(snap.x));
     let cur_y = f64_to_i32(f64::from(snap.y));
@@ -290,17 +291,23 @@ pub(super) fn start_player_move_to(
     } else {
         dst_z
     };
-    // Reject moves whose destination lies inside a virtual obstacle (e.g. the
-    // Talking Island Center Obelisk), on a closed cell (nswe == 0), or on a
-    // cliff-mismatched Z layer (`floor_z.abs_diff(dst_z) > 128`).
-    if within_geo_cap
-        && !state
-            .geodata
-            .is_walkable_stand_point(dst_x, dst_y, dst_z)
+    // Reject moves whose destination lies inside an in-memory virtual obstacle
+    // (zero disk I/O, even for long moves or water) or, on land within the
+    // geodata cap, on a closed cell (nswe == 0) or cliff-mismatched Z layer.
+    // Swimming players / water-zone destinations bypass floor Z-delta checks
+    // because C4 water volumes routinely exceed 128 units depth.
+    let in_water_ctx = state.sessions.get(&conn_id).is_some_and(|s| s.in_water)
+        || l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
+    if state.geodata.is_in_virtual_obstacle(dst_x, dst_y)
+        || (within_geo_cap
+            && !in_water_ctx
+            && !state
+                .geodata
+                .is_walkable_stand_point(dst_x, dst_y, dst_z))
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return;
+        return false;
     }
     let can_walk_straight = if has_geo_from && has_geo_to {
         state
@@ -366,6 +373,7 @@ pub(super) fn start_player_move_to(
             queue_send(&mut state.sessions, other_conn, &move_pkt, outbound);
         }
     }
+    true
 }
 
 impl GameRuntime {
@@ -450,8 +458,22 @@ impl GameRuntime {
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
-        super::fishing::cancel_fishing(state, conn_id, "Fishing cancelled because you moved.", outbound);
-        start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+        if start_player_move_to(
+            state,
+            conn_id,
+            dst_x,
+            dst_y,
+            dst_z,
+            &self.world_data.water_zones,
+            outbound,
+        ) {
+            super::fishing::cancel_fishing(
+                state,
+                conn_id,
+                "Fishing cancelled because you moved.",
+                outbound,
+            );
+        }
         sync_water_state(
             &self.world_data,
             state,
@@ -1023,16 +1045,34 @@ mod tests {
 
         // 1. Move straight into Talking Island Center Obelisk (17_25) -> ActionFailed (0x25), no MoveToLocation (0x01).
         let mut out_obs = Vec::new();
-        start_player_move_to(&mut state, conn_id, -84_260, 242_980, -3_730, &mut out_obs);
+        let accepted_obs = start_player_move_to(
+            &mut state,
+            conn_id,
+            -84_260,
+            242_980,
+            -3_730,
+            &[],
+            &mut out_obs,
+        );
         let ops_obs = opcode_of(&out_obs);
+        assert!(!accepted_obs);
         assert!(ops_obs.contains(&0x25), "expected ActionFailed for obelisk move, got {ops_obs:?}");
         assert!(!ops_obs.contains(&0x01), "must not emit MoveToLocation into obelisk");
 
         // 2. Positive control: open TI plaza move succeeds with MoveToLocation (0x01).
         let mut out_ok = Vec::new();
-        start_player_move_to(&mut state, conn_id, -84_500, 244_300, -3_730, &mut out_ok);
+        let accepted_ok = start_player_move_to(
+            &mut state,
+            conn_id,
+            -84_500,
+            244_300,
+            -3_730,
+            &[],
+            &mut out_ok,
+        );
         let ops_ok = opcode_of(&out_ok);
-        assert!(ops_ok.contains(&0x01), "expected MoveToLocation for open TI plaza, got {ops_ok:?}");
+        assert!(accepted_ok);
+        assert!(ops_ok.contains(&0x01) && !ops_ok.contains(&0x25), "expected MoveToLocation for open TI plaza, got {ops_ok:?}");
 
         // 3. Loaded flat region (20, 18) at z = -200: cliff-mismatched dst_z = +200 rejected; z = -200 allowed.
         let (idx, bytes) = geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
@@ -1040,14 +1080,66 @@ mod tests {
         let _ = state.hot_world.set_position(char_id as u32, 100.0, 100.0, -200.0);
 
         let mut out_cliff = Vec::new();
-        start_player_move_to(&mut state, conn_id, 200, 100, 200, &mut out_cliff);
+        let accepted_cliff = start_player_move_to(&mut state, conn_id, 200, 100, 200, &[], &mut out_cliff);
         let ops_cliff = opcode_of(&out_cliff);
-        assert!(ops_cliff.contains(&0x25), "expected ActionFailed for cliff Z mismatch, got {ops_cliff:?}");
-        assert!(!ops_cliff.contains(&0x01), "must not emit MoveToLocation to mismatched Z");
+        assert!(!accepted_cliff);
+        assert!(ops_cliff.contains(&0x25) && !ops_cliff.contains(&0x01), "expected ActionFailed for cliff Z mismatch, got {ops_cliff:?}");
 
         let mut out_flat = Vec::new();
-        start_player_move_to(&mut state, conn_id, 200, 100, -200, &mut out_flat);
+        let accepted_flat = start_player_move_to(&mut state, conn_id, 200, 100, -200, &[], &mut out_flat);
         let ops_flat = opcode_of(&out_flat);
-        assert!(ops_flat.contains(&0x01), "expected MoveToLocation on valid loaded floor, got {ops_flat:?}");
+        assert!(accepted_flat);
+        assert!(ops_flat.contains(&0x01) && !ops_flat.contains(&0x25), "expected MoveToLocation on valid loaded floor, got {ops_flat:?}");
+
+        // 4. Deep-water positive control: seabed Z = -200 vs surface click dst_z = +400 (>128)
+        //    must succeed when destination lies inside a WaterZone OR session.in_water is true.
+        let deep_water = [l2_world_data::zones::WaterZone {
+            id: 1,
+            shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+            min_x: 0,
+            max_x: 500,
+            min_y: 0,
+            max_y: 500,
+            min_z: -500,
+            max_z: 600,
+        }];
+        let mut out_water = Vec::new();
+        let accepted_water = start_player_move_to(
+            &mut state,
+            conn_id,
+            200,
+            100,
+            400,
+            &deep_water,
+            &mut out_water,
+        );
+        let ops_water = opcode_of(&out_water);
+        assert!(accepted_water);
+        assert!(ops_water.contains(&0x01) && !ops_water.contains(&0x25), "deep water move must not be blocked, got {ops_water:?}");
+
+        // Also allowed when session.in_water is true even without WaterZone list.
+        state.sessions.get_mut(&conn_id).unwrap().in_water = true;
+        let mut out_swim = Vec::new();
+        let accepted_swim = start_player_move_to(&mut state, conn_id, 200, 100, 400, &[], &mut out_swim);
+        let ops_swim = opcode_of(&out_swim);
+        assert!(accepted_swim);
+        assert!(ops_swim.contains(&0x01) && !ops_swim.contains(&0x25), "swimming move must not be blocked, got {ops_swim:?}");
+        state.sessions.get_mut(&conn_id).unwrap().in_water = false;
+
+        // 5. Long move (>9900 units) into Talking Island obelisk is still rejected with zero disk load.
+        let _ = state.hot_world.set_position(char_id as u32, -84_260.0, 260_000.0, -3_730.0);
+        let mut out_far = Vec::new();
+        let accepted_far = start_player_move_to(
+            &mut state,
+            conn_id,
+            -84_260,
+            242_980,
+            -3_730,
+            &[],
+            &mut out_far,
+        );
+        let ops_far = opcode_of(&out_far);
+        assert!(!accepted_far);
+        assert!(ops_far.contains(&0x25) && !ops_far.contains(&0x01), "long obelisk move must be rejected, got {ops_far:?}");
     }
 }

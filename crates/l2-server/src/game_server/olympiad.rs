@@ -2133,6 +2133,7 @@ mod tests {
             sx as i32 + 200,
             sy as i32,
             -3030,
+            &runtime.world_data.water_zones,
             &mut out,
         );
         assert!(out.is_empty(), "movement blocked during Olympiad Prep");
@@ -2155,6 +2156,7 @@ mod tests {
             sx as i32 + 200,
             sy as i32,
             -3030,
+            &runtime.world_data.water_zones,
             &mut out,
         );
         assert!(!out.is_empty(), "movement allowed during Olympiad Fighting");

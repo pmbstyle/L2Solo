@@ -178,6 +178,12 @@ impl NativeGeodata {
         true
     }
 
+    /// Returns `true` when `(x, y)` lies inside any registered virtual obstacle
+    /// without forcing any disk load.
+    pub(super) fn is_in_virtual_obstacle(&self, x: i32, y: i32) -> bool {
+        self.world.is_in_virtual_obstacle(x, y)
+    }
+
     /// Returns `true` when `(x, y, z)` is a safe walkable stand point:
     /// - Rejects any virtual obstacle registered on `GeodataWorld`.
     /// - When the region is missing (no geodata files), gracefully returns `true`.
