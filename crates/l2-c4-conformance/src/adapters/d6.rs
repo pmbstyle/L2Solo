@@ -814,12 +814,17 @@ fn fishing_rod_and_shot(vector: &Value) -> Outcome {
     if expected.get("grades").is_some() {
         let mut diffs = Vec::new();
         let mut present = HashSet::new();
+        let mut found_items_dir = false;
         for root in repo_roots() {
             let items_dir = root.join("data/Items");
             if items_dir.is_dir() {
                 collect_item_self_ids(&items_dir, &mut present);
+                found_items_dir = true;
                 break;
             }
+        }
+        if !found_items_dir {
+            return Outcome::Unsupported("data/Items directory not found in repo roots".into());
         }
         if let Some(exp_grades) = expected.get("grades").and_then(Value::as_object) {
             for (k, v) in exp_grades {

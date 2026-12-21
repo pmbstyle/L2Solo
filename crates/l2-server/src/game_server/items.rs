@@ -675,7 +675,7 @@ impl GameRuntime {
             return;
         }
         if let Some(fish_self_id) = fishing_item_self_id {
-            super::fishing::try_use_fishing_item(
+            let changed = super::fishing::try_use_fishing_item(
                 &self.world_data,
                 &self.store,
                 state,
@@ -684,16 +684,18 @@ impl GameRuntime {
                 fish_self_id,
                 outbound,
             );
-            refresh_actor_equipment_and_stats(
-                &self.world_data,
-                &self.store,
-                state,
-                conn_id,
-                true,
-                true,
-                true,
-                outbound,
-            );
+            if changed {
+                refresh_actor_equipment_and_stats(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    false,
+                    false,
+                    true,
+                    outbound,
+                );
+            }
             return;
         }
         if let Some((control_item_id, pet_npc_id)) = pet_control_item_use {

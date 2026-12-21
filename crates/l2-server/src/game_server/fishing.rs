@@ -16,9 +16,9 @@ use l2_c4_protocol::game_responses::{encode_action_failed, encode_skill_started,
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_items_core::fishing::{
     can_award_fish_catch, fishing_rod_grade, fishing_shot_grade, fishing_shot_skill_id,
-    is_fisherman_npc, is_fishing_active_skill, is_fishing_lure, try_charge_fishing_shot,
-    validate_fishing_start, FishingActionOutcome, FishingFightState, FishingGrade,
-    FishingPhase, FishingStartInput, FishingTickOutcome, SKILL_FISHING,
+    is_extractable_fish_item, is_fisherman_npc, is_fishing_active_skill, is_fishing_lure,
+    try_charge_fishing_shot, validate_fishing_start, FishingActionOutcome, FishingFightState,
+    FishingGrade, FishingPhase, FishingStartInput, FishingTickOutcome, SKILL_FISHING,
     SKILL_FISHING_EXPERTISE, SKILL_PUMPING, SKILL_REELING,
 };
 use l2_world_data::zones::point_in_water_zones;
@@ -36,6 +36,10 @@ const FISHING_TICK_MS: u64 = 1_000;
 const WATER_CAST_PROBE_DIST: f64 = 150.0;
 /// Default fish item weight when template metadata is absent from `data/Items/`.
 const DEFAULT_FISH_ITEM_MASS: f64 = 10.0;
+/// Maximum 3D interaction range for Fisherman Guild NPC bypasses.
+const NPC_INTERACT_RANGE_3D: f64 = 250.0;
+/// SP cost per rank-1 fishing skill learned at a Fisherman Guild NPC.
+const FISHING_SKILL_SP_COST: i64 = 100;
 
 /// Active fishing session owned by a single `ConnSession`.
 #[derive(Debug, Clone)]
@@ -58,6 +62,64 @@ fn send_fishing_msg(
         .unwrap_or(0);
     let pkt = encode_speak(char_id as i32, CHAT_SYSTEM, "Fishing", text);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+#[inline]
+fn session_is_busy(session: &ConnSession, actor: &PlayerActorView, now_ms: u64) -> bool {
+    session.combat.active_cast.is_some()
+        || session.combat.swing_end_ms > now_ms
+        || actor.seated
+        || actor.private_store_type != 0
+        || session.active_trade.is_some()
+        || session.active_merchant_trade.is_some()
+        || session.active_enchant_item.is_some()
+}
+
+/// Consistent item metadata used for both awarded fish and existing bag rows.
+fn fish_item_metadata(world_data: &LoadedWorldData, self_id: u32) -> (String, f64, bool) {
+    if let Some(w) = world_data.item_wire.get(&self_id) {
+        let mass = if w.mass.is_finite() && w.mass > 0.0 {
+            w.mass
+        } else {
+            0.0
+        };
+        return (w.name.clone(), mass, w.stackable);
+    }
+    if is_extractable_fish_item(self_id) {
+        return (format!("Fish #{self_id}"), DEFAULT_FISH_ITEM_MASS, true);
+    }
+    (format!("Item #{self_id}"), 0.0, false)
+}
+
+/// Verifies `talk.object_id` is alive and within 3D `NPC_INTERACT_RANGE_3D` of `player_id`.
+fn is_npc_alive_and_near_3d(
+    state: &WorldState,
+    player_id: u32,
+    npc_object_id: u32,
+    npc_self_id: u32,
+) -> bool {
+    let Some(psnap) = state.hot_world.get_entity(player_id) else {
+        return false;
+    };
+    if (psnap.flags & FLAG_ALIVE) == 0 {
+        return false;
+    }
+    let Some(npc) = state.npc_world.npcs.get(&npc_object_id) else {
+        return false;
+    };
+    if npc.dead || npc.template.self_id != npc_self_id {
+        return false;
+    }
+    let Some(nsnap) = state.hot_world.get_entity(npc_object_id) else {
+        return false;
+    };
+    if (nsnap.flags & FLAG_ALIVE) == 0 {
+        return false;
+    }
+    let dx = f64::from(psnap.x) - f64::from(nsnap.x);
+    let dy = f64::from(psnap.y) - f64::from(nsnap.y);
+    let dz = f64::from(psnap.z) - f64::from(nsnap.z);
+    dx * dx + dy * dy + dz * dz <= NPC_INTERACT_RANGE_3D * NPC_INTERACT_RANGE_3D
 }
 
 /// Returns the equipped fishing rod `self_id` from paperdoll slot 7 (1H) or 14 (2H).
@@ -117,7 +179,9 @@ pub(super) fn is_near_water_zone(
 }
 
 /// Handles `UseItem` for fishing lures (`6519..=6528`, `7610..=7613`, `7807..=7809`)
-/// and fishing shots (`6535..=6540`). Returns `true` if the item was handled.
+/// and fishing shots (`6535..=6540`).
+/// Returns `true` only when persisted inventory/equipment state changed (so the
+/// caller avoids redundant refreshes on rejected uses or pure lure toggles).
 pub(super) fn try_use_fishing_item(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -127,50 +191,85 @@ pub(super) fn try_use_fishing_item(
     item_self_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    let _ = world_data;
     let Ok(raw_id) = i32::try_from(item_self_id) else {
         return false;
     };
-    let _ = world_data;
+    if !is_fishing_lure(raw_id) && fishing_shot_grade(raw_id).is_none() {
+        return false;
+    }
+
+    let now_ms = state.wall_clock.now_ms();
+    let Some((player_id, is_alive, is_busy, is_fishing, rod_grade, already_charged)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            let pid = actor.char_id as u32;
+            let alive = state
+                .hot_world
+                .get_entity(pid)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+            let busy = session_is_busy(s, actor, now_ms);
+            let fishing = s.fishing.is_some();
+            let rod = equipped_fishing_rod(actor).map(|(_, g)| g);
+            let charged = s
+                .fishing
+                .as_ref()
+                .map_or(s.fishing_shot_charged, |f| f.fight.shot_charged);
+            Some((pid, alive, busy, fishing, rod, charged))
+        })
+    else {
+        return false;
+    };
+
+    if !is_alive || is_busy {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
 
     if is_fishing_lure(raw_id) {
-        let Some(session) = state.sessions.get_mut(&conn_id) else {
-            return true;
+        if is_fishing {
+            send_fishing_msg(
+                state,
+                conn_id,
+                "You cannot change lures while fishing.",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return false;
+        }
+        let equipped = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return false;
+            };
+            if session.equipped_lure_item_id == Some(raw_id) {
+                session.equipped_lure_item_id = None;
+                false
+            } else {
+                session.equipped_lure_item_id = Some(raw_id);
+                true
+            }
         };
-        if session.equipped_lure_item_id == Some(raw_id) {
-            session.equipped_lure_item_id = None;
-            send_fishing_msg(state, conn_id, "Lure unequipped.", outbound);
-        } else {
-            session.equipped_lure_item_id = Some(raw_id);
+        if equipped {
             send_fishing_msg(
                 state,
                 conn_id,
                 &format!("Lure #{raw_id} equipped for fishing."),
                 outbound,
             );
+        } else {
+            send_fishing_msg(state, conn_id, "Lure unequipped.", outbound);
         }
-        return true;
+        return false;
     }
 
     let Some(shot_grade) = fishing_shot_grade(raw_id) else {
         return false;
     };
-    let Some((player_id, rod_grade, already_charged)) = state
-        .sessions
-        .get(&conn_id)
-        .filter(|s| s.phase == ConnPhase::InWorld)
-        .and_then(|s| {
-            let actor = s.actor.as_ref()?;
-            let rod = equipped_fishing_rod(actor).map(|(_, g)| g);
-            let charged = s
-                .fishing
-                .as_ref()
-                .map_or(s.fishing_shot_charged, |f| f.fight.shot_charged);
-            Some((actor.char_id as u32, rod, charged))
-        })
-    else {
-        return true;
-    };
-
     let outcome = try_charge_fishing_shot(
         rod_grade.is_some(),
         rod_grade,
@@ -188,7 +287,7 @@ pub(super) fn try_use_fishing_item(
         send_fishing_msg(state, conn_id, reason, outbound);
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return true;
+        return false;
     }
 
     let debit_res = match store.lock() {
@@ -196,20 +295,22 @@ pub(super) fn try_use_fishing_item(
         Err(_) => {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return true;
+            return false;
         }
     };
     if debit_res.is_err() {
         send_fishing_msg(state, conn_id, "You have no fishing shots remaining.", outbound);
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return true;
+        return false;
     }
 
+    // Never set both flags at once: a shot used mid-fight boosts only that fight.
     if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.fishing_shot_charged = true;
         if let Some(active) = session.fishing.as_mut() {
             active.fight.shot_charged = true;
+        } else {
+            session.fishing_shot_charged = true;
         }
     }
     if outcome.skill_started_broadcast {
@@ -248,11 +349,27 @@ pub(super) fn handle_fishing_skill(
     if !is_fishing_active_skill(skill_id) {
         return false;
     }
+    let known_level = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.known_skills.get(&skill_id).map(|&(lvl, _)| lvl));
+    let Some(skill_level) = known_level.filter(|&lvl| lvl > 0) else {
+        send_fishing_msg(
+            state,
+            conn_id,
+            "You have not learned this fishing skill.",
+            outbound,
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    };
     let now_ms = state.wall_clock.now_ms();
     match skill_id {
         SKILL_FISHING => handle_cast_fishing(world_data, state, conn_id, now_ms, outbound),
         SKILL_PUMPING | SKILL_REELING => {
-            handle_fight_action(world_data, store, state, conn_id, skill_id, outbound)
+            handle_fight_action(world_data, store, state, conn_id, skill_id, skill_level, now_ms, outbound)
         }
         _ => false,
     }
@@ -265,7 +382,6 @@ fn handle_cast_fishing(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    // Re-casting Fishing while already fishing cancels the active cast cleanly.
     let already_fishing = state
         .sessions
         .get(&conn_id)
@@ -285,13 +401,7 @@ fn handle_cast_fishing(
                 let pid = actor.char_id as u32;
                 let snap = state.hot_world.get_entity(pid)?;
                 let alive = (snap.flags & FLAG_ALIVE) != 0;
-                let busy = s.combat.active_cast.is_some()
-                    || s.combat.swing_end_ms > now_ms
-                    || actor.seated
-                    || actor.private_store_type != 0
-                    || s.active_trade.is_some()
-                    || s.active_merchant_trade.is_some()
-                    || s.active_enchant_item.is_some();
+                let busy = session_is_busy(s, actor, now_ms);
                 let rod_id = equipped_fishing_rod(actor).map(|(id, _)| id);
                 let lure_id = equipped_lure(s);
                 let exp_lvl = s
@@ -367,31 +477,75 @@ fn handle_cast_fishing(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_fight_action(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     skill_id: i32,
+    skill_level: i32,
+    now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let Some((char_id, skill_level)) = state
+    let Some((player_id, char_id, head, is_alive, is_busy, rod_id, lure_id, has_active)) = state
         .sessions
         .get(&conn_id)
         .filter(|s| s.phase == ConnPhase::InWorld)
         .and_then(|s| {
             let actor = s.actor.as_ref()?;
-            let lvl = s
-                .known_skills
-                .get(&skill_id)
-                .map(|&(l, _)| l)
-                .unwrap_or(1)
-                .max(1);
-            Some((actor.char_id, lvl))
+            let pid = actor.char_id as u32;
+            let alive = state
+                .hot_world
+                .get_entity(pid)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+            let busy = session_is_busy(s, actor, now_ms);
+            Some((
+                pid,
+                actor.char_id,
+                actor.head,
+                alive,
+                busy,
+                equipped_fishing_rod(actor).map(|(id, _)| id),
+                equipped_lure(s),
+                s.fishing.is_some(),
+            ))
         })
     else {
         return true;
     };
+
+    if !has_active {
+        send_fishing_msg(state, conn_id, "You are not currently fishing.", outbound);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    let (x, y, z) = state
+        .hot_world
+        .get_entity(player_id)
+        .map(|snap| {
+            (
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+            )
+        })
+        .unwrap_or((0, 0, 0));
+    let in_water = is_near_water_zone(world_data, x, y, z, head);
+    if let Err(err) = validate_fishing_start(FishingStartInput {
+        is_alive,
+        is_busy,
+        already_fishing: false,
+        in_water,
+        rod_item_id: rod_id,
+        lure_item_id: lure_id,
+    }) {
+        send_fishing_msg(state, conn_id, err.message(), outbound);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
 
     let rng = state.npc_world.rng.next_f64();
     let action_outcome = {
@@ -399,9 +553,6 @@ fn handle_fight_action(
             return true;
         };
         let Some(active) = session.fishing.as_mut() else {
-            send_fishing_msg(state, conn_id, "You are not currently fishing.", outbound);
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return true;
         };
         if skill_id == SKILL_PUMPING {
@@ -488,14 +639,7 @@ fn award_caught_fish(
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref().map(|a| (a.expand_inventory_level, a.max_load)))
         .unwrap_or((0, 0.0));
-    let wire = world_data.item_wire.get(&fish_item_id);
-    let fish_name = wire
-        .map(|w| w.name.clone())
-        .unwrap_or_else(|| format!("Fish #{fish_item_id}"));
-    let fish_mass = wire
-        .map(|w| if w.mass.is_finite() && w.mass > 0.0 { w.mass } else { DEFAULT_FISH_ITEM_MASS })
-        .unwrap_or(DEFAULT_FISH_ITEM_MASS);
-    let fish_stackable = wire.is_none_or(|w| w.stackable);
+    let (fish_name, fish_mass, fish_stackable) = fish_item_metadata(world_data, fish_item_id);
 
     let mut st = store.lock().map_err(|_| "Storage unavailable while awarding catch.")?;
     let ch = st
@@ -510,12 +654,9 @@ fn award_caught_fish(
         if it.amount <= 0 {
             continue;
         }
-        let w = world_data.item_wire.get(&it.self_id);
-        let stackable = w.is_some_and(|m| m.stackable);
-        if let Some(m) = w {
-            if m.mass.is_finite() && m.mass > 0.0 {
-                current_load += (it.amount as f64) * m.mass;
-            }
+        let (_, mass, stackable) = fish_item_metadata(world_data, it.self_id);
+        if mass > 0.0 {
+            current_load += (it.amount as f64) * mass;
         }
         if fish_stackable && it.self_id == fish_item_id && it.enchant == 0 {
             has_existing_stack = true;
@@ -556,7 +697,7 @@ fn award_caught_fish(
     Ok(fish_name)
 }
 
-/// Cancels any active fishing session on move, death, disconnect, or re-cast.
+/// Cancels any active fishing session on move, disconnect, or re-cast.
 pub(super) fn cancel_fishing(
     state: &mut WorldState,
     conn_id: u64,
@@ -571,6 +712,18 @@ pub(super) fn cancel_fishing(
     if had_fishing && !reason.is_empty() {
         send_fishing_msg(state, conn_id, reason, outbound);
     }
+}
+
+/// Cancels any active fishing session and drops a charged fishing shot on death.
+pub(super) fn on_player_died(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.fishing_shot_charged = false;
+    }
+    cancel_fishing(state, conn_id, "", outbound);
 }
 
 /// 1 Hz per-active-fisher simulation tick. Zero overhead when nobody is fishing.
@@ -642,7 +795,6 @@ pub(super) fn tick_fishing(
                 send_fishing_msg(state, conn_id, "The line snapped and the fish escaped.", outbound);
             }
         }
-        // Defensive cleanup if somehow resolved without clearing.
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             if session
                 .fishing
@@ -679,53 +831,101 @@ pub(super) fn handle_bypass_fisherman(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, talk)) = state.sessions.get(&conn_id).and_then(|s| {
-        if s.phase != ConnPhase::InWorld {
-            return None;
-        }
-        let actor = s.actor.as_ref()?;
-        let talk = s.active_npc_talk.clone()?;
-        Some((actor.char_id, talk))
-    }) else {
+    let now_ms = state.wall_clock.now_ms();
+    let Some((player_id, char_id, talk, is_alive, is_busy)) =
+        state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let talk = s.active_npc_talk.clone()?;
+            let pid = actor.char_id as u32;
+            let alive = state
+                .hot_world
+                .get_entity(pid)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+            let busy = session_is_busy(s, actor, now_ms);
+            Some((pid, actor.char_id, talk, alive, busy))
+        })
+    else {
         return;
     };
-    if !is_fisherman_npc(talk.self_id) {
+    if !is_fisherman_npc(talk.self_id)
+        || !is_alive
+        || is_busy
+        || !is_npc_alive_and_near_3d(state, player_id, talk.object_id, talk.self_id)
+    {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
+
     let sub = parts.get(1).copied().unwrap_or("info");
     let notice = match sub {
         "learn" => {
-            let new_skills = [
+            let candidates = [
                 NewSkillSpec { self_id: SKILL_FISHING as u32, name: "Fishing".to_string(), passive: false, level: 1 },
                 NewSkillSpec { self_id: SKILL_PUMPING as u32, name: "Pumping".to_string(), passive: false, level: 1 },
                 NewSkillSpec { self_id: SKILL_REELING as u32, name: "Reeling".to_string(), passive: false, level: 1 },
                 NewSkillSpec { self_id: SKILL_FISHING_EXPERTISE as u32, name: "Fishing Expertise".to_string(), passive: true, level: 1 },
             ];
-            let res = match runtime.store.lock() {
-                Ok(mut st) => st.upsert_skills(char_id, &new_skills),
-                Err(_) => Err(std::io::Error::other("store lock")),
-            };
-            match res {
-                Ok(()) => {
-                    if let Some(session) = state.sessions.get_mut(&conn_id) {
-                        for sk in &new_skills {
-                            session
-                                .known_skills
-                                .entry(sk.self_id as i32)
-                                .or_insert((sk.level, sk.passive));
+            let missing: Vec<NewSkillSpec> = state
+                .sessions
+                .get(&conn_id)
+                .map(|s| {
+                    candidates
+                        .into_iter()
+                        .filter(|sk| !s.known_skills.contains_key(&(sk.self_id as i32)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if missing.is_empty() {
+                Some("You have already learned all rank 1 fishing skills.".to_string())
+            } else {
+                let sp_cost = missing.len() as i64 * FISHING_SKILL_SP_COST;
+                let learn_res = match runtime.store.lock() {
+                    Ok(mut st) => {
+                        let Some(ch) = st.character_by_id(char_id) else {
+                            return;
+                        };
+                        if ch.sp < sp_cost {
+                            Err(format!("You need {sp_cost} SP to learn these fishing skills (have {}).", ch.sp))
+                        } else {
+                            let new_sp = ch.sp - sp_cost;
+                            st.record_experience(char_id, ch.level, ch.exp, new_sp, true)
+                                .and_then(|_| st.upsert_skills(char_id, &missing))
+                                .map(|()| new_sp)
+                                .map_err(|_| "Failed to learn fishing skills.".to_string())
                         }
                     }
-                    Some("Learned Fishing, Pumping, Reeling, and Fishing Expertise.")
+                    Err(_) => Err("Storage unavailable.".to_string()),
+                };
+                match learn_res {
+                    Ok(_new_sp) => {
+                        if let Some(session) = state.sessions.get_mut(&conn_id) {
+                            for sk in &missing {
+                                session
+                                    .known_skills
+                                    .insert(sk.self_id as i32, (sk.level, sk.passive));
+                            }
+                        }
+                        Some(format!(
+                            "Learned {} fishing skill(s) for {sp_cost} SP.",
+                            missing.len()
+                        ))
+                    }
+                    Err(msg) => {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        Some(msg)
+                    }
                 }
-                Err(_) => Some("Failed to learn fishing skills."),
             }
         }
         "info" | "skills" => None,
-        _ => Some("Unknown fishing guild action."),
+        _ => Some("Unknown fishing guild action.".to_string()),
     };
-    let html = render_fisherman_html(state, conn_id, talk.self_id, notice);
+    let html = render_fisherman_html(state, conn_id, talk.self_id, notice.as_deref());
     npc_dialog::send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
 }
 
@@ -758,7 +958,9 @@ fn render_fisherman_html(
         })
         .unwrap_or_else(|| "Idle.".to_string());
     html.push_str(&format!("Status: {status}<br><br>"));
-    html.push_str("<a action=\"bypass -h fisherman learn\">Learn fishing skills (1312-1315)</a><br>");
+    html.push_str(&format!(
+        "<a action=\"bypass -h fisherman learn\">Learn fishing skills (1312-1315, {FISHING_SKILL_SP_COST} SP each)</a><br>"
+    ));
     html.push_str("<a action=\"bypass -h fisherman info\">Refresh status</a><br>");
     html.push_str("</body></html>");
     html
@@ -767,6 +969,68 @@ fn render_fisherman_html(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn spawn_test_npc(
+        world_data: &LoadedWorldData,
+        state: &mut WorldState,
+        obj_id: u32,
+        self_id: u32,
+        x: f32,
+        y: f32,
+        z: f32,
+    ) {
+        let tmpl = world_data
+            .npc_templates
+            .get(&self_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                let mut t = (**world_data.npc_templates.values().next().unwrap()).clone();
+                t.self_id = self_id;
+                t.name = "Fisherman".to_string();
+                Arc::new(t)
+            });
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: obj_id,
+                flags: FLAG_ALIVE,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x,
+                y,
+                z,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.npc_world.npcs.insert(
+            obj_id,
+            NpcInstance {
+                id: obj_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                home_x: x as i32,
+                home_y: y as i32,
+                home_z: z as i32,
+            },
+        );
+    }
 
     fn setup_fishing_runtime(tag: &str) -> (std::path::PathBuf, GameRuntime, u64, i64) {
         let dir = std::env::temp_dir().join(format!(
@@ -943,14 +1207,26 @@ mod tests {
         (x, y, zz)
     }
 
+    fn item_sum(runtime: &GameRuntime, char_id: i64, self_id: u32) -> i64 {
+        let st = runtime.store.lock().unwrap();
+        st.character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|i| i.self_id == self_id)
+            .map(|i| i.amount)
+            .sum()
+    }
+
     #[test]
     fn fishing_full_cycle_positive_and_negative_controls() {
         let (dir, runtime, conn_id, char_id) = setup_fishing_runtime("full_cycle");
         let mut out = Vec::new();
 
-        // 1. Blocked on dry land without rod/lure.
+        // 1. Unlearned skill 1312 is rejected.
         {
             let mut state = runtime.state.lock().unwrap();
+            let saved = state.sessions.get_mut(&conn_id).unwrap().known_skills.remove(&SKILL_FISHING);
             assert!(handle_fishing_skill(
                 &runtime.world_data,
                 &runtime.store,
@@ -960,6 +1236,7 @@ mod tests {
                 &mut out,
             ));
             assert!(state.sessions[&conn_id].fishing.is_none());
+            state.sessions.get_mut(&conn_id).unwrap().known_skills.insert(SKILL_FISHING, saved.unwrap());
         }
 
         // 2. Equip rod+lure, still blocked on dry land (Giran square).
@@ -977,16 +1254,16 @@ mod tests {
             assert!(state.sessions[&conn_id].fishing.is_none());
         }
 
-        // 3. Move to water zone; test shot consumption (positive control) and grade mismatch (negative control).
+        // 3. Move to water; mismatched C-grade shot retained, matching D-grade shot consumed.
         move_to_water(&runtime, char_id);
         {
             let mut st = runtime.store.lock().unwrap();
             st.add_item(
                 char_id,
                 AddItemSpec {
-                    self_id: 6536, // D-grade fishing shot
+                    self_id: 6536,
                     name: "Fishing Shot: D".to_string(),
-                    amount: 2,
+                    amount: 3,
                     enchant: 0,
                     slot: 0,
                     stackable: true,
@@ -996,7 +1273,7 @@ mod tests {
             st.add_item(
                 char_id,
                 AddItemSpec {
-                    self_id: 6537, // C-grade fishing shot (mismatch)
+                    self_id: 6537,
                     name: "Fishing Shot: C".to_string(),
                     amount: 1,
                     enchant: 0,
@@ -1008,7 +1285,7 @@ mod tests {
         }
         {
             let mut state = runtime.state.lock().unwrap();
-            assert!(try_use_fishing_item(
+            assert!(!try_use_fishing_item(
                 &runtime.world_data,
                 &runtime.store,
                 &mut state,
@@ -1018,7 +1295,6 @@ mod tests {
                 &mut out,
             ));
             assert!(!state.sessions[&conn_id].fishing_shot_charged);
-
             assert!(try_use_fishing_item(
                 &runtime.world_data,
                 &runtime.store,
@@ -1030,20 +1306,11 @@ mod tests {
             ));
             assert!(state.sessions[&conn_id].fishing_shot_charged);
         }
-        {
-            let st = runtime.store.lock().unwrap();
-            let d_count: i64 = st
-                .character_by_id(char_id)
-                .unwrap()
-                .items
-                .iter()
-                .filter(|i| i.self_id == 6536)
-                .map(|i| i.amount)
-                .sum();
-            assert_eq!(d_count, 1, "one D-grade fishing shot must be consumed");
-        }
+        assert_eq!(item_sum(&runtime, char_id, 6537), 1, "mismatched shot must be retained");
+        assert_eq!(item_sum(&runtime, char_id, 6536), 2, "one matching shot consumed");
 
-        // 4. Cast succeeds in water with rod + lure and absorbs charged shot.
+        // 4. Cast absorbs charged shot; lure toggle is blocked while fishing;
+        //    mid-fight shot must NOT also set session.fishing_shot_charged (no 2x dupe!).
         {
             let mut state = runtime.state.lock().unwrap();
             handle_fishing_skill(
@@ -1054,19 +1321,46 @@ mod tests {
                 SKILL_FISHING,
                 &mut out,
             );
-            let active = state.sessions[&conn_id]
-                .fishing
-                .as_ref()
-                .expect("fishing session should start");
-            assert!(active.fight.shot_charged);
-        }
+            assert!(state.sessions[&conn_id].fishing.as_ref().unwrap().fight.shot_charged);
+            assert!(!state.sessions[&conn_id].fishing_shot_charged);
 
-        // 5. Advance to fighting, force Resting behavior, pump until caught!
-        {
-            let mut state = runtime.state.lock().unwrap();
+            // Lure toggle blocked during active cast.
+            assert!(!try_use_fishing_item(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                char_id,
+                6519,
+                &mut out,
+            ));
+            assert_eq!(state.sessions[&conn_id].equipped_lure_item_id, Some(6519));
+
+            // Consume the active fight shot, then charge a new one mid-fight.
             let active = state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap();
             active.fight.phase = FishingPhase::Fighting;
             active.fight.behavior = l2_items_core::fishing::FishBehavior::Resting;
+            active.fight.shot_charged = false;
+            assert!(try_use_fishing_item(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                conn_id,
+                char_id,
+                6536,
+                &mut out,
+            ));
+            assert!(state.sessions[&conn_id].fishing.as_ref().unwrap().fight.shot_charged);
+            assert!(
+                !state.sessions[&conn_id].fishing_shot_charged,
+                "mid-fight shot must never carry over to the next cast"
+            );
+        }
+
+        // 5. Pump until caught; verify extractable fish awarded and death clears shot.
+        {
+            let mut state = runtime.state.lock().unwrap();
+            let active = state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap();
             active.fight.hp = 80;
             handle_fishing_skill(
                 &runtime.world_data,
@@ -1076,10 +1370,8 @@ mod tests {
                 SKILL_PUMPING,
                 &mut out,
             );
-            assert!(
-                state.sessions[&conn_id].fishing.is_none(),
-                "catching fish must clear fishing session"
-            );
+            assert!(state.sessions[&conn_id].fishing.is_none());
+            assert!(!state.sessions[&conn_id].fishing_shot_charged);
         }
         {
             let st = runtime.store.lock().unwrap();
@@ -1087,22 +1379,16 @@ mod tests {
             let caught: Vec<_> = ch
                 .items
                 .iter()
-                .filter(|i| (6411..=6482).contains(&i.self_id) || i.self_id == 7757)
+                .filter(|i| is_extractable_fish_item(i.self_id))
                 .collect();
-            assert_eq!(caught.len(), 1, "exactly one extractable fish item awarded");
-            assert!(
-                runtime
-                    .world_data
-                    .extractable_by_item_id(caught[0].self_id)
-                    .is_some(),
-                "caught fish {} must be a valid extractable item",
-                caught[0].self_id
-            );
+            assert_eq!(caught.len(), 1);
+            assert!(runtime.world_data.extractable_by_item_id(caught[0].self_id).is_some());
         }
 
-        // 6. Move / disconnect cancels an active fishing session cleanly.
+        // 6. Death clears both active fishing and stored shot charge.
         {
             let mut state = runtime.state.lock().unwrap();
+            state.sessions.get_mut(&conn_id).unwrap().fishing_shot_charged = true;
             handle_fishing_skill(
                 &runtime.world_data,
                 &runtime.store,
@@ -1111,26 +1397,66 @@ mod tests {
                 SKILL_FISHING,
                 &mut out,
             );
-            assert!(state.sessions[&conn_id].fishing.is_some());
-            cancel_fishing(&mut state, conn_id, "Moved.", &mut out);
+            on_player_died(&mut state, conn_id, &mut out);
             assert!(state.sessions[&conn_id].fishing.is_none());
+            assert!(!state.sessions[&conn_id].fishing_shot_charged);
         }
 
-        // 7. Full-bag negative control blocks awarding catch without crashing.
+        // 7. Full-weight negative control uses consistent metadata.
         {
             let mut state = runtime.state.lock().unwrap();
             if let Some(a) = state.sessions.get_mut(&conn_id).unwrap().actor.as_mut() {
-                a.max_load = 1.0; // too heavy to carry default fish mass
+                a.max_load = 1.0;
             }
-            let res = award_caught_fish(
+            assert!(award_caught_fish(
                 &runtime.world_data,
                 &runtime.store,
                 &state,
                 conn_id,
                 char_id,
                 6412,
-            );
-            assert!(res.is_err());
+            )
+            .is_err());
+        }
+
+        // 8. Fisherman bypass guards: wrong NPC, out of range, insufficient SP, valid learn.
+        {
+            let mut state = runtime.state.lock().unwrap();
+            let pos = state.hot_world.get_entity(char_id as u32).unwrap();
+            spawn_test_npc(&runtime.world_data, &mut state, 77_001, 8562, pos.x, pos.y, pos.z);
+            spawn_test_npc(&runtime.world_data, &mut state, 77_002, 8488, pos.x, pos.y, pos.z); // wrong NPC type
+            state.sessions.get_mut(&conn_id).unwrap().known_skills.clear();
+            state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: 8488,
+                object_id: 77_002,
+                name: "Wrong".to_string(),
+                title: String::new(),
+            });
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            assert!(state.sessions[&conn_id].known_skills.is_empty(), "non-fisherman NPC rejected");
+
+            // Valid NPC, out of range.
+            let _ = state.hot_world.set_position(77_001, pos.x + 500.0, pos.y, pos.z);
+            state.sessions.get_mut(&conn_id).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                self_id: 8562,
+                object_id: 77_001,
+                name: "Fisherman".to_string(),
+                title: String::new(),
+            });
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            assert!(state.sessions[&conn_id].known_skills.is_empty(), "out-of-range fisherman rejected");
+
+            // In range, insufficient SP (0 SP).
+            let _ = state.hot_world.set_position(77_001, pos.x, pos.y, pos.z);
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            assert!(state.sessions[&conn_id].known_skills.is_empty(), "0 SP cannot learn fishing skills");
+
+            // Grant SP and learn succeeds.
+            runtime.store.lock().unwrap().record_experience(char_id, 25, 0, 1_000, true).unwrap();
+            handle_bypass_fisherman(&runtime, &mut state, conn_id, &["fisherman", "learn"], &mut out);
+            assert_eq!(state.sessions[&conn_id].known_skills.len(), 4);
+            let sp_after = runtime.store.lock().unwrap().character_by_id(char_id).unwrap().sp;
+            assert_eq!(sp_after, 600, "4 fishing skills debit 400 SP");
         }
 
         let _ = std::fs::remove_dir_all(&dir);

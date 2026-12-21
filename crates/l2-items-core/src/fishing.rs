@@ -475,6 +475,11 @@ pub const fn fish_max_hp(fish_level: i32) -> i32 {
     60 + lvl * 12
 }
 
+/// Returns `true` for extractable fish item IDs emitted by [`resolve_fish_catch_item`].
+pub const fn is_extractable_fish_item(self_id: u32) -> bool {
+    matches!(self_id, 6411..=6431 | 6480..=6482 | 7757)
+}
+
 /// Resolves the extractable fish item ID for a caught fish.
 /// Every returned ID exists in `data/ExtractableItems/extractable_items.csv`
 /// so caught fish feed directly into the runtime `fishing.extractable_catch` flow.
