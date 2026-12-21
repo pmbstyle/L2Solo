@@ -509,6 +509,8 @@ pub struct LoadedWorldData {
     pub npc_spawns: Vec<NpcSpawnArea>,
     /// Fixed Seven Signs priest/guide/Mammon spawns (spawned only when `[SevenSigns] enabled`).
     pub seven_signs_npcs: Vec<NpcSpawnArea>,
+    /// Seven Signs festival arena spawns and Mammon merchant/forge recipes (`data/World/c4_seven_signs.json`).
+    pub seven_signs_catalog: SevenSignsCatalog,
     pub html_pages: HashMap<String, String>,
     pub recipes_by_id: HashMap<i32, RecipeEntry>,
     pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
@@ -621,7 +623,7 @@ impl LoadedWorldData {
         let zones = load_world_zones(data_dir)?;
         let water_zones = load_water_zones(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
-        let seven_signs_npcs =
+        let (seven_signs_npcs, seven_signs_catalog) =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
         // Pre-cutover `DataCache` appends `GrandBosses.data.npcs` after every
         // base/dynamic NPC source and before the (unported) RaidBossBalance
@@ -672,6 +674,7 @@ impl LoadedWorldData {
             npc_templates,
             npc_spawns,
             seven_signs_npcs,
+            seven_signs_catalog,
             html_pages,
             recipes_by_id,
             recipes_by_item_id,
@@ -1184,6 +1187,7 @@ impl LoadedWorldData {
             npc_templates: HashMap::new(),
             npc_spawns: Vec::new(),
             seven_signs_npcs: Vec::new(),
+            seven_signs_catalog: SevenSignsCatalog::default(),
             html_pages,
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
@@ -3627,30 +3631,244 @@ fn apply_npc_passive_damage_modifiers(
     Ok(())
 }
 
-/// Seven Signs priests, guides and Mammon NPCs are spawned dynamically in the JS
-/// server (`Events/SevenSigns/World.js`) from `data/World/c4_seven_signs.json`.
-/// The native server adds them as fixed spawn definitions at load time.
+/// Festival monster spawn point from `data/World/c4_seven_signs.json`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FestivalSpawnPoint {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+    pub npc_id: u32,
+}
+
+/// Merchant of Mammon offer row (`[item_id, cost_id_1, cost_amt_1, ...]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MammonMerchantOffer {
+    pub item_id: u32,
+    pub costs: Vec<(u32, i64)>,
+}
+
+/// Blacksmith of Mammon unseal/upgrade recipe (`[from_id, to_id, count, cost_id?, cost_amt?]`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MammonForgeRecipe {
+    pub from_id: u32,
+    pub to_id: u32,
+    pub to_count: i64,
+    pub costs: Vec<(u32, i64)>,
+}
+
+/// Seven Signs festival wave coordinates and Mammon shop/forge tables.
+#[derive(Clone, Debug, Default)]
+pub struct SevenSignsCatalog {
+    pub dawn_player_spots: Vec<NpcSpawnCoord>,
+    pub dusk_player_spots: Vec<NpcSpawnCoord>,
+    pub dawn_primary: Vec<Vec<FestivalSpawnPoint>>,
+    pub dusk_primary: Vec<Vec<FestivalSpawnPoint>>,
+    pub dawn_secondary: Vec<Vec<FestivalSpawnPoint>>,
+    pub dusk_secondary: Vec<Vec<FestivalSpawnPoint>>,
+    pub dawn_chests: Vec<Vec<FestivalSpawnPoint>>,
+    pub dusk_chests: Vec<Vec<FestivalSpawnPoint>>,
+    pub merchant_offers: Vec<MammonMerchantOffer>,
+    pub unseal_recipes: Vec<MammonForgeRecipe>,
+    pub upgrade_recipes: Vec<MammonForgeRecipe>,
+}
+
+fn parse_festival_waves(
+    obj: &std::collections::BTreeMap<String, JsonValue>,
+    key: &str,
+) -> Vec<Vec<FestivalSpawnPoint>> {
+    let Some(brackets) = obj.get(key).and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    brackets
+        .iter()
+        .map(|wave| {
+            let Some(entries) = wave.as_array() else {
+                return Vec::new();
+            };
+            entries
+                .iter()
+                .filter_map(|entry| {
+                    let parts = entry.as_array()?;
+                    if parts.len() < 5 {
+                        return None;
+                    }
+                    let loc_x = parts[0].as_i64()? as i32;
+                    let loc_y = parts[1].as_i64()? as i32;
+                    let loc_z = parts[2].as_i64()? as i32;
+                    let head = parts[3].as_i64()? as i32;
+                    let npc_id = u32::try_from(parts[4].as_i64()?).ok()?;
+                    Some(FestivalSpawnPoint {
+                        loc_x,
+                        loc_y,
+                        loc_z,
+                        head,
+                        npc_id,
+                    })
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn parse_festival_spots(
+    obj: &std::collections::BTreeMap<String, JsonValue>,
+    key: &str,
+) -> Vec<NpcSpawnCoord> {
+    let Some(points) = obj.get(key).and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    points
+        .iter()
+        .filter_map(|point| {
+            let parts = point.as_array()?;
+            if parts.len() < 3 {
+                return None;
+            }
+            Some(NpcSpawnCoord {
+                loc_x: parts[0].as_i64()? as i32,
+                loc_y: parts[1].as_i64()? as i32,
+                loc_z: parts[2].as_i64()? as i32,
+                head: parts.get(3).and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+            })
+        })
+        .collect()
+}
+
+fn parse_mammon_merchant(root: &JsonValue) -> Vec<MammonMerchantOffer> {
+    let Some(rows) = root.get("merchant").and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|row| {
+            let parts = row.as_array()?;
+            if parts.len() < 3 || (parts.len() - 1) % 2 != 0 {
+                return None;
+            }
+            let item_id = u32::try_from(parts[0].as_i64()?).ok()?;
+            let mut costs = Vec::new();
+            let mut idx = 1usize;
+            while idx + 1 < parts.len() {
+                let cid = u32::try_from(parts[idx].as_i64()?).ok()?;
+                let camt = parts[idx + 1].as_i64()?;
+                if camt > 0 {
+                    costs.push((cid, camt));
+                }
+                idx += 2;
+            }
+            if costs.is_empty() {
+                return None;
+            }
+            Some(MammonMerchantOffer { item_id, costs })
+        })
+        .collect()
+}
+
+fn parse_mammon_forge(root: &JsonValue, key: &str) -> Vec<MammonForgeRecipe> {
+    let Some(rows) = root.get(key).and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|row| {
+            let parts = row.as_array()?;
+            if parts.len() < 3 {
+                return None;
+            }
+            let from_id = u32::try_from(parts[0].as_i64()?).ok()?;
+            let to_id = u32::try_from(parts[1].as_i64()?).ok()?;
+            let to_count = parts[2].as_i64()?;
+            if to_count <= 0 {
+                return None;
+            }
+            let mut costs = Vec::new();
+            let mut idx = 3usize;
+            while idx + 1 < parts.len() {
+                let cid = u32::try_from(parts[idx].as_i64()?).ok()?;
+                let camt = parts[idx + 1].as_i64()?;
+                if camt > 0 {
+                    costs.push((cid, camt));
+                }
+                idx += 2;
+            }
+            Some(MammonForgeRecipe {
+                from_id,
+                to_id,
+                to_count,
+                costs,
+            })
+        })
+        .collect()
+}
+
+/// Seven Signs priests, guides, festival monster templates, and Mammon NPCs
+/// are loaded from `data/World/c4_seven_signs.json`.
 fn load_seven_signs_npcs(
     data_dir: &Path,
     templates: &mut HashMap<u32, Arc<NpcTemplate>>,
     existing_spawns: &[NpcSpawnArea],
-) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
+) -> Result<(Vec<NpcSpawnArea>, SevenSignsCatalog), DataLoadError> {
     let mut spawns = Vec::new();
+    let mut catalog = SevenSignsCatalog::default();
     let existing_ids: HashSet<u32> = existing_spawns
         .iter()
         .flat_map(|area| area.spawns.iter().map(|spawn| spawn.self_id))
         .collect();
     let path = data_dir.join("World").join("c4_seven_signs.json");
     if !path.exists() {
-        return Ok(spawns);
+        return Ok((spawns, catalog));
     }
     let root = read_json_file(&path)?;
+
+    if let Some(festival_obj) = root.get("festival").and_then(JsonValue::as_object) {
+        catalog.dawn_player_spots = parse_festival_spots(festival_obj, "DawnPlayer");
+        catalog.dusk_player_spots = parse_festival_spots(festival_obj, "DuskPlayer");
+        catalog.dawn_primary = parse_festival_waves(festival_obj, "DawnPrimary");
+        catalog.dusk_primary = parse_festival_waves(festival_obj, "DuskPrimary");
+        catalog.dawn_secondary = parse_festival_waves(festival_obj, "DawnSecondary");
+        catalog.dusk_secondary = parse_festival_waves(festival_obj, "DuskSecondary");
+        catalog.dawn_chests = parse_festival_waves(festival_obj, "DawnChest");
+        catalog.dusk_chests = parse_festival_waves(festival_obj, "DuskChest");
+    }
+    catalog.merchant_offers = parse_mammon_merchant(&root);
+    catalog.unseal_recipes = parse_mammon_forge(&root, "unseal");
+    catalog.upgrade_recipes = parse_mammon_forge(&root, "upgrade");
+
+    if let Some(monsters) = root.get("monsters").and_then(JsonValue::as_object) {
+        for (key, value) in monsters {
+            let Ok(id) = key.parse::<u32>() else {
+                continue;
+            };
+            let Some(parts) = value.as_array() else {
+                continue;
+            };
+            if parts.len() < 15 {
+                continue;
+            }
+            let name = parts[0].as_str().unwrap_or("Festival Offering");
+            let mut tmpl = synthetic_town_npc_template(id, name, "", "Monster");
+            tmpl.level = parts[1].as_i64().unwrap_or(30) as i32;
+            tmpl.hostile = true;
+            tmpl.radius = parts[2].as_f64().unwrap_or(12.0);
+            tmpl.size = parts[3].as_f64().unwrap_or(24.0);
+            tmpl.max_hp = parts[4].as_f64().unwrap_or(500.0).max(1.0);
+            tmpl.max_mp = parts[5].as_f64().unwrap_or(200.0).max(0.0);
+            tmpl.p_atk = parts[6].as_f64().unwrap_or(100.0).max(0.0);
+            tmpl.p_def = parts[7].as_f64().unwrap_or(100.0).max(1.0);
+            tmpl.m_atk = parts[8].as_f64().unwrap_or(50.0).max(0.0);
+            tmpl.m_def = parts[9].as_f64().unwrap_or(100.0).max(1.0);
+            tmpl.atk_spd = parts[10].as_i64().unwrap_or(278) as i32;
+            tmpl.cast_spd = parts[12].as_i64().unwrap_or(253) as i32;
+            tmpl.walk_spd = parts[13].as_i64().unwrap_or(49).max(1) as i32;
+            tmpl.run_spd = parts[14].as_i64().unwrap_or(120).max(tmpl.walk_spd as i64) as i32;
+            tmpl.atk_radius = 40;
+            tmpl.corpse_time_ms = 3_000;
+            templates.entry(id).or_insert_with(|| Arc::new(tmpl));
+        }
+    }
+
     let Some(locations) = root.get("locations").and_then(JsonValue::as_object) else {
-        return Ok(spawns);
+        return Ok((spawns, catalog));
     };
-    // Only the always-available priests and Festival Guides are spawned at
-    // boot. Mammon/marketeer NPCs are phase-gated in the JS event (market open
-    // or seal control) and are not part of the native event's static roster.
     let name_for = |id: u32| -> Option<&'static str> {
         if (8078..=8084).contains(&id) || matches!(id, 8168 | 8692 | 8694) {
             Some("Priest of Dawn")
@@ -3658,6 +3876,16 @@ fn load_seven_signs_npcs(
             Some("Dusk Priestess")
         } else if (8127..=8131).contains(&id) || (8137..=8141).contains(&id) {
             Some("Festival Guide")
+        } else if id == 8092 {
+            Some("Black Marketeer of Mammon")
+        } else if id == 8111 {
+            Some("Necropolis Gatekeeper")
+        } else if id == 8112 {
+            Some("Catacomb Gatekeeper")
+        } else if id == 8113 {
+            Some("Merchant of Mammon")
+        } else if id == 8126 {
+            Some("Blacksmith of Mammon")
         } else {
             None
         }
@@ -3714,7 +3942,7 @@ fn load_seven_signs_npcs(
             }],
         });
     }
-    Ok(spawns)
+    Ok((spawns, catalog))
 }
 
 fn synthetic_town_npc_template(
@@ -4421,10 +4649,12 @@ mod tests {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
         // 3,750 base data ids + 32 synthetic gatekeepers (4 late-town + 28
-        // ziggurat) + 26 Seven Signs static NPCs = 3,808. The overlay replaces
+        // ziggurat) + 26 Seven Signs priests/guides + 4 newly added Mammon/dungeon
+        // NPCs (8111, 8112, 8113, 8126; 8092 already in base data) + 60 Festival
+        // monster templates = 3,872. The overlay replaces
         // 12 existing placeholder rows, so the count is unchanged (no duplicate
         // ids appended).
-        assert_eq!(world.npc_templates.len(), 3808);
+        assert_eq!(world.npc_templates.len(), 3872);
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");

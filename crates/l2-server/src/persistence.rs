@@ -652,7 +652,30 @@ impl WorldStore {
                 dead INTEGER NOT NULL DEFAULT 0,
                 lost_exp INTEGER NOT NULL DEFAULT 0,
                 name TEXT NOT NULL DEFAULT ''
-            );",
+            );
+            CREATE TABLE IF NOT EXISTS seven_signs_certificates (
+                castleId INTEGER NOT NULL,
+                cycle INTEGER NOT NULL,
+                issued INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (castleId, cycle)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS seven_signs_festival_scores (
+                cycle INTEGER NOT NULL,
+                bracket INTEGER NOT NULL,
+                side INTEGER NOT NULL,
+                score INTEGER NOT NULL,
+                membersJson TEXT NOT NULL CHECK(json_valid(membersJson)),
+                updatedAt INTEGER NOT NULL,
+                PRIMARY KEY (cycle, bracket, side)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS seven_signs_festival_prizes (
+                cycle INTEGER NOT NULL,
+                bracket INTEGER NOT NULL,
+                characterId INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                claimed INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (cycle, bracket, characterId)
+            ) WITHOUT ROWID;",
         )
         .map_err(sql_err)?;
         // Idempotent column migrations for older saves.
@@ -5188,6 +5211,341 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(created)
+    }
+
+    /// Returns the number of Dawn's Certificates issued by `castle_id` in `cycle`.
+    pub fn ssq_certificates_issued(&self, castle_id: u32, cycle: i32) -> io::Result<i64> {
+        let issued: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT issued FROM seven_signs_certificates WHERE castleId = ?1 AND cycle = ?2",
+                params![i64::from(castle_id), i64::from(cycle)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        Ok(issued.unwrap_or(0).max(0))
+    }
+
+    /// Atomically debits Adena, grants Dawn's Certificates (`cert_spec`), and increments
+    /// `seven_signs_certificates` for `(castle_id, cycle)` inside a single `IMMEDIATE` tx.
+    /// Enforces `issued + cert_spec.amount <= max_cap` inside the transaction.
+    pub fn issue_ssq_certificates(
+        &mut self,
+        character_id: i64,
+        castle_id: u32,
+        cycle: i32,
+        adena_cost: i64,
+        cert_spec: AddItemSpec,
+        max_cap: i64,
+    ) -> io::Result<(i64, Vec<ItemRecord>)> {
+        if cert_spec.amount <= 0 || adena_cost < 0 || max_cap < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid certificate issuance parameters",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let current_issued: i64 = tx
+            .query_row(
+                "SELECT issued FROM seven_signs_certificates WHERE castleId = ?1 AND cycle = ?2",
+                params![i64::from(castle_id), i64::from(cycle)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        let next_issued = current_issued
+            .checked_add(cert_spec.amount)
+            .filter(|&v| v >= 0 && v <= max_cap)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "certificate issuance cap exceeded",
+                )
+            })?;
+
+        if adena_cost > 0 {
+            tx_debit_adena(&tx, character_id, adena_cost)?;
+        }
+        let added = tx_add_item(&tx, world_data.as_deref(), character_id, cert_spec)?;
+        tx.execute(
+            "INSERT INTO seven_signs_certificates (castleId, cycle, issued) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(castleId, cycle) DO UPDATE SET issued = excluded.issued",
+            params![i64::from(castle_id), i64::from(cycle), next_issued],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok((next_issued, added))
+    }
+
+    /// Loads persisted festival high scores for `cycle`: `(bracket, side, score, members)`.
+    pub fn load_festival_scores(&self, cycle: i32) -> io::Result<Vec<(u8, u8, i64, Vec<i64>)>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT bracket, side, score, membersJson FROM seven_signs_festival_scores \
+                 WHERE cycle = ?1 ORDER BY bracket, side",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![i64::from(cycle)], |r| {
+                let bracket: i64 = r.get(0)?;
+                let side: i64 = r.get(1)?;
+                let score: i64 = r.get(2)?;
+                let members_json: String = r.get(3)?;
+                Ok((bracket, side, score, members_json))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (bracket, side, score, members_json) = row.map_err(sql_err)?;
+            let members: Vec<i64> = serde_json::from_str(&members_json).unwrap_or_default();
+            if let (Ok(b), Ok(s)) = (u8::try_from(bracket), u8::try_from(side)) {
+                out.push((b, s, score.max(0), members));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Records a festival high score for `(cycle, bracket, side)` inside an `IMMEDIATE` tx.
+    /// Replaces the existing record only if `score` is strictly higher. Returns `true` if updated.
+    pub fn record_festival_score(
+        &mut self,
+        cycle: i32,
+        bracket: u8,
+        side: u8,
+        score: i64,
+        members: &[i64],
+        updated_at: i64,
+    ) -> io::Result<bool> {
+        if score <= 0 {
+            return Ok(false);
+        }
+        let members_json = serde_json::to_string(members).map_err(|e| {
+            io::Error::new(io::ErrorKind::InvalidInput, format!("serialize members: {e}"))
+        })?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT score FROM seven_signs_festival_scores \
+                 WHERE cycle = ?1 AND bracket = ?2 AND side = ?3",
+                params![i64::from(cycle), i64::from(bracket), i64::from(side)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if existing.is_some_and(|prev| prev >= score) {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT INTO seven_signs_festival_scores (cycle, bracket, side, score, membersJson, updatedAt) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+             ON CONFLICT(cycle, bracket, side) DO UPDATE SET \
+                score = excluded.score, \
+                membersJson = excluded.membersJson, \
+                updatedAt = excluded.updatedAt",
+            params![
+                i64::from(cycle),
+                i64::from(bracket),
+                i64::from(side),
+                score,
+                members_json,
+                updated_at
+            ],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(true)
+    }
+
+    /// Persists winning-side festival prize shares for `(cycle, bracket)` atomically.
+    pub fn upsert_festival_prizes(
+        &mut self,
+        cycle: i32,
+        bracket: u8,
+        shares: &[(i64, i64)],
+    ) -> io::Result<()> {
+        if shares.is_empty() {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for &(char_id, amount) in shares {
+            if amount <= 0 {
+                continue;
+            }
+            tx.execute(
+                "INSERT INTO seven_signs_festival_prizes (cycle, bracket, characterId, amount, claimed) \
+                 VALUES (?1, ?2, ?3, ?4, 0) \
+                 ON CONFLICT(cycle, bracket, characterId) DO NOTHING",
+                params![i64::from(cycle), i64::from(bracket), char_id, amount],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Returns total unclaimed festival prize Ancient Adena for `(cycle, character_id)`.
+    pub fn pending_festival_prize_total(&self, cycle: i32, character_id: i64) -> io::Result<i64> {
+        let total: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM seven_signs_festival_prizes \
+                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
+                params![i64::from(cycle), character_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        Ok(total.unwrap_or(0).max(0))
+    }
+
+    /// Atomically marks all unclaimed festival prizes for `(cycle, character_id)` claimed
+    /// and credits the summed Ancient Adena (`aa_spec.self_id`) in a single `IMMEDIATE` tx.
+    pub fn claim_festival_prizes(
+        &mut self,
+        cycle: i32,
+        character_id: i64,
+        mut aa_spec: AddItemSpec,
+    ) -> io::Result<i64> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let total: i64 = tx
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM seven_signs_festival_prizes \
+                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
+                params![i64::from(cycle), character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if total <= 0 || total > i64::from(i32::MAX) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "no claimable festival prize",
+            ));
+        }
+        let changed = tx
+            .execute(
+                "UPDATE seven_signs_festival_prizes SET claimed = 1 \
+                 WHERE cycle = ?1 AND characterId = ?2 AND claimed = 0",
+                params![i64::from(cycle), character_id],
+            )
+            .map_err(sql_err)?;
+        if changed == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "no claimable festival prize",
+            ));
+        }
+        aa_spec.amount = total;
+        tx_add_item(&tx, world_data.as_deref(), character_id, aa_spec)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(total)
+    }
+
+    /// Atomically unseals or upgrades an unequipped item at the Blacksmith of Mammon inside
+    /// a single `IMMEDIATE` transaction. Preserves the source item's `enchant` level when
+    /// `preserve_enchant` is true; requires `enchant == 0` when `preserve_enchant` is false.
+    pub fn mammon_forge_item(
+        &mut self,
+        character_id: i64,
+        source_item_db_id: i64,
+        expected_source_self_id: u32,
+        costs: &[(u32, i64)],
+        mut result_spec: AddItemSpec,
+        preserve_enchant: bool,
+    ) -> io::Result<ItemRecord> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let row: Option<(i64, i64, i64, i64)> = tx
+            .query_row(
+                "SELECT selfId, amount, enchant, equipped FROM items \
+                 WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                params![source_item_db_id, character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((src_self_id_i64, src_amount, src_enchant, src_equipped)) = row else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "source item not found",
+            ));
+        };
+        if src_equipped != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "source item is equipped",
+            ));
+        }
+        if src_self_id_i64 != i64::from(expected_source_self_id) || src_amount < 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "source item mismatch",
+            ));
+        }
+        if preserve_enchant {
+            result_spec.enchant = i16::try_from(src_enchant).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidInput, "item enchant out of range")
+            })?;
+        } else if src_enchant != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "upgraded item must be unenchanted",
+            ));
+        } else {
+            result_spec.enchant = 0;
+        }
+
+        for &(cost_self_id, cost_amount) in costs {
+            if cost_amount > 0 {
+                tx_debit_by_self_id(&tx, character_id, cost_self_id, cost_amount)?;
+            }
+        }
+        tx_consume_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            source_item_db_id,
+            1,
+            false,
+        )?;
+        let mut added = tx_add_item(&tx, world_data.as_deref(), character_id, result_spec)?;
+        let forged = added.pop().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::Other, "forged item was not created")
+        })?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(forged)
     }
 
     /// Atomically consumes 1 unit of `item_id` and grants every rolled product in

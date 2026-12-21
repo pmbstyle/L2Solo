@@ -31,8 +31,17 @@
       ]
     },
     "aggro.festival_swarm": {
-      "status": "core-only",
-      "reason": "evaluate_festival_swarm_aggro / festival_swarm have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "evaluate_festival_swarm_aggro"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "spawn_festival_wave"
+        }
+      ]
     },
     "aggro.social_assist": {
       "status": "runtime-wired",
@@ -760,8 +769,17 @@
       ]
     },
     "event.seven_signs_festival_kill": {
-      "status": "core-only",
-      "reason": "evaluate_festival_kill has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_festival_kill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/kill_rewards.rs",
+          "symbol": "handle_festival_mob_kill"
+        }
+      ]
     },
     "exp.acquired_exp": {
       "status": "runtime-wired",
@@ -1853,8 +1871,13 @@
       ]
     },
     "seven_signs.certificates": {
-      "status": "core-only",
-      "reason": "evaluate_ssq_certificates has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_ssq_certificates"
+        }
+      ]
     },
     "seven_signs.claim_and_cash": {
       "status": "runtime-wired",
@@ -1892,12 +1915,46 @@
       ]
     },
     "seven_signs.festival_round": {
-      "status": "core-only",
-      "reason": "seven_signs.rs hardcodes festival scores to 0; festival round handler has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "festival_window"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "festival_stone_counts"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_festival_register"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_festival_score"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "compute_festival_prize_split"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "tick_festival_rounds"
+        }
+      ]
     },
     "seven_signs.mammon_market_forge": {
-      "status": "core-only",
-      "reason": "data_loader.rs only loads Mammon NPC templates/spawns; market/forge handler has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "mammon_npc_usable"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_mammon_forge"
+        }
+      ]
     },
     "seven_signs.standings_and_seals": {
       "status": "runtime-wired",

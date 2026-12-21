@@ -708,6 +708,7 @@ fn remove_member_from_party(
             false
         }
         LeaveOutcome::MemberRemoved { removed, .. } => {
+            super::seven_signs::on_festival_member_exit(state, removed, outbound);
             clear_pending_invites_for_char(state, removed);
             if let Some(&conn_id) = state.char_to_conn.get(&removed) {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -731,6 +732,7 @@ fn remove_member_from_party(
             false
         }
         LeaveOutcome::LeaderChanged { removed, new_leader, .. } => {
+            super::seven_signs::on_festival_member_exit(state, removed, outbound);
             clear_pending_invites_for_char(state, removed);
             if let Some(&conn_id) = state.char_to_conn.get(&removed) {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -759,6 +761,10 @@ fn remove_member_from_party(
             false
         }
         LeaveOutcome::Disbanded { removed, remaining_members } => {
+            super::seven_signs::on_festival_member_exit(state, removed, outbound);
+            for &member in &remaining_members {
+                super::seven_signs::on_festival_member_exit(state, member, outbound);
+            }
             clear_pending_invites_for_char(state, removed);
             let del_all = encode_party_small_window_delete_all();
             send_to_char(state, removed, &del_all, outbound);

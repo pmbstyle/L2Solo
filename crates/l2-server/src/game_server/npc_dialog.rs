@@ -345,6 +345,8 @@ pub(super) fn on_npc_talk(
     }
 
     if super::seven_signs::seven_signs_npc_talk(
+        world_data,
+        store,
         state,
         conn_id,
         npc_object_id,
