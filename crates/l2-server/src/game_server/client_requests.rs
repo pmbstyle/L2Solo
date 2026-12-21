@@ -167,6 +167,7 @@ impl GameRuntime {
                 send_action_failed_in_world(state, conn_id, outbound);
             }
             _ => super::summon::on_action_use_with_store(
+                &self.world_data,
                 state,
                 conn_id,
                 action_id,

@@ -8,16 +8,19 @@ use l2_c4_protocol::entity_responses::{
 };
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_delete_ob, encode_move_to_pawn, encode_pet_delete,
-    encode_pet_status_show, encode_speak, encode_stop_move, encode_walk_and_run,
+    encode_pet_status_show, encode_skill_started, encode_speak, encode_status_update,
+    encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, distance_2d, npc_collective_accur, npc_collective_evasion,
-    npc_effect_adjusted,
+    action_stop_coords, calc_fatal_power, calc_melee_damage, distance_2d, mana_recharge_amount,
+    npc_collective_accur, npc_collective_evasion, npc_effect_adjusted, EffectKind,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_MOVING, FLAG_NPC};
 use l2_skills_core::skill_rules::SkillSemantic;
 
-use crate::data_loader::{NpcTemplate, PetCollision, PetLevelStats, SkillDef, SkillLevelDef};
+use crate::data_loader::{
+    LoadedWorldData, NpcTemplate, PetCollision, PetLevelStats, SkillDef, SkillLevelDef,
+};
 use crate::persistence::PetDataRecord;
 
 use super::npc_world::NpcInstance;
@@ -1550,6 +1553,7 @@ pub(super) fn unsummon_by_id(
 }
 
 pub(super) fn on_action_use_with_store(
+    world_data: &LoadedWorldData,
     state: &mut WorldState,
     conn_id: u64,
     action_id: i32,
@@ -1666,9 +1670,431 @@ pub(super) fn on_action_use_with_store(
                 f64_to_i32(f64::from(tsnap.y)),
                 f64_to_i32(f64::from(tsnap.z)),
             );
-            broadcast_to_npc_viewers(state, npc_id, None, &pkt, outbound);
+            broadcast_to_npc_viewers(state, npc_id, Some(char_id as u32), &pkt, outbound);
+        }
+        0x2d => {
+            handle_servitor_master_recharge(world_data, state, conn_id, char_id, summon_id_opt, now_ms, outbound);
+        }
+        1016 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4709, false, now_ms, outbound);
+        }
+        1017 => {
+            handle_servitor_offensive_skill(world_data, store, state, conn_id, char_id, summon_id_opt, target_id.map(i64::from), 4708, true, now_ms, outbound);
         }
         _ => {}
+    }
+}
+
+/// Dispatches servitor action `0x2d` (Master Recharge, skill `4025`) to restore
+/// the owner's MP using `mana_recharge_amount` and the real servitor template level.
+fn handle_servitor_master_recharge(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    owner_char_id: i64,
+    summon_id_opt: Option<u32>,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    const SKILL_MASTER_RECHARGE: u32 = 4025;
+    let Some(npc_id) = summon_id_opt else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let owner_id = owner_char_id as u32;
+    let (Some(ssnap), Some(osnap), Some(npc)) = (
+        state.hot_world.get_entity(npc_id),
+        state.hot_world.get_entity(owner_id),
+        state.npc_world.npcs.get(&npc_id),
+    ) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 || (osnap.flags & FLAG_ALIVE) == 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((def, lv)) = world_data.npc_skill_def_and_level(npc.template.self_id, SKILL_MASTER_RECHARGE) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let consumed_mp = lv.mp.max(0.0);
+    let power = lv.power.max(0.0);
+    let cast_range = f64::from(def.distance).max(400.0);
+    let hit_time_ms = f64::from(def.hit_time.max(0));
+    let raw_reuse_ms = f64::from(lv.reuse.unwrap_or(def.reuse).max(0));
+    let skill_level = lv.level.max(1);
+    let ready_at = state
+        .npc_world
+        .npc_skill_cooldowns
+        .get(&npc_id)
+        .and_then(|m| m.get(&SKILL_MASTER_RECHARGE).copied())
+        .unwrap_or(0);
+    if now_ms < ready_at || f64::from(ssnap.mp) < consumed_mp {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let dist = distance_2d(
+        f64::from(ssnap.x),
+        f64::from(ssnap.y),
+        f64::from(osnap.x),
+        f64::from(osnap.y),
+    );
+    if dist > cast_range {
+        start_follow_owner(state, npc_id, now_ms, outbound);
+        return;
+    }
+
+    let owner_level = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.level))
+        .unwrap_or(1);
+    let summon_level = state
+        .npc_world
+        .summons
+        .get(&npc_id)
+        .filter(|s| s.is_pet)
+        .map(|s| s.pet_level.max(1))
+        .unwrap_or_else(|| npc.template.level.max(1));
+
+    let new_smp = (ssnap.mp - consumed_mp as f32).max(0.0);
+    let _ = state.hot_world.set_vitals(
+        npc_id,
+        ssnap.hp,
+        ssnap.max_hp,
+        new_smp,
+        ssnap.max_mp,
+        ssnap.cp,
+        ssnap.max_cp,
+    );
+    let reuse_ms =
+        l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms.round() as i64).max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(SKILL_MASTER_RECHARGE, now_ms.saturating_add(reuse_ms));
+
+    let pkt = encode_skill_started(
+        npc_id as i32,
+        owner_id as i32,
+        SKILL_MASTER_RECHARGE as i32,
+        skill_level,
+        hit_time_ms.round().max(0.0) as i32,
+        reuse_ms as i32,
+        f64_to_i32(f64::from(ssnap.x)),
+        f64_to_i32(f64::from(ssnap.y)),
+        f64_to_i32(f64::from(ssnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
+
+    let add_mp = mana_recharge_amount(power, 0.0, summon_level, owner_level);
+    let new_omp = (f64::from(osnap.mp) + add_mp).clamp(0.0, f64::from(osnap.max_mp)) as f32;
+    let _ = state.hot_world.set_vitals(
+        owner_id,
+        osnap.hp,
+        osnap.max_hp,
+        new_omp,
+        osnap.max_mp,
+        osnap.cp,
+        osnap.max_cp,
+    );
+    let su = encode_status_update(owner_id as i32, &[11], &[f64::from(new_omp)]);
+    queue_send(&mut state.sessions, conn_id, &su, outbound);
+    if let Some(updated_ssnap) = state.hot_world.get_entity(npc_id) {
+        let mut ints = [0i32; PET_STATUS_UPDATE_INTS_LEN];
+        ints[0] = 1;
+        ints[1] = npc_id as i32;
+        ints[4] = f64_to_i32(f64::from(updated_ssnap.hp));
+        ints[5] = f64_to_i32(f64::from(updated_ssnap.max_hp));
+        ints[6] = f64_to_i32(f64::from(updated_ssnap.mp));
+        ints[7] = f64_to_i32(f64::from(updated_ssnap.max_mp));
+        let pet_su = encode_pet_status_update(&ints);
+        queue_send(&mut state.sessions, conn_id, &pet_su, outbound);
+    }
+}
+
+/// Dispatches servitor offensive skill actions (`1016` -> Cursed Blow `4709`,
+/// `1017` -> Cursed Strike/Stun `4708`) with approach-when-out-of-range,
+/// peace-zone enforcement, cooldowns, MP consumption, physical damage, and
+/// shock/stun debuff application.
+#[allow(clippy::too_many_arguments)]
+fn handle_servitor_offensive_skill(
+    world_data: &LoadedWorldData,
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    owner_char_id: i64,
+    summon_id_opt: Option<u32>,
+    target_id: Option<i64>,
+    skill_id: u32,
+    apply_stun: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npc_id) = summon_id_opt else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(target_u32) = target_id.and_then(|id| u32::try_from(id).ok()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if target_u32 == npc_id || i64::from(target_u32) == owner_char_id {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let (Some(ssnap), Some(tsnap), Some(npc)) = (
+        state.hot_world.get_entity(npc_id),
+        state.hot_world.get_entity(target_u32),
+        state.npc_world.npcs.get(&npc_id),
+    ) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 || (tsnap.flags & FLAG_ALIVE) == 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if state
+        .npc_world
+        .npcs
+        .get(&target_u32)
+        .is_some_and(|t| !t.template.is_attackable())
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((def, lv)) = world_data.npc_skill_def_and_level(npc.template.self_id, skill_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let sem = l2_skills_core::skill_rules::resolve_rule(
+        skill_id as i32,
+        lv.level,
+        &def.name,
+        lv.power,
+        f64::from(def.buff.max(0)),
+        def.spell,
+        f64::from(def.distance),
+    );
+    let consumed_mp = lv.mp.max(0.0);
+    let skill_power = lv.power.max(0.0);
+    let skill_level = lv.level.max(1);
+    let hit_time_ms = f64::from(def.hit_time.max(0));
+    let raw_reuse_ms = f64::from(lv.reuse.unwrap_or(def.reuse).max(0));
+    let cast_range = if def.distance > 0 {
+        f64::from(def.distance)
+    } else {
+        sem.cast_range.unwrap_or(40.0)
+    }
+    .max(40.0);
+    let base_land_rate = sem.base_land_rate.unwrap_or(50.0);
+    let duration_ms = sem.duration_ms.unwrap_or(f64::from(def.buff.max(0)));
+    if world_data
+        .zones
+        .is_in_peace_zone(f64::from(ssnap.x), f64::from(ssnap.y), Some(ssnap.z.round() as i32))
+        || world_data
+            .zones
+            .is_in_peace_zone(f64::from(tsnap.x), f64::from(tsnap.y), Some(tsnap.z.round() as i32))
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let ready_at = state
+        .npc_world
+        .npc_skill_cooldowns
+        .get(&npc_id)
+        .and_then(|m| m.get(&skill_id).copied())
+        .unwrap_or(0);
+    if now_ms < ready_at || f64::from(ssnap.mp) < consumed_mp {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let dist = distance_2d(
+        f64::from(ssnap.x),
+        f64::from(ssnap.y),
+        f64::from(tsnap.x),
+        f64::from(tsnap.y),
+    );
+    if dist > cast_range {
+        let effects = state
+            .npc_world
+            .npc_effects
+            .get(&npc_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let mods = super::effects::compute_modifiers(effects, now_ms);
+        let run_spd = npc_effect_adjusted(
+            f64::from(npc.template.run_spd),
+            mods.run_spd_add,
+            mods.run_spd_mul,
+            true,
+        ) as f32;
+        if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+            s.control_mode = SummonControlMode::Attack;
+            s.follow_owner = false;
+        }
+        let _ = state.hot_world.set_destination(
+            npc_id,
+            tsnap.x,
+            tsnap.y,
+            tsnap.z,
+            run_spd,
+        );
+        let pkt = encode_move_to_pawn(
+            npc_id as i32,
+            target_u32 as i32,
+            cast_range.round() as i32,
+            f64_to_i32(f64::from(ssnap.x)),
+            f64_to_i32(f64::from(ssnap.y)),
+            f64_to_i32(f64::from(ssnap.z)),
+            f64_to_i32(f64::from(tsnap.x)),
+            f64_to_i32(f64::from(tsnap.y)),
+            f64_to_i32(f64::from(tsnap.z)),
+        );
+        broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
+        return;
+    }
+
+    let p_atk = f64::from(npc.template.p_atk);
+    let p_atk_rnd = f64::from(npc.template.p_atk_rnd);
+    let new_smp = (ssnap.mp - consumed_mp as f32).max(0.0);
+    let _ = state.hot_world.set_vitals(
+        npc_id,
+        ssnap.hp,
+        ssnap.max_hp,
+        new_smp,
+        ssnap.max_mp,
+        ssnap.cp,
+        ssnap.max_cp,
+    );
+    let reuse_ms =
+        l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms.round() as i64).max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(skill_id, now_ms.saturating_add(reuse_ms));
+
+    let pkt = encode_skill_started(
+        npc_id as i32,
+        target_u32 as i32,
+        skill_id as i32,
+        skill_level,
+        hit_time_ms.round().max(0.0) as i32,
+        reuse_ms as i32,
+        f64_to_i32(f64::from(ssnap.x)),
+        f64_to_i32(f64::from(ssnap.y)),
+        f64_to_i32(f64::from(ssnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
+
+    let target_p_def = state
+        .npc_world
+        .npcs
+        .get(&target_u32)
+        .map(|t| f64::from(t.template.p_def))
+        .or_else(|| {
+            state
+                .char_to_conn
+                .get(&i64::from(target_u32))
+                .and_then(|tc| state.sessions.get(tc))
+                .and_then(|s| s.actor.as_ref().map(|a| a.combat.p_def))
+        })
+        .unwrap_or(100.0);
+    let eff_power = if skill_id == 4709 {
+        calc_fatal_power(skill_power, f64::from(tsnap.hp), f64::from(tsnap.max_hp))
+    } else {
+        skill_power
+    };
+    let dmg = calc_melee_damage(
+        p_atk,
+        p_atk_rnd,
+        target_p_def,
+        false,
+        false,
+        eff_power,
+        1.0,
+        0.0,
+        state.npc_world.rng.next_f64(),
+    )
+    .max(1.0);
+    let dmg_i32 = dmg.round().max(1.0) as i32;
+    if let Some(st) = store {
+        super::combat::apply_damage_with_stats(
+            world_data,
+            st,
+            state,
+            npc_id,
+            target_u32,
+            dmg_i32,
+            now_ms,
+            outbound,
+        );
+    } else {
+        super::combat::apply_damage(state, npc_id, target_u32, dmg_i32, now_ms, outbound);
+    }
+
+    let target_alive = state
+        .hot_world
+        .get_entity(target_u32)
+        .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0);
+    if apply_stun && target_alive {
+        let land_rate = base_land_rate.max(50.0);
+        let roll = state.npc_world.rng.next_f64() * 100.0;
+        if roll < land_rate {
+            let dur_ms = duration_ms.round().max(9000.0) as u64;
+            let mut next_seq = state.npc_world.next_effect_seq;
+            let eff = super::effects::ActiveEffect {
+                key: "stun".to_string(),
+                id: skill_id,
+                level: skill_level,
+                name: "Cursed Stun".to_string(),
+                kind: EffectKind::Debuff,
+                category: "shock".to_string(),
+                stack_family: Some("stun".to_string()),
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: vec![("stun".to_string(), true)],
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: npc_id,
+                expires_at_ms: Some(now_ms.saturating_add(dur_ms)),
+                sequence: 0,
+            };
+            if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_u32)) {
+                if let Some(tsess) = state.sessions.get_mut(&tconn) {
+                    let _ = super::effects::apply_to_store(&mut tsess.effects, &mut next_seq, eff, now_ms);
+                }
+            } else {
+                let list = state.npc_world.npc_effects.entry(target_u32).or_default();
+                let _ = super::effects::apply_to_store(list, &mut next_seq, eff, now_ms);
+            }
+            state.npc_world.next_effect_seq = next_seq;
+        }
     }
 }
 
@@ -1679,7 +2105,8 @@ pub(super) fn on_action_use(
     action_id: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    on_action_use_with_store(state, conn_id, action_id, None, outbound);
+    let wd = LoadedWorldData::minimal_builtin();
+    on_action_use_with_store(&wd, state, conn_id, action_id, None, outbound);
 }
 
 pub(super) fn tick_summons(
@@ -4117,5 +4544,112 @@ mod tests {
             !store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
             "drop succeeds after recalling pet"
         );
+    }
+
+    #[test]
+    fn servitor_actions_master_recharge_and_cursed_man_skills_execute_on_real_data() {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let wd = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+
+        // Positive controls: real C4 templates & skill bindings exist.
+        for id in [12419u32, 12446] {
+            let tmpl = wd.npc_templates.get(&id).expect("Kat/Boxer L18 template");
+            assert!(tmpl.level >= 70, "expected high-level L18 servitor, got {}", tmpl.level);
+            assert!(
+                wd.npc_skill_def_and_level(id, 4025).is_some(),
+                "servitor {id} must bind Master Recharge 4025"
+            );
+        }
+        let cursed = wd.npc_templates.get(&13179).expect("Cursed Man 13179 template");
+        assert!(wd.npc_skill_def_and_level(13179, 4708).is_some());
+        assert!(wd.npc_skill_def_and_level(13179, 4709).is_some());
+
+        // 1. Master Recharge (0x2d -> 4025) restores > 0 MP to a Lv 78 owner via Kat L18 (12419).
+        let (_mini, _store, mut state, owner_u32) = summon_test_world(0);
+        let owner_id = i64::from(owner_u32);
+        let kat_oid = 900_001u32;
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.level = 78;
+        }
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: owner_u32, flags: FLAG_ALIVE, hp: 2000.0, max_hp: 2000.0,
+            mp: 100.0, max_mp: 1500.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_000.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        let kat_tmpl = wd.npc_templates.get(&12419).unwrap().clone();
+        state.npc_world.npcs.insert(kat_oid, NpcInstance {
+            id: kat_oid, template: kat_tmpl, blueprint: None, head: 0, dead: false,
+            state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+            spoil: None, sown: None, home_x: 10_000, home_y: 10_000, home_z: -3000,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: kat_oid, flags: FLAG_ALIVE | FLAG_NPC, hp: 2800.0, max_hp: 2800.0,
+            mp: 1500.0, max_mp: 1500.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_040.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.npc_world.summons.insert(
+            kat_oid,
+            SummonState::new_servitor(owner_id, 1111, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0),
+        );
+        state.npc_world.owner_to_summon.insert(owner_id, kat_oid);
+
+        let mut out = Vec::new();
+        on_action_use_with_store(&wd, &mut state, 1, 0x2d, None, &mut out);
+        let owner_mp_after = state.hot_world.get_entity(owner_u32).unwrap().mp;
+        assert!(owner_mp_after > 100.0, "Kat L18 Master Recharge must restore > 0 MP to Lv 78 owner, got {owner_mp_after}");
+
+        // Negative control: Kat L18 does NOT have Cursed Blow 4709 -> ActionFailed (0x25).
+        let mob_oid = 900_050u32;
+        state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
+        let mob_tmpl = wd
+            .npc_templates
+            .values()
+            .find(|t| t.is_attackable())
+            .expect("attackable monster template")
+            .clone();
+        state.npc_world.npcs.insert(mob_oid, NpcInstance {
+            id: mob_oid, template: mob_tmpl, blueprint: None, head: 0, dead: false,
+            state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+            spoil: None, sown: None, home_x: 10_060, home_y: 10_000, home_z: -3000,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: mob_oid, flags: FLAG_ALIVE | FLAG_NPC, hp: 50_000.0, max_hp: 50_000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 50.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, None, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "summon without 4709 must emit ActionFailed");
+        assert_eq!(state.hot_world.get_entity(mob_oid).unwrap().hp, 50_000.0);
+
+        // 2. Cursed Man (13179) executes 1016 (Cursed Blow 4709) dealing physical damage.
+        let cm_oid = 900_002u32;
+        state.npc_world.npcs.insert(cm_oid, NpcInstance {
+            id: cm_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+            spoil: None, sown: None, home_x: 10_040, home_y: 10_000, home_z: -3000,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: cm_oid, flags: FLAG_ALIVE | FLAG_NPC, hp: 2000.0, max_hp: 2000.0,
+            mp: 1500.0, max_mp: 1500.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_040.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.npc_world.summons.insert(
+            cm_oid,
+            SummonState::new_servitor(owner_id, 1334, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0),
+        );
+        state.npc_world.owner_to_summon.insert(owner_id, cm_oid);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, None, &mut out);
+        let mob_hp_after = state.hot_world.get_entity(mob_oid).unwrap().hp;
+        assert!(mob_hp_after < 50_000.0, "Cursed Man 1016 (4709) must deal damage, hp={mob_hp_after}");
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Cursed Man 1016 must emit SkillStarted (0x48)");
+
+        // 3. Cursed Man (13179) executes 1017 (Cursed Stun 4708) dealing damage.
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1017, None, &mut out);
+        let mob_hp_after_stun = state.hot_world.get_entity(mob_oid).unwrap().hp;
+        assert!(mob_hp_after_stun < mob_hp_after, "Cursed Man 1017 (4708) must deal damage");
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Cursed Man 1017 must emit SkillStarted (0x48)");
     }
 }
