@@ -10,8 +10,8 @@ use l2_c4_rules_core::pvp::{
 };
 use l2_c4_rules_core::{calc_resurrect_restore_pct, servitor_exp_penalty_pct};
 use l2_clan_core::clan_rules_ext::{
-    ALLIANCE_SP_REWARD, ALLIANCE_SP_ROUNDING, AMBITION_SP_REWARD, AMBITION_SP_ROUNDING,
-    CLAN_QUEST_EXP_REWARD,
+    evaluate_clan_sp_reward, ALLIANCE_SP_REWARD, ALLIANCE_SP_ROUNDING, AMBITION_SP_REWARD,
+    AMBITION_SP_ROUNDING, CLAN_QUEST_EXP_REWARD,
 };
 use l2_cold_world_core::death::{
     c4_death_exp_loss_half_bps, c4_death_experience_loss, c4_death_penalty, death_level_interval,
@@ -2300,15 +2300,16 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
     let (Some(rate), Some(sp_before)) = (jf(inputs, "questSpRate"), ji(inputs, "spBefore")) else {
         return Outcome::Unsupported("clan_sp_reward needs questSpRate/spBefore".to_string());
     };
-    let (base, rounding) = match quest_id {
-        501 => (ALLIANCE_SP_REWARD as f64, ALLIANCE_SP_ROUNDING),
-        503 => (AMBITION_SP_REWARD as f64, AMBITION_SP_ROUNDING),
-        other => return Outcome::Unsupported(format!("unknown clan SP quest {other}")),
+    let Some(outcome) = evaluate_clan_sp_reward(quest_id, rate, sp_before) else {
+        return match quest_id {
+            501 | 503 => {
+                Outcome::Unsupported("clan_sp_reward: non-finite or out-of-range SP reward".to_string())
+            }
+            other => Outcome::Unsupported(format!("unknown clan SP quest {other}")),
+        };
     };
-    let Some(reward) = rounding.apply(base * rate) else {
-        return Outcome::Unsupported("clan_sp_reward: non-finite or out-of-range SP reward".to_string());
-    };
-    let sp_after = sp_before + reward;
+    let reward = outcome.reward;
+    let sp_after = outcome.sp_after;
     let mut diffs = Vec::new();
     match ji(expected, "reward") {
         Some(exp) => cmp_i("reward", exp, reward, &mut diffs),
@@ -2319,11 +2320,11 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
         None => return Outcome::Unsupported("expected spAfter missing".to_string()),
     }
     match ji(expected, "expGranted") {
-        Some(exp) => cmp_i("expGranted", exp, CLAN_QUEST_EXP_REWARD, &mut diffs),
+        Some(exp) => cmp_i("expGranted", exp, outcome.exp_granted, &mut diffs),
         None => return Outcome::Unsupported("expected expGranted missing".to_string()),
     }
     match jbool(expected, "expMulApplied") {
-        Some(exp) => cmp_b("expMulApplied", exp, false, &mut diffs),
+        Some(exp) => cmp_b("expMulApplied", exp, outcome.exp_mul_applied, &mut diffs),
         None => return Outcome::Unsupported("expected expMulApplied missing".to_string()),
     }
     for echo in ["takes", "gives"] {

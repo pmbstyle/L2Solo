@@ -3128,6 +3128,7 @@ mod tests {
             next_resolve_ms: 0,
             last_resolved_ms: 0,
             clan_id: 0,
+            karma: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,

@@ -126,6 +126,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ),
     ("change-class", super::admin::handle_bypass_change_class),
     ("clan", super::clan::handle_bypass_clan),
+    ("clan-hall", super::clan_hall::handle_bypass_clan_hall),
     ("castle-siege", super::siege::siege_bypass),
     ("seven-signs", super::seven_signs::seven_signs_bypass),
     ("arena", super::arena::handle_bypass_arena),
@@ -359,6 +360,18 @@ pub(super) fn on_npc_talk(
     }
 
     if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
+    if super::clan_hall::on_npc_talk_clan_hall(
+        world_data,
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
         return;
     }
 

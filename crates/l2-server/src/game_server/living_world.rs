@@ -15,7 +15,9 @@ use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
 use l2_bot_policy_core::name_gen::{name_for, BotNameBase};
-use l2_bot_travel_core::cold_trip_safety::{trip_position_at, trip_run_ms};
+use l2_bot_travel_core::cold_trip_safety::{
+    trip_position_at, trip_run_ms, trip_town_plan, TownPlanOut,
+};
 use l2_clan_core::rules::{member_limit, validate_clan_name};
 use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
@@ -103,6 +105,7 @@ pub(super) struct BotState {
     pub next_resolve_ms: i64,
     pub last_resolved_ms: i64,
     pub clan_id: i64,
+    pub karma: i32,
     pub party_id: Option<String>,
     /// Slain by a player; stays visible as a corpse until `respawn_at_ms`.
     pub dead: bool,
@@ -610,6 +613,7 @@ fn make_bot(
         next_resolve_ms: now_ms + (hash64(seq) % 5_000) as i64,
         last_resolved_ms: now_ms,
         clan_id: 0,
+        karma: 0,
         party_id: None,
         dead: false,
         respawn_at_ms: 0,
@@ -926,6 +930,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
             "kills": bot.kills,
             "deaths": bot.deaths,
             "clanId": bot.clan_id,
+            "karma": bot.karma,
             "mobId": bot.mob_id,
             "merchantTitle": bot.merchant_title,
         })
@@ -1088,6 +1093,11 @@ impl LivingWorld {
                 row.activity.clone()
             };
             let restored_dead = restored_activity == "dead";
+            let restored_karma = serde_json::from_str::<serde_json::Value>(&row.stats_json)
+                .ok()
+                .and_then(|v| v.get("karma").and_then(|k| k.as_i64()))
+                .map(|k| k.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
+                .unwrap_or(0);
             let mut bot = BotState {
                 id: row.character_id,
                 account: row.account_name.clone(),
@@ -1140,6 +1150,7 @@ impl LivingWorld {
                 next_resolve_ms: now_ms + (hash64(row.character_id as u64) % 5_000) as i64,
                 last_resolved_ms: now_ms,
                 clan_id: bot_clan_ids.get(&row.character_id).copied().unwrap_or(0),
+                karma: restored_karma,
                 party_id: row.party_id,
                 dead: false,
                 respawn_at_ms: 0,
@@ -1497,6 +1508,60 @@ impl LivingWorld {
                     bot.target_x = spot.x;
                     bot.target_y = spot.y;
                     bot.target_z = spot.z;
+                }
+            }
+        }
+
+        // Karma-carrying bots are barred from regular towns (`closes_towns`) and
+        // must route on foot to Floran Village via `trip_town_plan`.
+        if let Some(floran) = l2_world_data::restart::town("floran_village") {
+            let floran_coords = (floran.loc_x, floran.loc_y, floran.loc_z);
+            for bot in &mut self.bots {
+                if bot.dead || bot.activity == "merchant" || bot.activity == "siege" {
+                    continue;
+                }
+                if !l2_world_data::restart::closes_towns(bot.karma) {
+                    continue;
+                }
+                let already_floran = bot.town.eq_ignore_ascii_case("floran_village")
+                    || bot.town.eq_ignore_ascii_case(floran.name);
+                if already_floran {
+                    continue;
+                }
+                let start_town =
+                    l2_world_data::restart::closest_town(bot.loc_x, bot.loc_y, Some(bot.loc_z));
+                let start_coords = (start_town.loc_x, start_town.loc_y, start_town.loc_z);
+                // First evaluate the requested town; `trip_town_plan` refuses non-Floran
+                // destinations when `closes_towns(bot.karma)` is true.
+                let requested = plan_bot_town_trip(
+                    bot,
+                    &bot.town,
+                    (bot.target_x, bot.target_y, bot.target_z),
+                    start_coords,
+                    true,
+                    1.0,
+                    false,
+                );
+                if requested.is_none() {
+                    if let Some(fallback) = plan_bot_town_trip(
+                        bot,
+                        floran.key,
+                        floran_coords,
+                        start_coords,
+                        false,
+                        0.0,
+                        false,
+                    ) {
+                        bot.town = floran.name.to_string();
+                        bot.current_region = floran.key.to_string();
+                        bot.target_x = floran_coords.0;
+                        bot.target_y = floran_coords.1;
+                        bot.target_z = floran_coords.2;
+                        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                        bot.move_started_ms = now_ms;
+                        bot.move_ends_ms = now_ms + fallback.duration_ms.max(1_000.0) as i64;
+                        bot.route.clear();
+                    }
                 }
             }
         }
@@ -2530,6 +2595,44 @@ fn simulate_cold_bot(
     }
 }
 
+/// Plans a cold/hot bot trip to `dest_town` through `l2_bot_travel_core::cold_trip_safety::trip_town_plan`.
+/// Karma-carrying bots (`closes_towns(bot.karma) == true`) are refused any town other than
+/// Floran Village and must walk when falling back to Floran.
+pub(super) fn plan_bot_town_trip(
+    bot: &BotState,
+    dest_town: &str,
+    dest_coords: (i32, i32, i32),
+    start_coords: (i32, i32, i32),
+    has_route: bool,
+    route_hops: f64,
+    has_scroll: bool,
+) -> Option<TownPlanOut> {
+    let closes = l2_world_data::restart::closes_towns(bot.karma);
+    let dest_key = dest_town.trim().to_ascii_lowercase();
+    let dest_is_karma_town = dest_key == "floran_village" || dest_key == "floran village";
+    let same_town_key = bot.current_region.eq_ignore_ascii_case(&dest_key)
+        || bot.town.eq_ignore_ascii_case(dest_town.trim());
+    trip_town_plan(
+        f64::from(bot.loc_x),
+        f64::from(bot.loc_y),
+        f64::from(dest_coords.0),
+        f64::from(dest_coords.1),
+        !bot.current_region.is_empty(),
+        f64::from(start_coords.0),
+        f64::from(start_coords.1),
+        !dest_key.is_empty(),
+        same_town_key,
+        dest_is_karma_town,
+        f64::from(dest_coords.0),
+        f64::from(dest_coords.1),
+        has_route,
+        route_hops,
+        closes,
+        has_scroll,
+        20_000.0,
+    )
+}
+
 /// `trip_position_at` returns a rounded location; keep the f64 fields accessible.
 #[allow(dead_code)]
 fn _trip_position_fields(pos: l2_bot_travel_core::cold_trip_safety::TripPositionOut) -> (f64, f64, f64) {
@@ -3097,6 +3200,7 @@ mod tests {
             next_resolve_ms: 1_200,
             last_resolved_ms: 0,
             clan_id: 0,
+            karma: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,
@@ -3659,6 +3763,76 @@ mod tests {
         assert_eq!(after.len(), 1, "legacy bot rows must be preserved, not deleted or migrated");
         assert_eq!(after[0].character_id, legacy_id);
         assert_eq!(after[0].exp, 500);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn karma_bot_is_refused_regular_town_and_walks_to_floran() {
+        let mut bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        bot.town = "Giran".to_string();
+        bot.current_region = "giran_town".to_string();
+        bot.loc_x = 83_396;
+        bot.loc_y = 147_904;
+
+        // Positive control: karma 0 bot can route to Giran.
+        let clean = plan_bot_town_trip(
+            &bot,
+            "giran_town",
+            (83_396, 147_904, -3_400),
+            (83_396, 147_904, -3_400),
+            true,
+            1.0,
+            false,
+        )
+        .expect("clean bot should route to giran");
+        assert!(!clean.karma_walk);
+
+        // Negative control: karma > 0 bot is refused Giran.
+        bot.karma = 500;
+        let refused = plan_bot_town_trip(
+            &bot,
+            "giran_town",
+            (83_396, 147_904, -3_400),
+            (83_396, 147_904, -3_400),
+            true,
+            1.0,
+            false,
+        );
+        assert!(refused.is_none(), "karma bot must be refused non-Floran town");
+
+        // Positive control: karma > 0 bot walks to Floran Village.
+        let floran = l2_world_data::restart::town("floran_village").unwrap();
+        let fallback = plan_bot_town_trip(
+            &bot,
+            floran.key,
+            (floran.loc_x, floran.loc_y, floran.loc_z),
+            (83_396, 147_904, -3_400),
+            false,
+            0.0,
+            false,
+        )
+        .expect("karma bot must fall back to Floran");
+        assert!(fallback.karma_walk);
+        assert_eq!(fallback.method, "walk");
+
+        // Tick integration: LivingWorld::tick redirects the karma bot to Floran.
+        let mut clean_bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        clean_bot.id = 2;
+        clean_bot.town = "Giran".to_string();
+        clean_bot.current_region = "giran_town".to_string();
+        clean_bot.karma = 0;
+
+        let (dir, store, world) = temp_dir("karma_travel");
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.add_bot(bot);
+        living.add_bot(clean_bot);
+        let config = profession_config();
+        living.tick(&world, &config, &store, 50_000, &[]);
+        assert_eq!(living.bots[0].town, "Floran Village");
+        assert_eq!(living.bots[0].target_x, floran.loc_x);
+        assert_eq!(living.bots[0].target_y, floran.loc_y);
+        assert_eq!(living.bots[1].town, "Giran", "clean bot must not be redirected");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

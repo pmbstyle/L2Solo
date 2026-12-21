@@ -123,6 +123,37 @@ pub const ALLIANCE_SP_REWARD: u32 = 120_000;
 pub const ALLIANCE_SP_ROUNDING: SpRounding = SpRounding::Floor;
 pub const CLAN_QUEST_EXP_REWARD: i64 = 0;
 
+/// Result of evaluating a C4 clan quest (Q501 / Q503) SP reward.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanSpRewardOutcome {
+    pub reward: i64,
+    pub sp_after: i64,
+    pub exp_granted: i64,
+    pub exp_mul_applied: bool,
+}
+
+/// Evaluates the scaled SP reward for Q501 (Proof of Clan Alliance) or Q503
+/// (Pursuit of Clan Ambition). Clan quests grant zero EXP and never apply `expMul`.
+pub fn evaluate_clan_sp_reward(
+    quest_id: i64,
+    quest_sp_rate: f64,
+    sp_before: i64,
+) -> Option<ClanSpRewardOutcome> {
+    let (base, rounding) = match quest_id {
+        501 => (ALLIANCE_SP_REWARD as f64, ALLIANCE_SP_ROUNDING),
+        503 => (AMBITION_SP_REWARD as f64, AMBITION_SP_ROUNDING),
+        _ => return None,
+    };
+    let reward = rounding.apply(base * quest_sp_rate)?;
+    let sp_after = sp_before.checked_add(reward)?;
+    Some(ClanSpRewardOutcome {
+        reward,
+        sp_after,
+        exp_granted: CLAN_QUEST_EXP_REWARD,
+        exp_mul_applied: false,
+    })
+}
+
 pub struct AllianceHerbDef {
     pub npc_id: u32,
     pub item_id: u32,

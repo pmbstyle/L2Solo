@@ -115,6 +115,45 @@ fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bo
     )
 }
 
+/// Returns `true` when both actors share a command channel (non-hostile).
+pub(super) fn actors_in_same_command_channel(
+    state: &WorldState,
+    attacker_char_id: i64,
+    target_char_id: i64,
+) -> bool {
+    state
+        .sim
+        .parties
+        .in_same_command_channel(attacker_char_id, target_char_id)
+}
+
+/// Returns `true` (and sends a system refusal) when attacker and target share a command channel.
+pub(super) fn refuse_same_cc_attack(
+    state: &mut WorldState,
+    conn_id: u64,
+    attacker_char_id: i64,
+    target_char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if actors_in_same_command_channel(state, attacker_char_id, target_char_id) {
+        let name = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().map(|a| a.name.clone()))
+            .unwrap_or_default();
+        let pkt = encode_speak(
+            attacker_char_id as i32,
+            10,
+            &name,
+            "You cannot attack a member of your command channel.",
+        );
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        true
+    } else {
+        false
+    }
+}
+
 /// `PvpFlag.attack` gate for a bot target: the attacker is flagged when the
 /// bot has no karma (hunting a PK is free). Pre-cutover `PvpFlag.attack` only
 /// suppresses Siege.Runtime enemies and arena restrictions, not clan-war

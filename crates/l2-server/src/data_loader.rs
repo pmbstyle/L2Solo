@@ -433,6 +433,22 @@ pub struct LoadedWorldData {
     pub zones: l2_world_data::zones::ZoneIndex,
     /// C4 water zone volumes (`data/World/c4_water_zones.json`).
     pub water_zones: Vec<l2_world_data::zones::WaterZone>,
+    /// C4 clan hall catalog (`data/ClanHalls/catalog.json`).
+    pub clan_halls: Vec<ClanHallDef>,
+}
+
+/// C4 Clan Hall catalog entry loaded from `data/ClanHalls/catalog.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanHallDef {
+    pub id: i64,
+    pub name: String,
+    pub town: String,
+    pub grade: i64,
+    pub minimum_bid: i64,
+    pub weekly_rent: i64,
+    pub spawn: (i32, i32, i32),
+    pub manager_ids: Vec<u32>,
+    pub doorman_ids: Vec<u32>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -519,6 +535,7 @@ impl LoadedWorldData {
         let diamond_exchanges = load_diamond_exchanges(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
         let npc_rewards = load_npc_rewards(data_dir)?;
+        let clan_halls = load_clan_halls(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -565,6 +582,7 @@ impl LoadedWorldData {
             npc_clans,
             zones,
             water_zones,
+            clan_halls,
         })
     }
 
@@ -1075,6 +1093,7 @@ impl LoadedWorldData {
             npc_clans: HashMap::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
+            clan_halls: Vec::new(),
         }
     }
 
@@ -2689,6 +2708,82 @@ fn load_world_zones(data_dir: &Path) -> Result<l2_world_data::zones::ZoneIndex, 
 
 /// Loads C4 water-zone volumes from `data/World/c4_water_zones.json`
 /// (missing file leaves an empty list; drowning checks then stay inactive).
+fn load_clan_halls(data_dir: &Path) -> Result<Vec<ClanHallDef>, DataLoadError> {
+    let path = data_dir.join("ClanHalls").join("catalog.json");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(rows) = root.get("halls").and_then(JsonValue::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::with_capacity(rows.len());
+    for raw in rows {
+        let Some(id) = raw.get("id").and_then(JsonValue::as_i64) else {
+            continue;
+        };
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let town = raw
+            .get("town")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let grade = raw.get("grade").and_then(JsonValue::as_i64).unwrap_or(1);
+        let minimum_bid = raw
+            .get("minimumBid")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0);
+        let weekly_rent = raw
+            .get("weeklyRent")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0);
+        let spawn = raw
+            .get("spawn")
+            .map(|sp| {
+                (
+                    sp.get("locX").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                    sp.get("locY").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                    sp.get("locZ").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                )
+            })
+            .unwrap_or((0, 0, 0));
+        let manager_ids = raw
+            .get("managerIds")
+            .and_then(JsonValue::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_i64().and_then(|n| u32::try_from(n).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let doorman_ids = raw
+            .get("doormanIds")
+            .and_then(JsonValue::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_i64().and_then(|n| u32::try_from(n).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.push(ClanHallDef {
+            id,
+            name,
+            town,
+            grade,
+            minimum_bid,
+            weekly_rent,
+            spawn,
+            manager_ids,
+            doorman_ids,
+        });
+    }
+    Ok(out)
+}
+
 fn load_water_zones(
     data_dir: &Path,
 ) -> Result<Vec<l2_world_data::zones::WaterZone>, DataLoadError> {

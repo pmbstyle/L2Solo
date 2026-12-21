@@ -1102,7 +1102,13 @@ impl GameRuntime {
                 // C4 peace-zone refusal (`AttackExec.handleUser`): check before queueing.
                 if target_is_bot
                     && target_attackable
-                    && super::pvp::refuse_peace_zone_attack(
+                    && (super::pvp::refuse_same_cc_attack(
+                        state,
+                        conn_id,
+                        i64::from(player_id),
+                        i64::from(target_u32),
+                        outbound,
+                    ) || super::pvp::refuse_peace_zone_attack(
                         &self.world_data,
                         state,
                         conn_id,
@@ -1110,7 +1116,7 @@ impl GameRuntime {
                         (px, py, pz),
                         (tx, ty, tz),
                         outbound,
-                    )
+                    ))
                 {
                     return;
                 }
@@ -1126,7 +1132,13 @@ impl GameRuntime {
                 // a playable bot is refused when either side stands in a peace zone.
                 if target_is_bot
                     && target_attackable
-                    && super::pvp::refuse_peace_zone_attack(
+                    && (super::pvp::refuse_same_cc_attack(
+                        state,
+                        conn_id,
+                        i64::from(player_id),
+                        i64::from(target_u32),
+                        outbound,
+                    ) || super::pvp::refuse_peace_zone_attack(
                         &self.world_data,
                         state,
                         conn_id,
@@ -1134,7 +1146,7 @@ impl GameRuntime {
                         (px, py, pz),
                         (tx, ty, tz),
                         outbound,
-                    )
+                    ))
                 {
                     return;
                 }

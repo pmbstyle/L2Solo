@@ -70,7 +70,11 @@ fn reward_participants(
     npc_id: u32,
 ) -> Vec<(u64, i64, i32)> {
     let candidate_members: Vec<i64> = match state.sim.parties.group_for_char(killer_char) {
-        Some((_, group)) if group.roster.len() > 1 => group.roster.members().to_vec(),
+        Some((_, group)) if group.roster.len() > 1 => {
+            let (scoped, _cc_included, _unchanged) =
+                l2_party_core::command_channel::cc_reward_scope(group.roster.members());
+            scoped
+        }
         _ => vec![killer_char],
     };
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
