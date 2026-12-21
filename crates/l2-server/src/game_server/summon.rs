@@ -1769,16 +1769,18 @@ fn handle_servitor_master_recharge(
         .map(|s| s.pet_level.max(1))
         .unwrap_or_else(|| npc.template.level.max(1));
 
-    let new_smp = (ssnap.mp - consumed_mp as f32).max(0.0);
-    let _ = state.hot_world.set_vitals(
-        npc_id,
-        ssnap.hp,
-        ssnap.max_hp,
-        new_smp,
-        ssnap.max_mp,
-        ssnap.cp,
-        ssnap.max_cp,
-    );
+    if let Some(cur_ssnap) = state.hot_world.get_entity(npc_id) {
+        let new_smp = (cur_ssnap.mp - consumed_mp as f32).max(0.0);
+        let _ = state.hot_world.set_vitals(
+            npc_id,
+            cur_ssnap.hp,
+            cur_ssnap.max_hp,
+            new_smp,
+            cur_ssnap.max_mp,
+            cur_ssnap.cp,
+            cur_ssnap.max_cp,
+        );
+    }
     let reuse_ms =
         l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms.round() as i64).max(0) as u64;
     state
@@ -1814,17 +1816,7 @@ fn handle_servitor_master_recharge(
     );
     let su = encode_status_update(owner_id as i32, &[11], &[f64::from(new_omp)]);
     queue_send(&mut state.sessions, conn_id, &su, outbound);
-    if let Some(updated_ssnap) = state.hot_world.get_entity(npc_id) {
-        let mut ints = [0i32; PET_STATUS_UPDATE_INTS_LEN];
-        ints[0] = 1;
-        ints[1] = npc_id as i32;
-        ints[4] = f64_to_i32(f64::from(updated_ssnap.hp));
-        ints[5] = f64_to_i32(f64::from(updated_ssnap.max_hp));
-        ints[6] = f64_to_i32(f64::from(updated_ssnap.mp));
-        ints[7] = f64_to_i32(f64::from(updated_ssnap.max_mp));
-        let pet_su = encode_pet_status_update(&ints);
-        queue_send(&mut state.sessions, conn_id, &pet_su, outbound);
-    }
+    send_summon_status_to_owner(state, npc_id, now_ms, outbound);
 }
 
 /// Dispatches servitor offensive skill actions (`1016` -> Cursed Blow `4709`,
@@ -1880,11 +1872,14 @@ fn handle_servitor_offensive_skill(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
-    if state
-        .npc_world
-        .npcs
-        .get(&target_u32)
-        .is_some_and(|t| !t.template.is_attackable())
+    let is_summon_target = state.npc_world.summons.contains_key(&target_u32);
+    if (!is_summon_target
+        && state
+            .npc_world
+            .npcs
+            .get(&target_u32)
+            .is_some_and(|t| !t.template.is_attackable()))
+        || super::siege::is_castle_door_id(state, target_u32)
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1988,17 +1983,23 @@ fn handle_servitor_offensive_skill(
             mods.run_spd_mul,
             true,
         ) as f32;
+        let (dx, dy, dz) = action_stop_coords(
+            f64::from(ssnap.x),
+            f64::from(ssnap.y),
+            f64::from(ssnap.z),
+            f64::from(tsnap.x),
+            f64::from(tsnap.y),
+            f64::from(tsnap.z),
+            cast_range,
+            false,
+        );
         if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
-            s.control_mode = SummonControlMode::Attack;
+            s.control_mode = SummonControlMode::Move;
             s.follow_owner = false;
         }
-        let _ = state.hot_world.set_destination(
-            npc_id,
-            tsnap.x,
-            tsnap.y,
-            tsnap.z,
-            run_spd,
-        );
+        let _ = state
+            .hot_world
+            .set_destination(npc_id, dx as f32, dy as f32, dz as f32, run_spd);
         let pkt = encode_move_to_pawn(
             npc_id as i32,
             target_u32 as i32,
@@ -2016,38 +2017,6 @@ fn handle_servitor_offensive_skill(
 
     let p_atk = f64::from(npc.template.p_atk);
     let p_atk_rnd = f64::from(npc.template.p_atk_rnd);
-    let new_smp = (ssnap.mp - consumed_mp as f32).max(0.0);
-    let _ = state.hot_world.set_vitals(
-        npc_id,
-        ssnap.hp,
-        ssnap.max_hp,
-        new_smp,
-        ssnap.max_mp,
-        ssnap.cp,
-        ssnap.max_cp,
-    );
-    let reuse_ms =
-        l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms.round() as i64).max(0) as u64;
-    state
-        .npc_world
-        .npc_skill_cooldowns
-        .entry(npc_id)
-        .or_default()
-        .insert(skill_id, now_ms.saturating_add(reuse_ms));
-
-    let pkt = encode_skill_started(
-        npc_id as i32,
-        target_u32 as i32,
-        skill_id as i32,
-        skill_level,
-        hit_time_ms.round().max(0.0) as i32,
-        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
-        f64_to_i32(f64::from(ssnap.x)),
-        f64_to_i32(f64::from(ssnap.y)),
-        f64_to_i32(f64::from(ssnap.z)),
-    );
-    broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
-
     let target_p_def = state
         .npc_world
         .npcs
@@ -2080,6 +2049,8 @@ fn handle_servitor_offensive_skill(
     )
     .max(1.0);
     let dmg_i32 = dmg.round().max(1.0) as i32;
+    let target_cp_before = tsnap.cp;
+    let target_hp_before = tsnap.hp;
     let dealt = if let Some(st) = store {
         super::combat::apply_damage_with_stats(
             world_data,
@@ -2094,12 +2065,52 @@ fn handle_servitor_offensive_skill(
     } else {
         super::combat::apply_damage(state, npc_id, target_u32, dmg_i32, now_ms, outbound)
     };
+    let target_after = state.hot_world.get_entity(target_u32);
+    let damaged = dealt > 0
+        || target_after.is_some_and(|e| e.hp < target_hp_before || e.cp < target_cp_before);
+    if !damaged {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
-    let target_alive = state
-        .hot_world
-        .get_entity(target_u32)
-        .is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0);
-    if apply_stun && dealt > 0 && target_alive {
+    if let Some(cur_ssnap) = state.hot_world.get_entity(npc_id) {
+        let new_smp = (cur_ssnap.mp - consumed_mp as f32).max(0.0);
+        let _ = state.hot_world.set_vitals(
+            npc_id,
+            cur_ssnap.hp,
+            cur_ssnap.max_hp,
+            new_smp,
+            cur_ssnap.max_mp,
+            cur_ssnap.cp,
+            cur_ssnap.max_cp,
+        );
+    }
+    let reuse_ms =
+        l2_cold_world_core::fight_loop::npc_skill_reuse_ms(raw_reuse_ms.round() as i64).max(0) as u64;
+    state
+        .npc_world
+        .npc_skill_cooldowns
+        .entry(npc_id)
+        .or_default()
+        .insert(skill_id, now_ms.saturating_add(reuse_ms));
+
+    let pkt = encode_skill_started(
+        npc_id as i32,
+        target_u32 as i32,
+        skill_id as i32,
+        skill_level,
+        hit_time_ms.round().max(0.0) as i32,
+        i32::try_from(reuse_ms).unwrap_or(i32::MAX),
+        f64_to_i32(f64::from(ssnap.x)),
+        f64_to_i32(f64::from(ssnap.y)),
+        f64_to_i32(f64::from(ssnap.z)),
+    );
+    broadcast_to_npc_viewers(state, npc_id, Some(owner_char_id as u32), &pkt, outbound);
+    send_summon_status_to_owner(state, npc_id, now_ms, outbound);
+
+    let target_alive = target_after.is_some_and(|e| (e.flags & FLAG_ALIVE) != 0 && e.hp > 0.0);
+    if apply_stun && target_alive {
         if let Some(st) = store {
             let show_monster_level = state.npc_world.show_monster_level;
             let _ = super::effects::apply_skill_effect_to_target(
@@ -4622,6 +4633,26 @@ mod tests {
         assert!(owner_mp_base > 100.0, "Kat L18 Master Recharge must restore > 0 MP to Lv 78 owner, got {owner_mp_base}");
         assert!(kat_mp_after < 1500.0, "Master Recharge must consume servitor MP, got {kat_mp_after}");
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "Master Recharge must emit SkillStarted (0x48)");
+        // Verify PetStatusUpdate (0xb5) wire layout matches canonical C4 offsets (no scrambled fields).
+        let pet_su = packets_of(&out)
+            .into_iter()
+            .find(|p| p[0] == 0xb5)
+            .expect("Master Recharge must emit PetStatusUpdate (0xb5)");
+        let mut pr = PacketReader::new(&pet_su);
+        assert_eq!(pr.read_d().unwrap(), 1, "summon_type");
+        assert_eq!(pr.read_d().unwrap(), kat_oid as i32, "object_id");
+        assert_eq!(pr.read_d().unwrap(), 10_040, "x");
+        assert_eq!(pr.read_d().unwrap(), 10_000, "y");
+        assert_eq!(pr.read_d().unwrap(), -3000, "z");
+        assert_eq!(pr.read_s().unwrap(), "", "title");
+        let _cur_fed = pr.read_d().unwrap();
+        let _max_fed = pr.read_d().unwrap();
+        let kat_tmpl = wd.npc_templates.get(&12419).unwrap();
+        let expected_max_hp = npc_effect_adjusted(kat_tmpl.max_hp, 0.0, 1.0, false) as i32;
+        assert_eq!(pr.read_d().unwrap(), 2800i32.min(expected_max_hp), "hp");
+        assert_eq!(pr.read_d().unwrap(), expected_max_hp, "max_hp");
+        assert_eq!(pr.read_d().unwrap(), kat_mp_after as i32, "mp");
+        assert_eq!(pr.read_d().unwrap(), kat_tmpl.max_mp as i32, "max_mp");
 
         // Positive control for owner gain_mp bonus: restoring again with gain_mp=50.0 yields strictly more MP.
         let base_gain = owner_mp_base - 100.0;
@@ -4764,7 +4795,7 @@ mod tests {
             player_id: owner_u32,
             char_id: owner_id,
             opponent_id,
-            opponent_name: "headless_opp".to_string(),
+            opponent_name: "headless-char-opp".to_string(),
             opponent_level: 70,
             opponent_class_id: 0,
             opponent_race: 0,
@@ -4800,7 +4831,14 @@ mod tests {
             outsider_summon_oid,
             SummonState::new_servitor(777_777, 1334, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0),
         );
-        // Combat path also protects a duelist's summon from an outsider attacker.
+        // Register outsider attacker 888_888 in hot_world so a_resolves == true.
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: 888_888, flags: FLAG_ALIVE, hp: 5000.0, max_hp: 5000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        // Combat path protects a duelist's summon from an outsider attacker (negative)
+        // and permits the duel opponent to hit that same summon (positive).
         out.clear();
         let now_ms = state.wall_clock.now_ms();
         let blocked_dmg = super::combat::apply_damage(
@@ -4812,6 +4850,15 @@ mod tests {
             &mut out,
         );
         assert_eq!(blocked_dmg, 0, "outsider must not damage arena duelist's summon");
+        let allowed_dmg = super::combat::apply_damage(
+            &mut state,
+            opponent_id,
+            cm_oid,
+            50,
+            now_ms,
+            &mut out,
+        );
+        assert!(allowed_dmg > 0, "arena opponent must be allowed to damage duelist's summon");
 
         state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
         out.clear();
@@ -4829,7 +4876,38 @@ mod tests {
             "owner in arena duel must not hit outsider's summon via servitor"
         );
         assert_eq!(state.hot_world.get_entity(outsider_summon_oid).unwrap().hp, 5000.0);
+
+        // Positive control for summon-owner target resolution in arena: a summon owned by opponent_id.
+        let opp_summon_oid = 900_071u32;
+        state.npc_world.npcs.insert(opp_summon_oid, NpcInstance {
+            id: opp_summon_oid, template: cursed.clone(), blueprint: None, head: 0, dead: false,
+            state_run: false, state_attack: false, show_summon_animation: false, combat: None,
+            spoil: None, sown: None, home_x: 10_060, home_y: 10_000, home_z: -3000,
+        });
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: opp_summon_oid, flags: FLAG_ALIVE | FLAG_NPC, hp: 50_000.0, max_hp: 50_000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.npc_world.summons.insert(
+            opp_summon_oid,
+            SummonState::new_servitor(i64::from(opponent_id), 1334, SummonControlMode::Follow, true, 1_000_000, 1_000_000, 0, 0, 0, 0, 0, 0, 0, 0),
+        );
+        state.npc_world.npc_skill_cooldowns.clear();
+        state.sessions.get_mut(&1).unwrap().target_id = Some(opp_summon_oid as i32);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(
+            state.hot_world.get_entity(opp_summon_oid).unwrap().hp < 50_000.0,
+            "owner in arena duel must hit opponent's summon via servitor"
+        );
+        assert!(
+            super::combat::apply_damage(&mut state, owner_u32, opp_summon_oid, 25, now_ms, &mut out) > 0,
+            "owner must damage opponent's summon through combat::apply_damage"
+        );
+
         state.sessions.get_mut(&1).unwrap().target_id = Some(opponent_id as i32);
+        state.npc_world.npc_skill_cooldowns.clear();
         out.clear();
         on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
         assert!(
@@ -4839,6 +4917,62 @@ mod tests {
         assert!(
             packets_of(&out).iter().any(|p| p[0] == 0x48),
             "arena duel servitor hit must emit SkillStarted (0x48)"
+        );
+
+        // Olympiad summon-owner isolation & damage attribution (positive + negative controls).
+        state.arena_duel = None;
+        let opp_player_id = 900_095u32;
+        let mut opp_view = state.sessions.get(&1).unwrap().actor.clone().unwrap();
+        opp_view.char_id = i64::from(opp_player_id);
+        opp_view.name = "headless-char-oly".to_string();
+        let mut opp_sess = ConnSession::new([0u8; 8]);
+        opp_sess.phase = ConnPhase::InWorld;
+        opp_sess.actor = Some(opp_view);
+        state.sessions.insert(2, opp_sess);
+        state.char_to_conn.insert(i64::from(opp_player_id), 2);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: opp_player_id, flags: FLAG_ALIVE | FLAG_REAL_PLAYER, hp: 50_000.0, max_hp: 50_000.0,
+            mp: 100.0, max_mp: 100.0, cp: 0.0, max_cp: 0.0, hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+            x: 10_060.0, y: 10_000.0, z: -3000.0, move_speed: 120.0, aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+        });
+        state.sim.olympiad.matches.push(super::olympiad::OlympiadMatch {
+            id: 42,
+            cycle: 1,
+            fight_type: "non_classed",
+            stadium_idx: 0,
+            char_a_id: owner_id,
+            char_b_id: i64::from(opp_player_id),
+            return_a: (10_000, 10_000, -3000, 0),
+            return_b: (10_060, 10_000, -3000, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: now_ms,
+            started_epoch_ms: now_ms as i64,
+            phase: super::olympiad::OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+        });
+        // Negative: outsider cannot damage participant's summon during Olympiad match.
+        assert_eq!(super::combat::apply_damage(&mut state, 888_888, cm_oid, 100, now_ms, &mut out), 0);
+        // Negative: participant cannot hit outsider via servitor.
+        state.npc_world.npc_skill_cooldowns.clear();
+        state.sessions.get_mut(&1).unwrap().target_id = Some(mob_oid as i32);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25));
+        // Positive: participant's servitor hits Olympiad opponent and credits owner_id damage_a.
+        state.npc_world.npc_skill_cooldowns.clear();
+        let _ = state.hot_world.set_vitals(cm_oid, 1500.0, 2000.0, 1500.0, 1500.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(opp_player_id as i32);
+        out.clear();
+        on_action_use_with_store(&wd, &mut state, 1, 1016, Some(&store), &mut out);
+        assert!(
+            state.hot_world.get_entity(opp_player_id).unwrap().hp < 50_000.0,
+            "Olympiad participant's servitor must hit match opponent"
+        );
+        assert!(
+            state.sim.olympiad.matches[0].damage_a > 0.0,
+            "Olympiad servitor damage must be attributed to owner_char_id"
         );
     }
 }
