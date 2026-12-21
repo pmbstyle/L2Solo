@@ -509,13 +509,14 @@ def hasPrimaryService (s : PrimaryServiceFlags) : Bool :=
   s.hasNpcShop || s.hasMultisell || s.isTemplePriest || s.isWarehouse ||
     s.hasServiceHtmlBypass || s.isBlacksmithService
 
-/-- Pure routing facts for an NPC click or explicit Quest link. -/
+/-- Pure routing facts for an NPC click or explicit Quest link.
+`hasQuestDialog` carries `has_started_quest_at_npc` on `directTalk` (started quests
+only) and `has_talk` on `questLink` (started, completed, or start-NPC candidates). -/
 structure NpcDialogFacts where
   click : NpcClickKind
   service : PrimaryServiceFlags
   npcHandlesQuest : Bool
-  hasActiveOrEligibleQuest : Bool
-  hasDefaultHtml : Bool
+  hasQuestDialog : Bool
   deriving DecidableEq, Repr
 
 /-- Deterministic NPC dialog routing outcome. -/
@@ -531,11 +532,11 @@ inductive NpcDialogRoute
 def routeNpcDialog (f : NpcDialogFacts) : NpcDialogRoute :=
   match f.click with
   | .questLink =>
-    if f.hasActiveOrEligibleQuest then .questDirect else .noQuestRefusal
+    if f.npcHandlesQuest && f.hasQuestDialog then .questDirect else .noQuestRefusal
   | .directTalk =>
     if f.service.isWarehouse then .warehouse f.npcHandlesQuest
     else if hasPrimaryService f.service then .defaultGreeting f.npcHandlesQuest
-    else if f.npcHandlesQuest && f.hasActiveOrEligibleQuest then .questDirect
+    else if f.npcHandlesQuest && f.hasQuestDialog then .questDirect
     else .defaultGreeting f.npcHandlesQuest
 
 end C4Spec.QuestRuntime

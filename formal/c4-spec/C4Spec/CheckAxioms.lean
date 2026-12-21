@@ -3107,6 +3107,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting
 #print axioms C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal
 #print axioms C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal
+#print axioms C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal
 #print axioms C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect
 #print axioms C4Spec.Proofs.QuestState.applyCas_match
 #print axioms C4Spec.Proofs.QuestState.applyCas_mismatch

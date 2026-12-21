@@ -74,7 +74,7 @@
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
       "c4SpecAudits": 5437,
-      "ruleTheoremClaims": 5152,
+      "ruleTheoremClaims": 5161,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -533,7 +533,7 @@
     "refinementModules": 15,
     "c4SpecTheoremClaims": 5084,
     "c4RefinementClaims": 68,
-    "ruleTheoremClaims": 5152,
+    "ruleTheoremClaims": 5161,
     "bridgedRules": 27,
     "bridgedProven": 25,
     "bridgedRuntimeEquivalence": 2,
@@ -572,7 +572,7 @@
     "c4SpecModules": 61,
     "c4SpecProofModules": 61,
     "c4SpecAudits": 5437,
-    "ruleTheoremClaims": 5152,
+    "ruleTheoremClaims": 5161,
     "leanLayerGaps": 0,
     "leanLayerStatuses": {
       "none": 0,
@@ -2831,7 +2831,7 @@
   "c4RefinementAudits": 105,
   "refinementModules": 15,
   "refinementFilesInProgress": [],
-  "ruleTheoremClaims": 5152,
+  "ruleTheoremClaims": 5161,
   "audits": {
     "c4Spec": {
       "audits": 5437,
@@ -2861,7 +2861,7 @@
       "buildStatus": "PASS (independently confirmed: check-proofs c4-refinement PASS 105/15, standard axioms only, 0 warnings; v14-bridges flock run exit 0, 3918 jobs, 0 linter warnings, no sorry/admit, 105/105 #print axioms; seeOverClear_eq_losSeeOver and Enchant.hardLimit_c4 axiom-free)",
       "sorryAdmit": 0
     },
-    "ruleTheoremClaims": 5152,
+    "ruleTheoremClaims": 5161,
     "ruleTheoremClaimsStatus": "FINAL 5,152 = 5,084 C4Spec (4,773 + 84 Effects + 7 pvp.kill_tally + 32 shot.item_grade_compatibility + 28 shop.castle_tax + 160 model-lean-2 + 0 helpers) + 68 C4Refinement (48 + 20 bridge claims: geodata.los 4, prototype.geodata_model 11, stats.vitals_and_load 2, summon.servitor_lifecycle 1, effect.damage_reflection 2).",
     "auditCountFormula": {
       "c4SpecBase": 5117,
@@ -2874,7 +2874,7 @@
       "c4RefinementFinal": 105,
       "refinementModulesFinal": 15,
       "c4RefinementTheorems": 68,
-      "ruleTheoremClaimsFinal": 5152
+      "ruleTheoremClaimsFinal": 5161
     },
     "baseline": "Goal v13 preserved (reference-perfect): 5,117 C4Spec audits; C4Refinement 96 audits / 13 modules; 4,821 claims."
   },
@@ -3241,7 +3241,7 @@
     "c4RefinementAudits": 105,
     "c4RefinementTheorems": 68,
     "refinementModules": 15,
-    "ruleTheoremClaims": 5152,
+    "ruleTheoremClaims": 5161,
     "bridgedRules": 27,
     "bridgedProven": 25,
     "bridgedRuntimeEquivalence": 2,

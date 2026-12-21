@@ -51,7 +51,7 @@
       "c4SpecModules": 61,
       "c4SpecProofModules": 61,
       "c4SpecAudits": 5437,
-      "ruleTheoremClaims": 5152,
+      "ruleTheoremClaims": 5161,
       "leanLayerGaps": 0,
       "leanLayerStatuses": {
         "none": 0,
@@ -463,7 +463,7 @@
     "c4SpecAudits": 5437,
     "c4RefinementAudits": 105,
     "refinementModules": 15,
-    "ruleTheoremClaims": 5152,
+    "ruleTheoremClaims": 5161,
     "pureLeanGapsRemaining": 0,
     "p3Closed": 3,
     "fakeBridges": 0,
@@ -540,7 +540,7 @@
         "c4SpecModules": 61,
         "c4SpecProofModules": 61,
         "c4SpecAudits": 5437,
-        "ruleTheoremClaims": 5152,
+        "ruleTheoremClaims": 5161,
         "leanLayerGaps": 0,
         "leanLayerStatuses": {
           "none": 0,
@@ -952,7 +952,7 @@
       "c4SpecAudits": 5437,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5152,
+      "ruleTheoremClaims": 5161,
       "pureLeanGapsRemaining": 0,
       "p3Closed": 3,
       "fakeBridges": 0,
@@ -1110,7 +1110,7 @@
         "public_reference_repo": 134
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7439,
+      "oracleVectors": 7440,
       "coverageRows": 377,
       "coverageOutOfScopeRows": 12,
       "depth": {
@@ -1138,9 +1138,9 @@
         "notExecuted": 15
       },
       "adapter": {
-        "handled": 7321,
-        "supported": 7120,
-        "pass": 7120,
+        "handled": 7322,
+        "supported": 7121,
+        "pass": 7121,
         "fail": 0,
         "unsupported": 201,
         "rulesWithAdapter": 298,
@@ -1150,9 +1150,9 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7173,
-        "unionUpper": 7173,
-        "unionTotal": 7439,
+        "unionLower": 7174,
+        "unionUpper": 7174,
+        "unionTotal": 7440,
         "unionPct": 96.42,
         "adapterSupportedPct": 95.71,
         "adapterHandledPct": 98.41
@@ -1199,7 +1199,7 @@
         "bridgedProven": 25,
         "bridgedRuntimeEquivalence": 2,
         "refinedRules": 9,
-        "ruleTheoremClaims": 5152
+        "ruleTheoremClaims": 5161
       },
       "matrix": {
         "byTargetClass": {
@@ -1252,7 +1252,7 @@
         "c4SpecAudits": 5437,
         "c4RefinementAudits": 105,
         "refinementModules": 15,
-        "ruleTheoremClaims": 5152
+        "ruleTheoremClaims": 5161
       },
       "runtimeOnly": {
         "mismatch": {
@@ -1267,9 +1267,9 @@
           "unsupported": 51
         },
         "adapter": {
-          "handled": 7321,
-          "supported": 7120,
-          "pass": 7120,
+          "handled": 7322,
+          "supported": 7121,
+          "pass": 7121,
           "fail": 0,
           "unsupported": 201,
           "rulesWithAdapter": 298,
@@ -1292,9 +1292,9 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7173,
-          "unionUpper": 7173,
-          "unionTotal": 7439,
+          "unionLower": 7174,
+          "unionUpper": 7174,
+          "unionTotal": 7440,
           "unionPct": 96.42,
           "adapterSupportedPct": 95.71,
           "adapterHandledPct": 98.41
@@ -1360,7 +1360,7 @@
         "rulesWithDecision": 41
       },
       "oracleVectorFiles": 103,
-      "oracleVectors": 7439,
+      "oracleVectors": 7440,
       "ruleRows": 316,
       "ruleRowsWithAuthority": 316,
       "semanticItems": 11,
@@ -1821,7 +1821,7 @@
     },
     "oracleVectors": {
       "files": 103,
-      "vectors": 7439,
+      "vectors": 7440,
       "note": "Oracle vectors encode the canonical outcome; mismatches are documented in reference-divergences/conformance."
     },
     "unlabelled": {
@@ -5758,7 +5758,7 @@
       "c4SpecAudits": 5437,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5152
+      "ruleTheoremClaims": 5161
     },
     "bridgedRuleIds": [
       "adena.wire_cap",
@@ -5808,7 +5808,7 @@
       "c4SpecAudits": 5437,
       "c4RefinementAudits": 105,
       "refinementModules": 15,
-      "ruleTheoremClaims": 5152
+      "ruleTheoremClaims": 5161
     },
     "semanticBlockers": [],
     "fakeBridgeAudit": {
@@ -5845,9 +5845,9 @@
         "notExecuted": 15
       },
       "adapter": {
-        "handled": 7321,
-        "supported": 7120,
-        "pass": 7120,
+        "handled": 7322,
+        "supported": 7121,
+        "pass": 7121,
         "fail": 0,
         "unsupported": 201,
         "rulesWithAdapter": 298,
@@ -5870,9 +5870,9 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7173,
-        "unionUpper": 7173,
-        "unionTotal": 7439,
+        "unionLower": 7174,
+        "unionUpper": 7174,
+        "unionTotal": 7440,
         "unionPct": 96.42,
         "adapterSupportedPct": 95.71,
         "adapterHandledPct": 98.41
@@ -21493,7 +21493,7 @@
         "oracleVectors": [
           "oracle-vectors/quest-runtime-state.json"
         ],
-        "oracleVectorCount": 15,
+        "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
         "conformanceStatus": "pass",
         "gapStatus": "partial",

@@ -2,10 +2,10 @@
 'use strict';
 
 /**
- * live-npc-dialog-oracle.mjs -- Track 1 live TCP NPC dialog & merchant oracle.
+ * live-npc-dialog-oracle.js -- Track 1 live TCP NPC dialog & merchant oracle.
  *
- *   node scripts/live-npc-dialog-oracle.mjs [--binary <path>] [--data-dir <path>]
- *                                           [--timeout-ms <ms>] [--json]
+ *   node scripts/live-npc-dialog-oracle.js [--binary <path>] [--data-dir <path>]
+ *                                          [--timeout-ms <ms>] [--json]
  *
  * Boots an isolated l2-server on ephemeral ports with a temp SQLite database,
  * creates a real TCP player (`headless_1` / `HeadlessChar1`), verifies Giran
@@ -75,7 +75,7 @@ function parseArgs(argv) {
         else if (arg === '--timeout-ms') opts.timeoutMs = Number(next());
         else if (arg === '--json') opts.json = true;
         else if (arg === '-h' || arg === '--help') {
-            console.log('Usage: node scripts/live-npc-dialog-oracle.mjs [--binary <path>] [--data-dir <path>] [--timeout-ms <ms>] [--json]');
+            console.log('Usage: node scripts/live-npc-dialog-oracle.js [--binary <path>] [--data-dir <path>] [--timeout-ms <ms>] [--json]');
             process.exit(0);
         } else {
             throw new Error('Unknown option: ' + arg);
@@ -153,7 +153,8 @@ async function stopServer(proc) {
 }
 
 function loadDisplayIdMap(dataDir) {
-    const dispToSelf = new Map();
+    const rawPairs = [];
+    const realSelfIds = new Set();
     const walk = (dir) => {
         if (!fs.existsSync(dir)) return;
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -165,9 +166,10 @@ function loadDisplayIdMap(dataDir) {
                     const list = Array.isArray(data) ? data : (Array.isArray(data?.npcs) ? data.npcs : []);
                     for (const t of list) {
                         const selfId = Number(t?.selfId ?? t?.id);
-                        const dispId = Number(t?.displayId);
+                        if (Number.isFinite(selfId)) realSelfIds.add(selfId);
+                        const dispId = Number(t?.template?.displayId ?? t?.displayId);
                         if (Number.isFinite(selfId) && Number.isFinite(dispId) && dispId > 0) {
-                            dispToSelf.set(dispId, selfId);
+                            rawPairs.push([dispId, selfId]);
                         }
                     }
                 } catch (_) { /* ignore non-template json */ }
@@ -175,6 +177,12 @@ function loadDisplayIdMap(dataDir) {
         }
     };
     walk(path.join(dataDir, 'Npcs'));
+    const dispToSelf = new Map();
+    for (const [dispId, selfId] of rawPairs) {
+        if (!realSelfIds.has(dispId)) {
+            dispToSelf.set(dispId, selfId);
+        }
+    }
     return dispToSelf;
 }
 
@@ -233,22 +241,31 @@ function collectKnownNpcs(client, dispToSelf) {
 
 async function moveCharAndRelogin(dbPath, ready, loc, questSetup, timeoutMs) {
     const db = new DatabaseSync(dbPath);
-    db.prepare('UPDATE characters SET locX = ?, locY = ?, locZ = ?, level = 76, classId = 2 WHERE name = ?')
-        .run(loc.locX, loc.locY, loc.locZ, CHAR_NAME);
-    const ch = db.prepare('SELECT id FROM characters WHERE name = ?').get(CHAR_NAME);
-    db.prepare('DELETE FROM character_quests WHERE characterId = ?').run(ch.id);
-    if (questSetup) {
-        db.prepare(
-            'INSERT INTO character_quests (characterId, questId, state, variables) VALUES (?, ?, ?, ?)'
-        ).run(ch.id, questSetup.questId, questSetup.state, JSON.stringify(questSetup.variables));
+    try {
+        db.exec('PRAGMA busy_timeout = 5000');
+        db.prepare('UPDATE characters SET locX = ?, locY = ?, locZ = ?, level = 76, classId = 2 WHERE name = ?')
+            .run(loc.locX, loc.locY, loc.locZ, CHAR_NAME);
+        const ch = db.prepare('SELECT id FROM characters WHERE name = ?').get(CHAR_NAME);
+        db.prepare('DELETE FROM character_quests WHERE characterId = ?').run(ch.id);
+        if (questSetup) {
+            db.prepare(
+                'INSERT INTO character_quests (characterId, questId, state, variables) VALUES (?, ?, ?, ?)'
+            ).run(ch.id, questSetup.questId, questSetup.state, JSON.stringify(questSetup.variables));
+        }
+    } finally {
+        db.close();
     }
-    db.close();
 
     const client = new TcpPlayerClient({ host: '127.0.0.1', port: ready.gamePort, timeoutMs });
-    await client.connect(timeoutMs);
-    await client.login({ account: ACCOUNT, slot: 0, waitItems: true, timeoutMs });
-    await sleep(300);
-    return client;
+    try {
+        await client.connect(timeoutMs);
+        await client.login({ account: ACCOUNT, slot: 0, waitItems: true, timeoutMs });
+        await sleep(300);
+        return client;
+    } catch (err) {
+        client.close();
+        throw err;
+    }
 }
 
 async function talkToNpc(client, npc, timeoutMs) {
@@ -308,7 +325,7 @@ async function main() {
                 questSetup: { questId: 43, state: 'started', variables: { cond: '4' } },
                 expectSub: 'multisell 7097', forbidNoQuest: true, forbidQuestBypass: true, expectQuestLink: true,
                 testBypass: { cmd: 'multisell 7097', expectPkt: 'MultiSellList' },
-                testQuestLinkOpens: 'quest 43',
+                testQuestLinkOpens: 'bypass -h quest 43',
             },
             {
                 id: 7098, label: 'Alexandria (luxury multisell)',
@@ -318,7 +335,7 @@ async function main() {
             {
                 id: 7120, label: 'Maximilian (temple priest Lv76)',
                 expectSub: 'change-class', forbidNoQuest: true, forbidQuestBypass: true, expectQuestLink: true,
-                testBypass: { cmd: 'change-class menu human', expectPkt: 'NpcHtml' },
+                testBypass: { cmd: 'change-class menu human', expectPkt: 'NpcHtml', expectHtmlSub: 'change-class' },
             },
             {
                 id: 7300, label: 'Pushkin (dual-sword multisell smith)',
@@ -337,11 +354,11 @@ async function main() {
             },
             {
                 id: 7109, label: 'Hannavalt (non-HTML Grand Master)',
-                forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
+                expectSub: 'Hannavalt', expectQuestLink: true, forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
             },
             {
                 id: 7115, label: 'Jurek (non-HTML Grand Magister)',
-                forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
+                expectSub: 'Jurek', expectQuestLink: true, forbidNoQuest: true, forbidQuestBypass: true, forbidRefusal: true,
             },
         ];
 
@@ -385,7 +402,14 @@ async function main() {
                 if (ok && check.testBypass) {
                     const sinceB = client.seq;
                     client.bypass(check.testBypass.cmd);
-                    await client.packet(check.testBypass.expectPkt, { sinceSeq: sinceB, timeoutMs: opts.timeoutMs });
+                    const bPkt = await client.packet(check.testBypass.expectPkt, { sinceSeq: sinceB, timeoutMs: opts.timeoutMs });
+                    if (check.testBypass.expectHtmlSub) {
+                        const bHtml = npcHtml(bPkt).html.toLowerCase();
+                        if (!bHtml.includes(check.testBypass.expectHtmlSub.toLowerCase())) {
+                            ok = false;
+                            notes.push(`bypass "${check.testBypass.cmd}" HTML missing "${check.testBypass.expectHtmlSub}"`);
+                        }
+                    }
                 }
                 if (ok && check.testQuestLinkOpens) {
                     const sinceQ = client.seq;

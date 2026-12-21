@@ -2164,19 +2164,55 @@ fn quest_talk_selection(vector: &Value) -> Outcome {
                 );
             }
         };
-        let svc = inputs.get("service").unwrap_or(&Value::Null);
-        let service = PrimaryServiceFlags {
-            has_npc_shop: b(svc, "hasNpcShop").unwrap_or(false),
-            has_multisell: b(svc, "hasExchange").unwrap_or(false),
-            is_temple_priest: b(svc, "isTemplePriest").unwrap_or(false),
-            is_warehouse: b(svc, "isWarehouse").unwrap_or(false),
-            has_service_html_bypass: b(svc, "hasServiceHtmlBypass").unwrap_or(false),
-            is_blacksmith_service: b(svc, "isBlacksmithService").unwrap_or(false),
+        let svc_opt = match inputs.get("service") {
+            None | Some(Value::Null) => None,
+            Some(v) if v.is_object() => Some(v),
+            Some(_) => {
+                return Outcome::Unsupported(
+                    "quest.talk_selection: non-object dialog_route service".into(),
+                );
+            }
         };
-        let (Some(npc_handles_quest), Some(has_active_or_eligible_quest), Some(has_default_html)) = (
+        let opt_svc_bool = |key: &str| -> Result<bool, &'static str> {
+            let Some(svc) = svc_opt else {
+                return Ok(false);
+            };
+            match svc.get(key) {
+                None | Some(Value::Null) => Ok(false),
+                Some(Value::Bool(flag)) => Ok(*flag),
+                Some(_) => Err("quest.talk_selection: non-bool dialog_route service flag"),
+            }
+        };
+        let (
+            Ok(has_npc_shop),
+            Ok(has_multisell),
+            Ok(is_temple_priest),
+            Ok(is_warehouse),
+            Ok(has_service_html_bypass),
+            Ok(is_blacksmith_service),
+        ) = (
+            opt_svc_bool("hasNpcShop"),
+            opt_svc_bool("hasExchange"),
+            opt_svc_bool("isTemplePriest"),
+            opt_svc_bool("isWarehouse"),
+            opt_svc_bool("hasServiceHtmlBypass"),
+            opt_svc_bool("isBlacksmithService"),
+        ) else {
+            return Outcome::Unsupported(
+                "quest.talk_selection: non-bool dialog_route service flag".into(),
+            );
+        };
+        let service = PrimaryServiceFlags {
+            has_npc_shop,
+            has_multisell,
+            is_temple_priest,
+            is_warehouse,
+            has_service_html_bypass,
+            is_blacksmith_service,
+        };
+        let (Some(npc_handles_quest), Some(has_quest_dialog)) = (
             b(inputs, "npcHandlesQuest"),
-            b(inputs, "hasActiveOrEligibleQuest"),
-            b(inputs, "hasDefaultHtml"),
+            b(inputs, "hasQuestDialog"),
         ) else {
             return Outcome::Unsupported(
                 "quest.talk_selection: missing dialog_route boolean flags".into(),
@@ -2186,8 +2222,7 @@ fn quest_talk_selection(vector: &Value) -> Outcome {
             click,
             service,
             npc_handles_quest,
-            has_active_or_eligible_quest,
-            has_default_html,
+            has_quest_dialog,
         }) {
             NpcDialogRoute::Warehouse { quest_link } => ("warehouse", Some(quest_link)),
             NpcDialogRoute::DefaultGreeting { quest_link } => {

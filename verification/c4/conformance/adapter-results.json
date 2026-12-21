@@ -2063,14 +2063,14 @@
       "vectors": 14
     },
     {
-      "executed": 15,
+      "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "quest.talk_selection",
-      "supported": 15,
+      "supported": 16,
       "unsupported": 0,
-      "vectors": 15
+      "vectors": 16
     },
     {
       "executed": 8,
@@ -3166,15 +3166,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7321,
+    "executed": 7322,
     "fail": 0,
-    "pass": 7120,
+    "pass": 7121,
     "rules": 316,
     "rulesWithAdapter": 298,
     "rulesWithAdapterExecution": 294,
-    "supported": 7120,
+    "supported": 7121,
     "unsupported": 201,
-    "vectors": 7439
+    "vectors": 7440
   },
   "unsupported": [
     {

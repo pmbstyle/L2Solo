@@ -35,35 +35,6 @@ use crate::persistence::QuestStepExtras;
 
 use super::*;
 
-const SERVICE_BYPASS_PREFIXES: &[&str] = &[
-    "buy-shop",
-    "sell-shop",
-    "multisell",
-    "warehouse",
-    "clan",
-    "change-class",
-    "gatekeeper-",
-    "diamond-exchange",
-    "cruma-tower-teleport",
-    "seven-signs-dungeon-teleport",
-    "admin-shop",
-    "manor",
-    "seven-signs",
-    "arena",
-    "fisherman",
-    "rift",
-    "olympiad",
-    "castle-",
-    "clan-hall",
-    "newbie_buff",
-    "henna",
-    "second-profession",
-    "pet-exchange",
-    "mammon-unseal",
-    "weapon-sa",
-    "crystallization-station",
-];
-
 const NOQUEST_MARKERS: &[&str] = &[
     "you are either not on a quest",
     "you are not on a quest that involves this npc",
@@ -131,24 +102,7 @@ fn first_npc_html(outbound: &[OutboundCmd]) -> Option<String> {
 }
 
 fn html_has_service_link(html: &str) -> bool {
-    let lower = html.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
-        let start = from + rel + r#"action="bypass "#.len();
-        let rest = lower[start..].strip_prefix("-h ").unwrap_or(&lower[start..]);
-        let cmd = rest
-            .split(|c: char| c == '"' || c == ' ')
-            .next()
-            .unwrap_or("");
-        if SERVICE_BYPASS_PREFIXES
-            .iter()
-            .any(|p| cmd == *p || cmd.starts_with(p))
-        {
-            return true;
-        }
-        from = start;
-    }
-    false
+    npc_dialog::html_has_service_bypass(html)
 }
 
 fn html_has_quest_bypass(html: &str) -> bool {
@@ -404,7 +358,7 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
 
     let mut state = runtime.state.lock().unwrap();
     for (&self_id, &obj_id) in &self_to_obj {
-        let tmpl = state.npc_world.npcs[&obj_id].template.clone();
+        let tmpl = Arc::clone(&state.npc_world.npcs[&obj_id].template);
         let has_shop = !npc_shop_buy_lists::fetch_for_npc(self_id as i32).is_empty();
         let has_multisell = !multisell::fetch_for_npc(self_id).is_empty();
         let is_temple = admin::TEMPLE_PRIEST_IDS.contains(&self_id);
@@ -440,6 +394,12 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
                 if let Some(marker) = contains_any_ci(&html, NOQUEST_MARKERS) {
                     service_failures.push(format!(
                         "{self_id} ({}, {label}): SERVICE NPC returned noquest marker {marker:?}",
+                        tmpl.name
+                    ));
+                }
+                if let Some(marker) = contains_any_ci(&html, QUEST_REFUSAL_MARKERS) {
+                    service_failures.push(format!(
+                        "{self_id} ({}, {label}): SERVICE NPC returned quest refusal {marker:?}",
                         tmpl.name
                     ));
                 }
@@ -495,6 +455,23 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
                 if let Some(marker) = contains_any_ci(&html, QUEST_REFUSAL_MARKERS) {
                     refusal_failures.push(format!(
                         "{self_id} ({}, {label}): direct click returned quest refusal {marker:?}",
+                        tmpl.name
+                    ));
+                }
+                if handles_quest
+                    && !lower.contains(&format!("html {self_id}-quest"))
+                    && !lower.contains("gatekeeper-teleport")
+                    && !lower.contains("gatekeeper-quest")
+                    && !lower.contains("seven-signs")
+                    && !lower.contains("castle-")
+                    && !lower.contains("manor")
+                    && !lower.contains("olympiad")
+                    && !lower.contains("rift")
+                    && !lower.contains("fisherman")
+                    && !lower.contains("arena")
+                {
+                    quest_link_failures.push(format!(
+                        "{self_id} ({}, {label}): non-service quest NPC missing html {self_id}-quest link",
                         tmpl.name
                     ));
                 }
@@ -579,6 +556,10 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
         runtime.on_html_link(&mut state, 8, "html 7097-quest", &mut gq_out);
         let gq_html = first_npc_html(&gq_out).expect("Galladucci Q43 HTML");
         assert!(
+            html_has_quest_bypass(&gq_html),
+            "positive control failed: html_has_quest_bypass must match Q43 cond=4 page, got: {gq_html}"
+        );
+        assert!(
             gq_html.to_ascii_lowercase().contains("quest 43")
                 || gq_html.to_ascii_lowercase().contains("do you have the item"),
             "positive control failed: Galladucci QuestLink must open active Q43 cond=4, got: {gq_html}"
@@ -614,12 +595,65 @@ fn track1_worldwide_npc_dialog_and_service_oracle() {
     npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 8, lector_obj, &mut out);
     let l_html = first_npc_html(&out).expect("Lector HTML");
     assert!(l_html.to_ascii_lowercase().contains("buy-shop"), "Lector keeps shop menu");
+    assert!(l_html.to_ascii_lowercase().contains("html 7001-quest"), "Lector keeps Quest link");
+    assert!(!html_has_quest_bypass(&l_html), "Lector direct click must not be hijacked by Q258");
     let mut lq_out = Vec::new();
     runtime.on_html_link(&mut state, 8, "html 7001-quest", &mut lq_out);
     let lq_html = first_npc_html(&lq_out).expect("Lector Q258 HTML");
     assert!(
         lq_html.contains("Bring Wolf Pelts"),
         "positive control failed: Lector QuestLink must open active Q258, got: {lq_html}"
+    );
+
+    // Positive control 6: QUEST_REFUSAL_MARKERS matches a real ineligible refusal page on explicit QuestLink.
+    let talloth_obj = self_to_obj[&7141];
+    let mut out = Vec::new();
+    npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, talloth_obj, &mut out);
+    let t_idle_html = first_npc_html(&out).expect("Talloth idle HTML");
+    assert!(
+        t_idle_html.to_ascii_lowercase().contains("html 7141-quest")
+            && contains_any_ci(&t_idle_html, QUEST_REFUSAL_MARKERS).is_none(),
+        "Lv1 Human direct click on Talloth (7141) must show greeting + Quest link, got: {t_idle_html}"
+    );
+    let mut tq_refusal_out = Vec::new();
+    runtime.on_html_link(&mut state, 1, "html 7141-quest", &mut tq_refusal_out);
+    let t_refusal_html = first_npc_html(&tq_refusal_out).expect("Talloth refusal HTML");
+    assert!(
+        contains_any_ci(&t_refusal_html, QUEST_REFUSAL_MARKERS).is_some(),
+        "positive control failed: QUEST_REFUSAL_MARKERS must match Lv1 Human QuestLink refusal on Talloth (7141), got: {t_refusal_html}"
+    );
+
+    // Positive control 7: true-returning end-to-end test for has_started_quest_at_npc on non-service NPC (7141 Talloth).
+    let char2_id = state.sessions[&2].selected_char_id.unwrap();
+    let mut q3_vars = BTreeMap::new();
+    q3_vars.insert("cond".to_string(), "2".to_string());
+    {
+        let mut st = runtime.store.lock().unwrap();
+        st.apply_quest_step_with_extras(
+            char2_id,
+            3,
+            "created",
+            &empty_vars,
+            "started",
+            &q3_vars,
+            &[],
+            &[],
+            0,
+            0,
+            None,
+            78,
+            &QuestStepExtras::default(),
+        )
+        .unwrap();
+    }
+    state.sessions.get_mut(&2).unwrap().quest_states.clear();
+    state.sessions.get_mut(&2).unwrap().quest_states_loaded = false;
+    let mut out = Vec::new();
+    npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 2, talloth_obj, &mut out);
+    let t_active_html = first_npc_html(&out).expect("Talloth active Q3 HTML");
+    assert!(
+        !t_active_html.contains("Greetings, traveler.") && t_active_html.contains("Talloth"),
+        "positive control failed: active started Q3 cond=2 on non-service NPC Talloth (7141) must route to QuestDirect, got: {t_active_html}"
     );
 
     assert!(

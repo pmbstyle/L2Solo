@@ -73,7 +73,6 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "rift",
     "olympiad",
     "castle-",
-    "clan-hall",
     "newbie_buff",
     "henna",
     "second-profession",
@@ -84,7 +83,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
 ];
 
 /// Returns `true` when `html` contains any primary service bypass link.
-fn html_has_service_bypass(html: &str) -> bool {
+pub(super) fn html_has_service_bypass(html: &str) -> bool {
     let lower = html.to_ascii_lowercase();
     let mut from = 0;
     while let Some(rel) = lower[from..].find(r#"action="bypass "#) {
@@ -94,10 +93,7 @@ fn html_has_service_bypass(html: &str) -> bool {
             .split(|c: char| c == '"' || c == ' ')
             .next()
             .unwrap_or("");
-        if SERVICE_BYPASS_PREFIXES
-            .iter()
-            .any(|p| cmd == *p || cmd.starts_with(p))
-        {
+        if SERVICE_BYPASS_PREFIXES.iter().any(|p| cmd.starts_with(p)) {
             return true;
         }
         from = start;
@@ -512,9 +508,6 @@ pub(super) fn on_npc_talk(
     let has_multisell = !multisell::fetch_for_npc(npc_self_id).is_empty();
     let is_dual_sword = multisell::is_dual_sword_smith(npc_self_id);
     let is_temple_priest = super::admin::is_temple_priest(npc_self_id);
-    let has_default_html = world_data
-        .html_pages
-        .contains_key(&npc_self_id.to_string());
     let has_service_html_bypass = world_data
         .html_pages
         .get(&npc_self_id.to_string())
@@ -532,7 +525,7 @@ pub(super) fn on_npc_talk(
     // the player has an active ("started") quest there; unstarted/ineligible/
     // completed quests remain reachable via the explicit Quest link so players
     // never see false quest refusals on a normal NPC click.
-    let has_active_or_eligible_quest = if !has_primary_service(service) && has_quest {
+    let has_quest_dialog = if !has_primary_service(service) && has_quest {
         super::quests::has_started_quest_at_npc(store, state, conn_id, npc_self_id)
     } else {
         false
@@ -541,8 +534,7 @@ pub(super) fn on_npc_talk(
         click: NpcClickKind::DirectTalk,
         service,
         npc_handles_quest: has_quest,
-        has_active_or_eligible_quest,
-        has_default_html,
+        has_quest_dialog,
     });
 
     match route {
@@ -694,11 +686,7 @@ fn handle_bypass_html(
                         click: NpcClickKind::QuestLink,
                         service: PrimaryServiceFlags::default(),
                         npc_handles_quest: super::quests::handles_npc(talk.self_id),
-                        has_active_or_eligible_quest: has_talk,
-                        has_default_html: runtime
-                            .world_data
-                            .html_pages
-                            .contains_key(&talk.self_id.to_string()),
+                        has_quest_dialog: has_talk,
                     });
                     if matches!(route, NpcDialogRoute::QuestDirect)
                         && super::quests::on_talk(

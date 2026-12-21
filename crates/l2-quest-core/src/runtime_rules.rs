@@ -454,13 +454,19 @@ pub const fn has_primary_service(flags: PrimaryServiceFlags) -> bool {
 }
 
 /// Pure routing inputs for opening or linking an NPC dialog (`quest.talk_selection`).
+///
+/// `has_quest_dialog` reflects the caller's click mode:
+/// - On `DirectTalk`, populated by `quests::has_started_quest_at_npc` (in-progress
+///   `"started"` quests only, so unstarted/ineligible/completed quests never hijack
+///   or emit refusal text on a normal NPC click).
+/// - On `QuestLink`, populated by `quests::has_talk` (started, completed, or
+///   start-NPC candidates).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcDialogFacts {
     pub click: NpcClickKind,
     pub service: PrimaryServiceFlags,
     pub npc_handles_quest: bool,
-    pub has_active_or_eligible_quest: bool,
-    pub has_default_html: bool,
+    pub has_quest_dialog: bool,
 }
 
 /// Deterministic dialog route emitted by `decide_npc_dialog_route`.
@@ -477,17 +483,17 @@ pub enum NpcDialogRoute {
 }
 
 /// Decides how an NPC click or explicit `Quest` link routes (`C4Spec/QuestRuntime.lean`):
-/// - `QuestLink`: opens `QuestDirect` iff `has_active_or_eligible_quest`, else `NoQuestRefusal`.
+/// - `QuestLink`: opens `QuestDirect` iff `npc_handles_quest && has_quest_dialog`, else `NoQuestRefusal`.
 /// - `DirectTalk`:
 ///   - Warehouse NPCs always route to `Warehouse { quest_link: npc_handles_quest }`.
 ///   - Any other primary-service NPC always routes to `DefaultGreeting { quest_link: npc_handles_quest }`.
-///   - Non-service NPCs route to `QuestDirect` iff `npc_handles_quest && has_active_or_eligible_quest`,
+///   - Non-service NPCs route to `QuestDirect` iff `npc_handles_quest && has_quest_dialog`,
 ///     otherwise `DefaultGreeting { quest_link: npc_handles_quest }` (never `NoQuestRefusal`).
 #[inline]
 pub const fn decide_npc_dialog_route(facts: NpcDialogFacts) -> NpcDialogRoute {
     match facts.click {
         NpcClickKind::QuestLink => {
-            if facts.has_active_or_eligible_quest {
+            if facts.npc_handles_quest && facts.has_quest_dialog {
                 NpcDialogRoute::QuestDirect
             } else {
                 NpcDialogRoute::NoQuestRefusal
@@ -502,7 +508,7 @@ pub const fn decide_npc_dialog_route(facts: NpcDialogFacts) -> NpcDialogRoute {
                 NpcDialogRoute::DefaultGreeting {
                     quest_link: facts.npc_handles_quest,
                 }
-            } else if facts.npc_handles_quest && facts.has_active_or_eligible_quest {
+            } else if facts.npc_handles_quest && facts.has_quest_dialog {
                 NpcDialogRoute::QuestDirect
             } else {
                 NpcDialogRoute::DefaultGreeting {
@@ -837,8 +843,7 @@ mod tests {
                     click: NpcClickKind::DirectTalk,
                     service: svc,
                     npc_handles_quest: true,
-                    has_active_or_eligible_quest: true,
-                    has_default_html: true,
+                    has_quest_dialog: true,
                 }),
                 NpcDialogRoute::DefaultGreeting { quest_link: true }
             );
@@ -849,51 +854,56 @@ mod tests {
                 click: NpcClickKind::DirectTalk,
                 service: wh,
                 npc_handles_quest: true,
-                has_active_or_eligible_quest: true,
-                has_default_html: false,
+                has_quest_dialog: true,
             }),
             NpcDialogRoute::Warehouse { quest_link: true }
         );
-        // Non-service NPC with NO eligible quest ALWAYS returns DefaultGreeting (never NoQuestRefusal).
+        // Non-service NPC with NO quest dialog ALWAYS returns DefaultGreeting (never NoQuestRefusal).
         assert_eq!(
             decide_npc_dialog_route(NpcDialogFacts {
                 click: NpcClickKind::DirectTalk,
                 service: none,
                 npc_handles_quest: true,
-                has_active_or_eligible_quest: false,
-                has_default_html: false,
+                has_quest_dialog: false,
             }),
             NpcDialogRoute::DefaultGreeting { quest_link: true }
         );
-        // Positive control: non-service NPC WITH active/eligible quest routes to QuestDirect.
+        // Positive control: non-service NPC WITH quest dialog routes to QuestDirect.
         assert_eq!(
             decide_npc_dialog_route(NpcDialogFacts {
                 click: NpcClickKind::DirectTalk,
                 service: none,
                 npc_handles_quest: true,
-                has_active_or_eligible_quest: true,
-                has_default_html: false,
+                has_quest_dialog: true,
             }),
             NpcDialogRoute::QuestDirect
         );
-        // Positive controls on explicit QuestLink: eligible -> QuestDirect, ineligible -> NoQuestRefusal.
+        // Positive controls on explicit QuestLink: handled+eligible -> QuestDirect,
+        // unhandled or ineligible -> NoQuestRefusal.
         assert_eq!(
             decide_npc_dialog_route(NpcDialogFacts {
                 click: NpcClickKind::QuestLink,
                 service: multisell,
                 npc_handles_quest: true,
-                has_active_or_eligible_quest: true,
-                has_default_html: true,
+                has_quest_dialog: true,
             }),
             NpcDialogRoute::QuestDirect
+        );
+        assert_eq!(
+            decide_npc_dialog_route(NpcDialogFacts {
+                click: NpcClickKind::QuestLink,
+                service: multisell,
+                npc_handles_quest: false,
+                has_quest_dialog: true,
+            }),
+            NpcDialogRoute::NoQuestRefusal
         );
         assert_eq!(
             decide_npc_dialog_route(NpcDialogFacts {
                 click: NpcClickKind::QuestLink,
                 service: none,
                 npc_handles_quest: false,
-                has_active_or_eligible_quest: false,
-                has_default_html: false,
+                has_quest_dialog: false,
             }),
             NpcDialogRoute::NoQuestRefusal
         );

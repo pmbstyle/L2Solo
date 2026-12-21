@@ -1419,7 +1419,7 @@ theorem directTalk_service_never_quest (f : NpcDialogFacts)
 
 theorem directTalk_noEligibleQuest_never_questOrRefusal (f : NpcDialogFacts)
     (hc : f.click = .directTalk)
-    (hq : f.hasActiveOrEligibleQuest = false) :
+    (hq : f.hasQuestDialog = false) :
     routeNpcDialog f ≠ .questDirect ∧ routeNpcDialog f ≠ .noQuestRefusal := by
   simp only [routeNpcDialog, hc, hq, Bool.and_false]
   split
@@ -1429,7 +1429,7 @@ theorem directTalk_noEligibleQuest_never_questOrRefusal (f : NpcDialogFacts)
 theorem directTalk_nonService_noEligibleQuest_defaultGreeting (f : NpcDialogFacts)
     (hns : hasPrimaryService f.service = false)
     (hc : f.click = .directTalk)
-    (hq : f.hasActiveOrEligibleQuest = false) :
+    (hq : f.hasQuestDialog = false) :
     routeNpcDialog f = .defaultGreeting f.npcHandlesQuest := by
   have hnw : f.service.isWarehouse = false := by
     cases hw : f.service.isWarehouse with
@@ -1449,14 +1449,21 @@ theorem directTalk_never_noQuestRefusal (f : NpcDialogFacts)
 
 theorem questLink_noEligibleQuest_noQuestRefusal (f : NpcDialogFacts)
     (hc : f.click = .questLink)
-    (hq : f.hasActiveOrEligibleQuest = false) :
+    (hq : f.hasQuestDialog = false) :
     routeNpcDialog f = .noQuestRefusal := by
   simp [routeNpcDialog, hc, hq]
 
+theorem questLink_unhandledNpc_noQuestRefusal (f : NpcDialogFacts)
+    (hc : f.click = .questLink)
+    (hn : f.npcHandlesQuest = false) :
+    routeNpcDialog f = .noQuestRefusal := by
+  simp [routeNpcDialog, hc, hn]
+
 theorem questLink_eligibleQuest_questDirect (f : NpcDialogFacts)
     (hc : f.click = .questLink)
-    (hq : f.hasActiveOrEligibleQuest = true) :
+    (hn : f.npcHandlesQuest = true)
+    (hq : f.hasQuestDialog = true) :
     routeNpcDialog f = .questDirect := by
-  simp [routeNpcDialog, hc, hq]
+  simp [routeNpcDialog, hc, hn, hq]
 
 end C4Spec.Proofs.QuestRuntime
