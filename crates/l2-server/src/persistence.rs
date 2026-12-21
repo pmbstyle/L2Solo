@@ -3435,22 +3435,68 @@ impl WorldStore {
                 ])
                 .map_err(sql_err)?;
             }
-            // Mirror promoted class ids into characters.classId in the same
-            // transaction (no bot_life_state schema change). The WHERE guard
-            // keeps unchanged rows cheap.
+            // Mirror promoted class ids and live progression into characters in
+            // the same transaction (no bot_life_state schema change). The WHERE
+            // guard keeps unchanged rows cheap.
             let mut class_stmt = tx
                 .prepare_cached(
-                    "UPDATE characters SET classId = ?1 WHERE id = ?2 AND classId <> ?1",
+                    "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = ?4 \
+                     WHERE id = ?5 AND (classId <> ?1 OR level <> ?2 OR exp <> ?3 OR sp <> ?4)",
                 )
                 .map_err(sql_err)?;
             for row in rows {
                 class_stmt
-                    .execute(params![row.class_id, row.character_id])
+                    .execute(params![
+                        row.class_id,
+                        row.level,
+                        row.exp,
+                        row.sp,
+                        row.character_id
+                    ])
                     .map_err(sql_err)?;
             }
         }
         tx.commit().map_err(sql_err)?;
         Ok(())
+    }
+
+    /// Atomically promotes a bot clan from `expected_level` to `next_level` while
+    /// updating the leader's `bot_life_state.{sp, adena}` and `characters.sp` in
+    /// one `IMMEDIATE` transaction so a crash cannot grant a free clan level-up.
+    pub fn level_up_bot_clan_atomic(
+        &mut self,
+        clan_id: i64,
+        expected_level: i32,
+        next_level: i32,
+        leader_id: i64,
+        new_sp: i64,
+        new_adena: i64,
+    ) -> io::Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let updated = tx
+            .execute(
+                "UPDATE clans SET level = ?1 WHERE id = ?2 AND level = ?3",
+                params![next_level, clan_id, expected_level],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE bot_life_state SET sp = ?1, adena = ?2 WHERE characterId = ?3",
+            params![new_sp, new_adena, leader_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE characters SET sp = ?1 WHERE id = ?2",
+            params![new_sp, leader_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(true)
     }
 
     pub fn create_character(
@@ -15484,7 +15530,6 @@ mod tests {
         assert_eq!(trade_item_total(&s, a_id, 57), 10);
         assert_eq!(trade_item_total(&s, a_id, 10), 2);
     }
-
 
     #[test]
     fn death_restore_rounding_percent_extremes_and_db_credit_semantics() {

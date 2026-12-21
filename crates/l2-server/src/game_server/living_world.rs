@@ -18,12 +18,14 @@ use l2_bot_policy_core::name_gen::{name_for, BotNameBase};
 use l2_bot_travel_core::cold_trip_safety::{
     trip_position_at, trip_run_ms, trip_town_plan, TownPlanOut,
 };
+use l2_bot_population_core::clan_party_rules::intake_parse_mix;
+use l2_clan_core::lifecycle::{check_clan_level_up, clan_level_requirement, CLAN_MAX_LEVEL};
 use l2_clan_core::rules::{member_limit, validate_clan_name};
 use l2_cold_resolver_core::cold_seeder_gov::base_for_index;
 use l2_population_state_core::party_status_retention::normalize_membership;
 use l2_spot_eval_core::town_ways::flat_dist;
 use l2_wish_core::admit::{admit_gear, AdmitParams};
-use l2_cold_world_core::rewards::mob_experience_rewards;
+use l2_cold_world_core::rewards::{calc_acquired_exp, mob_experience_rewards};
 use l2_cold_world_core::rng::{ColdRng, FastRng};
 use l2_progression_verified::resolve_exp_progression;
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
@@ -40,6 +42,63 @@ use super::geodata::NativeGeodata;
 use super::SimulationConfig;
 
 const REGIONS: [&str; 5] = ["human", "elf", "dark_elf", "orc", "dwarf"];
+const DEFAULT_CLASS_MIX: &str = "humanFighter:18,humanMystic:4,elfFighter:16,elfMystic:6,darkFighter:17,darkMystic:6,orcFighter:16,orcMystic:5,dwarf:12";
+
+fn region_and_race_for_base_class(class_id: u32) -> (&'static str, i32) {
+    match class_id {
+        0 | 10 => ("human", 0),
+        18 | 25 => ("elf", 1),
+        31 | 38 => ("dark_elf", 2),
+        44 | 49 => ("orc", 3),
+        53 => ("dwarf", 4),
+        _ => ("human", 0),
+    }
+}
+
+/// Deterministically selects `(region, base_class_id)` according to `BotPopulation.classMix`.
+/// Falls back to `DEFAULT_CLASS_MIX` when the configured mix is empty or invalid.
+fn pick_weighted_class_and_region(class_mix: &str, seq: u64) -> (&'static str, u32) {
+    let weights = intake_parse_mix(class_mix)
+        .or_else(|_| intake_parse_mix(DEFAULT_CLASS_MIX))
+        .unwrap_or_default();
+    let total: f64 = weights
+        .iter()
+        .filter(|w| w.weight.is_finite() && w.weight > 0.0)
+        .map(|w| w.weight)
+        .sum();
+    if total <= 0.0 {
+        let region = REGIONS[(seq % REGIONS.len() as u64) as usize];
+        return (
+            region,
+            match region {
+                "elf" => 18,
+                "dark_elf" => 31,
+                "orc" => 44,
+                "dwarf" => 53,
+                _ => 0,
+            },
+        );
+    }
+    // Use low-discrepancy golden-ratio sampling so small populations mirror weights closely.
+    let u = ((seq as f64 + 0.5) * 0.618_033_988_749_895).fract();
+    let target = u * total;
+    let mut acc = 0.0;
+    let mut chosen = weights
+        .iter()
+        .find(|w| w.weight.is_finite() && w.weight > 0.0)
+        .map_or(0, |w| w.class_id);
+    for w in &weights {
+        if !(w.weight.is_finite() && w.weight > 0.0) {
+            continue;
+        }
+        acc += w.weight;
+        chosen = w.class_id;
+        if target < acc {
+            break;
+        }
+    }
+    (region_and_race_for_base_class(chosen).0, chosen)
+}
 pub(super) const RESOLVE_MS: i64 = 5_000;
 const PERSIST_INTERVAL_MS: i64 = 15_000;
 const MAX_DT_MS: i64 = 300_000;
@@ -232,6 +291,7 @@ struct PendingSpawn {
     region: &'static str,
     local_index: u64,
     level_hint: Option<i32>,
+    class_id_override: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -245,6 +305,11 @@ struct GeodataRequest {
 struct GeodataResult {
     castle_id: u32,
     route: Option<Vec<(i32, i32, i32)>>,
+}
+
+enum PersistCmd {
+    Upsert(Vec<BotLifeRow>),
+    Barrier(std::sync::mpsc::SyncSender<()>),
 }
 
 #[derive(Default)]
@@ -283,7 +348,7 @@ pub(super) struct LivingWorld {
     pending_spawns: Vec<PendingSpawn>,
     geodata_tx: Option<std::sync::mpsc::Sender<GeodataRequest>>,
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
-    persist_tx: Option<std::sync::mpsc::Sender<Vec<BotLifeRow>>>,
+    persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -311,17 +376,21 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
             let Some(tmpl) = world.npc_templates.get(&spawn.self_id) else {
                 continue;
             };
-            if !tmpl.is_attackable() || tmpl.raid_boss || tmpl.level <= 0 {
+            if !tmpl.is_attackable()
+                || tmpl.raid_boss
+                || tmpl.level <= 0
+                || !tmpl.exp.is_finite()
+                || tmpl.exp <= 0.0
+            {
                 continue;
             }
             let Some(coord) = spawn.coords.first() else {
                 continue;
             };
             // Cold bots hunt the same Strong Type-adjusted NPC values as the
-            // pre-cutover JS cold path (`ColdCombatProfile.adjustedNpcStat` +
-            // `NpcColdRecord.max_hp_mul`): scaled max HP, reward EXP coefficient
-            // (`tmpl.exp`, a level^2 coefficient) and base SP. The pre-existing
-            // cold-bot level^2 approximation (issue 302) is unchanged.
+            // hot-player path: apply the C4 level^2 factor (`calc_acquired_exp`)
+            // once when building the spot so `mob_experience_rewards` receives
+            // full base EXP rather than the raw per-level^2 coefficient.
             let max_hp_mul = tmpl.strong_type_max_hp_mul;
             spots.push(BotSpot {
                 key: format!("native_spot_{}_{}", spawn.self_id, spots.len()),
@@ -331,7 +400,7 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
                 npc_id: spawn.self_id,
                 npc_name: tmpl.name.clone(),
                 npc_level: f64::from(tmpl.level),
-                npc_exp: tmpl.exp * max_hp_mul,
+                npc_exp: calc_acquired_exp(tmpl.level, tmpl.exp) * max_hp_mul,
                 npc_sp: tmpl.sp as f64 * max_hp_mul,
                 npc_max_hp: tmpl.effective_max_hp(),
             });
@@ -510,6 +579,7 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
     }
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn make_bot(
     world: &LoadedWorldData,
@@ -522,24 +592,59 @@ fn make_bot(
     now_ms: i64,
     max_level: u32,
 ) -> Option<BotState> {
+    make_bot_with_class(
+        world,
+        spots,
+        store,
+        seq,
+        region,
+        local_index,
+        level_hint,
+        now_ms,
+        max_level,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_bot_with_class(
+    world: &LoadedWorldData,
+    spots: &[BotSpot],
+    store: &Arc<Mutex<WorldStore>>,
+    seq: u64,
+    region: &str,
+    local_index: u64,
+    level_hint: Option<i32>,
+    now_ms: i64,
+    max_level: u32,
+    class_id_override: Option<u32>,
+) -> Option<BotState> {
     let base = base_for_index(local_index as f64, &format!("bot_{seq}"), Some(region))?;
-    let is_dwarf = base.race == 4;
+    let base_class_id = class_id_override.unwrap_or(base.class_id.max(0) as u32);
+    let race = if class_id_override.is_some() {
+        region_and_race_for_base_class(base_class_id).1
+    } else {
+        base.race
+    };
+    let is_dwarf = race == 4;
+    let level = level_hint
+        .unwrap_or_else(|| 1 + (hash64(seq) % 8) as i32)
+        .clamp(1, max_level.max(1) as i32);
+    // Resolve 1st/2nd/3rd professions for freshly seeded high-level bots immediately.
+    let class_id = resolve_profession_class(base_class_id, level, seq as i64);
     let role = infer_role(&ActorRoleInput {
-        class_id: Some(i64::from(base.class_id)),
-        level: Some(1.0),
-        bot_character_id: None,
+        class_id: Some(i64::from(class_id)),
+        level: None,
+        bot_character_id: Some(seq as i64),
     })
     .to_string();
     let service_crafter = is_dwarf && matches!(role.as_str(), "crafter" | "spoiler" | "vendor");
     let name_base = BotNameBase {
-        class_id: f64::from(base.class_id),
+        class_id: f64::from(class_id),
         race_is_dwarf: is_dwarf,
         role_lower: role.as_str(),
         service_crafter,
     };
-    let level = level_hint
-        .unwrap_or_else(|| 1 + (hash64(seq) % 8) as i32)
-        .clamp(1, max_level.max(1) as i32);
     // Match JS GeneratedColdSeeder: a bot at level L starts with the cumulative
     // EXP threshold for L, so ProgressionCap levelForExperience preserves L.
     let baseline_exp = world
@@ -547,9 +652,8 @@ fn make_bot(
         .experience()
         .exp_for_level(level.max(1) as u32)
         .unwrap_or(0) as i64;
-    let class_id = base.class_id.max(0) as u32;
     let (max_hp, max_mp, _) = world.vitals_for(class_id, level.max(1) as u32);
-    let spawn = spawn_point_for(world, class_id, base.race, seq);
+    let spawn = spawn_point_for(world, class_id, race, seq);
     let town = l2_bot_ops_core::leveling_routes::regional_town(
         f64::from(spawn.0),
         f64::from(spawn.1),
@@ -579,7 +683,7 @@ fn make_bot(
         account: account.clone(),
         name: name.clone(),
         class_id,
-        race: base.race,
+        race,
         sex: base.sex as i32,
         level,
         exp: baseline_exp,
@@ -631,10 +735,13 @@ fn make_bot(
         route: Vec::new(),
     };
     apply_spot(&mut bot, spots, seq ^ 0x9e37);
-    // Merchants: every ninth bot, or dwarf crafters, run an AFK store in town.
-    let merchant = matches!(role.as_str(), "crafter" | "spoiler" | "vendor")
-        || is_dwarf
-        || seq.is_multiple_of(9);
+    // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
+    // town; the remaining dwarves hunt, level, and advance into 1st/2nd professions.
+    let merchant = if is_dwarf {
+        seq.is_multiple_of(3)
+    } else {
+        seq.is_multiple_of(12)
+    };
     if merchant {
         bot.activity = "merchant".to_string();
         if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
@@ -1217,20 +1324,21 @@ impl LivingWorld {
         }
 
         if self.bots.is_empty() {
-            let per_race = config.bot_population.starter_bots_per_race.min(200);
+            let total_starters = config.bot_population.starter_bots_per_race.min(200) as u64 * 5;
+            let class_mix = &config.bot_population.class_mix;
             let mut queued = 0u64;
-            for region in REGIONS.iter() {
-                for i in 0..per_race as u64 {
-                    let seq = self.bot_seq;
-                    self.bot_seq += 1;
-                    self.pending_spawns.push(PendingSpawn {
-                        seq,
-                        region,
-                        local_index: i,
-                        level_hint: None,
-                    });
-                    queued += 1;
-                }
+            for i in 0..total_starters {
+                let seq = self.bot_seq;
+                self.bot_seq += 1;
+                let (region, class_id) = pick_weighted_class_and_region(class_mix, seq);
+                self.pending_spawns.push(PendingSpawn {
+                    seq,
+                    region,
+                    local_index: i,
+                    level_hint: None,
+                    class_id_override: Some(class_id),
+                });
+                queued += 1;
             }
             self.push_event("population", format!("Seeded {queued} bots"), now_ms, 1);
             self.next_wave_ms = now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
@@ -1278,14 +1386,21 @@ impl LivingWorld {
     ) {
         // Off-tick bot life persistence.
         if self.persist_tx.is_none() {
-            let (tx, rx) = std::sync::mpsc::channel::<Vec<BotLifeRow>>();
+            let (tx, rx) = std::sync::mpsc::channel::<PersistCmd>();
             let store_bg = Arc::clone(store);
             let spawned = std::thread::Builder::new()
                 .name("l2-bot-persist".to_string())
                 .spawn(move || {
-                    while let Ok(batch) = rx.recv() {
-                        if let Ok(mut st) = store_bg.lock() {
-                            let _ = st.upsert_bot_life_states(&batch);
+                    while let Ok(cmd) = rx.recv() {
+                        match cmd {
+                            PersistCmd::Upsert(batch) => {
+                                if let Ok(mut st) = store_bg.lock() {
+                                    let _ = st.upsert_bot_life_states(&batch);
+                                }
+                            }
+                            PersistCmd::Barrier(ack) => {
+                                let _ = ack.send(());
+                            }
                         }
                     }
                 })
@@ -1337,7 +1452,7 @@ impl LivingWorld {
         let take = self.pending_spawns.len().min(MAX_SPAWNS_PER_TICK);
         for _ in 0..take {
             let pending = self.pending_spawns.remove(0);
-            if let Some(bot) = make_bot(
+            if let Some(bot) = make_bot_with_class(
                 world,
                 &self.spots,
                 store,
@@ -1347,6 +1462,7 @@ impl LivingWorld {
                 pending.level_hint,
                 now_ms,
                 max_level,
+                pending.class_id_override,
             ) {
                 self.add_bot(bot);
             }
@@ -1368,13 +1484,14 @@ impl LivingWorld {
             .min(pop.max_playing_population.max(1)) as usize;
         let batch = pop.generated_cold_batch_size.max(1) as usize;
         let mut queued = 0usize;
+        let class_mix = &pop.class_mix;
         for _ in 0..batch {
             if self.bots.len() + self.pending_spawns.len() >= cap {
                 break;
             }
             let seq = self.bot_seq;
-            let region = REGIONS[(seq % REGIONS.len() as u64) as usize];
-            let local_index = seq / REGIONS.len() as u64;
+            let (region, class_id) = pick_weighted_class_and_region(class_mix, seq);
+            let local_index = seq;
             let level_hint = Some(1 + (hash64(seq ^ 0xABCD) % 45) as i32);
             self.bot_seq += 1;
             self.pending_spawns.push(PendingSpawn {
@@ -1382,6 +1499,7 @@ impl LivingWorld {
                 region,
                 local_index,
                 level_hint,
+                class_id_override: Some(class_id),
             });
             queued += 1;
         }
@@ -1703,7 +1821,7 @@ impl LivingWorld {
                 .map(|bot| bot_life_row(bot, now_ms))
                 .collect();
             if let Some(tx) = &self.persist_tx {
-                let _ = tx.send(rows);
+                let _ = tx.send(PersistCmd::Upsert(rows));
             } else if let Ok(mut st) = store.lock() {
                 let _ = st.upsert_bot_life_states(&rows);
             }
@@ -1810,23 +1928,74 @@ impl LivingWorld {
         if !clan_cfg.enabled {
             return;
         }
-        // Promote bot clan levels from their members' average level so an
-        // active clan can reach the C4 siege minimum (level 4) as it levels.
+        // Monotonic C4 clan level-up via `l2_clan_core::lifecycle::check_clan_level_up`
+        // (capped at CLAN_MAX_LEVEL = 5; never decreases when low-level members join).
+        let mut level_up_events: Vec<String> = Vec::new();
+        let mut barrier_flushed = false;
         for clan in &mut self.clans {
-            let sum: i64 = clan
-                .members
-                .iter()
-                .filter_map(|id| self.by_id.get(id).map(|&i| self.bots[i].level as i64))
-                .sum();
-            let members = clan.members.len().max(1) as i64;
-            let avg_level = sum / members;
-            let level = (avg_level / 6).clamp(0, 8) as i32;
-            if level != clan.level {
-                clan.level = level;
-                if let Ok(mut st) = store.lock() {
-                    let _ = st.set_clan_level(clan.id, level);
+            if clan.level >= CLAN_MAX_LEVEL {
+                continue;
+            }
+            let Some(&leader_idx) = self.by_id.get(&clan.leader_id) else {
+                continue;
+            };
+            let Some(req) = clan_level_requirement(clan.level) else {
+                continue;
+            };
+            let leader = &self.bots[leader_idx];
+            // Cold-sim proof item eligibility: clans earn proof items once the
+            // leader reaches the corresponding C4 quest/hunt tier.
+            let proof_item_id = match clan.level {
+                2 if leader.level >= 35 => req.item_id,
+                3 if leader.level >= 40 => req.item_id,
+                4 if leader.level >= 50 => req.item_id,
+                _ => None,
+            };
+            if let Ok(outcome) = check_clan_level_up(
+                clan.level,
+                true,
+                false,
+                leader.sp,
+                leader.adena,
+                proof_item_id,
+            ) {
+                // Fence queued async bot-life batches before writing leader SP/Adena
+                // synchronously so stale snapshots cannot overwrite the debit.
+                if !barrier_flushed {
+                    if let Some(tx) = &self.persist_tx {
+                        let (ack_tx, ack_rx) = std::sync::mpsc::sync_channel(1);
+                        if tx.send(PersistCmd::Barrier(ack_tx)).is_ok() {
+                            let _ = ack_rx.recv();
+                        }
+                    }
+                    barrier_flushed = true;
+                }
+                let committed = store
+                    .lock()
+                    .ok()
+                    .and_then(|mut st| {
+                        st.level_up_bot_clan_atomic(
+                            clan.id,
+                            clan.level,
+                            outcome.next_level,
+                            clan.leader_id,
+                            outcome.sp_after,
+                            outcome.adena_after,
+                        )
+                        .ok()
+                    })
+                    .unwrap_or(false);
+                if committed {
+                    let leader = &mut self.bots[leader_idx];
+                    leader.sp = outcome.sp_after;
+                    leader.adena = outcome.adena_after;
+                    clan.level = outcome.next_level;
+                    level_up_events.push(format!("Clan {} leveled up to {}", clan.name, clan.level));
                 }
             }
+        }
+        for msg in level_up_events {
+            self.push_event("clan", msg, now_ms, 2);
         }
         let quorum = clan_cfg.founder_quorum.max(2) as usize;
         let mut candidates: Vec<usize> = self
@@ -2119,28 +2288,31 @@ impl LivingWorld {
         if self.raid_fights.len() >= 2 {
             return;
         }
-        // Pick an alive raid boss and a party close to its level.
-        let Some(boss_idx) = self.raid_bosses.iter().position(|b| b.alive) else {
-            return;
-        };
-        let boss = &self.raid_bosses[boss_idx];
-        let boss_level = f64::from(boss.level);
-        let party = self
-            .parties
-            .iter()
-            .find(|p| {
+        // Scan every alive raid boss not currently engaged and match an eligible party within +-12 levels.
+        let mut chosen: Option<(usize, SimParty)> = None;
+        for (boss_idx, boss) in self.raid_bosses.iter().enumerate() {
+            if !boss.alive || self.raid_fights.iter().any(|f| f.boss_idx == boss_idx) {
+                continue;
+            }
+            let boss_level = f64::from(boss.level);
+            if let Some(party) = self.parties.iter().find(|p| {
                 !self.raid_fights.iter().any(|f| f.party_id == p.id)
                     && p.members.iter().all(|id| {
                         self.by_id.get(id).is_some_and(|&i| {
                             let b = &self.bots[i];
-                            (f64::from(b.level) - boss_level).abs() <= 12.0 && !b.observing_raid.is_some()
+                            (f64::from(b.level) - boss_level).abs() <= 12.0
+                                && b.observing_raid.is_none()
                         })
                     })
-            })
-            .cloned();
-        let Some(party) = party else {
+            }) {
+                chosen = Some((boss_idx, party.clone()));
+                break;
+            }
+        }
+        let Some((boss_idx, party)) = chosen else {
             return;
         };
+        let boss = &self.raid_bosses[boss_idx];
         let dps: f64 = party
             .members
             .iter()
@@ -2457,21 +2629,76 @@ impl LivingWorld {
             (listing.store_type, listing.self_id, listing.price, listing.id)
         });
 
-        // Simulate occasional trades: matched buy/sell listings around the median.
         let sell_listings: Vec<usize> = order
             .iter()
             .copied()
             .filter(|&i| self.market[i].store_type == 1)
             .collect();
-        if sell_listings.len() >= 2 {
+        // Simulate strictly conservative AFK trades: a real buyer must afford
+        // the purchase (verified via l2_economy_verified::transfer_adena),
+        // Adena transfers buyer -> seller with zero minting, and seller stock
+        // decrements (closing the shop when sold out).
+        if !sell_listings.is_empty() && self.bots.len() >= 2 {
             let seed = hash64((now_ms as u64) ^ 0xC0FFEE);
             let target_idx = sell_listings[(seed % sell_listings.len() as u64) as usize];
-            let listing = &self.market[target_idx];
-            let count = listing.count.min(5 + (seed % 10) as i64).max(1);
-            let adena = count.saturating_mul(listing.price);
+            let listing = self.market[target_idx].clone();
+            let seller_id = listing.owner_id;
+            let Some(&seller_idx) = self.by_id.get(&seller_id) else {
+                return;
+            };
+            let current_stock = market_stock_for_bot(&self.bots[seller_idx]);
+            let count = current_stock.min(5 + (seed % 10) as i64).max(0);
+            if count <= 0 || listing.price <= 0 {
+                return;
+            }
+            let Some(adena) = count.checked_mul(listing.price) else {
+                return;
+            };
+            let seller_adena = self.bots[seller_idx].adena;
+            if seller_adena < 0 {
+                return;
+            }
+            let start = (hash64((now_ms as u64) ^ (self.market_trades << 8))
+                % self.bots.len() as u64) as usize;
+            let scan = self.bots.len().min(128);
+            let buyer_opt = (0..scan).find_map(|offset| {
+                let idx = (start + offset) % self.bots.len();
+                let b = &self.bots[idx];
+                if b.id == seller_id || b.adena < adena || b.adena < 0 {
+                    return None;
+                }
+                let next = l2_economy_verified::transfer_adena(
+                    b.adena as u64,
+                    seller_adena as u64,
+                    adena as u64,
+                )?;
+                Some((idx, next))
+            });
+            let Some((buyer_idx, next)) = buyer_opt else {
+                return;
+            };
+            self.bots[buyer_idx].adena = next.from_adena as i64;
+            self.bots[seller_idx].adena = next.to_adena as i64;
+            let buyer_id = self.bots[buyer_idx].id;
+            let buyer_name = self.bots[buyer_idx].name.clone();
+            let remaining_stock = current_stock.saturating_sub(count);
+            self.bots[seller_idx].market_stock = Some(remaining_stock);
+            self.bots[seller_idx].market_revision =
+                self.bots[seller_idx].market_revision.saturating_add(1);
+            if remaining_stock == 0 {
+                self.bots[seller_idx].merchant_title = None;
+                self.bots[seller_idx].activity = "hunting".to_string();
+                let salt = (seller_id as u64) ^ (now_ms as u64);
+                apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
+                reset_bot_resolve_window(&mut self.bots[seller_idx], now_ms);
+                self.market.retain(|l| l.owner_id != seller_id);
+            } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
+                l.count = remaining_stock;
+            }
+
             let item_id = listing.self_id;
-            let item_name = listing.name.clone();
-            let town = listing.town.clone();
+            let item_name = listing.name;
+            let town = listing.town;
             let entry = self
                 .market_by_item
                 .entry(item_id)
@@ -2483,13 +2710,7 @@ impl LivingWorld {
             self.market_volume = self.market_volume.saturating_add(count as u64);
             self.market_adena = self.market_adena.saturating_add(adena);
             let trade_id = self.market_trades;
-            let seller_id = listing.owner_id;
-            let seller_name = listing.owner_name.clone();
-            let buyer_seed = hash64((now_ms as u64) ^ (trade_id << 8));
-            let buyer_id = self
-                .bots
-                .get((buyer_seed % self.bots.len().max(1) as u64) as usize)
-                .map(|b| b.id);
+            let seller_name = listing.owner_name;
             self.market_recent.push(json!({
                 "id": trade_id,
                 "eventKey": format!("native:{trade_id}"),
@@ -2504,16 +2725,11 @@ impl LivingWorld {
                 "adena": adena,
                 "town": town,
                 "seller": {"characterId": seller_id, "name": seller_name},
-                "buyer": {"characterId": buyer_id, "name": buyer_id.map(|id| format!("bot:{id}")).unwrap_or_default()},
+                "buyer": {"characterId": buyer_id, "name": buyer_name},
             }));
             if self.market_recent.len() > 60 {
                 let excess = self.market_recent.len() - 60;
                 self.market_recent.drain(0..excess);
-            }
-            // Give the seller the proceeds (cold economy feedback loop).
-            let owner_id = listing.owner_id;
-            if let Some(&idx) = self.by_id.get(&owner_id) {
-                self.bots[idx].adena = self.bots[idx].adena.saturating_add(adena);
             }
         }
     }
@@ -2590,9 +2806,11 @@ fn simulate_cold_bot(
             level = resolved_level;
             exp = resolved_exp;
             sp = sp.saturating_add(gain_sp.round() as i64);
-            let base_adena = (bot.mob_level * 10.0 + rng.next_f64() * bot.mob_level * 4.0)
-                * adena_mult;
-            adena = adena.saturating_add(base_adena.round() as i64);
+            if bot.mob_exp > 0.0 {
+                let base_adena = (bot.mob_level * 10.0 + rng.next_f64() * bot.mob_level * 4.0)
+                    * adena_mult;
+                adena = adena.saturating_add(base_adena.round() as i64);
+            }
             kills += 1;
             let _ = rest;
         }
@@ -3317,9 +3535,9 @@ mod tests {
     #[test]
     fn merchant_store_title_matches_listed_item() {
         let (dir, store, world) = temp_dir("merchant-title");
-        // Dwarf Fighter is always a merchant; the title and listing must agree
+        // Dwarf Fighter with seq % 3 == 0 is a merchant; the title and listing must agree
         // for every character id, not only when seq and id indices coincide.
-        for (seq, level) in [(1u64, 5i32), (3u64, 5i32)] {
+        for (seq, level) in [(0u64, 5i32), (3u64, 5i32)] {
             let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000, 78)
                 .expect("create dwarf merchant");
             let title = bot.merchant_title.clone().expect("dwarf merchant title");
@@ -3339,7 +3557,7 @@ mod tests {
     fn restored_merchant_title_matches_listed_item() {
         let (dir, store, world) = temp_dir("merchant-title-restore");
         let now = 5_000_000i64;
-        let bot = make_bot(&world, &[], &store, 1, "dwarf", 0, Some(5), now, 78)
+        let bot = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(5), now, 78)
             .expect("create dwarf merchant");
         let title = bot.merchant_title.clone().expect("merchant title");
         store
@@ -3456,30 +3674,23 @@ mod tests {
         let spot_for = |npc_id: u32| spots.iter().find(|spot| spot.npc_id == npc_id);
         // Pre-cutover JS cold bots read the Strong Type-adjusted NPC max HP and
         // reward scale (ColdCombatProfile.adjustedNpcStat + NpcColdRecord
-        // max_hp_mul), so the native spot catalog must carry the same values.
-        // `BotSpot.npc_exp` holds the level^2 reward coefficient (`tmpl.exp`)
-        // scaled by Strong Type; the pre-existing cold-bot level^2 approximation
-        // (issue 302) is unchanged and is not fixed here.
+        // max_hp_mul); `BotSpot.npc_exp` now applies the C4 level^2 factor
+        // (`calc_acquired_exp`) scaled by Strong Type.
+        // Zero-EXP quest/event NPCs such as 5165 and 5199 are excluded from cold hunting spots (TON14/L2Solo#303).
+        assert!(spot_for(5165).is_none(), "zero-EXP NPC 5165 must be excluded from spots");
+        assert!(spot_for(5199).is_none(), "zero-EXP NPC 5199 must be excluded from spots");
         for (npc_id, expected_max_hp) in [
             (794_u32, 3186.0_f64),
             (798, 3740.0),
-            (5165, 27486.0),
-            // 5199 Crimson Werewolf is the 1.0x control: same base 1279 HP as
-            // Tasaba Lizardman 784 but without a Strong Type maxHpMul.
-            (5199, 1279.0),
         ] {
             let spot = spot_for(npc_id).unwrap_or_else(|| panic!("cold spot {npc_id}"));
             let tmpl = world.npc_templates.get(&npc_id).expect("npc template");
-            if npc_id == 5199 {
-                assert_eq!(tmpl.strong_type_max_hp_mul, 1.0);
-            } else {
-                assert!(tmpl.strong_type_max_hp_mul != 1.0);
-            }
+            assert!(tmpl.strong_type_max_hp_mul != 1.0);
             assert_eq!(spot.npc_max_hp, expected_max_hp, "cold spot {npc_id} max HP");
             assert_eq!(
                 spot.npc_exp,
-                tmpl.exp * tmpl.strong_type_max_hp_mul,
-                "cold spot {npc_id} reward EXP coefficient"
+                calc_acquired_exp(tmpl.level, tmpl.exp) * tmpl.strong_type_max_hp_mul,
+                "cold spot {npc_id} reward EXP"
             );
             assert_eq!(
                 spot.npc_sp,
@@ -3487,6 +3698,20 @@ mod tests {
                 "cold spot {npc_id} base SP"
             );
         }
+        // Positive 1.0x control: a real hunting mob without Strong Type scaling keeps 1.0x stats.
+        let control = spots
+            .iter()
+            .find(|s| {
+                world
+                    .npc_templates
+                    .get(&s.npc_id)
+                    .is_some_and(|t| t.strong_type_max_hp_mul == 1.0 && t.exp > 0.0)
+            })
+            .expect("must have 1.0x positive-EXP control spot");
+        let ctmpl = world.npc_templates.get(&control.npc_id).unwrap();
+        assert_eq!(control.npc_max_hp, ctmpl.effective_max_hp());
+        assert_eq!(control.npc_exp, calc_acquired_exp(ctmpl.level, ctmpl.exp));
+        assert_eq!(control.npc_sp, ctmpl.sp as f64);
     }
 
     // New merchants created by make_bot and merchants restored through
@@ -3882,6 +4107,327 @@ mod tests {
         living.tick(&world, &config, &store, 51_000, &[]);
         assert_eq!(living.bots[0].town, "Floran Village");
         assert_eq!(living.bots[0].current_region, floran.key);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave21_spots_filter_zero_exp_and_apply_level_squared_exp() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let spots = build_spots(&world);
+        assert!(!spots.is_empty(), "must build spots");
+        assert!(
+            spots.iter().all(|s| s.npc_exp > 0.0 && s.npc_exp.is_finite()),
+            "zero-EXP event NPCs must be excluded (TON14/L2Solo#303)"
+        );
+        // Positive control: a mid/high-level spot carries level^2-scaled calc_acquired_exp.
+        let sample = spots
+            .iter()
+            .find(|s| s.npc_level >= 40.0)
+            .expect("must have Lv40+ hunting spot");
+        let tmpl = world.npc_templates.get(&sample.npc_id).unwrap();
+        let expected = calc_acquired_exp(tmpl.level, tmpl.exp) * tmpl.strong_type_max_hp_mul;
+        assert!(
+            (sample.npc_exp - expected).abs() < 1e-6 && sample.npc_exp > tmpl.exp * 100.0,
+            "cold spot EXP must include level^2 factor (TON14/L2Solo#302): got {}, raw {}",
+            sample.npc_exp,
+            tmpl.exp
+        );
+        // Zero-EXP guard in simulate_cold_bot: no phantom Adena granted.
+        let mut zero_bot = cold_progress_bot(10, 10.0, 0.0, 0.0);
+        zero_bot.mob_max_hp = 1.0;
+        zero_bot.adena = 100;
+        let delta = simulate_cold_bot(&zero_bot, &world, 10_000, 1.0, 1.0, 1.0, 78);
+        assert!(delta.kills >= 1);
+        assert_eq!(delta.adena, 100, "0-EXP spot must not mint phantom Adena");
+        // Paired positive control on the same fixture: mob_exp > 0 grants Adena.
+        let mut pos_bot = cold_progress_bot(10, 10.0, 100.0, 10.0);
+        pos_bot.mob_max_hp = 1.0;
+        pos_bot.adena = 100;
+        let pos_delta = simulate_cold_bot(&pos_bot, &world, 10_000, 1.0, 1.0, 1.0, 78);
+        assert!(pos_delta.kills >= 1);
+        assert!(pos_delta.adena > 100, "positive-EXP spot must grant Adena");
+    }
+
+    #[test]
+    fn wave21_upsert_mirrors_level_exp_sp_into_characters() {
+        let (dir, store, world) = temp_dir("wave21_mirror");
+        let now = 2_000_000i64;
+        let mut bot = make_bot(&world, &[], &store, 0, "human", 0, Some(5), now, 78)
+            .expect("seed bot");
+        bot.level = 25;
+        bot.exp = 123_456;
+        bot.sp = 78_910;
+        bot.class_id = resolve_profession_class(bot.class_id, 25, bot.id);
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&bot, now)])
+            .expect("upsert");
+        let ch = store.lock().unwrap().character_by_id(bot.id).expect("char row");
+        assert_eq!(ch.level, 25);
+        assert_eq!(ch.exp, 123_456);
+        assert_eq!(ch.sp, 78_910);
+        assert_eq!(ch.class_id, bot.class_id as i32);
+        // Unchanged classId with updated level/exp/sp must still mirror via OR guards.
+        bot.level = 26;
+        bot.exp = 234_567;
+        bot.sp = 89_012;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&bot, now + 1_000)])
+            .expect("upsert unchanged classId");
+        let ch2 = store.lock().unwrap().character_by_id(bot.id).expect("char row 2");
+        assert_eq!(ch2.level, 26);
+        assert_eq!(ch2.exp, 234_567);
+        assert_eq!(ch2.sp, 89_012);
+        assert_eq!(ch2.class_id, bot.class_id as i32);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave21_class_mix_and_seeded_dwarf_professions_work() {
+        let (dir, store, world) = temp_dir("wave21_classmix");
+        let mix = "humanFighter:70,dwarf:30";
+        let mut counts = [0usize; 5];
+        for seq in 0..100u64 {
+            let (region, cid) = pick_weighted_class_and_region(mix, seq);
+            let race = region_and_race_for_base_class(cid).1 as usize;
+            counts[race] += 1;
+            assert!(matches!(region, "human" | "dwarf"));
+        }
+        assert!(counts[0] >= 60 && counts[0] <= 80, "human ~70%: {:?}", counts);
+        assert!(counts[4] >= 20 && counts[4] <= 40, "dwarf ~30%: {:?}", counts);
+        assert_eq!(counts[1] + counts[2] + counts[3], 0);
+
+        // High-level freshly seeded dwarf resolves 2nd profession and non-multiples-of-3 hunt.
+        let mut merchants = 0;
+        let mut hunters = 0;
+        for seq in 0..6u64 {
+            let bot = make_bot_with_class(
+                &world,
+                &[],
+                &store,
+                seq,
+                "dwarf",
+                seq,
+                Some(45),
+                1_000,
+                78,
+                Some(53),
+            )
+            .expect("seeded dwarf");
+            assert!(
+                matches!(bot.class_id, 55 | 57),
+                "Lv45 dwarf must resolve to 2nd prof (got {})",
+                bot.class_id
+            );
+            if bot.activity == "merchant" {
+                merchants += 1;
+            } else {
+                hunters += 1;
+            }
+        }
+        assert_eq!(merchants, 2, "only 1/3 of dwarves start as merchants");
+        assert_eq!(hunters, 4, "2/3 of dwarves hunt and level");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave21_review_raids_skips_blocked_boss_for_eligible_one() {
+        let (dir, store, world) = temp_dir("wave21_raids");
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let mut b = make_bot(&world, &[], &store, 1, "human", 0, Some(25), 1_000, 78)
+            .expect("bot");
+        b.level = 25;
+        let bid = b.id;
+        living.add_bot(b);
+        living.parties.push(SimParty {
+            id: "p1".to_string(),
+            members: vec![bid],
+        });
+        living.raid_bosses = vec![
+            RaidBossSim {
+                npc_id: 10010,
+                name: "HighBoss".to_string(),
+                level: 55,
+                max_hp: 50_000.0,
+                hp: 50_000.0,
+                x: 0,
+                y: 0,
+                z: 0,
+                alive: true,
+                respawn_at_ms: 0,
+                respawn_ms: 60_000,
+            },
+            RaidBossSim {
+                npc_id: 10020,
+                name: "LowBoss".to_string(),
+                level: 25,
+                max_hp: 10_000.0,
+                hp: 10_000.0,
+                x: 0,
+                y: 0,
+                z: 0,
+                alive: true,
+                respawn_at_ms: 0,
+                respawn_ms: 60_000,
+            },
+        ];
+        let mut cfg = profession_config();
+        cfg.bot_population.opportunistic_raids_enabled = true;
+        living.review_raids(&world, &cfg, 10_000);
+        assert_eq!(living.raid_fights.len(), 1, "must skip Lv55 boss and fight Lv25 boss");
+        assert_eq!(living.raid_fights[0].boss_idx, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave21_market_conserves_adena_and_depletes_stock() {
+        let (dir, store, world) = temp_dir("wave21_market");
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let mut seller = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(10), 1_000, 78)
+            .expect("seller");
+        seller.activity = "merchant".to_string();
+        seller.merchant_title = Some("Shop".to_string());
+        seller.market_stock = Some(3);
+        seller.adena = 100;
+        let mut buyer = make_bot(&world, &[], &store, 1, "human", 1, Some(10), 1_000, 78)
+            .expect("buyer");
+        buyer.activity = "hunting".to_string();
+        buyer.merchant_title = None;
+        buyer.adena = 0;
+        let seller_id = seller.id;
+        let buyer_id = buyer.id;
+        living.spots.push(BotSpot {
+            key: "test_spot".to_string(),
+            x: 100,
+            y: 200,
+            z: 0,
+            npc_id: 1,
+            npc_name: "TestMob".to_string(),
+            npc_level: 10.0,
+            npc_exp: 500.0,
+            npc_sp: 50.0,
+            npc_max_hp: 100.0,
+        });
+        living.add_bot(seller);
+        living.add_bot(buyer);
+
+        // Negative control: buyer has 0 Adena -> no trade, no phantom Adena minted.
+        living.tick_market(&world, 10_000);
+        assert_eq!(living.market_trades, 0);
+        assert_eq!(
+            living.bots.iter().map(|b| b.adena).sum::<i64>(),
+            100,
+            "total adena conserved on empty buyer"
+        );
+
+        // Positive control: fund buyer -> trade executes, Adena conserved, exact wallet deltas,
+        // stock hits 0, shop closes, market listing is pruned, and hunting spot is assigned.
+        living.bots[living.by_id[&buyer_id]].adena = 100_000;
+        let buyer_before = living.bots[living.by_id[&buyer_id]].adena;
+        let seller_before = living.bots[living.by_id[&seller_id]].adena;
+        let total_before = living.bots.iter().map(|b| b.adena).sum::<i64>();
+        living.tick_market(&world, 20_000);
+        assert_eq!(living.market_trades, 1);
+        let traded = living.market_adena;
+        assert!(traded > 0);
+        assert_eq!(living.bots[living.by_id[&buyer_id]].adena, buyer_before - traded);
+        assert_eq!(living.bots[living.by_id[&seller_id]].adena, seller_before + traded);
+        let total_after = living.bots.iter().map(|b| b.adena).sum::<i64>();
+        assert_eq!(total_after, total_before, "AFK market must strictly conserve Adena (TON14/L2Solo#308)");
+        let s = &living.bots[living.by_id[&seller_id]];
+        assert_eq!(s.market_stock, Some(0));
+        assert!(s.merchant_title.is_none(), "sold-out shop must close");
+        assert_eq!(s.activity, "hunting");
+        assert_eq!(s.spot_id, "test_spot", "sold-out merchant must be assigned a hunting spot");
+        assert_eq!(
+            s.last_resolved_ms, 20_000,
+            "sold-out merchant must reset resolve window to avoid a MAX_DT_MS hunting burst"
+        );
+        assert!(s.next_resolve_ms > 20_000);
+        assert!(living.market.is_empty(), "sold-out listing must be pruned from self.market");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wave21_review_clans_is_monotonic_and_caps_at_c4_max() {
+        let (dir, store, world) = temp_dir("wave21_clans");
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        let mut leader = make_bot(&world, &[], &store, 1, "human", 0, Some(50), 1_000, 78)
+            .expect("leader");
+        leader.sp = 50_000;
+        leader.adena = 1_000_000;
+        let lid = leader.id;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&leader, 1_000)])
+            .expect("seed leader bot_life_state row");
+        let clan_id = store
+            .lock()
+            .unwrap()
+            .create_clan("WaveClan", lid)
+            .unwrap()
+            .id;
+        leader.clan_id = clan_id;
+        living.add_bot(leader);
+        let mut low = make_bot(&world, &[], &store, 2, "human", 1, Some(1), 1_000, 78)
+            .expect("low");
+        low.clan_id = clan_id;
+        let low_id = low.id;
+        living.add_bot(low);
+        living.clans.push(SimClan {
+            id: clan_id,
+            name: "WaveClan".to_string(),
+            level: 0,
+            leader_id: lid,
+            members: vec![lid, low_id],
+            founded_at: 1_000,
+            at_war_with: Vec::new(),
+        });
+        let mut cfg = profession_config();
+        cfg.clan_simulation.enabled = true;
+        cfg.clan_simulation.max_bot_clans = 1;
+        living.review_clans(&world, &cfg, &store, 2_000);
+        assert_eq!(living.clans[0].level, 1, "clan levels 0->1 with sufficient SP+Adena");
+        assert_eq!(living.bots[living.by_id[&lid]].sp, 20_000);
+        assert_eq!(living.bots[living.by_id[&lid]].adena, 350_000);
+        // Verify all 3 SQLite tables committed atomically and stale expected_level returns Ok(false).
+        {
+            let mut st = store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
+            assert_eq!(st.character_by_id(lid).unwrap().sp, 20_000);
+            let bls = st
+                .load_bot_life_states()
+                .into_iter()
+                .find(|r| r.character_id == lid)
+                .unwrap();
+            assert_eq!(bls.sp, 20_000);
+            assert_eq!(bls.adena, 350_000);
+            assert!(
+                !st.level_up_bot_clan_atomic(clan_id, 0, 2, lid, 0, 0).unwrap(),
+                "stale expected_level must not mutate clan or leader resources"
+            );
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
+            assert_eq!(st.character_by_id(lid).unwrap().sp, 20_000);
+        }
+        // Must NEVER regress even with low-level member and 0 SP/Adena.
+        living.bots[living.by_id[&lid]].sp = 0;
+        living.bots[living.by_id[&lid]].adena = 0;
+        living.review_clans(&world, &cfg, &store, 3_000);
+        assert_eq!(living.clans[0].level, 1, "clan level must never decrease (TON14/L2Solo#309)");
+        // Must NEVER exceed CLAN_MAX_LEVEL (5).
+        living.clans[0].level = CLAN_MAX_LEVEL;
+        living.bots[living.by_id[&lid]].sp = 10_000_000;
+        living.bots[living.by_id[&lid]].adena = 100_000_000;
+        living.review_clans(&world, &cfg, &store, 4_000);
+        assert_eq!(living.clans[0].level, CLAN_MAX_LEVEL);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

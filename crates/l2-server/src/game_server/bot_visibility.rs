@@ -2130,6 +2130,20 @@ pub(super) fn sync_visible_bots(
             if let Some((_, title)) = &store_state {
                 let pkt = encode_private_store_msg(bot_id as i32, title);
                 broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            } else if last_store.is_some() {
+                // Shop closed (e.g. cold market sell-out): close open buyer windows
+                // and broadcast refreshed CharInfo so viewers see the bot stand up.
+                for session in sessions.values_mut() {
+                    if session
+                        .active_merchant_trade
+                        .is_some_and(|t| t.merchant_char_id == bot_id)
+                    {
+                        session.active_merchant_trade = None;
+                    }
+                }
+                if !updated_views.contains(&bot_id) {
+                    updated_views.push(bot_id);
+                }
             }
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_store = store_state;

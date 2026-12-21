@@ -539,6 +539,7 @@ dependencies = [
  "l2-bot-ops-core",
  "l2-bot-party-core",
  "l2-bot-policy-core",
+ "l2-bot-population-core",
  "l2-bot-travel-core",
  "l2-c4-protocol",
  "l2-c4-rules-core",
