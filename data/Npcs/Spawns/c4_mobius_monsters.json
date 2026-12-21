@@ -7810,14 +7810,6 @@
         "total": 9,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 9,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -7873,14 +7865,6 @@
         "total": 3,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 3,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -7924,14 +7908,6 @@
       {
         "selfId": 654,
         "name": "Lesser Giant Soldier",
-        "coords": [],
-        "total": 3,
-        "respawn": 82,
-        "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
         "coords": [],
         "total": 3,
         "respawn": 82,
@@ -7999,14 +7975,6 @@
         "total": 4,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 4,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -8050,14 +8018,6 @@
       {
         "selfId": 654,
         "name": "Lesser Giant Soldier",
-        "coords": [],
-        "total": 4,
-        "respawn": 82,
-        "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
         "coords": [],
         "total": 4,
         "respawn": 82,
@@ -8125,14 +8085,6 @@
         "total": 5,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 5,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -8176,14 +8128,6 @@
       {
         "selfId": 654,
         "name": "Lesser Giant Soldier",
-        "coords": [],
-        "total": 5,
-        "respawn": 82,
-        "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
         "coords": [],
         "total": 5,
         "respawn": 82,
@@ -8935,14 +8879,6 @@
         "total": 10,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 10,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -8998,14 +8934,6 @@
         "total": 6,
         "respawn": 82,
         "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
-        "coords": [],
-        "total": 6,
-        "respawn": 82,
-        "bias": 20
       }
     ]
   },
@@ -9049,14 +8977,6 @@
       {
         "selfId": 654,
         "name": "Lesser Giant Soldier",
-        "coords": [],
-        "total": 6,
-        "respawn": 82,
-        "bias": 20
-      },
-      {
-        "selfId": 656,
-        "name": "Lesser Giant Scout",
         "coords": [],
         "total": 6,
         "respawn": 82,
