@@ -1081,8 +1081,8 @@
       },
       "conformanceStatus": {
         "not-executed": 16,
-        "pass": 243,
-        "unsupported": 57
+        "pass": 246,
+        "unsupported": 54
       },
       "handoffPriority": {
         "P0": 1,
@@ -1132,17 +1132,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 243,
+        "pass": 246,
         "fail": 0,
-        "unsupported": 57,
+        "unsupported": 54,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 7057,
-        "pass": 7057,
+        "supported": 7088,
+        "pass": 7088,
         "fail": 0,
-        "unsupported": 248,
+        "unsupported": 217,
         "rulesWithAdapter": 297,
         "rulesWithAdapterExecution": 293,
         "rulesAllUnsupported": 4
@@ -1150,11 +1150,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7110,
-        "unionUpper": 7110,
+        "unionLower": 7141,
+        "unionUpper": 7141,
         "unionTotal": 7428,
-        "unionPct": 95.72,
-        "adapterSupportedPct": 95.01,
+        "unionPct": 96.14,
+        "adapterSupportedPct": 95.42,
         "adapterHandledPct": 98.34
       },
       "existingTests": {
@@ -1181,7 +1181,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 242,
+        "rules": 245,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1263,15 +1263,15 @@
         },
         "conformanceStatus": {
           "not-executed": 16,
-          "pass": 243,
-          "unsupported": 57
+          "pass": 246,
+          "unsupported": 54
         },
         "adapter": {
           "handled": 7305,
-          "supported": 7057,
-          "pass": 7057,
+          "supported": 7088,
+          "pass": 7088,
           "fail": 0,
-          "unsupported": 248,
+          "unsupported": 217,
           "rulesWithAdapter": 297,
           "rulesWithAdapterExecution": 293,
           "rulesAllUnsupported": 4
@@ -1282,7 +1282,7 @@
           "explainedRuntimeLag": 2,
           "unsupported": 0
         },
-        "blocking": 242,
+        "blocking": 245,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1292,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7110,
-          "unionUpper": 7110,
+          "unionLower": 7141,
+          "unionUpper": 7141,
           "unionTotal": 7428,
-          "unionPct": 95.72,
-          "adapterSupportedPct": 95.01,
+          "unionPct": 96.14,
+          "adapterSupportedPct": 95.42,
           "adapterHandledPct": 98.34
         }
       },
@@ -5835,21 +5835,21 @@
       },
       "conformanceStatus": {
         "not-executed": 16,
-        "pass": 243,
-        "unsupported": 57
+        "pass": 246,
+        "unsupported": 54
       },
       "conformance": {
-        "pass": 243,
+        "pass": 246,
         "fail": 0,
-        "unsupported": 57,
+        "unsupported": 54,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 7057,
-        "pass": 7057,
+        "supported": 7088,
+        "pass": 7088,
         "fail": 0,
-        "unsupported": 248,
+        "unsupported": 217,
         "rulesWithAdapter": 297,
         "rulesWithAdapterExecution": 293,
         "rulesAllUnsupported": 4
@@ -5860,7 +5860,7 @@
         "explainedRuntimeLag": 2,
         "unsupported": 0
       },
-      "blocking": 242,
+      "blocking": 245,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5870,11 +5870,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7110,
-        "unionUpper": 7110,
+        "unionLower": 7141,
+        "unionUpper": 7141,
         "unionTotal": 7428,
-        "unionPct": 95.72,
-        "adapterSupportedPct": 95.01,
+        "unionPct": 96.14,
+        "adapterSupportedPct": 95.42,
         "adapterHandledPct": 98.34
       },
       "classes": {
@@ -5913,8 +5913,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 16,
-        "pass": 243,
-        "unsupported": 57
+        "pass": 246,
+        "unsupported": 54
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -6045,6 +6045,7 @@
         "pet.death_loss",
         "pet.level_penalty",
         "pet.owner_share",
+        "pet.reward_pipeline",
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
@@ -6104,6 +6105,7 @@
         "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
         "seven_signs.standings_and_seals",
+        "seven_signs.strife_effects",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -6114,6 +6116,7 @@
         "siege.death_and_restart",
         "siege.registration_eligibility",
         "siege.relation_bits",
+        "siege.side_and_participant",
         "siege.structures_and_guards",
         "siege.zone_and_territory",
         "skill.aggro_effects",
@@ -6165,8 +6168,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 248,
-      "rules": 57,
+      "vectors": 217,
+      "rules": 54,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
@@ -6186,7 +6189,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 242,
+      "rules": 245,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6316,6 +6319,7 @@
         "pet.death_loss",
         "pet.level_penalty",
         "pet.owner_share",
+        "pet.reward_pipeline",
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
@@ -6375,6 +6379,7 @@
         "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
         "seven_signs.standings_and_seals",
+        "seven_signs.strife_effects",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -6385,6 +6390,7 @@
         "siege.death_and_restart",
         "siege.registration_eligibility",
         "siege.relation_bits",
+        "siege.side_and_participant",
         "siege.structures_and_guards",
         "siege.zone_and_territory",
         "skill.aggro_effects",
@@ -8508,7 +8514,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19719,7 +19725,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20032,7 +20038,7 @@
         ],
         "oracleVectorCount": 14,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

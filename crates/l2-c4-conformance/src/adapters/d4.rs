@@ -896,9 +896,34 @@ fn zone_siege_battlefield(vector: &Value) -> Outcome {
         return Outcome::Unsupported("data-invariant castle catalogue audit vector".to_string());
     }
     if inputs.get("activeSiege").is_some() {
-        return Outcome::Unsupported(
-            "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-                .to_string(),
+        let active = b(inputs, "activeSiege").unwrap_or(false);
+        let in_zone = b(inputs, "inField")
+            .or_else(|| b(inputs, "insideField"))
+            .or_else(|| b(inputs, "inside"))
+            .or_else(|| b(inputs, "inZone"))
+            .unwrap_or(false);
+        let owns_other = b(inputs, "ownsAnotherCastle")
+            .or_else(|| b(inputs, "attackerOwnsOtherCastle"))
+            .unwrap_or(false);
+        let side_in = match inputs.get("side") {
+            Some(Value::String(s)) => Some(s.as_str()),
+            Some(Value::Null) => None,
+            Some(_) => {
+                return Outcome::Unsupported("zone.siege_battlefield: invalid side type".to_string())
+            }
+            None => None,
+        };
+        let out = l2_siege_core::rules::evaluate_siege_participant(
+            active, in_zone, side_in, owns_other,
+        );
+        return finish_actual(
+            expected,
+            &json!({
+                "participant": out.participant,
+                "activeParticipant": out.participant,
+                "admitted": out.admitted,
+                "side": out.side,
+            }),
         );
     }
     if let Some(area_v) = inputs.get("area") {

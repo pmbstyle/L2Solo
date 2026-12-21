@@ -3794,18 +3794,15 @@ fn party_group_scope(vector: &Value) -> Outcome {
 }
 
 fn pet_reward_pipeline(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pet_rules::{
+        compute_pet_damage_shares, pet_owner_split_with_pet_share, PetDamageShareEntry,
+    };
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Unsupported("pet.reward_pipeline: missing inputs/expected".to_string());
     };
     let Some(pets) = arr(inputs, "pets") else {
         return Outcome::Unsupported("pet.reward_pipeline: missing pets array".to_string());
     };
-    if !pets.is_empty() {
-        return Outcome::Unsupported(
-            "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable"
-                .to_string(),
-        );
-    }
     let Some(participants_v) = arr(inputs, "participants") else {
         return Outcome::Unsupported("pet.reward_pipeline: missing participants".to_string());
     };
@@ -3818,15 +3815,6 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
     let Some(members) = arr(inputs, "members") else {
         return Outcome::Unsupported("pet.reward_pipeline: missing members".to_string());
     };
-    for member in members {
-        let owner_share = jf(member, "ownerShare").unwrap_or(0.0);
-        let penalty = jf(member, "servitorPenalty").unwrap_or(0.0);
-        if owner_share != 0.0 || penalty != 0.0 {
-            return Outcome::Unsupported(format!(
-                "pet.reward_pipeline: ownerShare={owner_share} / servitorPenalty={penalty} split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
-            ));
-        }
-    }
     let (Some(base_exp), Some(base_sp), Some(npc_level), Some(killer_level)) = (
         jf(inputs, "baseExp"),
         jf(inputs, "baseSp"),
@@ -3837,6 +3825,7 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
             "pet.reward_pipeline: missing baseExp/baseSp/npcLevel/killerLevel".to_string(),
         );
     };
+    let npc_max_hp = jf(inputs, "npcMaxHp").unwrap_or(0.0);
     let reward_level = participant_levels
         .iter()
         .map(|&level| normalized_level(level))
@@ -3857,9 +3846,26 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
         npc_level,
         overhit_input,
     );
-    // Stage 4: party shares over the no-pet base. The petDamage shape is the
-    // vacuous empty-pet identity below; stage 3 has no pure-core implementation.
-    let shares = shares_for_levels(&participant_levels, adjusted_exp, gap_sp);
+    // Stage 3: pet damage shares via l2_c4_rules_core::pet_rules::compute_pet_damage_shares.
+    let pet_entries: Vec<PetDamageShareEntry> = pets
+        .iter()
+        .map(|p| PetDamageShareEntry {
+            npc_id: ji(p, "npcId").unwrap_or(0),
+            pet_level: ji(p, "petLevel").unwrap_or(1),
+            damage: jf(p, "damage").unwrap_or(0.0),
+            recorded_hp: jf(p, "recordedHp"),
+            distance: jf(p, "distance").unwrap_or(0.0),
+        })
+        .collect();
+    let pet_dmg = compute_pet_damage_shares(
+        npc_max_hp,
+        npc_level.round() as i64,
+        adjusted_exp,
+        gap_sp,
+        &pet_entries,
+    );
+    // Stage 4: party shares over the remaining EXP/SP base after pet damage shares.
+    let shares = shares_for_levels(&participant_levels, pet_dmg.party_exp_base, pet_dmg.party_sp_base);
     let exp_rate = jf(inputs, "expRate").unwrap_or(1.0);
     let sp_rate = jf(inputs, "spRate").unwrap_or(1.0);
     let exp_mul = jf(inputs, "expMul").unwrap_or(1.0);
@@ -3897,16 +3903,14 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
         cmp_f(&format!("overhit.{key}"), exp, actual, &mut diffs);
     }
 
-    // Stage 3: no pets passed this shape's gate, so rewardDamage is the empty-pet
-    // identity (used 0, remaining 1, no awards) and party bases are adjustedExp/gapSp.
     let Some(pet_damage_expected) = expected.get("petDamage").and_then(Value::as_object) else {
         return Outcome::Unsupported("expected petDamage missing".to_string());
     };
     for (key, actual) in [
-        ("used", 0.0_f64),
-        ("remaining", 1.0_f64),
-        ("partyExpBase", adjusted_exp),
-        ("partySpBase", gap_sp),
+        ("used", pet_dmg.used),
+        ("remaining", pet_dmg.remaining),
+        ("partyExpBase", pet_dmg.party_exp_base),
+        ("partySpBase", pet_dmg.party_sp_base),
     ] {
         let Some(exp) = pet_damage_expected.get(key).and_then(as_f64) else {
             return Outcome::Unsupported(format!("expected petDamage.{key} missing"));
@@ -3914,11 +3918,43 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
         cmp_f(&format!("petDamage.{key}"), exp, actual, &mut diffs);
     }
     match pet_damage_expected.get("awards") {
-        Some(Value::Array(items)) if items.is_empty() => {}
-        Some(Value::Array(items)) => diffs.push(format!(
-            "petDamage.awards: expected empty, actual {} entries",
-            items.len()
-        )),
+        Some(Value::Array(exp_awards)) => {
+            if exp_awards.len() != pet_dmg.awards.len() {
+                diffs.push(format!(
+                    "petDamage.awards: expected {}, actual {} entries",
+                    exp_awards.len(),
+                    pet_dmg.awards.len()
+                ));
+            } else {
+                for (idx, (ea, a)) in exp_awards.iter().zip(pet_dmg.awards.iter()).enumerate() {
+                    let prefix = format!("petDamage.awards[{idx}]");
+                    if let Some(v) = ea.get("npcId").and_then(as_i64) {
+                        cmp_i(&format!("{prefix}.npcId"), v, a.npc_id, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("share").and_then(as_f64) {
+                        cmp_f(&format!("{prefix}.share"), v, a.share, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("consumed").and_then(Value::as_bool) {
+                        cmp_b(&format!("{prefix}.consumed"), v, a.consumed, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("awarded").and_then(Value::as_bool) {
+                        cmp_b(&format!("{prefix}.awarded"), v, a.awarded, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("exp").and_then(as_i64) {
+                        cmp_i(&format!("{prefix}.exp"), v, a.exp, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("sp").and_then(as_i64) {
+                        cmp_i(&format!("{prefix}.sp"), v, a.sp, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("expBase").and_then(as_f64) {
+                        cmp_f(&format!("{prefix}.expBase"), v, a.exp_base, &mut diffs);
+                    }
+                    if let Some(v) = ea.get("spBase").and_then(as_f64) {
+                        cmp_f(&format!("{prefix}.spBase"), v, a.sp_base, &mut diffs);
+                    }
+                }
+            }
+        }
         Some(_) => diffs.push("petDamage.awards: expected array".to_string()),
         None => return Outcome::Unsupported("expected petDamage.awards missing".to_string()),
     }
@@ -3954,11 +3990,16 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
                     "member index {index} absent from shares_for_levels (level cutoff)"
                 ));
             };
-            let owner_share = jf(member, "ownerShare").unwrap_or(0.0);
+            // Vector `ownerShare` (or fallback `petShare`) is the pet's taken fraction.
+            let pet_taken_share = jf(member, "ownerShare")
+                .or_else(|| jf(member, "petShare"))
+                .unwrap_or(0.0);
             let servitor_penalty = jf(member, "servitorPenalty").unwrap_or(0.0);
-            let (player_exp, player_sp) = scale_kill_reward(
+            let split = pet_owner_split_with_pet_share(
                 share.exp as f64,
                 share.sp as f64,
+                pet_taken_share,
+                servitor_penalty,
                 exp_rate,
                 sp_rate,
                 exp_mul,
@@ -3974,7 +4015,7 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
                 cmp_i(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
             }
             for (key, actual) in [
-                ("ownerShare", owner_share),
+                ("ownerShare", pet_taken_share),
                 ("servitorPenalty", servitor_penalty),
             ] {
                 let Some(exp) = exp_obj.get(key).and_then(as_f64) else {
@@ -3983,10 +4024,10 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
                 cmp_f(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
             }
             for (key, actual) in [
-                ("playerExp", player_exp),
-                ("playerSp", player_sp),
-                ("petExpGain", 0),
-                ("petSpGain", 0),
+                ("playerExp", split.owner_exp),
+                ("playerSp", split.owner_sp),
+                ("petExpGain", split.pet_exp),
+                ("petSpGain", split.pet_sp),
             ] {
                 let Some(exp) = exp_obj.get(key).and_then(as_i64) else {
                     return Outcome::Unsupported(format!("expected memberAwards.{key} missing"));

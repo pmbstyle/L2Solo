@@ -124,6 +124,30 @@ pub fn strife_owner(period: u8, winner: u8, owners: [u8; 4]) -> u8 {
     }
 }
 
+/// C4 Seven Signs Dawn mercenary NPC ID range (`c4_seven_signs.json`).
+pub const DAWN_MERCENARY_IDS: [i64; 10] = [
+    12722, 12723, 12724, 12725, 12726, 12727, 12728, 12729, 12730, 12731,
+];
+/// C4 Seven Signs Dusk mercenary NPC ID range (`c4_seven_signs.json`).
+pub const DUSK_MERCENARY_IDS: [i64; 10] = [
+    12752, 12753, 12754, 12755, 12756, 12757, 12758, 12759, 12760, 12761,
+];
+
+/// Scales siege door damage according to the Seal of Strife owner (`seven_signs.strife_effects`).
+/// Dusk (`1`) increases door damage to 125%; Dawn (`2`) reduces it to 91%; None (`0`) leaves it unchanged.
+#[inline]
+pub fn strife_door_damage(strife: u8, damage: i64) -> i64 {
+    if damage <= 0 {
+        return 0;
+    }
+    let scaled = match strife {
+        SIDE_DUSK => (i128::from(damage) * 125) / 100,
+        SIDE_DAWN => (i128::from(damage) * 91) / 100,
+        _ => i128::from(damage),
+    };
+    scaled.max(1).min(i128::from(i64::MAX)) as i64
+}
+
 /// Per-player Seven Signs state used in pure standings/cycle calculations.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SsqPlayerRecord {

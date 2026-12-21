@@ -1487,7 +1487,20 @@
         },
         {
           "file": "crates/l2-server/src/game_server/progression.rs",
-          "symbol": "pet_owner_split"
+          "symbol": "pet_owner_split_with_pet_share"
+        }
+      ]
+    },
+    "pet.reward_pipeline": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "compute_pet_damage_shares"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "pet_owner_split_with_pet_share"
         }
       ]
     },
@@ -2223,6 +2236,19 @@
         }
       ]
     },
+    "seven_signs.strife_effects": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "strife_owner"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "strife_door_damage"
+        }
+      ]
+    },
     "shop.buy_guards": {
       "status": "runtime-wired",
       "calls": [
@@ -2350,6 +2376,15 @@
         {
           "file": "crates/l2-server/src/game_server/clan.rs",
           "symbol": "siege_enemies"
+        }
+      ]
+    },
+    "siege.side_and_participant": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "evaluate_siege_participant"
         }
       ]
     },

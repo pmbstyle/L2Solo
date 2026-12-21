@@ -425,6 +425,49 @@ pub fn classify_siege_skill(
     }
 }
 
+/// Result of evaluating whether an actor participates in an active siege battlefield
+/// (`siege.side_and_participant`, `zone.siege_battlefield`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SiegeParticipantOutcome {
+    pub participant: bool,
+    pub admitted: bool,
+    pub side: Option<&'static str>,
+}
+
+/// Derives active siege participation and battlefield admission.
+#[inline]
+pub fn evaluate_siege_participant(
+    active: bool,
+    in_zone: bool,
+    side: Option<&str>,
+    owns_another_castle: bool,
+) -> SiegeParticipantOutcome {
+    if !active || !in_zone {
+        return SiegeParticipantOutcome {
+            participant: false,
+            admitted: false,
+            side: None,
+        };
+    }
+    match side {
+        Some("defender") => SiegeParticipantOutcome {
+            participant: true,
+            admitted: true,
+            side: Some("defender"),
+        },
+        Some("attacker") if !owns_another_castle => SiegeParticipantOutcome {
+            participant: true,
+            admitted: true,
+            side: Some("attacker"),
+        },
+        _ => SiegeParticipantOutcome {
+            participant: false,
+            admitted: false,
+            side: None,
+        },
+    }
+}
+
 /// Outcome of evaluating castle artifact capture state (`C4Spec/Siege.lean:381-393`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactCaptureOutcome {
@@ -603,5 +646,18 @@ mod tests {
         assert_eq!(evaluate_siege_guard_respawn(&[("outer", 0, true), ("service", 316_500, false)], false, true), (true, false, true));
         assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, false)], true, true), (false, true, false));
         assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, true)], true, false), (true, false, false));
+
+        assert_eq!(evaluate_siege_participant(true, true, Some("attacker"), false).participant, true);
+        assert_eq!(evaluate_siege_participant(true, true, Some("attacker"), true).participant, false);
+        assert_eq!(evaluate_siege_participant(true, true, Some("defender"), true).participant, true);
+        assert_eq!(evaluate_siege_participant(false, true, Some("defender"), false).participant, false);
+        assert_eq!(evaluate_siege_participant(true, false, Some("attacker"), false).participant, false);
+        assert_eq!(crate::seven_signs::strife_door_damage(0, 100), 100);
+        assert_eq!(crate::seven_signs::strife_door_damage(1, 100), 125);
+        assert_eq!(crate::seven_signs::strife_door_damage(2, 100), 91);
+        assert_eq!(crate::seven_signs::strife_door_damage(2, 50), 45);
+        assert_eq!(crate::seven_signs::strife_door_damage(2, 1), 1);
+        assert_eq!(crate::seven_signs::strife_door_damage(1, 0), 0);
+        assert_eq!(crate::seven_signs::strife_door_damage(1, -5), 0);
     }
 }

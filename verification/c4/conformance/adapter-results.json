@@ -1656,10 +1656,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 9,
       "ruleId": "pet.reward_pipeline",
-      "supported": 1,
-      "unsupported": 8,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
@@ -2466,10 +2466,10 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 12,
       "ruleId": "seven_signs.strife_effects",
-      "supported": 1,
-      "unsupported": 11,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -2616,10 +2616,10 @@
       "executed": 14,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 14,
       "ruleId": "siege.side_and_participant",
-      "supported": 8,
-      "unsupported": 6,
+      "supported": 14,
+      "unsupported": 0,
       "vectors": 14
     },
     {
@@ -3136,10 +3136,10 @@
       "executed": 20,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 19,
       "ruleId": "zone.siege_battlefield",
-      "supported": 13,
-      "unsupported": 7,
+      "supported": 19,
+      "unsupported": 1,
       "vectors": 20
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7305,
     "fail": 0,
-    "pass": 7057,
+    "pass": 7088,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 293,
-    "supported": 7057,
-    "unsupported": 248,
+    "supported": 7088,
+    "unsupported": 217,
     "vectors": 7428
   },
   "unsupported": [
@@ -4108,54 +4108,6 @@
       "vectorId": "radius-constants"
     },
     {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-damage-pet"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-owner-share-baby"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-party2-one-owner-share"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0 / servitorPenalty=0.3 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-servitor-penalty"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-overhit-damage-pet"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-rates-and-expmul"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-solo-owner-share-expmul"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
-      "ruleId": "pet.reward_pipeline",
-      "vectorId": "pipeline-party2-owner-share-expmul"
-    },
-    {
       "file": "pvp-flags.json",
       "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
       "ruleId": "pvp.config_defaults",
@@ -4385,72 +4337,6 @@
     },
     {
       "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-dawn-100"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-dusk-100"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-none-100"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-dawn-50"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-dusk-1"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "door-damage-dawn-1"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "mercenary-rows"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "strife-validate-dawn-controls"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "strife-validate-dusk-controls"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "strife-compete-no-strife"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
-      "ruleId": "seven_signs.strife_effects",
-      "vectorId": "strife-no-owner"
-    },
-    {
-      "file": "seven-signs.json",
       "message": "seven_signs.priest_blessing: static effect-table audit pending skill templates",
       "ruleId": "seven_signs.priest_blessing",
       "vectorId": "effect-table"
@@ -4463,73 +4349,37 @@
     },
     {
       "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-active-attacker-inside"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-active-defender-inside"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-inactive"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-outside-zone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-attacker-owns-another-castle"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
-      "ruleId": "siege.side_and_participant",
-      "vectorId": "participant-no-side"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-empty"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-single-own"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-single-other"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-multi-all-own"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-multi-mixed"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input",
       "ruleId": "siege.artifacts_and_capture",
       "vectorId": "capture-multi-all-other"
     },
@@ -4622,42 +4472,6 @@
       "message": "spawn.managed_spawns: prose questExclusiveHandling audit",
       "ruleId": "spawn.managed_spawns",
       "vectorId": "special-groups-audit"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-owner-defender-inside"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-attacker-inside"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-attacker-owns-other-castle"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-outside-field"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-inactive-siege"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "participant-no-side"
     },
     {
       "file": "zones-water.json",
