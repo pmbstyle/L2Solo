@@ -731,6 +731,14 @@ pub(super) fn tick_npc_lifecycle(
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
             }
+            if s.is_pet {
+                if let Some(&owner_conn) = state.char_to_conn.get(&s.owner_char_id) {
+                    let del_pet = l2_c4_protocol::game_responses::encode_pet_delete(2, npc_id as i32);
+                    let hide = l2_c4_protocol::game_responses::encode_pet_status_show(0);
+                    queue_send(&mut state.sessions, owner_conn, &del_pet, outbound);
+                    queue_send(&mut state.sessions, owner_conn, &hide, outbound);
+                }
+            }
         }
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);

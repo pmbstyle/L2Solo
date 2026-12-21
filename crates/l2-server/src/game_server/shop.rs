@@ -960,6 +960,7 @@ impl GameRuntime {
                     || offered_self_id != self_id
                     || amount > item.amount
                     || unit_price < 0
+                    || super::summon::is_summoned_pet_control_item(state, char_id, object_id)
                 {
                     break;
                 }

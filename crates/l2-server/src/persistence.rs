@@ -292,6 +292,7 @@ pub struct PetDataRecord {
     pub mp: f64,
     pub fed: i32,
     pub dead: bool,
+    pub lost_exp: i64,
     pub name: String,
 }
 
@@ -649,6 +650,7 @@ impl WorldStore {
                 mp REAL NOT NULL,
                 fed INTEGER NOT NULL DEFAULT 0,
                 dead INTEGER NOT NULL DEFAULT 0,
+                lost_exp INTEGER NOT NULL DEFAULT 0,
                 name TEXT NOT NULL DEFAULT ''
             );",
         )
@@ -688,6 +690,11 @@ impl WorldStore {
             "clan_halls",
             "nextRentRetryAt",
             "ALTER TABLE clan_halls ADD COLUMN nextRentRetryAt INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "pet_data",
+            "lost_exp",
+            "ALTER TABLE pet_data ADD COLUMN lost_exp INTEGER NOT NULL DEFAULT 0",
         )?;
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
@@ -2772,7 +2779,7 @@ impl WorldStore {
     pub fn load_pet_data(&self, object_id: i64) -> io::Result<Option<PetDataRecord>> {
         self.conn
             .query_row(
-                "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, name \
+                "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
                  FROM pet_data WHERE object_id = ?1",
                 params![object_id],
                 |r| {
@@ -2786,7 +2793,8 @@ impl WorldStore {
                         mp: r.get(6)?,
                         fed: r.get::<_, i64>(7)? as i32,
                         dead: r.get::<_, i64>(8)? != 0,
-                        name: r.get(9)?,
+                        lost_exp: r.get::<_, i64>(9)?.max(0),
+                        name: r.get(10)?,
                     })
                 },
             )
@@ -2798,8 +2806,8 @@ impl WorldStore {
     pub fn save_pet_data(&mut self, record: &PetDataRecord) -> io::Result<()> {
         self.conn
             .execute(
-                "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, name) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+                "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
                  ON CONFLICT(object_id) DO UPDATE SET \
                      npc_id = excluded.npc_id, \
                      level = excluded.level, \
@@ -2809,6 +2817,7 @@ impl WorldStore {
                      mp = excluded.mp, \
                      fed = excluded.fed, \
                      dead = excluded.dead, \
+                     lost_exp = excluded.lost_exp, \
                      name = excluded.name",
                 params![
                     record.object_id,
@@ -2820,6 +2829,7 @@ impl WorldStore {
                     record.mp.max(0.0),
                     i64::from(record.fed.max(0)),
                     i64::from(record.dead),
+                    record.lost_exp.max(0),
                     record.name,
                 ],
             )

@@ -480,6 +480,12 @@ fn apply_damage_to_npc(
                 s.pet_level = new_level.max(1);
                 s.pet_exp = new_exp.max(0);
                 s.pet_lost_exp = lost_exp.max(0);
+                if let Some((world_data, _)) = refresh {
+                    let (et, en) =
+                        super::summon::pet_exp_bounds(world_data, npc_self_id, new_level.max(1));
+                    s.pet_exp_this = et;
+                    s.pet_exp_next = en;
+                }
             }
             if leveled_down {
                 if let Some((world_data, _)) = refresh {
@@ -5750,6 +5756,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             over_hit: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
+            effect_range: 0.0,
             lethal: None,
             is_summon_skill: false,
             absorb_part: 0.0,

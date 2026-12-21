@@ -1280,7 +1280,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/summon.rs",
-          "symbol": "apply_pet_xp_gain"
+          "symbol": "apply_pet_xp_gain_f64"
         },
         {
           "file": "crates/l2-server/src/game_server/progression.rs",

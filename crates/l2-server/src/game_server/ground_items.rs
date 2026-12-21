@@ -361,6 +361,7 @@ impl GameRuntime {
             || item_id <= 0
             || count < 1
             || !coords_within_world_bounds(loc_x, loc_y, loc_z)
+            || super::summon::is_summoned_pet_control_item(state, char_id, i64::from(item_id))
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);

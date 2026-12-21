@@ -7,8 +7,8 @@ use l2_c4_protocol::entity_responses::{
     encode_pet_info, encode_pet_status_update, PET_INFO_INTS_LEN, PET_STATUS_UPDATE_INTS_LEN,
 };
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_delete_ob, encode_move_to_pawn, encode_pet_status_show,
-    encode_speak, encode_stop_move, encode_walk_and_run,
+    encode_action_failed, encode_delete_ob, encode_move_to_pawn, encode_pet_delete,
+    encode_pet_status_show, encode_speak, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
     action_stop_coords, distance_2d, npc_collective_accur, npc_collective_evasion,
@@ -63,6 +63,8 @@ pub(super) struct SummonState {
     pub pet_max_fed: i32,
     pub pet_dead: bool,
     pub pet_lost_exp: i64,
+    pub pet_exp_this: i64,
+    pub pet_exp_next: i64,
     pub pet_name: String,
 }
 
@@ -109,9 +111,43 @@ impl SummonState {
             pet_max_fed: 0,
             pet_dead: false,
             pet_lost_exp: 0,
+            pet_exp_this: 0,
+            pet_exp_next: 0,
             pet_name: String::new(),
         }
     }
+}
+
+/// Returns true if `item_object_id` is the control item of `char_id`'s currently
+/// summoned persistent pet (alive OR dead corpse).
+pub(super) fn is_summoned_pet_control_item(
+    state: &WorldState,
+    char_id: i64,
+    item_object_id: i64,
+) -> bool {
+    let Some(npc_id) = state.npc_world.owner_to_summon.get(&char_id).copied() else {
+        return false;
+    };
+    state
+        .npc_world
+        .summons
+        .get(&npc_id)
+        .is_some_and(|s| s.is_pet && s.control_item_id == Some(item_object_id))
+}
+
+/// Helper returning `(exp_this, exp_next)` thresholds for a pet level.
+pub(super) fn pet_exp_bounds(
+    world_data: &LoadedWorldData,
+    pet_npc_id: u32,
+    level: i32,
+) -> (i64, i64) {
+    let exp_this = world_data
+        .pet_catalog
+        .stats_for(pet_npc_id, level)
+        .map(|s| s.exp)
+        .unwrap_or(0);
+    let exp_next = world_data.pet_catalog.exp_next(pet_npc_id, level);
+    (exp_this, exp_next)
 }
 
 pub(super) fn apply_pet_stats_to_template(
@@ -259,14 +295,26 @@ pub(super) fn persist_pet_state(
         mp: mp.max(0.0),
         fed: summon.pet_fed.max(0),
         dead: summon.pet_dead || npc.dead,
+        lost_exp: summon.pet_lost_exp.max(0),
         name: if summon.pet_name.is_empty() {
             npc.template.name.clone()
         } else {
             summon.pet_name.clone()
         },
     };
-    if let Ok(mut st) = store.lock() {
-        let _ = st.save_pet_data(&record);
+    match store.lock() {
+        Ok(mut st) => {
+            if let Err(err) = st.save_pet_data(&record) {
+                eprintln!(
+                    "l2-server: warning: failed to save pet_data for item {object_id}: {err}"
+                );
+            }
+        }
+        Err(err) => {
+            eprintln!(
+                "l2-server: warning: store lock poisoned while saving pet_data for item {object_id}: {err}"
+            );
+        }
     }
 }
 
@@ -298,10 +346,13 @@ pub(super) fn refresh_pet_after_exp_change(
     };
     let clamped_level = new_level.max(1);
     let mut leveled_changed = false;
+    let (exp_this, exp_next) = pet_exp_bounds(world_data, pet_self_id, clamped_level);
     if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
         s.pet_level = clamped_level;
         s.pet_exp = new_exp.max(0);
         s.pet_sp = new_sp.max(0);
+        s.pet_exp_this = exp_this;
+        s.pet_exp_next = exp_next;
         if clamped_level != old_level {
             leveled_changed = true;
             if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, clamped_level) {
@@ -364,6 +415,7 @@ pub(super) fn award_pet_exp_sp(
     gain_sp_base: f64,
     exp_rate: f64,
     sp_rate: f64,
+    exp_mul: f64,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -385,14 +437,22 @@ pub(super) fn award_pet_exp_sp(
     let Some(table) = world_data.pet_catalog.exp_table(pet_self_id) else {
         return;
     };
-    let gain_exp = gain_exp_base.max(0.0).round() as i64;
-    let gain_sp = gain_sp_base.max(0.0).round() as i64;
-    if gain_exp == 0 && gain_sp == 0 {
+    if gain_exp_base <= 0.0 && gain_sp_base <= 0.0 {
         return;
     }
-    let out = l2_c4_rules_core::pet_rules::apply_pet_xp_gain(
-        table, cur_exp, cur_sp, gain_exp, gain_sp, exp_rate, sp_rate,
+    let out = l2_c4_rules_core::pet_rules::apply_pet_xp_gain_f64(
+        table,
+        cur_exp,
+        cur_sp,
+        gain_exp_base,
+        gain_sp_base,
+        exp_rate,
+        sp_rate,
+        exp_mul,
     );
+    if out.exp_gain == 0 && out.sp_gain == 0 && out.exp_after == cur_exp && out.sp_after == cur_sp {
+        return;
+    }
     refresh_pet_after_exp_change(
         world_data,
         store,
@@ -420,6 +480,24 @@ pub(super) fn on_use_pet_control_item(
     aoi_radius: f64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<u32> {
+    // Owner busy-state guards matching item-use handlers: refuse while dead,
+    // trading, browsing warehouse, running a private store, or casting a skill.
+    let owner_busy = state.sessions.get(&conn_id).is_some_and(|s| {
+        s.active_trade.is_some()
+            || s.active_warehouse.is_some()
+            || s.combat.active_cast.is_some()
+            || s.actor.as_ref().is_some_and(|a| a.private_store_type != 0)
+    });
+    let owner_alive = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+    if !owner_alive || owner_busy {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return None;
+    }
+
     // Toggling the same active or dead pet control item recalls and saves it.
     if let Some(existing_id) = state.npc_world.owner_to_summon.get(&char_id).copied() {
         if state
@@ -482,10 +560,22 @@ pub(super) fn on_use_pet_control_item(
                 mp: stats.max_mp.max(0.0),
                 fed: stats.max_feed,
                 dead: false,
+                lost_exp: 0,
                 name,
             };
-            if let Ok(mut st) = store.lock() {
-                let _ = st.save_pet_data(&rec);
+            match store.lock() {
+                Ok(mut st) => {
+                    if let Err(err) = st.save_pet_data(&rec) {
+                        eprintln!(
+                            "l2-server: warning: failed to initialize pet_data for item {control_item_id}: {err}"
+                        );
+                    }
+                }
+                Err(err) => {
+                    eprintln!(
+                        "l2-server: warning: store lock poisoned while initializing pet_data for item {control_item_id}: {err}"
+                    );
+                }
             }
             rec
         }
@@ -584,6 +674,7 @@ pub(super) fn on_use_pet_control_item(
         },
     );
 
+    let (exp_this, exp_next) = pet_exp_bounds(world_data, record.npc_id, record.level.max(1));
     state.npc_world.summons.insert(
         npc_id,
         SummonState {
@@ -609,7 +700,9 @@ pub(super) fn on_use_pet_control_item(
             pet_fed: record.fed.clamp(0, stats.max_feed),
             pet_max_fed: stats.max_feed,
             pet_dead: is_dead,
-            pet_lost_exp: 0,
+            pet_lost_exp: record.lost_exp.max(0),
+            pet_exp_this: exp_this,
+            pet_exp_next: exp_next,
             pet_name,
         },
     );
@@ -631,6 +724,9 @@ pub(super) fn on_use_pet_control_item(
         let die_pkt =
             l2_c4_protocol::game_responses::encode_die(npc_id as i32, false, false, false, false);
         broadcast_to_npc_viewers(state, npc_id, None, &die_pkt, outbound);
+        state
+            .npc_world
+            .schedule_decay(npc_id, now_ms.saturating_add(600_000));
     }
     if let Some(info) = build_pet_info_packet(state, npc_id, now_ms, 0) {
         queue_send(&mut state.sessions, conn_id, &info, outbound);
@@ -995,12 +1091,16 @@ pub(super) fn build_pet_info_packet(
         ints[24] = summon.pet_sp.clamp(0, i64::from(i32::MAX)) as i32;
         ints[25] = summon.pet_level.max(1);
         ints[26] = summon.pet_exp.clamp(0, i64::from(i32::MAX)) as i32;
+        ints[27] = summon.pet_exp_this.clamp(0, i64::from(i32::MAX)) as i32;
+        ints[28] = summon.pet_exp_next.clamp(0, i64::from(i32::MAX)) as i32;
     } else {
         ints[24] = 0; // sp
         ints[25] = tmpl.level;
         ints[26] = 0;
+        ints[27] = 0;
+        ints[28] = 0;
     }
-    ints[27..=30].fill(0); // exp_this, exp_next, load, max_load
+    ints[29..=30].fill(0); // load, max_load
     ints[31] = p_atk;
     ints[32] = p_def;
     ints[33] = m_atk;
@@ -1037,13 +1137,15 @@ pub(super) fn build_pet_status_update_packet(
     let max_hp =
         npc_effect_adjusted(npc.template.max_hp, mods.max_hp_add, mods.max_hp_mul, false) as i32;
 
-    let (summon_type, cur_fed, max_fed, level, exp) = if summon.is_pet {
+    let (summon_type, cur_fed, max_fed, level, exp, exp_this, exp_next) = if summon.is_pet {
         (
             2,
             summon.pet_fed.max(0),
             summon.pet_max_fed.max(0),
             summon.pet_level.max(1),
             summon.pet_exp.clamp(0, i64::from(i32::MAX)) as i32,
+            summon.pet_exp_this.clamp(0, i64::from(i32::MAX)) as i32,
+            summon.pet_exp_next.clamp(0, i64::from(i32::MAX)) as i32,
         )
     } else {
         (
@@ -1051,6 +1153,8 @@ pub(super) fn build_pet_status_update_packet(
             summon.time_remaining_ms.max(0) as i32,
             summon.total_life_time_ms.max(0) as i32,
             npc.template.level,
+            0,
+            0,
             0,
         )
     };
@@ -1068,8 +1172,8 @@ pub(super) fn build_pet_status_update_packet(
         npc.template.max_mp as i32,
         level,
         exp,
-        0,
-        0,
+        exp_this,
+        exp_next,
     ];
     Some(encode_pet_status_update(&ints))
 }
@@ -1413,11 +1517,9 @@ pub(super) fn unsummon_by_id(
     npc_id: u32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let owner_char_id = state
-        .npc_world
-        .summons
-        .remove(&npc_id)
-        .map(|s| s.owner_char_id);
+    let removed_summon = state.npc_world.summons.remove(&npc_id);
+    let owner_char_id = removed_summon.as_ref().map(|s| s.owner_char_id);
+    let was_pet = removed_summon.as_ref().is_some_and(|s| s.is_pet);
     if let Some(cid) = owner_char_id {
         if state.npc_world.owner_to_summon.get(&cid).copied() == Some(npc_id) {
             state.npc_world.owner_to_summon.remove(&cid);
@@ -1436,6 +1538,14 @@ pub(super) fn unsummon_by_id(
     state.aoi_grid.remove(npc_id);
 
     let owner_conn = owner_char_id.and_then(|cid| state.char_to_conn.get(&cid).copied());
+    if was_pet {
+        if let Some(conn) = owner_conn {
+            let del_pet = encode_pet_delete(2, npc_id as i32);
+            let hide = encode_pet_status_show(0);
+            queue_send(&mut state.sessions, conn, &del_pet, outbound);
+            queue_send(&mut state.sessions, conn, &hide, outbound);
+        }
+    }
     clear_npc_references_and_send_delete(state, npc_id, owner_conn, outbound);
 }
 
@@ -2817,6 +2927,7 @@ mod tests {
                 123.0,
                 1.0,
                 1.0,
+                1.0,
                 now_ms,
                 &mut out,
             );
@@ -3058,6 +3169,7 @@ mod tests {
             100.0,
             10.0,
             1.0,
+            1.0,
             now_ms + 700,
             &mut out,
         );
@@ -3275,6 +3387,553 @@ mod tests {
         );
         let revived_rec = store.lock().unwrap().load_pet_data(collar).unwrap().unwrap();
         assert!(!revived_rec.dead);
+        assert_eq!(revived_rec.lost_exp, 0);
         assert_eq!(revived_rec.exp, expected_death.exp_after_revive);
+    }
+
+    #[test]
+    fn dead_pet_lost_exp_persists_across_recall_reopen_and_resummon_and_2179_checks_range_and_servitor() {
+        let db_path = temp_pet_db_path("dead_lost_exp");
+        let (world_data, _old_store, mut state, player_id) = pet_test_world();
+        let world_data = Arc::new(world_data);
+        let (raw_store, _) = WorldStore::open(&db_path).unwrap();
+        let store = Arc::new(Mutex::new(raw_store));
+        let real_char_id = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_pet2", "pw").unwrap();
+            let ch = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_pet2".to_string(),
+                    name: "HeadlessPet2".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 20,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            if let Some(s) = state.sessions.get_mut(&1) {
+                if let Some(a) = s.actor.as_mut() {
+                    a.char_id = ch.id;
+                    a.level = 20;
+                }
+                s.known_skills.insert(2179, (1, false));
+            }
+            state.char_to_conn.clear();
+            state.char_to_conn.insert(ch.id, 1);
+            let snap = state.hot_world.get_entity(player_id).unwrap();
+            state.hot_world.remove_entity(player_id);
+            state
+                .hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: ch.id as u32,
+                    hp: snap.hp,
+                    max_hp: snap.max_hp,
+                    mp: snap.mp,
+                    max_mp: snap.max_mp,
+                    cp: snap.cp,
+                    max_cp: snap.max_cp,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 0.0,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: snap.move_speed,
+                    aggro_radius: snap.aggro_radius,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: snap.lod_tier,
+                    flags: snap.flags,
+                })
+                .unwrap();
+            ch.id
+        };
+        let collar = give_item(&store, real_char_id, 2375, 1);
+        give_item(&store, real_char_id, 6387, 1);
+        let now_ms = state.wall_clock.now_ms();
+        let aoi_radius = state.npc_world.aoi_radius;
+        let mut out = Vec::new();
+
+        // Summon Wolf outside peace zone, give EXP, kill it, recall it.
+        let wolf_id = on_use_pet_control_item(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            real_char_id,
+            collar,
+            12077,
+            now_ms,
+            aoi_radius,
+            &mut out,
+        )
+        .unwrap();
+        let start_exp = world_data.pet_catalog.stats_for(12077, 15).unwrap().exp + 5000;
+        refresh_pet_after_exp_change(
+            &world_data, &store, &mut state, wolf_id, 15, start_exp, 10, now_ms, &mut out,
+        );
+        let expected = l2_c4_rules_core::pet_rules::compute_pet_death_loss(
+            world_data.pet_catalog.exp_table(12077).unwrap(),
+            l2_c4_rules_core::pet_rules::PetDeathLossInput {
+                level: 15,
+                exp_before: start_exp,
+                peace_zone: false,
+                pvp_flag: false,
+                safe_cell: false,
+                recovery: 100.0,
+            },
+        )
+        .unwrap();
+        super::super::combat::apply_damage_with_stats(
+            &world_data, &store, &mut state, 999_999, wolf_id, 9999, now_ms + 10, &mut out,
+        );
+        assert!(expected.lost_exp > 0);
+        // Recall dead pet -> emits PetDelete (0xb6) and saves lost_exp!
+        out.clear();
+        unsummon_by_id_with_store(&mut state, wolf_id, Some(&store), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0xb6), "PetDelete emitted on recall");
+
+        // Reopen DB from disk and verify lost_exp survived!
+        drop(store);
+        let (reopened, _) = WorldStore::open(&db_path).unwrap();
+        let rec = reopened.load_pet_data(collar).unwrap().unwrap();
+        assert!(rec.dead);
+        assert_eq!(rec.lost_exp, expected.lost_exp);
+        let store2 = Arc::new(Mutex::new(reopened));
+
+        // Re-summon dead pet -> corpse spawns dead with preserved lost_exp and scheduled decay!
+        out.clear();
+        let wolf_id2 = on_use_pet_control_item(
+            &world_data,
+            &store2,
+            &mut state,
+            1,
+            real_char_id,
+            collar,
+            12077,
+            now_ms + 100,
+            aoi_radius,
+            &mut out,
+        )
+        .unwrap();
+        assert!(state.npc_world.summons.get(&wolf_id2).unwrap().pet_dead);
+        assert_eq!(
+            state.npc_world.summons.get(&wolf_id2).unwrap().pet_lost_exp,
+            expected.lost_exp
+        );
+        assert!(!state.npc_world.pending_decays.is_empty(), "dead re-summon schedules decay");
+
+        // Negative control: moving caster past effect_range (600) aborts 2179 without consuming 6387!
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.target_id = Some(wolf_id2 as i32);
+        }
+        out.clear();
+        handle_skill_use_request(&world_data, &store2, &mut state, 1, 2179, false, &mut out);
+        let (launch_at, end_at) = {
+            let cast = state.sessions.get(&1).unwrap().combat.active_cast.as_ref().unwrap();
+            (cast.launch_at_ms, cast.land_at_ms)
+        };
+        let p_snap = state.hot_world.get_entity(real_char_id as u32).unwrap();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: real_char_id as u32,
+            flags: p_snap.flags,
+            hp: p_snap.hp,
+            max_hp: p_snap.max_hp,
+            mp: p_snap.mp,
+            max_mp: p_snap.max_mp,
+            cp: p_snap.cp,
+            max_cp: p_snap.max_cp,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 750.0, // > 600 effect_range
+            y: 0.0,
+            z: 0.0,
+            move_speed: p_snap.move_speed,
+            aggro_radius: p_snap.aggro_radius,
+            aggro_eligible_at_ms: 0,
+            lod_tier: p_snap.lod_tier,
+        });
+        if let Some(la) = launch_at {
+            out.clear();
+            tick_combat(&world_data, &store2, &mut state, la + 1, &mut out);
+        }
+        out.clear();
+        tick_combat(&world_data, &store2, &mut state, end_at + 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "out-of-range 2179 emits ActionFailed");
+        assert!(state.npc_world.summons.get(&wolf_id2).unwrap().pet_dead, "pet stays dead");
+        assert_eq!(
+            store2.lock().unwrap().character_by_id(real_char_id).unwrap().items.iter().filter(|i| i.self_id == 6387).map(|i| i.amount).sum::<i64>(),
+            1,
+            "scroll 6387 NOT consumed on out-of-range abort"
+        );
+
+        // Move back in range and cast 2179 -> restores full persisted lost_exp and consumes 6387!
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: real_char_id as u32,
+            flags: p_snap.flags,
+            hp: p_snap.hp,
+            max_hp: p_snap.max_hp,
+            mp: p_snap.mp,
+            max_mp: p_snap.max_mp,
+            cp: p_snap.cp,
+            max_cp: p_snap.max_cp,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: p_snap.move_speed,
+            aggro_radius: p_snap.aggro_radius,
+            aggro_eligible_at_ms: 0,
+            lod_tier: p_snap.lod_tier,
+        });
+        out.clear();
+        handle_skill_use_request(&world_data, &store2, &mut state, 1, 2179, false, &mut out);
+        let (launch_at2, end_at2) = {
+            let cast = state.sessions.get(&1).unwrap().combat.active_cast.as_ref().unwrap();
+            (cast.launch_at_ms, cast.land_at_ms)
+        };
+        if let Some(la) = launch_at2 {
+            out.clear();
+            tick_combat(&world_data, &store2, &mut state, la + 1, &mut out);
+        }
+        out.clear();
+        tick_combat(&world_data, &store2, &mut state, end_at2 + 1, &mut out);
+        let revived = store2.lock().unwrap().load_pet_data(collar).unwrap().unwrap();
+        assert!(!revived.dead);
+        assert_eq!(revived.lost_exp, 0);
+        assert_eq!(revived.exp, expected.exp_after_revive, "persisted lost_exp fully restored");
+        assert_eq!(
+            store2.lock().unwrap().character_by_id(real_char_id).unwrap().items.iter().filter(|i| i.self_id == 6387).map(|i| i.amount).sum::<i64>(),
+            0,
+            "scroll 6387 consumed"
+        );
+
+        // Negative control: dead NON-pet servitor target is rejected by 2179.
+        give_item(&store2, real_char_id, 6387, 1);
+        let servitor_id = state.npc_world.allocate_id();
+        let serv_tmpl = state.npc_world.npcs.get(&wolf_id2).unwrap().template.clone();
+        state.npc_world.npcs.insert(
+            servitor_id,
+            NpcInstance {
+                id: servitor_id,
+                template: serv_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: true,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        state.npc_world.summons.insert(
+            servitor_id,
+            SummonState::new_servitor(
+                real_char_id,
+                1111,
+                SummonControlMode::Idle,
+                false,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                -1,
+                0,
+                0,
+            ),
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: servitor_id,
+                flags: FLAG_NPC,
+                hp: 0.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 10.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 100.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_npcs.insert(servitor_id);
+            s.target_id = Some(servitor_id as i32);
+        }
+        out.clear();
+        handle_skill_use_request(&world_data, &store2, &mut state, 1, 2179, false, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "2179 rejects dead servitor");
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+        assert_eq!(
+            store2.lock().unwrap().character_by_id(real_char_id).unwrap().items.iter().filter(|i| i.self_id == 6387).map(|i| i.amount).sum::<i64>(),
+            1,
+            "scroll 6387 NOT consumed for dead servitor"
+        );
+        drop(store2);
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn pet_control_item_lock_busy_guards_and_fractional_exp_mul() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let char_id = i64::from(player_id);
+        let now_ms = state.wall_clock.now_ms();
+        let aoi_radius = state.npc_world.aoi_radius;
+        let mut out = Vec::new();
+        let collar = give_item(&store, char_id, 2375, 1);
+
+        // Positive control before summon: control item is NOT locked.
+        assert!(!is_summoned_pet_control_item(&state, char_id, collar));
+
+        // Busy guard: active trade blocks summoning.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_trade = Some(super::super::trade::ActiveTrade {
+                partner_char_id: 999,
+                confirmed: false,
+                items: vec![],
+            });
+        }
+        out.clear();
+        assert!(
+            on_use_pet_control_item(
+                &world_data, &store, &mut state, 1, char_id, collar, 12077, now_ms, aoi_radius, &mut out
+            )
+            .is_none()
+        );
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25));
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_trade = None;
+        }
+
+        // Summon Wolf -> control item IS locked while alive AND while dead.
+        let wolf_id = on_use_pet_control_item(
+            &world_data, &store, &mut state, 1, char_id, collar, 12077, now_ms, aoi_radius, &mut out,
+        )
+        .unwrap();
+        assert!(is_summoned_pet_control_item(&state, char_id, collar));
+
+        // Check fractional EXP with exp_mul: 0.4 * 5.0 * 2.0 = 4 (NOT 0).
+        let exp_before = state.npc_world.summons.get(&wolf_id).unwrap().pet_exp;
+        award_pet_exp_sp(
+            &world_data, &store, &mut state, wolf_id, 0.4, 0.25, 5.0, 4.0, 2.0, now_ms, &mut out,
+        );
+        let after = state.npc_world.summons.get(&wolf_id).unwrap();
+        assert_eq!(after.pet_exp, exp_before + 4, "fractional 0.4 * 5 * 2 = 4 preserved");
+        assert_eq!(after.pet_sp, 2, "fractional 0.25 * 4 * 2 = 2 preserved");
+
+        // Kill pet -> control item remains locked while dead corpse is out.
+        super::super::combat::apply_damage_with_stats(
+            &world_data, &store, &mut state, 999_999, wolf_id, 9999, now_ms + 10, &mut out,
+        );
+        assert!(is_summoned_pet_control_item(&state, char_id, collar));
+
+        // Recall dead pet -> control item is unlocked (positive control).
+        unsummon_by_id_with_store(&mut state, wolf_id, Some(&store), &mut out);
+        assert!(!is_summoned_pet_control_item(&state, char_id, collar));
+    }
+
+    #[test]
+    fn summoned_pet_control_item_is_blocked_in_drop_warehouse_trade_sell_and_private_store() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let world_data = Arc::new(world_data);
+        let char_id = i64::from(player_id);
+        let now_ms = state.wall_clock.now_ms();
+        let aoi_radius = state.npc_world.aoi_radius;
+        let p_snap = state.hot_world.get_entity(player_id).unwrap();
+        let (px, py, pz) = (p_snap.x.round() as i32, p_snap.y.round() as i32, p_snap.z.round() as i32);
+        let mut out = Vec::new();
+        let collar = give_item(&store, char_id, 2375, 1);
+
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(summon_test_world(0).2),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+
+        // Summon Wolf so collar is locked.
+        let wolf_id = on_use_pet_control_item(
+            &world_data, &store, &mut state, 1, char_id, collar, 12077, now_ms, aoi_radius, &mut out,
+        )
+        .unwrap();
+
+        // 1. Drop rejected.
+        out.clear();
+        rt.on_drop_item(&mut state, 1, collar as i32, 1, px, py, pz, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "drop blocked for summoned pet collar");
+
+        // 2. Warehouse deposit rejected (place a warehouse NPC beside player).
+        let npc_id = insert_test_monster(&mut state, 30005, 1, 100.0, 0.0, 0, px + 5, py, pz);
+        if let Some(n) = state.npc_world.npcs.get_mut(&npc_id) {
+            let mut t = (*n.template).clone();
+            t.kind = "Npc".to_string();
+            t.title = "Warehouse Keeper".to_string();
+            n.template = Arc::new(t);
+        }
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.username = Some("headless_summon".to_string());
+            s.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+                self_id: 30005,
+                object_id: npc_id,
+                name: "Wilford".to_string(),
+                title: "Warehouse Keeper".to_string(),
+            });
+            s.active_warehouse = Some(super::super::warehouse::ActiveWarehouse {
+                mode: super::super::warehouse::WarehouseMode::Deposit,
+            });
+        }
+        out.clear();
+        rt.on_warehouse_deposit(&mut state, 1, Some(vec![collar as i32, 1]), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "warehouse deposit blocked");
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_warehouse = None;
+        }
+
+        // 3. NPC sell rejected.
+        let mut sell_items = HashMap::new();
+        sell_items.insert(collar, (2375, 100));
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_npc_sell_shop = Some(super::super::shop::ActiveNpcSellShop {
+                npc_self_id: 30005,
+                npc_object_id: npc_id,
+                items: sell_items,
+            });
+        }
+        out.clear();
+        rt.on_sell(&mut state, 1, Some(vec![collar as i32, 2375, 1]), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "NPC sell blocked");
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_npc_sell_shop = None;
+            s.active_npc_talk = None;
+        }
+
+        // 4. Private store sell rejected.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            if let Some(a) = s.actor.as_mut() {
+                a.private_store_type = 8; // PRIVATE_STORE_SELL_MANAGE
+            }
+        }
+        out.clear();
+        rt.on_private_store_list_sell(&mut state, 1, Some((false, vec![collar as i32, 1, 100])), &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "private store sell blocked");
+        if let Some(s) = state.sessions.get_mut(&1) {
+            if let Some(a) = s.actor.as_mut() {
+                a.private_store_type = 0;
+            }
+        }
+
+        // 5. Trade add & trade done rejected (partner session wired on conn 2).
+        let partner_id = 999_888i64;
+        let mut partner_actor = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().clone();
+        partner_actor.char_id = partner_id;
+        partner_actor.name = "Partner".to_string();
+        let mut partner_sess = ConnSession::new([0u8; 8]);
+        partner_sess.phase = ConnPhase::InWorld;
+        partner_sess.actor = Some(partner_actor);
+        partner_sess.active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: char_id,
+            confirmed: true,
+            items: vec![],
+        });
+        state.sessions.insert(2, partner_sess);
+        state.char_to_conn.insert(partner_id, 2);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: partner_id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: p_snap.x,
+                y: p_snap.y,
+                z: p_snap.z,
+                move_speed: 115.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_trade = Some(super::super::trade::ActiveTrade {
+                partner_char_id: partner_id,
+                confirmed: false,
+                items: vec![],
+            });
+        }
+        out.clear();
+        rt.on_add_trade_item(&mut state, 1, 1, collar as i32, 1, &mut out);
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x25), "trade add blocked");
+        // Simulate pre-existing trade offer before pet was summoned -> TradeDone cancels pair!
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.active_trade = Some(super::super::trade::ActiveTrade {
+                partner_char_id: partner_id,
+                confirmed: false,
+                items: vec![super::super::trade::TradeOfferLine {
+                    object_id: collar,
+                    self_id: 2375,
+                    count: 1,
+                    enchant: 0,
+                }],
+            });
+        }
+        out.clear();
+        rt.on_trade_done(&mut state, 1, 1, &mut out);
+        assert!(state.sessions.get(&1).unwrap().active_trade.is_none(), "trade cancelled on summoned collar");
+        assert!(
+            store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
+            "collar still in owner inventory after all blocked transfers"
+        );
+
+        // Positive control: after recalling pet, drop succeeds and removes collar from inventory.
+        unsummon_by_id_with_store(&mut state, wolf_id, Some(&store), &mut out);
+        out.clear();
+        rt.on_drop_item(&mut state, 1, collar as i32, 1, px, py, pz, &mut out);
+        assert!(
+            !store.lock().unwrap().character_by_id(char_id).unwrap().items.iter().any(|i| i.id == collar),
+            "drop succeeds after recalling pet"
+        );
     }
 }

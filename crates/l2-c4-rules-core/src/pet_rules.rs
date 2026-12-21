@@ -111,11 +111,15 @@ pub fn pet_party_owner_share(
     pet_damage: f64,
     avg_member_damage: f64,
 ) -> (f64, f64) {
-    let owner_share = match get_exp_type_pct {
+    let owner_share = match get_exp_type_pct.filter(|v| v.is_finite()) {
         Some(pct) => (pct / 100.0).clamp(0.0, 1.0),
         None => {
-            let pet_dmg = pet_damage.max(0.0);
-            if avg_member_damage > 0.0 {
+            let pet_dmg = if pet_damage.is_finite() {
+                pet_damage.max(0.0)
+            } else {
+                0.0
+            };
+            if avg_member_damage.is_finite() && avg_member_damage > 0.0 {
                 (1.0 - pet_dmg / avg_member_damage).clamp(0.0, 1.0)
             } else {
                 1.0
@@ -173,20 +177,42 @@ pub struct PetOwnerSplitOutput {
 /// EXP penalty to the owner and scaling final integer awards by rate/multiplier.
 #[inline]
 pub fn pet_owner_split(input: PetOwnerSplitInput) -> PetOwnerSplitOutput {
+    let exp = if input.exp.is_finite() { input.exp } else { 0.0 };
+    let sp = if input.sp.is_finite() { input.sp } else { 0.0 };
     let eff_owner = if input.pet_present {
-        input.owner_share.clamp(0.0, 1.0)
+        if input.owner_share.is_finite() {
+            input.owner_share.clamp(0.0, 1.0)
+        } else {
+            1.0
+        }
     } else {
         1.0
     };
     let eff_pet = 1.0 - eff_owner;
-    let servitor_penalty = input.servitor_penalty.clamp(0.0, 1.0);
-    let owner_exp_base = input.exp * eff_owner * (1.0 - servitor_penalty);
-    let owner_sp_base = input.sp * eff_owner;
-    let pet_exp_base = input.exp * eff_pet;
-    let pet_sp_base = input.sp * eff_pet;
-    let exp_rate = input.exp_rate.max(0.0);
-    let sp_rate = input.sp_rate.max(0.0);
-    let exp_mul = input.exp_mul.max(0.0);
+    let servitor_penalty = if input.servitor_penalty.is_finite() {
+        input.servitor_penalty.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let owner_exp_base = exp * eff_owner * (1.0 - servitor_penalty);
+    let owner_sp_base = sp * eff_owner;
+    let pet_exp_base = exp * eff_pet;
+    let pet_sp_base = sp * eff_pet;
+    let exp_rate = if input.exp_rate.is_finite() {
+        input.exp_rate.max(0.0)
+    } else {
+        0.0
+    };
+    let sp_rate = if input.sp_rate.is_finite() {
+        input.sp_rate.max(0.0)
+    } else {
+        0.0
+    };
+    let exp_mul = if input.exp_mul.is_finite() {
+        input.exp_mul.max(0.0)
+    } else {
+        0.0
+    };
     PetOwnerSplitOutput {
         effective_owner_share: eff_owner,
         effective_pet_share: eff_pet,
@@ -313,14 +339,102 @@ pub fn apply_pet_xp_gain(
     exp_rate: f64,
     sp_rate: f64,
 ) -> PetXpRatesOutcome {
+    let cur_exp = current_exp.max(0);
+    let cur_sp = current_sp.max(0);
+    if table.is_empty() {
+        return PetXpRatesOutcome {
+            exp_gain: 0,
+            sp_gain: 0,
+            exp_after: cur_exp,
+            sp_after: cur_sp,
+            level: 1,
+            max_exp: cur_exp,
+        };
+    }
     let max_exp = pet_max_exp(table);
-    let safe_exp_rate = exp_rate.max(0.0);
-    let safe_sp_rate = sp_rate.max(0.0);
+    let safe_exp_rate = if exp_rate.is_finite() {
+        exp_rate.max(0.0)
+    } else {
+        0.0
+    };
+    let safe_sp_rate = if sp_rate.is_finite() {
+        sp_rate.max(0.0)
+    } else {
+        0.0
+    };
     let exp_gain = js_round(gain_exp.max(0) as f64 * safe_exp_rate).max(0.0) as i64;
     let sp_gain = js_round(gain_sp.max(0) as f64 * safe_sp_rate).max(0.0) as i64;
-    let exp_after = current_exp.max(0).saturating_add(exp_gain).min(max_exp);
-    let sp_after = current_sp
-        .max(0)
+    let exp_after = cur_exp.saturating_add(exp_gain).min(max_exp);
+    let sp_after = cur_sp
+        .saturating_add(sp_gain)
+        .min(i64::from(i32::MAX));
+    let level = pet_level_for_exp(table, exp_after);
+    PetXpRatesOutcome {
+        exp_gain,
+        sp_gain,
+        exp_after,
+        sp_after,
+        level,
+        max_exp,
+    }
+}
+
+/// Applies EXP/SP rate multipliers and actor `exp_mul` to fractional base gains
+/// *before* rounding to `i64` (preserving values such as `0.4 * 10.0 = 4`).
+/// Returns `current_exp` unchanged when `table` is empty.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_pet_xp_gain_f64(
+    table: &[(i64, i64)],
+    current_exp: i64,
+    current_sp: i64,
+    gain_exp_base: f64,
+    gain_sp_base: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_mul: f64,
+) -> PetXpRatesOutcome {
+    let cur_exp = current_exp.max(0);
+    let cur_sp = current_sp.max(0);
+    if table.is_empty() {
+        return PetXpRatesOutcome {
+            exp_gain: 0,
+            sp_gain: 0,
+            exp_after: cur_exp,
+            sp_after: cur_sp,
+            level: 1,
+            max_exp: cur_exp,
+        };
+    }
+    let max_exp = pet_max_exp(table);
+    let safe_base_exp = if gain_exp_base.is_finite() {
+        gain_exp_base.max(0.0)
+    } else {
+        0.0
+    };
+    let safe_base_sp = if gain_sp_base.is_finite() {
+        gain_sp_base.max(0.0)
+    } else {
+        0.0
+    };
+    let safe_exp_rate = if exp_rate.is_finite() {
+        exp_rate.max(0.0)
+    } else {
+        0.0
+    };
+    let safe_sp_rate = if sp_rate.is_finite() {
+        sp_rate.max(0.0)
+    } else {
+        0.0
+    };
+    let safe_exp_mul = if exp_mul.is_finite() {
+        exp_mul.max(0.0)
+    } else {
+        0.0
+    };
+    let exp_gain = js_round(safe_base_exp * safe_exp_rate * safe_exp_mul).max(0.0) as i64;
+    let sp_gain = js_round(safe_base_sp * safe_sp_rate * safe_exp_mul).max(0.0) as i64;
+    let exp_after = cur_exp.saturating_add(exp_gain).min(max_exp);
+    let sp_after = cur_sp
         .saturating_add(sp_gain)
         .min(i64::from(i32::MAX));
     let level = pet_level_for_exp(table, exp_after);
@@ -389,7 +503,7 @@ pub fn compute_pet_death_loss(
     input: PetDeathLossInput,
 ) -> Option<PetDeathLossOutcome> {
     let interval = pet_level_interval(table, input.level)?;
-    let safe_level = input.level.max(1);
+    let safe_level = input.level.clamp(1, i64::from(u32::MAX));
     let half_bps = u128::from(pet_death_exp_loss_half_bps(safe_level as u32));
     let base_loss = ((interval * half_bps) / 10_000).min(i64::MAX as u128) as i64;
     let recovery = clamp_pet_recovery_percent(input.recovery);
@@ -585,5 +699,47 @@ mod tests {
         assert!(peace.peace_exempt);
         assert_eq!(peace.death_loss, 0);
         assert_eq!(peace.exp_after, 500);
+    }
+
+    #[test]
+    fn extreme_inputs_are_hardened_and_fractional_gain_is_preserved() {
+        assert_eq!(pet_party_owner_share(Some(f64::NAN), 50.0, 100.0), (0.5, 0.5));
+        assert_eq!(pet_party_owner_share(None, f64::NAN, 100.0), (1.0, 0.0));
+        let split_nan = pet_owner_split(PetOwnerSplitInput {
+            exp: f64::NAN,
+            sp: f64::INFINITY,
+            pet_present: true,
+            owner_share: f64::NAN,
+            servitor_penalty: f64::NAN,
+            exp_rate: f64::NAN,
+            sp_rate: f64::INFINITY,
+            exp_mul: f64::NAN,
+        });
+        assert!(split_nan.effective_owner_share.is_finite());
+        assert_eq!(split_nan.owner_exp, 0);
+        assert_eq!(split_nan.pet_exp, 0);
+
+        let empty_out = apply_pet_xp_gain(&[], 420, 9, 100, 5, 2.0, 2.0);
+        assert_eq!(empty_out.exp_after, 420);
+        assert_eq!(empty_out.sp_after, 9);
+
+        let frac_out = apply_pet_xp_gain_f64(SAMPLE_TABLE, 100, 1, 0.4, 0.25, 10.0, 4.0, 2.0);
+        assert_eq!(frac_out.exp_gain, 8);
+        assert_eq!(frac_out.sp_gain, 2);
+        assert_eq!(frac_out.exp_after, 108);
+
+        let huge_lv = compute_pet_death_loss(
+            SAMPLE_TABLE,
+            PetDeathLossInput {
+                level: i64::MAX,
+                exp_before: 1000,
+                peace_zone: false,
+                pvp_flag: false,
+                safe_cell: false,
+                recovery: 0.0,
+            },
+        )
+        .unwrap();
+        assert!(huge_lv.base_loss > 0);
     }
 }

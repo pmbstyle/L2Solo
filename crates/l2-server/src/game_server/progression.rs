@@ -358,6 +358,7 @@ pub(super) fn award_pet_damage_shares(
                 award.sp_base,
                 exp_rate,
                 sp_rate,
+                1.0,
                 now_ms,
                 outbound,
             );
@@ -440,6 +441,7 @@ pub(super) fn apply_owner_pet_share_for_member(
                 split.pet_sp_base * penalty,
                 exp_rate,
                 sp_rate,
+                exp_mul,
                 now_ms,
                 outbound,
             );

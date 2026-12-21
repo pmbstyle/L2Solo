@@ -177,6 +177,8 @@ pub(super) struct PlayerActiveCast {
     pub is_resurrect_skill: bool,
     /// Resurrection restore percentage (`skill.power`, e.g. 20/30/.../70).
     pub resurrect_percent: f64,
+    /// `semantic.effect_range`: maximum 2D range allowed at cast landing (used by `corpse_pet` `2179`).
+    pub effect_range: f64,
     /// `semantic.lethal`: C4 lethal / half-kill rule applied after a landing hit.
     pub lethal: Option<l2_skills_core::skill_rules::LethalDef>,
     pub is_summon_skill: bool,
@@ -873,6 +875,11 @@ fn begin_skill_cast(
             over_hit: semantic.over_hit,
             is_resurrect_skill,
             resurrect_percent,
+            effect_range: if is_resurrect_skill {
+                semantic.effect_range.unwrap_or(600.0)
+            } else {
+                0.0
+            },
             lethal: semantic.lethal,
             is_summon_skill,
             absorb_part: semantic.absorb_part,
@@ -1399,11 +1406,21 @@ pub(super) fn tick_player_skill_cast(
             // invalid mid-cast, abort before consuming any scroll reagent so
             // the item is not spent on a no-op revive.
             let resurrect_target_valid = if cast.skill_id == 2179 {
-                state
-                    .npc_world
-                    .summons
-                    .get(&cast.target_id)
-                    .is_some_and(|s| s.is_pet && s.pet_dead)
+                let in_effect_range = cast.effect_range <= 0.0
+                    || state.hot_world.get_entity(cast.target_id).is_some_and(|ts| {
+                        distance_2d(
+                            f64::from(psnap.x),
+                            f64::from(psnap.y),
+                            f64::from(ts.x),
+                            f64::from(ts.y),
+                        ) <= cast.effect_range
+                    });
+                in_effect_range
+                    && state
+                        .npc_world
+                        .summons
+                        .get(&cast.target_id)
+                        .is_some_and(|s| s.is_pet && s.pet_dead)
                     && state.npc_world.npcs.get(&cast.target_id).is_some_and(|n| n.dead)
             } else {
                 state
@@ -3197,11 +3214,14 @@ fn revive_dead_pet(
         .unwrap_or(old_level)
         .max(1);
 
+    let (exp_this, exp_next) = super::summon::pet_exp_bounds(world_data, pet_self_id, new_level);
     if let Some(s) = state.npc_world.summons.get_mut(&pet_npc_id) {
         s.pet_dead = false;
         s.pet_lost_exp = 0;
         s.pet_exp = exp_after;
         s.pet_level = new_level;
+        s.pet_exp_this = exp_this;
+        s.pet_exp_next = exp_next;
         if new_level != old_level {
             if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, new_level) {
                 s.pet_max_fed = stats.max_feed;
@@ -4183,6 +4203,7 @@ mod tests {
             lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
+            effect_range: 0.0,
             is_summon_skill: false,
             absorb_part: 0.4,
             absorb_abs: 0.0,
@@ -4757,6 +4778,7 @@ mod tests {
             lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
+            effect_range: 0.0,
             is_summon_skill: false,
             absorb_part: 0.0,
             absorb_abs: 0.0,

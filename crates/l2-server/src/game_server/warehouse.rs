@@ -378,7 +378,10 @@ impl GameRuntime {
                     valid = false;
                     break;
                 };
-                if !can_deposit_item(&self.world_data, item) || amount > item.amount {
+                if !can_deposit_item(&self.world_data, item)
+                    || amount > item.amount
+                    || super::summon::is_summoned_pet_control_item(state, char_id, item_id)
+                {
                     valid = false;
                     break;
                 }
