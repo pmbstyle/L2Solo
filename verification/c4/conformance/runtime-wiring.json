@@ -83,8 +83,21 @@
       ]
     },
     "alliance.identity_and_relations": {
-      "status": "core-only",
-      "reason": "evaluate_alliance_identity in l2-clan-core has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_identity"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_formation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_cooldowns"
+        }
+      ]
     },
     "arena.buff_eligibility": {
       "status": "runtime-wired",
@@ -261,8 +274,61 @@
       ]
     },
     "clan_hall.auction_and_rent": {
-      "status": "core-only",
-      "reason": "clan hall auction/rent rules have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_bid_allowed"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_cancel_refund"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "settle_clan_hall_auction"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_auction_end"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_deposit_outcome"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_rent_fail_outcome"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_auto_sale_triggered"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_sale_cancel_locked"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_rent"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_regen"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_toggle_door"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_function_set"
+        }
+      ]
     },
     "clan_war.declaration_requirements": {
       "status": "runtime-wired",
@@ -309,8 +375,41 @@
       ]
     },
     "command_channel.membership_invariants": {
-      "status": "core-only",
-      "reason": "command channel rules have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "can_create_command_channel"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "try_add_party_to_cc"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "evaluate_cc_activation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "remove_party_from_cc"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "cc_leader_propagates"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "try_oust_party_from_cc"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party.rs",
+          "symbol": "cc_same_channel_non_hostile"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "cc_reward_scope"
+        }
+      ]
     },
     "content.hash_manifest": {
       "status": "data-only",
@@ -953,8 +1052,13 @@
       ]
     },
     "karma.town_travel_bot": {
-      "status": "core-only",
-      "reason": "trip_town_plan / spot_plan have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "symbol": "trip_town_plan"
+        }
+      ]
     },
     "magic.resist_outcome": {
       "status": "runtime-wired",
@@ -1293,8 +1397,13 @@
       ]
     },
     "quest.clan_sp_reward": {
-      "status": "core-only",
-      "reason": "clan SP reward rules (Q501/Q503) have no call site in crates/l2-server/src/game_server/quests.rs"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "evaluate_clan_sp_reward"
+        }
+      ]
     },
     "quest.declarative_cashout_bonus": {
       "status": "runtime-wired",

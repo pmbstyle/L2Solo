@@ -26,6 +26,11 @@ use l2_quest_core::declarative::{
 use l2_quest_core::forest_watch::{self, ForestContext, ForestMeta};
 use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::disabled_reason;
+use l2_clan_core::clan_rules_ext::{
+    evaluate_clan_sp_reward, ALLIANCE_DROP_CHANCE, ALLIANCE_HERBS, ALLIANCE_NPC_KALIS,
+    ALLIANCE_NPC_RODEMAI, ALLIANCE_SP_REWARD, AMBITION_EGGS, AMBITION_GOLEM, AMBITION_ID,
+    AMBITION_KILL_NPCS, AMBITION_SP_REWARD, CLAN_QUEST_EXP_REWARD,
+};
 use l2_cold_world_core::rewards::{c4_quest_reward_experience, quest_adena_rate, quest_rates};
 use l2_world_data::ADENA_ITEM_ID;
 
@@ -581,6 +586,454 @@ pub(super) mod test_hooks {
     }
 }
 
+/// Clan quest handler for C4 Q501 (Proof of Clan Alliance) and Q503 (Pursuit of Clan Ambition).
+/// Both require the character to be the clan leader of a qualifying clan (Lv3+ for Q501,
+/// Lv4+ for Q503) and award scaled SP through `evaluate_clan_sp_reward` with zero EXP.
+struct ClanQuestHandler {
+    quest_id: i32,
+}
+
+impl ClanQuestHandler {
+    const Q501_ID: i32 = 501;
+    const Q503_ID: i32 = AMBITION_ID as i32;
+    const Q501_NPCS: [i32; 2] = [ALLIANCE_NPC_RODEMAI as i32, ALLIANCE_NPC_KALIS as i32];
+    const Q501_START_NPCS: [i32; 1] = [ALLIANCE_NPC_RODEMAI as i32];
+    const Q501_KILL_NPCS: [i32; 3] = [
+        ALLIANCE_HERBS[0].npc_id as i32,
+        ALLIANCE_HERBS[1].npc_id as i32,
+        ALLIANCE_HERBS[2].npc_id as i32,
+    ];
+    const Q503_NPCS: [i32; 4] = [7760, 7645, 7764, 7868];
+    const Q503_START_NPCS: [i32; 1] = [7760];
+    const Q503_KILL_NPCS: [i32; 9] = [
+        AMBITION_KILL_NPCS[0] as i32,
+        AMBITION_KILL_NPCS[1] as i32,
+        AMBITION_KILL_NPCS[2] as i32,
+        AMBITION_KILL_NPCS[3] as i32,
+        AMBITION_KILL_NPCS[4] as i32,
+        AMBITION_KILL_NPCS[5] as i32,
+        AMBITION_KILL_NPCS[6] as i32,
+        AMBITION_KILL_NPCS[7] as i32,
+        AMBITION_KILL_NPCS[8] as i32,
+    ];
+
+    fn min_clan_level(quest_id: i32) -> Option<i32> {
+        match quest_id {
+            Self::Q501_ID => Some(3),
+            Self::Q503_ID => Some(4),
+            _ => None,
+        }
+    }
+
+    fn q501_ready_to_finish(ctx: &ActorContext) -> bool {
+        ctx.item_counts.get(&3873).copied().unwrap_or(0) >= 1
+    }
+
+    fn q501_has_herbs_and_blood(ctx: &ActorContext) -> bool {
+        ctx.item_counts.get(&3832).copied().unwrap_or(0) >= 1
+            && ctx.item_counts.get(&3833).copied().unwrap_or(0) >= 1
+            && ctx.item_counts.get(&3834).copied().unwrap_or(0) >= 1
+            && ctx.item_counts.get(&3835).copied().unwrap_or(0) >= 1
+    }
+
+    fn q503_has_eggs(ctx: &ActorContext) -> bool {
+        AMBITION_EGGS
+            .iter()
+            .all(|&(id, need)| ctx.item_counts.get(&(id as i32)).copied().unwrap_or(0) >= need as i64)
+    }
+
+    fn q503_has_golem_items(ctx: &ActorContext) -> bool {
+        AMBITION_GOLEM
+            .iter()
+            .all(|&(id, need)| ctx.item_counts.get(&(id as i32)).copied().unwrap_or(0) >= need as i64)
+    }
+
+    fn step_with(
+        status: QuestStatus,
+        cond: &str,
+        takes: Vec<(i32, i64)>,
+        gives: Vec<(i32, i64)>,
+        sp: i64,
+    ) -> QuestStepSpec {
+        let mut variables = BTreeMap::new();
+        variables.insert("cond".to_string(), cond.to_string());
+        QuestStepSpec {
+            takes,
+            gives,
+            exp: CLAN_QUEST_EXP_REWARD,
+            sp,
+            status,
+            variables,
+            beginner_received: None,
+        }
+    }
+}
+
+impl QuestHandler for ClanQuestHandler {
+    fn id(&self) -> i32 {
+        self.quest_id
+    }
+
+    fn name(&self) -> &str {
+        match self.quest_id {
+            Self::Q501_ID => "Proof of Clan Alliance",
+            _ => "Pursuit of Clan Ambition",
+        }
+    }
+
+    fn npcs(&self) -> &[i32] {
+        match self.quest_id {
+            Self::Q501_ID => &Self::Q501_NPCS,
+            _ => &Self::Q503_NPCS,
+        }
+    }
+
+    fn start_npcs(&self) -> &[i32] {
+        match self.quest_id {
+            Self::Q501_ID => &Self::Q501_START_NPCS,
+            _ => &Self::Q503_START_NPCS,
+        }
+    }
+
+    fn kill_npcs(&self) -> &[i32] {
+        match self.quest_id {
+            Self::Q501_ID => &Self::Q501_KILL_NPCS,
+            _ => &Self::Q503_KILL_NPCS,
+        }
+    }
+
+    fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool {
+        if !self.npcs().contains(&npc_id) {
+            return false;
+        }
+        match ctx.status {
+            QuestStatus::Created => self.start_npcs().contains(&npc_id),
+            QuestStatus::Started => true,
+            QuestStatus::Completed => false,
+        }
+    }
+
+    fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool {
+        match (self.quest_id, npc_id, event) {
+            (Self::Q501_ID, 7756, "start" | "accept" | "complete") => true,
+            (Self::Q501_ID, 7759, "exchange") => true,
+            (Self::Q503_ID, 7760, "start" | "accept" | "complete") => true,
+            (Self::Q503_ID, 7645, "martien") => true,
+            (Self::Q503_ID, 7764, "balthazar") => true,
+            (Self::Q503_ID, 7868, "rodemai") => true,
+            _ => false,
+        }
+    }
+
+    fn on_talk(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        _names: &WorldNameLookup<'_>,
+        _rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        match (self.quest_id, ctx.status, npc_id) {
+            (Self::Q501_ID, QuestStatus::Created, 7756) => QuestOutcome::HtmlOnly {
+                html: "<html><body>Sir Kristof Rodemai:<br>A clan leader of at least level 3 may undertake the Proof of Clan Alliance.<br><a action=\"bypass -h quest 501 accept\">Accept quest</a></body></html>".to_string(),
+            },
+            (Self::Q501_ID, QuestStatus::Started, 7756) if Self::q501_ready_to_finish(ctx) => {
+                QuestOutcome::HtmlOnly {
+                    html: "<html><body>Sir Kristof Rodemai:<br>You carry the Voucher of Faith. Present it to receive the Proof of Alliance.<br><a action=\"bypass -h quest 501 complete\">Complete quest</a></body></html>".to_string(),
+                }
+            }
+            (Self::Q501_ID, QuestStatus::Started, 7756) => QuestOutcome::HtmlOnly {
+                html: "<html><body>Sir Kristof Rodemai:<br>Speak with Witch Kalis once you have gathered the Herbs of Harit, Vanor, and Oel Mahum, along with Blood of Eva.</body></html>".to_string(),
+            },
+            (Self::Q501_ID, QuestStatus::Started, 7759) => {
+                if Self::q501_has_herbs_and_blood(ctx) {
+                    QuestOutcome::HtmlOnly {
+                        html: "<html><body>Witch Kalis:<br>You have all the ingredients.<br><a action=\"bypass -h quest 501 exchange\">Brew Potion and receive Voucher of Faith</a></body></html>".to_string(),
+                    }
+                } else {
+                    QuestOutcome::HtmlOnly {
+                        html: "<html><body>Witch Kalis:<br>Bring me the Herb of Harit, Herb of Vanor, Herb of Oel Mahum, and Blood of Eva.</body></html>".to_string(),
+                    }
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Created, 7760) => QuestOutcome::HtmlOnly {
+                html: "<html><body>Sir Gustav Athebaldt:<br>A clan leader of at least level 4 may undertake the Pursuit of Clan Ambition.<br><a action=\"bypass -h quest 503 accept\">Accept quest</a></body></html>".to_string(),
+            },
+            (Self::Q503_ID, QuestStatus::Started, 7760)
+                if ctx.item_counts.get(&3869).copied().unwrap_or(0) >= 1 =>
+            {
+                QuestOutcome::HtmlOnly {
+                    html: "<html><body>Sir Gustav Athebaldt:<br>You hold the Scepter of Judgment. Complete the trial for the Seal of Aspiration.<br><a action=\"bypass -h quest 503 complete\">Complete quest</a></body></html>".to_string(),
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, 7760) => QuestOutcome::HtmlOnly {
+                html: "<html><body>Sir Gustav Athebaldt:<br>Follow my letters to Martien, Balthazar, and Sir Kristof Rodemai, then return with the Scepter of Judgment.</body></html>".to_string(),
+            },
+            (Self::Q503_ID, QuestStatus::Started, 7645) if Self::q503_has_eggs(ctx) => {
+                QuestOutcome::HtmlOnly {
+                    html: "<html><body>Martien:<br>You have collected the required wyrm and drake eggs.<br><a action=\"bypass -h quest 503 martien\">Deliver eggs</a></body></html>".to_string(),
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, 7764) if Self::q503_has_golem_items(ctx) => {
+                QuestOutcome::HtmlOnly {
+                    html: "<html><body>Balthazar:<br>You have the Titan's Powerstones and Nebulite Crystals.<br><a action=\"bypass -h quest 503 balthazar\">Deliver materials</a></body></html>".to_string(),
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, 7868)
+                if ctx.item_counts.get(&3868).copied().unwrap_or(0) >= 1 =>
+            {
+                QuestOutcome::HtmlOnly {
+                    html: "<html><body>Sir Kristof Rodemai:<br>Take the Scepter of Judgment back to Sir Gustav Athebaldt.<br><a action=\"bypass -h quest 503 rodemai\">Receive Scepter of Judgment</a></body></html>".to_string(),
+                }
+            }
+            _ => QuestOutcome::HtmlOnly {
+                html: "<html><body>You are not currently on this step of the clan quest.</body></html>".to_string(),
+            },
+        }
+    }
+
+    fn on_event(
+        &self,
+        ctx: &ActorContext,
+        event: &str,
+        _names: &WorldNameLookup<'_>,
+        _rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        match (self.quest_id, ctx.status, event) {
+            (Self::Q501_ID, QuestStatus::Created, "accept") => QuestOutcome::ApplyStep {
+                step: Self::step_with(QuestStatus::Started, "1", vec![], vec![], 0),
+                sound: Some("ItemSound.quest_accept"),
+                html: Some("<html><body>Sir Kristof Rodemai:<br>Seek Witch Kalis and gather the three herbs and Blood of Eva.</body></html>".to_string()),
+                retalk: false,
+            },
+            (Self::Q501_ID, QuestStatus::Started, "exchange") if Self::q501_has_herbs_and_blood(ctx) => {
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Started,
+                        "2",
+                        vec![(3832, 1), (3833, 1), (3834, 1), (3835, 1)],
+                        vec![(3889, 1), (3873, 1)],
+                        0,
+                    ),
+                    sound: Some("ItemSound.quest_middle"),
+                    html: Some("<html><body>Witch Kalis:<br>Take this Voucher of Faith back to Sir Kristof Rodemai.</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            (Self::Q501_ID, QuestStatus::Started, "complete") if Self::q501_ready_to_finish(ctx) => {
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Completed,
+                        "0",
+                        vec![(3873, 1)],
+                        vec![(3874, 1)],
+                        i64::from(ALLIANCE_SP_REWARD),
+                    ),
+                    sound: Some("ItemSound.quest_finish"),
+                    html: Some("<html><body>Sir Kristof Rodemai:<br>Your clan has proven its alliance. Take this Proof of Alliance!</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Created, "accept") => QuestOutcome::ApplyStep {
+                step: Self::step_with(
+                    QuestStatus::Started,
+                    "1",
+                    vec![],
+                    vec![(3866, 1)],
+                    0,
+                ),
+                sound: Some("ItemSound.quest_accept"),
+                html: Some("<html><body>Sir Gustav Athebaldt:<br>Take my first letter to Martien in Giran.</body></html>".to_string()),
+                retalk: false,
+            },
+            (Self::Q503_ID, QuestStatus::Started, "martien") if Self::q503_has_eggs(ctx) => {
+                let mut takes: Vec<(i32, i64)> = AMBITION_EGGS
+                    .iter()
+                    .map(|&(id, need)| (id as i32, need as i64))
+                    .collect();
+                if ctx.item_counts.get(&3866).copied().unwrap_or(0) >= 1 {
+                    takes.push((3866, 1));
+                }
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Started,
+                        "2",
+                        takes,
+                        vec![(3867, 1)],
+                        0,
+                    ),
+                    sound: Some("ItemSound.quest_middle"),
+                    html: Some("<html><body>Martien:<br>Well done. Take the second letter onward to Balthazar.</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, "balthazar") if Self::q503_has_golem_items(ctx) => {
+                let mut takes: Vec<(i32, i64)> = AMBITION_GOLEM
+                    .iter()
+                    .map(|&(id, need)| (id as i32, need as i64))
+                    .collect();
+                if ctx.item_counts.get(&3867).copied().unwrap_or(0) >= 1 {
+                    takes.push((3867, 1));
+                }
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Started,
+                        "3",
+                        takes,
+                        vec![(3868, 1)],
+                        0,
+                    ),
+                    sound: Some("ItemSound.quest_middle"),
+                    html: Some("<html><body>Balthazar:<br>Deliver this third letter to Sir Kristof Rodemai.</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, "rodemai")
+                if ctx.item_counts.get(&3868).copied().unwrap_or(0) >= 1 =>
+            {
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Started,
+                        "4",
+                        vec![(3868, 1)],
+                        vec![(3869, 1)],
+                        0,
+                    ),
+                    sound: Some("ItemSound.quest_middle"),
+                    html: Some("<html><body>Sir Kristof Rodemai:<br>Bring this Scepter of Judgment back to Sir Gustav Athebaldt.</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            (Self::Q503_ID, QuestStatus::Started, "complete")
+                if ctx.item_counts.get(&3869).copied().unwrap_or(0) >= 1 =>
+            {
+                QuestOutcome::ApplyStep {
+                    step: Self::step_with(
+                        QuestStatus::Completed,
+                        "0",
+                        vec![(3869, 1)],
+                        vec![(3870, 1)],
+                        i64::from(AMBITION_SP_REWARD),
+                    ),
+                    sound: Some("ItemSound.quest_finish"),
+                    html: Some("<html><body>Sir Gustav Athebaldt:<br>Your clan is worthy of ambition. Accept this Seal of Aspiration!</body></html>".to_string()),
+                    retalk: false,
+                }
+            }
+            _ => QuestOutcome::None,
+        }
+    }
+
+    fn on_kill(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        if ctx.status != QuestStatus::Started {
+            return QuestOutcome::None;
+        }
+        match self.quest_id {
+            Self::Q501_ID => {
+                let Some(herb) = ALLIANCE_HERBS.iter().find(|h| h.npc_id as i32 == npc_id) else {
+                    return QuestOutcome::None;
+                };
+                if ctx.item_counts.get(&(herb.item_id as i32)).copied().unwrap_or(0) >= 1 {
+                    return QuestOutcome::None;
+                }
+                if rng() < ALLIANCE_DROP_CHANCE {
+                    QuestOutcome::ApplyStep {
+                        step: Self::step_with(
+                            QuestStatus::Started,
+                            ctx.variables.get("cond").map(String::as_str).unwrap_or("1"),
+                            vec![],
+                            vec![(herb.item_id as i32, 1)],
+                            0,
+                        ),
+                        sound: Some("ItemSound.quest_itemget"),
+                        html: None,
+                        retalk: false,
+                    }
+                } else {
+                    QuestOutcome::None
+                }
+            }
+            Self::Q503_ID => {
+                let drop = match npc_id {
+                    137 => Some((3841, 10)),
+                    243 => Some((3842, 10)),
+                    654 | 656 | 668 => Some((3846, 10)),
+                    _ => None,
+                };
+                let Some((item_id, cap)) = drop else {
+                    return QuestOutcome::None;
+                };
+                if ctx.item_counts.get(&item_id).copied().unwrap_or(0) >= cap {
+                    return QuestOutcome::None;
+                }
+                if rng() < 0.5 {
+                    QuestOutcome::ApplyStep {
+                        step: Self::step_with(
+                            QuestStatus::Started,
+                            ctx.variables.get("cond").map(String::as_str).unwrap_or("1"),
+                            vec![],
+                            vec![(item_id, 1)],
+                            0,
+                        ),
+                        sound: Some("ItemSound.quest_itemget"),
+                        html: None,
+                        retalk: false,
+                    }
+                } else {
+                    QuestOutcome::None
+                }
+            }
+            _ => QuestOutcome::None,
+        }
+    }
+
+    fn on_abort(&self, _ctx: &ActorContext) -> QuestStepSpec {
+        QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 0,
+            sp: 0,
+            status: QuestStatus::Created,
+            variables: BTreeMap::new(),
+            beginner_received: None,
+        }
+    }
+}
+
+/// Checks whether `char_id` is the leader of a clan meeting the minimum level for Q501/Q503.
+fn check_clan_quest_eligibility(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    quest_id: i32,
+) -> Result<(), &'static str> {
+    let Some(min_level) = ClanQuestHandler::min_clan_level(quest_id) else {
+        return Ok(());
+    };
+    let Ok(st) = store.lock() else {
+        return Err("store_unavailable");
+    };
+    let Some(ch) = st.character_by_id(char_id) else {
+        return Err("no_character");
+    };
+    if ch.clan_id == 0 {
+        return Err("no_clan");
+    }
+    let Some(clan) = st.clan_by_id(ch.clan_id) else {
+        return Err("no_clan");
+    };
+    if clan.leader_id != char_id {
+        return Err("not_leader");
+    }
+    if clan.level < min_level {
+        return Err("clan_level_too_low");
+    }
+    Ok(())
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
@@ -611,6 +1064,12 @@ impl QuestRegistry {
                 handlers.push(Box::new(handler));
             }
         }
+        handlers.push(Box::new(ClanQuestHandler {
+            quest_id: ClanQuestHandler::Q501_ID,
+        }));
+        handlers.push(Box::new(ClanQuestHandler {
+            quest_id: ClanQuestHandler::Q503_ID,
+        }));
         #[cfg(test)]
         handlers.push(Box::new(test_hooks::TestHookHandler));
 
@@ -993,8 +1452,22 @@ fn apply_step_and_notify(
         general.quest_exp_rate,
         general.quest_sp_rate,
     );
-    let (scaled_exp, scaled_sp) =
-        c4_quest_reward_experience(step.exp, step.sp, quest_exp_rate, quest_sp_rate, exp_mul);
+    let (scaled_exp, scaled_sp) = if matches!(quest_id, 501 | 503) && step.sp > 0 {
+        let sp_before = {
+            let Ok(st) = store.lock() else {
+                return false;
+            };
+            st.character_by_id(char_id).map(|c| c.sp).unwrap_or(0)
+        };
+        let Some(clan_out) =
+            evaluate_clan_sp_reward(i64::from(quest_id), quest_sp_rate, sp_before)
+        else {
+            return false;
+        };
+        (clan_out.exp_granted, clan_out.reward)
+    } else {
+        c4_quest_reward_experience(step.exp, step.sp, quest_exp_rate, quest_sp_rate, exp_mul)
+    };
     // JS `QuestStep.apply` emits the earned-exp ConsoleText and refreshes UserInfo
     // whenever the raw step requests EXP/SP (`exp || sp`), even if configured
     // rates scale the award to 0/0.
@@ -1418,6 +1891,15 @@ pub(super) fn handle_bypass_quest(
     };
     let npc_in_quest = handler.npcs().contains(&npc_id);
     if !npc_in_quest {
+        return;
+    }
+    if let Err(reason) = check_clan_quest_eligibility(&runtime.store, char_id, quest_id) {
+        let msg = match reason {
+            "not_leader" => "<html><body>Only a clan leader may undertake or complete this clan quest.</body></html>",
+            "clan_level_too_low" => "<html><body>Your clan level is too low for this clan quest.</body></html>",
+            _ => "<html><body>You must lead a qualifying clan to undertake this clan quest.</body></html>",
+        };
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, msg, outbound);
         return;
     }
 
@@ -3026,5 +3508,124 @@ mod tests {
             row_after.variables
         );
         let _ = char65;
+    }
+
+    #[test]
+    fn clan_quests_q501_and_q503_enforce_clan_gates_and_award_scaled_sp_without_exp() {
+        let (_dir, runtime, conn_id, char_id, _) = setup_quest_runtime(60);
+        let mut st = runtime.state.lock().unwrap();
+        st.sim.config.general.progression_preset = "x1".to_string();
+        // Fractional rate verifies floor rounding (120_000 * 1.000012 = 120_001.44 -> 120_001).
+        st.sim.config.general.quest_reward_rate = 1.000012;
+        st.sim.config.general.quest_sp_rate = None;
+
+        // Negative control: clanless character cannot accept Q501.
+        st.sessions.get_mut(&conn_id).unwrap().active_npc_talk =
+            Some(super::npc_dialog::ActiveNpcTalk {
+                self_id: 7756,
+                object_id: 5001,
+                name: "Sir Kristof Rodemai".to_string(),
+                title: String::new(),
+            });
+        let mut out = Vec::new();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "501", "accept"], &mut out);
+        assert!(quest_record(&st.sessions[&conn_id].quest_states, 501).is_none());
+
+        // Create clan at Lv2: still rejected for Q501 (needs Lv3+).
+        let clan_id = {
+            let mut store = runtime.store.lock().unwrap();
+            let clan = store.create_clan("QuestClan", char_id).unwrap();
+            store.set_clan_level(clan.id, 2).unwrap();
+            clan.id
+        };
+        st.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "501", "accept"], &mut out);
+        assert!(quest_record(&st.sessions[&conn_id].quest_states, 501).is_none());
+
+        // Raise to Lv3 -> Q501 accepted, Voucher of Faith turned in -> Proof of Alliance + scaled SP (zero EXP).
+        runtime.store.lock().unwrap().set_clan_level(clan_id, 3).unwrap();
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "501", "accept"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn_id].quest_states, 501).unwrap().state,
+            "started"
+        );
+        let (exp_before, sp_before) = {
+            let mut store = runtime.store.lock().unwrap();
+            store
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 3873,
+                        name: "Voucher of Faith".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let ch = store.character_by_id(char_id).unwrap();
+            (ch.exp, ch.sp)
+        };
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "501", "complete"], &mut out);
+        let expected_501 = evaluate_clan_sp_reward(501, 1.000012, sp_before).unwrap();
+        assert_eq!(expected_501.reward, 120_001, "floor truncation must discard fractional SP");
+        {
+            let store = runtime.store.lock().unwrap();
+            let ch = store.character_by_id(char_id).unwrap();
+            assert_eq!(ch.exp, exp_before, "Q501 must award zero EXP");
+            assert_eq!(ch.sp, expected_501.sp_after, "Q501 must award scaled SP via floor rounding");
+            assert!(ch.items.iter().any(|i| i.self_id == 3874), "Proof of Alliance granted");
+        }
+
+        // Q503 negative control: Lv3 clan rejected.
+        st.sessions.get_mut(&conn_id).unwrap().active_npc_talk =
+            Some(super::npc_dialog::ActiveNpcTalk {
+                self_id: 7760,
+                object_id: 5003,
+                name: "Sir Gustav Athebaldt".to_string(),
+                title: String::new(),
+            });
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "503", "accept"], &mut out);
+        assert!(quest_record(&st.sessions[&conn_id].quest_states, 503).is_none());
+
+        // Q503 positive control: Lv4 clan completes and receives Seal of Aspiration + scaled SP.
+        runtime.store.lock().unwrap().set_clan_level(clan_id, 4).unwrap();
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "503", "accept"], &mut out);
+        let (exp_before_503, sp_before_503) = {
+            let mut store = runtime.store.lock().unwrap();
+            store
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 3869,
+                        name: "Scepter of Judgment".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            let ch = store.character_by_id(char_id).unwrap();
+            (ch.exp, ch.sp)
+        };
+        out.clear();
+        handle_bypass_quest(&runtime, &mut st, conn_id, &["quest", "503", "complete"], &mut out);
+        let expected_503 = evaluate_clan_sp_reward(503, 1.000012, sp_before_503).unwrap();
+        // IEEE 754: 250_000.0 * 1.000012 = 250_002.99999999997 -> floor = 250_002.
+        assert_eq!(expected_503.reward, 250_002, "floor truncation must discard fractional SP");
+        {
+            let store = runtime.store.lock().unwrap();
+            let ch = store.character_by_id(char_id).unwrap();
+            assert_eq!(ch.exp, exp_before_503, "Q503 must award zero EXP");
+            assert_eq!(ch.sp, expected_503.sp_after, "Q503 must award scaled SP via floor rounding");
+            assert!(ch.items.iter().any(|i| i.self_id == 3870), "Seal of Aspiration granted");
+        }
     }
 }

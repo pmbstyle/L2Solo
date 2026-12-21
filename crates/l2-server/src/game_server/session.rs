@@ -153,6 +153,8 @@ pub(super) fn despawn_session_actor(
     session.party_id = None;
     session.pending_party_invite = None;
     session.outgoing_party_invite = None;
+    session.pending_ally_invite = None;
+    session.pending_cc_invite = None;
     session.pending_trade_request = None;
     session.outgoing_trade_request = None;
     session.active_trade = None;

@@ -19,12 +19,19 @@ use l2_c4_protocol::social_responses::{
     encode_party_small_window_add, encode_party_small_window_all,
     encode_party_small_window_delete, encode_party_small_window_update,
 };
+use l2_party_core::command_channel::{
+    can_create_command_channel, cc_leader_propagates, cc_same_channel_non_hostile,
+    evaluate_cc_activation, remove_party_from_cc, try_add_party_to_cc, try_oust_party_from_cc,
+    CC_MIN_ACTIVATION_PARTIES,
+};
 use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster, MAX_PARTY_MEMBERS};
 
 use super::*;
 
 /// C4 party chat channel (`Say2` type 3).
 pub(super) const CHAT_PARTY: i32 = 3;
+/// C4 command-channel chat (`Say2` type 15).
+pub(super) const CHAT_COMMAND_CHANNEL: i32 = 15;
 /// C4 `REQUEST_TIMEOUT` (15 s) for pending party invitations.
 const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
 /// Maximum rate for `PartySmallWindowUpdate` packets per member (500 ms).
@@ -44,11 +51,34 @@ pub(super) struct PendingPartyInvite {
     pub expires_ms: u64,
 }
 
-/// Runtime party registry stored on [`WorldState`].
+/// One pending command-channel invitation requiring explicit target consent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PendingCcInvite {
+    pub cc_id: u64,
+    pub requestor_char_id: i64,
+    pub target_char_id: i64,
+    pub expires_ms: u64,
+}
+
+/// Runtime command channel (MPCC) grouping multiple player parties.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CommandChannel {
+    pub id: u64,
+    pub leader_party_id: u64,
+    pub leader_char_id: i64,
+    pub party_ids: Vec<u64>,
+    pub min_activation_parties: usize,
+    pub active: bool,
+}
+
+/// Runtime party and command-channel registry stored on [`WorldState`].
 #[derive(Default)]
 pub(super) struct PartyRegistry {
     next_id: u64,
     groups: HashMap<u64, PartyGroup>,
+    next_cc_id: u64,
+    command_channels: HashMap<u64, CommandChannel>,
+    party_to_cc: HashMap<u64, u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -104,6 +134,183 @@ impl PartyRegistry {
     pub(super) fn commit_party_loot_cursor(&mut self, party_id: u64, next_cursor: usize) {
         if let Some(group) = self.groups.get_mut(&party_id) {
             group.loot_cursor = next_cursor;
+        }
+    }
+
+    pub(super) fn command_channel_for_party(&self, party_id: u64) -> Option<&CommandChannel> {
+        let cc_id = self.party_to_cc.get(&party_id)?;
+        self.command_channels.get(cc_id)
+    }
+
+    pub(super) fn command_channel_for_char(&self, char_id: i64) -> Option<&CommandChannel> {
+        let (party_id, _) = self.group_for_char(char_id)?;
+        self.command_channel_for_party(party_id)
+    }
+
+    /// Returns `true` when both characters belong to the same command channel,
+    /// evaluating non-hostility via `cc_same_channel_non_hostile`.
+    pub(super) fn in_same_command_channel(&self, char_a: i64, char_b: i64) -> bool {
+        let same = match (
+            self.command_channel_for_char(char_a),
+            self.command_channel_for_char(char_b),
+        ) {
+            (Some(a), Some(b)) => a.id == b.id,
+            _ => false,
+        };
+        cc_same_channel_non_hostile(same)
+    }
+
+    pub(super) fn create_command_channel(
+        &mut self,
+        leader_char_id: i64,
+        is_clan_leader: bool,
+        clan_level: i32,
+    ) -> Result<u64, &'static str> {
+        let Some((party_id, group)) = self.group_for_char(leader_char_id) else {
+            return Err("not_in_party");
+        };
+        if !group.roster.is_leader(leader_char_id) {
+            return Err("not_party_leader");
+        }
+        let in_channel = self.party_to_cc.contains_key(&party_id);
+        if !can_create_command_channel(is_clan_leader, clan_level, in_channel) {
+            return Err("cannot_create_cc");
+        }
+        self.next_cc_id = self.next_cc_id.saturating_add(1);
+        let cc_id = self.next_cc_id;
+        let (_eff, active) = evaluate_cc_activation(CC_MIN_ACTIVATION_PARTIES, 1);
+        self.command_channels.insert(
+            cc_id,
+            CommandChannel {
+                id: cc_id,
+                leader_party_id: party_id,
+                leader_char_id,
+                party_ids: vec![party_id],
+                min_activation_parties: CC_MIN_ACTIVATION_PARTIES,
+                active,
+            },
+        );
+        self.party_to_cc.insert(party_id, cc_id);
+        Ok(cc_id)
+    }
+
+    pub(super) fn add_party_to_command_channel(
+        &mut self,
+        requester_char_id: i64,
+        target_leader_char_id: i64,
+    ) -> Result<(u64, usize, bool), &'static str> {
+        let Some((req_party_id, _)) = self.group_for_char(requester_char_id) else {
+            return Err("not_in_party");
+        };
+        let Some(&cc_id) = self.party_to_cc.get(&req_party_id) else {
+            return Err("no_command_channel");
+        };
+        let target_info = self.group_for_char(target_leader_char_id).map(|(pid, g)| {
+            (pid, g.roster.is_leader(target_leader_char_id))
+        });
+        let (target_party_id, target_is_leader, target_in_party) = match target_info {
+            Some((pid, is_leader)) => (pid, is_leader, true),
+            None => (0, false, false),
+        };
+        let target_in_channel = target_in_party && self.party_to_cc.contains_key(&target_party_id);
+        let same_party = target_in_party && target_party_id == req_party_id;
+        let Some(cc) = self.command_channels.get_mut(&cc_id) else {
+            return Err("no_command_channel");
+        };
+        let requester_leader = cc.leader_char_id == requester_char_id;
+        let (allowed, _after) = try_add_party_to_cc(
+            cc.party_ids.len(),
+            requester_leader,
+            target_is_leader,
+            target_in_party,
+            target_in_channel,
+            same_party,
+        );
+        if !allowed {
+            return Err("add_party_refused");
+        }
+        cc.party_ids.push(target_party_id);
+        let (_eff, active) = evaluate_cc_activation(cc.min_activation_parties, cc.party_ids.len());
+        cc.active = active;
+        let count = cc.party_ids.len();
+        self.party_to_cc.insert(target_party_id, cc_id);
+        Ok((cc_id, count, active))
+    }
+
+    pub(super) fn remove_party_from_command_channel(&mut self, party_id: u64) -> Option<(u64, &'static str, Vec<u64>)> {
+        let cc_id = self.party_to_cc.remove(&party_id)?;
+        let (outcome, parties_after, all_parties) = {
+            let cc = self.command_channels.get(&cc_id)?;
+            let removed_held_leader = cc.leader_party_id == party_id;
+            let (outcome, after) = remove_party_from_cc(cc.party_ids.len(), removed_held_leader);
+            (outcome, after, cc.party_ids.clone())
+        };
+        if outcome == "disband_channel" {
+            self.command_channels.remove(&cc_id);
+            for pid in &all_parties {
+                self.party_to_cc.remove(pid);
+            }
+            Some((cc_id, outcome, all_parties))
+        } else {
+            if let Some(cc) = self.command_channels.get_mut(&cc_id) {
+                cc.party_ids.retain(|&pid| pid != party_id);
+                let (_eff, active) = evaluate_cc_activation(cc.min_activation_parties, parties_after);
+                cc.active = active;
+            }
+            Some((cc_id, outcome, vec![party_id]))
+        }
+    }
+
+    pub(super) fn oust_party_from_command_channel(
+        &mut self,
+        requester_char_id: i64,
+        target_party_id: u64,
+    ) -> Result<(u64, bool, Vec<u64>), &'static str> {
+        let Some((req_party_id, _)) = self.group_for_char(requester_char_id) else {
+            return Err("not_in_party");
+        };
+        let Some(&cc_id) = self.party_to_cc.get(&req_party_id) else {
+            return Err("no_command_channel");
+        };
+        let (allowed, parties_after, disbanded, all_parties) = {
+            let Some(cc) = self.command_channels.get(&cc_id) else {
+                return Err("no_command_channel");
+            };
+            if !cc.party_ids.contains(&target_party_id) {
+                return Err("target_not_in_channel");
+            }
+            let (allowed, after, disbanded) =
+                try_oust_party_from_cc(cc.leader_char_id == requester_char_id, cc.party_ids.len());
+            (allowed, after, disbanded, cc.party_ids.clone())
+        };
+        if !allowed {
+            return Err("not_channel_leader");
+        }
+        if disbanded {
+            self.command_channels.remove(&cc_id);
+            for pid in &all_parties {
+                self.party_to_cc.remove(pid);
+            }
+            Ok((cc_id, true, all_parties))
+        } else {
+            self.party_to_cc.remove(&target_party_id);
+            if let Some(cc) = self.command_channels.get_mut(&cc_id) {
+                cc.party_ids.retain(|&pid| pid != target_party_id);
+                let (_eff, active) = evaluate_cc_activation(cc.min_activation_parties, parties_after);
+                cc.active = active;
+            }
+            Ok((cc_id, false, vec![target_party_id]))
+        }
+    }
+
+    fn propagate_party_leader_to_cc(&mut self, party_id: u64, new_leader_char_id: i64) -> Option<u64> {
+        let cc_id = *self.party_to_cc.get(&party_id)?;
+        let cc = self.command_channels.get_mut(&cc_id)?;
+        if cc_leader_propagates(cc.leader_party_id == party_id, cc.leader_char_id != new_leader_char_id) {
+            cc.leader_char_id = new_leader_char_id;
+            Some(cc_id)
+        } else {
+            None
         }
     }
 }
@@ -449,11 +656,12 @@ fn clear_pending_invites_for_char(state: &mut WorldState, char_id: i64) {
 }
 
 /// Ends a party: every member receives `PartySmallWindowDeleteAll` and loses its
-/// party pointer; the group is removed from the registry.
+/// party pointer; the group is removed from the registry (and any command channel).
 fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
     let Some(group) = state.sim.parties.groups.remove(&group_id) else {
         return;
     };
+    let _ = state.sim.parties.remove_party_from_command_channel(group_id);
     let del_all = encode_party_small_window_delete_all();
     for &char_id in group.roster.members() {
         send_to_char(state, char_id, &del_all, outbound);
@@ -522,7 +730,7 @@ fn remove_member_from_party(
             }
             false
         }
-        LeaveOutcome::LeaderChanged { removed, .. } => {
+        LeaveOutcome::LeaderChanged { removed, new_leader, .. } => {
             clear_pending_invites_for_char(state, removed);
             if let Some(&conn_id) = state.char_to_conn.get(&removed) {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -537,6 +745,10 @@ fn remove_member_from_party(
                 group.last_hud_ms.remove(&removed);
                 group.last_pos.remove(&removed);
             }
+            let _ = state
+                .sim
+                .parties
+                .propagate_party_leader_to_cc(group_id, new_leader);
             let del_all = encode_party_small_window_delete_all();
             send_to_char(state, removed, &del_all, outbound);
             let del = encode_party_small_window_delete(removed as i32, &removed_name);
@@ -569,9 +781,267 @@ fn remove_member_from_party(
                     }
                 }
             }
+            let _ = state.sim.parties.remove_party_from_command_channel(group_id);
             state.sim.parties.groups.remove(&group_id);
             true
         }
+    }
+}
+
+/// Relays command-channel chat (`Say2` type 15) to every member of every party in the
+/// speaker's command channel.
+pub(super) fn relay_command_channel_speak(
+    state: &mut WorldState,
+    conn_id: u64,
+    speaker_name: &str,
+    text: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(speaker_char) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+    else {
+        return false;
+    };
+    let members: Vec<i64> = {
+        let Some(cc) = state.sim.parties.command_channel_for_char(speaker_char) else {
+            return false;
+        };
+        cc.party_ids
+            .iter()
+            .filter_map(|pid| state.sim.parties.members_of(*pid))
+            .flat_map(|m| m.iter().copied())
+            .collect()
+    };
+    let pkt = encode_speak(speaker_char as i32, CHAT_COMMAND_CHANNEL, speaker_name, text);
+    for member in members {
+        send_to_char(state, member, &pkt, outbound);
+    }
+    true
+}
+
+impl GameRuntime {
+    /// Handles `.cc create|invite <name>|oust <name>|leave` command-channel actions.
+    pub(super) fn on_command_channel_command(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        args: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, char_name, clan_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            (s.phase == ConnPhase::InWorld).then_some(())?;
+            let a = s.actor.as_ref()?;
+            Some((a.char_id, a.name.clone(), a.clan_id))
+        }) else {
+            return;
+        };
+        let parts: Vec<&str> = args.split_whitespace().collect();
+        let sub = parts.first().copied().unwrap_or("");
+        let msg = match sub {
+            "create" => {
+                let (is_clan_leader, clan_level) = if clan_id > 0 {
+                    self.store
+                        .lock()
+                        .ok()
+                        .and_then(|st| st.clan_by_id(clan_id))
+                        .map(|c| (c.leader_id == char_id, c.level))
+                        .unwrap_or((false, 0))
+                } else {
+                    (false, 0)
+                };
+                match state
+                    .sim
+                    .parties
+                    .create_command_channel(char_id, is_clan_leader, clan_level)
+                {
+                    Ok(cc_id) => format!("Command channel #{cc_id} opened."),
+                    Err(_) => {
+                        send_action_failed(state, conn_id, outbound);
+                        "Cannot create command channel (requires clan leader level 5+ in a party).".to_string()
+                    }
+                }
+            }
+            "invite" => {
+                let now_ms = state.wall_clock.now_ms();
+                let target_name = parts.get(1).copied().unwrap_or("");
+                let target = state.sessions.iter().find_map(|(&cid, s)| {
+                    let a = s.actor.as_ref()?;
+                    (s.phase == ConnPhase::InWorld && a.name.eq_ignore_ascii_case(target_name))
+                        .then_some((cid, a.char_id, a.name.clone()))
+                });
+                let Some((target_conn_id, target_char_id, target_disp)) = target else {
+                    send_action_failed(state, conn_id, outbound);
+                    let pkt = encode_speak(char_id as i32, 10, &char_name, "Target party leader is not online.");
+                    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+                    return;
+                };
+                let target_busy = state.sessions.get(&target_conn_id).is_some_and(|s| {
+                    let dead = state
+                        .hot_world
+                        .get_entity(target_char_id as u32)
+                        .is_none_or(|snap| (snap.flags & l2_hot_world_core::FLAG_ALIVE) == 0);
+                    dead
+                        || s.active_trade.is_some()
+                        || s.active_merchant_trade.is_some()
+                        || s.active_enchant_item.is_some()
+                        || s.actor.as_ref().is_some_and(|a| a.private_store_type != 0)
+                });
+                let cc_opt = state
+                    .sim
+                    .parties
+                    .command_channel_for_char(char_id)
+                    .filter(|cc| cc.leader_char_id == char_id)
+                    .map(|cc| (cc.id, cc.party_ids.len()));
+                let req_party_id = state.sim.parties.group_for_char(char_id).map(|(pid, _)| pid);
+                let target_party = state
+                    .sim
+                    .parties
+                    .group_for_char(target_char_id)
+                    .map(|(pid, g)| (pid, g.roster.is_leader(target_char_id)));
+                let can_invite = if let (Some((cc_id, cc_len)), Some(req_pid), Some((t_pid, t_leader))) =
+                    (cc_opt, req_party_id, target_party)
+                {
+                    let t_in_cc = state.sim.parties.party_to_cc.contains_key(&t_pid);
+                    let (allowed, _) = try_add_party_to_cc(
+                        cc_len,
+                        true,
+                        t_leader,
+                        true,
+                        t_in_cc,
+                        t_pid == req_pid,
+                    );
+                    (allowed && !target_busy).then_some(cc_id)
+                } else {
+                    None
+                };
+                match can_invite {
+                    Some(cc_id) => {
+                        if let Some(target_sess) = state.sessions.get_mut(&target_conn_id) {
+                            target_sess.pending_cc_invite = Some(PendingCcInvite {
+                                cc_id,
+                                requestor_char_id: char_id,
+                                target_char_id,
+                                expires_ms: now_ms.saturating_add(PARTY_INVITE_TIMEOUT_MS),
+                            });
+                        }
+                        let notify = encode_speak(
+                            target_char_id as i32,
+                            10,
+                            &target_disp,
+                            &format!(
+                                "{char_name} invites your party to command channel #{cc_id}. Type .cc accept or .cc decline."
+                            ),
+                        );
+                        queue_send(&mut state.sessions, target_conn_id, &notify, outbound);
+                        format!("Command channel invitation sent to {target_disp}.")
+                    }
+                    None => {
+                        send_action_failed(state, conn_id, outbound);
+                        "Cannot invite target party to command channel.".to_string()
+                    }
+                }
+            }
+            "accept" => {
+                let now_ms = state.wall_clock.now_ms();
+                let invite = state
+                    .sessions
+                    .get_mut(&conn_id)
+                    .and_then(|s| s.pending_cc_invite.take());
+                let Some(invite) = invite else {
+                    send_action_failed(state, conn_id, outbound);
+                    let pkt = encode_speak(char_id as i32, 10, &char_name, "No pending command channel invitation.");
+                    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+                    return;
+                };
+                let alive = state
+                    .hot_world
+                    .get_entity(char_id as u32)
+                    .is_some_and(|snap| (snap.flags & l2_hot_world_core::FLAG_ALIVE) != 0);
+                let busy = state.sessions.get(&conn_id).is_some_and(|s| {
+                    s.active_trade.is_some()
+                        || s.active_merchant_trade.is_some()
+                        || s.active_enchant_item.is_some()
+                        || s.actor.as_ref().is_some_and(|a| a.private_store_type != 0)
+                });
+                let cc_matches = state
+                    .sim
+                    .parties
+                    .command_channel_for_char(invite.requestor_char_id)
+                    .is_some_and(|cc| cc.id == invite.cc_id);
+                if !alive || busy || now_ms > invite.expires_ms || !cc_matches {
+                    send_action_failed(state, conn_id, outbound);
+                    "Command channel invitation expired or cannot be accepted right now.".to_string()
+                } else {
+                    match state
+                        .sim
+                        .parties
+                        .add_party_to_command_channel(invite.requestor_char_id, char_id)
+                    {
+                        Ok((cc_id, count, active)) => format!(
+                            "Your party joined command channel #{cc_id} ({count} parties, active={active})."
+                        ),
+                        Err(_) => {
+                            send_action_failed(state, conn_id, outbound);
+                            "Cannot join command channel.".to_string()
+                        }
+                    }
+                }
+            }
+            "decline" => {
+                let dropped = state
+                    .sessions
+                    .get_mut(&conn_id)
+                    .and_then(|s| s.pending_cc_invite.take());
+                if dropped.is_some() {
+                    "Command channel invitation declined.".to_string()
+                } else {
+                    send_action_failed(state, conn_id, outbound);
+                    "No pending command channel invitation.".to_string()
+                }
+            }
+            "oust" => {
+                let target_name = parts.get(1).copied().unwrap_or("");
+                let target_party_id = state.sessions.values().find_map(|s| {
+                    let a = s.actor.as_ref()?;
+                    if s.phase == ConnPhase::InWorld && a.name.eq_ignore_ascii_case(target_name) {
+                        state.sim.parties.group_for_char(a.char_id).map(|(pid, _)| pid)
+                    } else {
+                        None
+                    }
+                });
+                match target_party_id
+                    .map(|pid| state.sim.parties.oust_party_from_command_channel(char_id, pid))
+                {
+                    Some(Ok((cc_id, disbanded, _))) => {
+                        if disbanded {
+                            format!("Command channel #{cc_id} disbanded.")
+                        } else {
+                            format!("Party ousted from command channel #{cc_id}.")
+                        }
+                    }
+                    _ => {
+                        send_action_failed(state, conn_id, outbound);
+                        "Cannot oust party from command channel.".to_string()
+                    }
+                }
+            }
+            "leave" => {
+                let party_id = state.sim.parties.group_for_char(char_id).map(|(pid, _)| pid);
+                match party_id.and_then(|pid| state.sim.parties.remove_party_from_command_channel(pid)) {
+                    Some((cc_id, outcome, _)) => format!("Command channel #{cc_id}: {outcome}."),
+                    None => {
+                        send_action_failed(state, conn_id, outbound);
+                        "Your party is not in a command channel.".to_string()
+                    }
+                }
+            }
+            _ => "Usage: .cc create | invite <name> | accept | decline | oust <name> | leave".to_string(),
+        };
+        let pkt = encode_speak(char_id as i32, 10, &char_name, &msg);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 }
 
@@ -1101,5 +1571,156 @@ impl GameRuntime {
             return;
         };
         remove_member_from_party(state, party_id, target, outbound);
+    }
+}
+
+#[cfg(test)]
+mod command_channel_tests {
+    use super::*;
+
+    fn mk_party(reg: &mut PartyRegistry, ids: &[i64]) -> u64 {
+        let names: Vec<String> = ids.iter().map(|id| format!("headless-char-{id}")).collect();
+        let members: Vec<(i64, &str)> = ids
+            .iter()
+            .zip(names.iter())
+            .map(|(&id, name)| (id, name.as_str()))
+            .collect();
+        reg.insert_test_party(ids[0], 0, &members);
+        reg.group_for_char(ids[0]).unwrap().0
+    }
+
+    #[test]
+    fn command_channel_invariants_create_join_leader_prop_nonhostile_reward_and_oust() {
+        let mut reg = PartyRegistry::default();
+        let p1 = mk_party(&mut reg, &[1, 2, 3]);
+        let p2 = mk_party(&mut reg, &[10, 11]);
+        let p3 = mk_party(&mut reg, &[20, 21]);
+        let _solo = 99;
+
+        // Negative control: clan level 4 cannot create command channel.
+        assert_eq!(reg.create_command_channel(1, true, 4), Err("cannot_create_cc"));
+        // Negative control: non-clan-leader cannot create command channel.
+        assert_eq!(reg.create_command_channel(1, false, 5), Err("cannot_create_cc"));
+
+        // Positive control: clan leader level 5 party leader opens command channel.
+        let cc_id = reg.create_command_channel(1, true, 5).expect("cc should open");
+        assert!(!reg.command_channel_for_party(p1).unwrap().active);
+
+        // Negative control: cannot add own party or non-leader.
+        assert_eq!(reg.add_party_to_command_channel(1, 2), Err("add_party_refused"));
+        assert_eq!(reg.add_party_to_command_channel(1, 11), Err("add_party_refused"));
+
+        // Positive control: add p2 -> activates channel (2 parties).
+        let (got_cc, count, active) = reg.add_party_to_command_channel(1, 10).unwrap();
+        assert_eq!((got_cc, count, active), (cc_id, 2, true));
+        assert!(reg.in_same_command_channel(1, 10));
+        assert!(!reg.in_same_command_channel(1, 20));
+
+        // Add p3 -> 3 parties.
+        let (_, count3, active3) = reg.add_party_to_command_channel(1, 20).unwrap();
+        assert_eq!((count3, active3), (3, true));
+
+        // Leader propagation when leader of leader party changes.
+        assert_eq!(reg.propagate_party_leader_to_cc(p1, 2), Some(cc_id));
+        assert_eq!(reg.command_channel_for_party(p1).unwrap().leader_char_id, 2);
+
+        // Non-channel-leader cannot oust.
+        assert_eq!(reg.oust_party_from_command_channel(10, p3), Err("not_channel_leader"));
+
+        // Channel leader ousts p3 (2 parties left -> remains active).
+        assert_eq!(reg.oust_party_from_command_channel(2, p3), Ok((cc_id, false, vec![p3])));
+        assert!(!reg.in_same_command_channel(2, 20));
+
+        // Ousting p2 drops below minimum (2) -> disbands entire channel.
+        assert_eq!(reg.oust_party_from_command_channel(2, p2), Ok((cc_id, true, vec![p1, p2])));
+        assert!(reg.command_channel_for_party(p1).is_none());
+
+        // Reward scope excludes other CC parties.
+        let (scoped, cc_included, unchanged) =
+            l2_party_core::command_channel::cc_reward_scope(reg.members_of(p1).unwrap());
+        assert_eq!(scoped, vec![1, 2, 3]);
+        assert!(!cc_included && unchanged);
+    }
+
+    #[test]
+    fn command_channel_consent_chat_nonhostile_and_leader_removal_propagation() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("cc_consent");
+        let mut state = runtime.state.lock().unwrap();
+        let c1 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-account-1", "HeadlessCcA1", 50,
+        );
+        let c2 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-account-2", "HeadlessCcA2", 50,
+        );
+        let c3 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 3, "headless-account-3", "HeadlessCcA3", 50,
+        );
+        let c10 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 10, "headless-account-10", "HeadlessCcB1", 50,
+        );
+        let c11 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 11, "headless-account-11", "HeadlessCcB2", 50,
+        );
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("CcLeaderClan", c1).unwrap();
+            st.set_clan_level(c.id, 5).unwrap();
+            c.id
+        };
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = clan_id;
+
+        state.sim.parties.insert_test_party(
+            c1,
+            0,
+            &[(c1, "HeadlessCcA1"), (c2, "HeadlessCcA2"), (c3, "HeadlessCcA3")],
+        );
+        let p1 = state.sim.parties.group_for_char(c1).unwrap().0;
+        state.sim.parties.insert_test_party(
+            c10,
+            0,
+            &[(c10, "HeadlessCcB1"), (c11, "HeadlessCcB2")],
+        );
+        let p2 = state.sim.parties.group_for_char(c10).unwrap().0;
+        for cid in [1u64, 2, 3] {
+            state.sessions.get_mut(&cid).unwrap().party_id = Some(p1);
+        }
+        for cid in [10u64, 11] {
+            state.sessions.get_mut(&cid).unwrap().party_id = Some(p2);
+        }
+
+        let mut out = Vec::new();
+        runtime.on_command_channel_command(&mut state, 1, "create", &mut out);
+        assert!(state.sim.parties.command_channel_for_char(c1).is_some());
+
+        // Invite requires consent: target is NOT forced into CC before .cc accept.
+        out.clear();
+        runtime.on_command_channel_command(&mut state, 1, "invite HeadlessCcB1", &mut out);
+        assert!(state.sessions[&10].pending_cc_invite.is_some());
+        assert!(state.sim.parties.command_channel_for_char(c10).is_none());
+
+        // Decline clears pending invite without joining.
+        runtime.on_command_channel_command(&mut state, 10, "decline", &mut out);
+        assert!(state.sessions[&10].pending_cc_invite.is_none());
+        assert!(state.sim.parties.command_channel_for_char(c10).is_none());
+
+        // Re-invite + accept joins and activates channel.
+        runtime.on_command_channel_command(&mut state, 1, "invite HeadlessCcB1", &mut out);
+        runtime.on_command_channel_command(&mut state, 10, "accept", &mut out);
+        assert!(state.sim.parties.command_channel_for_char(c10).is_some());
+        assert!(state.sim.parties.command_channel_for_char(c1).unwrap().active);
+
+        // Same-CC attack refused; command channel chat delivered to both parties.
+        out.clear();
+        assert!(super::super::pvp::refuse_same_cc_attack(&mut state, 1, c1, c10, &mut out));
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, _))));
+        out.clear();
+        assert!(relay_command_channel_speak(&mut state, 1, "HeadlessCcA1", "Pull!", &mut out));
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(10, _))));
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(11, _))));
+
+        // Leader leaving leader party propagates CC leadership to c2.
+        out.clear();
+        assert!(!remove_member_from_party(&mut state, p1, c1, &mut out));
+        assert_eq!(state.sim.parties.command_channel_for_party(p1).unwrap().leader_char_id, c2);
     }
 }

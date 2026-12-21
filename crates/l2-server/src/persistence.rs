@@ -132,6 +132,51 @@ pub struct ClanRecord {
     pub ally_crest_id: i32,
     pub dissolving_expiry_time: i64,
     pub char_penalty_expiry_time: i64,
+    pub ally_dissolve_at: i64,
+    pub ally_oust_at: i64,
+}
+
+/// One row of the `alliances` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AllianceRecord {
+    pub id: i64,
+    pub name: String,
+    pub leader_clan_id: i64,
+    pub crest_id: i32,
+    pub created_at: i64,
+}
+
+/// One row of the `clan_halls` table.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClanHallRow {
+    pub hall_id: i64,
+    pub owner_clan_id: i64,
+    pub state: i64,
+    pub auction_end_at: i64,
+    pub minimum_bid: i64,
+    pub deposit: i64,
+    pub rent_due_at: i64,
+    pub cost_fail: i64,
+    pub auto_sell_flag: bool,
+    pub auto_sell_at: i64,
+    pub last_cancel_at: i64,
+    pub round: i64,
+    pub door_open: bool,
+    pub hp_level: i64,
+    pub mp_level: i64,
+    pub exp_level: i64,
+    pub support_level: i64,
+    pub service_due_at: i64,
+    pub next_rent_retry_at: i64,
+}
+
+/// One row of the `clan_hall_bids` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClanHallBidRow {
+    pub hall_id: i64,
+    pub clan_id: i64,
+    pub amount: i64,
+    pub placed_at: i64,
 }
 
 /// One clan member in `PledgeShowMemberListAll` order.
@@ -543,28 +588,80 @@ impl WorldStore {
                 defenderClanId INTEGER NOT NULL,
                 startedAt INTEGER NOT NULL,
                 PRIMARY KEY (attackerClanId, defenderClanId)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS alliances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                leaderClanId INTEGER NOT NULL,
+                crestId INTEGER NOT NULL DEFAULT 0,
+                createdAt INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS clan_halls (
+                hallId INTEGER PRIMARY KEY,
+                ownerClanId INTEGER NOT NULL DEFAULT 0,
+                state INTEGER NOT NULL DEFAULT 0,
+                auctionEndAt INTEGER NOT NULL DEFAULT 0,
+                minimumBid INTEGER NOT NULL DEFAULT 0,
+                deposit INTEGER NOT NULL DEFAULT 0,
+                rentDueAt INTEGER NOT NULL DEFAULT 0,
+                costFail INTEGER NOT NULL DEFAULT 0,
+                autoSellFlag INTEGER NOT NULL DEFAULT 0,
+                autoSellAt INTEGER NOT NULL DEFAULT 0,
+                lastCancelAt INTEGER NOT NULL DEFAULT 0,
+                round INTEGER NOT NULL DEFAULT 0,
+                doorOpen INTEGER NOT NULL DEFAULT 0,
+                hpLevel INTEGER NOT NULL DEFAULT 0,
+                mpLevel INTEGER NOT NULL DEFAULT 0,
+                expLevel INTEGER NOT NULL DEFAULT 0,
+                supportLevel INTEGER NOT NULL DEFAULT 0,
+                serviceDueAt INTEGER NOT NULL DEFAULT 0,
+                nextRentRetryAt INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS clan_hall_bids (
+                hallId INTEGER NOT NULL,
+                clanId INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                placedAt INTEGER NOT NULL,
+                PRIMARY KEY (hallId, clanId)
             ) WITHOUT ROWID;",
         )
         .map_err(sql_err)?;
-        // Existing saves created before skill cooldowns were persisted (or by
-        // older native builds) get the JS-compatible column in place.
-        let has_skill_cooldowns = {
-            let mut stmt = conn
-                .prepare("PRAGMA table_info(characters)")
-                .map_err(sql_err)?;
-            let names = stmt
-                .query_map([], |r| r.get::<_, String>(1))
-                .map_err(sql_err)?;
-            let column_names: Vec<String> = names.flatten().collect();
-            column_names.iter().any(|name| name == "skillCooldowns")
+        // Idempotent column migrations for older saves.
+        let ensure_column = |table: &str, column: &str, ddl: &str| -> io::Result<()> {
+            let exists = {
+                let pragma = format!("PRAGMA table_info({table})");
+                let mut stmt = conn.prepare(&pragma).map_err(sql_err)?;
+                let names = stmt
+                    .query_map([], |r| r.get::<_, String>(1))
+                    .map_err(sql_err)?;
+                let cols: Vec<String> = names.flatten().collect();
+                cols.iter().any(|name| name == column)
+            };
+            if !exists {
+                conn.execute(ddl, []).map_err(sql_err)?;
+            }
+            Ok(())
         };
-        if !has_skill_cooldowns {
-            conn.execute(
-                "ALTER TABLE characters ADD COLUMN skillCooldowns TEXT NOT NULL DEFAULT '[]'",
-                [],
-            )
-            .map_err(sql_err)?;
-        }
+        ensure_column(
+            "characters",
+            "skillCooldowns",
+            "ALTER TABLE characters ADD COLUMN skillCooldowns TEXT NOT NULL DEFAULT '[]'",
+        )?;
+        ensure_column(
+            "clans",
+            "allyDissolveAt",
+            "ALTER TABLE clans ADD COLUMN allyDissolveAt INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "clans",
+            "allyOustAt",
+            "ALTER TABLE clans ADD COLUMN allyOustAt INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "clan_halls",
+            "nextRentRetryAt",
+            "ALTER TABLE clan_halls ADD COLUMN nextRentRetryAt INTEGER NOT NULL DEFAULT 0",
+        )?;
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
             .map_err(sql_err)?;
@@ -1392,7 +1489,8 @@ impl WorldStore {
     pub fn fetch_clans(&self) -> Vec<ClanRecord> {
         let Ok(mut stmt) = self.conn.prepare_cached(
             "SELECT id, name, level, leaderId, crestId, crestLargeId, allyId, allyName, \
-             allyCrestId, dissolvingExpiryTime, charPenaltyExpiryTime FROM clans ORDER BY id",
+             allyCrestId, dissolvingExpiryTime, charPenaltyExpiryTime, allyDissolveAt, allyOustAt \
+             FROM clans ORDER BY id",
         ) else {
             return Vec::new();
         };
@@ -1409,6 +1507,8 @@ impl WorldStore {
                 ally_crest_id: r.get(8)?,
                 dissolving_expiry_time: r.get(9)?,
                 char_penalty_expiry_time: r.get(10)?,
+                ally_dissolve_at: r.get(11)?,
+                ally_oust_at: r.get(12)?,
             })
         }) else {
             return Vec::new();
@@ -1527,7 +1627,663 @@ impl WorldStore {
             ally_crest_id: 0,
             dissolving_expiry_time: 0,
             char_penalty_expiry_time: 0,
+            ally_dissolve_at: 0,
+            ally_oust_at: 0,
         })
+    }
+
+    pub fn alliance_by_id(&self, ally_id: i64) -> Option<AllianceRecord> {
+        if ally_id <= 0 {
+            return None;
+        }
+        self.conn
+            .query_row(
+                "SELECT id, name, leaderClanId, crestId, createdAt FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| {
+                    Ok(AllianceRecord {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        leader_clan_id: r.get(2)?,
+                        crest_id: r.get(3)?,
+                        created_at: r.get(4)?,
+                    })
+                },
+            )
+            .ok()
+    }
+
+    pub fn alliance_by_name(&self, name: &str) -> Option<AllianceRecord> {
+        self.conn
+            .query_row(
+                "SELECT id, name, leaderClanId, crestId, createdAt FROM alliances WHERE name = ?1 COLLATE NOCASE",
+                params![name.trim()],
+                |r| {
+                    Ok(AllianceRecord {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        leader_clan_id: r.get(2)?,
+                        crest_id: r.get(3)?,
+                        created_at: r.get(4)?,
+                    })
+                },
+            )
+            .ok()
+    }
+
+    pub fn alliance_member_clans(&self, ally_id: i64) -> Vec<i64> {
+        if ally_id <= 0 {
+            return Vec::new();
+        }
+        let Ok(mut stmt) = self
+            .conn
+            .prepare_cached("SELECT id FROM clans WHERE allyId = ?1 ORDER BY id")
+        else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![ally_id], |r| r.get::<_, i64>(0)) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn create_alliance(
+        &mut self,
+        name: &str,
+        leader_clan_id: i64,
+        now_ms: i64,
+    ) -> io::Result<AllianceRecord> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO alliances (name, leaderClanId, crestId, createdAt) VALUES (?1, ?2, 0, ?3)",
+            params![name, leader_clan_id, now_ms],
+        )
+        .map_err(sql_err)?;
+        let ally_id = tx.last_insert_rowid();
+        let updated = tx
+            .execute(
+                "UPDATE clans SET allyId = ?1, allyName = ?2, allyCrestId = 0 WHERE id = ?3 AND allyId = 0",
+                params![ally_id, name, leader_clan_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "clan already in alliance or missing",
+            ));
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(AllianceRecord {
+            id: ally_id,
+            name: name.to_string(),
+            leader_clan_id,
+            crest_id: 0,
+            created_at: now_ms,
+        })
+    }
+
+    pub fn add_clan_to_alliance(&mut self, ally_id: i64, clan_id: i64) -> io::Result<()> {
+        let Some(ally) = self.alliance_by_id(ally_id) else {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "alliance not found"));
+        };
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE clans SET allyId = ?1, allyName = ?2, allyCrestId = ?3 WHERE id = ?4 AND allyId = 0",
+                params![ally.id, ally.name, ally.crest_id, clan_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "clan already in alliance or missing",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn oust_clan_from_alliance(
+        &mut self,
+        ally_id: i64,
+        clan_id: i64,
+        now_ms: i64,
+    ) -> io::Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let updated = tx
+            .execute(
+                "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0, allyOustAt = ?1 WHERE id = ?2 AND allyId = ?3",
+                params![now_ms, clan_id, ally_id],
+            )
+            .map_err(sql_err)?;
+        if updated > 0 {
+            tx.execute(
+                "UPDATE clans SET allyOustAt = ?1 WHERE allyId = ?2 AND id = (SELECT leaderClanId FROM alliances WHERE id = ?2)",
+                params![now_ms, ally_id],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    pub fn leave_alliance(
+        &mut self,
+        ally_id: i64,
+        clan_id: i64,
+        now_ms: i64,
+    ) -> io::Result<bool> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let leader_clan_id: Option<i64> = tx
+            .query_row(
+                "SELECT leaderClanId FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if leader_clan_id == Some(clan_id) {
+            return Ok(false);
+        }
+        let updated = tx
+            .execute(
+                "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0, allyOustAt = ?1 WHERE id = ?2 AND allyId = ?3",
+                params![now_ms, clan_id, ally_id],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    pub fn dismiss_alliance(&mut self, ally_id: i64, now_ms: i64) -> io::Result<Vec<i64>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let members: Vec<i64> = {
+            let mut stmt = tx
+                .prepare("SELECT id FROM clans WHERE allyId = ?1 ORDER BY id")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![ally_id], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.filter_map(Result::ok).collect()
+        };
+        tx.execute(
+            "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0, allyDissolveAt = ?1, allyOustAt = ?1 WHERE allyId = ?2",
+            params![now_ms, ally_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute("DELETE FROM alliances WHERE id = ?1", params![ally_id])
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(members)
+    }
+
+    pub fn set_alliance_crest(
+        &mut self,
+        ally_id: i64,
+        leader_clan_id: i64,
+        data: Option<&[u8]>,
+        now_ms: i64,
+    ) -> io::Result<(Vec<i64>, i32)> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let members: Vec<i64> = {
+            let mut stmt = tx
+                .prepare("SELECT id FROM clans WHERE allyId = ?1 ORDER BY id")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![ally_id], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.filter_map(Result::ok).collect()
+        };
+        let old_crest: i32 = tx
+            .query_row(
+                "SELECT crestId FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(0);
+        if old_crest != 0 {
+            tx.execute(
+                "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                params![old_crest],
+            )
+            .map_err(sql_err)?;
+        }
+        let crest_id = match data {
+            Some(bytes) if !bytes.is_empty() => {
+                let seed = (ally_id as u64)
+                    .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                    .wrapping_add(now_ms as u64);
+                let allocated = allocate_clan_crest_id(&tx, seed)?;
+                tx.execute(
+                    "INSERT INTO clan_crests (id, clanId, kind, data, createdAt) VALUES (?1, ?2, 'ally', ?3, ?4)",
+                    params![allocated, leader_clan_id, bytes, now_ms],
+                )
+                .map_err(sql_err)?;
+                allocated
+            }
+            _ => 0,
+        };
+        tx.execute(
+            "UPDATE alliances SET crestId = ?1 WHERE id = ?2",
+            params![crest_id, ally_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE clans SET allyCrestId = ?1 WHERE allyId = ?2",
+            params![crest_id, ally_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok((members, crest_id))
+    }
+
+    pub fn fetch_clan_halls(&self) -> Vec<ClanHallRow> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt, \
+             costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen, \
+             hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt \
+             FROM clan_halls ORDER BY hallId",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            Ok(ClanHallRow {
+                hall_id: r.get(0)?,
+                owner_clan_id: r.get(1)?,
+                state: r.get(2)?,
+                auction_end_at: r.get(3)?,
+                minimum_bid: r.get(4)?,
+                deposit: r.get(5)?,
+                rent_due_at: r.get(6)?,
+                cost_fail: r.get(7)?,
+                auto_sell_flag: r.get::<_, i64>(8)? != 0,
+                auto_sell_at: r.get(9)?,
+                last_cancel_at: r.get(10)?,
+                round: r.get(11)?,
+                door_open: r.get::<_, i64>(12)? != 0,
+                hp_level: r.get(13)?,
+                mp_level: r.get(14)?,
+                exp_level: r.get(15)?,
+                support_level: r.get(16)?,
+                service_due_at: r.get(17)?,
+                next_rent_retry_at: r.get(18)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn clan_hall_by_id(&self, hall_id: i64) -> Option<ClanHallRow> {
+        self.conn
+            .query_row(
+                "SELECT hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt, \
+                 costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen, \
+                 hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt \
+                 FROM clan_halls WHERE hallId = ?1",
+                params![hall_id],
+                |r| {
+                    Ok(ClanHallRow {
+                        hall_id: r.get(0)?,
+                        owner_clan_id: r.get(1)?,
+                        state: r.get(2)?,
+                        auction_end_at: r.get(3)?,
+                        minimum_bid: r.get(4)?,
+                        deposit: r.get(5)?,
+                        rent_due_at: r.get(6)?,
+                        cost_fail: r.get(7)?,
+                        auto_sell_flag: r.get::<_, i64>(8)? != 0,
+                        auto_sell_at: r.get(9)?,
+                        last_cancel_at: r.get(10)?,
+                        round: r.get(11)?,
+                        door_open: r.get::<_, i64>(12)? != 0,
+                        hp_level: r.get(13)?,
+                        mp_level: r.get(14)?,
+                        exp_level: r.get(15)?,
+                        support_level: r.get(16)?,
+                        service_due_at: r.get(17)?,
+                        next_rent_retry_at: r.get(18)?,
+                    })
+                },
+            )
+            .ok()
+    }
+
+    pub fn clan_hall_for_clan(&self, clan_id: i64) -> Option<ClanHallRow> {
+        if clan_id <= 0 {
+            return None;
+        }
+        self.fetch_clan_halls()
+            .into_iter()
+            .find(|h| h.owner_clan_id == clan_id)
+    }
+
+    pub fn upsert_clan_hall(&mut self, row: &ClanHallRow) -> io::Result<()> {
+        tx_upsert_clan_hall(&self.conn, row)
+    }
+
+    pub fn place_clan_hall_bid_atomic(
+        &mut self,
+        hall_row: &ClanHallRow,
+        clan_id: i64,
+        char_id: i64,
+        amount: i64,
+        previous: i64,
+        now_sec: i64,
+    ) -> io::Result<()> {
+        let delta = amount.saturating_sub(previous);
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        if delta > 0 {
+            tx_debit_adena(&tx, char_id, delta)?;
+        }
+        tx_upsert_clan_hall(&tx, hall_row)?;
+        tx.execute(
+            "INSERT INTO clan_hall_bids (hallId, clanId, amount, placedAt) \
+             VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT(hallId, clanId) DO UPDATE SET \
+                amount = excluded.amount, placedAt = excluded.placedAt",
+            params![hall_row.hall_id, clan_id, amount, now_sec],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(())
+    }
+
+    pub fn cancel_clan_hall_bid_atomic(
+        &mut self,
+        hall_id: i64,
+        clan_id: i64,
+        char_id: i64,
+        refund_for: impl FnOnce(i64) -> i64,
+    ) -> io::Result<Option<(ClanHallBidRow, i64)>> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        let bid: Option<ClanHallBidRow> = tx
+            .query_row(
+                "SELECT hallId, clanId, amount, placedAt FROM clan_hall_bids WHERE hallId = ?1 AND clanId = ?2",
+                params![hall_id, clan_id],
+                |r| {
+                    Ok(ClanHallBidRow {
+                        hall_id: r.get(0)?,
+                        clan_id: r.get(1)?,
+                        amount: r.get(2)?,
+                        placed_at: r.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(bid) = bid else {
+            return Ok(None);
+        };
+        let deleted = tx
+            .execute(
+                "DELETE FROM clan_hall_bids WHERE hallId = ?1 AND clanId = ?2",
+                params![hall_id, clan_id],
+            )
+            .map_err(sql_err)?;
+        if deleted == 0 {
+            return Ok(None);
+        }
+        let refund = refund_for(bid.amount);
+        if refund > 0 {
+            tx_credit_adena(&tx, world_data.as_deref(), char_id, refund)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(Some((bid, refund)))
+    }
+
+    pub fn list_clan_hall_for_sale_atomic(
+        &mut self,
+        next_row: &ClanHallRow,
+        char_id: i64,
+        deposit: i64,
+    ) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[char_id])?;
+        if deposit > 0 {
+            tx_debit_adena(&tx, char_id, deposit)?;
+        }
+        tx_upsert_clan_hall(&tx, next_row)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&char_id);
+        Ok(())
+    }
+
+    pub fn settle_clan_hall_auction_atomic(
+        &mut self,
+        hall_id: i64,
+        winner: Option<(i64, i64)>,
+        next_row: &ClanHallRow,
+        prev_owner_clan_id: i64,
+        deposit: i64,
+        return_deposit_on_no_sale: bool,
+    ) -> io::Result<()> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let bids = tx_clan_hall_bids(&tx, hall_id)?;
+        let mut touched_chars = Vec::new();
+        let winner_clan_id = winner.map(|(cid, _)| cid);
+        for bid in &bids {
+            if Some(bid.clan_id) != winner_clan_id && bid.amount > 0 {
+                if let Some(leader_id) = tx_clan_leader_id(&tx, bid.clan_id)? {
+                    flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+                    tx_credit_adena(&tx, world_data.as_deref(), leader_id, bid.amount)?;
+                    touched_chars.push(leader_id);
+                }
+            }
+        }
+        if prev_owner_clan_id > 0 {
+            let payout = match winner {
+                Some((_, win_amt)) => win_amt.saturating_add(deposit.max(0)),
+                None if return_deposit_on_no_sale => deposit.max(0),
+                None => 0,
+            };
+            if payout > 0 {
+                if let Some(seller_id) = tx_clan_leader_id(&tx, prev_owner_clan_id)? {
+                    flush_pending_chars_in_tx(&tx, &self.pending, &[seller_id])?;
+                    tx_credit_adena(&tx, world_data.as_deref(), seller_id, payout)?;
+                    touched_chars.push(seller_id);
+                }
+            }
+        }
+        tx.execute(
+            "DELETE FROM clan_hall_bids WHERE hallId = ?1",
+            params![hall_id],
+        )
+        .map_err(sql_err)?;
+        tx_upsert_clan_hall(&tx, next_row)?;
+        tx.commit().map_err(sql_err)?;
+        for cid in touched_chars {
+            self.pending.remove(&cid);
+        }
+        Ok(())
+    }
+
+    pub fn cancel_clan_hall_sale_atomic(&mut self, next_row: &ClanHallRow) -> io::Result<usize> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let bids = tx_clan_hall_bids(&tx, next_row.hall_id)?;
+        let mut touched_chars = Vec::new();
+        for bid in &bids {
+            if bid.amount > 0 {
+                if let Some(leader_id) = tx_clan_leader_id(&tx, bid.clan_id)? {
+                    flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+                    tx_credit_adena(&tx, world_data.as_deref(), leader_id, bid.amount)?;
+                    touched_chars.push(leader_id);
+                }
+            }
+        }
+        tx.execute(
+            "DELETE FROM clan_hall_bids WHERE hallId = ?1",
+            params![next_row.hall_id],
+        )
+        .map_err(sql_err)?;
+        tx_upsert_clan_hall(&tx, next_row)?;
+        tx.commit().map_err(sql_err)?;
+        for cid in touched_chars {
+            self.pending.remove(&cid);
+        }
+        Ok(bids.len())
+    }
+
+    pub fn collect_clan_hall_rent_atomic(
+        &mut self,
+        leader_id: i64,
+        total_due: i64,
+        next_row: &ClanHallRow,
+    ) -> io::Result<i64> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+        let spendable = tx_total_adena(&tx, leader_id)?;
+        if total_due > 0 {
+            tx_debit_adena(&tx, leader_id, total_due)?;
+        }
+        tx_upsert_clan_hall(&tx, next_row)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&leader_id);
+        Ok(spendable.saturating_sub(total_due.max(0)))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_adena_stack_for_test(&mut self, character_id: i64, amount: i64) {
+        self.conn
+            .execute(
+                "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+                params![amount, character_id],
+            )
+            .expect("seed adena stack");
+    }
+
+    pub fn clan_hall_bids(&self, hall_id: i64) -> Vec<ClanHallBidRow> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT hallId, clanId, amount, placedAt FROM clan_hall_bids \
+             WHERE hallId = ?1 ORDER BY amount DESC, placedAt ASC, clanId ASC",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![hall_id], |r| {
+            Ok(ClanHallBidRow {
+                hall_id: r.get(0)?,
+                clan_id: r.get(1)?,
+                amount: r.get(2)?,
+                placed_at: r.get(3)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn clan_hall_bid_for_clan(&self, hall_id: i64, clan_id: i64) -> Option<ClanHallBidRow> {
+        self.conn
+            .query_row(
+                "SELECT hallId, clanId, amount, placedAt FROM clan_hall_bids WHERE hallId = ?1 AND clanId = ?2",
+                params![hall_id, clan_id],
+                |r| {
+                    Ok(ClanHallBidRow {
+                        hall_id: r.get(0)?,
+                        clan_id: r.get(1)?,
+                        amount: r.get(2)?,
+                        placed_at: r.get(3)?,
+                    })
+                },
+            )
+            .ok()
+    }
+
+    pub fn clan_hall_has_bid_for_clan(&self, clan_id: i64) -> bool {
+        if clan_id <= 0 {
+            return false;
+        }
+        self.conn
+            .query_row(
+                "SELECT 1 FROM clan_hall_bids WHERE clanId = ?1 LIMIT 1",
+                params![clan_id],
+                |_| Ok(true),
+            )
+            .unwrap_or(false)
+    }
+
+    pub fn upsert_clan_hall_bid(
+        &mut self,
+        hall_id: i64,
+        clan_id: i64,
+        amount: i64,
+        placed_at: i64,
+    ) -> io::Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO clan_hall_bids (hallId, clanId, amount, placedAt) \
+                 VALUES (?1, ?2, ?3, ?4) \
+                 ON CONFLICT(hallId, clanId) DO UPDATE SET \
+                    amount = excluded.amount, placedAt = excluded.placedAt",
+                params![hall_id, clan_id, amount, placed_at],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    pub fn delete_clan_hall_bid(&mut self, hall_id: i64, clan_id: i64) -> io::Result<Option<ClanHallBidRow>> {
+        let existing = self.clan_hall_bid_for_clan(hall_id, clan_id);
+        if existing.is_some() {
+            self.conn
+                .execute(
+                    "DELETE FROM clan_hall_bids WHERE hallId = ?1 AND clanId = ?2",
+                    params![hall_id, clan_id],
+                )
+                .map_err(sql_err)?;
+        }
+        Ok(existing)
+    }
+
+    pub fn clear_clan_hall_bids(&mut self, hall_id: i64) -> io::Result<()> {
+        self.conn
+            .execute(
+                "DELETE FROM clan_hall_bids WHERE hallId = ?1",
+                params![hall_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
     }
 
     /// Assigns many `(character_id, clan_id)` pairs to unclanned characters in one
@@ -1870,6 +2626,41 @@ impl WorldStore {
             params![clan_id],
         )
         .map_err(sql_err)?;
+        // If this clan leads an alliance, dissolve the alliance atomically so no
+        // member clans remain attached to a deleted leader clan.
+        let led_alliances: Vec<i64> = {
+            let mut stmt = tx
+                .prepare("SELECT id FROM alliances WHERE leaderClanId = ?1")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![clan_id], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.filter_map(Result::ok).collect()
+        };
+        for ally_id in led_alliances {
+            let crest_id: Option<i32> = tx
+                .query_row(
+                    "SELECT crestId FROM alliances WHERE id = ?1",
+                    params![ally_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            if let Some(cid) = crest_id.filter(|&c| c != 0) {
+                tx.execute(
+                    "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                    params![cid],
+                )
+                .map_err(sql_err)?;
+            }
+            tx.execute(
+                "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0 WHERE allyId = ?1",
+                params![ally_id],
+            )
+            .map_err(sql_err)?;
+            tx.execute("DELETE FROM alliances WHERE id = ?1", params![ally_id])
+                .map_err(sql_err)?;
+        }
         tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
             .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -3121,6 +3912,166 @@ pub struct EnchantPersistOutcome {
     pub target_equipped: bool,
     pub target_enchant: Option<i16>,
     pub crystals: Option<ItemRecord>,
+}
+
+fn tx_total_adena(tx: &Connection, character_id: i64) -> io::Result<i64> {
+    let mut stmt = tx
+        .prepare("SELECT amount FROM items WHERE characterId = ?1 AND selfId = 57 AND amount > 0")
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![character_id], |r| r.get::<_, i64>(0))
+        .map_err(sql_err)?;
+    let mut total: i64 = 0;
+    for row in rows {
+        total = total.saturating_add(row.map_err(sql_err)?);
+    }
+    Ok(total)
+}
+
+fn tx_credit_adena(
+    tx: &Transaction<'_>,
+    _world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    amount: i64,
+) -> io::Result<()> {
+    if amount <= 0 {
+        return Ok(());
+    }
+    const MAX_STACK_I64: i64 = i32::MAX as i64;
+    let mut remaining = amount;
+    // Fill existing unequipped non-pet Adena stacks up to i32::MAX first.
+    let existing: Vec<(i64, i64)> = {
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, amount FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND petData IS NULL \
+                 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(sql_err)?);
+        }
+        out
+    };
+    for (row_id, row_amount) in existing {
+        if remaining <= 0 {
+            break;
+        }
+        let headroom = MAX_STACK_I64.saturating_sub(row_amount.max(0));
+        if headroom <= 0 {
+            continue;
+        }
+        let add = remaining.min(headroom);
+        let next = row_amount.saturating_add(add);
+        tx.execute(
+            "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+            params![next, row_id, character_id],
+        )
+        .map_err(sql_err)?;
+        remaining = remaining.saturating_sub(add);
+    }
+    // Insert fresh stack row(s) of at most i32::MAX for any remainder.
+    while remaining > 0 {
+        let chunk = remaining.min(MAX_STACK_I64);
+        tx.execute(
+            "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+             VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+            params![chunk, character_id],
+        )
+        .map_err(sql_err)?;
+        remaining = remaining.saturating_sub(chunk);
+    }
+    Ok(())
+}
+
+fn tx_clan_leader_id(tx: &Connection, clan_id: i64) -> io::Result<Option<i64>> {
+    tx.query_row(
+        "SELECT leaderId FROM clans WHERE id = ?1",
+        params![clan_id],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(sql_err)
+}
+
+fn tx_clan_hall_bids(tx: &Connection, hall_id: i64) -> io::Result<Vec<ClanHallBidRow>> {
+    let mut stmt = tx
+        .prepare(
+            "SELECT hallId, clanId, amount, placedAt FROM clan_hall_bids \
+             WHERE hallId = ?1 ORDER BY amount DESC, placedAt ASC, clanId ASC",
+        )
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map(params![hall_id], |r| {
+            Ok(ClanHallBidRow {
+                hall_id: r.get(0)?,
+                clan_id: r.get(1)?,
+                amount: r.get(2)?,
+                placed_at: r.get(3)?,
+            })
+        })
+        .map_err(sql_err)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r.map_err(sql_err)?);
+    }
+    Ok(out)
+}
+
+fn tx_upsert_clan_hall(conn: &Connection, row: &ClanHallRow) -> io::Result<()> {
+    conn.execute(
+        "INSERT INTO clan_halls (
+            hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt,
+            costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen,
+            hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+        ON CONFLICT(hallId) DO UPDATE SET
+            ownerClanId = excluded.ownerClanId,
+            state = excluded.state,
+            auctionEndAt = excluded.auctionEndAt,
+            minimumBid = excluded.minimumBid,
+            deposit = excluded.deposit,
+            rentDueAt = excluded.rentDueAt,
+            costFail = excluded.costFail,
+            autoSellFlag = excluded.autoSellFlag,
+            autoSellAt = excluded.autoSellAt,
+            lastCancelAt = excluded.lastCancelAt,
+            round = excluded.round,
+            doorOpen = excluded.doorOpen,
+            hpLevel = excluded.hpLevel,
+            mpLevel = excluded.mpLevel,
+            expLevel = excluded.expLevel,
+            supportLevel = excluded.supportLevel,
+            serviceDueAt = excluded.serviceDueAt,
+            nextRentRetryAt = excluded.nextRentRetryAt",
+        params![
+            row.hall_id,
+            row.owner_clan_id,
+            row.state,
+            row.auction_end_at,
+            row.minimum_bid,
+            row.deposit,
+            row.rent_due_at,
+            row.cost_fail,
+            i64::from(row.auto_sell_flag),
+            row.auto_sell_at,
+            row.last_cancel_at,
+            row.round,
+            i64::from(row.door_open),
+            row.hp_level,
+            row.mp_level,
+            row.exp_level,
+            row.support_level,
+            row.service_due_at,
+            row.next_rent_retry_at,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
 }
 
 fn tx_add_item(

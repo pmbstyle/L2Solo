@@ -94,10 +94,14 @@ pub(super) fn bot_view_karma(state: &WorldState, bot_id: i64) -> i32 {
         .sim
         .living
         .bot_visibility
-        .views
-        .get(&bot_id)
-        .map(|view| view.view.karma)
+        .view_karma_opt(bot_id)
         .unwrap_or(0)
+}
+
+impl BotVisibility {
+    pub(super) fn view_karma_opt(&self, bot_id: i64) -> Option<i32> {
+        self.views.get(&bot_id).map(|view| view.view.karma)
+    }
 }
 
 struct BotTrack {
@@ -3128,6 +3132,7 @@ mod tests {
             next_resolve_ms: 0,
             last_resolved_ms: 0,
             clan_id: 0,
+            karma: 0,
             party_id: None,
             dead: false,
             respawn_at_ms: 0,

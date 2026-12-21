@@ -50,6 +50,7 @@ mod client_requests;
 mod bot_visibility;
 mod blow_skills;
 mod clan;
+mod clan_hall;
 mod combat;
 mod craft;
 mod damage_modifiers;
@@ -294,6 +295,14 @@ struct PendingClanInvite {
     clan_id: i64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PendingAllyInvite {
+    ally_id: i64,
+    ally_name: String,
+    inviter_clan_id: i64,
+    expires_at_ms: i64,
+}
+
 struct ConnSession {
     phase: ConnPhase,
     username: Option<String>,
@@ -307,6 +316,8 @@ struct ConnSession {
     private_store: Option<PlayerPrivateStore>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
     pending_clan_invite: Option<PendingClanInvite>,
+    pending_ally_invite: Option<PendingAllyInvite>,
+    pending_cc_invite: Option<party::PendingCcInvite>,
     /// Active party id while the character is in a player party.
     party_id: Option<u64>,
     /// Incoming party invitation (this session is the invite target).
@@ -397,6 +408,8 @@ impl ConnSession {
             private_store: None,
             active_merchant_trade: None,
             pending_clan_invite: None,
+            pending_ally_invite: None,
+            pending_cc_invite: None,
             party_id: None,
             pending_party_invite: None,
             outgoing_party_invite: None,
@@ -1413,6 +1426,7 @@ impl GameRuntime {
             );
         }
 
+        clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64);
         if self.opts.checkpoint_interval_ms > 0 {
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
                 if let Ok(mut st) = self.store.lock() {

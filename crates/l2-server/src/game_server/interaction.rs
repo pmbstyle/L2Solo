@@ -122,6 +122,23 @@ impl GameRuntime {
             return;
         }
 
+        // Command-channel chat (`Say2` type 15) and `.cc` management commands.
+        if kind == super::party::CHAT_COMMAND_CHANNEL {
+            if !super::party::relay_command_channel_speak(state, conn_id, &speaker_name, &text, outbound) {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+            return;
+        }
+        if text.trim() == ".cc" {
+            self.on_command_channel_command(state, conn_id, "", outbound);
+            return;
+        }
+        if let Some(rest) = text.strip_prefix(".cc ") {
+            self.on_command_channel_command(state, conn_id, rest, outbound);
+            return;
+        }
+
         let pkt = encode_speak(actor_id, kind, &speaker_name, &text);
         if kind == CHAT_SHOUT || kind == CHAT_TRADE {
             let all_conns: Vec<u64> = state.char_to_conn.values().copied().collect();
@@ -530,8 +547,7 @@ impl GameRuntime {
         }
 
         // Delegate siege restart eligibility to l2_siege_core::rules::select_siege_restart_destination
-        // and location availability to l2_world_data::restart. Clan-hall and siege-HQ
-        // destinations remain false until those subsystems spawn entities.
+        // and location availability to l2_world_data::restart.
         let (can_restart_castle, active_siege, castle_id_opt) = super::siege::can_restart_at_castle(
             state,
             clan_id,
@@ -539,12 +555,21 @@ impl GameRuntime {
             f64::from(snap.y),
             f64::from(snap.z),
         );
+        let clan_hall_coords = if clan_id > 0 {
+            self.store
+                .lock()
+                .ok()
+                .and_then(|st| super::clan_hall::clan_hall_restart_coords(&self.world_data, &st, clan_id))
+        } else {
+            None
+        };
+        let has_clan_hall = clan_hall_coords.is_some();
         let arena_death = super::arena::is_arena_death(state, entity_id);
         let duel_active = super::arena::is_duel_active_for_player(state, entity_id);
         let restart_decision = l2_world_data::restart::resolve_restart_location(
             location,
             active_siege,
-            false,
+            has_clan_hall,
             can_restart_castle,
             false,
             arena_death,
@@ -569,6 +594,14 @@ impl GameRuntime {
         let (dest_x, dest_y, dest_z) = if restart_decision.release_arena {
             super::arena::release_on_restart(state, entity_id, outbound);
             l2_world_data::restart::GIRAN_ARENA_RESTART
+        } else if location == 1 {
+            if let Some(coords) = clan_hall_coords {
+                coords
+            } else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
         } else if location == 2 {
             if let Some((loc_x, loc_y, loc_z)) =
                 castle_id_opt.and_then(super::siege::castle_defender_restart_coords)

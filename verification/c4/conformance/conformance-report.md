@@ -10,7 +10,7 @@
 | adapter-results.json | `a6df5a9fe711d0dfe623906acb2222f1e329d73564f151638d4f1d85195c5592` | 194,491 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `b94437dc202ee991a05c5fa432a5386c04a78dd7835719c82675903db036540f` | 7,424 |
-| runtime-wiring.json | `ad73cf06a257d2842b9595108ef6387953c6bfddbdfaf88bed5adc3783c32bc6` | 64,341 |
+| runtime-wiring.json | `0b2554c45b59bd85dce58d4b43fe544983cde9333f56f0c80235c3b811e7002a` | 67,464 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f` | 2,553 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 220 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 194 / core-only 20 / data-only 6 (total 220) |
+| Runtime wiring breakdown | runtime-wired 199 / core-only 15 / data-only 6 (total 220) |
 
 ## Advisory vs blocking groups
 
@@ -61,7 +61,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `aggro.spawn_grace` | pass | runtime-wired | - |
 | `aggro.target_validity` | pass | runtime-wired | - |
 | `aggro.town_guard` | pass | runtime-wired | - |
-| `alliance.identity_and_relations` | pass | core-only | - |
+| `alliance.identity_and_relations` | pass | runtime-wired | - |
 | `arena.buff_eligibility` | pass | runtime-wired | - |
 | `arena.combat_isolation` | pass | runtime-wired | - |
 | `arena.duel_state_machine` | pass | runtime-wired | - |
@@ -76,12 +76,12 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `clan.name_validation` | pass | runtime-wired | - |
 | `clan.privileges` | pass | runtime-wired | - |
 | `clan.title_and_crest` | pass | runtime-wired | - |
-| `clan_hall.auction_and_rent` | pass | core-only | - |
+| `clan_hall.auction_and_rent` | pass | runtime-wired | - |
 | `clan_war.declaration_requirements` | pass | runtime-wired | - |
 | `clan_war.direction_and_state` | pass | runtime-wired | - |
 | `clan_war.quartering_input` | pass | runtime-wired | - |
 | `clan_war.relation_bits` | pass | runtime-wired | - |
-| `command_channel.membership_invariants` | pass | core-only | - |
+| `command_channel.membership_invariants` | pass | runtime-wired | - |
 | `content.hash_manifest` | pass | data-only | - |
 | `craft.craft_level_and_learning` | pass | runtime-wired | - |
 | `craft.manufacture_station` | pass | runtime-wired | - |
@@ -144,7 +144,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `item.data_reference_integrity` | pass | data-only | - |
 | `karma.exp_wash` | pass | runtime-wired | - |
 | `karma.guard_engagement` | pass | runtime-wired | - |
-| `karma.town_travel_bot` | pass | core-only | - |
+| `karma.town_travel_bot` | pass | runtime-wired | - |
 | `magic.resist_outcome` | pass | runtime-wired | - |
 | `magic.success_rate` | pass | runtime-wired | - |
 | `manor.harvest_chance_and_yield` | pass | core-only | - |
@@ -181,7 +181,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `quest.adena_scaling` | pass | runtime-wired | - |
 | `quest.beginner_reward_policy` | pass | runtime-wired | - |
 | `quest.bypass_event_gating` | pass | runtime-wired | - |
-| `quest.clan_sp_reward` | pass | core-only | - |
+| `quest.clan_sp_reward` | pass | runtime-wired | - |
 | `quest.declarative_cashout_bonus` | pass | runtime-wired | - |
 | `quest.declarative_deliver_gather` | pass | runtime-wired | - |
 | `quest.declarative_exchange_convert` | pass | runtime-wired | - |
