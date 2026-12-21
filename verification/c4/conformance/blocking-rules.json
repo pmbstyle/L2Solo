@@ -144,6 +144,8 @@
     "quest.kill_credit",
     "quest.reward_scaling",
     "quest.state_machine",
+    "rates.preset_normalization",
+    "rates.progression_profile",
     "regen.tick_formula",
     "req.bitmask_evaluator",
     "req.condition_flags",

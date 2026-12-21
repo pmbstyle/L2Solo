@@ -68036,7 +68036,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "9f93dc3200cbeb204700afbd212a2bbd04f4f14611f8ac1c857d82b2c8c8376c",
+      "sha256": "f546449f6b688a86d940df341bdb03c7a260d976f00b1d98eec30692482c27d8",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",
@@ -68264,7 +68264,7 @@
       ]
     },
     "oracle-vectors/rates-profile.json": {
-      "sha256": "6a22e8a3c2a860c0dc1413d6c372972150982ecc360039b3eedce5a4f66a7b61",
+      "sha256": "be6a71230287908dfecfa097eedc748c6a70f91095a011e1c2e429bc2cdaad59",
       "rules": [
         "rates.progression_profile",
         "rates.preset_normalization"

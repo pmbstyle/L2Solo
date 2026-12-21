@@ -4636,11 +4636,11 @@
             "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant"
           },
           "partyRewardRadius": {
-            "native": 2500,
+            "native": 1500,
             "canonical": 1500,
             "reference": 1600,
             "strict3d": true,
-            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate"
+            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; native PARTY_REWARD_RADIUS is 1500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate"
           },
           "exposedConfig": [
             "[General] pkDeathDropChance=0.7"
