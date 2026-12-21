@@ -12,9 +12,11 @@ use l2_hot_combat_core::{
 };
 use l2_hot_world_core::{
     can_social_assist, evaluate_aggro_target_validity, evaluate_attack_request,
-    town_guard_can_engage_flags, AggroTargetClass, AggroTargetState, AggroTargetValidityInput,
-    AttackRequestDecision, AttackRequestGate, SocialAssistInput, AGGRO_SCAN_RADIUS, FLAG_ALIVE,
-    FLAG_COMBAT, FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, NORMAL_AGGRO_MAX_Z,
+    evaluate_festival_swarm_aggro, town_guard_can_engage_flags, AggroDetectionInput,
+    AggroTargetClass, AggroTargetState, AggroTargetValidityInput, AttackRequestDecision,
+    AttackRequestGate, SocialAssistInput, AGGRO_SCAN_RADIUS, FLAG_ALIVE, FLAG_COMBAT,
+    FLAG_FESTIVAL_MEMBER, FLAG_FESTIVAL_MOB, FLAG_FESTIVAL_SWARM, FLAG_HOSTILE, FLAG_RAID_BOSS,
+    FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, NORMAL_AGGRO_MAX_Z,
     PASSIVE_GRAND_BOSS_SELF_ID, SILENT_SIEGE_GUARD_RADIUS, SOCIAL_ASSIST_SCRIPT_SELF_ID,
     TOWN_GUARD_AGGRO_RADIUS,
 };
@@ -1918,6 +1920,39 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
             .is_some_and(super::toggle_skills::is_fake_dead)
         {
             continue;
+        }
+        if let (Some(asnap), Some(nsnap)) = (
+            state.hot_world.get_entity(actor_id),
+            state.hot_world.get_entity(npc_id),
+        ) {
+            let festival_mob = (nsnap.flags & FLAG_FESTIVAL_MOB) != 0;
+            let festival_swarm = (nsnap.flags & FLAG_FESTIVAL_SWARM) != 0;
+            if festival_mob || festival_swarm {
+                let dx = f64::from(nsnap.x) - f64::from(asnap.x);
+                let dy = f64::from(nsnap.y) - f64::from(asnap.y);
+                let dz = f64::from(nsnap.z) - f64::from(asnap.z);
+                if !evaluate_festival_swarm_aggro(&AggroDetectionInput {
+                    hostile: (nsnap.flags & FLAG_HOSTILE) != 0,
+                    town_guard: (nsnap.flags & FLAG_TOWN_GUARD) != 0,
+                    dead: (nsnap.flags & FLAG_ALIVE) == 0,
+                    in_combat: (nsnap.flags & FLAG_COMBAT) != 0,
+                    // `sweep_aggro_with_los_coords` already enforced `aggro_eligible_at_ms <= now_ms` and LOS.
+                    eligible: true,
+                    silent: (asnap.flags & FLAG_SILENT_MOVING) != 0,
+                    raid_boss: (nsnap.flags & FLAG_RAID_BOSS) != 0,
+                    siege_guard: (nsnap.flags & FLAG_SIEGE_GUARD) != 0,
+                    festival_active: festival_mob,
+                    festival_member: (asnap.flags & FLAG_FESTIVAL_MEMBER) != 0,
+                    festival_swarm,
+                    base_range: f64::from(nsnap.aggro_radius),
+                    attack_range: None,
+                    horizontal: dx.hypot(dy),
+                    dz,
+                    los: true,
+                }) {
+                    continue;
+                }
+            }
         }
         enter_npc_combat(state, npc_id, actor_id, now_ms, outbound);
     }

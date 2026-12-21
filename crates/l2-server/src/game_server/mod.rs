@@ -1383,6 +1383,14 @@ impl GameRuntime {
                 self.opts.aoi_radius,
                 &mut outbound,
             );
+            seven_signs::tick_festival_rounds(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                self.opts.aoi_radius,
+                self.opts.show_monster_level,
+                &mut outbound,
+            );
         }
         let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
         if observer_due {

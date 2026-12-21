@@ -191,6 +191,22 @@ pub(super) fn on_npc_killed(
         f64_to_i32(f64::from(npc_snap.z)),
     );
 
+    if super::seven_signs::handle_festival_mob_kill(
+        world_data,
+        store,
+        state,
+        conn_id,
+        killer_char,
+        npc_id,
+        npc_x,
+        npc_y,
+        npc_z,
+        killer_alive,
+        outbound,
+    ) {
+        return;
+    }
+
     let rolled = match world_data.static_world.get_reward(npc_self_id) {
         Some(record) => {
             let rates = reward_rate_profile(&state.sim.config.general);

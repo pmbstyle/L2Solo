@@ -354,6 +354,7 @@ pub(super) fn on_player_died(
         }
     }
 
+    super::seven_signs::on_festival_member_exit(state, char_id, outbound);
     // Refresh the dead actor's authoritative record with the new EXP/level/karma
     // while keeping the hot-world dead vitals (HP 0).
     refresh_actor_view_with_hot_vitals(
