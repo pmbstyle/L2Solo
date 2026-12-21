@@ -3234,6 +3234,7 @@ pub(super) mod tests {
             move_from: (x, y, z),
             observing_raid: None,
             route: Vec::new(),
+            extra_stats: serde_json::Map::new(),
         }
     }
 
