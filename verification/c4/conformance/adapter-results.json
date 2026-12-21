@@ -816,10 +816,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 15,
       "ruleId": "exp.exp_mul_application",
-      "supported": 12,
-      "unsupported": 3,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -1816,10 +1816,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 8,
       "ruleId": "quest.abort_cleanup",
-      "supported": 3,
-      "unsupported": 5,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -1873,13 +1873,13 @@
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 5,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "quest.client_journal_condition",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 4,
+      "unsupported": 1,
       "vectors": 5
     },
     {
@@ -1906,10 +1906,10 @@
       "executed": 20,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 19,
       "ruleId": "quest.declarative_drop_rules",
-      "supported": 13,
-      "unsupported": 7,
+      "supported": 19,
+      "unsupported": 1,
       "vectors": 20
     },
     {
@@ -3166,14 +3166,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7305,
+    "executed": 7310,
     "fail": 0,
-    "pass": 7088,
+    "pass": 7106,
     "rules": 316,
-    "rulesWithAdapter": 297,
-    "rulesWithAdapterExecution": 293,
-    "supported": 7088,
-    "unsupported": 217,
+    "rulesWithAdapter": 298,
+    "rulesWithAdapterExecution": 294,
+    "supported": 7106,
+    "unsupported": 204,
     "vectors": 7428
   },
   "unsupported": [
@@ -3362,24 +3362,6 @@
       "message": "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)",
       "ruleId": "effect.damage_reflection",
       "vectorId": "reflect-source-audit"
-    },
-    {
-      "file": "exp-mul-application.json",
-      "message": "unknown exp_mul mode pet-split",
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "pet-split-expmul-0022"
-    },
-    {
-      "file": "exp-mul-application.json",
-      "message": "unknown exp_mul mode pet-split",
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "pet-split-rates-022"
-    },
-    {
-      "file": "exp-mul-application.json",
-      "message": "unknown exp_mul mode pet-split",
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "pet-split-half-tie"
     },
     {
       "file": "exp-table-comparison.json",
@@ -4174,42 +4156,6 @@
       "vectorId": "drop-cap-full-skip"
     },
     {
-      "file": "quest-declarative.json",
-      "message": "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-side-drop-hit"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-side-drop-miss"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "cascade vectors share one held counter across specs; on_kill uses per-item counts and returns at most one drop",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-cascade-second-skipped-at-cap"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-transform-consume"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-transform-consume-all"
-    },
-    {
-      "file": "quest-declarative.json",
-      "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging",
-      "ruleId": "quest.declarative_drop_rules",
-      "vectorId": "drop-transform-insufficient"
-    },
-    {
       "file": "quest-runtime-state.json",
       "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
       "ruleId": "quest.talk_selection",
@@ -4223,33 +4169,9 @@
     },
     {
       "file": "quest-runtime-state.json",
-      "message": "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate",
-      "ruleId": "quest.abort_cleanup",
-      "vectorId": "abort-abort-nonstarted"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "CAS failure/actionFailed semantics are host transaction behavior",
-      "ruleId": "quest.abort_cleanup",
-      "vectorId": "abort-abort-cas-fail"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate",
-      "ruleId": "quest.abort_cleanup",
-      "vectorId": "abort-missing-quest"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler",
-      "ruleId": "quest.abort_cleanup",
-      "vectorId": "abort-family-fallback"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler",
-      "ruleId": "quest.abort_cleanup",
-      "vectorId": "abort-family-fallback-nonzero-counters"
+      "message": "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet",
+      "ruleId": "quest.client_journal_condition",
+      "vectorId": "journal-second-prof-condition"
     },
     {
       "file": "quest-runtime-state.json",

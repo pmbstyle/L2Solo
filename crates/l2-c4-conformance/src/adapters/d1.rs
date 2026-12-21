@@ -1085,6 +1085,68 @@ fn exp_exp_mul_application(vector: &Value) -> Outcome {
                 c4_quest_reward_experience(step_exp, step_sp, q_exp, q_sp, exp_mul_alt);
             (e, s, ea, sa)
         }
+        "pet-split" => {
+            use l2_c4_rules_core::pet_rules::{pet_owner_split, PetOwnerSplitInput};
+            let (Some(exp_b), Some(sp_b), Some(owner_share), Some(exp_rate), Some(sp_rate)) = (
+                jf(inputs, "exp"),
+                jf(inputs, "sp"),
+                jf(inputs, "ownerShare"),
+                jf(inputs, "expRate"),
+                jf(inputs, "spRate"),
+            ) else {
+                return Outcome::Unsupported(
+                    "pet-split exp_mul needs exp/sp/ownerShare/expRate/spRate".to_string(),
+                );
+            };
+            let a = pet_owner_split(PetOwnerSplitInput {
+                exp: exp_b,
+                sp: sp_b,
+                pet_present: true,
+                owner_share,
+                servitor_penalty: 0.0,
+                exp_rate,
+                sp_rate,
+                exp_mul,
+            });
+            let b = pet_owner_split(PetOwnerSplitInput {
+                exp: exp_b,
+                sp: sp_b,
+                pet_present: true,
+                owner_share,
+                servitor_penalty: 0.0,
+                exp_rate,
+                sp_rate,
+                exp_mul: exp_mul_alt,
+            });
+            let mut diffs = Vec::new();
+            for (key, actual) in [
+                ("ownerExp", a.owner_exp),
+                ("ownerSp", a.owner_sp),
+                ("petExp", a.pet_exp),
+                ("petSp", a.pet_sp),
+                ("ownerExpWithAlt", b.owner_exp),
+                ("ownerSpWithAlt", b.owner_sp),
+                ("petExpWithAlt", b.pet_exp),
+                ("petSpWithAlt", b.pet_sp),
+            ] {
+                match ji(expected, key) {
+                    Some(exp_val) => cmp_i(key, exp_val, actual, &mut diffs),
+                    None => return Outcome::Unsupported(format!("expected {key} missing")),
+                }
+            }
+            match jbool(expected, "spUnaffectedByExpMul") {
+                Some(exp_bool) => cmp_b(
+                    "spUnaffectedByExpMul",
+                    exp_bool,
+                    a.owner_sp == b.owner_sp && a.pet_sp == b.pet_sp,
+                    &mut diffs,
+                ),
+                None => {
+                    return Outcome::Unsupported("expected spUnaffectedByExpMul missing".to_string())
+                }
+            }
+            return finish(diffs);
+        }
         other => return Outcome::Unsupported(format!("unknown exp_mul mode {other}")),
     };
     let mut diffs = Vec::new();

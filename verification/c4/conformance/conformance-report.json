@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "ecf717cf6e87e9a2f294277c4b83063966913c2c16ede7f5bdfef07f25ad33f6",
-        "bytes": 629216
+        "sha256": "4ab0d9618709776e0f9be71f3066c74e7fb8683b08333a32091b0ee4a4af5d5a",
+        "bytes": 629086
       },
       "adapter-results.json": {
-        "sha256": "24d50cfe109e282e4ac1f34f3c976cd640e14c61c16f39f69a4fbce8a32f468b",
-        "bytes": 124363
+        "sha256": "44f7314d15f89e92389e9d527fd152d1cc00de11734fa5f021d8d9dd799b3ad4",
+        "bytes": 120982
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -35,8 +35,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "99b88392ce5ae105ed86aa5fec0fcccd66960588611797449b9e24dd391c6d62",
-        "bytes": 1750
+        "sha256": "ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961",
+        "bytes": 1274
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -47,19 +47,19 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 300,
-      "notExecuted": 16,
+      "executed": 301,
+      "notExecuted": 15,
       "byStatus": {
-        "pass": 246,
+        "pass": 248,
         "fail": 0,
-        "unsupported": 54,
-        "not-executed": 16
+        "unsupported": 53,
+        "not-executed": 15
       },
       "byConformanceClass": {
-        "vector-executable": 297,
+        "vector-executable": 298,
         "known-divergence": 2,
         "uncovered": 2,
-        "runtime-path": 2,
+        "runtime-path": 1,
         "data-only": 11,
         "model-only": 2
       },
@@ -77,11 +77,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 7305,
-      "adapterSupported": 7088,
-      "adapterPass": 7088,
+      "adapterHandled": 7310,
+      "adapterSupported": 7106,
+      "adapterPass": 7106,
       "adapterFail": 0,
-      "adapterUnsupported": 217,
+      "adapterUnsupported": 204,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7141,
-        "upperBound": 7141,
+        "lowerBound": 7159,
+        "upperBound": 7159,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 95.42,
-        "adapterHandledPct": 98.34,
+        "adapterVerdictPct": 95.67,
+        "adapterHandledPct": 98.41,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 96.14,
-        "combinedUpperBoundPct": 96.14
+        "combinedLowerBoundPct": 96.38,
+        "combinedUpperBoundPct": 96.38
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -127,20 +127,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 297,
-      "rulesExecuted": 297,
-      "rulesSupported": 293,
-      "rulesFullyPassing": 243,
+      "rulesWithAdapter": 298,
+      "rulesExecuted": 298,
+      "rulesSupported": 294,
+      "rulesFullyPassing": 245,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 54,
+      "rulesWithUnsupported": 53,
       "rulesAllUnsupported": 4,
       "vectors": 7428,
-      "executed": 7305,
-      "supported": 7088,
-      "rulesWithAdapterExecution": 293,
-      "pass": 7088,
+      "executed": 7310,
+      "supported": 7106,
+      "rulesWithAdapterExecution": 294,
+      "pass": 7106,
       "fail": 0,
-      "unsupported": 217
+      "unsupported": 204
     },
     "failures": {
       "adapter": 0,
@@ -163,21 +163,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 217,
-      "rules": 54,
+      "vectors": 204,
+      "rules": 53,
       "allUnsupportedRules": 4,
       "allUnsupportedVectors": 81
     },
     "uncovered": {
       "rules": 2,
-      "noExecutorRules": 16,
+      "noExecutorRules": 15,
       "mappingTotal": 2
     },
     "handoff": {
       "P0": 1,
-      "P1": 3,
+      "P1": 2,
       "P2": 0,
-      "none": 312,
+      "none": 313,
       "total": 316
     },
     "blocking": {
@@ -461,35 +461,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 297,
-      "executed": 297,
+      "rules": 298,
+      "executed": 298,
       "notExecuted": 0,
-      "passing": 246,
+      "passing": 248,
       "failing": 0,
-      "unsupported": 51,
+      "unsupported": 50,
       "byStatus": {
-        "pass": 246,
+        "pass": 248,
         "fail": 0,
-        "unsupported": 51,
+        "unsupported": 50,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7375,
+        "total": 7380,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7302,
-        "adapterSupported": 7088,
-        "unionLowerBound": 7141,
-        "unionUpperBound": 7141
+        "adapterHandled": 7307,
+        "adapterSupported": 7106,
+        "unionLowerBound": 7159,
+        "unionUpperBound": 7159
       },
       "adapter": {
-        "rulesWithAdapter": 294,
-        "rulesExecuted": 294,
-        "supported": 7088,
-        "executed": 7302,
-        "pass": 7088,
+        "rulesWithAdapter": 295,
+        "rulesExecuted": 295,
+        "supported": 7106,
+        "executed": 7307,
+        "pass": 7106,
         "fail": 0,
-        "unsupported": 214,
+        "unsupported": 201,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -500,7 +500,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 93.99
+      "percentOfRules": 94.3
     },
     "known-divergence": {
       "rules": 2,
@@ -587,9 +587,9 @@
       "percentOfRules": 0.63
     },
     "runtime-path": {
-      "rules": 2,
+      "rules": 1,
       "executed": 0,
-      "notExecuted": 2,
+      "notExecuted": 1,
       "passing": 0,
       "failing": 0,
       "unsupported": 0,
@@ -597,10 +597,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 0,
-        "not-executed": 2
+        "not-executed": 1
       },
       "oracleVectors": {
-        "total": 11,
+        "total": 6,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -626,7 +626,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 0.63
+      "percentOfRules": 0.32
     },
     "data-only": {
       "rules": 11,
@@ -718,13 +718,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 46,
+      "passing": 47,
       "failing": 0,
-      "unsupported": 5,
+      "unsupported": 4,
       "byStatus": {
-        "pass": 46,
+        "pass": 47,
         "fail": 0,
-        "unsupported": 5,
+        "unsupported": 4,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -732,18 +732,18 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1934,
-        "unionLowerBound": 1934,
-        "unionUpperBound": 1934
+        "adapterSupported": 1937,
+        "unionLowerBound": 1937,
+        "unionUpperBound": 1937
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1934,
+        "supported": 1937,
         "executed": 2021,
-        "pass": 1934,
+        "pass": 1937,
         "fail": 0,
-        "unsupported": 87,
+        "unsupported": 84,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -984,34 +984,34 @@
     },
     "D7": {
       "rules": 34,
-      "executed": 20,
-      "notExecuted": 14,
-      "passing": 11,
+      "executed": 21,
+      "notExecuted": 13,
+      "passing": 12,
       "failing": 0,
       "unsupported": 9,
       "byStatus": {
-        "pass": 11,
+        "pass": 12,
         "fail": 0,
         "unsupported": 9,
-        "not-executed": 14
+        "not-executed": 13
       },
       "oracleVectors": {
         "total": 218,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 170,
-        "adapterSupported": 136,
-        "unionLowerBound": 136,
-        "unionUpperBound": 136
+        "adapterHandled": 175,
+        "adapterSupported": 151,
+        "unionLowerBound": 151,
+        "unionUpperBound": 151
       },
       "adapter": {
-        "rulesWithAdapter": 20,
-        "rulesExecuted": 20,
-        "supported": 136,
-        "executed": 170,
-        "pass": 136,
+        "rulesWithAdapter": 21,
+        "rulesExecuted": 21,
+        "supported": 151,
+        "executed": 175,
+        "pass": 151,
         "fail": 0,
-        "unsupported": 34,
+        "unsupported": 24,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1023,9 +1023,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 20,
+        "vector-executable": 21,
         "known-divergence": 1,
-        "runtime-path": 2,
+        "runtime-path": 1,
         "data-only": 11
       }
     },
@@ -1077,11 +1077,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 7305,
-    "adapterSupported": 7088,
-    "adapterPass": 7088,
+    "adapterHandled": 7310,
+    "adapterSupported": 7106,
+    "adapterPass": 7106,
     "adapterFail": 0,
-    "adapterUnsupported": 217,
+    "adapterUnsupported": 204,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1104,16 +1104,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7141,
-      "upperBound": 7141,
+      "lowerBound": 7159,
+      "upperBound": 7159,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 95.42,
-      "adapterHandledPct": 98.34,
+      "adapterVerdictPct": 95.67,
+      "adapterHandledPct": 98.41,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 96.14,
-      "combinedUpperBoundPct": 96.14
+      "combinedLowerBoundPct": 96.38,
+      "combinedUpperBoundPct": 96.38
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1207,20 +1207,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 297,
-    "rulesExecuted": 297,
-    "rulesSupported": 293,
-    "rulesFullyPassing": 243,
+    "rulesWithAdapter": 298,
+    "rulesExecuted": 298,
+    "rulesSupported": 294,
+    "rulesFullyPassing": 245,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 54,
+    "rulesWithUnsupported": 53,
     "rulesAllUnsupported": 4,
     "vectors": 7428,
-    "executed": 7305,
-    "supported": 7088,
-    "rulesWithAdapterExecution": 293,
-    "pass": 7088,
+    "executed": 7310,
+    "supported": 7106,
+    "rulesWithAdapterExecution": 294,
+    "pass": 7106,
     "fail": 0,
-    "unsupported": 217
+    "unsupported": 204
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1239,15 +1239,6 @@
     "source": "divergence-crosswalk.json",
     "present": true,
     "entries": [
-      {
-        "ruleId": "exp.exp_mul_application",
-        "verdict": "explained",
-        "divergenceIds": [
-          "exp.exp_mul_application#1"
-        ],
-        "applied": true,
-        "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-      },
       {
         "ruleId": "party.reward_scope",
         "verdict": "explained",
@@ -1440,9 +1431,9 @@
     }
   },
   "unsupported": {
-    "vectors": 217,
-    "rules": 54,
-    "withMatchingDivergence": 38,
+    "vectors": 204,
+    "rules": 53,
+    "withMatchingDivergence": 37,
     "allUnsupported": {
       "count": 4,
       "vectors": 81,
@@ -1642,26 +1633,6 @@
         }
       },
       {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectors": 7,
-        "messages": [
-          "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill",
-          "cascade vectors share one held counter across specs; on_kill uses per-item counts and returns at most one drop",
-          "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)",
-          "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "quest.third_profession_routes",
         "vectors": 7,
         "messages": [
@@ -1750,25 +1721,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2"
-        }
-      },
-      {
-        "ruleId": "quest.abort_cleanup",
-        "vectors": 5,
-        "messages": [
-          "CAS failure/actionFailed semantics are host transaction behavior",
-          "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate",
-          "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -1881,40 +1833,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.competition#1, olympiad.competition#2"
-        }
-      },
-      {
-        "ruleId": "exp.exp_mul_application",
-        "vectors": 3,
-        "messages": [
-          "unknown exp_mul mode pet-split"
-        ],
-        "matchingDivergenceIds": [
-          "exp.exp_mul_application#1"
-        ],
-        "divergences": [
-          {
-            "id": "exp.exp_mul_application#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check; internal reference review) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero. Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor-Expertise-on-pets multiplier is observed in the distributor (documented as a finalized negative-evidence default). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it), recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "exp.exp_mul_application#2",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Internal canonical (four-build cross-check) uses the shared EXP+SP expMul in kill/party/quest and pet fixed-split pipelines; C4Spec.ExpMul models it with truncation toward zero for fixed pet splits; frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP), a recorded parity divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": true,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.exp_mul_application#1"
         }
       },
       {
@@ -2687,6 +2605,40 @@
         }
       },
       {
+        "ruleId": "quest.client_journal_condition",
+        "vectors": 1,
+        "messages": [
+          "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "quest.declarative_drop_rules",
+        "vectors": 1,
+        "messages": [
+          "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
         "ruleId": "quest.recipe_field_contract",
         "vectors": 1,
         "messages": [
@@ -3145,24 +3097,6 @@
         "vectorId": "restore-persist-all-policy-audit",
         "file": "effects.json",
         "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
-      },
-      {
-        "ruleId": "exp.exp_mul_application",
-        "vectorId": "pet-split-expmul-0022",
-        "file": "exp-mul-application.json",
-        "message": "unknown exp_mul mode pet-split"
-      },
-      {
-        "ruleId": "exp.exp_mul_application",
-        "vectorId": "pet-split-half-tie",
-        "file": "exp-mul-application.json",
-        "message": "unknown exp_mul mode pet-split"
-      },
-      {
-        "ruleId": "exp.exp_mul_application",
-        "vectorId": "pet-split-rates-022",
-        "file": "exp-mul-application.json",
-        "message": "unknown exp_mul mode pet-split"
       },
       {
         "ruleId": "exp.experience_table",
@@ -3903,76 +3837,16 @@
         "message": "flag-duration vector also pins Lisvus PvP-vs-normal/PvP timers (40000/20000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches"
       },
       {
-        "ruleId": "quest.abort_cleanup",
-        "vectorId": "abort-abort-cas-fail",
+        "ruleId": "quest.client_journal_condition",
+        "vectorId": "journal-second-prof-condition",
         "file": "quest-runtime-state.json",
-        "message": "CAS failure/actionFailed semantics are host transaction behavior"
-      },
-      {
-        "ruleId": "quest.abort_cleanup",
-        "vectorId": "abort-abort-nonstarted",
-        "file": "quest-runtime-state.json",
-        "message": "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate"
-      },
-      {
-        "ruleId": "quest.abort_cleanup",
-        "vectorId": "abort-family-fallback",
-        "file": "quest-runtime-state.json",
-        "message": "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler"
-      },
-      {
-        "ruleId": "quest.abort_cleanup",
-        "vectorId": "abort-family-fallback-nonzero-counters",
-        "file": "quest-runtime-state.json",
-        "message": "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler"
-      },
-      {
-        "ruleId": "quest.abort_cleanup",
-        "vectorId": "abort-missing-quest",
-        "file": "quest-runtime-state.json",
-        "message": "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate"
+        "message": "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet"
       },
       {
         "ruleId": "quest.declarative_drop_rules",
         "vectorId": "drop-cap-full-skip",
         "file": "quest-declarative.json",
         "message": "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-cascade-second-skipped-at-cap",
-        "file": "quest-declarative.json",
-        "message": "cascade vectors share one held counter across specs; on_kill uses per-item counts and returns at most one drop"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-side-drop-hit",
-        "file": "quest-declarative.json",
-        "message": "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-side-drop-miss",
-        "file": "quest-declarative.json",
-        "message": "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-transform-consume",
-        "file": "quest-declarative.json",
-        "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-transform-consume-all",
-        "file": "quest-declarative.json",
-        "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "vectorId": "drop-transform-insufficient",
-        "file": "quest-declarative.json",
-        "message": "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
       },
       {
         "ruleId": "quest.quest_spawn_ownership",
@@ -4462,7 +4336,7 @@
         }
       }
     ],
-    "noExecutorCount": 16,
+    "noExecutorCount": 15,
     "noExecutorRules": [
       "content.audit_coverage",
       "content.cross_reference_integrity",
@@ -4476,7 +4350,6 @@
       "npc.spawn_catalogue_integrity",
       "npc.template_precedence",
       "quest.authored_reward_data",
-      "quest.client_journal_condition",
       "quest.family_runtime_adapters",
       "quest.registry_activation",
       "rift.passage_access"
@@ -4485,14 +4358,14 @@
   "handoff": {
     "counts": {
       "P0": 1,
-      "P1": 3,
+      "P1": 2,
       "P2": 0,
-      "none": 312,
+      "none": 313,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 1,
-      "handoffP1": 3,
+      "handoffP1": 2,
       "handoffP2": 0,
       "uncovered": 2
     },
@@ -4651,57 +4524,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "quest.client_journal_condition",
-        "domain": "D7",
-        "title": "QuestList journal filtering and client condition",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (quest state machine) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/327",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 5,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/quest-runtime-state.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/quests.rs::active_quest_entries",
-            "crates/l2-server/src/game_server/quests.rs::on_quest_list"
-          ]
-        },
-        "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -7357,7 +7179,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 12/15 vectors (pass 12, fail 0, unsupported 3).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward"
@@ -7371,9 +7193,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) unsupported",
+        "adapter: 15/15 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -7381,9 +7203,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 15,
-        "adapterSupported": 12,
-        "unionLowerBound": 12,
-        "unionUpperBound": 12
+        "adapterSupported": 15,
+        "unionLowerBound": 15,
+        "unionUpperBound": 15
       },
       "oracleFiles": [
         "oracle-vectors/exp-mul-application.json"
@@ -7392,33 +7214,7 @@
         "exp.exp_mul_application#1",
         "exp.exp_mul_application#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "exp.exp_mul_application#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/387",
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.exp_mul_application#1",
-        "divergences": [
-          {
-            "id": "exp.exp_mul_application#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check; internal reference review) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero. Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor-Expertise-on-pets multiplier is observed in the distributor (documented as a finalized negative-evidence default). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it), recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "exp.exp_mul_application#2",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Internal canonical (four-build cross-check) uses the shared EXP+SP expMul in kill/party/quest and pet fixed-split pipelines; C4Spec.ExpMul models it with truncation toward zero for fixed pet splits; frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP), a recorded parity divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -7432,10 +7228,10 @@
         "hasAdapter": true,
         "vectors": 15,
         "executed": 15,
-        "supported": 12,
-        "pass": 12,
+        "supported": 15,
+        "pass": 15,
         "fail": 0,
-        "unsupported": 3,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -29338,7 +29134,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 3/8 vectors (pass 3, fail 0, unsupported 5).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_abort"
@@ -29349,33 +29145,24 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) unsupported"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 8,
-        "adapterSupported": 3,
-        "unionLowerBound": 3,
-        "unionUpperBound": 3
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/quest-runtime-state.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29387,10 +29174,10 @@
         "hasAdapter": true,
         "vectors": 8,
         "executed": 8,
-        "supported": 3,
-        "pass": 3,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 5,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -29540,13 +29327,13 @@
       "ruleId": "quest.client_journal_condition",
       "domain": "D7",
       "title": "QuestList journal filtering and client condition",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (quest state machine) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/5 vectors (pass 4, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29555,25 +29342,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 5,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 5,
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/quest-runtime-state.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29581,14 +29377,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 5,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 5,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -29751,7 +29547,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 13/20 vectors (pass 13, fail 0, unsupported 7).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 19/20 vectors (pass 19, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-quest-core/src/declarative.rs::on_kill"
@@ -29764,16 +29560,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 7 vector(s) unsupported"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 20,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 20,
-        "adapterSupported": 13,
-        "unionLowerBound": 13,
-        "unionUpperBound": 13
+        "adapterSupported": 19,
+        "unionLowerBound": 19,
+        "unionUpperBound": 19
       },
       "oracleFiles": [
         "oracle-vectors/quest-declarative.json"
@@ -29800,10 +29596,10 @@
         "hasAdapter": true,
         "vectors": 20,
         "executed": 20,
-        "supported": 13,
-        "pass": 13,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 7,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {

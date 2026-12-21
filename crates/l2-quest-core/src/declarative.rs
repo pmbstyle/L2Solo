@@ -1876,6 +1876,49 @@ pub fn on_talk(
     }
 }
 
+/// Canonical quest drop roll predicate: a roll in `[0, 1)` succeeds iff `rng < chance`.
+#[inline]
+pub fn drop_roll_passes(rng: f64, chance: f64) -> bool {
+    rng < chance
+}
+
+/// Outcome for one slot evaluated inside `pick_cascade_drop`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CascadeSlotOutcome {
+    SkippedCap,
+    MissedChance,
+    Hit,
+}
+
+/// Evaluates a `cascade` drop list in order until the first slot passes both
+/// its cap check and `drop_roll_passes`, returning the winning slot (if any)
+/// along with the per-slot trace emitted by the evaluation.
+pub fn pick_cascade_drop(
+    specs: &[DropItemSpec],
+    goals: &[(i32, i64)],
+    ctx: &ActorContext,
+    rng: &mut impl FnMut() -> f64,
+) -> (Option<DropItemSpec>, Vec<(usize, CascadeSlotOutcome)>) {
+    let mut trace = Vec::with_capacity(specs.len());
+    for (idx, spec) in specs.iter().enumerate() {
+        let cap = spec
+            .cap
+            .or_else(|| goals.iter().find(|&&(id, _)| id == spec.item).map(|&(_, n)| n))
+            .unwrap_or(i64::MAX);
+        if ctx.count(spec.item) >= cap {
+            trace.push((idx, CascadeSlotOutcome::SkippedCap));
+            continue;
+        }
+        if !drop_roll_passes(rng(), spec.chance) {
+            trace.push((idx, CascadeSlotOutcome::MissedChance));
+            continue;
+        }
+        trace.push((idx, CascadeSlotOutcome::Hit));
+        return (Some(spec.clone()), trace);
+    }
+    (None, trace)
+}
+
 pub fn on_kill(
     def: &DeclarativeQuestDef,
     ctx: &ActorContext,
@@ -1922,17 +1965,8 @@ pub fn on_kill(
     let goals = stage.resolved_objectives();
 
     if !drop.cascade.is_empty() {
-        for spec in &drop.cascade {
-            let cap = spec
-                .cap
-                .or_else(|| goals.iter().find(|&&(id, _)| id == spec.item).map(|&(_, n)| n))
-                .unwrap_or(i64::MAX);
-            if ctx.count(spec.item) >= cap {
-                continue;
-            }
-            if rng() >= spec.chance {
-                continue;
-            }
+        let (picked, _trace) = pick_cascade_drop(&drop.cascade, &goals, ctx, rng);
+        if let Some(spec) = picked {
             let done = !carried
                 && !goals.is_empty()
                 && goals.iter().all(|&(id, amount)| {
@@ -1977,7 +2011,7 @@ pub fn on_kill(
             if ctx.count(spec.item) >= cap {
                 continue;
             }
-            if rng() >= spec.chance {
+            if !drop_roll_passes(rng(), spec.chance) {
                 continue;
             }
             gives.push((spec.item, 1));
@@ -2041,7 +2075,7 @@ pub fn on_kill(
         .or_else(|| goals.iter().find(|&&(id, _)| id == item_id).map(|&(_, n)| n))
         .unwrap_or(i64::MAX);
     let drop_chance = drop.chance.unwrap_or(0.0);
-    if ctx.count(item_id) >= cap || rng() >= drop_chance {
+    if ctx.count(item_id) >= cap || !drop_roll_passes(rng(), drop_chance) {
         return QuestOutcome::None;
     }
 
@@ -2070,7 +2104,7 @@ pub fn on_kill(
 
     let mut gives = vec![(item_id, amount)];
     for sd in &stage.side_drops {
-        if rng() < sd.chance {
+        if drop_roll_passes(rng(), sd.chance) {
             gives.push((sd.item, 1));
         }
     }

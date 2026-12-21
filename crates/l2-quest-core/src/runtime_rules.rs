@@ -111,6 +111,173 @@ pub fn quest_save_matches_session(loaded_actor_id: i64, session_actor_id: i64) -
     loaded_actor_id == session_actor_id
 }
 
+/// Outcome of evaluating a quest journal entry (`quest.client_journal_condition`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JournalEntryOutcome {
+    pub visible: bool,
+    pub condition: i32,
+}
+
+/// Pure dispatch decision for `QuestAbort` (`present`, `started`, `cas_ok`).
+/// Returns `(should_proceed, action_failed, quest_list_sent)`.
+#[inline]
+pub const fn abort_dispatch_decision(
+    present: bool,
+    started: bool,
+    cas_ok: bool,
+) -> (bool, bool, bool) {
+    if !present || !started {
+        (false, false, true)
+    } else if !cas_ok {
+        (false, true, false)
+    } else {
+        (true, false, true)
+    }
+}
+
+/// Outcome of evaluating a quest abort request (`quest.abort_cleanup`, `C4Spec/QuestRuntime.lean:306-331`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestAbortOutcome {
+    pub ok: bool,
+    pub action_failed: bool,
+    pub state_unchanged: bool,
+    pub quest_list_sent: bool,
+    pub missing_quest: bool,
+    pub handler: &'static str,
+    pub status: Option<QuestStatus>,
+    pub taken: BTreeMap<i32, i64>,
+    pub equipped_retained: BTreeMap<i32, i64>,
+    pub kept_receipt_vars: BTreeMap<String, String>,
+    pub kept_completions: i64,
+    pub kept_cashouts: i64,
+    pub dropped_vars: Vec<String>,
+}
+
+/// Evaluates `QuestAbort` matching `C4Spec/QuestRuntime.lean:306-331`:
+/// - Missing or non-started quests take nothing, preserve all vars/counters, and send `QuestList`.
+/// - CAS failure sends `ActionFailed`, preserves all vars/counters, and skips `QuestList`.
+/// - Started + CAS ok takes unequipped quest items, retains equipped items, resets status to
+///   `Created`, and sends `QuestList`. When `has_custom_on_abort` is `true`, non-empty `reward:*`
+///   vars and `completions`/`cashouts` counters are kept; otherwise all vars are dropped and
+///   counters reset to `0`.
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_quest_abort_gate(
+    missing_quest: bool,
+    started: bool,
+    cas_ok: bool,
+    has_custom_on_abort: bool,
+    held_unequipped: &BTreeMap<i32, i64>,
+    equipped_held: &BTreeMap<i32, i64>,
+    receipt_vars: &BTreeMap<String, String>,
+    state_vars: &BTreeMap<String, String>,
+    completions: i64,
+    cashouts: i64,
+    has_counter_keys: &[String],
+) -> QuestAbortOutcome {
+    let (should_proceed, action_failed, quest_list_sent) =
+        abort_dispatch_decision(!missing_quest, started, cas_ok);
+    if !should_proceed {
+        return QuestAbortOutcome {
+            ok: false,
+            action_failed,
+            state_unchanged: true,
+            quest_list_sent,
+            missing_quest,
+            handler: if !missing_quest && started {
+                if has_custom_on_abort { "custom" } else { "fallback" }
+            } else {
+                "none"
+            },
+            status: None,
+            taken: BTreeMap::new(),
+            equipped_retained: equipped_held
+                .iter()
+                .filter(|&(_, &n)| n > 0)
+                .map(|(&k, &v)| (k, v))
+                .collect(),
+            kept_receipt_vars: receipt_vars.clone(),
+            kept_completions: completions,
+            kept_cashouts: cashouts,
+            dropped_vars: Vec::new(),
+        };
+    }
+    let kept_receipt_vars: BTreeMap<String, String> = if has_custom_on_abort {
+        receipt_vars
+            .iter()
+            .filter(|(k, v)| k.starts_with("reward:") && !v.is_empty())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+    let (kept_completions, kept_cashouts) = if has_custom_on_abort {
+        (completions, cashouts)
+    } else {
+        (0, 0)
+    };
+    let mut all_keys: Vec<String> = state_vars
+        .keys()
+        .chain(receipt_vars.keys())
+        .chain(has_counter_keys.iter())
+        .cloned()
+        .collect();
+    all_keys.sort();
+    all_keys.dedup();
+    let dropped_vars: Vec<String> = all_keys
+        .into_iter()
+        .filter(|k| {
+            if kept_receipt_vars.contains_key(k) {
+                return false;
+            }
+            if has_custom_on_abort && (k == "completions" || k == "cashouts") {
+                return false;
+            }
+            true
+        })
+        .collect();
+    QuestAbortOutcome {
+        ok: true,
+        action_failed: false,
+        state_unchanged: false,
+        quest_list_sent: true,
+        missing_quest: false,
+        handler: if has_custom_on_abort { "custom" } else { "fallback" },
+        status: Some(QuestStatus::Created),
+        taken: held_unequipped
+            .iter()
+            .filter(|&(_, &n)| n > 0)
+            .map(|(&k, &v)| (k, v))
+            .collect(),
+        equipped_retained: equipped_held
+            .iter()
+            .filter(|&(_, &n)| n > 0)
+            .map(|(&k, &v)| (k, v))
+            .collect(),
+        kept_receipt_vars,
+        kept_completions,
+        kept_cashouts,
+        dropped_vars,
+    }
+}
+
+/// Evaluates whether a quest appears in the client `QuestList` packet and which
+/// numeric condition value is sent (handler override takes precedence over `cond`).
+#[inline]
+pub const fn evaluate_journal_entry(
+    started: bool,
+    registered: bool,
+    client_journal: bool,
+    cond: i32,
+    client_condition_override: Option<i32>,
+) -> JournalEntryOutcome {
+    let visible = started && registered && client_journal;
+    let condition = match client_condition_override {
+        Some(v) => v,
+        None => cond,
+    };
+    JournalEntryOutcome { visible, condition }
+}
+
 /// Outcome of a first-profession transfer evaluation (`C4Spec/QuestFlow.lean:223-229`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FirstProfessionTransferOutcome {
