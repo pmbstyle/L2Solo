@@ -2633,8 +2633,40 @@ mod tests {
     #[test]
     fn private_buy_store_conserves_adena_and_auto_closes_when_fulfilled() {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
-        let tmp = std::env::temp_dir().join(format!("l2_psbuy_test_{}", std::process::id()));
+        let mut wd = LoadedWorldData::load_from_dir(&data_dir).expect("load data");
+        // Register synthetic hero weapon wire meta so the 0x91 test exercises
+        // is_hero_weapon_untradeable instead of exiting early on missing item_wire.
+        wd.item_wire.insert(
+            6611,
+            crate::data_loader::ItemWireMeta {
+                self_id: 6611,
+                name: "Infinity Blade".to_string(),
+                class1: 0,
+                class2: 0,
+                slot: 128,
+                stackable: false,
+                mass: 1000.0,
+                price: 0.0,
+            },
+        );
+        let world_data = Arc::new(wd);
+        assert!(world_data.item_wire.contains_key(&ADENA_ITEM_ID));
+        assert!(world_data.item_wire.contains_key(&6611));
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let tmp = std::env::temp_dir().join(format!(
+            "l2_psbuy_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let _guard = TempDirGuard(tmp.clone());
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let (mut store, _) = WorldStore::open(&tmp.join("world.sqlite")).unwrap();
@@ -2789,7 +2821,12 @@ mod tests {
             PRIVATE_STORE_BUY_MANAGE,
             "over-budget buy store must be rejected"
         );
-        // Restricted item (hero weapon 6611) must be rejected server-side in 0x91.
+        // Restricted items (Adena 57 and hero weapon 6611, both present in item_wire)
+        // must be rejected server-side in 0x91.
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![ADENA_ITEM_ID as i32, 0, 1, 10]), &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
         out.clear();
         rt.on_private_store_list_buy(&mut st, 1, Some(vec![6611, 0, 1, 10]), &mut out);
         assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));

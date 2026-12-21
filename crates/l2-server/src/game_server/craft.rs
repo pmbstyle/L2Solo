@@ -12,7 +12,6 @@ use l2_items_core::store_craft::{
     build_material_plan as build_material_plan_core,
     check_craft_limits as check_craft_limits_core,
     check_manufacture_batch,
-    check_station_order,
     craft_level_for as craft_level_for_core,
     store_row_count_allowed, store_title_length_valid,
     strip_recipe_scroll_material,
@@ -1073,9 +1072,7 @@ impl GameRuntime {
         let (batch_ok, checked_fee) = check_manufacture_batch(fee, 1);
         let (mp_ok, crafter_next_mp) =
             l2_items_core::store_craft::check_craft_mp(crafter_mp, f64::from(recipe.mp_cost.max(0)));
-        let station_order =
-            check_station_order(i64::from(recipe.success_rate), 1, false, false, batch_ok && mp_ok);
-        if !station_order.allowed {
+        if !batch_ok || !mp_ok {
             fail_with_info(state, outbound);
             return;
         }
