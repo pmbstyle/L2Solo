@@ -801,12 +801,30 @@ pub(super) fn sync_day_night_spawns(
     }
     state.npc_world.last_is_night = Some(is_night);
 
-    // Count already-living NPCs per self_id so Day/Night flips do not accumulate
-    // duplicate spawns when an opposite-period mob survived in combat.
-    let mut alive_by_self_id: HashMap<u32, usize> = HashMap::new();
+    // Count already-living NPCs keyed by (self_id, period[, fixed_coord]) so:
+    // - surviving mobs of one period never suppress the opposite period for mixed Day/Night self_ids,
+    // - a single surviving mob on a multi-coord spawn skips only its own occupied coord/slot.
+    let mut alive_fixed: HashMap<(u32, SpawnPeriod, i32, i32, i32), u32> = HashMap::new();
+    let mut alive_fixed_by_period: HashMap<(u32, SpawnPeriod), u32> = HashMap::new();
+    let mut alive_territory: HashMap<(u32, SpawnPeriod), u32> = HashMap::new();
     for npc in state.npc_world.npcs.values() {
-        if !npc.dead {
-            *alive_by_self_id.entry(npc.template.self_id).or_default() += 1;
+        if npc.dead {
+            continue;
+        }
+        let Some(bp) = npc.blueprint.as_ref() else {
+            continue;
+        };
+        if let Some(coord) = bp.fixed_coord {
+            *alive_fixed
+                .entry((npc.template.self_id, bp.period, coord.loc_x, coord.loc_y, coord.loc_z))
+                .or_default() += 1;
+            *alive_fixed_by_period
+                .entry((npc.template.self_id, bp.period))
+                .or_default() += 1;
+        } else {
+            *alive_territory
+                .entry((npc.template.self_id, bp.period))
+                .or_default() += 1;
         }
     }
 
@@ -871,11 +889,6 @@ pub(super) fn sync_day_night_spawns(
             {
                 continue;
             }
-            let already_alive = alive_by_self_id.get(&spawn_def.self_id).copied().unwrap_or(0) as u32;
-            if already_alive >= spawn_def.total {
-                continue;
-            }
-            let missing = spawn_def.total - already_alive;
             let Some(tmpl) = world_data.npc_templates.get(&spawn_def.self_id) else {
                 continue;
             };
@@ -890,27 +903,114 @@ pub(super) fn sync_day_night_spawns(
                 .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
                 .unwrap_or_else(|| (Arc::from(""), 0.0));
             let has_spoils = npc_has_spoils(world_data, spawn_def.self_id);
-            let mut capped_def = spawn_def.clone();
-            capped_def.total = missing;
             let mut spawned_ids = Vec::new();
-            let prev_next = state.npc_world.next_npc_id;
-            let added = spawn_definition_instances(
-                tmpl,
-                &capped_def,
-                &bounds,
-                aggro_radius,
-                clan_name,
-                help_radius,
-                has_spoils,
-                &mut state.npc_world,
-                &mut state.hot_world,
-                &mut state.aoi_grid,
-            );
-            if added > 0 {
-                *alive_by_self_id.entry(spawn_def.self_id).or_default() += added;
-                for id in prev_next..state.npc_world.next_npc_id {
-                    if let Some(snap) = state.hot_world.get_entity(id) {
-                        spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
+            if !spawn_def.coords.is_empty() {
+                if spawn_def.self_id == l2_world_data::spawn::ORFEN_SELF_ID
+                    && spawn_def.coords.len() >= 3
+                {
+                    let already = alive_fixed_by_period
+                        .get(&(spawn_def.self_id, target_period))
+                        .copied()
+                        .unwrap_or(0);
+                    if already < spawn_def.total {
+                        let mut capped_def = spawn_def.clone();
+                        capped_def.total = spawn_def.total - already;
+                        let prev_next = state.npc_world.next_npc_id;
+                        let added = spawn_definition_instances(
+                            tmpl,
+                            &capped_def,
+                            &bounds,
+                            aggro_radius,
+                            clan_name,
+                            help_radius,
+                            has_spoils,
+                            &mut state.npc_world,
+                            &mut state.hot_world,
+                            &mut state.aoi_grid,
+                        );
+                        if added > 0 {
+                            *alive_fixed_by_period
+                                .entry((spawn_def.self_id, target_period))
+                                .or_default() += added as u32;
+                            for id in prev_next..state.npc_world.next_npc_id {
+                                if let Some(snap) = state.hot_world.get_entity(id) {
+                                    spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    for &coord in &spawn_def.coords {
+                        let ck = (
+                            spawn_def.self_id,
+                            target_period,
+                            coord.loc_x,
+                            coord.loc_y,
+                            coord.loc_z,
+                        );
+                        let already = alive_fixed.get(&ck).copied().unwrap_or(0);
+                        if already >= spawn_def.total {
+                            continue;
+                        }
+                        let mut per_coord_def = spawn_def.clone();
+                        per_coord_def.coords = vec![coord];
+                        per_coord_def.total = spawn_def.total - already;
+                        let prev_next = state.npc_world.next_npc_id;
+                        let added = spawn_definition_instances(
+                            tmpl,
+                            &per_coord_def,
+                            &bounds,
+                            aggro_radius,
+                            Arc::clone(&clan_name),
+                            help_radius,
+                            has_spoils,
+                            &mut state.npc_world,
+                            &mut state.hot_world,
+                            &mut state.aoi_grid,
+                        );
+                        if added > 0 {
+                            *alive_fixed.entry(ck).or_default() += added as u32;
+                            *alive_fixed_by_period
+                                .entry((spawn_def.self_id, target_period))
+                                .or_default() += added as u32;
+                            for id in prev_next..state.npc_world.next_npc_id {
+                                if let Some(snap) = state.hot_world.get_entity(id) {
+                                    spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                let already = alive_territory
+                    .get(&(spawn_def.self_id, target_period))
+                    .copied()
+                    .unwrap_or(0);
+                if already < spawn_def.total {
+                    let mut capped_def = spawn_def.clone();
+                    capped_def.total = spawn_def.total - already;
+                    let prev_next = state.npc_world.next_npc_id;
+                    let added = spawn_definition_instances(
+                        tmpl,
+                        &capped_def,
+                        &bounds,
+                        aggro_radius,
+                        clan_name,
+                        help_radius,
+                        has_spoils,
+                        &mut state.npc_world,
+                        &mut state.hot_world,
+                        &mut state.aoi_grid,
+                    );
+                    if added > 0 {
+                        *alive_territory
+                            .entry((spawn_def.self_id, target_period))
+                            .or_default() += added as u32;
+                        for id in prev_next..state.npc_world.next_npc_id {
+                            if let Some(snap) = state.hot_world.get_entity(id) {
+                                spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
+                            }
+                        }
                     }
                 }
             }
@@ -2017,6 +2117,9 @@ mod tests {
         let mut night_tmpl = (*tmpl).clone();
         night_tmpl.self_id = 5199;
         night_tmpl.name = "NightMob".to_string();
+        let mut mixed_tmpl = (*tmpl).clone();
+        mixed_tmpl.self_id = 5200;
+        mixed_tmpl.name = "MixedMob".to_string();
         world_data.add_test_npc(
             (*tmpl).clone(),
             NpcSpawnArea {
@@ -2041,7 +2144,10 @@ mod tests {
                 spawns: vec![NpcSpawnDef {
                     self_id: 5199,
                     name: "NightMob".to_string(),
-                    coords: vec![NpcSpawnCoord { loc_x: 120, loc_y: 100, loc_z: 0, head: 0 }],
+                    coords: vec![
+                        NpcSpawnCoord { loc_x: 120, loc_y: 100, loc_z: 0, head: 0 },
+                        NpcSpawnCoord { loc_x: 140, loc_y: 100, loc_z: 0, head: 0 },
+                    ],
                     total: 1,
                     respawn_sec: 10,
                     bias_sec: 0,
@@ -2049,13 +2155,41 @@ mod tests {
                 }],
             },
         );
+        world_data.add_test_npc(
+            mixed_tmpl,
+            NpcSpawnArea {
+                self_id: "mixed_area".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![
+                    NpcSpawnDef {
+                        self_id: 5200,
+                        name: "MixedMob".to_string(),
+                        coords: vec![NpcSpawnCoord { loc_x: 160, loc_y: 100, loc_z: 0, head: 0 }],
+                        total: 1,
+                        respawn_sec: 10,
+                        bias_sec: 0,
+                        period: SpawnPeriod::Day,
+                    },
+                    NpcSpawnDef {
+                        self_id: 5200,
+                        name: "MixedMob".to_string(),
+                        coords: vec![NpcSpawnCoord { loc_x: 180, loc_y: 100, loc_z: 0, head: 0 }],
+                        total: 1,
+                        respawn_sec: 10,
+                        bias_sec: 0,
+                        period: SpawnPeriod::Night,
+                    },
+                ],
+            },
+        );
 
         let mut hot = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut nw = NpcWorld::new(11);
-        assert_eq!(spawn_initial_npcs_for_period(&world_data, &mut nw, &mut hot, &mut grid, false), 1);
+        assert_eq!(spawn_initial_npcs_for_period(&world_data, &mut nw, &mut hot, &mut grid, false), 2);
         assert!(nw.npcs.values().any(|n| n.template.self_id == 5198));
         assert!(!nw.npcs.values().any(|n| n.template.self_id == 5199));
+        assert_eq!(nw.npcs.values().filter(|n| n.template.self_id == 5200).count(), 1);
 
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
@@ -2088,20 +2222,41 @@ mod tests {
             aoi_arrived_ground_items: Vec::new(),
             aoi_departed_ground_items: Vec::new(),
         };
+        // Keep the Day instance of mixed self_id 5200 alive in combat across the flip to Night.
+        let mixed_day_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 5200)
+            .unwrap()
+            .id;
+        state.npc_world.npcs.get_mut(&mixed_day_id).unwrap().combat = Some(NpcCombatState {
+            target_id: 1,
+            swing_end_ms: 0,
+            combat_active_at_ms: 0,
+            combat_start_at_ms: 0,
+            pending_hit: None,
+        });
         let mut out = Vec::new();
         sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out);
         assert!(!state.npc_world.npcs.values().any(|n| n.template.self_id == 5198));
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
-            1
+            2,
+            "multi-coord NightMob spawns both coords"
         );
-        // Simulate one NightMob still alive in combat across Day flip: flipping back to Night
-        // must NOT spawn a duplicate NightMob (stays at 1, not 2).
+        assert_eq!(
+            state.npc_world.npcs.values().filter(|n| n.template.self_id == 5200).count(),
+            2,
+            "surviving Day instance of mixed self_id must not suppress its Night spawn"
+        );
+        // Simulate one multi-coord NightMob surviving in combat across Day flip: flipping back
+        // to Night must NOT duplicate the occupied coord AND must still repopulate the empty coord.
         let night_id = state
             .npc_world
             .npcs
             .values()
-            .find(|n| n.template.self_id == 5199)
+            .find(|n| n.template.self_id == 5199 && n.blueprint.as_ref().unwrap().fixed_coord.unwrap().loc_x == 120)
             .unwrap()
             .id;
         state.npc_world.npcs.get_mut(&night_id).unwrap().combat = Some(NpcCombatState {
@@ -2115,14 +2270,23 @@ mod tests {
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
             1,
-            "in-combat NightMob survives Day flip"
+            "in-combat NightMob survives Day flip while idle coord despawns"
         );
         sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out);
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
-            1,
-            "flipping back to Night must not duplicate surviving NightMob"
+            2,
+            "flipping back to Night repopulates the missing coord without duplicating the occupied one"
         );
+        let mut xs: Vec<i32> = state
+            .npc_world
+            .npcs
+            .values()
+            .filter(|n| n.template.self_id == 5199)
+            .map(|n| n.blueprint.as_ref().unwrap().fixed_coord.unwrap().loc_x)
+            .collect();
+        xs.sort();
+        assert_eq!(xs, vec![120, 140]);
 
         // Territory sampling with geodata snaps Z to floor_z inside [min_z, max_z].
         let (idx, bytes) = super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
