@@ -1,0 +1,2522 @@
+[
+  {
+    "selfId": 5135,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Soulshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 3300
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5136,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Soulshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 4950
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5137,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Soulshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 16500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5138,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Soulshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 26400
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5139,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Soulshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 33000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5141,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Spiritshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 750,
+      "price": 5940
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5142,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Spiritshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 11550
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5143,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Spiritshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 33000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5144,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Spiritshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 39600
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5145,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Spiritshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 49500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5147,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Blessed Spiritshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 750,
+      "price": 14850
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5148,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Blessed Spiritshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 29700
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5149,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Blessed Spiritshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 80850
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5150,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Blessed Spiritshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 95700
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5151,
+    "template": {
+      "kind": "Other",
+      "name": "Compressed Package of Blessed Spiritshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 115500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5196,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Rope of Magic: S Grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 2,
+      "price": 1500
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5234,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Mystery Potion",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5235,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Facelifting Potion - A",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5236,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Facelifting Potion - B",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5237,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Facelifting Potion - C",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5238,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Dye Potion - A",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5239,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Dye Potion - B",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5240,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Dye Potion - C",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5241,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Dye Potion - D",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5242,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - A",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5243,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - B",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5244,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - C",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5245,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - D",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5246,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - E",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5247,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - F",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5248,
+    "template": {
+      "kind": "Other.Potion",
+      "name": "Hair Style Change Potion - G",
+      "class1": 4,
+      "class2": 5,
+      "mass": 50,
+      "price": 20000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5251,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Soulshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 11000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5252,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Soulshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 16500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5253,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Soulshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 55000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5254,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Soulshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 88000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5255,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Soulshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 120000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5257,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Spiritshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 750,
+      "price": 19800
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5258,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Spiritshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 38500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5259,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Spiritshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 110000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5260,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Spiritshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 132000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5261,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Spiritshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 180000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5263,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Blessed Spiritshots: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 750,
+      "price": 49500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5264,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Blessed Spiritshots: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 99000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5265,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Blessed Spiritshots: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 450,
+      "price": 269500
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5266,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Blessed Spiritshots: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 319000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5267,
+    "template": {
+      "kind": "Other",
+      "name": "Greater Compressed Package of Blessed Spiritshots: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 300,
+      "price": 419000
+    },
+    "etc": {
+      "stackable": false,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6692,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Shining Bow Shaft",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 91471
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6904,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Party Mask Fabric",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6905,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Hair Pin Piece",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6906,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Pirate's Eye Patch Material",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6907,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Monocle Piece",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6908,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Fish Oil",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 50
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6909,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Greater Fish Oil",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 250
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6910,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Premium Fish Oil",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 1250
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6911,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Fish Scale",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 200
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6912,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Shiny Fish Scale",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 300
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6913,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Fish Gem",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 500
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6914,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Shiny Fish Gem",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 1000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6915,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Thin Fish Bone",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 300
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6916,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Thick Fish Bone",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 450
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6920,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Fish Oil (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 50
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6921,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Premium Fish Oil(100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 250
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6922,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Party Mask (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6923,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Lady's Hair Pin (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6924,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Pirate's Eye Patch (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6925,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Monocle (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6926,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Lesser Healing Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6927,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Healing Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 66
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6928,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Healing Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 180
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6929,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Antidote (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 15
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6930,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Antidote (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 36
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6931,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Bandage (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 15
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6932,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Emergency Dressing (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 36
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6933,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Haste Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 240
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6934,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Potion of Alacrity (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 480
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6935,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Haste Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 600
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6936,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Swift Attack Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 1200
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6937,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Magic Haste Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 480
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6938,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Magic Haste Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 1200
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6939,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Mystery Potion (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 2000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6940,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Facelifting Potion - A (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6941,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Facelifting Potion - B (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6942,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Facelifting Potion - C (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6943,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye Potion - A (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6944,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye Potion - B (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6945,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye Potion - C (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6946,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye Potion - D (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6947,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - A (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6948,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - B (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6949,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - C (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6950,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - D (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6951,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - E (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6952,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - F (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6953,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Hair Style Change Potion - G (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 4000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6954,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of STR &lt;Str+1 con-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6955,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of STR &lt;Str+1 dex-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6956,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of CON &lt;Con+1 str-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6957,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of CON &lt;Con+1 dex-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6958,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of DEX &lt;Dex+1 str-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6959,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of DEX &lt;Dex+1 con-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6960,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of INT &lt;Int+1 men-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6961,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of INT &lt;Int+1 wit-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6962,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of MEN &lt;Men+1 int-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6963,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of MEN &lt;Men+1 wit-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6964,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of WIT&lt;Wit+1 int-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6965,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Dye of WIT&lt;Wit+1 men-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 7000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6966,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+1 con-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6967,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+1 dex-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6968,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+1 str-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6969,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+1 dex-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6970,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+1 str-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6971,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+1 con-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6972,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+1 men-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6973,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+1 wit-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6974,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+1 int-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6975,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+1 wit-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6976,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+1 int-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6977,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+1 men-1&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 10000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6978,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+2 Con-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6979,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+2 Dex-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6980,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+2 Str-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6981,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+2 Dex-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6982,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+2 Str-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6983,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+2 Con-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6984,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+2 Men-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6985,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+2 Wit-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6986,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+2 Int-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6987,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+2 Wit-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6988,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+2 Int-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6989,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+2 Men-2&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 12000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6990,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+3 Con-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6991,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+3 Dex-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6992,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+3 Str-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6993,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+3 Dex-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6994,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+3 Str-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6995,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+3 Con-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6996,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+3 Men-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6997,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+3 Wit-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6998,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+3 Int-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6999,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+3 Wit-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7000,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+3 Int-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7001,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+3 Men-3&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 18000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7002,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+4 Con-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7003,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of STR &lt;Str+4 Dex-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7004,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+4 Str-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7005,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of CON &lt;Con+4 Dex-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7006,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+4 Str-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7007,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of DEX &lt;Dex+4 Con-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7008,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+4 Men-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7009,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of INT &lt;Int+4 Wit-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7010,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+4 Int-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7011,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of MEN &lt;Men+4 Wit-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7012,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+4 Int-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7013,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Greater Dye of WIT&lt;Wit+4 Men-4&gt; (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 29000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7684,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Raccoon Ear Fabric",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7685,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Outlaw's Eyepatch Strap",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7686,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Maiden's Hairpin Piece",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7687,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Rabbit Ear Fabric",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7688,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Cat Ear Fabric",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7689,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe - Raccoon Ear (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7690,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe - Outlaw's Eyepatch (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7691,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe - Maiden's Hairpin (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7692,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe - Rabbit Ear (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7693,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe - Cat Ear (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7697,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Piece of Forget-me-not Hairpin",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7698,
+    "template": {
+      "kind": "Other.Material",
+      "name": "Piece of Daisy Hairpin",
+      "class1": 4,
+      "class2": 5,
+      "mass": 60,
+      "price": 5000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7699,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Forget-me-not Hairpin (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7700,
+    "template": {
+      "kind": "Other.Recipe",
+      "name": "Recipe: Daisy Hairpin (100%)",
+      "class1": 4,
+      "class2": 5,
+      "mass": 30,
+      "price": 100000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  }
+]

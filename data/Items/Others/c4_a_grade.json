@@ -11,9 +11,6 @@
     { "selfId": 5515, "template": { "kind": "Other.Material", "name": "Sealed Majestic Gauntlets Design", "class1": 4, "class2": 0, "mass": 60, "price": 11842 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 5523, "template": { "kind": "Other.Material", "name": "Sealed Majestic Plate Armor Pattern", "class1": 4, "class2": 0, "mass": 60, "price": 58728 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 5528, "template": { "kind": "Other.Material", "name": "Sealed Majestic Circlet Design", "class1": 4, "class2": 0, "mass": 60, "price": 16728 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5551, "template": { "kind": "Other.Material", "name": "Leolin's Mold", "class1": 4, "class2": 0, "mass": 2, "price": 238000 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5552, "template": { "kind": "Other.Material", "name": "Warsmith's Mold", "class1": 4, "class2": 0, "mass": 2, "price": 385000 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5553, "template": { "kind": "Other.Material", "name": "Arcsmith's Anvil", "class1": 4, "class2": 0, "mass": 2, "price": 531200 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 6336, "template": { "kind": "Other.Recipe", "name": "Recipe: Sealed Majestic Necklace(100%)", "class1": 4, "class2": 0, "mass": 30, "price": 52000 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 6338, "template": { "kind": "Other.Recipe", "name": "Recipe: Sealed Majestic Earring(100%)", "class1": 4, "class2": 0, "mass": 30, "price": 39000 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 6340, "template": { "kind": "Other.Recipe", "name": "Recipe: Sealed Majestic Ring(100%)", "class1": 4, "class2": 0, "mass": 30, "price": 26000 }, "etc": { "stackable": true, "consumable": false } },
@@ -34,7 +31,5 @@
     { "selfId": 5538, "template": { "kind": "Other.Material", "name": "Dragon Grinder Edge", "class1": 4, "class2": 0, "mass": 60, "price": 72914 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 5541, "template": { "kind": "Other.Material", "name": "Tallum Glaive Edge", "class1": 4, "class2": 0, "mass": 60, "price": 72929 }, "etc": { "stackable": true, "consumable": false } },
     { "selfId": 5544, "template": { "kind": "Other.Material", "name": "Branch of The Mother Tree Head", "class1": 4, "class2": 0, "mass": 60, "price": 72986 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5546, "template": { "kind": "Other.Material", "name": "Sword of Miracles Edge", "class1": 4, "class2": 0, "mass": 60, "price": 66369 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5550, "template": { "kind": "Other.Material", "name": "Durable Metal Plate", "class1": 4, "class2": 0, "mass": 2, "price": 15000 }, "etc": { "stackable": true, "consumable": false } },
-    { "selfId": 5554, "template": { "kind": "Other.Material", "name": "Warsmith's Holder", "class1": 4, "class2": 0, "mass": 2, "price": 884000 }, "etc": { "stackable": true, "consumable": false } }
+    { "selfId": 5546, "template": { "kind": "Other.Material", "name": "Sword of Miracles Edge", "class1": 4, "class2": 0, "mass": 60, "price": 66369 }, "etc": { "stackable": true, "consumable": false } }
 ]
