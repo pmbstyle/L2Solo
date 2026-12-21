@@ -661,6 +661,48 @@ fn tx_check_reward_capacity(
     Ok(())
 }
 
+fn tx_verify_adena_transfer(
+    tx: &Transaction<'_>,
+    from_char_id: i64,
+    to_char_id: i64,
+    amount: i64,
+) -> io::Result<()> {
+    if amount <= 0 {
+        return Ok(());
+    }
+    let from_bal: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+            params![from_char_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?;
+    let to_bal: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+            params![to_char_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?;
+    let amt = u64::try_from(amount).map_err(|_| {
+        io::Error::new(io::ErrorKind::InvalidInput, "invalid_adena_transfer_amount")
+    })?;
+    if from_bal < amount {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not_enough_adena"));
+    }
+    if from_bal <= l2_economy_verified::MAX_ADENA as i64
+        && to_bal <= l2_economy_verified::MAX_ADENA as i64
+    {
+        l2_economy_verified::transfer_adena(from_bal as u64, to_bal.max(0) as u64, amt)
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "adena_transfer_rejected")
+            })?;
+    }
+    Ok(())
+}
+
 impl WorldStore {
     /// Opens (creating when absent) the SQLite database at `db_path`.
     pub fn open(db_path: &Path) -> io::Result<(Self, StoreRecoveryStats)> {
@@ -5924,6 +5966,133 @@ fn compute_wh_deposit_fee(slot_count: usize, fee_per_slot: i64) -> Result<i64, W
     Ok(fee)
 }
 
+fn tx_fetch_clan_wh_items(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    clan_id: i64,
+) -> Result<Vec<ItemRecord>, WarehouseError> {
+    let mut stmt = tx
+        .prepare_cached(
+            "SELECT id, selfId, name, MAX(0, amount - reservedAmount), enchant \
+             FROM clan_warehouse_items \
+             WHERE clanId = ?1 AND (amount - reservedAmount) > 0 ORDER BY id",
+        )
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let rows = stmt
+        .query_map(params![clan_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
+        })
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, self_id_i64, name, amount, enchant) =
+            row.map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        if amount <= 0 {
+            continue;
+        }
+        let self_id = u32::try_from(self_id_i64).unwrap_or(0);
+        out.push(WorldStore::build_item_record_with(
+            world_data,
+            id,
+            self_id,
+            name,
+            amount,
+            enchant,
+            false,
+            0,
+        ));
+    }
+    Ok(out)
+}
+
+fn tx_resolve_clan_wh_actor(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    clan_id: i64,
+    require_leader: bool,
+) -> Result<i32, WarehouseError> {
+    if clan_id <= 0 {
+        return Err(WarehouseError::OwnerChanged);
+    }
+    let row: Option<(i32, i64, i32, i64, i64)> = tx
+        .query_row(
+            "SELECT c.race, c.clanId, c.clanPrivileges, cl.level, cl.leaderId \
+             FROM characters c \
+             JOIN clans cl ON cl.id = c.clanId \
+             WHERE c.id = ?1 AND c.clanId = ?2",
+            params![character_id, clan_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let Some((race, db_clan_id, privs, clan_level, leader_id)) = row else {
+        return Err(WarehouseError::OwnerChanged);
+    };
+    if db_clan_id != clan_id
+        || clan_level < 1
+        || (privs & l2_clan_core::lifecycle::CLAN_PRIV_VIEW_WAREHOUSE)
+            != l2_clan_core::lifecycle::CLAN_PRIV_VIEW_WAREHOUSE
+    {
+        return Err(WarehouseError::OwnerChanged);
+    }
+    if require_leader && leader_id != character_id {
+        return Err(WarehouseError::OwnerChanged);
+    }
+    Ok(race)
+}
+
+fn tx_verify_wh_deposit_fee(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    lines: &[WarehouseLineSpec],
+    total_fee: i64,
+) -> Result<(), WarehouseError> {
+    if total_fee <= 0 {
+        return Ok(());
+    }
+    let deposited_adena: i64 = lines
+        .iter()
+        .filter(|l| l.self_id == 57)
+        .map(|l| l.amount)
+        .fold(0i64, i64::saturating_add);
+    let owned_adena: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM items \
+             WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+            params![character_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let remaining = owned_adena.checked_sub(deposited_adena).unwrap_or(-1);
+    let verified = if remaining >= 0 {
+        let capped_bal = (remaining as u64).min(l2_economy_verified::MAX_ADENA);
+        u64::try_from(total_fee).ok().and_then(|fee| {
+            l2_economy_verified::warehouse_deposit(
+                l2_economy_verified::WarehouseState {
+                    inv_adena: capped_bal,
+                    inv_item: 1,
+                    wh_adena: 0,
+                    wh_item: 0,
+                },
+                1,
+                fee,
+            )
+        })
+    } else {
+        None
+    };
+    if verified.is_none() {
+        return Err(WarehouseError::NotEnoughAdena);
+    }
+    Ok(())
+}
+
 fn tx_fetch_account_wh_items(
     tx: &Transaction<'_>,
     world_data: Option<&LoadedWorldData>,
@@ -8539,6 +8708,209 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically settles a player manufacture-shop craft (`RequestRecipeShopMakeItem`):
+    /// verifies and transfers `fee` Adena from `buyer_id` to `crafter_id` (charged on both
+    /// success and failure), deducts `consumed` materials from `buyer_id`, grants optional
+    /// `product` to `buyer_id` within `buyer_inv_limit`, and updates `crafter_id`'s `mp`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn craft_from_manufacture_shop_atomic(
+        &mut self,
+        buyer_id: i64,
+        crafter_id: i64,
+        fee: i64,
+        consumed: &[(i64, u32, i64)],
+        product: Option<&AddItemSpec>,
+        crafter_next_mp: f64,
+        buyer_inv_limit: i32,
+    ) -> io::Result<()> {
+        if buyer_id < 1 || crafter_id < 1 || buyer_id == crafter_id {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid manufacture participants",
+            ));
+        }
+        if !(0..=i64::from(i32::MAX)).contains(&fee) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid manufacture fee",
+            ));
+        }
+        if !crafter_next_mp.is_finite() || crafter_next_mp < 0.0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid post-craft MP",
+            ));
+        }
+        if let Some(prod) = product {
+            if prod.amount <= 0 || prod.amount > i64::from(i32::MAX) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid craft product amount",
+                ));
+            }
+            if !prod.stackable && prod.amount > MAX_NON_STACKABLE_AWARD {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "craft product exceeds inventory capacity",
+                ));
+            }
+        }
+
+        let world_data = self.world_data.clone();
+        let default_prod_name = product
+            .map(|p| {
+                if p.name.is_empty() {
+                    self.item_default_name(p.self_id)
+                } else {
+                    p.name.clone()
+                }
+            })
+            .unwrap_or_default();
+
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[buyer_id, crafter_id])?;
+        tx_require_character(&tx, buyer_id)?;
+        tx_require_character(&tx, crafter_id)?;
+
+        // Aggregate required amounts per item row ID to guard against duplicate IDs.
+        let mut by_row: Vec<(i64, u32, i64)> = Vec::with_capacity(consumed.len());
+        for &(row_id, self_id, amt) in consumed {
+            if amt <= 0 || self_id == 57 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid manufacture material",
+                ));
+            }
+            if let Some(existing) = by_row.iter_mut().find(|entry| entry.0 == row_id) {
+                if existing.1 != self_id {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "craft material identity mismatch",
+                    ));
+                }
+                existing.2 = existing.2.checked_add(amt).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "craft material overflow")
+                })?;
+            } else {
+                by_row.push((row_id, self_id, amt));
+            }
+        }
+
+        let mut remaining_updates: Vec<(i64, i64)> = Vec::with_capacity(by_row.len());
+        let mut freed_slots: i64 = 0;
+        for &(row_id, expected_self_id, req_amt) in &by_row {
+            let row: Option<(i64, i64, i64)> = tx
+                .query_row(
+                    "SELECT selfId, amount, equipped FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                    params![row_id, buyer_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let Some((db_self_id, cur_amt, equipped)) = row else {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "craft material missing",
+                ));
+            };
+            if equipped != 0
+                || u32::try_from(db_self_id).ok() != Some(expected_self_id)
+                || cur_amt < req_amt
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "craft material changed",
+                ));
+            }
+            let rem = cur_amt - req_amt;
+            if rem == 0 {
+                freed_slots += 1;
+            }
+            remaining_updates.push((row_id, rem));
+        }
+
+        if let Some(prod) = product {
+            let has_existing_stack = if prod.stackable {
+                tx.query_row(
+                    "SELECT 1 FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![buyer_id, i64::from(prod.self_id)],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map_err(sql_err)?
+                .is_some()
+            } else {
+                false
+            };
+            if !has_existing_stack {
+                let needed_slots = if prod.stackable { 1 } else { prod.amount };
+                let net_added = needed_slots - freed_slots;
+                if net_added > 0 {
+                    let current_slots: i64 = tx
+                        .query_row(
+                            "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND amount > 0",
+                            params![buyer_id],
+                            |r| r.get(0),
+                        )
+                        .map_err(sql_err)?;
+                    if current_slots + net_added > i64::from(buyer_inv_limit) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "craft inventory full",
+                        ));
+                    }
+                }
+            }
+        }
+
+        if fee > 0 {
+            tx_verify_adena_transfer(&tx, buyer_id, crafter_id, fee)?;
+            tx_debit_adena(&tx, buyer_id, fee)?;
+            tx_credit_adena(&tx, world_data.as_deref(), crafter_id, fee)?;
+        }
+
+        for (row_id, rem) in remaining_updates {
+            if rem <= 0 {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![row_id, buyer_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![rem, row_id, buyer_id],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+
+        if let Some(prod) = product {
+            let mut prod_spec = prod.clone();
+            if prod_spec.name.is_empty() {
+                prod_spec.name = default_prod_name;
+            }
+            prod_spec.enchant = 0;
+            let _ = tx_add_item(&tx, world_data.as_deref(), buyer_id, prod_spec)?;
+        }
+
+        tx.execute(
+            "UPDATE characters SET mp = ?1 WHERE id = ?2",
+            params![crafter_next_mp, crafter_id],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&buyer_id);
+        self.pending.remove(&crafter_id);
+        Ok(())
+    }
+
     /// Transfers ownership of `amount` of `item_id` from `from_character_id` to `target` in one
     /// `IMMEDIATE` transaction (`CharacterBag`, `AccountWarehouse`, or `CharacterWarehouse`).
     pub fn change_item_owner(
@@ -10770,6 +11142,679 @@ impl WorldStore {
         Ok(remaining_wh)
     }
 
+    /// Reads visible (`amount - reservedAmount > 0`) items in `clan_id`'s clan warehouse.
+    pub fn fetch_clan_warehouse_items(
+        &self,
+        character_id: i64,
+        clan_id: i64,
+    ) -> Result<Vec<ItemRecord>, WarehouseError> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let _race = tx_resolve_clan_wh_actor(&tx, character_id, clan_id, false)?;
+        tx_fetch_clan_wh_items(&tx, self.world_data.as_deref(), clan_id)
+    }
+
+    /// Atomically deposits `lines` from `character_id` into `clan_warehouse_items`
+    /// for `clan_id` (requires clan level >= 1 and `CLAN_PRIV_VIEW_WAREHOUSE`),
+    /// enforcing `clan_wh_capacity` and charging `fee_per_slot * lines.len()` Adena.
+    pub fn clan_warehouse_deposit_batch(
+        &mut self,
+        character_id: i64,
+        clan_id: i64,
+        lines: &[WarehouseLineSpec],
+        clan_wh_capacity: usize,
+        fee_per_slot: i64,
+        now_ms: i64,
+    ) -> Result<Vec<ItemRecord>, WarehouseError> {
+        validate_wh_lines(lines)?;
+        let total_fee = compute_wh_deposit_fee(lines.len(), fee_per_slot)?;
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let _race = tx_resolve_clan_wh_actor(&tx, character_id, clan_id, false)?;
+
+        if lines.is_empty() {
+            let items = tx_fetch_clan_wh_items(&tx, world_data.as_deref(), clan_id)?;
+            tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            self.pending.remove(&character_id);
+            return Ok(items);
+        }
+
+        tx_verify_wh_deposit_fee(&tx, character_id, lines, total_fee)?;
+
+        for line in lines {
+            let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, name, amount, enchant, equipped, petData FROM items \
+                     WHERE id = ?1 AND characterId = ?2",
+                    params![line.item_id, character_id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let Some((db_self_id, db_name, db_amount, db_enchant, db_equipped, pet_data)) = row
+            else {
+                return Err(WarehouseError::InvalidTransfer);
+            };
+            if db_equipped != 0
+                || db_self_id != i64::from(line.self_id)
+                || db_amount < line.amount
+            {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let enchant = db_enchant.max(0);
+            let is_stackable = line.stackable && pet_data.is_none();
+            if !is_stackable && line.amount != 1 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+
+            let target: Option<(i64, i64)> = if is_stackable {
+                tx.query_row(
+                    "SELECT id, amount FROM clan_warehouse_items \
+                     WHERE clanId = ?1 AND selfId = ?2 AND enchant = ?3 \
+                       AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![clan_id, db_self_id, enchant],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            } else {
+                None
+            };
+
+            let slots: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM clan_warehouse_items \
+                     WHERE clanId = ?1 AND amount > 0",
+                    params![clan_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let new_slots = usize::from(target.is_none());
+            if !crate::warehouse_limits::warehouse_deposit_fits(
+                clan_wh_capacity,
+                slots.max(0) as usize,
+                new_slots,
+            ) {
+                return Err(WarehouseError::WarehouseFull);
+            }
+
+            let existing_amt = target.map_or(0, |(_, a)| a.max(0)) as u64;
+            let merged = merge_stacks(existing_amt, line.amount as u64, MAX_STACK)
+                .filter(|m| m.second == 0)
+                .ok_or(WarehouseError::StackOverflow)?;
+            let new_wh_amount = merged.first as i64;
+
+            if let Some((wh_id, _)) = target {
+                tx.execute(
+                    "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                    params![new_wh_amount, now_ms, wh_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                let kind = world_data
+                    .as_deref()
+                    .and_then(|wd| wd.static_world.get_item_meta(line.self_id))
+                    .map(|m| m.kind.as_str())
+                    .unwrap_or("Other.None");
+                tx.execute(
+                    "INSERT INTO clan_warehouse_items \
+                     (clanId, selfId, name, kind, amount, enchant, petData, reservedAmount, createdAt, updatedAt) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?8)",
+                    params![
+                        clan_id,
+                        db_self_id,
+                        db_name,
+                        kind,
+                        line.amount,
+                        enchant,
+                        pet_data,
+                        now_ms
+                    ],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+
+            let inv_rem = db_amount - line.amount;
+            if inv_rem > 0 {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![inv_rem, line.item_id, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![line.item_id, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+        }
+
+        if total_fee > 0 {
+            tx_debit_adena(&tx, character_id, total_fee)
+                .map_err(|_| WarehouseError::NotEnoughAdena)?;
+        }
+
+        let remaining_wh = tx_fetch_clan_wh_items(&tx, world_data.as_deref(), clan_id)?;
+        tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        self.pending.remove(&character_id);
+        Ok(remaining_wh)
+    }
+
+    /// Atomically withdraws `lines` from `clan_warehouse_items` into `character_id`'s
+    /// inventory (clan leader with `CLAN_PRIV_VIEW_WAREHOUSE` only; protects
+    /// `reservedAmount` and enforces player slot/weight capacity).
+    pub fn clan_warehouse_withdraw_batch(
+        &mut self,
+        character_id: i64,
+        clan_id: i64,
+        lines: &[WarehouseLineSpec],
+        max_load: f64,
+        now_ms: i64,
+    ) -> Result<Vec<ItemRecord>, WarehouseError> {
+        validate_wh_lines(lines)?;
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let race = tx_resolve_clan_wh_actor(&tx, character_id, clan_id, true)?;
+
+        if lines.is_empty() {
+            let items = tx_fetch_clan_wh_items(&tx, world_data.as_deref(), clan_id)?;
+            tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            self.pending.remove(&character_id);
+            return Ok(items);
+        }
+
+        struct PreparedClanWithdraw {
+            source_id: i64,
+            self_id: u32,
+            name: String,
+            source_amount: i64,
+            reserved_amount: i64,
+            amount: i64,
+            enchant: i64,
+            stackable: bool,
+            pet_data: Option<String>,
+            mass: f64,
+        }
+
+        let mut prepared = Vec::with_capacity(lines.len());
+        for line in lines {
+            let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, name, amount, reservedAmount, enchant, petData \
+                     FROM clan_warehouse_items \
+                     WHERE id = ?1 AND clanId = ?2 AND amount > 0",
+                    params![line.item_id, clan_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let Some((db_self_id, db_name, db_amount, db_reserved, db_enchant, pet_data)) = row
+            else {
+                return Err(WarehouseError::InvalidTransfer);
+            };
+            let available = db_amount.saturating_sub(db_reserved.max(0));
+            let withdraw_ok = if available >= line.amount
+                && line.amount > 0
+                && u64::try_from(line.amount)
+                    .is_ok_and(|take| take <= l2_economy_verified::MAX_STACK)
+            {
+                let wh_amt = u64::try_from(available)
+                    .unwrap_or(0)
+                    .min(l2_economy_verified::MAX_STACK);
+                let take = u64::try_from(line.amount).unwrap_or(0).min(wh_amt);
+                l2_economy_verified::warehouse_withdraw(
+                    l2_economy_verified::WarehouseState {
+                        inv_adena: 0,
+                        inv_item: 0,
+                        wh_adena: 0,
+                        wh_item: wh_amt,
+                    },
+                    take,
+                )
+                .is_some()
+            } else {
+                false
+            };
+            if db_self_id != i64::from(line.self_id) || !withdraw_ok {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let is_stackable = line.stackable && pet_data.is_none();
+            if !is_stackable && line.amount != 1 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let self_id = u32::try_from(db_self_id).unwrap_or(0);
+            let mass = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&self_id))
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            prepared.push(PreparedClanWithdraw {
+                source_id: line.item_id,
+                self_id,
+                name: db_name,
+                source_amount: db_amount,
+                reserved_amount: db_reserved.max(0),
+                amount: line.amount,
+                enchant: db_enchant.max(0),
+                stackable: is_stackable,
+                pet_data,
+                mass,
+            });
+        }
+
+        let slot_limit =
+            tx_inventory_slot_limit(&tx, character_id, race).map_err(WarehouseError::Io)?;
+        let mut bag_stmt = tx
+            .prepare(
+                "SELECT selfId, amount, enchant, petData FROM items \
+                 WHERE characterId = ?1 AND amount > 0 ORDER BY id",
+            )
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let bag_rows: Vec<(i64, i64, i64, Option<String>)> = bag_stmt
+            .query_map(params![character_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        drop(bag_stmt);
+
+        let mut current_slots: usize = 0;
+        let mut current_load = 0.0f64;
+        let mut stacks: HashMap<(u32, i64), i64> = HashMap::new();
+        for (row_self_id_i64, row_amount, row_enchant, row_pet) in bag_rows {
+            if row_amount <= 0 {
+                continue;
+            }
+            let row_self_id = u32::try_from(row_self_id_i64).unwrap_or(0);
+            let wire = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&row_self_id));
+            let row_stackable = wire.is_some_and(|w| w.stackable)
+                || prepared
+                    .iter()
+                    .any(|p| p.stackable && p.self_id == row_self_id);
+            let row_mass = wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            if row_stackable {
+                current_slots = current_slots.saturating_add(1);
+                if row_pet.is_none() {
+                    stacks
+                        .entry((row_self_id, row_enchant.max(0)))
+                        .or_insert(row_amount);
+                }
+            } else {
+                current_slots = current_slots.saturating_add(row_amount as usize);
+            }
+            current_load += row_mass * (row_amount as f64);
+        }
+
+        let mut added_slots: usize = 0;
+        let mut added_load = 0.0f64;
+        let mut stack_overflow = false;
+        for entry in &prepared {
+            if entry.stackable {
+                let key = (entry.self_id, entry.enchant);
+                if let Some(prev) = stacks.get_mut(&key) {
+                    match prev.checked_add(entry.amount) {
+                        Some(next) if next <= i64::from(i32::MAX) => *prev = next,
+                        _ => stack_overflow = true,
+                    }
+                } else {
+                    added_slots = added_slots.saturating_add(1);
+                    stacks.insert(key, entry.amount);
+                }
+            } else {
+                added_slots = added_slots.saturating_add(entry.amount as usize);
+            }
+            added_load += entry.mass * (entry.amount as f64);
+        }
+
+        if !crate::warehouse_limits::inventory_withdraw_fits(
+            slot_limit,
+            current_slots,
+            added_slots,
+        ) {
+            return Err(WarehouseError::InventoryFull);
+        }
+        if added_load > 0.0 && max_load.is_finite() && max_load > 0.0 {
+            let next_load = current_load + added_load;
+            if !next_load.is_finite() || next_load > max_load {
+                return Err(WarehouseError::WeightLimit);
+            }
+        }
+        if stack_overflow {
+            return Err(WarehouseError::StackOverflow);
+        }
+
+        for entry in &prepared {
+            let target: Option<(i64, i64)> = if entry.stackable {
+                tx.query_row(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![character_id, i64::from(entry.self_id), entry.enchant],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            } else {
+                None
+            };
+
+            let existing_amt = target.map_or(0, |(_, a)| a.max(0)) as u64;
+            let merged = merge_stacks(existing_amt, entry.amount as u64, MAX_STACK)
+                .filter(|m| m.second == 0)
+                .ok_or(WarehouseError::StackOverflow)?;
+            let inv_amount = merged.first as i64;
+
+            if let Some((inv_id, _)) = target {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![inv_amount, inv_id, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6)",
+                    params![
+                        i64::from(entry.self_id),
+                        entry.name,
+                        entry.amount,
+                        entry.enchant,
+                        entry.pet_data,
+                        character_id
+                    ],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+
+            let wh_rem = entry.source_amount - entry.amount;
+            if wh_rem < entry.reserved_amount {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            if wh_rem > 0 {
+                tx.execute(
+                    "UPDATE clan_warehouse_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                    params![wh_rem, now_ms, entry.source_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "DELETE FROM clan_warehouse_items WHERE id = ?1",
+                    params![entry.source_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+        }
+
+        let remaining_wh = tx_fetch_clan_wh_items(&tx, world_data.as_deref(), clan_id)?;
+        tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        self.pending.remove(&character_id);
+        Ok(remaining_wh)
+    }
+
+    /// Atomically exchanges `required` `(self_id, total_amount)` ingredients for
+    /// `product_self_id * product_amount` inside one `IMMEDIATE` transaction.
+    /// Rejects equipped items, pet-locked items, enchanted ingredients (when
+    /// `require_zero_enchant` is set for dual-sword forging), slot overflow, and
+    /// weight overflow.
+    #[allow(clippy::too_many_arguments)]
+    pub fn exchange_multisell_atomic(
+        &mut self,
+        character_id: i64,
+        required: &[(u32, i64)],
+        product_self_id: u32,
+        product_amount: i64,
+        max_load: f64,
+        require_zero_enchant: bool,
+        locked_item_ids: &HashSet<i64>,
+    ) -> Result<(), WarehouseError> {
+        if required.is_empty() || product_self_id == 0 || product_amount <= 0 {
+            return Err(WarehouseError::InvalidTransfer);
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+
+        let race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            .ok_or(WarehouseError::OwnerChanged)?;
+        let slot_limit =
+            tx_inventory_slot_limit(&tx, character_id, race).map_err(WarehouseError::Io)?;
+
+        // Load player inventory rows (id, selfId, amount, enchant, equipped, petData).
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, selfId, amount, enchant, equipped, petData FROM items \
+                 WHERE characterId = ?1 AND amount > 0 ORDER BY id",
+            )
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let inv: Vec<(i64, u32, i64, i64, i64, Option<String>)> = stmt
+            .query_map(params![character_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    u32::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            })
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        drop(stmt);
+
+        // Plan ingredient consumptions deterministically.
+        let mut consumed: HashMap<i64, i64> = HashMap::new();
+        let mut removed_load = 0.0f64;
+        for &(req_sid, req_amt) in required {
+            if req_sid == 0 || req_amt <= 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let mut need = req_amt;
+            let mass = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&req_sid))
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            for &(row_id, sid, amt, enchant, equipped, ref pet_data) in &inv {
+                if need <= 0 {
+                    break;
+                }
+                if sid != req_sid
+                    || equipped != 0
+                    || pet_data.is_some()
+                    || locked_item_ids.contains(&row_id)
+                    || (require_zero_enchant && enchant != 0)
+                {
+                    continue;
+                }
+                let already = consumed.get(&row_id).copied().unwrap_or(0);
+                let avail = amt - already;
+                if avail <= 0 {
+                    continue;
+                }
+                let take = avail.min(need);
+                *consumed.entry(row_id).or_insert(0) += take;
+                removed_load += mass * (take as f64);
+                need -= take;
+            }
+            if need > 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+        }
+
+        let prod_wire = world_data
+            .as_deref()
+            .and_then(|wd| wd.item_wire.get(&product_self_id));
+        let prod_stackable = prod_wire.is_some_and(|w| w.stackable);
+        let prod_name = prod_wire
+            .map(|w| w.name.as_str())
+            .unwrap_or("");
+        let prod_mass = prod_wire
+            .map(|w| w.mass)
+            .filter(|m| m.is_finite() && *m > 0.0)
+            .unwrap_or(0.0);
+        if !prod_stackable && product_amount > i64::from(i32::MAX) {
+            return Err(WarehouseError::StackOverflow);
+        }
+
+        let mut cur_slots = 0usize;
+        let mut cur_load = 0.0f64;
+        let mut freed_slots = 0usize;
+        let mut existing_prod: Option<(i64, i64)> = None;
+        for &(row_id, sid, amt, enchant, _eq, ref pet_data) in &inv {
+            let wire = world_data.as_deref().and_then(|wd| wd.item_wire.get(&sid));
+            let row_stackable = wire.is_some_and(|w| w.stackable);
+            let row_mass = wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            cur_load += row_mass * (amt as f64);
+            let slot_cost = if row_stackable { 1usize } else { amt as usize };
+            cur_slots = cur_slots.saturating_add(slot_cost);
+            let take = consumed.get(&row_id).copied().unwrap_or(0);
+            let rem = amt - take;
+            if rem <= 0 {
+                freed_slots = freed_slots.saturating_add(slot_cost);
+            } else {
+                if !row_stackable {
+                    freed_slots = freed_slots.saturating_add(take as usize);
+                }
+                if prod_stackable
+                    && sid == product_self_id
+                    && enchant == 0
+                    && pet_data.is_none()
+                    && existing_prod.is_none()
+                {
+                    existing_prod = Some((row_id, rem));
+                }
+            }
+        }
+
+        let added_slots = if prod_stackable {
+            usize::from(existing_prod.is_none())
+        } else {
+            product_amount as usize
+        };
+        if cur_slots.saturating_sub(freed_slots).saturating_add(added_slots) > slot_limit {
+            return Err(WarehouseError::InventoryFull);
+        }
+        let added_load = prod_mass * (product_amount as f64);
+        if max_load.is_finite() && max_load > 0.0 {
+            let next_load = (cur_load - removed_load).max(0.0) + added_load;
+            if !next_load.is_finite() || next_load > max_load {
+                return Err(WarehouseError::WeightLimit);
+            }
+        }
+
+        if prod_stackable {
+            let existing_amt = existing_prod.map_or(0, |(_, a)| a.max(0)) as u64;
+            let merged = merge_stacks(existing_amt, product_amount as u64, MAX_STACK)
+                .filter(|m| m.second == 0)
+                .ok_or(WarehouseError::StackOverflow)?;
+            let new_amt = merged.first as i64;
+            for (&row_id, &take) in &consumed {
+                let row_amt = inv.iter().find(|r| r.0 == row_id).map(|r| r.2).unwrap_or(0);
+                let rem = row_amt - take;
+                if rem > 0 {
+                    tx.execute(
+                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                        params![rem, row_id, character_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                } else {
+                    tx.execute(
+                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                        params![row_id, character_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                }
+            }
+            if let Some((pid, _)) = existing_prod {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![new_amt, pid, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                     VALUES (?1, ?2, ?3, 0, NULL, 0, 0, ?4)",
+                    params![i64::from(product_self_id), prod_name, product_amount, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+        } else {
+            for (&row_id, &take) in &consumed {
+                let row_amt = inv.iter().find(|r| r.0 == row_id).map(|r| r.2).unwrap_or(0);
+                let rem = row_amt - take;
+                if rem > 0 {
+                    tx.execute(
+                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                        params![rem, row_id, character_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                } else {
+                    tx.execute(
+                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                        params![row_id, character_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                }
+            }
+            for _ in 0..product_amount {
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                     VALUES (?1, ?2, 1, 0, NULL, 0, 0, ?3)",
+                    params![i64::from(product_self_id), prod_name, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+        }
+
+        tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        self.pending.remove(&character_id);
+        Ok(())
+    }
+
     /// Atomically settles a multi-row purchase from a live player private sell store
     /// (`Database.buyItemsFromLivePrivateStore`): debits Adena from `buyer_id`, transfers
     /// items from `seller_id` to `buyer_id` (merging stackables on `(selfId, enchant)`),
@@ -11036,6 +12081,7 @@ impl WorldStore {
         }
 
         if grand_total > 0 {
+            tx_verify_adena_transfer(&tx, buyer_id, seller_id, grand_total)?;
             tx_debit_adena(&tx, buyer_id, grand_total)?;
         }
 
@@ -11495,6 +12541,25 @@ impl WorldStore {
             }
             Ok(())
         };
+
+        // Verify net Adena transfer against the verified economy helper before mutating rows.
+        let a_adena: i64 = a_out
+            .iter()
+            .filter(|l| l.self_id == 57)
+            .map(|l| l.amount)
+            .fold(0i64, i64::saturating_add);
+        let b_adena: i64 = b_out
+            .iter()
+            .filter(|l| l.self_id == 57)
+            .map(|l| l.amount)
+            .fold(0i64, i64::saturating_add);
+        if a_adena > b_adena {
+            tx_verify_adena_transfer(&tx, a_char_id, b_char_id, a_adena - b_adena)
+                .map_err(|_| PlayerTradeFailure::StackOverflow)?;
+        } else if b_adena > a_adena {
+            tx_verify_adena_transfer(&tx, b_char_id, a_char_id, b_adena - a_adena)
+                .map_err(|_| PlayerTradeFailure::StackOverflow)?;
+        }
 
         // Release both offers first so same-item swaps net out correctly, then
         // deliver each side's items to the partner.

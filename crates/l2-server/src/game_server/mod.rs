@@ -68,6 +68,7 @@ mod living_world;
 mod lobby;
 mod macros;
 mod manor;
+mod multisell;
 mod movement;
 mod npc_dialog;
 mod npc_world;
@@ -106,6 +107,7 @@ use aoi::*;
 use combat::*;
 use effects::*;
 use ground_items::*;
+use multisell::*;
 use npc_dialog::*;
 use npc_world::*;
 use packets::*;
@@ -321,8 +323,11 @@ struct ConnSession {
     active_npc_shop: Option<ActiveNpcShop>,
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
     active_warehouse: Option<ActiveWarehouse>,
+    active_multisell: Option<ActiveMultiSell>,
     active_seed_id: Option<i32>,
     private_store: Option<PlayerPrivateStore>,
+    manufacture_shop: Option<craft::PlayerManufactureShop>,
+    viewed_manufacture_crafter: Option<i64>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
     pending_clan_invite: Option<PendingClanInvite>,
     pending_ally_invite: Option<PendingAllyInvite>,
@@ -423,8 +428,11 @@ impl ConnSession {
             active_npc_shop: None,
             active_npc_sell_shop: None,
             active_warehouse: None,
+            active_multisell: None,
             active_seed_id: None,
             private_store: None,
+            manufacture_shop: None,
+            viewed_manufacture_crafter: None,
             active_merchant_trade: None,
             pending_clan_invite: None,
             pending_ally_invite: None,
@@ -1106,7 +1114,7 @@ impl GameRuntime {
                 self.on_recipe_shop_list_set(state, conn_id, pairs_flat, outbound);
             }
             GameRequest::RecipeShopManageQuit => {
-                self.on_recipe_shop_manage_quit();
+                self.on_recipe_shop_manage_quit(state, conn_id, outbound);
             }
             GameRequest::RecipeShopMakeInfo {
                 crafter_id,

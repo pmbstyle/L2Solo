@@ -5,12 +5,14 @@
 use std::collections::{HashMap, HashSet};
 
 use l2_c4_protocol::economy_responses::{
-    encode_private_store_list_sell, encode_private_store_manage_list_sell, PS_LIST_SELL_F64_STRIDE,
-    PS_MANAGE_SELL_AVAIL_STRIDE, PS_MANAGE_SELL_CUR_STRIDE,
+    encode_private_store_list_buy, encode_private_store_list_sell,
+    encode_private_store_manage_list_buy, encode_private_store_manage_list_sell,
+    PS_LIST_BUY_F64_STRIDE, PS_LIST_SELL_F64_STRIDE, PS_MANAGE_BUY_CAND_STRIDE,
+    PS_MANAGE_BUY_ROW_STRIDE, PS_MANAGE_SELL_AVAIL_STRIDE, PS_MANAGE_SELL_CUR_STRIDE,
 };
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_change_wait_type, encode_console_text, encode_ex_storage_max_count,
-    encode_private_store_msg, ConsoleParam,
+    encode_private_store_buy_msg, encode_private_store_msg, ConsoleParam,
 };
 use l2_items_core::store_craft::{
     is_restricted_store_item_with_pet, MAX_STORE_TITLE_CHARS,
@@ -27,6 +29,10 @@ use super::*;
 pub(super) const PRIVATE_STORE_NONE: u8 = 0;
 pub(super) const PRIVATE_STORE_SELL: u8 = 1;
 pub(super) const PRIVATE_STORE_SELL_MANAGE: u8 = 2;
+pub(super) const PRIVATE_STORE_BUY: u8 = 3;
+pub(super) const PRIVATE_STORE_BUY_MANAGE: u8 = 4;
+pub(super) const PRIVATE_STORE_MANUFACTURE: u8 = 5;
+pub(super) const PRIVATE_STORE_MANUFACTURE_MANAGE: u8 = 6;
 
 const EXPAND_TRADE_SKILL_ID: i32 = 1370;
 const EXPAND_WAREHOUSE_SKILL_ID: i32 = 1371;
@@ -48,6 +54,14 @@ pub(super) struct PrivateStoreSellItem {
     pub enchant: i16,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct PrivateStoreBuyItem {
+    pub self_id: u32,
+    pub enchant: i16,
+    pub count: i64,
+    pub price: i64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct PlayerPrivateStore {
     pub store_type: u8,
@@ -55,6 +69,7 @@ pub(super) struct PlayerPrivateStore {
     pub package_sale: bool,
     pub revision: u64,
     pub items: Vec<PrivateStoreSellItem>,
+    pub buy_items: Vec<PrivateStoreBuyItem>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +90,11 @@ fn skill_level(session: &ConnSession, skill_id: i32) -> i32 {
 #[inline]
 pub(super) fn sell_limit(race: i32, expand_trade_level: i32) -> i32 {
     crate::warehouse_limits::private_sell_limit(race, expand_trade_level)
+}
+
+#[inline]
+pub(super) fn buy_limit(race: i32, expand_trade_level: i32) -> i32 {
+    crate::warehouse_limits::private_buy_limit(race, expand_trade_level)
 }
 
 #[inline]
@@ -205,10 +225,13 @@ pub(super) fn clear_viewer_windows(state: &mut WorldState, seller_char_id: i64) 
         {
             session.active_merchant_trade = None;
         }
+        if session.viewed_manufacture_crafter == Some(seller_char_id) {
+            session.viewed_manufacture_crafter = None;
+        }
     }
 }
 
-fn can_manage_store(state: &WorldState, conn_id: u64) -> bool {
+pub(super) fn can_manage_store(state: &WorldState, conn_id: u64) -> bool {
     let Some(session) = state.sessions.get(&conn_id) else {
         return false;
     };
@@ -320,6 +343,7 @@ impl GameRuntime {
                 package_sale: false,
                 revision: 0,
                 items: Vec::new(),
+                buy_items: Vec::new(),
             });
             if st.store_type != PRIVATE_STORE_SELL {
                 *st = PlayerPrivateStore {
@@ -328,6 +352,7 @@ impl GameRuntime {
                     package_sale: false,
                     revision: 0,
                     items: Vec::new(),
+                    buy_items: Vec::new(),
                 };
             }
             (st.package_sale, st.items.clone())
@@ -408,33 +433,39 @@ impl GameRuntime {
         title: String,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        if store_type != PRIVATE_STORE_SELL {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
+        let expected_manage = match store_type {
+            PRIVATE_STORE_SELL => PRIVATE_STORE_SELL_MANAGE,
+            PRIVATE_STORE_BUY => PRIVATE_STORE_BUY_MANAGE,
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        };
         let Some((char_id, truncated)) = state.sessions.get_mut(&conn_id).and_then(|s| {
             if s.phase != ConnPhase::InWorld {
                 return None;
             }
             let actor = s.actor.as_ref()?;
-            if actor.private_store_type != PRIVATE_STORE_SELL_MANAGE {
+            if actor.private_store_type != expected_manage {
                 return None;
             }
             let st = s.private_store.get_or_insert_with(|| PlayerPrivateStore {
-                store_type: PRIVATE_STORE_SELL,
+                store_type,
                 title: String::new(),
                 package_sale: false,
                 revision: 0,
                 items: Vec::new(),
+                buy_items: Vec::new(),
             });
-            if st.store_type != PRIVATE_STORE_SELL {
+            if st.store_type != store_type {
                 *st = PlayerPrivateStore {
-                    store_type: PRIVATE_STORE_SELL,
+                    store_type,
                     title: String::new(),
                     package_sale: false,
                     revision: 0,
                     items: Vec::new(),
+                    buy_items: Vec::new(),
                 };
             }
             st.title = title.chars().take(MAX_STORE_TITLE_CHARS).collect();
@@ -445,7 +476,11 @@ impl GameRuntime {
             return;
         };
 
-        let pkt = encode_private_store_msg(char_id as i32, &truncated);
+        let pkt = if store_type == PRIVATE_STORE_BUY {
+            encode_private_store_buy_msg(char_id as i32, &truncated)
+        } else {
+            encode_private_store_msg(char_id as i32, &truncated)
+        };
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
@@ -574,6 +609,7 @@ impl GameRuntime {
                 package_sale: false,
                 revision: 0,
                 items: Vec::new(),
+                buy_items: Vec::new(),
             });
             st.store_type = PRIVATE_STORE_SELL;
             st.items = store_items;
@@ -665,11 +701,19 @@ impl GameRuntime {
             return;
         }
 
+        if seller_store_type == PRIVATE_STORE_MANUFACTURE {
+            self.on_interact_with_manufacture_shop(state, buyer_conn_id, seller_conn_id, outbound);
+            return;
+        }
+
         let Some(store) = store_opt.filter(|st| {
-            seller_store_type == PRIVATE_STORE_SELL
-                && (ssnap.flags & FLAG_ALIVE) != 0
-                && st.store_type == PRIVATE_STORE_SELL
-                && !st.items.is_empty()
+            (ssnap.flags & FLAG_ALIVE) != 0
+                && ((seller_store_type == PRIVATE_STORE_SELL
+                    && st.store_type == PRIVATE_STORE_SELL
+                    && !st.items.is_empty())
+                    || (seller_store_type == PRIVATE_STORE_BUY
+                        && st.store_type == PRIVATE_STORE_BUY
+                        && !st.buy_items.is_empty()))
         }) else {
             let speak = encode_speak(
                 buyer_id as i32,
@@ -697,6 +741,59 @@ impl GameRuntime {
                 revision,
                 package_sale: store.package_sale,
             });
+        }
+
+        if store.store_type == PRIVATE_STORE_BUY {
+            let (visitor_items, merchant_adena) = {
+                let Ok(st) = self.store.lock() else {
+                    return;
+                };
+                let Some(merchant_ch) = st.character_by_id(seller_id) else {
+                    return;
+                };
+                let Some(visitor_ch) = st.character_by_id(buyer_id) else {
+                    return;
+                };
+                (visitor_ch.items, total_adena_of(&merchant_ch.items))
+            };
+            let mut rows = Vec::with_capacity(store.buy_items.len() * PS_LIST_BUY_F64_STRIDE);
+            for wanted in &store.buy_items {
+                if wanted.count <= 0 {
+                    continue;
+                }
+                let matched = visitor_items.iter().find(|it| {
+                    it.self_id == wanted.self_id
+                        && !it.equipped
+                        && it.amount > 0
+                        && it.enchant.max(0) == wanted.enchant.max(0)
+                });
+                let obj_id = matched.map_or(0i64, |it| it.id);
+                let wire = self.world_data.item_wire.get(&wanted.self_id);
+                let body_part = wire.map_or(0.0, |w| {
+                    if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                        f64::from(1u32 << w.slot)
+                    } else {
+                        0.0
+                    }
+                });
+                let class2 = wire.map_or(0.0, |w| f64::from(w.class2));
+                rows.push(obj_id as f64);
+                rows.push(f64::from(wanted.self_id));
+                rows.push(f64::from(wanted.enchant));
+                rows.push(wanted.count as f64);
+                rows.push(item_ref_price(&self.world_data, wanted.self_id));
+                rows.push(body_part);
+                rows.push(class2);
+                rows.push(wanted.price as f64);
+            }
+            let msg_pkt = encode_private_store_buy_msg(seller_id as i32, &store.title);
+            let list_pkt =
+                encode_private_store_list_buy(seller_id as f64, merchant_adena as f64, &rows);
+            let fail_pkt = encode_action_failed();
+            queue_send(&mut state.sessions, buyer_conn_id, &msg_pkt, outbound);
+            queue_send(&mut state.sessions, buyer_conn_id, &list_pkt, outbound);
+            queue_send(&mut state.sessions, buyer_conn_id, &fail_pkt, outbound);
+            return;
         }
 
         let (seller_items, buyer_adena) = {
@@ -741,6 +838,505 @@ impl GameRuntime {
         queue_send(&mut state.sessions, buyer_conn_id, &msg_pkt, outbound);
         queue_send(&mut state.sessions, buyer_conn_id, &list_pkt, outbound);
         queue_send(&mut state.sessions, buyer_conn_id, &fail_pkt, outbound);
+    }
+
+    /// Handles `RequestPrivateStoreManageBuy` (`0x90`).
+    pub(super) fn on_private_store_manage_buy(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if !can_manage_store(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let Some((char_id, login_max_item_id)) = state.sessions.get_mut(&conn_id).and_then(|s| {
+            s.active_warehouse = None;
+            s.active_enchant_item = None;
+            s.active_multisell = None;
+            let actor = s.actor.as_mut()?;
+            actor.private_store_type = PRIVATE_STORE_BUY_MANAGE;
+            Some((actor.char_id, s.login_max_item_id))
+        }) else {
+            return;
+        };
+
+        set_posture(state, conn_id, false, outbound);
+        broadcast_store_state(&self.world_data, &self.store, state, conn_id, None, outbound);
+
+        let cur_buy_items = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
+                store_type: PRIVATE_STORE_BUY,
+                title: String::new(),
+                package_sale: false,
+                revision: 0,
+                items: Vec::new(),
+                buy_items: Vec::new(),
+            });
+            if st.store_type != PRIVATE_STORE_BUY {
+                *st = PlayerPrivateStore {
+                    store_type: PRIVATE_STORE_BUY,
+                    title: String::new(),
+                    package_sale: false,
+                    revision: 0,
+                    items: Vec::new(),
+                    buy_items: Vec::new(),
+                };
+            }
+            st.buy_items.clone()
+        };
+
+        send_ex_storage_max_count(state, conn_id, outbound);
+
+        let items = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            ch.items
+        };
+        let adena = total_adena_of(&items);
+        let mut candidates = Vec::new();
+        for item in sorted_backpack_items(&items, login_max_item_id) {
+            if item.self_id == ADENA_ITEM_ID || item.equipped {
+                continue;
+            }
+            let kind = self
+                .world_data
+                .static_world
+                .get_item_meta(item.self_id)
+                .map(|m| m.kind.as_str());
+            if is_restricted_store_item_with_pet(
+                item.self_id,
+                item.amount,
+                item.equipped,
+                i32::from(item.class2),
+                kind,
+                false,
+            ) {
+                continue;
+            }
+            candidates.push(f64::from(item.self_id));
+            candidates.push(item.amount as f64);
+            candidates.push(item_ref_price(&self.world_data, item.self_id));
+            candidates.push(item_body_part(item));
+            candidates.push(f64::from(item.class2));
+            let _ = PS_MANAGE_BUY_CAND_STRIDE;
+        }
+        let mut rows = Vec::with_capacity(cur_buy_items.len() * PS_MANAGE_BUY_ROW_STRIDE);
+        for line in &cur_buy_items {
+            let wire = self.world_data.item_wire.get(&line.self_id);
+            let body_part = wire.map_or(0.0, |w| {
+                if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                    f64::from(1u32 << w.slot)
+                } else {
+                    0.0
+                }
+            });
+            let class2 = wire.map_or(0.0, |w| f64::from(w.class2));
+            rows.push(f64::from(line.self_id));
+            rows.push(f64::from(line.enchant));
+            rows.push(line.count as f64);
+            rows.push(item_ref_price(&self.world_data, line.self_id));
+            rows.push(body_part);
+            rows.push(class2);
+            rows.push(line.price as f64);
+        }
+        let list_pkt =
+            encode_private_store_manage_list_buy(char_id as i32, adena as f64, &candidates, &rows);
+        queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+    }
+
+    /// Handles `SetPrivateStoreListBuy` (`0x91`).
+    pub(super) fn on_private_store_list_buy(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        rows_flat_opt: Option<Vec<i32>>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(rows_flat) = rows_flat_opt else {
+            return;
+        };
+        if !can_manage_store(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let Some((char_id, race, expand_trade, store_type)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                Some((
+                    actor.char_id,
+                    actor.race,
+                    skill_level(s, EXPAND_TRADE_SKILL_ID),
+                    actor.private_store_type,
+                ))
+            })
+        else {
+            return;
+        };
+        if store_type != PRIVATE_STORE_BUY_MANAGE || rows_flat.len() % 4 != 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let count = rows_flat.len() / 4;
+        let limit = buy_limit(race, expand_trade) as usize;
+        if count < 1 || count > limit {
+            send_ex_storage_max_count(state, conn_id, outbound);
+            send_system_text(
+                &mut state.sessions,
+                conn_id,
+                &format!("Private buy store allows 1 to {limit} item slots."),
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let buyer_adena = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            total_adena_of(&ch.items)
+        };
+        let mut total_budget: i64 = 0;
+        let mut list = Vec::with_capacity(count);
+        let mut seen = HashSet::with_capacity(count);
+        for quad in rows_flat.chunks_exact(4) {
+            let self_id = quad[0];
+            let enchant = quad[1].clamp(0, i16::MAX as i32) as i16;
+            let qty = i64::from(quad[2]);
+            let price = i64::from(quad[3]);
+            if self_id <= 0
+                || self_id as u32 == ADENA_ITEM_ID
+                || qty <= 0
+                || price < 0
+                || !seen.insert((self_id as u32, enchant))
+                || !self.world_data.item_wire.contains_key(&(self_id as u32))
+            {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let Some(line_cost) = qty.checked_mul(price) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let Some(next_total) = total_budget.checked_add(line_cost) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            total_budget = next_total;
+            list.push(PrivateStoreBuyItem {
+                self_id: self_id as u32,
+                enchant,
+                count: qty,
+                price,
+            });
+        }
+        if total_budget > buyer_adena {
+            send_system_text(
+                &mut state.sessions,
+                conn_id,
+                "You do not have enough Adena to open this buy store.",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let title = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            let st = session.private_store.get_or_insert_with(|| PlayerPrivateStore {
+                store_type: PRIVATE_STORE_BUY,
+                title: String::new(),
+                package_sale: false,
+                revision: 0,
+                items: Vec::new(),
+                buy_items: Vec::new(),
+            });
+            st.store_type = PRIVATE_STORE_BUY;
+            st.items.clear();
+            st.buy_items = list;
+            st.package_sale = false;
+            st.revision = st.revision.saturating_add(1).max(1);
+            if let Some(actor) = session.actor.as_mut() {
+                actor.private_store_type = PRIVATE_STORE_BUY;
+            }
+            st.title.clone()
+        };
+        set_posture(state, conn_id, true, outbound);
+        let msg_pkt = encode_private_store_buy_msg(char_id as i32, &title);
+        broadcast_store_state(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            Some(&msg_pkt),
+            outbound,
+        );
+    }
+
+    /// Handles `RequestPrivateStoreQuitBuy` (`0x93`).
+    pub(super) fn on_private_store_quit_buy(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(char_id) = state.sessions.get_mut(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_mut()?;
+            if actor.private_store_type != PRIVATE_STORE_BUY
+                && actor.private_store_type != PRIVATE_STORE_BUY_MANAGE
+            {
+                return None;
+            }
+            actor.private_store_type = PRIVATE_STORE_NONE;
+            Some(actor.char_id)
+        }) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        set_posture(state, conn_id, false, outbound);
+        broadcast_store_state(&self.world_data, &self.store, state, conn_id, None, outbound);
+        clear_viewer_windows(state, char_id);
+    }
+
+    /// Handles `RequestPrivateStoreSell` (`0x96`): selling items into a live player's buy store.
+    pub(super) fn on_private_store_sell(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        parsed: Option<(i32, Vec<i32>)>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((seller_id, seller_store_type, trade_opt)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let a = s.actor.as_ref()?;
+                Some((a.char_id, a.private_store_type, s.active_merchant_trade))
+            })
+        else {
+            return;
+        };
+        let Some((merchant_id, rows_flat)) = parsed else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let Some(trade) = trade_opt else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let buyer_id = i64::from(merchant_id);
+        if buyer_id < 1
+            || buyer_id == seller_id
+            || trade.merchant_char_id != buyer_id
+            || seller_store_type != PRIVATE_STORE_NONE
+            || rows_flat.is_empty()
+            || rows_flat.len() % 4 != 0
+            || rows_flat.len() / 4 > MAX_SELL_LIMIT
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let Some(&buyer_conn_id) = state.char_to_conn.get(&buyer_id) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let Some(ssnap) = state.hot_world.get_entity(seller_id as u32) else {
+            return;
+        };
+        let Some(bsnap) = state.hot_world.get_entity(buyer_id as u32) else {
+            return;
+        };
+        let dx = f64::from(ssnap.x) - f64::from(bsnap.x);
+        let dy = f64::from(ssnap.y) - f64::from(bsnap.y);
+        if (ssnap.flags & FLAG_ALIVE) == 0
+            || (bsnap.flags & FLAG_ALIVE) == 0
+            || dx * dx + dy * dy > PRIVATE_STORE_TRADE_RANGE * PRIVATE_STORE_TRADE_RANGE
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let Some((buyer_max_load, store)) = state.sessions.get(&buyer_conn_id).and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let st = s.private_store.clone()?;
+            (a.private_store_type == PRIVATE_STORE_BUY && st.store_type == PRIVATE_STORE_BUY)
+                .then_some((a.max_load, st))
+        }) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        if store.revision != trade.revision || store.buy_items.is_empty() {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let (seller_items, locked_ids): (Vec<ItemRecord>, HashSet<i64>) = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(seller_id) else {
+                return;
+            };
+            let locked = ch
+                .items
+                .iter()
+                .filter(|it| super::summon::is_pet_control_item_locked(state, &st, seller_id, it.id))
+                .map(|it| it.id)
+                .collect();
+            (ch.items, locked)
+        };
+        let mut specs = Vec::with_capacity(rows_flat.len() / 4);
+        let mut matched_indices: Vec<(usize, i64)> = Vec::with_capacity(rows_flat.len() / 4);
+        let mut remaining_quotas: Vec<i64> = store.buy_items.iter().map(|w| w.count).collect();
+        let mut seen_obj = HashSet::new();
+        for quad in rows_flat.chunks_exact(4) {
+            let object_id = i64::from(quad[0]);
+            let self_id = quad[1] as u32;
+            let qty = i64::from(quad[2]);
+            let price = i64::from(quad[3]);
+            if object_id <= 0
+                || qty <= 0
+                || price < 0
+                || !seen_obj.insert(object_id)
+                || locked_ids.contains(&object_id)
+            {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let Some(item) = seller_items.iter().find(|it| it.id == object_id) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            if item.self_id != self_id
+                || item.equipped
+                || item.amount < qty
+                || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+            {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let Some((idx, wanted)) = store.buy_items.iter().enumerate().find(|(i, w)| {
+                w.self_id == self_id
+                    && w.enchant.max(0) == item.enchant.max(0)
+                    && w.price == price
+                    && remaining_quotas[*i] >= qty
+            }) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            remaining_quotas[idx] = remaining_quotas[idx].saturating_sub(qty);
+            let wire = self.world_data.item_wire.get(&self_id);
+            let stackable = wire.is_some_and(|w| w.stackable);
+            specs.push(PrivateStoreBuyLineSpec {
+                object_id,
+                self_id,
+                amount: qty,
+                price: wanted.price,
+                expected_enchant: item.enchant.max(0),
+                stackable,
+            });
+            matched_indices.push((idx, qty));
+        }
+
+        let settled = {
+            let Ok(mut st) = self.store.lock() else {
+                return;
+            };
+            st.buy_items_from_live_private_store(buyer_id, seller_id, &specs, buyer_max_load)
+        };
+        if settled.is_err() {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let mut close_store = false;
+        if let Some(buyer_sess) = state.sessions.get_mut(&buyer_conn_id) {
+            if let Some(st) = buyer_sess.private_store.as_mut() {
+                for (idx, qty) in matched_indices {
+                    if let Some(w) = st.buy_items.get_mut(idx) {
+                        w.count = w.count.saturating_sub(qty);
+                    }
+                }
+                st.buy_items.retain(|w| w.count > 0);
+                st.revision = st.revision.saturating_add(1).max(1);
+                close_store = st.buy_items.is_empty();
+            }
+            if close_store {
+                if let Some(actor) = buyer_sess.actor.as_mut() {
+                    actor.private_store_type = PRIVATE_STORE_NONE;
+                }
+            }
+        }
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            buyer_conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        if close_store {
+            set_posture(state, buyer_conn_id, false, outbound);
+            broadcast_store_state(
+                &self.world_data,
+                &self.store,
+                state,
+                buyer_conn_id,
+                None,
+                outbound,
+            );
+            clear_viewer_windows(state, buyer_id);
+        }
     }
 
     /// Handles `RequestPrivateStoreBuy` (`0x79`, `PrivateStoreBuy.js` + `PrivateStoreTrade.js`).
@@ -1962,5 +2558,206 @@ mod tests {
         send_logout(&mut seller2);
         let _ = recv_opcode(&mut seller2, 0x7e);
         server.close();
+    }
+
+    #[test]
+    fn private_buy_store_conserves_adena_and_auto_closes_when_fulfilled() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let tmp = std::env::temp_dir().join(format!("l2_psbuy_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let (mut store, _) = WorldStore::open(&tmp.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "test").unwrap();
+        store.ensure_account("headless_2", "test").unwrap();
+        let mk_spec = |user: &str, name: &str| crate::persistence::NewCharacterSpec {
+            username: user.to_string(),
+            name: name.to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 20,
+            hp: 200.0,
+            max_hp: 200.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            starter_items: vec![],
+            starter_skills: vec![],
+            starter_shortcuts: vec![],
+        };
+        let buyer = store.create_character(mk_spec("headless_1", "BuyMerchant")).unwrap();
+        let seller = store.create_character(mk_spec("headless_2", "BuySeller")).unwrap();
+        store
+            .add_item(
+                buyer.id,
+                crate::persistence::AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: 500,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        store
+            .add_item(
+                seller.id,
+                crate::persistence::AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let seller_pot_id = store
+            .character_by_id(seller.id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1060)
+            .unwrap()
+            .id;
+
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        let mut st = rt.state.lock().unwrap();
+        for (conn, ch_id, user) in [(1u64, buyer.id, "headless_1"), (2u64, seller.id, "headless_2")] {
+            let ch = store.lock().unwrap().character_by_id(ch_id).unwrap();
+            let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+            st.hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: ch_id as u32,
+                    flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                    hp: 200.0,
+                    max_hp: 200.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 1.0,
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.0,
+                    move_speed: 120.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            let mut sess = ConnSession::new([0u8; 8]);
+            sess.phase = ConnPhase::InWorld;
+            sess.username = Some(user.to_string());
+            sess.selected_char_id = Some(ch_id);
+            sess.actor = Some(view);
+            st.char_to_conn.insert(ch_id, conn);
+            st.sessions.insert(conn, sess);
+        }
+
+        let mut out = Vec::new();
+        rt.on_private_store_manage_buy(&mut st, 1, &mut out);
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
+        rt.on_private_store_title(&mut st, 1, PRIVATE_STORE_BUY, "WTB Pots".to_string(), &mut out);
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 10, 100]), &mut out);
+        assert_eq!(
+            st.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_BUY_MANAGE,
+            "over-budget buy store must be rejected"
+        );
+
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 3, 100]), &mut out);
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY);
+
+        out.clear();
+        rt.on_interact_with_private_store(&mut st, 2, 1, &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(2, f) if f.len() >= 3 && f[2] == 0xb8)));
+        out.clear();
+        rt.on_private_store_sell(
+            &mut st,
+            2,
+            Some((buyer.id as i32, vec![seller_pot_id as i32, 1060, 1, 100])),
+            &mut out,
+        );
+        {
+            let db = store.lock().unwrap();
+            assert_eq!(total_adena_of(&db.character_by_id(buyer.id).unwrap().items), 400);
+            assert_eq!(total_adena_of(&db.character_by_id(seller.id).unwrap().items), 100);
+            assert_eq!(db.character_by_id(buyer.id).unwrap().items.iter().find(|i| i.self_id == 1060).unwrap().amount, 1);
+            assert_eq!(db.character_by_id(seller.id).unwrap().items.iter().find(|i| i.self_id == 1060).unwrap().amount, 4);
+        }
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY);
+
+        out.clear();
+        rt.on_interact_with_private_store(&mut st, 2, 1, &mut out);
+        out.clear();
+        rt.on_private_store_sell(
+            &mut st,
+            2,
+            Some((buyer.id as i32, vec![seller_pot_id as i32, 1060, 2, 100])),
+            &mut out,
+        );
+        {
+            let db = store.lock().unwrap();
+            assert_eq!(total_adena_of(&db.character_by_id(buyer.id).unwrap().items), 200);
+            assert_eq!(total_adena_of(&db.character_by_id(seller.id).unwrap().items), 300);
+            assert_eq!(db.character_by_id(buyer.id).unwrap().items.iter().find(|i| i.self_id == 1060).unwrap().amount, 3);
+            assert_eq!(db.character_by_id(seller.id).unwrap().items.iter().find(|i| i.self_id == 1060).unwrap().amount, 2);
+        }
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_NONE);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -243,6 +243,9 @@ impl GameRuntime {
             session.active_npc_shop = None;
             session.active_npc_sell_shop = None;
             session.active_warehouse = None;
+            session.active_multisell = None;
+            session.manufacture_shop = None;
+            session.viewed_manufacture_crafter = None;
             session.private_store = None;
             session.active_merchant_trade = None;
             session.quest_states.clear();

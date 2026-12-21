@@ -1739,7 +1739,6 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     failed.push(d_packet(0x8a, 5)); // PetUseItem
     failed.push(dd_packet(0x8b, 5, 1)); // PetDepositItem
     failed.push(dd_packet(0x8c, 5, 1)); // PetWithdrawItem
-    failed.push(packet(0x90, &[])); // PrivateStoreManageBuy
     {
         let mut list_buy = vec![0x91];
         push_d(&mut list_buy, 1);
@@ -1795,6 +1794,14 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     for body in failed {
         send_expect_action_failed(&mut c, body);
     }
+
+    // PrivateStoreManageBuy (0x90) is now live: opens ManageListBuy (0xb7), closes on 0x93 with UserInfo (0x04),
+    // and a repeat 0x93 outside manage/buy mode returns ActionFailed (0x25).
+    c.send_packet(packet(0x90, &[]));
+    assert_eq!(c.recv_until_opcode(0xb7)[0], 0xb7);
+    c.send_packet(packet(0x93, &[]));
+    assert_eq!(c.recv_until_opcode(0x04)[0], 0x04);
+    send_expect_action_failed(&mut c, packet(0x93, &[]));
 
     // Families that are documented no-ops / malformed silent guards.
     let mut silent: Vec<Vec<u8>> = vec![
