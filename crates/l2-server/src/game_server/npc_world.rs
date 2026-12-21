@@ -961,6 +961,7 @@ pub(super) fn sync_day_night_spawns(
         .filter(|(&id, npc)| {
             if npc.dead
                 || npc.combat.is_some()
+                || state.npc_world.minion_leader_by_npc.contains_key(&id)
                 || !npc
                     .blueprint
                     .as_ref()
@@ -968,7 +969,8 @@ pub(super) fn sync_day_night_spawns(
             {
                 return false;
             }
-            // Do not forcibly despawn a day/night leader while any linked minion is in combat.
+            // Do not forcibly despawn a day/night leader while any linked minion is in combat;
+            // linked minions are despawned only with their leader via despawn_linked_minions_of_leader.
             let any_minion_in_combat = state
                 .npc_world
                 .minions_by_leader
@@ -1056,8 +1058,7 @@ pub(super) fn sync_day_night_spawns(
                     if already < spawn_def.total {
                         let mut capped_def = spawn_def.clone();
                         capped_def.total = spawn_def.total - already;
-                        let prev_next = state.npc_world.next_npc_id;
-                        let added = spawn_definition_instances(
+                        let added = spawn_definition_instances_with_ids(
                             tmpl,
                             &capped_def,
                             &bounds,
@@ -1069,14 +1070,12 @@ pub(super) fn sync_day_night_spawns(
                             &mut state.hot_world,
                             &mut state.aoi_grid,
                         );
-                        if added > 0 {
+                        if !added.is_empty() {
                             *alive_fixed_by_period
                                 .entry((spawn_def.self_id, target_period))
-                                .or_default() += added as u32;
-                            for id in prev_next..state.npc_world.next_npc_id {
-                                if let Some(snap) = state.hot_world.get_entity(id) {
-                                    spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
-                                }
+                                .or_default() += added.len() as u32;
+                            for (id, x, y, _z) in added {
+                                spawned_ids.push((id, f64::from(x), f64::from(y)));
                             }
                         }
                     }
@@ -1096,8 +1095,7 @@ pub(super) fn sync_day_night_spawns(
                         let mut per_coord_def = spawn_def.clone();
                         per_coord_def.coords = vec![coord];
                         per_coord_def.total = spawn_def.total - already;
-                        let prev_next = state.npc_world.next_npc_id;
-                        let added = spawn_definition_instances(
+                        let added = spawn_definition_instances_with_ids(
                             tmpl,
                             &per_coord_def,
                             &bounds,
@@ -1109,15 +1107,13 @@ pub(super) fn sync_day_night_spawns(
                             &mut state.hot_world,
                             &mut state.aoi_grid,
                         );
-                        if added > 0 {
-                            *alive_fixed.entry(ck).or_default() += added as u32;
+                        if !added.is_empty() {
+                            *alive_fixed.entry(ck).or_default() += added.len() as u32;
                             *alive_fixed_by_period
                                 .entry((spawn_def.self_id, target_period))
-                                .or_default() += added as u32;
-                            for id in prev_next..state.npc_world.next_npc_id {
-                                if let Some(snap) = state.hot_world.get_entity(id) {
-                                    spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
-                                }
+                                .or_default() += added.len() as u32;
+                            for (id, x, y, _z) in added {
+                                spawned_ids.push((id, f64::from(x), f64::from(y)));
                             }
                         }
                     }
@@ -1130,8 +1126,7 @@ pub(super) fn sync_day_night_spawns(
                 if already < spawn_def.total {
                     let mut capped_def = spawn_def.clone();
                     capped_def.total = spawn_def.total - already;
-                    let prev_next = state.npc_world.next_npc_id;
-                    let added = spawn_definition_instances(
+                    let added = spawn_definition_instances_with_ids(
                         tmpl,
                         &capped_def,
                         &bounds,
@@ -1143,14 +1138,12 @@ pub(super) fn sync_day_night_spawns(
                         &mut state.hot_world,
                         &mut state.aoi_grid,
                     );
-                    if added > 0 {
+                    if !added.is_empty() {
                         *alive_territory
                             .entry((spawn_def.self_id, target_period))
-                            .or_default() += added as u32;
-                        for id in prev_next..state.npc_world.next_npc_id {
-                            if let Some(snap) = state.hot_world.get_entity(id) {
-                                spawned_ids.push((id, f64::from(snap.x), f64::from(snap.y)));
-                            }
+                            .or_default() += added.len() as u32;
+                        for (id, x, y, _z) in added {
+                            spawned_ids.push((id, f64::from(x), f64::from(y)));
                         }
                     }
                 }
@@ -1265,8 +1258,7 @@ pub(super) fn spawn_initial_npcs_for_period(
                 .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
                 .unwrap_or_else(|| (Arc::from(""), 0.0));
             let has_spoils = npc_has_spoils(world_data, spawn_def.self_id);
-            let prev_next = npc_world.next_npc_id;
-            let added = spawn_definition_instances(
+            let added = spawn_definition_instances_with_ids(
                 tmpl,
                 spawn_def,
                 &bounds,
@@ -1278,16 +1270,9 @@ pub(super) fn spawn_initial_npcs_for_period(
                 hot_world,
                 aoi_grid,
             );
-            spawned += added;
-            if added > 0 && npc_world.leader_minion_defs.contains_key(&spawn_def.self_id) {
-                let end_next = npc_world.next_npc_id;
-                let mut leaders = Vec::with_capacity(added);
-                for id in prev_next..end_next {
-                    if let Some(snap) = hot_world.get_entity(id) {
-                        leaders.push((id, snap.x.round() as i32, snap.y.round() as i32, snap.z.round() as i32));
-                    }
-                }
-                for (leader_oid, lx, ly, lz) in leaders {
+            spawned += added.len();
+            if !added.is_empty() && npc_world.leader_minion_defs.contains_key(&spawn_def.self_id) {
+                for (leader_oid, lx, ly, lz) in added {
                     spawned += spawn_minions_for_leader(
                         leader_oid,
                         spawn_def.self_id,
@@ -1321,6 +1306,7 @@ pub(super) fn despawn_linked_minions_of_leader(
     for mid in minion_ids {
         state.npc_world.remove_npc_runtime_state(mid);
         state.npc_world.active_wander_npcs.remove(&mid);
+        state.npc_world.active_combat_set.remove(&mid);
         state.hot_world.remove_entity(mid);
         state.aoi_grid.remove(mid);
         let m_del = encode_delete_ob(mid as i32);
@@ -1467,8 +1453,8 @@ pub(super) fn spawn_minions_for_leader(
                     + npc_world.rng.next_f64() * 0.4;
                 let dist = 60.0 + npc_world.rng.next_f64() * 80.0;
                 NpcSpawnCoord {
-                    loc_x: leader_x + (angle.cos() * dist).round() as i32,
-                    loc_y: leader_y + (angle.sin() * dist).round() as i32,
+                    loc_x: leader_x.saturating_add((angle.cos() * dist).round() as i32),
+                    loc_y: leader_y.saturating_add((angle.sin() * dist).round() as i32),
                     loc_z: leader_z,
                     head: 0,
                 }
@@ -1542,7 +1528,7 @@ pub(super) fn spawn_extra_npc_areas(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_definition_instances(
+fn spawn_definition_instances_with_ids(
     tmpl: &Arc<NpcTemplate>,
     spawn_def: &NpcSpawnDef,
     bounds: &Arc<[NpcTerritoryBound]>,
@@ -1553,8 +1539,8 @@ fn spawn_definition_instances(
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
-) -> usize {
-    let mut count = 0usize;
+) -> Vec<(u32, i32, i32, i32)> {
+    let mut out = Vec::new();
     if !spawn_def.coords.is_empty() {
         if spawn_def.self_id == l2_world_data::spawn::ORFEN_SELF_ID && spawn_def.coords.len() >= 3 {
             for _ in 0..spawn_def.total {
@@ -1571,11 +1557,11 @@ fn spawn_definition_instances(
                     help_radius,
                     has_spoils,
                 });
-                if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
-                    count += 1;
+                if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+                    out.push(entry);
                 }
             }
-            return count;
+            return out;
         }
         for &coord in &spawn_def.coords {
             let bp = Arc::new(SpawnBlueprint {
@@ -1591,8 +1577,8 @@ fn spawn_definition_instances(
                 has_spoils,
             });
             for _ in 0..spawn_def.total {
-                if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
-                    count += 1;
+                if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+                    out.push(entry);
                 }
             }
         }
@@ -1610,12 +1596,40 @@ fn spawn_definition_instances(
             has_spoils,
         });
         for _ in 0..spawn_def.total {
-            if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
-                count += 1;
+            if let Some(entry) = spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp) {
+                out.push(entry);
             }
         }
     }
-    count
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_definition_instances(
+    tmpl: &Arc<NpcTemplate>,
+    spawn_def: &NpcSpawnDef,
+    bounds: &Arc<[NpcTerritoryBound]>,
+    aggro_radius: f32,
+    clan_name: Arc<str>,
+    help_radius: f64,
+    has_spoils: bool,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+) -> usize {
+    spawn_definition_instances_with_ids(
+        tmpl,
+        spawn_def,
+        bounds,
+        aggro_radius,
+        clan_name,
+        help_radius,
+        has_spoils,
+        npc_world,
+        hot_world,
+        aoi_grid,
+    )
+    .len()
 }
 
 /// Processes due corpse decays and due NPC respawns (`NpcDecay.js` + `RemoveNpc.js`).
