@@ -3498,7 +3498,9 @@ impl WorldStore {
                      locY = excluded.locY, locZ = excluded.locZ, hp = excluded.hp, maxHp = excluded.maxHp, \
                      mp = excluded.mp, maxMp = excluded.maxMp, partyId = excluded.partyId, \
                      statsJson = excluded.statsJson, updatedAt = excluded.updatedAt, \
-                     activityStartedAt = COALESCE(bot_life_state.activityStartedAt, excluded.activityStartedAt), \
+                     activityStartedAt = CASE WHEN bot_life_state.activity = excluded.activity \
+                     THEN COALESCE(bot_life_state.activityStartedAt, excluded.activityStartedAt) \
+                     ELSE COALESCE(excluded.activityStartedAt, bot_life_state.activityStartedAt) END, \
                      nextResolveAt = COALESCE(excluded.nextResolveAt, bot_life_state.nextResolveAt), \
                      lastResolvedAt = COALESCE(excluded.lastResolvedAt, bot_life_state.lastResolvedAt), \
                      simulationRevision = simulationRevision + 1",
@@ -17611,14 +17613,21 @@ mod native_persistence_tests {
         assert_eq!(loaded[0].activity_started_at, Some(100));
         assert_eq!(loaded[0].next_resolve_at, Some(600));
         assert_eq!(loaded[0].last_resolved_at, Some(450));
+        // Activity change resets activityStartedAt when a new timestamp is supplied.
+        let mut transitioned = updated;
+        transitioned.activity = "siege".to_string();
+        transitioned.activity_started_at = Some(700);
+        store.upsert_bot_life_states(&[transitioned]).unwrap();
+        let loaded = store.load_bot_life_states();
+        assert_eq!(loaded[0].activity_started_at, Some(700));
         // None values preserve stored timestamps instead of clearing them.
-        let mut partial = updated;
+        let mut partial = loaded[0].clone();
         partial.activity_started_at = None;
         partial.next_resolve_at = None;
         partial.last_resolved_at = None;
         store.upsert_bot_life_states(&[partial]).unwrap();
         let loaded = store.load_bot_life_states();
-        assert_eq!(loaded[0].activity_started_at, Some(100));
+        assert_eq!(loaded[0].activity_started_at, Some(700));
         assert_eq!(loaded[0].next_resolve_at, Some(600));
         assert_eq!(loaded[0].last_resolved_at, Some(450));
         assert_eq!(store.character_by_id(member).unwrap().class_id, 56);

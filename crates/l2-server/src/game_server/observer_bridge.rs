@@ -261,6 +261,24 @@ pub(super) fn build_live(
         let next = map.get(&key).and_then(Value::as_i64).unwrap_or(0) + 1;
         map.insert(key, Value::from(next));
     };
+    // Build war_map first so both /observer/api/clans and /observer/api/clans/wars
+    // share one sorted, self-war-filtered view.
+    let mut war_pairs: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
+    let mut war_map: HashMap<i64, std::collections::BTreeSet<i64>> = HashMap::new();
+    for c in &living.clans {
+        for &target in &c.at_war_with {
+            if target != c.id {
+                war_pairs.insert((c.id, target));
+                war_map.entry(c.id).or_default().insert(target);
+            }
+        }
+    }
+    for &(att, def) in &state.sim.player_clan_wars {
+        if att != def {
+            war_pairs.insert((att, def));
+            war_map.entry(att).or_default().insert(def);
+        }
+    }
     for clan in &living.clans {
         let members: Vec<Value> = clan
             .members
@@ -284,6 +302,10 @@ pub(super) fn build_live(
         total_online += members.len();
         autonomous_clans += 1;
         bump_level(&mut levels, clan.level);
+        let auto_war_targets: Vec<i64> = war_map
+            .get(&clan.id)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default();
         clans.push(json!({
             "id": clan.id,
             "name": clan.name,
@@ -299,7 +321,7 @@ pub(super) fn build_live(
             "online": members.len(),
             "autonomous": true,
             "playerManaged": false,
-            "atWarWith": clan.at_war_with,
+            "atWarWith": auto_war_targets,
             "foundedAt": clan.founded_at,
         }));
     }
@@ -340,12 +362,10 @@ pub(super) fn build_live(
         total_online += online;
         player_clans += 1;
         bump_level(&mut levels, clan.level);
-        let player_war_targets: Vec<i64> = state
-            .sim
-            .player_clan_wars
-            .iter()
-            .filter_map(|&(att, def)| (att == clan.id && def != clan.id).then_some(def))
-            .collect();
+        let player_war_targets: Vec<i64> = war_map
+            .get(&clan.id)
+            .map(|s| s.iter().copied().collect())
+            .unwrap_or_default();
         clans.push(json!({
             "id": clan.id,
             "name": clan.name,
@@ -389,25 +409,9 @@ pub(super) fn build_live(
             clan_names.entry(id).or_insert_with(|| name.to_string());
         }
     }
-    let mut war_pairs: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
-    let mut war_map: HashMap<i64, std::collections::BTreeSet<i64>> = HashMap::new();
-    for c in &living.clans {
-        for &target in &c.at_war_with {
-            if target != c.id {
-                war_pairs.insert((c.id, target));
-                war_map.entry(c.id).or_default().insert(target);
-            }
-        }
-    }
-    for &(att, def) in &state.sim.player_clan_wars {
-        if att != def {
-            war_pairs.insert((att, def));
-            war_map.entry(att).or_default().insert(def);
-        }
-    }
     // Match WorldObserver public/clanWars.js contract: `active === 1`,
-    // `fromClanId`, `toClanId`, and optional `declaredAt`.
-    let declared_at = living.last_tick_ms.max(0);
+    // `fromClanId`, `toClanId`. Omit `declaredAt` until per-pair declaration
+    // timestamps are tracked on SimClan/player_clan_wars so war age does not drift.
     let war_declarations: Vec<Value> = war_pairs
         .iter()
         .map(|&(att, def)| {
@@ -419,7 +423,6 @@ pub(super) fn build_live(
                 "toClanName": clan_names.get(&def).cloned().unwrap_or_default(),
                 "active": 1,
                 "mutual": mutual,
-                "declaredAt": declared_at,
             })
         })
         .collect();
@@ -848,7 +851,13 @@ mod tests {
         assert_eq!(mutual_pair["toClanName"], "BetaClan");
         assert_eq!(mutual_pair["active"], 1);
         assert_eq!(mutual_pair["mutual"], true);
-        assert_eq!(mutual_pair["declaredAt"], 5_000);
+        assert!(mutual_pair.get("declaredAt").is_none());
+        let alpha_json = live
+            .clans
+            .iter()
+            .find(|c| c["id"] == 101)
+            .expect("AlphaClan in /observer/api/clans");
+        assert_eq!(alpha_json["atWarWith"], json!([102]), "self-war filtered consistently");
         let one_sided = decls
             .iter()
             .find(|d| d["fromClanId"] == player_clan_id && d["toClanId"] == 102)
