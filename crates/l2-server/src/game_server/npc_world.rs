@@ -1307,8 +1307,6 @@ pub(super) fn spawn_initial_npcs_for_period(
     spawned
 }
 
-/// Caches resolved minion templates/metadata on `NpcWorld` so boss/leader
-/// respawns can spawn minions without borrowing `LoadedWorldData`.
 /// Despawns all surviving linked minions of `leader_npc_id`, cleaning up runtime maps,
 /// spatial grids, wander sets, player combat/approach/target references, and emitting
 /// `DeleteObject` to every viewer. Must be called BEFORE `remove_npc_runtime_state(leader_npc_id)`.
@@ -1361,6 +1359,8 @@ pub(super) fn despawn_linked_minions_of_leader(
     }
 }
 
+/// Caches resolved minion templates/metadata on `NpcWorld` so boss/leader
+/// respawns can spawn minions without borrowing `LoadedWorldData`.
 pub(super) fn hydrate_leader_minion_defs(world_data: &LoadedWorldData, npc_world: &mut NpcWorld) {
     if world_data.minion_groups.is_empty() {
         return;
@@ -3038,7 +3038,7 @@ mod tests {
         assert_eq!(
             (rg_snap.x as i32 - qa_snap.x as i32, rg_snap.y as i32 - qa_snap.y as i32),
             (400, 0),
-            "Royal Guard #0 must use configured offset (400, 0)"
+            "Royal Guard 0 must use configured offset (400, 0)"
         );
         let larva_oid = qa_minions
             .iter()
@@ -3051,17 +3051,16 @@ mod tests {
             qa_minions.iter().any(|mid| nw.npcs.get(mid).is_some_and(|n| n.template.self_id == 12003)),
             "Nurse Ant (12003) must spawn with Queen Ant"
         );
-        if let Some(orfen_oid) = nw
+        let orfen_oid = nw
             .npcs
             .iter()
             .find_map(|(&id, n)| (n.template.self_id == 12169).then_some(id))
-        {
-            let orfen_minions = nw.minions_by_leader.get(&orfen_oid).expect("Orfen must have minions");
-            assert!(
-                !orfen_minions.iter().any(|mid| nw.npcs.get(mid).is_some_and(|n| n.template.self_id == 12173)),
-                "ambient Riba Iren (12173) must not be linked as an Orfen minion"
-            );
-        }
+            .expect("Orfen must spawn");
+        let orfen_minions = nw.minions_by_leader.get(&orfen_oid).expect("Orfen must have minions");
+        assert!(
+            !orfen_minions.iter().any(|mid| nw.npcs.get(mid).is_some_and(|n| n.template.self_id == 12173)),
+            "ambient Riba Iren (12173) must not be linked as an Orfen minion"
+        );
 
         // Group leader minion positive control: at least one non-boss leader has minions linked.
         assert!(
@@ -3129,12 +3128,69 @@ mod tests {
             "dead minion must respawn while leader is alive"
         );
 
-        // Non-vacuous 8126 seal-managed exclusion check in BOTH initial spawn and day/night sync.
-        if wd.npc_templates.contains_key(&8126) {
-            wd.npc_spawns.push(crate::data_loader::NpcSpawnArea {
-                self_id: "synthetic_8126_test".to_string(),
-                bounds: Vec::new(),
-                spawns: vec![crate::data_loader::NpcSpawnDef {
+        // Day/night leader with a minion in combat must NOT be despawned on period flip.
+        // Run this BEFORE any Day->Night flip so Day leaders are still present.
+        let dn_leader = st
+            .npc_world
+            .npcs
+            .iter()
+            .find_map(|(&id, n)| {
+                (!n.dead
+                    && n.combat.is_none()
+                    && n.blueprint
+                        .as_ref()
+                        .is_some_and(|bp| bp.period == SpawnPeriod::Day)
+                    && st.npc_world.minions_by_leader.get(&id).is_some_and(|ms| !ms.is_empty()))
+                .then_some(id)
+            })
+            .expect("day leader with minions must exist before Day->Night flip");
+        let dn_mid = st.npc_world.minions_by_leader.get(&dn_leader).unwrap()[0];
+        st.npc_world.npcs.get_mut(&dn_mid).unwrap().combat = Some(NpcCombatState {
+            target_id: 1,
+            combat_start_at_ms: 0,
+            combat_active_at_ms: 0,
+            swing_end_ms: 0,
+            pending_hit: None,
+        });
+        st.npc_world.last_is_night = Some(false);
+        sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
+        assert!(
+            st.npc_world.npcs.contains_key(&dn_leader),
+            "day leader must survive period flip while a linked minion is in combat"
+        );
+        assert!(
+            st.npc_world.npcs.contains_key(&dn_mid),
+            "linked minion in combat must survive period flip"
+        );
+        st.npc_world.npcs.get_mut(&dn_mid).unwrap().combat = None;
+        st.npc_world.last_is_night = Some(false);
+        sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
+        assert!(
+            !st.npc_world.npcs.contains_key(&dn_leader),
+            "day leader must despawn once minion leaves combat"
+        );
+        assert!(
+            !st.npc_world.npcs.contains_key(&dn_mid),
+            "linked minion must despawn with its day/night leader"
+        );
+
+        // Non-vacuous 8126 seal-managed exclusion check with paired Night positive control
+        // in BOTH initial spawn and day/night sync.
+        assert!(
+            wd.npc_templates.contains_key(&8126),
+            "template 8126 must exist for non-vacuous seal-managed exclusion test"
+        );
+        let control_night_id = 12003u32;
+        assert!(
+            !l2_world_data::spawn::is_seal_managed_spawn(control_night_id)
+                && wd.npc_templates.contains_key(&control_night_id),
+            "positive-control Night spawn template must exist and not be seal-managed"
+        );
+        wd.npc_spawns.push(crate::data_loader::NpcSpawnArea {
+            self_id: "synthetic_8126_test".to_string(),
+            bounds: Vec::new(),
+            spawns: vec![
+                crate::data_loader::NpcSpawnDef {
                     self_id: 8126,
                     name: "Blacksmith of Mammon".to_string(),
                     coords: vec![NpcSpawnCoord { loc_x: 0, loc_y: 0, loc_z: 0, head: 0 }],
@@ -3142,24 +3198,57 @@ mod tests {
                     respawn_sec: 60,
                     bias_sec: 0,
                     period: SpawnPeriod::Night,
-                }],
-            });
-            let mut nw2 = NpcWorld::new(7);
-            let mut hot2 = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
-            let mut grid2 = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
-            spawn_initial_npcs_for_period(&wd, &mut nw2, &mut hot2, &mut grid2, true);
-            assert!(
-                !nw2.npcs.values().any(|n| n.template.self_id == 8126),
-                "synthetic 8126 must not spawn unconditionally at boot"
-            );
-            st.npc_world.last_is_night = Some(false);
-            sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
-            assert!(
-                !st.npc_world.npcs.values().any(|n| n.template.self_id == 8126),
-                "synthetic 8126 must not spawn via sync_day_night_spawns"
-            );
-            wd.npc_spawns.pop();
-        }
+                },
+                crate::data_loader::NpcSpawnDef {
+                    self_id: control_night_id,
+                    name: "NightControlNurse".to_string(),
+                    coords: vec![NpcSpawnCoord { loc_x: 50000, loc_y: 50000, loc_z: -3000, head: 0 }],
+                    total: 1,
+                    respawn_sec: 60,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Night,
+                },
+            ],
+        });
+        let mut nw2 = NpcWorld::new(7);
+        let mut hot2 = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut grid2 = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        spawn_initial_npcs_for_period(&wd, &mut nw2, &mut hot2, &mut grid2, true);
+        assert!(
+            !nw2.npcs.values().any(|n| n.template.self_id == 8126),
+            "synthetic 8126 must not spawn unconditionally at boot"
+        );
+        assert!(
+            nw2.npcs.values().any(|n| n.template.self_id == control_night_id
+                && n.blueprint.as_ref().is_some_and(|bp| bp.period == SpawnPeriod::Night)),
+            "positive control: non-seal Night spawn must instantiate at boot"
+        );
+        let control_before_sync = st
+            .npc_world
+            .npcs
+            .values()
+            .filter(|n| n.template.self_id == control_night_id
+                && n.blueprint.as_ref().is_some_and(|bp| bp.period == SpawnPeriod::Night))
+            .count();
+        st.npc_world.last_is_night = Some(false);
+        sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
+        assert!(
+            !st.npc_world.npcs.values().any(|n| n.template.self_id == 8126),
+            "synthetic 8126 must not spawn via sync_day_night_spawns"
+        );
+        let control_after_sync = st
+            .npc_world
+            .npcs
+            .values()
+            .filter(|n| n.template.self_id == control_night_id
+                && n.blueprint.as_ref().is_some_and(|bp| bp.period == SpawnPeriod::Night))
+            .count();
+        assert_eq!(
+            control_after_sync,
+            control_before_sync + 1,
+            "positive control: non-seal Night spawn must instantiate during Day->Night sync"
+        );
+        wd.npc_spawns.pop();
 
         // Leader corpse decay cleans up surviving linked minions while unrelated NPCs survive.
         let survivor_oid = st
@@ -3187,6 +3276,14 @@ mod tests {
         });
         viewer.combat.auto_target_id = Some(first_mid);
         viewer.combat.repeat_target_id = Some(first_mid);
+        viewer.combat.pending_hit = Some(super::combat::PlayerPendingHit {
+            target_id: first_mid,
+            hit_at_ms: 0,
+            damage: 10,
+            landed: true,
+            critical_anger_hp_cost: 0.0,
+            reflected: 0,
+        });
         st.sessions.insert(999, viewer);
         st.npc_world.npcs.get_mut(&leader_oid).unwrap().dead = true;
         st.npc_world.pending_decays.push(Reverse(ScheduledDecay {
@@ -3194,6 +3291,7 @@ mod tests {
             npc_id: leader_oid,
             retry_count: 0,
         }));
+        out.clear();
         tick_npc_lifecycle(&mut st, now_ms + 1_200_001, 3200.0, true, &mut out);
         assert!(!st.npc_world.npcs.contains_key(&leader_oid));
         assert!(!st.npc_world.minions_by_leader.contains_key(&leader_oid));
@@ -3212,7 +3310,14 @@ mod tests {
         assert!(viewer_after.player_approach.is_none());
         assert_eq!(viewer_after.combat.auto_target_id, None);
         assert_eq!(viewer_after.combat.repeat_target_id, None);
+        assert!(viewer_after.combat.pending_hit.is_none());
         assert!(!viewer_after.known_npcs.contains(&first_mid));
+        let expected_del = encode_delete_ob(first_mid as i32);
+        let saw_del = out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(999, framed) => framed.len() >= 2 && framed[2..].starts_with(&expected_del),
+            _ => false,
+        });
+        assert!(saw_del, "DeleteObject for despawned minion must be sent to viewer");
 
         // Direct helper check (used by spoil_sweep::remove_swept_corpse): despawns linked
         // minions and clears pending/target state while unrelated NPCs survive.
@@ -3228,51 +3333,5 @@ mod tests {
             assert!(!st.npc_world.npcs.contains_key(&mid));
         }
         assert!(st.npc_world.npcs.contains_key(&survivor_oid));
-
-        // Day/night leader with a minion in combat must NOT be despawned on period flip.
-        let dn_leader = st
-            .npc_world
-            .npcs
-            .iter()
-            .find_map(|(&id, n)| {
-                (!n.dead
-                    && n.combat.is_none()
-                    && n.blueprint
-                        .as_ref()
-                        .is_some_and(|bp| bp.period == SpawnPeriod::Day)
-                    && st.npc_world.minions_by_leader.get(&id).is_some_and(|ms| !ms.is_empty()))
-                .then_some(id)
-            });
-        if let Some(lid) = dn_leader {
-            let mid = st.npc_world.minions_by_leader.get(&lid).unwrap()[0];
-            st.npc_world.npcs.get_mut(&mid).unwrap().combat = Some(NpcCombatState {
-                target_id: 1,
-                combat_start_at_ms: 0,
-                combat_active_at_ms: 0,
-                swing_end_ms: 0,
-                pending_hit: None,
-            });
-            st.npc_world.last_is_night = Some(false);
-            sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
-            assert!(
-                st.npc_world.npcs.contains_key(&lid),
-                "day leader must survive period flip while a linked minion is in combat"
-            );
-            assert!(
-                st.npc_world.npcs.contains_key(&mid),
-                "linked minion in combat must survive period flip"
-            );
-            st.npc_world.npcs.get_mut(&mid).unwrap().combat = None;
-            st.npc_world.last_is_night = Some(false);
-            sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);
-            assert!(
-                !st.npc_world.npcs.contains_key(&lid),
-                "day leader must despawn once minion leaves combat"
-            );
-            assert!(
-                !st.npc_world.npcs.contains_key(&mid),
-                "linked minion must despawn with its day/night leader"
-            );
-        }
     }
 }
