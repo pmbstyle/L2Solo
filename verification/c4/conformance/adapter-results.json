@@ -1876,10 +1876,10 @@
       "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 5,
       "ruleId": "quest.client_journal_condition",
-      "supported": 4,
-      "unsupported": 1,
+      "supported": 5,
+      "unsupported": 0,
       "vectors": 5
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7310,
     "fail": 0,
-    "pass": 7106,
+    "pass": 7107,
     "rules": 316,
     "rulesWithAdapter": 298,
     "rulesWithAdapterExecution": 294,
-    "supported": 7106,
-    "unsupported": 204,
+    "supported": 7107,
+    "unsupported": 203,
     "vectors": 7428
   },
   "unsupported": [
@@ -4166,12 +4166,6 @@
       "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
       "ruleId": "quest.talk_selection",
       "vectorId": "talk-not-started-candidates"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.client_journal_condition: clientCondition override handler is not wired in QuestRegistry yet",
-      "ruleId": "quest.client_journal_condition",
-      "vectorId": "journal-second-prof-condition"
     },
     {
       "file": "quest-runtime-state.json",
