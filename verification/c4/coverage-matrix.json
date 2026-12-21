@@ -4568,7 +4568,7 @@
           "pvpMultiplier"
         ]
       },
-      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately — 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately \u2014 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.",
       "gapStatus": "partial",
       "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain is a documented divergence in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln/valakasPhysDmg) stay residual under https://github.com/TON14/L2Solo/issues/293 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not). C4Spec.Modifiers models the multiplicative/additive accumulation, 33-key classification and stacking/crit aggregates; f64 evaluation and the full source census remain vector/data-audit-pinned.",
       "owner": "m4-combat-crit",
@@ -4648,7 +4648,7 @@
         "D4",
         "D8"
       ],
-      "gapNotes": "Final A6 targets: shield block-first with 2×DEX conditional perfect; magic two-stage resist helper (offsets -130/-100, clamps 0..95/1..95, WIT² ratio, adjust 0/160), crit ×4 before resist all branches; blow-land min(80, positional×height×DEX×blowRate×((blowChanceParam+100)/100)×casterBlowMult), positional 1.3/1.1/1.0, height 1+(clamp(ΔZ,-25,25)*0.8+10)/100; magic crit casterWIT×0.5×mul+add, no armed gate; effect-land public/data target with explicit 80/50/40 defaults; public JS/Lisvus/Mobius formulas are recorded divergences. Runtime implementation/stat bindings and adapter alignment are Goal v15 one-pass clean-core runtime handoff #293/#343."
+      "gapNotes": "Final A6 targets: shield block-first with 2\u00d7DEX conditional perfect; magic two-stage resist helper (offsets -130/-100, clamps 0..95/1..95, WIT\u00b2 ratio, adjust 0/160), crit \u00d74 before resist all branches; blow-land min(80, positional\u00d7height\u00d7DEX\u00d7blowRate\u00d7((blowChanceParam+100)/100)\u00d7casterBlowMult), positional 1.3/1.1/1.0, height 1+(clamp(\u0394Z,-25,25)*0.8+10)/100; magic crit casterWIT\u00d70.5\u00d7mul+add, no armed gate; effect-land public/data target with explicit 80/50/40 defaults; public JS/Lisvus/Mobius formulas are recorded divergences. Runtime implementation/stat bindings and adapter alignment are Goal v15 one-pass clean-core runtime handoff #293/#343."
     },
     {
       "rowId": "hit.night",
@@ -5107,7 +5107,7 @@
         "D1",
         "D5"
       ],
-      "gapNotes": "Final A6 targets: physical spread continuous symmetric 1+(2r-1)*seed/100 (seed 1/5/10/20); blow damage crit-add 6.0, continuous spread, positional crit tables, blow crit ×2, no minimum-1 denominator guard; magic raw 91*sqrt(boosted)*max(0,power)/safeMDef, crit ×4 before two-stage resist in all branches, full-fail 1, half base/2; double-precision intermediates with truncation at application; public JS/Lisvus/Mobius formulas are recorded divergences. Runtime implementation/bindings and packet parity are Goal v15 one-pass clean-core runtime handoff #293."
+      "gapNotes": "Final A6 targets: physical spread continuous symmetric 1+(2r-1)*seed/100 (seed 1/5/10/20); blow damage crit-add 6.0, continuous spread, positional crit tables, blow crit \u00d72, no minimum-1 denominator guard; magic raw 91*sqrt(boosted)*max(0,power)/safeMDef, crit \u00d74 before two-stage resist in all branches, full-fail 1, half base/2; double-precision intermediates with truncation at application; public JS/Lisvus/Mobius formulas are recorded divergences. Runtime implementation/bindings and packet parity are Goal v15 one-pass clean-core runtime handoff #293."
     },
     {
       "rowId": "D3.skills-effects-summons",
@@ -6829,7 +6829,7 @@
       "area": "Movement, geodata and pathfinding rules",
       "title": "Castle siege door barrier planes and closed-mask blocking",
       "inScope": true,
-      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points·t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
+      "formula": "footprintFor(bounds, footprint, group, position): choose longest of edge(0,1)/edge(1,2), normal = (-ty,tx), along=min/max(points\u00b7t) with padding 0 for wall else 1, plane=(min+max)/2 across; closed-mask door blocks when AABB overlap, delta!=0, 0<=ratio<=1, height in [minZ,maxZ], along in [min,max]; allowDoorTarget skips door-position endpoints",
       "model": "Castle siege door barriers: overlap iff, per-door closed plane hit (closed bit, door-target bypass, delta/ratio/height/along conditions), open false, slot blocking iff and wide/tall footprint normal/along specs proved generally; door/slot data and f64 plane arithmetic are vector-pinned.",
       "c4Authority": "C4/Lisvus castle door/siege geometry > pre-cutover Siege/Barriers.js + generated typed C4 castle catalog",
       "semanticOwner": "l2-siege-core castle catalog + l2-geodata-core siege barrier predicates + siege runtime door state",
@@ -22382,7 +22382,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Castle lord services, fees, regalia and recovery scope",
-      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted — castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
+      "formula": "Functions hp/mp/exp/teleport/support with fee-by-level tables and periods (daily; teleport weekly): HP {80:1000,120:1500,180:2250,240:3270,300:5166}, MP {5:2000,15:6500,30:13750,40:20000}, EXP {15:9000,25:15000,35:21000,50:30000}, teleport {1:7000,2:14000}, support {1:7000,2:21000,3:37000,4:52000}; level 0..300 with 0 disabling; expired functions are auto-renewed from treasury spendable for fee * missedPeriods (missedPeriods = floor((now - until) / period) + 1); if spendable does not cover that due total the function is deleted \u2014 castle renewal has no weekly-rent reserve (unlike clan-hall functions); exp recovery works in territory while hp/mp apply only inside castleGrounds; support buffs by tier 1-4 (Bless Shield 1243 L2=200MP/L6=400MP in tiers 2/3/4); regalia 6834-6840 for owner-clan members and crown 6841 for the lord only; mercenary ticket posting by lord in mercenaryZone within 60, not during siege; mass teleporter delay 30s if any life tower alive else 8min (D2 kernel).",
       "model": "Clean-room C4Spec castle service model: fee tables and daily/weekly periods, missed-period renewal due, auto-renew/service-disable boundaries, EXP-vs-HP/MP recovery scope, regalia/mercenary gates, support fee table and mass teleporter delay; 35 audited theorems. C4Refinement.Siege.siege_mass_teleporter_delay_refines bridges the only Aeneas-extracted siege kernel (siege_mass_teleporter_delay_ms, 30000/480000) to C4Spec.Siege.massTeleporterDelay. Post-runtime Goal v15 one-pass clean-core runtime-equivalence obligations: fee tables, renewal/auto-renew/service-disable, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state have no Aeneas-extracted Rust kernel (runtime castle-service state is absent, issue 334), so the rule stays refinementStatus partial and those components are C4Spec-only + oracle-vector tested.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",
@@ -25805,7 +25805,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Extractable container CSV parsing and product rolling",
-      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list — there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
+      "formula": "The extractable CSV has 246 data rows; each entry has 1..N product groups, each a single product (item, count, chance%) or bracket product list with a chance; the parser rejects rows whose summed chance > 100. roll_products(products, rng) computes roll = floor(rng * 100) and walks groups with an inclusive cumulative chance range (roll >= chance_from && roll <= chance_from + chance; first matching group wins, boundaries are inclusive at both ends); a single product is returned if item/amount are positive, bracket groups return all positive items, and no matching group (or an invalid/zero single) yields an empty list \u2014 there is no fallback group. Pre-cutover JS resolves/rolls through the native parser and Backpack.useExtractableItem consumes the container and grants products with capacity/weight checks.",
       "model": "Clean-room C4Spec extractable-container schema and roll model: product-group schema (single vs bracket positive items, chance in tenths, summed chance <= 100%), first-match inclusive cumulative roll walk, empty no-match output, and floor(rng*100) fixed-point mapping; 16 audited theorems. Domain: rngMilli in 0..999 (roll = floor(rng*100) in 0..99), chanceTenths in 0..1000, summed entry chance <= 1000; f64 rng parsing and CSV rows are vector-pinned and NaN/negative/overflow inputs are outside the domain.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
@@ -26482,8 +26482,8 @@
       "domain": "D7",
       "inScope": true,
       "title": "Quest talk selection ordering and alternatives page",
-      "formula": "NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc).",
-      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (24 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
+      "formula": "NPC talk selection order: started quest first, else first non-completed quest, else first candidate; when the selected quest is not started and more than one non-completed candidate exists, show Available quests links (start/show_quest); after selecting, append Other quests links; emit QuestList when active entries change; hasTalk is read-only and must not advance state. talkQuests candidates require NPC in npcs, state started/completed or NPC in startNpcs, and canTalk(state, npc). Dialog routing policy: on QuestLink, (npcHandlesQuest && hasQuestDialog) ? questDirect : noQuestRefusal; on DirectTalk, isWarehouse ? warehouse(npcHandlesQuest) : hasPrimaryService ? defaultGreeting(npcHandlesQuest) : (npcHandlesQuest && hasQuestDialog) ? questDirect : defaultGreeting(npcHandlesQuest).",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (33 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "classification": "tested-only",
@@ -26494,7 +26494,7 @@
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
-      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (24 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
+      "gapNotes": "Declarative selection matches; native can_talk ignores npc_id for non-declarative families (D7-G7) and personalNpcs/questSpawn gating is absent (issue 327). Lean depth: talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk proven generally in C4Spec/QuestRuntime.lean (33 theorems audited in CheckAxioms); depth target B because start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime (limit in depth/D7.json); native can_talk gaps D7-G7/issue 327 remain.",
       "rowId": "quest.talk_selection",
       "ruleId": "quest.talk_selection",
       "area": "Quest runtime and state",
@@ -26537,7 +26537,16 @@
         "C4Spec.Proofs.QuestRuntime.talk_select_started_first",
         "C4Spec.Proofs.QuestRuntime.talk_select_two_not_started",
         "C4Spec.Proofs.QuestRuntime.talk_none",
-        "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
+        "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly",
+        "C4Spec.Proofs.QuestRuntime.directTalk_warehouse_always_warehouse",
+        "C4Spec.Proofs.QuestRuntime.directTalk_nonWarehouse_service_defaultGreeting",
+        "C4Spec.Proofs.QuestRuntime.directTalk_service_never_quest",
+        "C4Spec.Proofs.QuestRuntime.directTalk_noEligibleQuest_never_questOrRefusal",
+        "C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting",
+        "C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal",
+        "C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal",
+        "C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal",
+        "C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect"
       ],
       "refinementModule": null,
       "refinementTheorems": [],
@@ -26584,7 +26593,13 @@
           "C4Spec.QuestRuntime.nonCompletedCount",
           "C4Spec.QuestRuntime.alternativesShown",
           "C4Spec.QuestRuntime.talkResult",
-          "C4Spec.QuestRuntime.hasTalk"
+          "C4Spec.QuestRuntime.hasTalk",
+          "C4Spec.QuestRuntime.NpcClickKind",
+          "C4Spec.QuestRuntime.PrimaryServiceFlags",
+          "C4Spec.QuestRuntime.hasPrimaryService",
+          "C4Spec.QuestRuntime.NpcDialogFacts",
+          "C4Spec.QuestRuntime.NpcDialogRoute",
+          "C4Spec.QuestRuntime.routeNpcDialog"
         ],
         "theorems": [
           "C4Spec.Proofs.QuestRuntime.talkEligible_iff",
@@ -26610,10 +26625,19 @@
           "C4Spec.Proofs.QuestRuntime.talk_select_started_first",
           "C4Spec.Proofs.QuestRuntime.talk_select_two_not_started",
           "C4Spec.Proofs.QuestRuntime.talk_none",
-          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly"
+          "C4Spec.Proofs.QuestRuntime.talk_hasTalk_readonly",
+          "C4Spec.Proofs.QuestRuntime.directTalk_warehouse_always_warehouse",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonWarehouse_service_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_service_never_quest",
+          "C4Spec.Proofs.QuestRuntime.directTalk_noEligibleQuest_never_questOrRefusal",
+          "C4Spec.Proofs.QuestRuntime.directTalk_nonService_noEligibleQuest_defaultGreeting",
+          "C4Spec.Proofs.QuestRuntime.directTalk_never_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_noEligibleQuest_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_unhandledNpc_noQuestRefusal",
+          "C4Spec.Proofs.QuestRuntime.questLink_eligibleQuest_questDirect"
         ],
         "status": "proven",
-        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candi (24 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition, read-only hasTalk, and DirectTalk/QuestLink dialog routing policy (33 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       }
     },
@@ -26622,7 +26646,7 @@
       "inScope": true,
       "title": "Quest bypass/event gating and talk candidate checks",
       "formula": "A bypass -h quest <id> <event> is accepted only when an active NPC talk exists, the quest npcs contains the NPC, show_quest is permitted by the full talk candidate set, the event name is permitted by eventNpc for that NPC, personalNpcs allows the NPC when applicable, and the live NPC object belongs to the actor/quest if it is a quest spawn. eventNpc gating is stage-global; start is additionally gated by identity/prerequisites.",
-      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (25 audited theorems): full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed via bypassCtxFromTalk; start identity/prerequisite composition; and the Rust native handle_bypass_quest order modelled (npc in handler npcs; show_quest -> handler can_talk, else event_permits_npc; show_quest branch taken before eventNpc; native checks neither personalNpcs nor quest-spawn ownership — the D7-G7 forged-show_quest divergence). Active-talk existence is a caller precondition outside BypassContext (both the pre-cutover gate and native handle_bypass_quest only evaluate after the session has an active NPC talk, session.active_npc_talk); BypassContext models the five gate conditions. The remaining opaque input facts are eventNpc stage-global resolution, the personalNpcs list and live quest-spawn ownership. bypassEventAllowed is the rule-formula conjunction abstraction over all five clauses; the Rust native show_quest/eventNpc split and D7-G7 divergence are modelled separately by nativeBypassAllowed (target B+limit covers the split and opaque facts).",
+      "model": "C4Spec QuestRuntime clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (25 audited theorems): full pre-cutover gate conjunction over BypassContext (quest npcs binding, eventNpc permission, show_quest talk candidate, personalNpcs allowance, quest-spawn ownership) with every condition proven necessary; show_quest talk candidate linked to showQuestAllowed via bypassCtxFromTalk; start identity/prerequisite composition; and the Rust native handle_bypass_quest order modelled (npc in handler npcs; show_quest -> handler can_talk, else event_permits_npc; show_quest branch taken before eventNpc; native checks neither personalNpcs nor quest-spawn ownership \u2014 the D7-G7 forged-show_quest divergence). Active-talk existence is a caller precondition outside BypassContext (both the pre-cutover gate and native handle_bypass_quest only evaluate after the session has an active NPC talk, session.active_npc_talk); BypassContext models the five gate conditions. The remaining opaque input facts are eventNpc stage-global resolution, the personalNpcs list and live quest-spawn ownership. bypassEventAllowed is the rule-formula conjunction abstraction over all five clauses; the Rust native show_quest/eventNpc split and D7-G7 divergence are modelled separately by nativeBypassAllowed (target B+limit covers the split and opaque facts).",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "classification": "tested-only",
@@ -27000,7 +27024,7 @@
       "inScope": true,
       "title": "QuestAbort cleanup, receipt/counter retention and status reset",
       "formula": "QuestAbort on a started quest invokes the family onAbort; declarative on_abort returns a CAS step to state created, taking all unequipped held quest items, retaining non-empty reward receipt variables plus completions and cashouts; if a family has no custom abort the pre-cutover fallback takes unequipped held items and resets created; CAS/DB failure sends ActionFailed and leaves state unchanged with no QuestList; aborting a non-started or missing quest does not consume items and answers with a fresh QuestList; a successful abort answers with a fresh QuestList after the state change.",
-      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact state.vars/keptVars/completions/cashouts formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. Scope: the caller passes the pre-filtered unequipped held items (equipped inventory is a separate field) and receipt variables whose keys follow the reward:* convention with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
+      "model": "C4Spec QuestRuntime clean-room level A (proven-full) model (25 audited theorems): total abortStep transition over arbitrary AbortState \u2014 missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters for custom onAbort (exact state.vars/keptVars/completions/cashouts formula), fallback clears receipts/counters, resets status to created and sends a fresh QuestList. Scope: the caller passes the pre-filtered unequipped held items (equipped inventory is a separate field) and receipt variables whose keys follow the reward:* convention with non-empty values; SQLite CAS/transaction atomicity and non-declarative family abort paths remain runtime/vector-pinned.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "classification": "tested-only",
@@ -27128,7 +27152,7 @@
           "C4Spec.Proofs.QuestRuntime.rewardGranted_present"
         ],
         "status": "proven",
-        "notes": "total abortStep transition over arbitrary AbortState — missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters  (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
+        "notes": "total abortStep transition over arbitrary AbortState \u2014 missing/not-started/CAS-failure identity with ActionFailed and no QuestList, success takes all unequipped items, retains equipped items, keeps exactly the non-empty reward:* receipt variables and counters  (25 audited theorems; all are listed in C4Spec/CheckAxioms.lean).",
         "refinement": null
       }
     },
@@ -27137,7 +27161,7 @@
       "inScope": true,
       "title": "First-profession quest transfer atomicity and eligibility",
       "formula": "Scripted first-profession quests emit AwardFirstProfession { targetClassId, failLevelHtml, failOtherHtml } only on the verified final hand-in; the host performs ClassTransfer.transfer(session, targetClassId, { firstProfessionOnly: true }): target in the first-profession map for the current class and level >= 20; persistence updates class id, then refreshes skills/stats/vitals and broadcasts packets; on persistence failure the old class is restored; quest completion must not commit if the transfer fails; failure HTML is returned for level/other reasons.",
-      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (10 audited theorems): first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligible requests do nothing. The scripted AwardFirstProfession trigger (verified final hand-in only), failure HTML for level/other reasons, the route map keyed by current class, dead/eligibility reason ordering, skill/stat/vital refresh and packet broadcasts are unmodelled caller/runtime clauses.",
+      "model": "C4Spec QuestFlow clean-room level B (proven general component; depth target B, limit in depth/D7.json) model (10 audited theorems): first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome \u2014 success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligible requests do nothing. The scripted AwardFirstProfession trigger (verified final hand-in only), failure HTML for level/other reasons, the route map keyed by current class, dead/eligibility reason ordering, skill/stat/vital refresh and packet broadcasts are unmodelled caller/runtime clauses.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-quest-core engines and l2-server quests/npc_world paths",
       "classification": "open-gap",
@@ -27218,7 +27242,7 @@
           "C4Spec.Proofs.QuestFlow.firstProfessionTransfer_level_boundary"
         ],
         "status": "proven",
-        "notes": "first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome — success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligibl (10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
+        "notes": "first-profession eligibility (level >= 20 and a first-profession target-class map flag) and atomic transfer outcome \u2014 success commits class change + quest completion + refresh together; a failed persistence restores the old class and commits nothing; ineligibl (10 audited theorems; all are listed in C4Spec/CheckAxioms.lean)."
       }
     },
     {

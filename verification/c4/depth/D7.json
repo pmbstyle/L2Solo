@@ -32,7 +32,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Proven component/invariant model in formal/c4-spec/C4Spec/QuestRuntime.lean (24 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
+      "justification": "Proven component/invariant model in formal/c4-spec/C4Spec/QuestRuntime.lean (33 audited theorems): talk candidate filter (NPC bound, started/completed or start NPC, canTalk), started > first non-completed > first candidate selection order with general none/some membership theorems, alternatives-page condition (selected not started and >1 non-completed candidates), selected-id mapping, read-only hasTalk and stateAdvanced=false. Start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled here.",
       "limit": "Limit (B): talk candidate filter, selection order, alternatives-shown condition, selected mapping and read-only hasTalk are proven; start/show and Other-quests link emission and QuestList sync on active-set change are caller/UI runtime not modelled; native can_talk gaps (D7-G7, issue 327) remain."
     },
     "quest.bypass_event_gating": {

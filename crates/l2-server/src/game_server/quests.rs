@@ -2025,6 +2025,46 @@ pub(super) fn has_talk(
     !talk_quests_for_npc(npc_id, store, char_id, &session.quest_states, quest_adena).is_empty()
 }
 
+/// Returns `true` when `conn_id` currently has an in-progress (`"started"`)
+/// quest bound to `npc_self_id` that can be talked directly without triggering
+/// ineligible start refusals or completed-quest messages.
+pub(super) fn has_started_quest_at_npc(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+) -> bool {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return false;
+    };
+    let quest_adena = effective_quest_adena_rate(&state.sim.config.general);
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return false;
+    };
+    if session.phase != ConnPhase::InWorld {
+        return false;
+    }
+    let Some(char_id) = ensure_quests_loaded(store, session) else {
+        return false;
+    };
+    let reg = QuestRegistry::global();
+    for handler in reg.for_npc(npc_id) {
+        let Some(row) = quest_record(&session.quest_states, handler.id()) else {
+            continue;
+        };
+        if row.state != "started" {
+            continue;
+        }
+        let Some(ctx) = build_actor_context(store, char_id, Some(row), quest_adena) else {
+            continue;
+        };
+        if handler.can_talk_with_states(&ctx, npc_id, &session.quest_states) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Runs quest talk resolution for `npc_self_id` (`QuestService.onTalk`).
 /// Returns `true` when a quest dialog was sent to the client.
 pub(super) fn on_talk(

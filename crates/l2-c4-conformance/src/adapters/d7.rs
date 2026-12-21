@@ -2147,10 +2147,98 @@ fn quest_hook_dispatch(vector: &Value) -> Outcome {
 }
 
 fn quest_talk_selection(vector: &Value) -> Outcome {
-    use l2_quest_core::runtime_rules::{select_quest_talk, talk_has_talk_readonly, TalkCandidate};
+    use l2_quest_core::runtime_rules::{
+        decide_npc_dialog_route, select_quest_talk, talk_has_talk_readonly, NpcClickKind,
+        NpcDialogFacts, NpcDialogRoute, PrimaryServiceFlags, TalkCandidate,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("quest.talk_selection: missing inputs/expected".into());
     };
+    if inputs.get("kind").and_then(Value::as_str) == Some("dialog_route") {
+        let click = match inputs.get("click").and_then(Value::as_str) {
+            Some("direct_talk") => NpcClickKind::DirectTalk,
+            Some("quest_link") => NpcClickKind::QuestLink,
+            _ => {
+                return Outcome::Unsupported(
+                    "quest.talk_selection: invalid dialog_route click".into(),
+                );
+            }
+        };
+        let svc_opt = match inputs.get("service") {
+            None | Some(Value::Null) => None,
+            Some(v) if v.is_object() => Some(v),
+            Some(_) => {
+                return Outcome::Unsupported(
+                    "quest.talk_selection: non-object dialog_route service".into(),
+                );
+            }
+        };
+        let opt_svc_bool = |key: &str| -> Result<bool, &'static str> {
+            let Some(svc) = svc_opt else {
+                return Ok(false);
+            };
+            match svc.get(key) {
+                None | Some(Value::Null) => Ok(false),
+                Some(Value::Bool(flag)) => Ok(*flag),
+                Some(_) => Err("quest.talk_selection: non-bool dialog_route service flag"),
+            }
+        };
+        let (
+            Ok(has_npc_shop),
+            Ok(has_multisell),
+            Ok(is_temple_priest),
+            Ok(is_warehouse),
+            Ok(has_service_html_bypass),
+            Ok(is_blacksmith_service),
+        ) = (
+            opt_svc_bool("hasNpcShop"),
+            opt_svc_bool("hasExchange"),
+            opt_svc_bool("isTemplePriest"),
+            opt_svc_bool("isWarehouse"),
+            opt_svc_bool("hasServiceHtmlBypass"),
+            opt_svc_bool("isBlacksmithService"),
+        ) else {
+            return Outcome::Unsupported(
+                "quest.talk_selection: non-bool dialog_route service flag".into(),
+            );
+        };
+        let service = PrimaryServiceFlags {
+            has_npc_shop,
+            has_multisell,
+            is_temple_priest,
+            is_warehouse,
+            has_service_html_bypass,
+            is_blacksmith_service,
+        };
+        let (Some(npc_handles_quest), Some(has_quest_dialog)) = (
+            b(inputs, "npcHandlesQuest"),
+            b(inputs, "hasQuestDialog"),
+        ) else {
+            return Outcome::Unsupported(
+                "quest.talk_selection: missing dialog_route boolean flags".into(),
+            );
+        };
+        let (route, quest_link) = match decide_npc_dialog_route(NpcDialogFacts {
+            click,
+            service,
+            npc_handles_quest,
+            has_quest_dialog,
+        }) {
+            NpcDialogRoute::Warehouse { quest_link } => ("warehouse", Some(quest_link)),
+            NpcDialogRoute::DefaultGreeting { quest_link } => {
+                ("default_greeting", Some(quest_link))
+            }
+            NpcDialogRoute::QuestDirect => ("quest_direct", None),
+            NpcDialogRoute::NoQuestRefusal => ("no_quest_refusal", None),
+        };
+        return finish_d7_json(
+            expected,
+            &serde_json::json!({
+                "route": route,
+                "questLink": quest_link,
+            }),
+        );
+    }
     let out = if let Some(ht_val) = inputs.get("hasTalk") {
         let Some(has_talk) = ht_val.as_bool() else {
             return Outcome::Unsupported("quest.talk_selection: non-bool hasTalk".into());
