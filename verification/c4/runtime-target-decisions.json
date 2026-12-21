@@ -182,7 +182,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 245,
+      "rules": 246,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

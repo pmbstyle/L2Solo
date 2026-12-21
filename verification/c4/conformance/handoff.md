@@ -9,10 +9,10 @@
 - Coverage statement: at least 95.67% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (7,310) includes unsupported outcomes and is not a verdict count.
 - Adapters: **298** rules with adapter (294 with supported verdict, 4 all-unsupported/not executable); vectors: 7,310 adapter-handled (incl. unsupported), 7,106 supported (pass+fail): 7,106 pass, 0 fail, 204 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **245**.
+- Blocking gate: **PASS**; blocking rules configured: **246**.
 - Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **204** across **53** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `4ab0d9618709776e0f9be71f3066c74e7fb8683b08333a32091b0ee4a4af5d5a`; adapter-results.json `44f7314d15f89e92389e9d527fd152d1cc00de11734fa5f021d8d9dd799b3ad4`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `da3a5aefdf8bf6db53ec819db44c0af16baf0bd0a306eb572a43e6cedb5a95ef`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `4ab0d9618709776e0f9be71f3066c74e7fb8683b08333a32091b0ee4a4af5d5a`; adapter-results.json `44f7314d15f89e92389e9d527fd152d1cc00de11734fa5f021d8d9dd799b3ad4`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `c5cba6db23e2e4636c63d0e89293a1808cda330850d8382513f3ca37f46ffc98`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 

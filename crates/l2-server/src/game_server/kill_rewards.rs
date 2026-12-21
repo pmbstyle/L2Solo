@@ -219,18 +219,27 @@ pub(super) fn on_npc_killed(
             let rates = reward_rate_profile(&state.sim.config.general);
             // Deep Blue uses the highest level across the killer and all
             // attackers recorded on the kill (`Npc.dropLastAttackerLevel` /
-            // `dropAttackerLevels`); a party member or higher-level player who
-            // damaged the NPC without landing the last hit still counts.
-            let attacker_levels: Vec<f64> = state
-                .npc_world
-                .drop_attacker_levels_for(npc_id)
-                .map(|levels| vec![levels.highest, levels.last])
-                .unwrap_or_default();
+            // `dropAttackerLevels`). For the three Grand Bosses (12001, 12052,
+            // 12169), C4 uses the main damage contributor as killer level and
+            // filters attacker levels to `<= npc_level + 8`.
+            let (effective_killer_level, attacker_levels): (f64, Vec<f64>) =
+                if l2_world_data::spawn::grand_boss_respawn_hours(npc_self_id).is_some() {
+                    state
+                        .npc_world
+                        .grand_boss_drop_context(npc_id, npc_level, killer_level)
+                } else {
+                    let levels = state
+                        .npc_world
+                        .drop_attacker_levels_for(npc_id)
+                        .map(|levels| vec![levels.highest, levels.last])
+                        .unwrap_or_default();
+                    (killer_level, levels)
+                };
             let mut rng = FnRng(|| state.npc_world.rng.next_f64());
             roll_reward_groups(
                 &record.rewards,
                 f64::from(npc_level),
-                killer_level,
+                effective_killer_level,
                 &attacker_levels,
                 &rates,
                 &mut rng,
@@ -1258,5 +1267,87 @@ mod tests {
             assert!(!stackable, "{expected_name} is non-stackable");
             assert_eq!(mass, expected_mass, "{expected_name} mass");
         }
+    }
+
+    #[test]
+    fn grand_boss_deep_blue_uses_main_contributor_and_level_filter() {
+        let seed = 1u64;
+        let mut probe = l2_hot_combat_core::CombatRng::new(seed);
+        let first_roll = probe.next_f64();
+        assert!(
+            first_roll > 0.31,
+            "seed 1 first drop roll must exceed Deep Blue threshold (got {first_roll})"
+        );
+
+        let setup_boss = |self_id: u32| {
+            let mut f = fixture(false, 0);
+            // Adjust player 1 to Lv45 and spawn Lv78 non-main attacker.
+            f.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 45;
+            let high_id = add_second_player(&mut f, "headless_2", "HighAttacker", 78, 2);
+            // Reconfigure wolf_id as a L40 target with 100% Adena drop.
+            let npc = f.state.npc_world.npcs.get_mut(&f.wolf_id).unwrap();
+            let mut tmpl = (*npc.template).clone();
+            tmpl.self_id = self_id;
+            tmpl.level = 40;
+            tmpl.max_hp = 2000.0;
+            npc.template = Arc::new(tmpl);
+            f.state.hot_world.set_vitals(f.wolf_id, 2000.0, 2000.0, 100.0, 100.0, 0.0, 0.0);
+            let raw_rewards = vec![(self_id, vec![adena_reward_group()], Vec::new())];
+            f.world_data.static_world = Arc::new(l2_world_data::StaticWorldData::new(
+                1,
+                HashMap::new(),
+                raw_rewards,
+                l2_world_data::ExperienceTable::default(),
+            ));
+            f.state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            (f, high_id)
+        };
+
+        // Positive control: Queen Ant 12001 (L40), main L45 (1000 dmg) + non-main L78 (100 dmg).
+        // Main contributor is L45 and L78 is filtered out (> 40 + 8 = 48), so Deep Blue stays inactive.
+        let (mut qa, qa_high) = setup_boss(12001);
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &qa.world_data, &qa.store, &mut qa.state, qa.player_id, qa.wolf_id, 1000, 10_000, &mut out,
+        );
+        super::super::combat::apply_damage_with_stats(
+            &qa.world_data, &qa.store, &mut qa.state, qa_high, qa.wolf_id, 100, 10_050, &mut out,
+        );
+        out.clear();
+        super::super::combat::apply_damage_with_stats(
+            &qa.world_data, &qa.store, &mut qa.state, qa.player_id, qa.wolf_id, 2000, 10_100, &mut out,
+        );
+        assert_eq!(
+            qa.state.ground_items.len(),
+            1,
+            "Queen Ant 12001 must filter L78 attacker out of Deep Blue context and drop Adena"
+        );
+        assert!(
+            !spawn_item_bodies(&out).is_empty(),
+            "Queen Ant 12001 drop must broadcast SpawnItem"
+        );
+
+        // Negative control: regular L40 mob with the same L45 + L78 attackers triggers Deep Blue.
+        let (mut reg, reg_high) = setup_boss(WOLF_SELF_ID);
+        let mut out_reg = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &reg.world_data, &reg.store, &mut reg.state, reg.player_id, reg.wolf_id, 1000, 10_000, &mut out_reg,
+        );
+        super::super::combat::apply_damage_with_stats(
+            &reg.world_data, &reg.store, &mut reg.state, reg_high, reg.wolf_id, 100, 10_050, &mut out_reg,
+        );
+        out_reg.clear();
+        super::super::combat::apply_damage_with_stats(
+            &reg.world_data, &reg.store, &mut reg.state, reg.player_id, reg.wolf_id, 2000, 10_100, &mut out_reg,
+        );
+        assert_eq!(
+            reg.state.ground_items.len(),
+            0,
+            "regular L40 mob must keep L78 attacker in Deep Blue context and suppress Adena"
+        );
+        assert!(
+            spawn_item_bodies(&out_reg).is_empty(),
+            "regular L40 mob must not broadcast SpawnItem under Deep Blue"
+        );
     }
 }

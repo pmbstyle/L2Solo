@@ -1364,6 +1364,27 @@
         }
       ]
     },
+    "npc.ai.combat_skill_choice": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "ai_type_for"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "select_skill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_skill_reuse_ms"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_combat_skills"
+        }
+      ]
+    },
     "npc.ai.control_suspend": {
       "status": "runtime-wired",
       "calls": [

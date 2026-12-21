@@ -19,12 +19,12 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "da3a5aefdf8bf6db53ec819db44c0af16baf0bd0a306eb572a43e6cedb5a95ef",
-        "bytes": 8188
+        "sha256": "c5cba6db23e2e4636c63d0e89293a1808cda330850d8382513f3ca37f46ffc98",
+        "bytes": 8222
       },
       "runtime-wiring.json": {
-        "sha256": "fac40a4971ca2595995e71434579f4b6cfc3065c6d1d0d015aad2afda88106f4",
-        "bytes": 81203
+        "sha256": "7138880b61b3aed336139c01ad7eeea55dcdebb4bf62af62d1c1b1b47db97df7",
+        "bytes": 81791
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 245,
+      "rules": 246,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 245,
-        "runtimeWired": 238,
+        "total": 246,
+        "runtimeWired": 239,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 71
+      "ruleCount": 70
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 245,
+      "ruleCount": 246,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -317,6 +317,7 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "npc.ai.combat_skill_choice",
         "npc.ai.control_suspend",
         "npc.ai.wander_return",
         "npc.strong_type_max_hp",
@@ -4651,6 +4652,7 @@
       "movement.stop_move",
       "movement.underground_snap",
       "movement.validate_position",
+      "npc.ai.combat_skill_choice",
       "npc.ai.control_suspend",
       "npc.ai.wander_return",
       "npc.strong_type_max_hp",
@@ -5469,6 +5471,12 @@
         "reasons": []
       },
       {
+        "ruleId": "npc.ai.combat_skill_choice",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "npc.ai.control_suspend",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -6256,8 +6264,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 245,
-      "runtimeWired": 238,
+      "total": 246,
+      "runtimeWired": 239,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -21084,7 +21092,7 @@
           "crates/l2-cold-world-core/src/fight_loop.rs::execute_mob_strike"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [

@@ -1075,11 +1075,7 @@ fn despawn_festival_npcs(
 ) {
     for &npc_id in npc_ids {
         state.sim.seven_signs.festival_mob_tags.remove(&npc_id);
-        state.npc_world.npcs.remove(&npc_id);
-        state.npc_world.npc_effects.remove(&npc_id);
-        state.npc_world.drop_attacker_levels.remove(&npc_id);
-        state.npc_world.overhit_context.remove(&npc_id);
-        state.npc_world.npc_hate.remove(&npc_id);
+        state.npc_world.remove_npc_runtime_state(npc_id);
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
         let del_pkt = l2_c4_protocol::game_responses::encode_delete_ob(npc_id as i32);

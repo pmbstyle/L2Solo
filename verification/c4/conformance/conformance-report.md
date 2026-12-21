@@ -9,8 +9,8 @@
 | mapping.json | `4ab0d9618709776e0f9be71f3066c74e7fb8683b08333a32091b0ee4a4af5d5a` | 629,086 |
 | adapter-results.json | `44f7314d15f89e92389e9d527fd152d1cc00de11734fa5f021d8d9dd799b3ad4` | 120,982 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `da3a5aefdf8bf6db53ec819db44c0af16baf0bd0a306eb572a43e6cedb5a95ef` | 8,188 |
-| runtime-wiring.json | `fac40a4971ca2595995e71434579f4b6cfc3065c6d1d0d015aad2afda88106f4` | 81,203 |
+| blocking-rules.json | `c5cba6db23e2e4636c63d0e89293a1808cda330850d8382513f3ca37f46ffc98` | 8,222 |
+| runtime-wiring.json | `7138880b61b3aed336139c01ad7eeea55dcdebb4bf62af62d1c1b1b47db97df7` | 81,791 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961` | 1,274 |
@@ -39,14 +39,14 @@
 | Handoff priorities | P0 1, P1 2, P2 0, none 313 |
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
-| Blocking gate | PASS - 245 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 238 / core-only 0 / data-only 7 (total 245) |
+| Blocking gate | PASS - 246 blocking rule(s) configured; existing tests pass |
+| Runtime wiring breakdown | runtime-wired 239 / core-only 0 / data-only 7 (total 246) |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 71 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 70 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 245; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 246; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -168,6 +168,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `movement.stop_move` | pass | runtime-wired | - |
 | `movement.underground_snap` | pass | runtime-wired | - |
 | `movement.validate_position` | pass | runtime-wired | - |
+| `npc.ai.combat_skill_choice` | pass | runtime-wired | - |
 | `npc.ai.control_suspend` | pass | runtime-wired | - |
 | `npc.ai.wander_return` | pass | runtime-wired | - |
 | `npc.strong_type_max_hp` | pass | runtime-wired | - |
@@ -516,7 +517,7 @@ Vectors: **204** across **53** rule(s); **37** rule(s) have matching documented 
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **245**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **246**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.

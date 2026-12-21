@@ -78,6 +78,7 @@ pub const NPC_SKILL_FLAG_ROLLS_MAGIC_LEVEL: u16 = 1 << 3;
 pub const NPC_SKILL_FLAG_HAS_EFFECT: u16 = 1 << 4;
 pub const NPC_SKILL_FLAG_BUFF_EFFECT: u16 = 1 << 5;
 pub const NPC_SKILL_FLAG_HAS_DOT: u16 = 1 << 6;
+pub const NPC_SKILL_FLAG_DAMAGE_EFFECT: u16 = 1 << 7;
 
 // Canonical debuff resist base stat codes (`HitRules.debuffResistStat`).
 pub const RESIST_STAT_NONE: u8 = 0;

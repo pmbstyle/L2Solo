@@ -192,10 +192,13 @@ pub(super) fn grant_party_kill_experience(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let Some((killer_conn, killer_char)) = resolve_killer(state, attacker_id) else {
+        let _ = super::progression::take_overhit_input(state, attacker_id, npc_id);
         return;
     };
     // A dead killer earns nothing for the whole party (JS `NpcDied` early return).
+    // Clear any stale overhit context left on this NPC corpse.
     if !is_alive_in_world(state, killer_char) {
+        let _ = super::progression::take_overhit_input(state, attacker_id, npc_id);
         return;
     }
     let Some((npc_level, npc_exp, npc_sp, strong_type_max_hp_mul, attackable)) =
@@ -216,6 +219,7 @@ pub(super) fn grant_party_kill_experience(
     }
     let participants = reward_participants(state, killer_char, npc_id);
     if participants.is_empty() {
+        let _ = super::progression::take_overhit_input(state, attacker_id, npc_id);
         return;
     }
     // Solo kill (no eligible party companions): delegate so the solo pipeline
@@ -1326,5 +1330,104 @@ mod tests {
         assert_eq!(exp_state(&fp.store, fp.chars[0]), (1, 13, 2));
         assert_eq!(exp_state(&fp.store, fp.chars[1]), (1, 9, 0));
         assert_eq!(exp_state(&fp.store, fp.chars[2]), (1, 1, 0));
+    }
+
+    #[test]
+    fn party_kill_clears_stale_overhit_context_on_dead_killer_and_empty_party() {
+        // 1) Dead killer: grants nothing AND clears stale overhit_context.
+        let mut f_dead = fixture(&[1, 1], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let now = f_dead.state.wall_clock.now_ms();
+        f_dead.state.npc_world.overhit_context.insert(
+            f_dead.mob_id,
+            (
+                f_dead.chars[0] as u32,
+                OverhitInput {
+                    eligible: true,
+                    overhit_damage: 100.0,
+                    target_max_hp: 100.0,
+                },
+            ),
+        );
+        let snap = f_dead.state.hot_world.get_entity(f_dead.chars[0] as u32).unwrap();
+        let _ = f_dead
+            .state
+            .hot_world
+            .set_flags(f_dead.chars[0] as u32, snap.flags & !l2_hot_world_core::FLAG_ALIVE);
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f_dead.world_data,
+            &f_dead.store,
+            &mut f_dead.state,
+            f_dead.chars[0] as u32,
+            f_dead.mob_id,
+            now,
+            &mut out,
+        );
+        assert!(
+            f_dead.state.npc_world.overhit_context.is_empty(),
+            "dead killer must clear stale overhit_context"
+        );
+        assert_eq!(exp_state(&f_dead.store, f_dead.chars[0]), (1, 0, 0));
+
+        // 2) Empty eligible participant set (killer far out of party range):
+        //    grants nothing AND clears stale overhit_context.
+        let mut f_empty = fixture(&[1, 1], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let now2 = f_empty.state.wall_clock.now_ms();
+        f_empty.state.npc_world.overhit_context.insert(
+            f_empty.mob_id,
+            (
+                f_empty.chars[0] as u32,
+                OverhitInput {
+                    eligible: true,
+                    overhit_damage: 100.0,
+                    target_max_hp: 100.0,
+                },
+            ),
+        );
+        // Move both members far outside reward range.
+        for &cid in &f_empty.chars {
+            f_empty.state.hot_world.set_position(cid as u32, 9000.0, 9000.0, 0.0);
+        }
+        let mut out2 = Vec::new();
+        grant_party_kill_experience(
+            &f_empty.world_data,
+            &f_empty.store,
+            &mut f_empty.state,
+            f_empty.chars[0] as u32,
+            f_empty.mob_id,
+            now2,
+            &mut out2,
+        );
+        assert!(
+            f_empty.state.npc_world.overhit_context.is_empty(),
+            "empty participant list must clear stale overhit_context"
+        );
+
+        // 3) Positive control: living killer in range consumes overhit_context and grants bonus.
+        let mut f_ok = fixture(&[1, 1], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let now3 = f_ok.state.wall_clock.now_ms();
+        f_ok.state.npc_world.overhit_context.insert(
+            f_ok.mob_id,
+            (
+                f_ok.chars[0] as u32,
+                OverhitInput {
+                    eligible: true,
+                    overhit_damage: 100.0,
+                    target_max_hp: 100.0,
+                },
+            ),
+        );
+        let mut out3 = Vec::new();
+        grant_party_kill_experience(
+            &f_ok.world_data,
+            &f_ok.store,
+            &mut f_ok.state,
+            f_ok.chars[0] as u32,
+            f_ok.mob_id,
+            now3,
+            &mut out3,
+        );
+        assert!(f_ok.state.npc_world.overhit_context.is_empty());
+        assert!(exp_state(&f_ok.store, f_ok.chars[0]).1 > 0);
     }
 }

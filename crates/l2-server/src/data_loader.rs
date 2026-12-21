@@ -565,6 +565,8 @@ pub struct LoadedWorldData {
     pub npc_wander_exclusions: HashSet<u32>,
     /// C4 per-NPC clan name and help radius (`npcs.json` `clan` block).
     pub npc_clans: HashMap<u32, NpcClanMeta>,
+    /// C4 active combat skills bound to each NPC template.
+    pub npc_combat_skills: HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
     pub zones: l2_world_data::zones::ZoneIndex,
     /// C4 water zone volumes (`data/World/c4_water_zones.json`).
@@ -747,6 +749,7 @@ impl LoadedWorldData {
         apply_grand_boss_npc_overlay(data_dir, &mut npc_templates, &mut npc_clans)?;
         apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
         apply_npc_passive_damage_modifiers(data_dir, &mut npc_templates)?;
+        let npc_combat_skills = load_npc_combat_skills(data_dir, &skill_defs)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let extractable_items = load_extractable_items(data_dir)?;
@@ -803,6 +806,7 @@ impl LoadedWorldData {
             npc_aggro_ranges,
             npc_wander_exclusions,
             npc_clans,
+            npc_combat_skills,
             zones,
             water_zones,
             clan_halls,
@@ -1319,6 +1323,7 @@ impl LoadedWorldData {
             npc_aggro_ranges: HashMap::new(),
             npc_wander_exclusions: HashSet::new(),
             npc_clans: HashMap::new(),
+            npc_combat_skills: HashMap::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
             clan_halls: Vec::new(),
@@ -1954,9 +1959,13 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
         data_dir.join("Skills").join("Active").join("active.json"),
         data_dir.join("Skills").join("Passive").join("passive.json"),
         data_dir.join("Skills").join("Switch").join("switch.json"),
+        data_dir.join("Npcs").join("Skills").join("active.json"),
     ];
-    let mut defs = HashMap::with_capacity(1024);
-    for file_path in &files {
+    let mut defs = HashMap::with_capacity(1536);
+    for (idx, file_path) in files.iter().enumerate() {
+        if idx == 3 && !file_path.is_file() {
+            continue;
+        }
         let root = read_json_file(file_path)?;
         let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
             path: file_path.to_path_buf(),
@@ -3906,6 +3915,137 @@ fn apply_npc_strong_type_max_hp_muls(
         }
     }
     Ok(())
+}
+
+/// Loads active combat skills bound to each NPC template from `data/Npcs/Skills/active.json`.
+fn load_npc_combat_skills(
+    data_dir: &Path,
+    skill_defs: &HashMap<u32, SkillDef>,
+) -> Result<HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>, DataLoadError> {
+    use l2_world_data::{
+        NpcCombatSkill, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_DAMAGE_EFFECT,
+        NPC_SKILL_FLAG_HAS_DOT, NPC_SKILL_FLAG_HAS_EFFECT, NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE,
+        SKILL_CAT_DEBUFF, SKILL_CAT_HARD_CONTROL, SKILL_CAT_MUTE, SKILL_CAT_ROOT, SKILL_CAT_SLEEP,
+        SKILL_TARGET_ENEMY, SKILL_TARGET_SELF,
+    };
+    let mut per_npc: HashMap<u32, Vec<NpcCombatSkill>> = HashMap::new();
+    let mut seen: HashSet<(u32, i32)> = HashSet::new();
+    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
+        if skill_id <= 0 || !seen.insert((npc_id, skill_id)) {
+            continue;
+        }
+        let Some(def) = skill_defs.get(&(skill_id as u32)) else {
+            continue;
+        };
+        if def.passive {
+            continue;
+        }
+        let Some(lv) = def.resolve_level_def(level) else {
+            continue;
+        };
+        let sem = l2_skills_core::skill_rules::resolve_rule(
+            skill_id,
+            lv.level,
+            &def.name,
+            lv.power,
+            f64::from(def.buff.max(0)),
+            def.spell,
+            f64::from(def.distance),
+        );
+        if sem.skill_type == "passive" {
+            continue;
+        }
+        let target_kind = if sem.target == "self" {
+            SKILL_TARGET_SELF
+        } else if sem.target == "enemy" || sem.target == "area" || sem.target == "enemy_only" {
+            SKILL_TARGET_ENEMY
+        } else {
+            continue;
+        };
+        let mut flags = 0_u16;
+        if def.spell || sem.is_magic.unwrap_or(false) {
+            flags |= NPC_SKILL_FLAG_SPELL;
+        }
+        let effect_name = sem.effect.clone().unwrap_or_default();
+        if sem.skill_type == "damageEffect"
+            && !matches!(
+                effect_name.as_str(),
+                "sleep" | "root" | "silence" | "physical_mute" | "magic_mute" | "mute"
+            )
+        {
+            flags |= NPC_SKILL_FLAG_DAMAGE_EFFECT;
+        }
+        if !effect_name.is_empty() {
+            flags |= NPC_SKILL_FLAG_HAS_EFFECT;
+        }
+        if sem.effect_type.as_deref() == Some("buff") {
+            flags |= NPC_SKILL_FLAG_BUFF_EFFECT;
+        }
+        let (dot_count, dot_interval_ms, dot_damage) = match sem.dot {
+            Some(d) => {
+                flags |= NPC_SKILL_FLAG_HAS_DOT;
+                (d.count.max(0) as u32, f64::from(d.interval_ms), d.amount.unwrap_or(0.0))
+            }
+            None => (0, 0.0, 0.0),
+        };
+        let category = match effect_name.as_str() {
+            "stun" | "paralyze" => SKILL_CAT_HARD_CONTROL,
+            "sleep" => SKILL_CAT_SLEEP,
+            "root" => SKILL_CAT_ROOT,
+            "silence" | "physical_mute" | "magic_mute" | "mute" => SKILL_CAT_MUTE,
+            _ if sem.skill_type == "damage" || sem.skill_type == "drain" => SKILL_CAT_DAMAGE,
+            _ if sem.effect_type.as_deref() == Some("debuff") => SKILL_CAT_DEBUFF,
+            _ if target_kind == SKILL_TARGET_SELF && (flags & NPC_SKILL_FLAG_BUFF_EFFECT) != 0 => {
+                SKILL_CAT_DEBUFF
+            }
+            _ => continue,
+        };
+        let raw_distance = if def.distance > 0 {
+            f64::from(def.distance)
+        } else if let Some(r) = sem
+            .cast_range
+            .filter(|&v| v > 0.0)
+            .or_else(|| (sem.radius > 0.0).then_some(sem.radius))
+        {
+            r
+        } else if target_kind == SKILL_TARGET_SELF {
+            0.0
+        } else {
+            40.0
+        };
+        per_npc.entry(npc_id).or_default().push(NpcCombatSkill {
+            self_id: def.self_id,
+            level: lv.level.max(1) as u32,
+            target_kind,
+            category,
+            flags,
+            vuln_idx: 0,
+            resist_stat_code: 0,
+            consumed_mp: lv.mp.max(0.0),
+            power: lv.power.max(0.0),
+            hit_time_ms: f64::from(def.hit_time.max(0)),
+            reuse_ms: f64::from(lv.reuse.unwrap_or(def.reuse).max(0)),
+            distance: raw_distance,
+            raw_distance,
+            duration_ms: sem.duration_ms.unwrap_or(f64::from(def.buff.max(0))),
+            magic_level: sem.magic_level.unwrap_or(0.0),
+            level_depend: sem.level_depend.unwrap_or(0.0),
+            eff_level_depend: 0.0,
+            base_land_rate: sem.base_land_rate.unwrap_or(100.0),
+            dot_count,
+            dot_interval_ms,
+            dot_damage,
+            effect_name,
+            resist_stat_name: String::new(),
+            vuln_stat_name: String::new(),
+            buff_muls: [1.0; 7],
+            buff_adds: [0.0; 3],
+        });
+    }
+    Ok(per_npc
+        .into_iter()
+        .map(|(id, list)| (id, Arc::from(list.into_boxed_slice())))
+        .collect())
 }
 
 /// Resolves permanent NPC target/PvP/race/undead damage modifiers from the

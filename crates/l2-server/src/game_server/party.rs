@@ -1321,9 +1321,9 @@ impl GameRuntime {
                     false,
                     group.roster.distribution(),
                 ),
-                None => (0, false, true, distribution.max(0)),
+                None => (0, false, true, distribution.clamp(0, 4)),
             },
-            None => (0, false, false, distribution.max(0)),
+            None => (0, false, false, distribution.clamp(0, 4)),
         };
         if stale_party {
             clear_session_party_state(state, conn_id);
