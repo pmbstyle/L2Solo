@@ -1027,14 +1027,7 @@ impl GameRuntime {
         let mut seen = HashSet::with_capacity(count);
         for quad in rows_flat.chunks_exact(4) {
             let self_id = quad[0];
-            let Ok(enchant) = i16::try_from(quad[1]).and_then(|v| {
-                if v < 0 {
-                    // Reject negative enchant values explicitly.
-                    i16::try_from(-1i32 - i32::from(i16::MAX))
-                } else {
-                    Ok(v)
-                }
-            }) else {
+            let Some(enchant) = i16::try_from(quad[1]).ok().filter(|&v| v >= 0) else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -2825,6 +2818,11 @@ mod tests {
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
         out.clear();
         rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, 0, 1, 0]), &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
+        assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
+        // Negative enchant buy-store entry must be rejected (not coerced to i16::MIN).
+        out.clear();
+        rt.on_private_store_list_buy(&mut st, 1, Some(vec![1060, -1, 1, 100]), &mut out);
         assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if f.len() >= 3 && f[2] == 0x25)));
         assert_eq!(st.sessions[&1].actor.as_ref().unwrap().private_store_type, PRIVATE_STORE_BUY_MANAGE);
 
