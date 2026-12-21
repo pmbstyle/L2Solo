@@ -6991,6 +6991,12 @@ pub(super) mod tests {
                 [BOT_ID],
             )
             .unwrap();
+            conn.execute(
+                "INSERT INTO bot_life_state (characterId, accountName, characterName, level, exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, statsJson, updatedAt)
+                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 15422851, 0, 0, 'dwarf', 'Giran', 's', 'merchant', 'hot', 81220, 147900, -3466, 900, 900, 400, 400, '{}', 10000000)",
+                [BOT_ID],
+            )
+            .unwrap();
             BOT_ID
         };
         let player_id = {
@@ -7204,7 +7210,21 @@ pub(super) mod tests {
             &[9001, 3, 200, 9002, 1, 100], &mut good_pkg,
         );
         assert!(!extract_opcodes(&good_pkg).contains(&0x25), "full package_sale buy must succeed");
+        assert!(state.sim.living.bots[0].afk_shop.is_none(), "sold-out package shop must clear afk_shop");
+        assert_eq!(state.sim.living.bots[0].activity, "resting", "sold-out package shop must transition to resting");
         assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "sold-out package shop must close");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            let (st_str, closed_at): (String, Option<i64>) = conn
+                .query_row("SELECT status, closedAt FROM afk_trade_shops WHERE id = ?1", [sell_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            let act: String = conn
+                .query_row("SELECT activity FROM bot_life_state WHERE characterId = ?1", [BOT_ID], |r| r.get(0))
+                .unwrap();
+            assert_eq!(st_str, "filled");
+            assert!(closed_at.is_some());
+            assert_eq!(act, "resting");
+        }
 
         // --- Type 3 (buy store): 0xb9 + 0xb8 + atomic sell settlement ---
         let (buy_shop_id, buy_line_id) = {
@@ -7280,6 +7300,7 @@ pub(super) mod tests {
         let mut out_buy2 = Vec::new();
         assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_buy2));
         let trade_buy2 = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        state.sim.living.shop_places.occupy(&format!("afk:{BOT_ID}"), "Giran", 81220.0, 147900.0);
         let mut sell_out = Vec::new();
         on_bot_private_store_sell(
             &world, &store, &mut state, 9, player_id, BOT_ID, &trade_buy2,
@@ -7291,14 +7312,19 @@ pub(super) mod tests {
         assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "filled shop must close");
         {
             let conn = rusqlite::Connection::open(&db_path).unwrap();
-            let (db_rev, db_status, db_escrow): (i64, String, i64) = conn
+            let (db_rev, db_status, db_escrow, closed_at): (i64, String, i64, Option<i64>) = conn
                 .query_row(
-                    "SELECT revision, status, escrowAdena FROM afk_trade_shops WHERE id = ?1",
+                    "SELECT revision, status, escrowAdena, closedAt FROM afk_trade_shops WHERE id = ?1",
                     [buy_shop_id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .unwrap();
+            let act: String = conn
+                .query_row("SELECT activity FROM bot_life_state WHERE characterId = ?1", [BOT_ID], |r| r.get(0))
+                .unwrap();
             assert_eq!((db_rev, db_status.as_str(), db_escrow), (2, "filled", 400));
+            assert!(closed_at.is_some());
+            assert_eq!(act, "resting");
         }
         let seller_adena = store
             .lock()

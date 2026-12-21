@@ -672,8 +672,9 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
         );
         ids.push((id, store_type, title, x, y));
     }
-    // Insert active afk_trade_shops + afk_trade_lines rows via SQLite directly.
-    {
+    // Insert active afk_trade_shops + afk_trade_lines rows via SQLite directly,
+    // plus negative controls (player-owned Giran shop, non-Giran bot shop, empty-line bot shop).
+    let (player_shop_id, dion_shop_id, empty_bot_id, null_town_bot_id) = {
         let conn = rusqlite::Connection::open(&db_path).expect("open sqlite for seeding");
         for &(id, store_type, title, x, y) in &ids {
             conn.execute(
@@ -690,7 +691,60 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
             )
             .expect("insert afk_trade_line");
         }
-    }
+        conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('headless_1', 'pw')", []).unwrap();
+        conn.execute(
+            "INSERT INTO characters (username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
+             VALUES ('headless_1', 'HeadlessOwner', 40, 56, 4, 0, 0, 0, 0, 81300, 148000, -3466, 900, 900, 400, 400, 15422851, 0)",
+            [],
+        ).unwrap();
+        let pid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+             VALUES (?1, 1, 'active', 'PlayerKeep', 'Giran', 81300, 148000, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+            rusqlite::params![pid, now],
+        ).unwrap();
+        let psid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+             VALUES (?1, 1864, 'Stem', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+            rusqlite::params![psid, now],
+        ).unwrap();
+        drop(conn);
+
+        let dion_bot = seed_bot_with_stats(&store, 7, "resting", "Dion", (16800, 144700, -2900), "dion_shop", "{}", now);
+        let empty_bot = seed_bot_with_stats(&store, 8, "merchant", "Giran", (81920, 148600, -3466), "empty_shop", "{}", now);
+        let null_town_bot = seed_bot_with_stats(&store, 9, "resting", "Giran", (81920, 148600, -3466), "null_town_shop", "{}", now);
+
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite for extra seeding");
+        conn.execute(
+            "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+             VALUES (?1, 1, 'active', 'DionKeep', 'Dion', 16800, 144700, -2900, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+            rusqlite::params![dion_bot, now],
+        ).unwrap();
+        let dsid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+             VALUES (?1, 1864, 'Stem', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+            rusqlite::params![dsid, now],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+             VALUES (?1, 1, 'active', 'EmptySkip', 'Giran', 81920, 148600, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+            rusqlite::params![empty_bot, now],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+             VALUES (?1, 1, 'active', 'NullTownMove', NULL, 81920, 148600, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+            rusqlite::params![null_town_bot, now],
+        ).unwrap();
+        let ntsid = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+             VALUES (?1, 1864, 'Stem', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+            rusqlite::params![ntsid, now],
+        ).unwrap();
+        (psid, dsid, empty_bot, null_town_bot)
+    };
 
     let mut config = oracle_config();
     config.bot_population.starter_bots_per_race = 0;
@@ -762,6 +816,33 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
             assert_eq!(life_xy, (x, y), "bot_life_state coords must match relocated shop");
             assert_eq!(char_xy, (x, y), "characters coords must match relocated shop");
         }
+    }
+
+    // Verify negative controls & NULL-town handling in LivingWorld::initialize.
+    {
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite for neg controls");
+        let (p_rev, p_x): (i64, i32) = conn
+            .query_row("SELECT revision, locX FROM afk_trade_shops WHERE id = ?1", [player_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((p_rev, p_x), (1, 81300), "player-owned Giran shop must stay untouched");
+        let (d_rev, d_x): (i64, i32) = conn
+            .query_row("SELECT revision, locX FROM afk_trade_shops WHERE id = ?1", [dion_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((d_rev, d_x), (1, 16800), "non-Giran bot shop must stay untouched");
+        let empty_bot = living.bots.iter().find(|b| b.id == empty_bot_id).expect("empty shop bot");
+        assert!(empty_bot.merchant_title.is_none(), "empty-line DB shop must clear synthetic merchant_title");
+        assert!(empty_bot.afk_shop.is_none(), "empty-line DB shop must not attach afk_shop");
+        let null_bot = living.bots.iter().find(|b| b.id == null_town_bot_id).expect("null town bot");
+        let nfx = f64::from(null_bot.loc_x);
+        let nfy = f64::from(null_bot.loc_y);
+        assert!(
+            nfx >= REF_MIN_X + REF_MARGIN && nfx <= REF_MAX_X - REF_MARGIN
+                && nfy >= REF_MIN_Y + REF_MARGIN && nfy <= REF_MAX_Y - REF_MARGIN
+                && !(nfx >= REF_HOLE.0 - REF_HOLE.4 && nfx <= REF_HOLE.1 + REF_HOLE.4
+                     && nfy >= REF_HOLE.2 - REF_HOLE.4 && nfy <= REF_HOLE.3 + REF_HOLE.4),
+            "NULL-town bot shop must be relocated into valid Giran stall area: ({nfx}, {nfy})"
+        );
+        assert_eq!(null_bot.afk_shop.as_ref().unwrap().revision, 2);
     }
 
     // Re-initialize: migration marker must prevent a second relocation/revision bump.

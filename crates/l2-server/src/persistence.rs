@@ -9532,7 +9532,8 @@ impl WorldStore {
                  ORDER BY id",
             )
             .map_err(sql_err)?;
-        for shop in &mut shops {
+        let mut valid_shops = Vec::with_capacity(shops.len());
+        for mut shop in shops {
             let line_iter = line_stmt
                 .query_map(params![shop.id], |r| {
                     let self_id_i64: i64 = r.get(3)?;
@@ -9562,19 +9563,25 @@ impl WorldStore {
                     })
                 })
                 .map_err(sql_err)?;
+            let mut corrupt = false;
             for line in line_iter {
                 match line {
                     Ok(row) => shop.lines.push(row),
                     Err(err) => {
+                        corrupt = true;
                         eprintln!(
-                            "[afk-trade] skipping invalid line in shop {}: {err}",
+                            "[afk-trade] quarantining shop {} due to invalid line: {err}",
                             shop.id
                         );
+                        break;
                     }
                 }
             }
+            if !corrupt {
+                valid_shops.push(shop);
+            }
         }
-        Ok(shops)
+        Ok(valid_shops)
     }
 
     /// Atomically relocates bot-owned `afk_trade_shops` for `town` and records
@@ -9616,7 +9623,8 @@ impl WorldStore {
                 .query_row(
                     "SELECT 1 FROM afk_trade_shops s
                      JOIN characters c ON c.id = s.ownerId
-                     WHERE s.id = ?1 AND s.ownerId = ?2 AND s.town = ?3
+                     WHERE s.id = ?1 AND s.ownerId = ?2
+                       AND (s.town = ?3 OR (?3 = 'Giran' AND (s.town IS NULL OR s.town = '')))
                        AND s.status = 'active' AND s.kind = 'shop'
                        AND s.revision = ?4
                        AND c.username GLOB 'bot_*'
@@ -18596,21 +18604,51 @@ mod native_persistence_tests {
             .find(|it| it.id == stem_id)
             .unwrap();
         assert_eq!(stem_still.amount, 1, "rolled-back buy store must preserve seller item");
-        // Valid fill using escrow + wallet debit persists atomically.
+        // Valid fill using escrow + wallet debit persists atomically, then close_shop=true closes cleanly.
         let b_rev = store
-            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 100, 50, 50, &[(buy_l1, 1)], &[(stem_id, 1864, 0, 1, true)], false, now + 500)
+            .settle_bot_afk_buy_store(player_id, bot_id, buy_shop_id, 1, 100, 50, 50, &[(buy_l1, 1)], &[(stem_id, 1864, 0, 1, true)], true, now + 500)
             .unwrap();
         assert_eq!(b_rev, 2);
         {
             let conn = rusqlite::Connection::open(&db).unwrap();
-            let (escrow, rev): (i64, i64) = conn
-                .query_row("SELECT escrowAdena, revision FROM afk_trade_shops WHERE id = ?1", [buy_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            let (escrow, rev, status, closed_at): (i64, i64, String, Option<i64>) = conn
+                .query_row("SELECT escrowAdena, revision, status, closedAt FROM afk_trade_shops WHERE id = ?1", [buy_shop_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
                 .unwrap();
-            let bot_adena: i64 = conn
-                .query_row("SELECT adena FROM bot_life_state WHERE characterId = ?1", [bot_id], |r| r.get(0))
+            let (bot_adena, bot_act): (i64, String) = conn
+                .query_row("SELECT adena, activity FROM bot_life_state WHERE characterId = ?1", [bot_id], |r| Ok((r.get(0)?, r.get(1)?)))
                 .unwrap();
             assert_eq!((escrow, rev, bot_adena), (450, 2, 450));
+            assert_eq!(status, "filled");
+            assert!(closed_at.is_some());
+            assert_eq!(bot_act, "resting");
         }
+
+        // Malformed-line quarantine test: corrupt shop is dropped whole while sibling shop still loads.
+        {
+            let conn = rusqlite::Connection::open(&db).unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 1, 'active', 'CorruptShop', 'Giran', 81200, 147900, -3466, 0, '{}', 1, 0, 1, ?2, ?2, 'shop', 0)",
+                params![bot_id, now],
+            )
+            .unwrap();
+            let bad_sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'GoodLine', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+                params![bad_sid, now],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, -5, 'BadSelfIdLine', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+                params![bad_sid, now],
+            )
+            .unwrap();
+        }
+        let reloaded = store.load_active_afk_trade_shops().unwrap();
+        assert!(!reloaded.iter().any(|s| s.title == "CorruptShop"), "corrupt shop must be quarantined whole");
+        assert!(reloaded.iter().any(|s| s.id == player_shop_id), "valid sibling shop must still load");
     }
 
 }

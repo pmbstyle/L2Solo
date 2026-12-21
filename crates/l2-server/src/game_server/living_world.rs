@@ -1568,8 +1568,13 @@ impl LivingWorld {
                     .iter()
                     .enumerate()
                     .filter(|(_, s)| {
+                        let norm_town = s
+                            .town
+                            .as_deref()
+                            .filter(|t| !t.is_empty())
+                            .unwrap_or("Giran");
                         !s.lines.is_empty()
-                            && s.town.as_deref() == Some("Giran")
+                            && norm_town == "Giran"
                             && s.owner_account.starts_with("bot_")
                     })
                     .map(|(i, _)| i)
@@ -1673,6 +1678,7 @@ impl LivingWorld {
                 if shop.lines.is_empty() {
                     if let Some(&idx) = self.by_id.get(&shop.owner_id) {
                         let bot = &mut self.bots[idx];
+                        bot.merchant_title = None;
                         bot.loc_x = shop.loc_x;
                         bot.loc_y = shop.loc_y;
                         bot.loc_z = shop.loc_z;
@@ -1727,7 +1733,9 @@ impl LivingWorld {
         }
         // Reserve seated crafting stations and validate/relocate synthetic merchants.
         for bot in &mut self.bots {
-            if bot.afk_shop.is_some() {
+            if bot.afk_shop.is_some()
+                || (bot.activity == "merchant" && bot.merchant_title.is_none())
+            {
                 continue;
             }
             if bot.activity == "crafting" {
