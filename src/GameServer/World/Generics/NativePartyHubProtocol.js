@@ -20,9 +20,15 @@ function encode(state, groups, rows) {
     const lines = [fields.join('\t')];
     for (const group of groups) lines.push(['group', group.key, group.leaderId,
         text(group.name, 32), group.count, group.movement].join('\t'));
+    // Recruit has no group totals. Use the count column for a small crest ID
+    // and keep expected at zero so earlier V2 clients still display the level.
+    const showCrests = state.version === 2 && state.tab === 'recruit' && state.source !== 'clan';
     for (const row of rows) lines.push(['row', row.id, text(row.name, 32), row.level || 0,
         row.classId ?? -1, text(row.detail, 40), text(row.note, NOTE_LIMIT), row.actions || 0,
-        row.selected ? 1 : 0, row.leader ? 1 : 0, row.count || 0, row.expected || 0].join('\t'));
+        row.selected ? 1 : 0, row.leader ? 1 : 0, showCrests ? row.crestId || 0 : row.count || 0, row.expected || 0].join('\t'));
+    for (const e of state.plan || []) {
+        lines.push('plan\t' + [e.provider, e.id, e.level, e.kind, e.assigned, e.allowed, e.manual].join(','));
+    }
     const payload = (state.version === 2 ? PREFIX_V2 : PREFIX) + lines.join('\n');
     if (payload.length > 8192) throw Error('Party hub snapshot exceeds C4 HTML capacity');
     return payload;

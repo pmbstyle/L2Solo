@@ -130,7 +130,8 @@ function build(members, providers, context, api) {
             recipients.forEach(init);
             const beneficiaries=recipients.filter(a=>api.useful(a,skill,provider,context));
             if(!beneficiaries.length)continue;
-            candidates.push({provider,skill,key,group,recipients,beneficiaries,
+            const manual = beneficiaries.some(actor => api.preference?.(provider, actor, skill) === true);
+            candidates.push({provider,skill,key,group,recipients,beneficiaries,manual,
                 priority:priorities[group] ?? (situational[group]?92:50),
                 efficiency:beneficiaries.length/recipients.length});
         }
@@ -139,7 +140,7 @@ function build(members, providers, context, api) {
     // strength prefer casts which avoid occupying unrelated recipients' slots.
     // Raids instead prefer covering more beneficiaries per cast; every aura
     // recipient still goes through the same slot budget below.
-    candidates.sort((a,b)=>b.priority-a.priority || a.group.localeCompare(b.group)
+    candidates.sort((a,b)=>Number(b.manual)-Number(a.manual) || b.priority-a.priority || a.group.localeCompare(b.group)
         || Number(b.skill.fetchSemantic().stackOrder||0)-Number(a.skill.fetchSemantic().stackOrder||0)
         || Number(b.skill.fetchLevel?.()||1)-Number(a.skill.fetchLevel?.()||1)
         || (api.preferGroupBuffs ? b.beneficiaries.length-a.beneficiaries.length : 0)

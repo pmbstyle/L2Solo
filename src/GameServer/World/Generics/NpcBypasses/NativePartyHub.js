@@ -145,12 +145,20 @@ async function render(session, message = '') {
     let data = { rows: [], pages: 1, total: 0 };
     let selectedCount = 0;
     try {
-        if (view.tab === 'party') {
+        if (view.tab === 'support') {
+            data = invoke('GameServer/Bot/AI/PartySupportPlan').snapshot(session);
+        } else if (view.tab === 'party') {
             if (view.scope === 'all') { data.total = groupRows(session).length; data.pages = Math.max(1, Math.ceil(data.total / 8)); view.page = Math.min(view.page, data.pages - 1); }
             data.rows = memberRows(session, view);
         } else if (view.tab === 'saved') data = await savedRows(session, view);
         else if (view.scope !== 'all') {
             data = ['friends', 'add'].includes(view.source) ? await friendRows(session, view) : recruitmentRows(session, view);
+            if (view.version === 2 && view.source !== 'clan') {
+                const clans = invoke('GameServer/Clan/ClanService');
+                for (const row of data.rows) {
+                    row.crestId = clans.clanOfMember(row.id)?.crestId || 0;
+                }
+            }
             if (view.source === 'friends') selectedCount = await friends().selectedCount(session);
         }
     } catch (error) {
@@ -173,7 +181,9 @@ async function render(session, message = '') {
         pull: currentSettings.pullMode, loot: currentSettings.lootPickupEnabled !== false, message,
         busy: !!session.partyHubOperation || !!session.partyPresetOperation,
         canCreate: leader(session) && party().membersForLeader(session).length > 0, saved: data.saved };
+    if (view.tab === 'support') snapshot.plan = data.plan;
     const packet = invoke('GameServer/Network/Response').npcHtml(id(session), Protocol.encode(snapshot, groups, data.rows));
+    hub.support = data.plan ? data : null;
     hub.revision = revision;
     hub.publishedView = viewKey(hub);
     hub.visible = data.rows;
@@ -243,9 +253,35 @@ async function inviteRow(session, hub, row, current) {
     return accepted ? 'Joined.' : 'Unavailable.';
 }
 
+// A HUD assist is independent of the hub window. Resolve the member and its
+// current target here, without dispatching a second click (attack or trade).
+function assist(session, memberId) {
+    const actor = session.actor;
+    if (actor.isDead() || !/^[1-9]\d{0,9}$/.test(memberId)) return;
+    const member = party().membersForLeader(session).find(peer => id(peer) === Number(memberId));
+    const target = Number(member?.actor?.fetchDestId());
+    if (!Number.isInteger(target) || target <= 0 || target === actor.fetchDestId()) return;
+
+    const response = invoke('GameServer/Network/Response');
+    if (session.knownNpcIds?.has(target)) {
+        const npc = invoke('GameServer/World/NpcObjectIndex').find(invoke('GameServer/World/World'), target);
+        if (!npc) return;
+        actor.setDestId(target);
+        session.dataSendToMe(response.destSelected(target, actor.fetchLevel() - npc.fetchLevel()));
+        actor.statusUpdateVitals(npc);
+        return;
+    }
+    const user = target === actor.fetchId() ? actor : session.knownCharacterActors?.get(target)?.deref();
+    if (!user || !user.fetchIsOnline() || user.session?.actor !== user) return;
+    actor.setDestId(target);
+    session.dataSendToMe(response.destSelected(target));
+    session.dataSendToMe(response.relationChanged(user));
+}
+
 async function handler(session, parts) {
     if (!session?.actor || session.characterLeaving) return;
     const action = parts[1];
+    if (action === 'assist' && parts.length === 3) return assist(session, parts[2]);
     if (action === 'open') {
         if (['1', '2'].includes(parts[2])) return open(session, parts[3], Number(parts[2]));
         if (parts[2] === '0') {
@@ -258,7 +294,7 @@ async function handler(session, parts) {
     }
     const hub = session.partyHub;
     if (!hub || !valid(session, hub) || String(hub.epoch) !== parts[2]) return;
-    if (action === 'close') { hub.open = false; hub.generation++; hub.visible = []; return; }
+    if (action === 'close') { hub.open = false; hub.generation++; hub.visible = []; hub.support = null; return; }
     if (!hub.open) return;
     if (String(hub.revision) !== parts[3]) return render(session);
     const addressed = viewKey(hub);
@@ -266,10 +302,20 @@ async function handler(session, parts) {
     if (addressed !== viewKey(hub) || action === 'refresh') return render(session);
     if (hub.publishedView !== addressed) return;
     const args = parts.slice(4);
+    if (hub.tab === 'support' && ['support-set', 'support-reset'].includes(action)) {
+        if (hub.scope !== 'main' || hub.version !== 2 || session.partyHubOperation || session.partyPresetOperation) return;
+        const message = invoke('GameServer/Bot/AI/PartySupportPlan').update(session, hub.support,
+            action === 'support-reset' ? null : args);
+        return render(session, message);
+    }
     if (action === 'tab') {
+        if (args[0] === 'support' && hub.version === 2 && hub.scope === 'main') {
+            hub.tab = 'support'; hub.page = 0; return render(session);
+        }
         if (!['party', 'recruit', ...(leader(session) ? ['saved'] : [])].includes(args[0])) return;
         hub.tab = args[0]; hub.page = 0; return render(session);
     }
+    if (hub.tab === 'support') return;
     if (action === 'scope') {
         if (args[0] !== 'main' && (!leader(session) || !['all', 'new'].includes(args[0]) && !currentGroup(session, args[0]))) return;
         if (args[0] === 'new' && !party().membersForLeader(session).length) return;
@@ -315,7 +361,10 @@ async function handler(session, parts) {
         if (hub.tab !== 'saved' || !leader(session)) return;
         return mutate(session, async () => {
             const result = await presets()[action](session);
-            return result.ok ? action === 'save' ? 'Saved.' : result.complete ? 'Restored.' : 'Partially restored.' : 'Could not complete.';
+            if (!result.ok) return 'Could not complete.';
+            if (action === 'save') return 'Saved.';
+            const status = result.complete ? 'Restored.' : 'Partially restored.';
+            return result.support?.total ? `${status} Support settings: ${result.support.applied}/${result.support.total}.` : status;
         });
     }
     if (action === 'form' && hub.tab === 'recruit' && hub.scope === 'main' && hub.source === 'friends') {

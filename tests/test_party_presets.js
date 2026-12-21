@@ -12,6 +12,8 @@ const Party = invoke('GameServer/Bot/AI/PartyCompanionService'), Commands = invo
 const Coordinator = invoke('GameServer/Bot/Population/ColdSimulationCoordinator');
 const AI = invoke('GameServer/Bot/BotAI'), Speak = invoke('GameServer/Network/Request/Speak');
 const { registerSessions } = require('./helpers/worldSessions');
+const Support = invoke('GameServer/Bot/AI/PartySupportPlan');
+const Rules = invoke('GameServer/Skills/C4SkillRules');
 let Preset = invoke('GameServer/Bot/AI/PlayerPartyPreset');
 const restores = [], messages = [], invitationNames = [];
 function patch(object, key, value) { const old = object[key]; restores.push(() => { object[key] = old; }); object[key] = value; }
@@ -40,6 +42,15 @@ function actor(id) {
         fetchCp:()=>100, fetchMaxCp:()=>100, isDead:()=>value.dead, refreshVitalsRegeneration() {}, moveTo() {}, unselect() {},
         attack:{ abortCast() {}, clearTimers() {}, resetQueuedEvent() {} },
         state:{ setHits() {}, setCasts() {}, fetchSeated:()=>false }, automation:{ abortAll() {}, stopReplenish() {} } };
+    if (id === 201) {
+        value.fetchClassId = () => 43;
+        value.skillset = { skills: [[1040, 'buff'], [1011, Rules.HEAL], [1013, Rules.MANA_RECHARGE]]
+            .map(([skillId, type]) => ({
+                fetchSelfId: () => skillId, fetchLevel: () => 1, fetchTargetKind: () => 'friendly',
+                fetchSkillType: () => type, fetchSemantic: () => type === 'buff'
+                    ? { effect: 'shield', effectType: 'buff', target: 'friendly' } : {}
+            })) };
+    }
     return value;
 }
 function session(id) {
@@ -98,12 +109,29 @@ async function main() {
         const group = activeGroups(player).at(-1); await group.pending;
         for (const id of ids.slice(1)) { Commands.handleCommand(player,`.invite-p${group.number} Char${id}`); await group.pending; }
     }
+    const healer = Manager.findSessionById(201).actor;
+    const [shield, heal, recharge] = healer.skillset.skills;
+    const order = (skill, target, enabled) => {
+        const view = Support.snapshot(player);
+        const ix = view.plan.findIndex(row => row.id === skill.fetchSelfId());
+        assert.equal(Support.update(player, view, [String(ix), String(view.actors.indexOf(target)), enabled ? '1' : '0']), '');
+    };
+    order(shield, player.actor, true);
+    order(heal, Manager.findSessionById(208).actor, false);
+    order(recharge, Manager.findSessionById(207).actor, true);
     Manager.findSessionById(208).actor.dead = true;
     const saved = await command(player,'.partysave');
     assert(saved.ok);
     assert.deepEqual(saved.roster.main.map(member=>member.id).sort((a,b)=>a-b),mainIds,'all eight main-party bots are saved');
     assert.deepEqual(saved.roster.additional.map(group=>group.members.map(member=>member.id)),extraIds,'every additional party includes its bot captain');
     const [persisted] = await DB.fetchPartyPreset(9001);
+    assert.deepEqual(JSON.parse(persisted.rosterJson).support, [
+        { providerId: 201, targetId: 9001, skillId: 1040, enabled: true },
+        { providerId: 201, targetId: 207, skillId: 1013, enabled: true },
+        { providerId: 201, targetId: 208, skillId: 1011, enabled: false }
+    ], 'only explicit orders are saved, including exclusions');
+    assert.throws(() => Preset.describe(player, { ...saved.roster,
+        support: [{ providerId: 301, targetId: 9001, skillId: 1040, enabled: true }] }), /Invalid saved support/);
     assert.equal((await DB.fetchPartyPreset(9002)).length,0,'saves are owned by the character');
     release(player);
     assert.equal((await command(player,'.partysave')).ok,false,'an empty party cannot erase a saved composition');
@@ -113,6 +141,8 @@ async function main() {
     delete require.cache[require.resolve('../src/GameServer/Bot/AI/PlayerPartyPreset')];
     Preset = invoke('GameServer/Bot/AI/PlayerPartyPreset');
     assert.equal((await DB.fetchPartyPreset(9001))[0].rosterJson,persisted.rosterJson,'the composition survives reopening SQLite and reloading the service');
+    assert.equal(Support.preference(healer, player.actor, shield), undefined);
+    shield.fetchLevel = () => 2;
     player.actor.online = false;
     player = session(9001);
     registerSessions([player,other,...Manager.sessions]);
@@ -120,6 +150,12 @@ async function main() {
     const reportStart = messages.length;
     let result = await command(player,'.partyrestore');
     assert(result.complete);
+    assert.equal(Support.preference(healer, player.actor, shield), true, 'new owner actor and upgraded skill');
+    assert.equal(Support.preference(healer, Manager.findSessionById(207).actor, recharge), true);
+    assert.equal(Support.preference(healer, Manager.findSessionById(208).actor, heal), false);
+    assert(messages.includes('Support settings: 3/3 restored.'));
+    Support.update(player, Support.snapshot(player), null);
+    assert.equal(Support.preference(healer, player.actor, shield), undefined);
     assert.deepEqual(sorted(Party.membersForLeader(player)),mainIds);
     assert.deepEqual(activeGroups(player).map(group=>sorted(Commands.roster(group))),extraIds);
     assert(activeGroups(player).every(group=>Party.getSettings(group.owner).lootPickupEnabled===false),'restore preserves the main loot policy');
@@ -161,12 +197,30 @@ async function main() {
 
     const renamed = Manager.findSessionById(208);
     Party.detach(player,renamed,{rebuildWindow:false,refreshPanel:false});
+    const beforeRename = World.inviteBotByName;
+    patch(World, 'inviteBotByName', function(...args) {
+        return args[2] === 'Char208' ? Promise.resolve(false) : beforeRename.apply(this, args);
+    });
+    result = await command(player, '.partyrestore');
+    restores.pop()();
+    assert.equal(result.complete, false);
+    assert.deepEqual(result.support, { applied: 2, total: 3 });
+    assert.equal(Support.preference(healer, renamed.actor, heal), undefined);
+    assert.equal(Support.preference(healer, player.actor, shield), true);
+    assert.equal((await DB.fetchPartyPreset(9001))[0].rosterJson, persisted.rosterJson);
     renamed.actor.name = 'Renamed208';
     await query('UPDATE characters SET name=? WHERE id=?',['Renamed208',208]);
     await query('UPDATE bot_life_state SET characterName=? WHERE characterId=?',['Renamed208',208]);
     Life.acceptLifecycleRow((await query('SELECT * FROM bot_life_state WHERE characterId=?',[208]))[0]);
     assert((await command(player,'.partyrestore')).complete);
     assert(invitationNames.includes('Renamed208'),'restore looks up current names by persistent character ID');
+    assert.equal(Support.preference(healer, renamed.actor, heal), false, 'renamed members recover exclusions');
+    assert.equal(Support.preference(healer, player.actor, shield), true, 'repeat restore replaces live overrides');
+    healer.skillset.skills.pop();
+    assert.deepEqual((await Preset.restore(player)).support, { applied: 2, total: 3 });
+    assert.equal(Support.preference(healer, Manager.findSessionById(207).actor, recharge), undefined);
+    healer.skillset.skills.push(recharge);
+    assert.deepEqual((await Preset.restore(player)).support, { applied: 3, total: 3 });
 
     Commands.handleCommand(player,`.kick-p${first.number} Char309`);
     const normalInvite = World.inviteBotByName;
@@ -288,7 +342,17 @@ async function main() {
     assert.equal(result.ok,true);
     assert.equal(result.complete,false,'the deleted character remains missing after cancellation and retry');
     Commands.dismissAll(player);
+    Support.update(player, Support.snapshot(player), null);
     const mainOnly = await command(player,'.partysave');
+    assert.deepEqual(mainOnly.roster.support, []);
+    order(shield, player.actor, true);
+    const { support, ...legacyRoster } = mainOnly.roster;
+    await DB.savePartyPreset(9001, legacyRoster);
+    assert((await Preset.restore(player)).complete);
+    assert.equal(Support.preference(healer, player.actor, shield), true, 'legacy saves leave current orders alone');
+    await DB.savePartyPreset(9001, mainOnly.roster);
+    assert((await Preset.restore(player)).complete);
+    assert.equal(Support.preference(healer, player.actor, shield), undefined, 'explicit auto mode clears overrides');
     assert(mainOnly.ok);
     assert.equal(mainOnly.roster.additional.length,0,'a later save replaces the entire composition');
     release(player);

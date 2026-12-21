@@ -1,5 +1,6 @@
 'use strict';
 
+const support = require('./PartySupportPlan');
 const commands = () => invoke('GameServer/Bot/AI/ClanCommandParty');
 const party = () => invoke('GameServer/Bot/AI/PartyCompanionService');
 const database = () => invoke('Database');
@@ -49,7 +50,23 @@ function normalize(value, ownerId) {
         if (!roster.some(member => member.id === group.leaderId)) fail('Invalid saved party composition. Use .partysave again.');
         return { leaderId: group.leaderId, members: roster };
     });
-    return { version: 1, main, additional };
+    const roster = { version: 1, main, additional };
+    // A missing field is a legacy lineup. An empty list explicitly restores auto mode.
+    if (value.support !== undefined) {
+        if (!Array.isArray(value.support)) fail('Invalid saved support plan. Use .partysave again.');
+        const providers = new Set(main.map(member => member.id));
+        const keys = new Set();
+        roster.support = value.support.map(order => {
+            const { providerId, targetId, skillId, enabled } = order || {};
+            const key = [providerId, targetId, skillId].join(':');
+            if (!providers.has(providerId) || (targetId !== ownerId && !providers.has(targetId))
+                || !Number.isSafeInteger(skillId) || skillId <= 0 || typeof enabled !== 'boolean' || keys.has(key))
+                fail('Invalid saved support plan. Use .partysave again.');
+            keys.add(key);
+            return { providerId, targetId, skillId, enabled };
+        });
+    }
+    return roster;
 }
 
 function matchAdditionalGroup(groups, wanted) {
@@ -89,7 +106,7 @@ async function saveComposition(operation) {
         fail('An additional party is still assembling. Try .partysave again.');
     const main = party().membersForLeader(player);
     if (!main.length) fail('No active main party to save.');
-    const roster = normalize({ version: 1, main: main.map(reference),
+    const roster = normalize({ version: 1, main: main.map(reference), support: support.savedOrders(player, main),
         additional: groups.map(group => ({ leaderId: id(group.owner), members: commands().roster(group).map(reference) })) }, id(player));
     await database().savePartyPreset(id(player), roster);
     check(operation);
@@ -140,7 +157,15 @@ async function restoreComposition(operation) {
     };
     const world = invoke('GameServer/World/World');
     const operationCurrent = () => current(operation);
+    const mainIds = new Set(roster.main.map(member => member.id));
+    const restoreSupport = () => {
+        if (roster.support === undefined) return;
+        const joined = party().membersForLeader(player).filter(member => mainIds.has(id(member)));
+        return support.restoreOrders(player, joined, roster.support);
+    };
     tell(operation, 'Restoring saved parties...');
+    // Apply exclusions before the next invitation can yield to companion AI.
+    restoreSupport();
     for (const member of roster.main) {
         check(operation);
         if (party().membersForLeader(player).some(session => id(session) === member.id)) continue;
@@ -150,6 +175,7 @@ async function restoreComposition(operation) {
             { isCurrent: operationCurrent });
         check(operation);
         if (!accepted || !party().membersForLeader(player).some(session => id(session) === member.id)) missing(member, 'invite_refused');
+        else restoreSupport();
     }
     const restored = [];
     for (let index = 0; index < roster.additional.length; index++) {
@@ -198,6 +224,7 @@ async function restoreComposition(operation) {
     check(operation);
     // Later invitations yield to chat and lifecycle actions. Audit all parties
     // together instead of reporting their earlier, possibly stale rosters.
+    const applied = restoreSupport();
     const mainMembers = party().membersForLeader(player);
     const present = new Set();
     for (const member of roster.main) {
@@ -232,6 +259,7 @@ async function restoreComposition(operation) {
         if (missingNames.length) tell(operation, `${label} unavailable: ${missingNames.join(', ')}. Use .partyrestore to retry.`);
     };
     tell(operation, `Main party: ${main + 1}/${roster.main.length + 1}.`);
+    if (roster.support?.length) tell(operation, `Support settings: ${applied}/${roster.support.length} restored.`);
     reportMissing('Main party', roster.main);
     for (let index = 0; index < roster.additional.length; index++) {
         const saved = roster.additional[index];
@@ -242,7 +270,8 @@ async function restoreComposition(operation) {
         reportMissing(label, saved.members);
     }
     if (!stillUnavailable.length && !complete) tell(operation, 'Party composition changed during assembly. Use .partyrestore to retry.');
-    return { ok: true, complete, main, additional: restored, unavailable: stillUnavailable };
+    return { ok: true, complete, main, additional: restored, unavailable: stillUnavailable,
+        support: roster.support && { applied, total: roster.support.length } };
 }
 
 function start(player, action) {

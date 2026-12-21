@@ -8,6 +8,7 @@ const BotRoles       = invoke('GameServer/Bot/AI/BotRoles');
 const SummonerTactics = invoke('GameServer/Bot/AI/SummonerTactics');
 const BotBuffs       = invoke('GameServer/Bot/AI/BotBuffs');
 const BotSkillCapabilities = invoke('GameServer/Bot/AI/BotSkillCapabilities');
+const Plan = require('../PartySupportPlan');
 const BotSupportPlanner = invoke('GameServer/Bot/AI/BotSupportPlanner');
 const PartyAwareness = invoke('GameServer/Bot/AI/PartyAwareness');
 const PartyCompanionService = invoke('GameServer/Bot/AI/PartyCompanionService');
@@ -474,7 +475,7 @@ function resumePendingSupportApproach(session, bot, Generics, leaderSession) {
     ));
     const target = targetSession?.actor;
     const skill = bot.skillset?.fetchSkill?.(pending.skillId);
-    if (!target || target.isDead?.() || !skill || Date.now() - pending.startedAt > SUPPORT_APPROACH_TIMEOUT_MS) {
+    if (!target || target.isDead?.() || !skill || Plan.preference(bot, target, skill) === false || Date.now() - pending.startedAt > SUPPORT_APPROACH_TIMEOUT_MS) {
         clearPendingSupportApproach(session, bot, { abortMove: true });
         BotSupportPlanner.cancelSupportCast(session, bot);
         return { handled: false, expired: true };
@@ -514,10 +515,13 @@ function rememberAggressionAttempt(session, target) {
 function canHealParty(bot, leaderSession) {
     const role = BotRoles.inferRole(bot);
     if (role === 'healer') return true;
-    // A living healer owns this job; otherwise buffers cover it using only
-    // their learned healing skills, without changing their party role.
-    return role === 'buffer' && BotSkillCapabilities.healSkills(bot).length > 0
-        && !PartyAwareness.partyActors(leaderSession).some((actor) => BotRoles.isHealer(actor));
+    // A living healer normally owns the job. The leader may also assign
+    // specific patients to a buffer without changing its combat role.
+    if (role !== 'buffer') return false;
+    const skills = BotSkillCapabilities.healSkills(bot);
+    const members = PartyAwareness.partyActors(leaderSession);
+    return skills.length > 0 && (Plan.canHeal(bot, members)
+        || members.some(target => skills.some(skill => Plan.preference(bot, target, skill))));
 }
 
 function pendingSupportShouldYield(session, bot, leaderSession, pullerActor, partyThreat) {
@@ -731,7 +735,10 @@ function rechargeThreshold(entry, pullerActor, emergencyTankOnly) {
 function lowestManaPartyMember(leaderSession, bot, pullerActor = null, maxDistance = 900, { emergencyTankOnly = false } = {}) {
     return partyMembersInSupportRange(leaderSession, bot, maxDistance)
         .filter((entry) => entry.actor !== bot)
-        .filter((entry) => BotRoles.needsPartyManaRecovery(entry.actor))
+        .filter(({ actor }) => {
+            const skill = BotSkillCapabilities.manaRechargeSkill(bot, actor);
+            return skill && (Plan.preference(bot, actor, skill) ?? BotRoles.needsPartyManaRecovery(actor));
+        })
         .filter((entry) => !emergencyTankOnly || BotRoles.inferRole(entry.actor) === 'tank')
         .filter((entry) => entry.mpRatio < rechargeThreshold(entry, pullerActor, emergencyTankOnly))
         .sort((a, b) => (
@@ -1477,9 +1484,10 @@ const FollowingState = {
         ));
         const healingSupport = canHealParty(bot, playerSession);
         const learnedHeals = healingSupport ? BotSkillCapabilities.healSkills(bot) : [];
+        const manualHealer = healingSupport && role === 'buffer' && !Plan.canHeal(bot, PartyAwareness.partyActors(playerSession));
         const selectHeal = (options = {}) => healingSupport
-            ? BotSkillCapabilities.selectHealSkill(bot, { fallbackGroup: role === 'buffer', ...options }) : null;
-        const rechargeSkill = role === 'healer' ? BotSkillCapabilities.manaRechargeSkill(bot) : null;
+            ? BotSkillCapabilities.selectHealSkill(bot, { manualOnly: manualHealer, fallbackGroup: role === 'buffer', ...options }) : null;
+        let rechargeSkill = role === 'healer' ? BotSkillCapabilities.manaRechargeSkill(bot) : null;
         const reachablePatient = target => {
             if (!learnedHeals.length) return true;
             return [selectHeal({ target }), selectHeal({ target, emergency: true })].filter(Boolean).some(skill => {
@@ -1493,12 +1501,13 @@ const FollowingState = {
             ? weakestPartyMember(playerSession, bot, pulling.puller?.actor, 900, reachablePatient)
             : null;
         const woundedPartyCount = healingSupport
-            ? partyMembersInSupportRange(playerSession, bot).filter((entry) => entry.hpRatio < 0.70).length
+            ? partyMembersInSupportRange(playerSession, bot).filter((entry) => entry.hpRatio < 0.70 && reachablePatient(entry.actor)).length
             : 0;
         const healTarget = woundedPartyMember?.actor || bot;
         const routineHealCandidate = selectHeal({ target: healTarget });
         const emergencyHealCandidate = selectHeal({ target: healTarget, emergency: true });
         const groupHealCandidate = healingSupport && woundedPartyCount >= 2
+            && !Plan.preference(bot, healTarget, routineHealCandidate)
             ? selectHeal({ group: true, target: healTarget })
             : null;
         const canAffordHeal = (skill) => !!skill && bot.canUseSkill?.(skill) !== false && bot.fetchMp() >= skill.fetchConsumedMp();
@@ -1520,6 +1529,7 @@ const FollowingState = {
             ? lowestManaPartyMember(playerSession, bot, pulling.puller?.actor, 900, { emergencyTankOnly: true })
             : null;
         const manaPartyMember = emergencyTankManaMember || safeManaPartyMember;
+        if (manaPartyMember) rechargeSkill = BotSkillCapabilities.manaRechargeSkill(bot, manaPartyMember.actor);
         // Healing is the healer's first obligation.  Do not queue a regular
         // party buff and then overwrite it with a heal in this same AI tick.
         const healerNeedsAction = healingSupport && (

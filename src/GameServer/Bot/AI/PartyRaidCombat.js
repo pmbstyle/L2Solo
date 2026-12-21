@@ -172,7 +172,7 @@ function rechargeParty(session, bot, Generics, { owner, members, anchor, anchorH
         .filter(actor => actor !== bot && Intent.alive(actor) && !pending.has(actor) && !Feedback.blocked(bot, actor, skill))
         .map(actor => ({ actor, role: Roles.inferRole(actor), mp: ratio(actor.fetchMp(), actor.fetchMaxMp()) }))
         .filter(({ role, mp }) => role === 'healer' ? mp < 0.2 : combat && Roles.isRanged(role) && mp < 0.5)
-        .filter(({ actor }) => restoresMana(actor))
+        .filter(({ actor }) => require('./PartySupportPlan').preference(bot, actor, skill) !== false && restoresMana(actor))
         .sort((a, b) => Number(b.role === 'healer') - Number(a.role === 'healer') || a.mp - b.mp
             || a.actor.fetchId() - b.actor.fetchId());
 

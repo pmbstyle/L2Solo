@@ -60,6 +60,8 @@ async function verifySorting() {
     Finder.catalog = () => [...entries].reverse().map(([id,name,level,role,clan]) => ({name,level,phase:'cold',subject:actor(id,name,clan),profession:{classId:2,className:'Test',role}}));
     Finder.availability = (_session, candidate) => ({available:candidate.name!=='alpha',reasonText:'Unavailable'});
     const originalMembers = clan.members;
+    const clanOfMember = Clans.clanOfMember;
+    Clans.clanOfMember = id => id === 705 || id === 301 ? null : { crestId: 73 };
     clan.members = entries.filter(e=>e[4]!==2).map(e=>({id:e[0]}));
     try {
         await Hub(session, ['native-party-hub','open','2','finder']);
@@ -67,6 +69,8 @@ async function verifySorting() {
         const names = () => snapshot().rows.map(row=>row[2]);
         assert.deepEqual(names(), ['alpha','Delta','Alfred','Zed','Kilo','Gamma','Alina','Echo'], 'unavailable rows retain the selected level ordering');
         assert.equal(Number(snapshot().rows[0][7]) & Protocol.ACTION.INVITE, 0);
+        assert.deepEqual(snapshot().rows.slice(0, 2).map(row => [row[4], row[10], row[11]]),
+            [['2','73','0'], ['2','0','0']], 'finder keeps class IDs, optional small crests and no group counts');
         await send('page',1); assert.deepEqual(names(), ['India','Juliet','Hotel','Foxtrot','Beta','beta']);
         await send('filter','-','all','all','level_desc');
         assert.equal(snapshot().state[8],'0'); assert.deepEqual(names(), ['Beta','beta','Foxtrot','Hotel','Juliet','India','Alina','Echo']);
@@ -78,6 +82,7 @@ async function verifySorting() {
         await send('filter','-','all','all','name_desc');
         assert.deepEqual(names(), ['Zed','Kilo','Juliet','India','Hotel','Gamma','Foxtrot','Echo']); fixtures.push(payload());
         await send('source','clan'); await send('filter','i','60-69','tank','name_desc');
+        assert(snapshot().rows.every(row => row[10] === '0' && row[4] === '2'), 'clan search only shows classes');
         assert.deepEqual(names(), ['Kilo','Juliet','India'], 'name, level, role and clan filters compose with sorting');
         assert.equal(snapshot().state[10],'3'); assert.equal(snapshot().state[28],'name_desc'); fixtures.push(payload());
         await send('filter','i','60-69','tank','level_desc'); assert.deepEqual(names(), ['Juliet','India','Kilo']);
@@ -93,15 +98,74 @@ async function verifySorting() {
             assert.equal(session.partyHub.version,2,`${alias} retains V2 through the real chat route`);
             assert(payload().startsWith(Protocol.PREFIX_V2));
         }
+        for (const source of ['friends','add']) {
+            await Hub(session,['native-party-hub','open','2',source]);
+            assert.deepEqual(snapshot().rows.map(row => row[10]), ['0', '73'], source);
+        }
         await Hub(session,['native-party-hub','open','1','finder']);
+        assert(snapshot().rows.every(row => row[10] === '0'), 'V1 leaves recruitment counts alone');
         assert(payload().startsWith(Protocol.PREFIX)); assert.equal(snapshot().state.length,28,'previous clients retain their original wire shape');
         assert.notEqual(names()[0],'alpha','previous client availability ranking is unchanged'); fixtures.push(payload());
     } finally {
+        Clans.clanOfMember = clanOfMember;
         Finder.catalog=catalog; Finder.availability=availability; clan.members=originalMembers;
         await Hub(session,['native-party-hub','open','1','party']);
     }
 }
+async function verifyAssist() {
+    let selected = 0, target = 901, vitals;
+    const replies = [];
+    const viewer = { actor: { ...actor(42, 'Leader', 0), fetchDestId: () => selected,
+        setDestId: id => { selected = id; }, statusUpdateVitals: npc => { vitals = npc; },
+        fetchKarma: () => 0, fetchPvpFlag: () => 0 }, dataSendToMe: packet => replies.push(packet) };
+    viewer.actor.session = viewer;
+    const peer = { actor: { ...actor(101, 'Peer'), fetchDestId: () => target },
+        partyCompanion: true, followPlayerSession: viewer };
+    const npc = { fetchId: () => 901, fetchLevel: () => 49 };
+    const index = invoke('GameServer/World/NpcObjectIndex');
+    const lookup = index.find, sessions = Manager.sessions;
+    const assist = id => Hub(viewer, ['native-party-hub', 'assist', id]);
+    try {
+        Manager.sessions = [peer];
+        index.find = (world, id) => world === World && id === 901 ? npc : null;
+        await assist('101'); // unseen NPC
+        viewer.knownNpcIds = new Set([901]);
+        await assist('102');
+        await assist('101.0');
+        assert.equal(selected, 0);
+        peer.partyCompanion = false;
+        await assist('101');
+        assert.equal(selected, 0);
+        peer.partyCompanion = true;
+        invoke('GameServer/World/Generics/NpcTalkResponse')(viewer, { link: 'native-party-hub assist 101' });
+        assert.equal(selected, 901);
+        assert.equal(vitals, npc);
+        assert.equal(replies[0][0], 0xa6);
+        assert.equal(replies[0].readInt32LE(1), 901);
+        assert.equal(replies[0].readInt16LE(5), 6);
+        await assist('101');
+        target = 0;
+        await assist('101');
+        target = 202;
+        await assist('101');
+        assert.equal(replies.length, 1);
+        const ally = { ...actor(202, 'Ally', 0), fetchKarma: () => 0, fetchPvpFlag: () => 0 };
+        ally.session = { actor: ally };
+        viewer.knownCharacterActors = new Map([[202, new WeakRef(ally)]]);
+        await assist('101');
+        assert.equal(selected, 202);
+        assert.deepEqual(replies.map(p => p[0]), [0xa6, 0xa6, 0xce]);
+        target = 42;
+        await assist('101');
+        assert.equal(selected, 42);
+        assert.equal(viewer.partyHub, undefined);
+    } finally {
+        index.find = lookup;
+        Manager.sessions = sessions;
+    }
+}
 async function main() {
+    await verifyAssist();
     patch(Party, 'membersForLeader', s => s === session ? members : []);
     patch(Party, 'getSettings', () => config);
     patch(Party, 'updateSettings', (_s, values) => Object.assign(config, values));
@@ -137,10 +201,35 @@ async function main() {
     patch(DB, 'fetchPartyPreset', async () => [{ rosterJson: JSON.stringify(preset) }]);
     await Hub(session, ['native-party-hub', 'order', '1', '1', 'combat', 'passive']);
     assert.equal(config.combatMode, 'assist', 'no orders without negotiation');
+    const supportBot = members[0];
+    const shield = { fetchSelfId: () => 1040, fetchLevel: () => 3, fetchTargetKind: () => 'friendly',
+        fetchSemantic: () => ({ target: 'friendly', effectType: 'buff', effect: 'shield', stats: { pDefMul: 1.15 } }) };
+    supportBot.actor.session = supportBot;
+    supportBot.followPlayerSession = session;
+    supportBot.partyCompanion = true;
+    supportBot.actor.skillset = { skills: [shield] };
+    await Hub(session, ['native-party-hub', 'open', '2', 'party']);
+    await send('tab', 'support');
+    assert.equal(snapshot().state[5], 'support');
+    assert.match(payload(), /plan\t1,1040,3,b,3,3,0/);
+    const staleSupport = ['native-party-hub', 'support-set', String(session.partyHub.epoch),
+        String(session.partyHub.revision), '0', '0', '1'];
+    await send('support-set', 0, 0, 0);
+    assert.match(payload(), /plan\t1,1040,3,b,2,3,0/);
+    await Hub(session, staleSupport);
+    assert.match(payload(), /plan\t1,1040,3,b,2,3,0/);
+    await send('support-set', 0, 0, 1);
+    assert.match(payload(), /plan\t1,1040,3,b,3,3,1/);
+    await send('support-reset');
+    assert.match(payload(), /plan\t1,1040,3,b,3,3,0/);
+    delete supportBot.actor.session;
+    delete supportBot.followPlayerSession;
+    delete supportBot.partyCompanion;
+    delete supportBot.actor.skillset;
     await Hub(session, ['native-party-hub', 'open', '1', 'party']);
     let s = snapshot(); assert.equal(s.state[4], '0'); assert.equal(s.groups.length, 0);
     assert.equal(s.state[6], 'main'); fixtures.push(payload());
-    for (const args of [['scope', 'all'], ['scope', 'new'], ['tab', 'saved'], ['source', 'clan']]) {
+    for (const args of [['scope', 'all'], ['scope', 'new'], ['tab', 'saved'], ['tab', 'support'], ['source', 'clan']]) {
         const before = packets.length; await send(...args); assert.equal(packets.length, before, 'ordinary player cannot access clan actions');
     }
     await send('order', 'combat', 'passive'); assert.equal(config.combatMode, 'passive');

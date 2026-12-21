@@ -90,6 +90,8 @@ function support(session, bot, context, Generics, now) {
         const emergency = rescue || PartyHeal.emergency(missingHp, maxHp);
         let canReachFriendly;
         const recipientsFor = skill => {
+            const plan = require('./PartySupportPlan');
+            if (plan.preference(bot, target, skill) === false) return [];
             const kind = skill.fetchTargetKind();
             if (kind === 'friendly') {
                 if (!Intent.inRange(bot, target, skill)) return [];
@@ -98,7 +100,7 @@ function support(session, bot, context, Generics, now) {
             }
             if (kind === 'party' && !nativeParty) return [];
             const radius = Number(skill.fetchSemantic?.()?.radius || skill.fetchDistance?.() || 900);
-            return wounded.filter(actor => Threats.distance(bot, actor) <= radius
+            return wounded.filter(actor => plan.preference(bot, actor, skill) !== false && Threats.distance(bot, actor) <= radius
                 && (kind !== 'ally' || alliedForHeal(bot, actor)));
         };
         const incoming = context.raid ? RaidHealQueue.incoming(castMembers, target, now) : [];

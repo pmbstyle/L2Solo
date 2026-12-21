@@ -961,6 +961,7 @@ function cancelCompanionAction(companionSession) {
 }
 
 function detachState(companionSession, plan = 'hunting', preserveTakeover = false, preserveConstActivity = false) {
+    invoke('GameServer/Bot/AI/PartySupportPlan').forget(companionSession);
     invoke('GameServer/Bot/AI/ClanCommandParty').memberDetached(companionSession);
     try { invoke('GameServer/Bot/BotTradeService').cleanup(companionSession, 'party_detach'); } catch (error) { FailureLog.note('ai.cleanup.trade', error); }
     invoke('GameServer/Bot/AI/HotBotPolicyOverlay').clearForPartyDetach(companionSession);

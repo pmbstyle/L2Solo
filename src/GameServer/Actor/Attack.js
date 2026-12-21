@@ -724,6 +724,13 @@ class Attack {
     }
 
     resolveSkillTargets(session, actor, primary, skill) {
+        const targets = this.nativeSkillTargets(session, actor, primary, skill);
+        if (!session?.partyCompanion) return targets;
+        const plan = require('../Bot/AI/PartySupportPlan');
+        return targets.filter(target => plan.preference(actor, target, skill) !== false);
+    }
+
+    nativeSkillTargets(session, actor, primary, skill) {
         const semantic = skill.fetchSemantic?.() || {};
         const sourceTarget = semantic.sourceTarget;
         const radius = Math.max(0, Number(semantic.radius) || 0);

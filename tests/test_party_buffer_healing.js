@@ -90,6 +90,84 @@ function tick(f, extra = {}) {
 const original = { users: World.user, npcs: World.fetchNpcsInRadius };
 try {
     World.fetchNpcsInRadius = () => [];
+    const Plan = invoke('GameServer/Bot/AI/PartySupportPlan');
+    const Manager = invoke('GameServer/Bot/BotManager');
+    const Planner = invoke('GameServer/Bot/AI/BotSupportPlanner');
+    const previousSessions = Manager.sessions;
+    try {
+        const team = fixture(43);
+        const { leader, provider, tank } = team;
+        Manager.sessions = [provider, tank];
+        const bot = provider.actor;
+        learn(bot, 1011, 18);
+        const mana = learn(bot, 1013, 32);
+        const change = (id, row, enabled) => {
+            const snapshot = Plan.snapshot(leader);
+            const index = snapshot.plan.findIndex(e => e.id === id);
+            assert(index >= 0, 'learned skill missing: ' + id);
+            assert.equal(Plan.update(leader, snapshot, [String(index), String(row), enabled ? '1' : '0']), '');
+        };
+        assert.equal(Plan.snapshot(leader).plan.find(e => e.id === 1011).assigned, 7);
+        change(1011, 2, false);
+        assert(!tick(team).some(c => c.selfId === 1011), 'skip an excluded patient');
+        change(1011, 2, true);
+        assert.equal(tick(team)[0]?.selfId, 1011);
+        change(1011, 2, false);
+        learn(bot, 1218, 1);
+        change(1218, 2, true);
+        assert.equal(tick(team)[0]?.selfId, 1218, 'explicit group heal can cover an isolated patient');
+        tank.actor.hp = 100;
+        tank.actor.mp = 10;
+        leader.actor.mp = 1000;
+        change(1013, 2, false);
+        assert(!tick(team).some(c => c.selfId === 1013));
+        change(1013, 2, true);
+        assert.equal(tick(team)[0]?.selfId, 1013);
+        assert.equal(Plan.preference(bot, tank.actor, mana), true);
+        const shield = learn(bot, 1040, 3);
+        const empower = learn(bot, 1059, 1);
+        const learned = () => Planner.desiredLoadout(team.members, [bot]).chosen;
+        assert(learned().some(c => c.skill === shield && c.recipients.includes(tank.actor)));
+        change(1040, 2, false);
+        assert(!learned().some(c => c.skill === shield && c.recipients.includes(tank.actor)));
+        assert(learned().some(c => c.skill === shield && c.recipients.includes(leader.actor)));
+        change(1059, 2, true);
+        assert(learned().some(c => c.skill === empower && c.recipients.includes(tank.actor)));
+        const song = learn(bot, 267, 1);
+        const Attack = invoke('GameServer/Actor/Attack');
+        const recipients = () => Attack.prototype.resolveSkillTargets.call(Attack.prototype, provider, bot, bot, song);
+        assert(recipients().includes(tank.actor));
+        change(267, 2, false);
+        assert(!recipients().includes(tank.actor));
+        assert(recipients().includes(leader.actor));
+        const before = Plan.snapshot(leader);
+        Manager.sessions = [provider];
+        assert.match(Plan.update(leader, before, ['0','2','1']), /changed/);
+        Manager.sessions = [provider, tank];
+        Plan.update(leader, before, null);
+        assert.equal(Plan.preference(bot, tank.actor, shield), undefined);
+        assert(recipients().includes(tank.actor));
+        // Two support characters know this buff. Pinning one must select
+        // that provider even when the automatic tie-break favours the other.
+        const second = session(actor(17, 100, 60), leader);
+        const otherShield = learn(second.actor, 1040, 3);
+        Manager.sessions.push(second);
+        const all = Plan.snapshot(leader);
+        const otherIndex = all.plan.findIndex(e => e.provider === 3 && e.id === 1040);
+        assert.equal(Plan.update(leader, all, [String(otherIndex), '2', '1']), '');
+        assert(Plan.snapshot(leader).plan[otherIndex].manual & 4);
+        bot.skillset.skills = [shield];
+        const action = () => Planner.nextPartyAction([tank], [bot, second.actor]);
+        assert.equal(action()?.provider, second.actor);
+        change(1040, 2, true);
+        assert.equal(Plan.preference(second.actor, tank.actor, otherShield), undefined);
+        assert.equal(Plan.preference(bot, tank.actor, shield), true);
+        assert.equal(action()?.provider, bot);
+        Plan.forget(tank);
+        assert.equal(Plan.preference(bot, tank.actor, shield), undefined);
+    } finally {
+        Manager.sessions = previousSessions;
+    }
     let f = fixture();
     learn(f.provider.actor, 1011, 18);
     learn(f.provider.actor, 1015, 15);

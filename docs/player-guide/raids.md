@@ -41,6 +41,6 @@ Leaving or losing your main party, or logging out, releases your additional part
 
 ## Save and restore your lineup
 
-As clan leader, type `.partysave` or open the **Saved** tab and save. You get one saved lineup per character, including the main party, the additional parties, and their designated leaders. Saving again replaces the lineup. It survives logout and server restarts.
+As clan leader, type `.partysave` or open the **Saved** tab and save. You get one saved lineup per character, including the main party, the additional parties, and their designated leaders. The save includes manual buffs, healing and Recharge assignments and exclusions from **Support** for the main party. Automatic choices are recalculated. Saving again replaces the lineup and its support settings. It survives logout and server restarts.
 
-Use `.partyrestore` or **Restore** to recall it, even when you start out alone. It assembles the main party first and reports any missing members in chat. If a bot is in the wrong party, move or release it before retrying. Run restore again to retry unavailable members.
+Use `.partyrestore` or **Restore** to recall it, even when you start out alone. It assembles the main party first and reports any missing members in chat. If a bot is in the wrong party, move or release it before retrying. Run restore again to retry unavailable members and their assignments. Settings follow character IDs and use the currently learned skill level. To save a fully automatic plan, select **Reset to auto** in **Support**, then save the lineup again.

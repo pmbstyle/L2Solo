@@ -9,6 +9,7 @@ const Intent = invoke('GameServer/Bot/AI/BotSkillIntent');
 const Geo = invoke('GameServer/Geodata/GeodataEngine');
 const Attack = invoke('GameServer/Actor/Attack');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
+const Plan = require('./PartySupportPlan');
 const BuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 
 const REFRESH_THRESHOLD_MS = 2 * 60 * 1000;
@@ -280,6 +281,10 @@ function isUsefulForTarget(target, skill, provider = null, context = {}, plannin
     const semantic = skill?.fetchSemantic?.() || {};
     if (!Intent.alive(target)) return false;
     if (skill?.fetchTargetKind?.() === 'ally' && !partyAuraRecipients([], provider, skill, planning).includes(target)) return false;
+    const setting = Plan.preference(provider, target, skill);
+    if (setting !== undefined) {
+        return setting && BuffLoadout.canTarget(target, semantic.effect) && partyAuraCanReach(provider, target, skill);
+    }
     if (!situationalBuffUseful(semantic.effect, context)) return false;
     if (!BuffLoadout.useful(target,skill,context)) return false;
     // Party skills retain their native all-members behaviour. The role policy
@@ -440,7 +445,7 @@ function partyAuraRecipients(members, provider, skill, planning = null) {
     const recipients = [];
     actors.forEach((actor) => {
         if (actor.state?.fetchDead?.() === true || actor.isDead?.() === true) return;
-        if (partyAuraCanReach(provider, actor, skill)) recipients.push(actor);
+        if (partyAuraCanReach(provider, actor, skill) && Plan.preference(provider, actor, skill) !== false) recipients.push(actor);
 
         try {
             const SummonControl = invoke('GameServer/Npc/SummonControl');
@@ -600,11 +605,18 @@ function allActions(members, providers, respectReservations = true, planning = c
     const context = cachedEncounterContext(members);
     const loadout = desiredLoadout(members,providers,context,planning);
     const beneficiaries = new Map();
+    const pinned = new Map();
     for (const choice of loadout.chosen) {
         const key = choice.key + ':' + Number(choice.skill.fetchLevel?.() || 1);
         if (!beneficiaries.has(key)) beneficiaries.set(key, new Set());
         const recipients = beneficiaries.get(key);
-        for (const actor of choice.beneficiaries) recipients.add(actor);
+        for (const actor of choice.beneficiaries) {
+            recipients.add(actor);
+            if (Plan.preference(choice.provider, actor, choice.skill)) {
+                if (!pinned.has(key)) pinned.set(key, new Map());
+                pinned.get(key).set(actor, choice);
+            }
+        }
     }
     const eligibleSkills = new Map();
     providers.forEach((provider) => {
@@ -618,7 +630,11 @@ function allActions(members, providers, respectReservations = true, planning = c
             const effect = normalizedEffect(skill.fetchSemantic().effect);
             const recipients = beneficiaries.get(effect + ':' + Number(skill.fetchLevel?.() || 1));
             if (recipients && partyAuraRecipients(members, provider, skill, planning).every(actor => loadout.selected.get(actor)?.has(effect))) {
-                eligible.push({ skill, recipients });
+                const owners = pinned.get(effect + ':' + Number(skill.fetchLevel?.() || 1));
+                eligible.push({ skill, recipients: !owners ? recipients : new Set([...recipients].filter(target => {
+                    const owner = owners.get(target);
+                    return !owner || (owner.provider === provider && owner.skill === skill);
+                })) });
             }
         }
         eligibleSkills.set(provider, eligible);
@@ -638,13 +654,19 @@ function allActions(members, providers, respectReservations = true, planning = c
             }))));
 }
 
+function learnedBuffs(provider) {
+    return supportSkills(provider).filter(skill => {
+        const semantic = skill.fetchSemantic();
+        const required = Number(semantic.requires?.weaponsAllowed) || 0;
+        return !semantic.notUsedInC4 && (!required || (required & WeaponMask.weaponMaskFor(provider)) !== 0);
+    });
+}
+
 function desiredLoadout(members,providers,context=cachedEncounterContext(members),planning=createPlanningContext(members)) {
     return BuffLoadout.build(members,providers,context,{
         preferGroupBuffs: planning.preferGroupBuffs,
-        skills:actor=>supportSkills(actor).filter(skill=>{
-            const semantic=skill.fetchSemantic(),required=Number(semantic.requires?.weaponsAllowed)||0;
-            return !semantic.notUsedInC4 && (!required || (required & WeaponMask.weaponMaskFor(actor))!==0);
-        }),
+        skills: learnedBuffs,
+        preference: Plan.preference,
         effects:actor=>planningEffects(actor,planning),
         isAura:skill=>partyAuraRadius(skill)!==null || skill.fetchTargetKind?.()==='ally',
         recipients:(rows,provider,skill)=>partyAuraRecipients(rows,provider,skill,planning),
@@ -920,6 +942,8 @@ module.exports = {
     PENDING_SUPPORT_CAST_TIMEOUT_MS,
     MIN_SUPPORT_MP_RATIO,
     supportSkills,
+    learnedBuffs,
+    invalidatePartyActionCache,
     desiredLoadout,
     isUsefulForTarget,
     situationalBuffUseful,
