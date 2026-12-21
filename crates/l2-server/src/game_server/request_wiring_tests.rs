@@ -3195,7 +3195,10 @@ fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
             }
             if !peace && saw_die {
                 let ch = env.store.lock().unwrap().character_by_id(player_id).unwrap();
-                if ch.pk >= 1 && ch.karma > 0 && !relations.is_empty() {
+                let saw_hostile_rel = relations.iter().any(|&(obj, _rel, _auto, karma, pvp)| {
+                    obj == player_id as i32 && (pvp != 0 || karma > 0)
+                });
+                if ch.pk >= 1 && ch.karma > 0 && saw_hostile_rel {
                     break;
                 }
             }

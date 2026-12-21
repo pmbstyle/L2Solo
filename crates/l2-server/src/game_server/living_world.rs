@@ -2501,7 +2501,7 @@ impl LivingWorld {
                             }
                         }
                         for bot in &mut self.bots {
-                            if bot.clan_id != clan_id {
+                            if bot.clan_id != clan_id || bot.activity == "party_companion" {
                                 continue;
                             }
                             bot.activity = "siege".to_string();
