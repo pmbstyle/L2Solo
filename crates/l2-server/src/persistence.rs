@@ -4698,6 +4698,54 @@ pub struct SellLineSpec {
     pub unit_price: i64,
 }
 
+/// Persisted line item belonging to an active `afk_trade_shops` row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AfkTradeLineRow {
+    pub id: i64,
+    pub shop_id: i64,
+    pub source_object_id: Option<i64>,
+    pub self_id: u32,
+    pub name: String,
+    pub count: i64,
+    pub initial_count: i64,
+    pub price: i64,
+    pub enchant: i32,
+    pub slot: i32,
+    pub stackable: bool,
+}
+
+/// Active physical `afk_trade_shops` row joined with its owning account name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AfkTradeShopRow {
+    pub id: i64,
+    pub owner_id: i64,
+    pub owner_account: String,
+    pub store_type: u8,
+    pub status: String,
+    pub title: String,
+    pub town: Option<String>,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+    pub package_sale: bool,
+    pub escrow_adena: i64,
+    pub revision: u64,
+    pub kind: String,
+    pub lines: Vec<AfkTradeLineRow>,
+}
+
+/// One planned relocation for a bot-owned `afk_trade_shops` row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AfkShopPlacement {
+    pub id: i64,
+    pub owner_id: i64,
+    pub expected_revision: u64,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+}
+
 /// Persisted castle residence finance fields (castle_sieges.state.residence).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CastleFinanceRow {
@@ -9415,6 +9463,221 @@ impl WorldStore {
             .map_err(sql_err)?;
         for update in updates {
             tx_save_castle_finance(&tx, update)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Returns `true` when `world_meta` already contains `key`.
+    pub fn has_world_meta(&self, key: &str) -> io::Result<bool> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT 1 FROM world_meta WHERE key = ?1 LIMIT 1")
+            .map_err(sql_err)?;
+        let mut rows = stmt.query(params![key]).map_err(sql_err)?;
+        Ok(rows.next().map_err(sql_err)?.is_some())
+    }
+
+    /// Loads active physical `afk_trade_shops` (`kind = 'shop'`, `storeType IN (1, 3)`)
+    /// joined with `characters.username` and all remaining lines (`count > 0`).
+    pub fn load_active_afk_trade_shops(&self) -> io::Result<Vec<AfkTradeShopRow>> {
+        let mut shop_stmt = self
+            .conn
+            .prepare(
+                "SELECT s.id, s.ownerId, c.username, s.storeType, s.status, s.title, s.town,
+                        s.locX, s.locY, s.locZ, s.head, s.packageSale, s.escrowAdena, s.revision, s.kind
+                 FROM afk_trade_shops s
+                 JOIN characters c ON c.id = s.ownerId
+                 WHERE s.status = 'active' AND s.kind = 'shop' AND s.storeType IN (1, 3)
+                 ORDER BY s.id",
+            )
+            .map_err(sql_err)?;
+        let shop_iter = shop_stmt
+            .query_map([], |r| {
+                let store_type_i64: i64 = r.get(3)?;
+                let rev_i64: i64 = r.get(13)?;
+                let package_i64: i64 = r.get(11)?;
+                Ok(AfkTradeShopRow {
+                    id: r.get(0)?,
+                    owner_id: r.get(1)?,
+                    owner_account: r.get(2)?,
+                    store_type: store_type_i64.clamp(0, i64::from(u8::MAX)) as u8,
+                    status: r.get(4)?,
+                    title: r.get(5)?,
+                    town: r.get(6)?,
+                    loc_x: r.get(7)?,
+                    loc_y: r.get(8)?,
+                    loc_z: r.get(9)?,
+                    head: r.get(10)?,
+                    package_sale: package_i64 != 0,
+                    escrow_adena: r.get::<_, i64>(12)?.max(0),
+                    revision: rev_i64.max(1) as u64,
+                    kind: r.get(14)?,
+                    lines: Vec::new(),
+                })
+            })
+            .map_err(sql_err)?;
+        let mut shops = Vec::new();
+        for row in shop_iter {
+            shops.push(row.map_err(sql_err)?);
+        }
+        drop(shop_stmt);
+
+        let mut line_stmt = self
+            .conn
+            .prepare(
+                "SELECT id, shopId, sourceObjectId, selfId, name, count, initialCount, price, enchant, slot, stackable
+                 FROM afk_trade_lines
+                 WHERE shopId = ?1 AND count > 0
+                 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        for shop in &mut shops {
+            let line_iter = line_stmt
+                .query_map(params![shop.id], |r| {
+                    let self_id_i64: i64 = r.get(3)?;
+                    let stackable_i64: i64 = r.get(10)?;
+                    Ok(AfkTradeLineRow {
+                        id: r.get(0)?,
+                        shop_id: r.get(1)?,
+                        source_object_id: r.get(2)?,
+                        self_id: self_id_i64.max(0) as u32,
+                        name: r.get(4)?,
+                        count: r.get::<_, i64>(5)?.max(0),
+                        initial_count: r.get::<_, i64>(6)?.max(1),
+                        price: r.get::<_, i64>(7)?.max(0),
+                        enchant: r.get::<_, i64>(8)?.clamp(0, i64::from(i32::MAX)) as i32,
+                        slot: r.get::<_, i64>(9)?.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                        stackable: stackable_i64 != 0,
+                    })
+                })
+                .map_err(sql_err)?;
+            for line in line_iter {
+                shop.lines.push(line.map_err(sql_err)?);
+            }
+        }
+        Ok(shops)
+    }
+
+    /// Atomically relocates bot-owned `afk_trade_shops` for `town` and records
+    /// `marker_key` in `world_meta`. Returns `(skipped, moved_count)`.
+    ///
+    /// Skips cleanly (leaving coordinates untouched) when `marker_key` already
+    /// exists or when any target shop changed revision/ownership/status.
+    pub fn relocate_bot_afk_trade_shops(
+        &mut self,
+        town: &str,
+        placements: &[AfkShopPlacement],
+        marker_key: &str,
+        now_ms: i64,
+    ) -> io::Result<(bool, usize)> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let already_marked = tx
+            .query_row(
+                "SELECT 1 FROM world_meta WHERE key = ?1 LIMIT 1",
+                params![marker_key],
+                |_| Ok(()),
+            )
+            .is_ok();
+        if already_marked {
+            return Ok((true, 0));
+        }
+
+        let mut moved = 0usize;
+        for p in placements {
+            let valid = tx
+                .query_row(
+                    "SELECT 1 FROM afk_trade_shops s
+                     JOIN characters c ON c.id = s.ownerId
+                     WHERE s.id = ?1 AND s.ownerId = ?2 AND s.town = ?3
+                       AND s.status = 'active' AND s.kind = 'shop'
+                       AND s.revision = ?4
+                       AND c.username LIKE 'bot\\_%' ESCAPE '\\'
+                     LIMIT 1",
+                    params![p.id, p.owner_id, town, p.expected_revision as i64],
+                    |_| Ok(()),
+                )
+                .is_ok();
+            if !valid {
+                // Roll back cleanly by dropping the uncommitted transaction.
+                return Ok((true, 0));
+            }
+            let updated = tx
+                .execute(
+                    "UPDATE afk_trade_shops
+                     SET locX = ?1, locY = ?2, locZ = ?3, revision = revision + 1, updatedAt = ?4
+                     WHERE id = ?5 AND revision = ?6",
+                    params![p.loc_x, p.loc_y, p.loc_z, now_ms, p.id, p.expected_revision as i64],
+                )
+                .map_err(sql_err)?;
+            if updated != 1 {
+                return Ok((true, 0));
+            }
+            tx.execute(
+                "UPDATE bot_life_state SET locX = ?1, locY = ?2, locZ = ?3, updatedAt = ?4
+                 WHERE characterId = ?5",
+                params![p.loc_x, p.loc_y, p.loc_z, now_ms, p.owner_id],
+            )
+            .map_err(sql_err)?;
+            tx.execute(
+                "UPDATE characters SET locX = ?1, locY = ?2, locZ = ?3 WHERE id = ?4",
+                params![p.loc_x, p.loc_y, p.loc_z, p.owner_id],
+            )
+            .map_err(sql_err)?;
+            moved += 1;
+        }
+        tx.execute(
+            "INSERT INTO world_meta (key, value) VALUES (?1, ?2)",
+            params![marker_key, now_ms.to_string()],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok((false, moved))
+    }
+
+    /// Persists a line fill (and optional escrow/close update) for an active `afk_trade_shops` row.
+    pub fn update_afk_trade_line_fill(
+        &mut self,
+        shop_id: i64,
+        line_id: i64,
+        new_count: i64,
+        new_escrow_adena: Option<i64>,
+        close_shop: bool,
+        now_ms: i64,
+    ) -> io::Result<()> {
+        let clamped_count = new_count.max(0);
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE afk_trade_lines SET count = ?1, updatedAt = ?2 WHERE id = ?3 AND shopId = ?4",
+            params![clamped_count, now_ms, line_id, shop_id],
+        )
+        .map_err(sql_err)?;
+        let status = if close_shop { "filled" } else { "active" };
+        let closed_at: Option<i64> = close_shop.then_some(now_ms);
+        if let Some(escrow) = new_escrow_adena {
+            tx.execute(
+                "UPDATE afk_trade_shops
+                 SET escrowAdena = ?1, status = ?2, closedAt = COALESCE(?3, closedAt),
+                     revision = revision + 1, updatedAt = ?4
+                 WHERE id = ?5",
+                params![escrow.max(0), status, closed_at, now_ms, shop_id],
+            )
+            .map_err(sql_err)?;
+        } else {
+            tx.execute(
+                "UPDATE afk_trade_shops
+                 SET status = ?1, closedAt = COALESCE(?2, closedAt),
+                     revision = revision + 1, updatedAt = ?3
+                 WHERE id = ?4",
+                params![status, closed_at, now_ms, shop_id],
+            )
+            .map_err(sql_err)?;
         }
         tx.commit().map_err(sql_err)?;
         Ok(())
