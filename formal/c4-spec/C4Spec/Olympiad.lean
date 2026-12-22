@@ -1,0 +1,242 @@
+import C4Spec.Social
+
+/-! # Chronicle 4 Olympiad arena state machine specification
+
+Clean-room finite state machine modelling an Olympiad competition cycle
+(`register`, `withdraw`, `matchStart`, `matchFinish`, `resetPeriod`) composed
+directly over `C4Spec.Social`'s `OlympiadParams`, `OlympiadEntry`,
+`olympiadEligible`, `olympiadHeroTop`, and `olympiadHeroesForClass`:
+
+* **Registration & match guards**: entering the queue or starting a match
+  requires an open competition window, Noblesse status, third-class/main-class
+  and minimum-level eligibility (`olympiadEligible`), and valid phase
+  transitions.
+* **Points floor, stake cap & overflow safety**: point transfers reuse
+  `min (winner / divisor) (loser / divisor)` (total when `divisor = 0`),
+  clamp the loser at zero (`Nat` subtraction), cap the loser's loss at their
+  own stake, cap the winner's balance at `maxPoints`, and never create points
+  above the pre-match sum. Withdraw penalties are likewise floored at zero.
+* **Hero selection uniqueness**: delegated to `C4Spec.Social.olympiadHeroesForClass`,
+  yielding at most one unique winner per main class who meets the minimum
+  matches and wins thresholds (exact ties on points and matches yield none).
+
+All theorems are proved in `C4Spec/Proofs/Olympiad.lean` and audited in
+`C4Spec/CheckAxioms.lean`. -/
+
+namespace C4Spec.Olympiad
+
+open C4Spec.Social
+
+/-- Lifecycle phase of a contestant within an Olympiad period. -/
+inductive OlyPhase where
+  | idle
+  | registered
+  | inMatch
+  | finished
+  deriving DecidableEq, Repr
+
+/-- Per-contestant state tracked by the Olympiad arena FSM. -/
+structure OlyContestant where
+  charId : Nat
+  classId : Nat
+  level : Nat
+  noblesse : Bool
+  thirdClass : Bool
+  mainClass : Bool
+  points : Nat
+  previousPoints : Nat
+  matchCount : Nat
+  wins : Nat
+  losses : Nat
+  phase : OlyPhase
+  deriving DecidableEq, Repr
+
+/-- Project an arena contestant into `C4Spec.Social.OlympiadEntry`. -/
+def OlyContestant.toEntry (c : OlyContestant) : OlympiadEntry :=
+  { noblesse := c.noblesse,
+    thirdClass := c.thirdClass,
+    mainClass := c.mainClass,
+    level := c.level,
+    classId := c.classId,
+    points := c.points,
+    matchCount := c.matchCount,
+    wins := c.wins }
+
+/-- Two-contestant Olympiad arena and period state. -/
+structure OlyState where
+  period : Nat
+  windowOpen : Bool
+  maxPoints : Nat
+  matchActive : Bool
+  a : OlyContestant
+  b : OlyContestant
+  deriving DecidableEq, Repr
+
+/-- Arena FSM actions. `isA = true` selects contestant `a`, `false` selects `b`. -/
+inductive OlyAction where
+  | register (isA : Bool)
+  | withdraw (isA : Bool) (penalty : Nat)
+  | matchStart
+  | matchFinish (aWon : Bool)
+  | resetPeriod
+  deriving DecidableEq, Repr
+
+/-- Total Olympiad stake transfer: `min (winnerPts / divisor) (loserPts / divisor)`,
+returning `0` when `divisor = 0`. Matches `C4Spec.Social.olympiadPointTransfer`
+for positive divisors. -/
+def stakeTransfer (divisor winnerPts loserPts : Nat) : Nat :=
+  if divisor = 0 then 0
+  else min (winnerPts / divisor) (loserPts / divisor)
+
+/-- Apply a stake transfer with a winner cap `maxPoints` and a natural-number
+zero floor for the loser. -/
+def applyStakeUpdate (divisor winnerPts loserPts maxPoints : Nat) : Nat × Nat :=
+  let d := stakeTransfer divisor winnerPts loserPts
+  (min maxPoints (winnerPts + d), loserPts - d)
+
+/-- Deduct a withdrawal/disconnect penalty floored at zero. -/
+def penaltyDeduct (points penalty : Nat) : Nat :=
+  points - min points penalty
+
+/-- Registration guard: competition window open, contestant idle, explicit
+Noblesse check, and `C4Spec.Social.olympiadEligible`. -/
+def canRegister (p : OlympiadParams) (windowOpen : Bool) (c : OlyContestant) : Bool :=
+  windowOpen && decide (c.phase = .idle) && c.noblesse && olympiadEligible p c.toEntry
+
+/-- Match-start guard: competition window open, distinct contestants, both
+registered, both Noblesse, and both `olympiadEligible`. -/
+def canStartMatch (p : OlympiadParams) (windowOpen : Bool)
+    (a b : OlyContestant) : Bool :=
+  windowOpen &&
+    decide (a.charId ≠ b.charId) &&
+    decide (a.phase = .registered) &&
+    decide (b.phase = .registered) &&
+    a.noblesse && b.noblesse &&
+    olympiadEligible p a.toEntry &&
+    olympiadEligible p b.toEntry
+
+/-- Reset a single contestant for a new Olympiad period while recording
+`previousPoints`. -/
+def resetContestant (initialPoints : Nat) (c : OlyContestant) : OlyContestant :=
+  { c with
+    previousPoints := c.points,
+    points := initialPoints,
+    matchCount := 0,
+    wins := 0,
+    losses := 0,
+    phase := .idle }
+
+/-- Arena well-formedness invariant: both balances respect `maxPoints`, and
+`matchActive = true` iff both contestants are in `.inMatch`. -/
+def OlyState.wellFormed (st : OlyState) : Prop :=
+  st.a.points ≤ st.maxPoints ∧
+    st.b.points ≤ st.maxPoints ∧
+    (st.matchActive = true ↔ st.a.phase = .inMatch ∧ st.b.phase = .inMatch)
+
+/-- Single transition step for the Olympiad arena FSM. Returns `none` when an
+action violates a state or eligibility guard. -/
+def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyState :=
+  match act with
+  | .register isA =>
+    if isA then
+      if canRegister p st.windowOpen st.a then
+        some { st with a := { st.a with phase := .registered } }
+      else none
+    else
+      if canRegister p st.windowOpen st.b then
+        some { st with b := { st.b with phase := .registered } }
+      else none
+  | .withdraw isA penalty =>
+    if isA then
+      match st.a.phase with
+      | .registered =>
+        some { st with a := { st.a with phase := .idle } }
+      | .inMatch =>
+        if st.matchActive then
+          some { st with
+            matchActive := false,
+            a := { st.a with
+              points := penaltyDeduct st.a.points penalty,
+              losses := st.a.losses + 1,
+              matchCount := st.a.matchCount + 1,
+              phase := .finished },
+            b := { st.b with
+              phase := .finished } }
+        else none
+      | _ => none
+    else
+      match st.b.phase with
+      | .registered =>
+        some { st with b := { st.b with phase := .idle } }
+      | .inMatch =>
+        if st.matchActive then
+          some { st with
+            matchActive := false,
+            b := { st.b with
+              points := penaltyDeduct st.b.points penalty,
+              losses := st.b.losses + 1,
+              matchCount := st.b.matchCount + 1,
+              phase := .finished },
+            a := { st.a with
+              phase := .finished } }
+        else none
+      | _ => none
+  | .matchStart =>
+    if !st.matchActive && canStartMatch p st.windowOpen st.a st.b then
+      some { st with
+        matchActive := true,
+        a := { st.a with phase := .inMatch },
+        b := { st.b with phase := .inMatch } }
+    else none
+  | .matchFinish aWon =>
+    if st.matchActive &&
+        decide (st.a.phase = .inMatch) && decide (st.b.phase = .inMatch) then
+      if aWon then
+        let (wa, lb) := applyStakeUpdate p.winTransferDivisor st.a.points st.b.points st.maxPoints
+        some { st with
+          matchActive := false,
+          a := { st.a with
+            points := wa,
+            matchCount := st.a.matchCount + 1,
+            wins := st.a.wins + 1,
+            phase := .finished },
+          b := { st.b with
+            points := lb,
+            matchCount := st.b.matchCount + 1,
+            losses := st.b.losses + 1,
+            phase := .finished } }
+      else
+        let (wb, la) := applyStakeUpdate p.winTransferDivisor st.b.points st.a.points st.maxPoints
+        some { st with
+          matchActive := false,
+          a := { st.a with
+            points := la,
+            matchCount := st.a.matchCount + 1,
+            losses := st.a.losses + 1,
+            phase := .finished },
+          b := { st.b with
+            points := wb,
+            matchCount := st.b.matchCount + 1,
+            wins := st.b.wins + 1,
+            phase := .finished } }
+    else none
+  | .resetPeriod =>
+    if !st.matchActive then
+      some { st with
+        period := st.period + 1,
+        matchActive := false,
+        a := resetContestant (min st.maxPoints p.initialPoints) st.a,
+        b := resetContestant (min st.maxPoints p.initialPoints) st.b }
+    else none
+
+/-- Total step helper used for multi-step traces: rejected actions leave the
+state unchanged. -/
+def olyStepTotal (p : OlympiadParams) (st : OlyState) (act : OlyAction) : OlyState :=
+  (olyStep p st act).getD st
+
+/-- Class hero selection delegated to `C4Spec.Social.olympiadHeroesForClass`. -/
+def selectClassHero (p : OlympiadParams) (entries : List OlympiadEntry)
+    (classId : Nat) : List OlympiadEntry :=
+  olympiadHeroesForClass p entries classId
+
+end C4Spec.Olympiad
