@@ -402,7 +402,7 @@ fn oracle_geodata_obelisk_and_serpentine_string_pull_preserve_walkability() {
     //    so NativeGeodata::find_path preserves full wall-safe routing without blind
     //    index thinning through walls. Outer walls at by = 9 and by = 15 enclose the
     //    corridor; 18 internal walls at bx = 20, 22, ..., 54 with alternating 1-block
-    //    gaps force ~36 corners well under max_nodes=8000 (1 block = 8x8 cells).
+    //    gaps force ~36 corners well under max_nodes=24000 (1 block = 8x8 cells).
     let mut geo_maze = NativeGeodata::new(PathBuf::from("/nonexistent-oracle-geodata"));
     let (idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| {
         if !(18..=56).contains(&bx) || !(9..=15).contains(&by) {

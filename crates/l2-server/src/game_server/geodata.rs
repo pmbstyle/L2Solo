@@ -252,6 +252,74 @@ impl NativeGeodata {
         self.world.floor_z(x, y, z)
     }
 
+    /// Snaps a waypoint to the nearest walkable stand point outside virtual
+    /// obstacles (probing cardinal/diagonal rings `32..=128u`). When the origin
+    /// region is loaded, probes the origin and ring neighbors at `max_z_diff = 128`
+    /// first (without lazy-loading adjacent regions from disk) so waypoints on
+    /// raised flat/walkable-top walls snap down to nearby ground rather than onto
+    /// a wall or roof. Only falls back to `u32::MAX` Z tolerance on the origin
+    /// cell (still rejecting `nswe == 0` closed cells) if no ground-level neighbor
+    /// exists, handling steep open hills/valleys. Returns `None` if no loaded
+    /// walkable cell exists within range; returns `Some((x, y, z))` when the
+    /// origin region is unloaded and outside virtual obstacles.
+    pub(super) fn nearest_walkable_point(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> Option<(i32, i32, i32)> {
+        let origin_loaded = self.has_region_for(x, y);
+        let in_virtual = self.world.is_in_virtual_obstacle(x, y);
+        if !origin_loaded && !in_virtual {
+            return Some((x, y, z));
+        }
+        if origin_loaded && !in_virtual && self.world.stand_point_walkable(x, y, z, 128) == Some(true) {
+            let fz = self.world.floor_z(x, y, z).unwrap_or(z);
+            return Some((x, y, fz));
+        }
+        const DIRS: [(i32, i32); 8] = [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ];
+        for radius in [32i32, 64, 96, 128] {
+            for (dx, dy) in DIRS {
+                let cx = x.saturating_add(dx.saturating_mul(radius));
+                let cy = y.saturating_add(dy.saturating_mul(radius));
+                if self.world.is_in_virtual_obstacle(cx, cy) {
+                    continue;
+                }
+                let neighbor_loaded = self.world.has_loaded_region(cx, cy);
+                if origin_loaded {
+                    if !neighbor_loaded {
+                        continue;
+                    }
+                } else if !neighbor_loaded {
+                    return Some((cx, cy, z));
+                }
+                if self.world.stand_point_walkable(cx, cy, z, 128) == Some(true) {
+                    let fz = self.world.floor_z(cx, cy, z).unwrap_or(z);
+                    return Some((cx, cy, fz));
+                }
+            }
+        }
+        // Only fall back to wide Z tolerance when no ground-level neighbor exists
+        // (steep open terrain >128u off interpolated Z, never raised walls beside ground).
+        if origin_loaded
+            && !in_virtual
+            && self.world.stand_point_walkable(x, y, z, u32::MAX) == Some(true)
+        {
+            let fz = self.world.floor_z(x, y, z).unwrap_or(z);
+            return Some((x, y, fz));
+        }
+        None
+    }
+
     /// Checks line of sight between two world points, lazy-loading crossed
     /// `.l2j` regions on demand. Missing regions return `true` so servers
     /// without geodata files remain playable.
@@ -371,10 +439,10 @@ impl NativeGeodata {
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
         let opts = FindPathOptions {
-            max_nodes: 8_000,
+            max_nodes: 24_000,
             goal_radius: 48.0,
             goal_z_tolerance: 128.0,
-            heuristic_weight: 1.0,
+            heuristic_weight: 1.25,
             preserve_turns: false,
         };
         let barriers = DynamicBarriers {
@@ -536,5 +604,88 @@ mod tests {
             )
             .unwrap();
         assert!(!geo2.is_walkable_stand_point(64, 64, -200));
+    }
+
+    #[test]
+    fn nearest_walkable_point_snaps_off_wall_and_respects_loaded_regions() {
+        let mut geo = NativeGeodata::new(PathBuf::from("/nonexistent-geodata-dir"));
+        // Build region (20, 18) with floor z=-200 and a closed complex-block (nswe=0)
+        // wall at block (0, 7) (x=0..127, y=896..1023) plus a 3x3 closed complex wall
+        // at blocks (1..=3, 1..=3) (x=128..511, y=128..511) for None testing.
+        let mut index = vec![0i32; BLOCKS];
+        let fz = (-200i16).to_le_bytes();
+        let mut bytes = vec![0u8, fz[0], fz[1]];
+        let closed_offset = bytes.len() as i32;
+        bytes.push(1u8); // complex block
+        let closed_cell: i16 = (-200i16) << 1; // nswe = 0
+        for _ in 0..64 {
+            bytes.extend_from_slice(&closed_cell.to_le_bytes());
+        }
+        index[(0usize << 8) + 7] = closed_offset;
+        for bx in 1..=3usize {
+            for by in 1..=3usize {
+                index[(bx << 8) + by] = closed_offset;
+            }
+        }
+        geo.register_test_region(20, 18, index, bytes).unwrap();
+
+        // Border wall at (0, 900, -200) with region (19, 18) unloaded must snap
+        // strictly inside loaded region (20, 18) (x >= 0), never into x < 0.
+        assert!(!geo.is_walkable_stand_point(0, 900, -200));
+        let snapped = geo
+            .nearest_walkable_point(0, 900, -200)
+            .expect("border wall must snap into loaded region (20, 18)");
+        assert!(snapped.0 >= 0, "must not snap across border into unloaded region (got {snapped:?})");
+        assert!(geo.has_region_for(snapped.0, snapped.1));
+        assert!(geo.is_walkable_stand_point(snapped.0, snapped.1, snapped.2));
+
+        // Open terrain with >128u Z mismatch snaps cleanly to floor_z=-200
+        // (no ground-level neighbor within 128u).
+        assert_eq!(
+            geo.nearest_walkable_point(700, 900, -500),
+            Some((700, 900, -200))
+        );
+
+        // Raised flat wall block (btype=0, nswe=15, wall_z=200) beside ground=-200
+        // must snap OFF the wall down to floor=-200 (never accept wall_z=200).
+        let (f_idx, f_bytes) = NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        geo.register_test_region(20, 18, f_idx, f_bytes).unwrap();
+        let off_flat_wall = geo
+            .nearest_walkable_point(900, 900, -200)
+            .expect("flat wall beside ground must snap off wall");
+        assert_eq!(off_flat_wall.2, -200, "must snap down to ground=-200, not raised wall_z=200");
+        assert!(geo.is_walkable_stand_point(off_flat_wall.0, off_flat_wall.1, off_flat_wall.2));
+        // Restore complex-wall fixture for surrounded None assertion below.
+        let mut index = vec![0i32; BLOCKS];
+        let fz = (-200i16).to_le_bytes();
+        let mut bytes = vec![0u8, fz[0], fz[1]];
+        let closed_offset = bytes.len() as i32;
+        bytes.push(1u8);
+        let closed_cell: i16 = (-200i16) << 1;
+        for _ in 0..64 {
+            bytes.extend_from_slice(&closed_cell.to_le_bytes());
+        }
+        for bx in 1..=3usize {
+            for by in 1..=3usize {
+                index[(bx << 8) + by] = closed_offset;
+            }
+        }
+        geo.register_test_region(20, 18, index, bytes).unwrap();
+
+        // Surrounded closed complex-block center returns None (fast-rejects A*).
+        assert_eq!(geo.nearest_walkable_point(320, 320, -200), None);
+
+        // Unloaded region outside virtual obstacle returns input verbatim.
+        assert_eq!(
+            geo.nearest_walkable_point(170_000, 170_000, -3_000),
+            Some((170_000, 170_000, -3_000))
+        );
+
+        // Unloaded origin inside a virtual obstacle (TI obelisk edge) nudges outside.
+        assert!(geo.world.is_in_virtual_obstacle(-83_980, 243_037));
+        let escaped = geo
+            .nearest_walkable_point(-83_980, 243_037, -3_730)
+            .expect("unloaded virtual-obstacle point should nudge outside");
+        assert!(!geo.world.is_in_virtual_obstacle(escaped.0, escaped.1));
     }
 }

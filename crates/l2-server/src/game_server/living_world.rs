@@ -205,6 +205,15 @@ pub(super) struct BotState {
     pub move_stalled_samples: u8,
     pub observing_raid: Option<u32>,
     pub route: Vec<(i32, i32, i32)>,
+    /// Next timestamp when a stationary hot idle/resting/shopping bot may start
+    /// a bounded ambient stroll inside its town plaza.
+    pub next_ambient_move_ms: i64,
+    /// True after cold->hot promotion until the bot's geodata region is loaded
+    /// and a one-time floor/obstacle stand-point snap completes.
+    pub needs_geo_snap: bool,
+    /// Monotonic counter incremented on every floor/obstacle snap so stale
+    /// pre-snap `GeodataResult` responses are discarded cleanly.
+    pub geo_snap_epoch: u32,
     /// Preserved unknown keys from `bot_life_state.statsJson` (e.g. `craftShop`,
     /// `equipmentPlan`, `travel`, `tradeMeeting`, `partyRequest`) so periodic
     /// persistence never wipes fields owned by other subsystems or virtual columns.
@@ -348,6 +357,11 @@ struct GeodataRequest {
     target: GeodataTarget,
     from: (i32, i32, i32),
     to: (i32, i32, i32),
+    /// When true, `to` is an intermediate town/progressive segment toward
+    /// the bot's final goal (worker snaps `to` onto walkable floor before A*).
+    segmented: bool,
+    /// Bot's `geo_snap_epoch` at dispatch time (`0` for castle requests).
+    snap_epoch: u32,
 }
 
 #[derive(Debug)]
@@ -355,6 +369,10 @@ struct GeodataResult {
     target: GeodataTarget,
     route: Option<Vec<(i32, i32, i32)>>,
     missing_regions: Vec<(i32, i32)>,
+    /// Snapped segment endpoint when the request was segmented (`Some(seg)`).
+    segment_to: Option<(i32, i32, i32)>,
+    /// Bot's `geo_snap_epoch` captured at dispatch time (`0` for castle requests).
+    snap_epoch: u32,
 }
 
 fn scan_available_geo_regions(dir: &std::path::Path) -> HashSet<(i32, i32)> {
@@ -454,6 +472,330 @@ fn bot_final_goal(bot: &BotState) -> (i32, i32, i32) {
         .last()
         .copied()
         .unwrap_or((bot.target_x, bot.target_y, bot.target_z))
+}
+
+/// Relocates a newly promoted hot bot onto a nearby walkable geodata stand
+/// point (or snaps its Z to the floor) when its current region is loaded and
+/// its position is unwalkable or inside a virtual obstacle. Leaves coordinates
+/// untouched when the region is not loaded (graceful no-geodata fallback).
+fn snap_bot_to_walkable_stand_point(
+    bot: &mut BotState,
+    gw: &l2_geodata_core::GeodataWorld,
+    loaded_regions: &HashSet<(i32, i32)>,
+) -> bool {
+    let key = (
+        l2_geodata_core::region_x_of(bot.loc_x),
+        l2_geodata_core::region_y_of(bot.loc_y),
+    );
+    let in_virtual = gw.is_in_virtual_obstacle(bot.loc_x, bot.loc_y);
+    let region_loaded = loaded_regions.contains(&key);
+    if !in_virtual && !region_loaded {
+        return false;
+    }
+    if !in_virtual
+        && gw.stand_point_walkable(bot.loc_x, bot.loc_y, bot.loc_z, 128) == Some(true)
+    {
+        if let Some(fz) = gw.floor_z(bot.loc_x, bot.loc_y, bot.loc_z) {
+            if fz != bot.loc_z {
+                bot.loc_z = fz;
+                bot.move_from.2 = fz;
+                return true;
+            }
+        }
+        return false;
+    }
+    const DIRS: [(i32, i32); 8] = [
+        (1, 0),
+        (-1, 0),
+        (0, 1),
+        (0, -1),
+        (1, 1),
+        (1, -1),
+        (-1, 1),
+        (-1, -1),
+    ];
+    for radius in [32i32, 64, 96, 128, 160, 224, 288] {
+        for (dx, dy) in DIRS {
+            let cx = bot.loc_x.saturating_add(dx.saturating_mul(radius));
+            let cy = bot.loc_y.saturating_add(dy.saturating_mul(radius));
+            if gw.is_in_virtual_obstacle(cx, cy) {
+                continue;
+            }
+            let ckey = (
+                l2_geodata_core::region_x_of(cx),
+                l2_geodata_core::region_y_of(cy),
+            );
+            if !loaded_regions.contains(&ckey) {
+                if !region_loaded {
+                    bot.loc_x = cx;
+                    bot.loc_y = cy;
+                    bot.move_from = (cx, cy, bot.loc_z);
+                    return true;
+                }
+                continue;
+            }
+            if gw.stand_point_walkable(cx, cy, bot.loc_z, 128) == Some(true) {
+                let cz = gw.floor_z(cx, cy, bot.loc_z).unwrap_or(bot.loc_z);
+                bot.loc_x = cx;
+                bot.loc_y = cy;
+                bot.loc_z = cz;
+                bot.move_from = (cx, cy, cz);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Picks a short bounded ambient stroll point inside the bot's town plaza
+/// (respecting margin, holes, virtual obstacles, and loaded geodata).
+fn pick_ambient_town_point(
+    bot: &BotState,
+    now_ms: i64,
+    geo_world: Option<&l2_geodata_core::GeodataWorld>,
+    available_regions: &HashSet<(i32, i32)>,
+    loaded_regions: &HashSet<(i32, i32)>,
+) -> Option<(i32, i32, i32)> {
+    let plaza = find_plaza(&bot.town).or_else(|| find_plaza(&bot.current_region))?;
+    let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
+    for attempt in 0..8u64 {
+        let seed = hash64(
+            (bot.id as u64).wrapping_mul(0x9e37_79b9) ^ (now_ms as u64) ^ (attempt << 13),
+        );
+        let angle = ((seed & 0xffff) as f64 / 65536.0) * std::f64::consts::TAU;
+        let dist = 120.0 + (((seed >> 16) & 0xff) as f64 / 255.0) * 240.0;
+        let tx = (f64::from(bot.loc_x) + angle.cos() * dist).round() as i32;
+        let ty = (f64::from(bot.loc_y) + angle.sin() * dist).round() as i32;
+        if !l2_bot_ops_core::shop_places::is_stall_area_at(plaza, f64::from(tx), f64::from(ty)) {
+            continue;
+        }
+        let mut tz = plaza.loc_z;
+        if let Some(gw) = geo_world {
+            if gw.is_in_virtual_obstacle(tx, ty) {
+                continue;
+            }
+            let key = (
+                l2_geodata_core::region_x_of(tx),
+                l2_geodata_core::region_y_of(ty),
+            );
+            if loaded_regions.contains(&key) {
+                tz = gw.floor_z(tx, ty, bot.loc_z).unwrap_or(tz);
+            }
+            if check_bot_segment_with_world(gw, available_regions, loaded_regions, cur, (tx, ty, tz))
+                != SegmentCheck::Clear
+            {
+                continue;
+            }
+        }
+        return Some((tx, ty, tz));
+    }
+    None
+}
+
+/// Computes the next bounded town/gate or progressive geodata segment target
+/// from `from` toward `goal`, reusing `l2-bot-ops-core::town_nav` and
+/// `l2-bot-travel-core::travel_ways` so hot bots never ask A* to pathfind
+/// 20,000+ units across town walls and multiple regions in a single query.
+fn next_geodata_segment_target(from: (i32, i32, i32), goal: (i32, i32, i32)) -> (i32, i32, i32) {
+    use l2_bot_ops_core::town_nav::{
+        self, FastRouteStep, Gate, Loc, RouteStep, PROGRESSIVE_SEGMENT_DISTANCE,
+        PROGRESSIVE_SEGMENT_MIN_REMAINDER,
+    };
+    use l2_bot_travel_core::travel_ways;
+
+    let from_loc = Loc::new(f64::from(from.0), f64::from(from.1), f64::from(from.2));
+    let goal_loc = Loc::new(f64::from(goal.0), f64::from(goal.1), f64::from(goal.2));
+    let to_gate = |town_idx: usize, entering: bool| -> Option<Gate> {
+        let town_name = town_nav::TOWNS.get(town_idx)?.name;
+        let idx = travel_ways::best_gate_idx(
+            town_name,
+            from_loc.loc_x,
+            from_loc.loc_y,
+            goal_loc.loc_x,
+            goal_loc.loc_y,
+            entering,
+        );
+        if idx < 0 {
+            return None;
+        }
+        let spec = travel_ways::gates_for(town_name).get(idx as usize)?;
+        Some(Gate {
+            inside: Loc::new(spec.inside[0], spec.inside[1], spec.inside[2]),
+            passage: Loc::new(spec.passage[0], spec.passage[1], spec.passage[2]),
+            outside: Loc::new(spec.outside[0], spec.outside[1], spec.outside[2]),
+        })
+    };
+    let resolve_step = |step: RouteStep, target_loc: Loc, gate: Option<Gate>| -> Loc {
+        match step {
+            RouteStep::Target => target_loc,
+            RouteStep::GateInside => gate.map_or(target_loc, |g| g.inside),
+            RouteStep::GatePassage => gate.map_or(target_loc, |g| g.passage),
+            RouteStep::GateOutside => gate.map_or(target_loc, |g| g.outside),
+            RouteStep::Point(pt) => pt,
+        }
+    };
+    let mut step_loc = match town_nav::route_step_fast(from_loc, goal_loc) {
+        FastRouteStep::NeedExitGate(fi) => {
+            let gate = to_gate(fi, false);
+            let raw = resolve_step(
+                town_nav::route_step_with_towns(from_loc, goal_loc, Some(fi), None, gate),
+                goal_loc,
+                gate,
+            );
+            let d = flat_dist(from_loc.loc_x, from_loc.loc_y, raw.loc_x, raw.loc_y);
+            if d > 1_500.0 {
+                // Keep `raw` (the selected gate waypoint) when no better interior
+                // street node exists; substituting `goal_loc` would cut across walls.
+                if let Some(town) = town_nav::TOWNS.get(fi) {
+                    resolve_step(
+                        town_nav::choose_next_town_step(town, from_loc, raw),
+                        raw,
+                        gate,
+                    )
+                } else {
+                    raw
+                }
+            } else {
+                raw
+            }
+        }
+        FastRouteStep::NeedEntryGate(ti) => {
+            let gate = to_gate(ti, true);
+            // From outside the town, step straight toward the entry gate (never
+            // search interior walled street nodes); progressive_waypoint below
+            // bounds long exterior approaches.
+            resolve_step(
+                town_nav::route_step_with_towns(from_loc, goal_loc, None, Some(ti), gate),
+                goal_loc,
+                gate,
+            )
+        }
+        FastRouteStep::Point(pt) => pt,
+        FastRouteStep::Target => goal_loc,
+    };
+    let step_dist = flat_dist(from_loc.loc_x, from_loc.loc_y, step_loc.loc_x, step_loc.loc_y);
+    if step_dist > PROGRESSIVE_SEGMENT_DISTANCE + PROGRESSIVE_SEGMENT_MIN_REMAINDER {
+        step_loc = town_nav::progressive_waypoint(from_loc, step_loc);
+    }
+    (
+        step_loc.loc_x.round() as i32,
+        step_loc.loc_y.round() as i32,
+        step_loc.loc_z.round() as i32,
+    )
+}
+
+/// Advances one gate step when a bot is already standing at a snapped gate
+/// waypoint (within `nearest_walkable_point` diagonal radius + A* `goal_radius`
+/// = `229u`, bounded at `240u`) so snapped gate waypoints never stall behind
+/// `town_nav`'s tighter unsnapped gate-advancement radii (`80u` / `140u`).
+fn next_gate_step_after_snapped(cur: (i32, i32, i32), goal: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+    use l2_bot_ops_core::town_nav::{self, FastRouteStep, Loc};
+    use l2_bot_travel_core::travel_ways;
+
+    const SNAP_ADVANCE_RADIUS: f64 = 240.0;
+    let from_loc = Loc::new(f64::from(cur.0), f64::from(cur.1), f64::from(cur.2));
+    let goal_loc = Loc::new(f64::from(goal.0), f64::from(goal.1), f64::from(goal.2));
+    let (town_idx, entering) = match town_nav::route_step_fast(from_loc, goal_loc) {
+        FastRouteStep::NeedExitGate(fi) => (fi, false),
+        FastRouteStep::NeedEntryGate(ti) => (ti, true),
+        _ => return None,
+    };
+    let town_name = town_nav::TOWNS.get(town_idx)?.name;
+    let gate_idx = travel_ways::best_gate_idx(
+        town_name,
+        from_loc.loc_x,
+        from_loc.loc_y,
+        goal_loc.loc_x,
+        goal_loc.loc_y,
+        entering,
+    );
+    if gate_idx < 0 {
+        return None;
+    }
+    let spec = travel_ways::gates_for(town_name).get(gate_idx as usize)?;
+    let ordered = if entering {
+        [spec.outside, spec.passage, spec.inside]
+    } else {
+        [spec.inside, spec.passage, spec.outside]
+    };
+    // Match the closest gate waypoint within SNAP_ADVANCE_RADIUS and return the
+    // strictly following step (or `goal` after the final step of the gate).
+    let mut matched: Option<(usize, f64)> = None;
+    for (i, pt) in ordered.iter().enumerate() {
+        let d = flat_dist(from_loc.loc_x, from_loc.loc_y, pt[0], pt[1]);
+        if d <= SNAP_ADVANCE_RADIUS && matched.is_none_or(|(_, best)| d < best) {
+            matched = Some((i, d));
+        }
+    }
+    let (step_idx, _) = matched?;
+    let next = if step_idx + 1 < ordered.len() {
+        let p = ordered[step_idx + 1];
+        (p[0].round() as i32, p[1].round() as i32, p[2].round() as i32)
+    } else {
+        // Use progressive segmentation instead of validating a raw distant goal
+        // straight-line when leaving the final gate waypoint.
+        let wp = town_nav::progressive_waypoint(from_loc, goal_loc);
+        (
+            wp.loc_x.round() as i32,
+            wp.loc_y.round() as i32,
+            wp.loc_z.round() as i32,
+        )
+    };
+    if flat_dist(f64::from(cur.0), f64::from(cur.1), f64::from(next.0), f64::from(next.1)) > 48.0 {
+        Some(next)
+    } else {
+        None
+    }
+}
+
+/// Shared handler for non-progressing segmented `GeodataResult` responses:
+/// attempts to advance one snapped gate step (matching `Clear`/`NeedsRegion`/
+/// `Blocked`) before falling back to `GEODATA_RETRY_BACKOFF_MS`.
+#[allow(clippy::too_many_arguments)]
+fn handle_non_progressing_segmented_bot(
+    bot: &mut BotState,
+    bot_id: i64,
+    cur: (i32, i32, i32),
+    goal: (i32, i32, i32),
+    now_ms: i64,
+    gw: Option<&l2_geodata_core::GeodataWorld>,
+    avail: &HashSet<(i32, i32)>,
+    loaded: &HashSet<(i32, i32)>,
+    geo_failed_until: &mut HashMap<i64, ((i32, i32, i32), i64)>,
+) {
+    if let Some(next_gate) = next_gate_step_after_snapped(cur, goal) {
+        let seg = match gw {
+            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, next_gate),
+            None => SegmentCheck::Clear,
+        };
+        match seg {
+            SegmentCheck::Clear => {
+                geo_failed_until.remove(&bot_id);
+                bot.target_x = next_gate.0;
+                bot.target_y = next_gate.1;
+                bot.target_z = next_gate.2;
+                bot.route.clear();
+                if next_gate != goal {
+                    bot.route.push(goal);
+                }
+                start_bot_leg(bot, now_ms);
+                return;
+            }
+            SegmentCheck::NeedsRegion => {
+                bot.move_from = cur;
+                bot.move_started_ms = now_ms;
+                bot.move_ends_ms = now_ms;
+                reset_move_progress(bot, now_ms);
+                return;
+            }
+            SegmentCheck::Blocked => {}
+        }
+    }
+    geo_failed_until.insert(
+        bot_id,
+        (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)),
+    );
+    hold_or_stop_bot(bot, now_ms);
 }
 
 fn check_bot_segment_with_world(
@@ -1018,6 +1360,9 @@ fn make_bot_with_class(
         move_stalled_samples: 0,
         observing_raid: None,
         route: Vec::new(),
+        next_ambient_move_ms: now_ms,
+        needs_geo_snap: false,
+        geo_snap_epoch: 0,
         extra_stats: serde_json::Map::new(),
         afk_shop: None,
     };
@@ -1676,6 +2021,9 @@ impl LivingWorld {
                 move_stalled_samples: 0,
                 observing_raid: None,
                 route: Vec::new(),
+                next_ambient_move_ms: now_ms,
+                needs_geo_snap: false,
+                geo_snap_epoch: 0,
                 extra_stats: restored_extra_stats,
                 afk_shop: None,
             };
@@ -2154,13 +2502,31 @@ impl LivingWorld {
                         };
                         let mut reported_missing = HashSet::new();
                         while let Ok(request) = req_rx.recv() {
-                            let route = geo.find_path(request.from, request.to);
+                            let (route, segment_to) = if request.segmented {
+                                match geo.nearest_walkable_point(
+                                    request.to.0,
+                                    request.to.1,
+                                    request.to.2,
+                                ) {
+                                    Some(snapped) => (
+                                        geo.find_path(request.from, snapped),
+                                        Some(snapped),
+                                    ),
+                                    // Fast-reject unwalkable segmented waypoints instead of
+                                    // exhausting 24k A* nodes into a solid obstacle interior.
+                                    None => (None, Some(request.to)),
+                                }
+                            } else {
+                                (geo.find_path(request.from, request.to), None)
+                            };
                             let missing_regions = geo.drain_new_missing_regions(&mut reported_missing);
                             if res_tx
                                 .send(GeodataResult {
                                     target: request.target,
                                     route,
                                     missing_regions,
+                                    segment_to,
+                                    snap_epoch: request.snap_epoch,
                                 })
                                 .is_err()
                             {
@@ -2322,9 +2688,15 @@ impl LivingWorld {
             self.drain_pending_spawns(world, store, now_ms, config.effective_max_level());
         }
 
+        // Refresh cached geodata view once per tick before cold->hot activation
+        // and hot-bot movement so both share the same loaded region snapshot.
+        self.sync_tick_geo_world();
+
         // Hot/cold "flashlight": players promote nearby bots to hot actors.
         let activation = config.bot_population.activation_radius.max(0.0);
         let activation_sq = activation * activation;
+        let act_geo_world = self.tick_geo_world.as_ref();
+        let act_loaded = &self.tick_geo_loaded;
         for bot in &mut self.bots {
             let mut near = false;
             let bx = f64::from(bot.loc_x);
@@ -2344,13 +2716,56 @@ impl LivingWorld {
             } else {
                 "cold".to_string()
             };
-            // On cold->hot promotion, clear any unvalidated cold leg timer so the
-            // hot-bot geodata loop verifies or reroutes before walking/broadcasting.
+            // On cold->hot promotion, arm a one-time floor/obstacle snap (retried
+            // automatically once the bot's `.l2j` region finishes loading into
+            // `tick_geo_loaded`) and clear unvalidated cold leg timers.
             if !was_hot && now_hot {
+                bot.needs_geo_snap = !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion";
                 bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                 bot.move_started_ms = now_ms;
                 bot.move_ends_ms = now_ms;
                 reset_move_progress(bot, now_ms);
+            } else if !now_hot {
+                bot.needs_geo_snap = false;
+            }
+            if now_hot && bot.needs_geo_snap && !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion" {
+                if let Some(gw) = act_geo_world {
+                    let key = (
+                        l2_geodata_core::region_x_of(bot.loc_x),
+                        l2_geodata_core::region_y_of(bot.loc_y),
+                    );
+                    let old_loc = (bot.loc_x, bot.loc_y);
+                    let region_loaded = act_loaded.contains(&key);
+                    let in_virtual = gw.is_in_virtual_obstacle(bot.loc_x, bot.loc_y);
+                    if region_loaded || in_virtual {
+                        if snap_bot_to_walkable_stand_point(bot, gw, act_loaded) {
+                            bot.geo_snap_epoch = bot.geo_snap_epoch.wrapping_add(1);
+                            if (bot.target_x, bot.target_y) == old_loc {
+                                bot.target_x = bot.loc_x;
+                                bot.target_y = bot.loc_y;
+                                bot.target_z = bot.loc_z;
+                            }
+                            bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                            bot.move_started_ms = now_ms;
+                            bot.move_ends_ms = now_ms;
+                            reset_move_progress(bot, now_ms);
+                        }
+                        let post_key = (
+                            l2_geodata_core::region_x_of(bot.loc_x),
+                            l2_geodata_core::region_y_of(bot.loc_y),
+                        );
+                        if act_loaded.contains(&post_key)
+                            || !self.available_geo_regions.contains(&post_key)
+                        {
+                            bot.needs_geo_snap = false;
+                        }
+                    } else if !self.available_geo_regions.contains(&key) {
+                        // Missing region / no-geodata mode: stop polling every tick.
+                        bot.needs_geo_snap = false;
+                    }
+                } else {
+                    bot.needs_geo_snap = false;
+                }
             }
         }
 
@@ -2564,10 +2979,8 @@ impl LivingWorld {
             }
         }
 
-        // Refresh cached geodata view, drain completed async routes, and dispatch
-        // due shared castle route requests BEFORE the per-bot hot loop so siege
-        // routing is never starved by 256+ blocked hot bots.
-        self.sync_tick_geo_world();
+        // Drain completed async routes and dispatch due shared castle route requests
+        // BEFORE the per-bot hot loop so siege routing is never starved by 256+ blocked hot bots.
         self.drain_geodata_results();
         if now_ms >= self.next_siege_tick_ms {
             self.tick_sieges(config, now_ms);
@@ -2656,6 +3069,29 @@ impl LivingWorld {
                     bot.target_y = next.1;
                     bot.target_z = next.2;
                 }
+                if (bot.loc_x, bot.loc_y) == (bot.target_x, bot.target_y)
+                    && bot.route.is_empty()
+                    && matches!(bot.activity.as_str(), "idle" | "resting" | "shopping")
+                    && !l2_world_data::restart::closes_towns(bot.karma)
+                    && now_ms >= bot.next_ambient_move_ms
+                {
+                    let cooldown =
+                        6_000 + (hash64(bot.id as u64 ^ (now_ms as u64)) % 6_001) as i64;
+                    bot.next_ambient_move_ms = now_ms.saturating_add(cooldown);
+                    if let Some((tx, ty, tz)) = pick_ambient_town_point(
+                        bot,
+                        now_ms,
+                        geo_world,
+                        avail_regions,
+                        loaded_regions,
+                    ) {
+                        bot.target_x = tx;
+                        bot.target_y = ty;
+                        bot.target_z = tz;
+                        start_bot_leg(bot, now_ms);
+                        continue;
+                    }
+                }
                 if (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y) {
                     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                     let next_tgt = (bot.target_x, bot.target_y, bot.target_z);
@@ -2690,13 +3126,17 @@ impl LivingWorld {
                             continue;
                         }
                         if pending_geo.insert(bot.id) {
+                            let seg_to = next_geodata_segment_target(cur, goal);
+                            let segmented = seg_to != goal;
                             let req = GeodataRequest {
                                 target: GeodataTarget::Bot {
                                     bot_id: bot.id,
                                     goal,
                                 },
                                 from: cur,
-                                to: goal,
+                                to: seg_to,
+                                segmented,
+                                snap_epoch: bot.geo_snap_epoch,
                             };
                             match tx.try_send(req) {
                                 Ok(()) => {}
@@ -3424,7 +3864,7 @@ impl LivingWorld {
                     {
                         continue;
                     }
-                    if bot_final_goal(bot) != goal {
+                    if bot_final_goal(bot) != goal || result.snap_epoch != bot.geo_snap_epoch {
                         continue;
                     }
                     let Some(mut pts) = result.route else {
@@ -3460,6 +3900,32 @@ impl LivingWorld {
                         }
                     }
                     if !pts.is_empty() {
+                        let is_segmented = result.segment_to.is_some_and(|seg_to| seg_to != goal);
+                        let non_progressing = is_segmented
+                            && pts.len() == 1
+                            && flat_dist(
+                                f64::from(cur.0),
+                                f64::from(cur.1),
+                                f64::from(pts[0].0),
+                                f64::from(pts[0].1),
+                            ) <= 48.0;
+                        if non_progressing {
+                            handle_non_progressing_segmented_bot(
+                                bot,
+                                bot_id,
+                                cur,
+                                goal,
+                                now_ms,
+                                gw,
+                                avail,
+                                loaded,
+                                &mut self.geo_failed_until,
+                            );
+                            continue;
+                        }
+                        if is_segmented && pts.last() != Some(&goal) {
+                            pts.push(goal);
+                        }
                         let first = pts.remove(0);
                         let seg = match gw {
                             Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, first),
@@ -3489,13 +3955,39 @@ impl LivingWorld {
                             }
                         }
                     } else if let Some(w) = gw {
-                        match check_bot_segment_with_world(w, avail, loaded, cur, goal) {
+                        let leg_target = result.segment_to.unwrap_or(goal);
+                        let is_segmented = leg_target != goal;
+                        let non_progressing = is_segmented
+                            && flat_dist(
+                                f64::from(cur.0),
+                                f64::from(cur.1),
+                                f64::from(leg_target.0),
+                                f64::from(leg_target.1),
+                            ) <= 48.0;
+                        if non_progressing {
+                            handle_non_progressing_segmented_bot(
+                                bot,
+                                bot_id,
+                                cur,
+                                goal,
+                                now_ms,
+                                gw,
+                                avail,
+                                loaded,
+                                &mut self.geo_failed_until,
+                            );
+                            continue;
+                        }
+                        match check_bot_segment_with_world(w, avail, loaded, cur, leg_target) {
                             SegmentCheck::Clear => {
                                 self.geo_failed_until.remove(&bot_id);
-                                bot.target_x = goal.0;
-                                bot.target_y = goal.1;
-                                bot.target_z = goal.2;
+                                bot.target_x = leg_target.0;
+                                bot.target_y = leg_target.1;
+                                bot.target_z = leg_target.2;
                                 bot.route.clear();
+                                if is_segmented {
+                                    bot.route.push(goal);
+                                }
                                 start_bot_leg(bot, now_ms);
                             }
                             SegmentCheck::NeedsRegion => {
@@ -3515,11 +4007,15 @@ impl LivingWorld {
                             }
                         }
                     } else {
+                        let leg_target = result.segment_to.unwrap_or(goal);
                         self.geo_failed_until.remove(&bot_id);
-                        bot.target_x = goal.0;
-                        bot.target_y = goal.1;
-                        bot.target_z = goal.2;
+                        bot.target_x = leg_target.0;
+                        bot.target_y = leg_target.1;
+                        bot.target_z = leg_target.2;
                         bot.route.clear();
+                        if leg_target != goal {
+                            bot.route.push(goal);
+                        }
                         start_bot_leg(bot, now_ms);
                     }
                 }
@@ -3650,6 +4146,8 @@ impl LivingWorld {
                                     target: GeodataTarget::Castle(castle_id),
                                     from,
                                     to: (hx, hy, hz),
+                                    segmented: false,
+                                    snap_epoch: 0,
                                 }) {
                                     Ok(()) => {
                                         self.sieges[index].route_requested = true;
@@ -3712,6 +4210,8 @@ impl LivingWorld {
                                 target: GeodataTarget::Castle(castle_id),
                                 from,
                                 to: (hx, hy, hz),
+                                segmented: false,
+                                snap_epoch: 0,
                             }) {
                                 Ok(()) => {
                                     self.sieges[index].route_requested = true;
@@ -4693,6 +5193,9 @@ mod tests {
             move_stalled_samples: 0,
             observing_raid: None,
             route: Vec::new(),
+            next_ambient_move_ms: 0,
+            needs_geo_snap: false,
+            geo_snap_epoch: 0,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
         }
@@ -5890,6 +6393,8 @@ mod tests {
                 target: GeodataTarget::Castle(1),
                 route: Some(vec![(120, 120, -200)]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         drop(req_rx);
@@ -6099,6 +6604,8 @@ mod tests {
                 target: GeodataTarget::Castle(7),
                 route: None,
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6113,6 +6620,8 @@ mod tests {
                 target: GeodataTarget::Castle(7),
                 route: Some(vec![(1_050, 900, -200)]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6141,6 +6650,8 @@ mod tests {
                 },
                 route: Some(vec![(800, 884, -200), (1_100, 900, -200)]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6162,6 +6673,8 @@ mod tests {
                 },
                 route: Some(vec![(800, 884, -200), (800, 700, -200)]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6184,6 +6697,8 @@ mod tests {
                 },
                 route: Some(vec![]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6206,6 +6721,8 @@ mod tests {
                 },
                 route: Some(vec![]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6230,6 +6747,8 @@ mod tests {
                 },
                 route: None,
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6257,6 +6776,8 @@ mod tests {
                 },
                 route: Some(vec![]),
                 missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
             })
             .unwrap();
         living.drain_geodata_results();
@@ -6403,5 +6924,695 @@ mod tests {
         assert!(living.available_geo_regions.is_empty());
         assert!(living.pending_geo_bots.is_empty());
         assert!(!living.sieges[0].route_requested);
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn cold_to_hot_activation_snaps_floor_and_nudges_out_of_obstacles() {
+        let (idx, bytes) =
+            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
+        let mut gw = l2_geodata_core::GeodataWorld::new();
+        super::super::geodata::register_default_virtual_obstacles(&mut gw);
+        gw.register_shared_region(20, 18, region).unwrap();
+        let mut loaded = HashSet::new();
+        loaded.insert((20, 18));
+
+        // Wall-blocked stand point (ground z=-200 inside wall block at z=200) ->
+        // nudged off (900, 900) to nearest walkable cell at z=-200.
+        let mut walled = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        walled.loc_x = 900;
+        walled.loc_y = 900;
+        walled.loc_z = -200;
+        assert_eq!(gw.stand_point_walkable(walled.loc_x, walled.loc_y, walled.loc_z, 128), Some(false));
+        assert!(snap_bot_to_walkable_stand_point(&mut walled, &gw, &loaded));
+        assert_eq!(gw.stand_point_walkable(walled.loc_x, walled.loc_y, walled.loc_z, 128), Some(true));
+        assert_eq!(walled.loc_z, -200);
+        assert_eq!(walled.move_from, (walled.loc_x, walled.loc_y, walled.loc_z));
+
+        // Full LivingWorld::tick cold->hot promotion updates stationary target
+        // alongside loc, while leaving a seated merchant untouched.
+        let mut living = LivingWorld::default();
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = false;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        cfg.seven_signs.enabled = false;
+        cfg.clan_wars.enabled = false;
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store, _) = temp_dir("cold_hot_snap");
+        living.tick_geo_world = Some(gw);
+        // Intentionally leave (20, 18) unloaded on the promotion tick to verify
+        // deferred snapping runs once the worker finishes loading the region.
+        living.available_geo_regions.insert((20, 18));
+        living.initialized = true;
+        living.next_wave_ms = i64::MAX;
+        living.next_persist_ms = i64::MAX;
+        living.next_party_ms = i64::MAX;
+        living.next_clan_review_ms = i64::MAX;
+        living.next_raid_review_ms = i64::MAX;
+        living.next_market_ms = i64::MAX;
+        living.next_siege_tick_ms = i64::MAX;
+        let mut promo = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        promo.id = 1;
+        promo.phase = "cold".to_string();
+        promo.activity = "idle".to_string();
+        promo.town = "Nowhere".to_string();
+        promo.loc_x = 900;
+        promo.loc_y = 900;
+        promo.loc_z = -200;
+        promo.target_x = 900;
+        promo.target_y = 900;
+        promo.target_z = -200;
+        promo.next_resolve_ms = i64::MAX;
+        let mut seated = promo.clone();
+        seated.id = 2;
+        seated.activity = "merchant".to_string();
+        let mut missing_reg = promo.clone();
+        missing_reg.id = 3;
+        missing_reg.loc_x = 170_000;
+        missing_reg.loc_y = 170_000;
+        missing_reg.loc_z = -3_000;
+        missing_reg.target_x = 170_000;
+        missing_reg.target_y = 170_000;
+        missing_reg.target_z = -3_000;
+        living.bots.push(promo);
+        living.bots.push(seated);
+        living.bots.push(missing_reg);
+        living.by_id.insert(1, 0);
+        living.by_id.insert(2, 1);
+        living.by_id.insert(3, 2);
+        living.tick(
+            &world,
+            &cfg,
+            &store,
+            5_000,
+            &[(999_999, 900.0, 900.0), (999_998, 170_000.0, 170_000.0)],
+        );
+        assert_eq!(living.bots[0].phase, "hot");
+        assert!(living.bots[0].needs_geo_snap, "deferred snap must stay armed until region loads");
+        assert_eq!((living.bots[0].loc_x, living.bots[0].loc_y), (900, 900));
+        assert_eq!(living.bots[2].phase, "hot");
+        assert!(
+            !living.bots[2].needs_geo_snap,
+            "missing-region bot outside virtual obstacles must clear needs_geo_snap immediately"
+        );
+        // Now mark region (20, 18) loaded and tick again -> deferred snap executes and bumps epoch.
+        living.tick_geo_loaded.insert((20, 18));
+        living.tick(
+            &world,
+            &cfg,
+            &store,
+            5_500,
+            &[(999_999, 900.0, 900.0), (999_998, 170_000.0, 170_000.0)],
+        );
+        assert!(!living.bots[0].needs_geo_snap, "snap flag must clear once region is loaded and snapped");
+        assert_eq!(living.bots[0].geo_snap_epoch, 1, "relocation must bump geo_snap_epoch");
+        assert_ne!((living.bots[0].loc_x, living.bots[0].loc_y), (900, 900));
+        assert_eq!(living.bots[0].loc_z, -200);
+        assert_eq!(
+            living
+                .tick_geo_world
+                .as_ref()
+                .unwrap()
+                .stand_point_walkable(living.bots[0].loc_x, living.bots[0].loc_y, living.bots[0].loc_z, 128),
+            Some(true)
+        );
+        assert_eq!(
+            (living.bots[0].target_x, living.bots[0].target_y),
+            (living.bots[0].loc_x, living.bots[0].loc_y),
+            "stationary promoted bot must update target alongside nudged loc"
+        );
+        assert_eq!((living.bots[1].loc_x, living.bots[1].loc_y), (900, 900), "seated merchant must not be relocated on promotion");
+        assert_eq!(living.bots[1].phase, "hot");
+        assert!(!living.bots[1].needs_geo_snap);
+        let _ = std::fs::remove_dir_all(dir);
+        let gw = living.tick_geo_world.as_ref().unwrap();
+
+        // Walkable (x, y) with stale Z -> snaps Z only.
+        let mut stale_z = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        stale_z.loc_x = 700;
+        stale_z.loc_y = 900;
+        stale_z.loc_z = -150;
+        assert!(snap_bot_to_walkable_stand_point(&mut stale_z, &gw, &loaded));
+        assert_eq!((stale_z.loc_x, stale_z.loc_y, stale_z.loc_z), (700, 900, -200));
+
+        // Positive control: valid walkable floor point is untouched.
+        let mut valid = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        valid.loc_x = 700;
+        valid.loc_y = 900;
+        valid.loc_z = -200;
+        assert!(!snap_bot_to_walkable_stand_point(&mut valid, &gw, &loaded));
+        assert_eq!((valid.loc_x, valid.loc_y, valid.loc_z), (700, 900, -200));
+
+        // Missing region fallback leaves coordinates untouched.
+        let mut unloaded = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        unloaded.loc_x = 170_000;
+        unloaded.loc_y = 170_000;
+        unloaded.loc_z = -3000;
+        assert!(!snap_bot_to_walkable_stand_point(&mut unloaded, &gw, &loaded));
+        assert_eq!((unloaded.loc_x, unloaded.loc_y, unloaded.loc_z), (170_000, 170_000, -3000));
+
+        // Virtual obstacle (Talking Island Obelisk) with no .l2j loaded -> nudged outside.
+        let mut obelisk = cold_progress_bot(10, 10.0, 10.0, 1.0);
+        obelisk.loc_x = -84_220;
+        obelisk.loc_y = 243_000;
+        obelisk.loc_z = -3_730;
+        assert!(gw.is_in_virtual_obstacle(obelisk.loc_x, obelisk.loc_y));
+        assert!(snap_bot_to_walkable_stand_point(&mut obelisk, &gw, &loaded));
+        assert!(!gw.is_in_virtual_obstacle(obelisk.loc_x, obelisk.loc_y));
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn bounded_town_ambient_navigation_moves_idle_bots_inside_plaza_only() {
+        let mut living = LivingWorld::default();
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = false;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        cfg.seven_signs.enabled = false;
+        cfg.clan_wars.enabled = false;
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store, _) = temp_dir("ambient");
+        // Load a real geodata region (22, 22) covering Giran plaza with floor
+        // z=-3450 (distinct from plaza.loc_z=-3466) so assertions prove
+        // pick_ambient_town_point actually snapped Z from geodata.
+        let (idx, bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+            -3_450, -2_000, 81_350, 148_000,
+        );
+        let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
+        let mut gw = l2_geodata_core::GeodataWorld::new();
+        super::super::geodata::register_default_virtual_obstacles(&mut gw);
+        gw.register_shared_region(22, 22, region).unwrap();
+        living.tick_geo_world = Some(gw);
+        living.tick_geo_loaded.insert((22, 22));
+        living.available_geo_regions.insert((22, 22));
+        living.initialized = true;
+        living.next_wave_ms = i64::MAX;
+        living.next_persist_ms = i64::MAX;
+        living.next_party_ms = i64::MAX;
+        living.next_clan_review_ms = i64::MAX;
+        living.next_raid_review_ms = i64::MAX;
+        living.next_market_ms = i64::MAX;
+        living.next_siege_tick_ms = i64::MAX;
+
+        let make_bot = |id: i64, activity: &str, town: &str, merchant: bool| {
+            let mut b = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            b.id = id;
+            b.phase = "hot".to_string();
+            b.activity = activity.to_string();
+            b.town = town.to_string();
+            b.current_region = town.to_string();
+            b.loc_x = 81_200;
+            b.loc_y = 148_000;
+            b.loc_z = -3_450;
+            b.target_x = 81_200;
+            b.target_y = 148_000;
+            b.target_z = -3_450;
+            b.next_resolve_ms = i64::MAX;
+            b.next_ambient_move_ms = 0;
+            if merchant {
+                b.activity = "merchant".to_string();
+                b.merchant_title = Some("Shop".to_string());
+            }
+            b
+        };
+        let mut karma_bot = make_bot(5, "idle", "Giran", false);
+        karma_bot.karma = 100;
+        let mut cooldown_bot = make_bot(6, "idle", "Giran", false);
+        cooldown_bot.next_ambient_move_ms = 20_000;
+        living.bots.push(make_bot(1, "resting", "Giran", false));
+        living.bots.push(make_bot(2, "resting", "Giran", true));
+        living.bots.push(make_bot(3, "hunting", "Giran", false));
+        living.bots.push(make_bot(4, "idle", "Nowhere", false));
+        living.bots.push(karma_bot);
+        living.bots.push(cooldown_bot);
+        living.bots.push(make_bot(7, "idle", "Giran", false));
+        living.bots.push(make_bot(8, "shopping", "Giran", false));
+        for (i, b) in living.bots.iter().enumerate() {
+            living.by_id.insert(b.id, i);
+        }
+
+        let obs = vec![(999_999i64, 81_200.0, 148_000.0)];
+        living.tick(&world, &cfg, &store, 10_000, &obs);
+
+        // Positive controls: resting, idle, and shopping bots in Giran start clear plaza strolls
+        // with geodata-snapped floor Z (-3450, NOT plaza default -3466).
+        let gw_ref = living.tick_geo_world.as_ref().unwrap();
+        for idx in [0usize, 6, 7] {
+            let b = &living.bots[idx];
+            let d = flat_dist(81_200.0, 148_000.0, f64::from(b.target_x), f64::from(b.target_y));
+            assert!(
+                (119.0..=361.0).contains(&d),
+                "bot idx={idx} ambient stroll dist out of bounds: {d}"
+            );
+            assert_eq!(b.target_z, -3_450, "bot idx={idx} must snap ambient target Z from geodata floor (-3450 != plaza -3466)");
+            assert!(b.move_ends_ms > 10_000, "bot idx={idx} ambient stroll must start a movement leg");
+            assert!(b.next_ambient_move_ms >= 16_000, "bot idx={idx} ambient stroll must arm cooldown");
+            assert!(
+                l2_bot_ops_core::shop_places::is_stall_area("Giran", f64::from(b.target_x), f64::from(b.target_y)),
+                "bot idx={idx} ambient stroll destination must stay inside Giran stall area"
+            );
+            assert_eq!(
+                check_bot_segment_with_world(
+                    gw_ref,
+                    &living.available_geo_regions,
+                    &living.tick_geo_loaded,
+                    (81_200, 148_000, -3_450),
+                    (b.target_x, b.target_y, b.target_z),
+                ),
+                SegmentCheck::Clear,
+                "bot idx={idx} ambient stroll must stay clear of loaded walls"
+            );
+        }
+
+        // Deterministic wall-rejection check: a bot boxed inside closed walls
+        // must get None from pick_ambient_town_point.
+        let mut wall_idx = vec![0i32; 256 * 256];
+        let fz_bytes = (-3_450i16).to_le_bytes();
+        let mut wall_bytes = vec![0u8, fz_bytes[0], fz_bytes[1]];
+        let closed_off = wall_bytes.len() as i32;
+        wall_bytes.push(1u8);
+        let closed_cell: i16 = (-3_450i16) << 1;
+        for _ in 0..64 {
+            wall_bytes.extend_from_slice(&closed_cell.to_le_bytes());
+        }
+        // Surround (81200, 148000) in region (22, 22) with closed 3x3 blocks (128u each).
+        let base_bx = (81_200i32.rem_euclid(32_768) >> 7) as usize;
+        let base_by = (148_000i32.rem_euclid(32_768) >> 7) as usize;
+        for bx in (base_bx.saturating_sub(3))..=(base_bx + 3) {
+            for by in (base_by.saturating_sub(3))..=(base_by + 3) {
+                if bx < 256 && by < 256 {
+                    wall_idx[(bx << 8) + by] = closed_off;
+                }
+            }
+        }
+        let boxed_region = Arc::new(l2_geodata_core::RegionData::new(wall_idx, wall_bytes).unwrap());
+        let mut boxed_gw = l2_geodata_core::GeodataWorld::new();
+        boxed_gw.register_shared_region(22, 22, boxed_region).unwrap();
+        assert_eq!(
+            pick_ambient_town_point(
+                &living.bots[0],
+                10_000,
+                Some(&boxed_gw),
+                &living.available_geo_regions,
+                &living.tick_geo_loaded,
+            ),
+            None,
+            "ambient stroll must reject all candidates blocked by closed walls"
+        );
+        // Positive control on the exact same boxed_gw fixture outside the 7x7 closed patch.
+        let mut open_bot = make_bot(90, "resting", "Giran", false);
+        open_bot.loc_x = 82_600;
+        open_bot.loc_y = 148_000;
+        open_bot.loc_z = -3_450;
+        assert!(
+            pick_ambient_town_point(
+                &open_bot,
+                10_000,
+                Some(&boxed_gw),
+                &living.available_geo_regions,
+                &living.tick_geo_loaded,
+            )
+            .is_some(),
+            "positive control: open plaza bot on boxed_gw must still find an ambient stroll"
+        );
+
+        // Negative controls: seated merchant, hunting bot, unknown town, and cooldown bot
+        // must not move at all; karma bot must NOT take a Giran ambient stroll (it is
+        // redirected toward Floran Village instead, with an unapproved leg timer).
+        for idx in [1usize, 2, 3, 5] {
+            assert_eq!(
+                (living.bots[idx].target_x, living.bots[idx].target_y),
+                (81_200, 148_000),
+                "bot idx={idx} must not receive an ambient town stroll"
+            );
+            assert_eq!(living.bots[idx].move_ends_ms, 0);
+        }
+        assert!(
+            !l2_bot_ops_core::shop_places::is_stall_area(
+                "Giran",
+                f64::from(living.bots[4].target_x),
+                f64::from(living.bots[4].target_y),
+            ),
+            "karma bot must not take an ambient stroll in Giran"
+        );
+        assert_eq!(
+            living.bots[4].next_ambient_move_ms, 0,
+            "karma bot must not enter ambient Giran stroll logic"
+        );
+        let floran = l2_world_data::restart::town("floran_village").unwrap();
+        assert_eq!(
+            (living.bots[4].target_x, living.bots[4].target_y),
+            (floran.loc_x, floran.loc_y),
+            "karma bot should be redirected to Floran Village"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn next_geodata_segment_target_routes_giran_exit_and_keeps_short_targets() {
+        let giran_sq = (82_000, 148_000, -3_466);
+        let far_goal = (40_000, 148_000, -3_500);
+        let seg = next_geodata_segment_target(giran_sq, far_goal);
+        assert_ne!(seg, far_goal, "far cross-town goal must be segmented");
+        let seg_dist = flat_dist(
+            f64::from(giran_sq.0),
+            f64::from(giran_sq.1),
+            f64::from(seg.0),
+            f64::from(seg.1),
+        );
+        assert!(
+            seg_dist > 0.0 && seg_dist <= 1_901.0,
+            "segment distance must be bounded (got {seg_dist})"
+        );
+        let goal_dist_before = flat_dist(
+            f64::from(giran_sq.0),
+            f64::from(giran_sq.1),
+            f64::from(far_goal.0),
+            f64::from(far_goal.1),
+        );
+        let goal_dist_after = flat_dist(
+            f64::from(seg.0),
+            f64::from(seg.1),
+            f64::from(far_goal.0),
+            f64::from(far_goal.1),
+        );
+        assert!(
+            goal_dist_after < goal_dist_before,
+            "segment must move closer to goal ({goal_dist_after} vs {goal_dist_before})"
+        );
+
+        // Regression (a): NeedExitGate where choose_next_town_step returns Target must
+        // keep progressing toward the east gate.inside (90248, 147214) instead of
+        // cutting toward far goal_loc (120000, 155000) which exited at (88669, 147770).
+        let east_corridor = (87_500, 147_500, -3_500);
+        let east_far = (120_000, 155_000, -3_500);
+        let east_seg = next_geodata_segment_target(east_corridor, east_far);
+        assert_eq!(
+            (east_seg.0, east_seg.1),
+            (88_694, 147_376),
+            "must progress along ray to east gate.inside (90248, 147214), not toward goal_loc"
+        );
+
+        // Regression (b): NeedEntryGate from outside town must step progressively
+        // toward gate.outside rather than searching interior walled street nodes.
+        let outside = (88_800, 154_500, -3_500);
+        let inside_nw = (81_000, 151_000, -3_500);
+        let entry_seg = next_geodata_segment_target(outside, inside_nw);
+        let d_out_before = flat_dist(88_800.0, 154_500.0, 81_599.0, 153_018.0);
+        let d_out_after = flat_dist(f64::from(entry_seg.0), f64::from(entry_seg.1), 81_599.0, 153_018.0);
+        assert!(
+            d_out_after < d_out_before && entry_seg.0 > 86_000,
+            "exterior entry approach must progress toward nw gate.outside (got {entry_seg:?})"
+        );
+        assert_ne!(
+            (entry_seg.0, entry_seg.1),
+            (85_832, 153_208),
+            "must not route outside bot through interior town node"
+        );
+
+        // Positive control: short intra-town target returns goal unchanged.
+        let near_goal = (82_200, 148_100, -3_466);
+        assert_eq!(next_geodata_segment_target(giran_sq, near_goal), near_goal);
+    }
+
+    #[test]
+    fn segmented_geodata_results_append_goal_and_backoff_non_progressing() {
+        let mut living = LivingWorld::default();
+        living.last_tick_ms = 10_000;
+        let (idx, bytes) =
+            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
+        let mut gw = l2_geodata_core::GeodataWorld::new();
+        gw.register_shared_region(20, 18, region).unwrap();
+        living.tick_geo_world = Some(gw);
+        living.tick_geo_loaded.insert((20, 18));
+        living.available_geo_regions.insert((20, 18));
+        let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+        living.geodata_rx = Some(res_rx);
+
+        let mut bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        bot.id = 1;
+        bot.phase = "hot".to_string();
+        bot.activity = "hunting".to_string();
+        bot.loc_x = 700;
+        bot.loc_y = 900;
+        bot.loc_z = -200;
+        let goal = (5_000, 900, -200);
+        bot.target_x = goal.0;
+        bot.target_y = goal.1;
+        bot.target_z = goal.2;
+        living.bots.push(bot);
+        living.by_id.insert(1, 0);
+
+        // 1. Non-empty segmented route appends final goal after intermediate waypoints.
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 1, goal },
+                route: Some(vec![(750, 900, -200), (800, 900, -200)]),
+                missing_regions: Vec::new(),
+                segment_to: Some((800, 900, -200)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert_eq!((living.bots[0].target_x, living.bots[0].target_y), (750, 900));
+        assert_eq!(living.bots[0].route, vec![(800, 900, -200), goal]);
+        assert!(!living.geo_failed_until.contains_key(&1));
+
+        // 2. Empty segmented route with clear straight segment targets segment_to and queues goal.
+        living.bots[0].route = vec![goal];
+        living.bots[0].move_ends_ms = 10_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 1, goal },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((800, 900, -200)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert_eq!((living.bots[0].target_x, living.bots[0].target_y), (800, 900));
+        assert_eq!(living.bots[0].route, vec![goal]);
+        assert!(living.bots[0].move_ends_ms > 10_000);
+
+        // 3. Non-progressing segmented result ([cur] within 48u of cur) triggers backoff.
+        living.bots[0].route = vec![goal];
+        living.bots[0].move_ends_ms = 10_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 1, goal },
+                route: Some(vec![(710, 900, -200)]),
+                missing_regions: Vec::new(),
+                segment_to: Some((710, 900, -200)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(
+            living.geo_failed_until.contains_key(&1),
+            "non-progressing segmented route [cur] must apply backoff"
+        );
+        assert_eq!(living.bots[0].move_ends_ms, 10_000);
+
+        // 4. Non-progressing empty segmented result (segment_to within 48u of cur) triggers backoff.
+        living.geo_failed_until.remove(&1);
+        living.bots[0].target_x = goal.0;
+        living.bots[0].target_y = goal.1;
+        living.bots[0].route.clear();
+        living.bots[0].move_ends_ms = 10_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 1, goal },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((716, 900, -200)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(
+            living.geo_failed_until.contains_key(&1),
+            "non-progressing empty segmented route must apply backoff"
+        );
+        assert_eq!(living.bots[0].move_ends_ms, 10_000);
+
+        // 5. Snapped gate.passage outside unsnapped GATE_PASSAGE_REACHED (80u)
+        //    with synthetic loaded Giran region (22, 22) advances strictly to gate.outside
+        //    on non_progressing instead of stranding.
+        let (g_idx, g_bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+            -3_528, -2_000, 82_500, 148_000,
+        );
+        let g_region = Arc::new(l2_geodata_core::RegionData::new(g_idx, g_bytes).unwrap());
+        living
+            .tick_geo_world
+            .as_mut()
+            .unwrap()
+            .register_shared_region(22, 22, g_region)
+            .unwrap();
+        living.tick_geo_loaded.insert((22, 22));
+        living.available_geo_regions.insert((22, 22));
+        let mut gate_bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        gate_bot.id = 2;
+        gate_bot.phase = "hot".to_string();
+        gate_bot.activity = "hunting".to_string();
+        // Giran NW gate: inside=(81599, 152634), passage=(81599, 152826), outside=(81599, 153018).
+        gate_bot.loc_x = 81_599;
+        gate_bot.loc_y = 152_733;
+        gate_bot.loc_z = -3_528;
+        let far_nw = (81_599, 165_000, -3_528);
+        gate_bot.target_x = far_nw.0;
+        gate_bot.target_y = far_nw.1;
+        gate_bot.target_z = far_nw.2;
+        living.bots.push(gate_bot);
+        living.by_id.insert(2, 1);
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((81_599, 152_745, -3_528)), // <=48u from cur -> non_progressing
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(
+            !living.geo_failed_until.contains_key(&2),
+            "snapped gate.passage must advance to gate.outside instead of backing off"
+        );
+        assert_eq!(
+            (living.bots[1].target_x, living.bots[1].target_y),
+            (81_599, 153_018),
+            "must advance strictly to Giran NW gate.outside"
+        );
+        assert_eq!(living.bots[1].route, vec![far_nw]);
+        assert!(living.bots[1].move_ends_ms > 10_000);
+
+        // 5b. NeedsRegion on snapped gate advancement holds WITHOUT backoff or wiping goal.
+        living.tick_geo_loaded.remove(&(22, 22));
+        living.bots[1].target_x = far_nw.0;
+        living.bots[1].target_y = far_nw.1;
+        living.bots[1].route.clear();
+        living.bots[1].move_ends_ms = 20_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((81_599, 152_745, -3_528)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(
+            !living.geo_failed_until.contains_key(&2),
+            "NeedsRegion on gate advance must not trigger backoff"
+        );
+        assert_eq!((living.bots[1].target_x, living.bots[1].target_y), (far_nw.0, far_nw.1));
+        assert_eq!(living.bots[1].move_ends_ms, 10_000);
+
+        // 5c. Blocked negative control: wall at gate.outside (81599, 153018) triggers backoff.
+        let (bw_idx, bw_bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+            -3_528, -2_000, 81_599, 153_018,
+        );
+        let bw_region = Arc::new(l2_geodata_core::RegionData::new(bw_idx, bw_bytes).unwrap());
+        living
+            .tick_geo_world
+            .as_mut()
+            .unwrap()
+            .register_shared_region(22, 22, bw_region)
+            .unwrap();
+        living.tick_geo_loaded.insert((22, 22));
+        living.bots[1].target_x = far_nw.0;
+        living.bots[1].target_y = far_nw.1;
+        living.bots[1].route.clear();
+        living.bots[1].move_ends_ms = 20_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((81_599, 152_745, -3_528)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(living.geo_failed_until.contains_key(&2), "blocked gate.outside must apply backoff");
+
+        // 5d. Non-empty single-waypoint segmented route (pts.len() == 1) uses the
+        //     shared helper and advances strictly to gate.outside when clear.
+        living
+            .tick_geo_world
+            .as_mut()
+            .unwrap()
+            .register_shared_region(
+                22,
+                22,
+                Arc::new(l2_geodata_core::RegionData::new(
+                    super::super::geodata::NativeGeodata::test_region_with_wall_block(
+                        -3_528, -2_000, 82_500, 148_000,
+                    )
+                    .0,
+                    super::super::geodata::NativeGeodata::test_region_with_wall_block(
+                        -3_528, -2_000, 82_500, 148_000,
+                    )
+                    .1,
+                )
+                .unwrap()),
+            )
+            .unwrap();
+        living.geo_failed_until.remove(&2);
+        living.bots[1].target_x = far_nw.0;
+        living.bots[1].target_y = far_nw.1;
+        living.bots[1].route.clear();
+        living.bots[1].move_ends_ms = 10_000;
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: Some(vec![(81_599, 152_745, -3_528)]),
+                missing_regions: Vec::new(),
+                segment_to: Some((81_599, 152_745, -3_528)),
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(!living.geo_failed_until.contains_key(&2));
+        assert_eq!((living.bots[1].target_x, living.bots[1].target_y), (81_599, 153_018));
+        assert_eq!(living.bots[1].route, vec![far_nw]);
+        assert!(living.bots[1].move_ends_ms > 10_000);
+
+        // 6. Stale pre-snap GeodataResult (snap_epoch mismatch) is discarded without
+        //    backing off or wiping post-snap target; matching epoch positive control applies.
+        living.geo_failed_until.remove(&2);
+        living.bots[1].geo_snap_epoch = 1;
+        living.bots[1].target_x = far_nw.0;
+        living.bots[1].target_y = far_nw.1;
+        living.bots[1].route.clear();
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: None,
+                missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 0,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(!living.geo_failed_until.contains_key(&2), "stale pre-snap failure must be discarded");
+        assert_eq!((living.bots[1].target_x, living.bots[1].target_y), (far_nw.0, far_nw.1));
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: None,
+                missing_regions: Vec::new(),
+                segment_to: None,
+                snap_epoch: 1,
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(living.geo_failed_until.contains_key(&2), "positive control: matching epoch failure must apply backoff");
     }
 }
