@@ -285,12 +285,31 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     // Phase 3: restart persistence + Hero weapon guard + Rift + Siege.
     harness.stop_strict("phase2 shutdown").map_err(err_msg)?;
     let hero_weapon_oid = query_item_object_id(&db_path, id1, HERO_WEAPON_ID).map_err(err_msg)?;
-    let pet_total: i64 = open_db(&db_path)
-        .map_err(err_msg)?
-        .query_row("SELECT COUNT(*) FROM pet_data", [], |r| r.get(0))
-        .map_err(|e| err_msg(e.to_string()))?;
-    if count_fishing_skills(&db_path, id2).map_err(err_msg)? <= 0 || pet_total != 1 {
-        return Err(err_msg("Fishing skills or pet_data lost across shutdown"));
+    let (pet_total, sword_enc_after): (i64, i64) = {
+        let conn = open_db(&db_path).map_err(err_msg)?;
+        let pets: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pet_data WHERE object_id = ?1",
+                params![collar_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| err_msg(e.to_string()))?;
+        let enc: i64 = conn
+            .query_row(
+                "SELECT enchant FROM items WHERE id = ?1 AND characterId = ?2 AND selfId = ?3",
+                params![sword_id, id2, SWORD_OF_REVOLUTION_ID],
+                |r| r.get(0),
+            )
+            .map_err(|e| err_msg(format!("Post-shutdown Sword of Revolution enchant check: {e}")))?;
+        (pets, enc)
+    };
+    if count_fishing_skills(&db_path, id2).map_err(err_msg)? <= 0
+        || pet_total != 1
+        || sword_enc_after != 1
+    {
+        return Err(err_msg(format!(
+            "Restart persistence check failed: pet_total={pet_total} sword_enc_after={sword_enc_after}"
+        )));
     }
     insert_item(&db_path, id1, 729, "Scroll: Enchant Weapon (Grade A)", 1, false, 0).map_err(err_msg)?;
     set_char_location(&db_path, id1, HERALD_SPOT.0, HERALD_SPOT.1, HERALD_SPOT.2).map_err(err_msg)?;
