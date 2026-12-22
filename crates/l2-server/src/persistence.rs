@@ -9894,25 +9894,39 @@ impl WorldStore {
                     "invalid seller item for AFK buy store",
                 ));
             }
-            let safe_row = tx
+            let row_meta: Option<(String, i32)> = tx
                 .query_row(
-                    "SELECT 1 FROM items
+                    "SELECT name, slot FROM items
                      WHERE id = ?1 AND characterId = ?2 AND selfId = ?3
                        AND enchant = ?4 AND equipped = 0 AND petData IS NULL
                      LIMIT 1",
                     params![item_id, seller_id, i64::from(self_id), i64::from(enchant)],
-                    |_| Ok(()),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
-                .map_err(sql_err)?
-                .is_some();
-            if !safe_row {
+                .map_err(sql_err)?;
+            let Some((item_name, item_slot)) = row_meta else {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "seller item unavailable, mismatched, or locked",
                 ));
-            }
+            };
             tx_consume_item(&tx, world_data, seller_id, item_id, amount, stackable)?;
+            // Credit the purchased item directly into the buying bot's inventory
+            // inside the same atomic transaction so player-sold goods are never lost.
+            tx_add_item(
+                &tx,
+                world_data,
+                bot_owner_id,
+                AddItemSpec {
+                    self_id,
+                    name: item_name,
+                    amount,
+                    enchant,
+                    slot: item_slot,
+                    stackable,
+                },
+            )?;
         }
         tx_add_item(
             &tx,
@@ -18625,6 +18639,14 @@ mod native_persistence_tests {
             assert_eq!(status, "filled");
             assert!(closed_at.is_some());
             assert_eq!(bot_act, "resting");
+            let bot_stem: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(SUM(amount), 0) FROM items WHERE characterId = ?1 AND selfId = 1864",
+                    [bot_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(bot_stem, 1, "bot buy store must credit purchased item to bot inventory");
         }
 
         // Malformed-line quarantine test: corrupt shop is dropped whole while sibling shop still loads.

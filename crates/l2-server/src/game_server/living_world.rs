@@ -1588,22 +1588,25 @@ impl LivingWorld {
                     if moving_owners.contains(&bot.id) {
                         continue;
                     }
-                    let craft_shop = bot.extra_stats.get("craftShop").and_then(Value::as_object);
-                    let is_open = craft_shop
-                        .and_then(|v| v.get("open"))
-                        .and_then(Value::as_bool)
-                        .unwrap_or(true);
-                    let craft_town = craft_shop
-                        .and_then(|v| v.get("town"))
-                        .and_then(Value::as_str)
-                        .unwrap_or(&bot.town);
-                    if bot.activity == "crafting" && is_open && craft_town == "Giran" {
-                        self.shop_places.occupy(
-                            &format!("state:{}", bot.id),
-                            "Giran",
-                            f64::from(bot.loc_x),
-                            f64::from(bot.loc_y),
-                        );
+                    if let Some(craft_shop) =
+                        bot.extra_stats.get("craftShop").and_then(Value::as_object)
+                    {
+                        let is_open = craft_shop
+                            .get("open")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(true);
+                        let craft_town = craft_shop
+                            .get("town")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&bot.town);
+                        if bot.activity == "crafting" && is_open && craft_town == "Giran" {
+                            self.shop_places.occupy(
+                                &format!("state:{}", bot.id),
+                                "Giran",
+                                f64::from(bot.loc_x),
+                                f64::from(bot.loc_y),
+                            );
+                        }
                     }
                 }
                 moving_indices.sort_by_key(|&i| active_shops[i].id);
@@ -3212,6 +3215,7 @@ impl LivingWorld {
                 apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
                 reset_bot_resolve_window(&mut self.bots[seller_idx], now_ms);
                 self.market.retain(|l| l.owner_id != seller_id);
+                self.shop_places.release(&format!("bot:{seller_id}"));
             } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
                 l.count = remaining_stock;
             }

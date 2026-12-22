@@ -3105,8 +3105,9 @@ pub(super) fn on_bot_private_store_buy(
     let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     if sold_out {
-        // Clear every viewer's stale window and refresh the merchant's visible
-        // actor state (store closed, standing up).
+        // Release the synthetic merchant's plaza slot, clear every viewer's stale
+        // window, and refresh visible actor state (store closed, standing up).
+        state.sim.living.shop_places.release(&format!("bot:{seller_id}"));
         super::private_store::clear_viewer_windows(state, seller_id);
         broadcast_bot_refresh(state, seller_id, outbound);
     }
