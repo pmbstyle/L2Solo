@@ -2764,7 +2764,10 @@ pub(super) fn on_bot_private_store_buy(
                 reject(state, outbound);
                 return;
             };
-            if line.self_id == ADENA_ITEM_ID || line.enchant < 0 {
+            if line.self_id == 0
+                || line.self_id == ADENA_ITEM_ID
+                || !(0..=i32::from(i16::MAX)).contains(&line.enchant)
+            {
                 reject(state, outbound);
                 return;
             }

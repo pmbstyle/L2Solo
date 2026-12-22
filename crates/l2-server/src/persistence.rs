@@ -9498,6 +9498,7 @@ impl WorldStore {
                 let store_type_i64: i64 = r.get(3)?;
                 let rev_i64: i64 = r.get(13)?;
                 let package_i64: i64 = r.get(11)?;
+                let escrow_i64: i64 = r.get(12)?;
                 Ok(AfkTradeShopRow {
                     id: r.get(0)?,
                     owner_id: r.get(1)?,
@@ -9511,11 +9512,11 @@ impl WorldStore {
                     loc_z: r.get(9)?,
                     head: r.get(10)?,
                     package_sale: package_i64 != 0,
-                    escrow_adena: r.get::<_, i64>(12)?.max(0),
+                    escrow_adena: escrow_i64.max(0),
                     revision: rev_i64.max(1) as u64,
                     kind: r.get(14)?,
                     lines: Vec::new(),
-                    corrupt: false,
+                    corrupt: rev_i64 <= 0 || escrow_i64 < 0,
                 })
             })
             .map_err(sql_err)?;
@@ -9535,19 +9536,37 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         for shop in &mut shops {
+            if shop.corrupt {
+                eprintln!(
+                    "[afk-trade] quarantining shop {} due to invalid revision/escrow",
+                    shop.id
+                );
+                continue;
+            }
             let line_iter = line_stmt
                 .query_map(params![shop.id], |r| {
                     let self_id_i64: i64 = r.get(3)?;
-                    let self_id = u32::try_from(self_id_i64).map_err(|_| {
-                        rusqlite::Error::IntegralValueOutOfRange(3, self_id_i64)
-                    })?;
+                    let self_id = u32::try_from(self_id_i64)
+                        .ok()
+                        .filter(|&id| id > 0 && id != l2_world_data::ADENA_ITEM_ID)
+                        .ok_or_else(|| {
+                            rusqlite::Error::IntegralValueOutOfRange(3, self_id_i64)
+                        })?;
+                    let price_i64: i64 = r.get(7)?;
+                    if price_i64 <= 0 {
+                        return Err(rusqlite::Error::IntegralValueOutOfRange(7, price_i64));
+                    }
                     let enchant_i64: i64 = r.get(8)?;
                     let enchant = i32::try_from(enchant_i64)
                         .ok()
-                        .filter(|&e| e >= 0)
+                        .filter(|&e| (0..=i32::from(i16::MAX)).contains(&e))
                         .ok_or_else(|| {
                             rusqlite::Error::IntegralValueOutOfRange(8, enchant_i64)
                         })?;
+                    let slot_i64: i64 = r.get(9)?;
+                    let slot = i32::try_from(slot_i64).map_err(|_| {
+                        rusqlite::Error::IntegralValueOutOfRange(9, slot_i64)
+                    })?;
                     let stackable_i64: i64 = r.get(10)?;
                     Ok(AfkTradeLineRow {
                         id: r.get(0)?,
@@ -9557,9 +9576,9 @@ impl WorldStore {
                         name: r.get(4)?,
                         count: r.get::<_, i64>(5)?.max(0),
                         initial_count: r.get::<_, i64>(6)?.max(1),
-                        price: r.get::<_, i64>(7)?.max(0),
+                        price: price_i64,
                         enchant,
-                        slot: r.get::<_, i64>(9)?.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                        slot,
                         stackable: stackable_i64 != 0,
                     })
                 })
@@ -9694,7 +9713,10 @@ impl WorldStore {
             ));
         }
         for spec in grants {
-            if spec.self_id == l2_world_data::ADENA_ITEM_ID || spec.enchant < 0 {
+            if spec.self_id == 0
+                || spec.self_id == l2_world_data::ADENA_ITEM_ID
+                || spec.enchant < 0
+            {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "invalid AFK sell store item",
@@ -9708,6 +9730,7 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[buyer_id, bot_owner_id])?;
         let active = tx
             .query_row(
                 "SELECT 1 FROM afk_trade_shops
@@ -9810,6 +9833,8 @@ impl WorldStore {
             .map_err(sql_err)?;
         }
         tx.commit().map_err(sql_err)?;
+        self.pending.remove(&buyer_id);
+        self.pending.remove(&bot_owner_id);
         Ok(expected_revision.saturating_add(1))
     }
 
@@ -9852,6 +9877,7 @@ impl WorldStore {
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[seller_id, bot_owner_id])?;
         let active = tx
             .query_row(
                 "SELECT 1 FROM afk_trade_shops
@@ -9991,6 +10017,8 @@ impl WorldStore {
             .map_err(sql_err)?;
         }
         tx.commit().map_err(sql_err)?;
+        self.pending.remove(&seller_id);
+        self.pending.remove(&bot_owner_id);
         Ok(expected_revision.saturating_add(1))
     }
 

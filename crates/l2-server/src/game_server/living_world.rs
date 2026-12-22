@@ -1728,7 +1728,7 @@ impl LivingWorld {
                     let bot = &mut self.bots[idx];
                     bot.activity = "merchant".to_string();
                     bot.town = shop_town.clone();
-                    bot.current_region = shop_town.clone();
+                    bot.current_region = shop_town;
                     bot.loc_x = shop.loc_x;
                     bot.loc_y = shop.loc_y;
                     bot.loc_z = shop.loc_z;
@@ -2074,6 +2074,7 @@ impl LivingWorld {
             .filter_map(|(i, b)| {
                 (!b.dead
                     && !is_non_hunting_town_activity(&b.activity)
+                    && !is_seated_bot(b)
                     && b.activity != "party_companion"
                     && now_ms >= b.next_resolve_ms)
                     .then_some(i)
@@ -2387,6 +2388,7 @@ impl LivingWorld {
                 b.activity == "hunting"
                     && b.party_id.is_none()
                     && b.phase == "cold"
+                    && !is_seated_bot(b)
                     && b.merchant_title.is_none()
             })
             .map(|(i, b)| (i, b.id, b.clan_id, b.spot_id.clone()))
@@ -2520,7 +2522,7 @@ impl LivingWorld {
             .filter(|(_, b)| {
                 b.clan_id == 0
                     && b.level >= clan_cfg.founder_min_level as i32
-                    && b.activity != "merchant"
+                    && !is_seated_bot(b)
                     && b.activity != "party_companion"
             })
             .map(|(i, _)| i)
@@ -2627,7 +2629,7 @@ impl LivingWorld {
                 .iter()
                 .enumerate()
                 .filter(|(_, b)| {
-                    b.clan_id == 0 && b.activity != "merchant" && b.activity != "party_companion"
+                    b.clan_id == 0 && !is_seated_bot(b) && b.activity != "party_companion"
                 })
                 .map(|(i, _)| i)
                 .collect();
@@ -3002,7 +3004,10 @@ impl LivingWorld {
                             }
                         }
                         for bot in &mut self.bots {
-                            if bot.clan_id != clan_id || bot.activity == "party_companion" {
+                            if bot.clan_id != clan_id
+                                || is_seated_bot(bot)
+                                || bot.activity == "party_companion"
+                            {
                                 continue;
                             }
                             if bot.activity != "siege" {
