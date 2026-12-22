@@ -1345,6 +1345,112 @@ mod tests {
             GameRequest::ChangePartyLeader { name: "HeadlessLead".to_string() }
         );
     }
+
+    #[test]
+    fn variable_length_upper_bound_caps() {
+        // Purchase & Sell exact MAX_INVENTORY_CAPACITY (148) accepted, 149 rejected.
+        let mut pur_over = vec![0x1fu8];
+        pur_over.extend_from_slice(&77i32.to_le_bytes());
+        pur_over.extend_from_slice(&((MAX_INVENTORY_CAPACITY + 1) as i32).to_le_bytes());
+        for i in 0..=MAX_INVENTORY_CAPACITY as i32 {
+            pur_over.extend_from_slice(&(1000 + i).to_le_bytes());
+            pur_over.extend_from_slice(&1i32.to_le_bytes());
+        }
+        assert_eq!(decode_purchase(&pur_over, MAX_INVENTORY_CAPACITY).unwrap(), None);
+
+        let mut sell_ok = vec![0x1eu8];
+        sell_ok.extend_from_slice(&9i32.to_le_bytes());
+        sell_ok.extend_from_slice(&(MAX_INVENTORY_CAPACITY as i32).to_le_bytes());
+        for i in 0..MAX_INVENTORY_CAPACITY as i32 {
+            sell_ok.extend_from_slice(&(500 + i).to_le_bytes());
+            sell_ok.extend_from_slice(&(100 + i).to_le_bytes());
+            sell_ok.extend_from_slice(&2i32.to_le_bytes());
+        }
+        let triples = decode_sell(&sell_ok, MAX_INVENTORY_CAPACITY).unwrap().unwrap();
+        assert_eq!(triples.len(), MAX_INVENTORY_CAPACITY * 3);
+        assert_eq!(&triples[0..3], &[500, 100, 2]);
+        assert_eq!(&triples[triples.len() - 3..], &[647, 247, 2]);
+
+        let mut sell_over = vec![0x1eu8];
+        sell_over.extend_from_slice(&9i32.to_le_bytes());
+        sell_over.extend_from_slice(&((MAX_INVENTORY_CAPACITY + 1) as i32).to_le_bytes());
+        for i in 0..=MAX_INVENTORY_CAPACITY as i32 {
+            sell_over.extend_from_slice(&(500 + i).to_le_bytes());
+            sell_over.extend_from_slice(&(100 + i).to_le_bytes());
+            sell_over.extend_from_slice(&2i32.to_le_bytes());
+        }
+        assert_eq!(decode_sell(&sell_over, MAX_INVENTORY_CAPACITY).unwrap(), None);
+
+        // WarehouseLines & RecipeShopListSet exact 100 accepted, 101 rejected.
+        let build_pairs = |opcode: u8, count: usize| {
+            let mut b = vec![opcode];
+            b.extend_from_slice(&(count as i32).to_le_bytes());
+            for i in 0..count as i32 {
+                b.extend_from_slice(&(2000 + i).to_le_bytes());
+                b.extend_from_slice(&(10 + i).to_le_bytes());
+            }
+            b
+        };
+        let wh_ok = decode_warehouse_lines(&build_pairs(0x31, MAX_WAREHOUSE_LINES)).unwrap();
+        assert_eq!(wh_ok.len(), MAX_WAREHOUSE_LINES * 2);
+        assert_eq!(&wh_ok[0..2], &[2000, 10]);
+        assert_eq!(&wh_ok[wh_ok.len() - 2..], &[2099, 109]);
+        assert_eq!(decode_warehouse_lines(&build_pairs(0x31, MAX_WAREHOUSE_LINES + 1)), None);
+
+        let rs_ok = decode_recipe_shop_list_set(&build_pairs(0xb2, MAX_RECIPE_SHOP_ENTRIES)).unwrap();
+        assert_eq!(rs_ok.len(), MAX_RECIPE_SHOP_ENTRIES * 2);
+        assert_eq!(&rs_ok[0..2], &[2000, 10]);
+        assert_eq!(&rs_ok[rs_ok.len() - 2..], &[2099, 109]);
+        assert_eq!(decode_recipe_shop_list_set(&build_pairs(0xb2, MAX_RECIPE_SHOP_ENTRIES + 1)), None);
+
+        // MacroMake exact 12 commands accepted, 13 rejected, plus header/command truncation.
+        let build_macro = |cmd_count: usize| {
+            let mut mw = PacketWriter::new(0xc1);
+            mw.write_d(42)
+                .write_s("Buffs")
+                .write_s("Party buffs")
+                .write_s("BF")
+                .write_c(5)
+                .write_c(cmd_count as u8);
+            for i in 0..cmd_count {
+                mw.write_c(i as u8)
+                    .write_c(3)
+                    .write_d(1000 + i as i32)
+                    .write_c(0)
+                    .write_s("/sit");
+            }
+            mw.finish(false)
+        };
+        let m_ok = decode_macro_make(&build_macro(MAX_MACRO_COMMANDS)).unwrap().unwrap();
+        assert_eq!(m_ok.id, 42);
+        assert_eq!(m_ok.name, "Buffs");
+        assert_eq!(m_ok.descr, "Party buffs");
+        assert_eq!(m_ok.acronym, "BF");
+        assert_eq!(m_ok.icon, 5);
+        assert_eq!(m_ok.commands.len(), MAX_MACRO_COMMANDS);
+        assert_eq!(m_ok.commands[11].entry, 11);
+        assert_eq!(m_ok.commands[11].d1, 1011);
+        assert_eq!(m_ok.commands[11].command, "/sit");
+        assert_eq!(decode_macro_make(&build_macro(MAX_MACRO_COMMANDS + 1)).unwrap(), None);
+
+        // ClanWarName exact 16 UTF-16 code units accepted, 17 rejected.
+        let build_cw = |units: usize| {
+            let mut cw = vec![0x4du8];
+            for _ in 0..units {
+                cw.extend_from_slice(&(b'A' as u16).to_le_bytes());
+            }
+            cw.extend_from_slice(&[0, 0]);
+            cw
+        };
+        assert_eq!(
+            decode_clan_war_name(&build_cw(MAX_CLAN_WAR_NAME_UTF16)).unwrap(),
+            Some("A".repeat(MAX_CLAN_WAR_NAME_UTF16))
+        );
+        assert_eq!(
+            decode_clan_war_name(&build_cw(MAX_CLAN_WAR_NAME_UTF16 + 1)).unwrap(),
+            None
+        );
+    }
 }
 
 #[cfg(kani)]
@@ -1372,6 +1478,7 @@ mod proofs {
             }
             2 => {
                 assert!(matches!(decode_game_request(&[0x2d]), Ok(GameRequest::RequestDismissParty)));
+                kani::cover!(true, "RequestDismissParty decoded");
             }
             3 => {
                 assert!(matches!(
@@ -1507,12 +1614,12 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(4)]
     fn decode_purchase_exact_bounds() {
-        let buf: [u8; 18] = kani::any();
+        let buf: [u8; 25] = kani::any();
         let len: usize = kani::any();
         kani::assume(len <= buf.len());
         let slice = &buf[..len];
 
-        let max_count: usize = 2;
+        let max_count: usize = 1;
         let pur = decode_purchase(slice, max_count);
         if len < 9 {
             assert_eq!(pur, Ok(None));
@@ -1521,21 +1628,29 @@ mod proofs {
             if count_raw < 1 || (count_raw as usize) > max_count {
                 assert_eq!(pur, Ok(None));
                 kani::cover!(count_raw == 0, "purchase count=0 rejected");
+                kani::cover!(count_raw == 2 && len == 25, "purchase over max_count rejected");
                 kani::cover!(count_raw < 0, "purchase negative count rejected");
             } else {
-                let count = count_raw as usize;
-                let expected = 9 + count * 8;
+                let expected = 9 + (count_raw as usize) * 8;
                 if len != expected {
                     assert_eq!(pur, Ok(None));
                     kani::cover!(len > expected, "purchase trailing byte rejected");
                 } else {
                     let req = pur.unwrap().expect("valid purchase");
-                    assert_eq!(req.items_flat.len(), count * 2);
                     assert_eq!(
                         req.list_id,
                         i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]])
                     );
-                    kani::cover!(count == 1, "purchase count=1 decoded");
+                    assert_eq!(req.items_flat.len(), 2);
+                    assert_eq!(
+                        req.items_flat[0],
+                        i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                    );
+                    assert_eq!(
+                        req.items_flat[1],
+                        i32::from_le_bytes([slice[13], slice[14], slice[15], slice[16]])
+                    );
+                    kani::cover!(count_raw == 1, "purchase count=1 decoded");
                 }
             }
         }
@@ -1544,12 +1659,12 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(4)]
     fn decode_sell_exact_bounds() {
-        let buf: [u8; 22] = kani::any();
+        let buf: [u8; 33] = kani::any();
         let len: usize = kani::any();
         kani::assume(len <= buf.len());
         let slice = &buf[..len];
 
-        let max_count: usize = 2;
+        let max_count: usize = 1;
         let sell = decode_sell(slice, max_count);
         if len < 9 {
             assert_eq!(sell, Ok(None));
@@ -1557,16 +1672,28 @@ mod proofs {
             let count_raw = i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]]);
             if count_raw < 1 || (count_raw as usize) > max_count {
                 assert_eq!(sell, Ok(None));
+                kani::cover!(count_raw == 2 && len == 33, "sell over max_count rejected");
             } else {
-                let count = count_raw as usize;
-                let expected = 9 + count * 12;
+                let expected = 9 + (count_raw as usize) * 12;
                 if len != expected {
                     assert_eq!(sell, Ok(None));
                     kani::cover!(len > expected, "sell trailing byte rejected");
                 } else {
                     let triples = sell.unwrap().expect("valid sell");
-                    assert_eq!(triples.len(), count * 3);
-                    kani::cover!(count == 1, "sell count=1 decoded");
+                    assert_eq!(triples.len(), 3);
+                    assert_eq!(
+                        triples[0],
+                        i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                    );
+                    assert_eq!(
+                        triples[1],
+                        i32::from_le_bytes([slice[13], slice[14], slice[15], slice[16]])
+                    );
+                    assert_eq!(
+                        triples[2],
+                        i32::from_le_bytes([slice[17], slice[18], slice[19], slice[20]])
+                    );
+                    kani::cover!(count_raw == 1, "sell count=1 decoded");
                 }
             }
         }
@@ -1594,7 +1721,18 @@ mod proofs {
                     assert_eq!(wh, None);
                     kani::cover!(len > expected, "warehouse trailing rejected");
                 } else {
-                    assert_eq!(wh.unwrap().len(), count * 2);
+                    let pairs = wh.expect("valid warehouse lines");
+                    assert_eq!(pairs.len(), count * 2);
+                    if count == 1 {
+                        assert_eq!(
+                            pairs[0],
+                            i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]])
+                        );
+                        assert_eq!(
+                            pairs[1],
+                            i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                        );
+                    }
                     kani::cover!(count == 0, "warehouse count=0 decoded");
                     kani::cover!(count == 1, "warehouse count=1 decoded");
                 }
@@ -1624,7 +1762,18 @@ mod proofs {
                     assert_eq!(rs, None);
                     kani::cover!(len > expected, "recipe shop trailing rejected");
                 } else {
-                    assert_eq!(rs.unwrap().len(), count * 2);
+                    let pairs = rs.expect("valid recipe shop list");
+                    assert_eq!(pairs.len(), count * 2);
+                    if count == 1 {
+                        assert_eq!(
+                            pairs[0],
+                            i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]])
+                        );
+                        assert_eq!(
+                            pairs[1],
+                            i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                        );
+                    }
                     kani::cover!(count == 1, "recipe shop count=1 decoded");
                 }
             }
@@ -1656,7 +1805,22 @@ mod proofs {
                 );
             }
             Some(_) => {
-                assert_eq!(res.unwrap().len(), count * 3);
+                let rows = res.expect("valid ps_buy rows");
+                assert_eq!(rows.len(), count * 3);
+                if count == 1 {
+                    assert_eq!(
+                        rows[0],
+                        i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                    );
+                    assert_eq!(
+                        rows[1],
+                        i32::from_le_bytes([slice[13], slice[14], slice[15], slice[16]])
+                    );
+                    assert_eq!(
+                        rows[2],
+                        i32::from_le_bytes([slice[17], slice[18], slice[19], slice[20]])
+                    );
+                }
                 kani::cover!(count == 1, "ps_buy row decoded");
             }
         }
@@ -1687,7 +1851,27 @@ mod proofs {
                 );
             }
             Some(_) => {
-                assert_eq!(res.unwrap().len(), count * 4);
+                let rows = res.expect("valid ps_sell rows");
+                assert_eq!(rows.len(), count * 4);
+                if count == 1 {
+                    assert_eq!(
+                        rows[0],
+                        i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]])
+                    );
+                    assert_eq!(
+                        rows[1],
+                        i32::from_le_bytes([slice[13], slice[14], slice[15], slice[16]])
+                    );
+                    // Bytes 17..21 are skipped (_unk1: H, _unk2: H).
+                    assert_eq!(
+                        rows[2],
+                        i32::from_le_bytes([slice[21], slice[22], slice[23], slice[24]])
+                    );
+                    assert_eq!(
+                        rows[3],
+                        i32::from_le_bytes([slice[25], slice[26], slice[27], slice[28]])
+                    );
+                }
                 kani::cover!(count == 1, "ps_sell row decoded");
             }
         }
@@ -1718,7 +1902,28 @@ mod proofs {
                 );
             }
             Some(_) => {
-                assert_eq!(res.unwrap().len(), count * 4);
+                let rows = res.expect("valid ps_list_buy rows");
+                assert_eq!(rows.len(), count * 4);
+                if count == 1 {
+                    assert_eq!(
+                        rows[0],
+                        i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]])
+                    );
+                    // Enchant is sign-extended i16; bytes 11..13 are skipped (_unk: H).
+                    assert_eq!(
+                        rows[1],
+                        i32::from(i16::from_le_bytes([slice[9], slice[10]]))
+                    );
+                    assert_eq!(
+                        rows[2],
+                        i32::from_le_bytes([slice[13], slice[14], slice[15], slice[16]])
+                    );
+                    assert_eq!(
+                        rows[3],
+                        i32::from_le_bytes([slice[17], slice[18], slice[19], slice[20]])
+                    );
+                    kani::cover!(rows[1] < 0, "ps_list_buy negative i16 enchant sign-extended");
+                }
                 kani::cover!(count == 1, "ps_list_buy row decoded");
             }
         }
@@ -1878,36 +2083,79 @@ mod proofs {
     }
 
     #[kani::proof]
-    #[kani::unwind(6)]
+    #[kani::unwind(8)]
     fn decode_macro_make_contract() {
-        let mut buf: [u8; 13] = [0u8; 13];
-        let id: i32 = kani::any();
-        let icon: u8 = kani::any();
-        let count: u8 = kani::any();
-        let short_hdr: bool = kani::any();
-        buf[0] = 0xc1;
-        buf[1..5].copy_from_slice(&id.to_le_bytes());
-        buf[11] = icon;
-        buf[12] = count;
-
-        let res = if short_hdr {
-            decode_macro_make(&buf[..12])
-        } else {
-            decode_macro_make(&buf)
-        };
-        if short_hdr || count > MAX_MACRO_COMMANDS as u8 {
-            assert_eq!(res, Ok(None));
-            kani::cover!(short_hdr, "macro short header rejected");
-            kani::cover!(!short_hdr && count > 12, "macro count > 12 rejected");
-        } else if count == 0 {
-            let req = res.unwrap().expect("valid empty macro");
-            assert_eq!(req.id, id);
-            assert_eq!(req.icon, icon);
-            assert!(req.commands.is_empty());
-            kani::cover!(true, "macro count=0 decoded");
-        } else {
-            assert_eq!(res, Ok(None));
-            kani::cover!(true, "macro truncated command rejected");
+        // Case 0: short header (< 13 bytes)
+        // Case 1: valid 13-byte header with count = 0
+        // Case 2: valid 13-byte header with count > MAX_MACRO_COMMANDS (13..=255)
+        // Case 3: r.offset() + 2 > buf.len() after non-empty name
+        // Case 4: valid 22-byte packet with 1 command row (exercises command loop)
+        let mode: u8 = kani::any();
+        match mode % 5 {
+            0 => {
+                let buf = [0xc1u8; 12];
+                assert_eq!(decode_macro_make(&buf), Ok(None));
+                kani::cover!(true, "macro short header rejected");
+            }
+            1 => {
+                let mut buf = [0u8; 13];
+                let id: i32 = kani::any();
+                let icon: u8 = kani::any();
+                buf[0] = 0xc1;
+                buf[1..5].copy_from_slice(&id.to_le_bytes());
+                buf[11] = icon;
+                buf[12] = 0;
+                let req = decode_macro_make(&buf).unwrap().expect("valid empty macro");
+                assert_eq!(req.id, id);
+                assert!(req.name.is_empty() && req.descr.is_empty() && req.acronym.is_empty());
+                assert_eq!(req.icon, icon);
+                assert!(req.commands.is_empty());
+                kani::cover!(true, "macro count=0 decoded");
+            }
+            2 => {
+                let mut buf = [0u8; 13];
+                let count: u8 = kani::any();
+                kani::assume(count > MAX_MACRO_COMMANDS as u8);
+                buf[0] = 0xc1;
+                buf[12] = count;
+                assert_eq!(decode_macro_make(&buf), Ok(None));
+                kani::cover!(true, "macro count > 12 rejected");
+            }
+            3 => {
+                let mut buf = [0u8; 14];
+                buf[0] = 0xc1;
+                buf[5] = b'N'; // name="N" (4 bytes), descr="" (2), acronym="" (2) -> offset 13, len 14
+                assert_eq!(decode_macro_make(&buf), Ok(None));
+                kani::cover!(true, "macro missing icon/count rejected");
+            }
+            _ => {
+                let mut buf = [0u8; 22];
+                let id: i32 = kani::any();
+                let entry: u8 = kani::any();
+                let cmd_type: u8 = kani::any();
+                let d1: i32 = kani::any();
+                let d2: u8 = kani::any();
+                buf[0] = 0xc1;
+                buf[1..5].copy_from_slice(&id.to_le_bytes());
+                buf[11] = 3; // icon
+                buf[12] = 1; // count = 1
+                buf[13] = entry;
+                buf[14] = cmd_type;
+                buf[15..19].copy_from_slice(&d1.to_le_bytes());
+                buf[19] = d2;
+                // buf[20..22] = [0, 0] empty command string
+                let req = decode_macro_make(&buf).unwrap().expect("valid 1-cmd macro");
+                assert_eq!(req.id, id);
+                assert_eq!(req.icon, 3);
+                assert_eq!(req.commands.len(), 1);
+                let cmd = &req.commands[0];
+                assert_eq!(cmd.entry, entry);
+                assert_eq!(cmd.cmd_type, cmd_type);
+                assert_eq!(cmd.d1, d1);
+                assert_eq!(cmd.d2, d2);
+                assert!(cmd.command.is_empty());
+                kani::cover!(true, "macro count=1 decoded");
+            }
         }
     }
 }

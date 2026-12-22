@@ -41,6 +41,11 @@ detects wire::proofs::packet_writer_finish_alignment
 -             let extra = 4 + ((self.buf.len() + 4) % 8);
 +             let extra = 4 + (self.buf.len() % 8);
 
+mutation finish checksum alignment always adds 4 bytes
+detects wire::proofs::packet_writer_finish_alignment
+-             let extra = 4 + ((self.buf.len() + 4) % 8);
++             let extra = 4;
+
 mutation write_d_u32 encodes big-endian
 detects wire::proofs::packet_writer_primitives_roundtrip
 -     pub fn write_d_u32(&mut self, value: u32) -> &mut Self {

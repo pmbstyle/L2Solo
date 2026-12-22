@@ -638,32 +638,41 @@ mod proofs {
         let pad_case: u8 = kani::any();
         let checksum: bool = kani::any();
         let mut w = PacketWriter::new(opcode);
-        let raw_len = match pad_case % 4 {
-            0 => 1,
+        // Covers both pad4 % 8 == 4 (extra = 4) and pad4 % 8 == 0 (extra = 8),
+        // with both unaligned (rem4 = 1) and already 4-aligned (rem4 = 0) inputs.
+        let (raw_len, pad4) = match pad_case % 4 {
+            0 => (1, 4),
             1 => {
-                w.write_c(1);
-                2
+                w.write_c(1).write_h(1);
+                (4, 4)
             }
             2 => {
-                w.write_h(1);
-                3
+                w.write_d(1);
+                (5, 8)
             }
             _ => {
-                w.write_c(1).write_h(1);
-                4
+                w.write_d(1).write_h(1).write_c(1);
+                (8, 8)
             }
         };
         assert_eq!(w.len(), raw_len);
         let finished = w.finish(checksum);
         assert_eq!(finished.len() % 4, 0);
         if checksum {
-            assert_eq!(finished.len(), 8);
+            let expected = if pad4 == 4 { 8 } else { 16 };
+            assert_eq!(finished.len(), expected);
             assert_eq!(finished.len() % 8, 0);
+            assert_eq!(&finished[finished.len() - 4..], &[0, 0, 0, 0]);
         } else {
-            assert_eq!(finished.len(), 4);
+            assert_eq!(finished.len(), pad4);
         }
-        kani::cover!(checksum && raw_len == 4, "checksum from 4-aligned");
+        if raw_len < finished.len() {
+            assert_eq!(finished[raw_len], 0);
+        }
+        kani::cover!(checksum && pad4 == 4, "checksum extra=4 from pad4=4");
+        kani::cover!(checksum && pad4 == 8, "checksum extra=8 from pad4=8");
         kani::cover!(!checksum && raw_len == 1, "pad4 from 1 byte");
+        kani::cover!(!checksum && raw_len == 5, "pad8 from 5 bytes");
     }
 
     #[kani::proof]

@@ -341,6 +341,7 @@ mod proofs {
         assert_eq!(i32::from_le_bytes([sl[8], sl[9], sl[10], sl[11]]), port);
         assert_eq!(sl[13], pvp);
         assert_eq!(i16::from_le_bytes([sl[16], sl[17]]), max_online);
+        assert_eq!(sl[18], 0x01);
         kani::cover!(pvp == 1 && max_online > 0, "server_list pvp server");
     }
 
