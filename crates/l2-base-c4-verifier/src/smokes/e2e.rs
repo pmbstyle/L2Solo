@@ -65,6 +65,17 @@ fn e2e_ini() -> String {
         .to_string()
 }
 
+fn decode_enchant_result(body: &[u8]) -> Result<i32, String> {
+    if body.len() < 5 || body[0] != 0x81 {
+        return Err(format!(
+            "Expected EnchantResult (0x81, >=5B), got opcode={:?} len={}",
+            body.first(),
+            body.len()
+        ));
+    }
+    Ok(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+}
+
 fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack
         .to_ascii_lowercase()
@@ -192,10 +203,16 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     {
         return Err(with_tail(format!("Fisherman info HTML mismatch: {info}"), &harness));
     }
-    let _ = talk_and_bypass(&mut c2, &fish, FISHERMAN_SPOT, "fisherman learn", timeout)
+    let neg_learn = talk_and_bypass(&mut c2, &fish, FISHERMAN_SPOT, "fisherman learn", timeout)
         .map_err(|e| with_tail(e, &harness))?;
-    if count_fishing_skills(&db_path, id2).map_err(|e| with_tail(e, &harness))? != 0 {
-        return Err(with_tail("0-SP player must not learn fishing skills", &harness));
+    if !neg_learn.contains("You need ")
+        || !neg_learn.contains(" SP to learn these fishing skills (have 0).")
+        || count_fishing_skills(&db_path, id2).map_err(|e| with_tail(e, &harness))? != 0
+    {
+        return Err(with_tail(
+            format!("0-SP fisherman learn rejection mismatch: {neg_learn}"),
+            &harness,
+        ));
     }
     c2.logout_graceful(Duration::from_millis(1200));
     ctx.pass("fishing positive+negative: info HTML and 0-SP learn rejected", None);
@@ -297,7 +314,17 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     c2.use_item(scroll_id).map_err(|e| with_tail(e, &harness))?;
     c2.pump(Duration::from_millis(100));
     c2.enchant_item(sword_id).map_err(|e| with_tail(e, &harness))?;
-    let _ = c2.wait_packet(eseq, timeout, |p| p.opcode == Some(0x81)).map_err(|e| with_tail(e, &harness))?;
+    let enc_ok_pkt = c2
+        .wait_packet(eseq, timeout, |p| p.opcode == Some(0x81))
+        .map_err(|e| with_tail(e, &harness))?;
+    let enc_ok_code = decode_enchant_result(&enc_ok_pkt.body)
+        .map_err(|e| with_tail(e, &harness))?;
+    if enc_ok_code != 0 {
+        return Err(with_tail(
+            format!("Expected EnchantResult(0=success) for safe +1 Sword of Revolution, got {enc_ok_code}"),
+            &harness,
+        ));
+    }
     let sword_enc: i64 = open_db(&db_path)
         .map_err(|e| with_tail(e, &harness))?
         .query_row("SELECT enchant FROM items WHERE id = ?1", params![sword_id], |r| r.get(0))
@@ -350,10 +377,16 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     c1.use_item(a_scroll).map_err(|e| with_tail(e, &harness))?;
     c1.pump(Duration::from_millis(100));
     c1.enchant_item(hero_weapon_oid).map_err(|e| with_tail(e, &harness))?;
-    if let Err(err) = c1.wait_packet(eseq, timeout, |p| matches!(p.opcode, Some(0x81 | 0x25 | 0x64))) {
-        if !err.starts_with("Timed out waiting for matching packet") {
-            return Err(with_tail(err, &harness));
-        }
+    let enc_fail_pkt = c1
+        .wait_packet(eseq, timeout, |p| p.opcode == Some(0x81))
+        .map_err(|e| with_tail(e, &harness))?;
+    let enc_fail_code = decode_enchant_result(&enc_fail_pkt.body)
+        .map_err(|e| with_tail(e, &harness))?;
+    if enc_fail_code != 2 {
+        return Err(with_tail(
+            format!("Expected EnchantResult(2=cancel/fail) for Hero weapon enchant, got {enc_fail_code}"),
+            &harness,
+        ));
     }
     let hw_enc: i64 = open_db(&db_path)
         .map_err(|e| with_tail(e, &harness))?
