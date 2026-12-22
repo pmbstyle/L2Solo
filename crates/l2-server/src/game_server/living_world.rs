@@ -545,6 +545,7 @@ pub(super) struct LivingWorld {
     available_geo_regions: HashSet<(i32, i32)>,
     pending_geo_bots: HashSet<i64>,
     geo_failed_until: HashMap<i64, ((i32, i32, i32), i64)>,
+    castle_route_retry_after: HashMap<u32, i64>,
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
@@ -2554,7 +2555,7 @@ impl LivingWorld {
             .sieges
             .iter()
             .filter_map(|c| {
-                if c.active && c.route.is_none() && (c.route_requested || self.geodata_tx.is_some()) {
+                if c.active && c.route.is_none() && c.route_requested {
                     Some((c.attacker_clan_id?, c.herald_x, c.herald_y))
                 } else {
                     None
@@ -3279,9 +3280,6 @@ impl LivingWorld {
                 }
             }
         }
-        if disconnected {
-            self.disable_geodata_worker();
-        }
         if !results.is_empty() {
             // Pull any regions inserted into geodata_cache right before the worker
             // pushed results so segment checks below see them immediately.
@@ -3304,6 +3302,8 @@ impl LivingWorld {
                     };
                     let now_ms = self.last_tick_ms;
                     let Some(route) = result.route else {
+                        self.castle_route_retry_after
+                            .insert(castle_id, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS));
                         for bot in &mut self.bots {
                             if bot.clan_id == clan_id
                                 && bot.activity == "siege"
@@ -3312,12 +3312,14 @@ impl LivingWorld {
                                 && bot.activity != "party_companion"
                             {
                                 self.geo_failed_until
-                                    .insert(bot.id, ((hx, hy, hz), now_ms + GEODATA_RETRY_BACKOFF_MS));
+                                    .insert(bot.id, ((hx, hy, hz), now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)));
                                 stop_bot_movement(bot, now_ms);
                             }
                         }
                         continue;
                     };
+                    self.castle_route_retry_after.remove(&castle_id);
+                    castle.route = Some(route.clone());
                     let mut pathed = 0usize;
                     let gw = self.tick_geo_world.as_ref();
                     let avail = &self.available_geo_regions;
@@ -3381,11 +3383,10 @@ impl LivingWorld {
                     }
                     let Some(mut pts) = result.route else {
                         self.geo_failed_until
-                            .insert(bot_id, (goal, now_ms + GEODATA_RETRY_BACKOFF_MS));
+                            .insert(bot_id, (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)));
                         stop_bot_movement(bot, now_ms);
                         continue;
                     };
-                    self.geo_failed_until.remove(&bot_id);
                     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                     let gw = self.tick_geo_world.as_ref();
                     let avail = &self.available_geo_regions;
@@ -3414,22 +3415,37 @@ impl LivingWorld {
                     }
                     if !pts.is_empty() {
                         let first = pts.remove(0);
-                        let clear = gw.is_none_or(|w| {
-                            check_bot_segment_with_world(w, avail, loaded, cur, first)
-                                == SegmentCheck::Clear
-                        });
-                        if clear {
-                            bot.target_x = first.0;
-                            bot.target_y = first.1;
-                            bot.target_z = first.2;
-                            bot.route = pts;
-                            start_bot_leg(bot, now_ms);
-                        } else {
-                            stop_bot_movement(bot, now_ms);
+                        let seg = match gw {
+                            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, first),
+                            None => SegmentCheck::Clear,
+                        };
+                        match seg {
+                            SegmentCheck::Clear => {
+                                self.geo_failed_until.remove(&bot_id);
+                                bot.target_x = first.0;
+                                bot.target_y = first.1;
+                                bot.target_z = first.2;
+                                bot.route = pts;
+                                start_bot_leg(bot, now_ms);
+                            }
+                            SegmentCheck::NeedsRegion => {
+                                bot.move_from = cur;
+                                bot.move_started_ms = now_ms;
+                                bot.move_ends_ms = now_ms;
+                                reset_move_progress(bot, now_ms);
+                            }
+                            SegmentCheck::Blocked => {
+                                self.geo_failed_until.insert(
+                                    bot_id,
+                                    (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)),
+                                );
+                                stop_bot_movement(bot, now_ms);
+                            }
                         }
                     } else if let Some(w) = gw {
                         match check_bot_segment_with_world(w, avail, loaded, cur, goal) {
                             SegmentCheck::Clear => {
+                                self.geo_failed_until.remove(&bot_id);
                                 bot.target_x = goal.0;
                                 bot.target_y = goal.1;
                                 bot.target_z = goal.2;
@@ -3445,10 +3461,15 @@ impl LivingWorld {
                                 reset_move_progress(bot, now_ms);
                             }
                             SegmentCheck::Blocked => {
+                                self.geo_failed_until.insert(
+                                    bot_id,
+                                    (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)),
+                                );
                                 stop_bot_movement(bot, now_ms);
                             }
                         }
                     } else {
+                        self.geo_failed_until.remove(&bot_id);
                         bot.target_x = goal.0;
                         bot.target_y = goal.1;
                         bot.target_z = goal.2;
@@ -3457,6 +3478,9 @@ impl LivingWorld {
                     }
                 }
             }
+        }
+        if disconnected {
+            self.disable_geodata_worker();
         }
     }
 
@@ -3602,8 +3626,12 @@ impl LivingWorld {
                     }
                 }
             } else if active && now_ms < ends {
-                // Retry shared castle route request if an earlier try_send hit a full queue.
-                if self.sieges[index].route.is_none() && !self.sieges[index].route_requested {
+                // Retry shared castle route request after queue-full or backoff expiry.
+                let retry_at = *self.castle_route_retry_after.get(&id).unwrap_or(&0);
+                if self.sieges[index].route.is_none()
+                    && !self.sieges[index].route_requested
+                    && now_ms >= retry_at
+                {
                     if let (Some(clan_id), Some(tx)) =
                         (self.sieges[index].attacker_clan_id, &self.geodata_tx)
                     {
@@ -3637,6 +3665,17 @@ impl LivingWorld {
                             }
                         }
                     }
+                }
+                // Each tick attackers press the castle; larger clans score faster.
+                let attacker = self.sieges[index].attacker_clan_id;
+                if let Some(clan_id) = attacker {
+                    let fighters = self
+                        .bots
+                        .iter()
+                        .filter(|b| b.clan_id == clan_id && b.activity == "siege")
+                        .count();
+                    let _ = fighters;
+                    self.sieges[index].score += 1.0;
                 }
             } else if active && now_ms >= ends {
                 // Finish siege: attackers capture when they out-score the garrison.
@@ -3687,18 +3726,6 @@ impl LivingWorld {
                     if bot.clan_id == attacker.unwrap_or(-1) {
                         bot.route.clear();
                     }
-                }
-            } else if active {
-                // Each tick attackers press the castle; larger clans score faster.
-                let attacker = self.sieges[index].attacker_clan_id;
-                if let Some(clan_id) = attacker {
-                    let fighters = self
-                        .bots
-                        .iter()
-                        .filter(|b| b.clan_id == clan_id && b.activity == "siege")
-                        .count();
-                    let _ = fighters;
-                    self.sieges[index].score += 1.0;
                 }
             }
             let _ = id;
@@ -5723,12 +5750,13 @@ mod tests {
         let geo_dir = dir.join("geo");
         let _ = std::fs::create_dir_all(&geo_dir);
 
-        // 1. scan_available_geo_regions follows symlinks and filters out-of-range/invalid names.
+        // 1. scan_available_geo_regions follows symlinks and filters out-of-range/invalid names/dirs.
         let target_l2j = dir.join("real_21_18.l2j");
         std::fs::write(&target_l2j, b"x").unwrap();
         std::fs::write(geo_dir.join("20_18.l2j"), b"x").unwrap();
         std::fs::write(geo_dir.join("99_99.l2j"), b"x").unwrap();
         std::fs::write(geo_dir.join("bad.l2j"), b"x").unwrap();
+        std::fs::create_dir(geo_dir.join("22_18.l2j")).unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&target_l2j, geo_dir.join("21_18.l2j")).unwrap();
         let scanned = scan_available_geo_regions(&geo_dir);
@@ -5736,15 +5764,20 @@ mod tests {
         #[cfg(unix)]
         assert!(scanned.contains(&(21, 18)), "symlinked .l2j files must be discovered");
         assert!(!scanned.contains(&(99, 99)));
+        assert!(!scanned.contains(&(22, 18)), "directory named XX_YY.l2j must be ignored");
+        #[cfg(unix)]
+        assert_eq!(scanned.len(), 2);
+        #[cfg(not(unix))]
+        assert_eq!(scanned.len(), 1);
 
-        // 2. drain_new_missing_regions reports each missing region once.
+        // 2. drain_new_missing_regions reports each missing region once (non-vacuous).
         let mut geo = NativeGeodata::new(geo_dir.clone());
-        assert!(!geo.has_region_for(18 * 32_768 + 10, 18 * 32_768 + 10)); // triggers missing insert if absent
+        assert!(!geo.has_region_for(18 * 32_768 + 10, 18 * 32_768 + 10)); // triggers missing insert for (38, 36)
         let mut seen = HashSet::new();
         let first = geo.drain_new_missing_regions(&mut seen);
         let second = geo.drain_new_missing_regions(&mut seen);
+        assert_eq!(first, vec![(38, 36)], "first drain must return the newly missing region");
         assert!(second.is_empty(), "drain_new_missing_regions must deduplicate");
-        let _ = first;
 
         // 3. Disconnected geodata worker clears channels, regions, pending bots, and castle flags.
         let world = LoadedWorldData::minimal_builtin();
@@ -5800,8 +5833,22 @@ mod tests {
         cold_b.move_started_ms = 0;
         cold_b.move_ends_ms = 10_000;
         cold_b.next_resolve_ms = i64::MAX;
+
+        let mut already_hot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        already_hot.id = 12;
+        already_hot.phase = "hot".to_string();
+        already_hot.loc_x = 100;
+        already_hot.loc_y = 100;
+        already_hot.target_x = 500;
+        already_hot.target_y = 100;
+        already_hot.move_started_ms = 0;
+        already_hot.move_ends_ms = 10_000;
+        already_hot.next_resolve_ms = i64::MAX;
+
         living.bots.push(cold_b);
         living.by_id.insert(10, 0);
+        living.bots.push(already_hot);
+        living.by_id.insert(12, 1);
         living.next_wave_ms = i64::MAX;
         living.next_persist_ms = i64::MAX;
         living.next_party_ms = i64::MAX;
@@ -5816,30 +5863,59 @@ mod tests {
             living.bots[0].move_ends_ms > 500 && living.bots[0].move_started_ms == 500,
             "newly promoted hot bot must re-start leg cleanly at promotion tick (no unvalidated cold timer)"
         );
+        assert_eq!(
+            (living.bots[1].move_started_ms, living.bots[1].move_ends_ms),
+            (0, 10_000),
+            "positive control: already-hot bot must keep its in-flight leg untouched"
+        );
 
-        // 5. Floran detour goal within 64u is preserved on subsequent tick (no route wipe).
-        if let Some(floran) = l2_world_data::restart::town("floran_village") {
-            let mut kbot = cold_progress_bot(40, 40.0, 100.0, 10.0);
-            kbot.id = 11;
-            kbot.phase = "hot".to_string();
-            kbot.karma = 100;
-            kbot.town = "Giran".to_string();
-            kbot.loc_x = floran.loc_x - 500;
-            kbot.loc_y = floran.loc_y;
-            kbot.target_x = floran.loc_x - 300;
-            kbot.target_y = floran.loc_y + 100;
-            kbot.route = vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)];
-            kbot.move_started_ms = 500;
-            kbot.move_ends_ms = 5_000;
-            kbot.next_resolve_ms = i64::MAX;
-            living.bots.push(kbot);
-            living.by_id.insert(11, 1);
-            living.tick(&world, &cfg, &store, 1_000, &obs);
-            assert_eq!(
-                living.bots[1].route,
-                vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)],
-                "karma detour route ending within 64u of Floran must not be wiped"
-            );
-        }
+        // 5. Floran detour goal within 64u is preserved outside TOWN_RADIUS (6000u),
+        //    paired with a negative control whose goal is > 64u away from Floran.
+        let floran = l2_world_data::restart::town("floran_village").expect("Floran Village town");
+        let far_x = floran.loc_x - 8_000;
+        let floran_obs = vec![(999_999i64, f64::from(far_x), f64::from(floran.loc_y))];
+        let mut kbot_keep = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        kbot_keep.id = 11;
+        kbot_keep.phase = "hot".to_string();
+        kbot_keep.karma = 100;
+        kbot_keep.town = "Giran".to_string();
+        kbot_keep.loc_x = far_x;
+        kbot_keep.loc_y = floran.loc_y;
+        kbot_keep.target_x = far_x + 300;
+        kbot_keep.target_y = floran.loc_y + 100;
+        kbot_keep.route = vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)];
+        kbot_keep.move_started_ms = 500;
+        kbot_keep.move_ends_ms = 5_000;
+        kbot_keep.next_resolve_ms = i64::MAX;
+
+        let mut kbot_redirect = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        kbot_redirect.id = 13;
+        kbot_redirect.phase = "hot".to_string();
+        kbot_redirect.karma = 100;
+        kbot_redirect.town = "Giran".to_string();
+        kbot_redirect.loc_x = far_x;
+        kbot_redirect.loc_y = floran.loc_y;
+        kbot_redirect.target_x = 83_396;
+        kbot_redirect.target_y = 147_904;
+        kbot_redirect.route = vec![(83_396, 147_904, -3_400)];
+        kbot_redirect.move_started_ms = 500;
+        kbot_redirect.move_ends_ms = 5_000;
+        kbot_redirect.next_resolve_ms = i64::MAX;
+
+        living.bots.push(kbot_keep);
+        living.by_id.insert(11, 2);
+        living.bots.push(kbot_redirect);
+        living.by_id.insert(13, 3);
+        living.tick(&world, &cfg, &store, 1_000, &floran_obs);
+        assert_eq!(
+            living.bots[2].route,
+            vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)],
+            "karma detour route ending within 64u of Floran must not be wiped"
+        );
+        assert!(
+            living.bots[3].route.is_empty()
+                && (living.bots[3].target_x, living.bots[3].target_y) == (floran.loc_x, floran.loc_y),
+            "negative control: karma bot >6000u away heading elsewhere must redirect to Floran"
+        );
     }
 }
