@@ -260,6 +260,7 @@ if (Object.keys(workflows).length > 0) {
     }
     for (const needle of [
       'cargo test --workspace --locked',
+      'cargo tree -p l2-base-c4-verifier --locked',
       'l2-base-c4-verifier -- --selftest',
       'node scripts/check-syntax.js',
       'node scripts/check-tables.js --strict',

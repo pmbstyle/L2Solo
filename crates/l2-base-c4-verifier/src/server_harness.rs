@@ -383,12 +383,20 @@ mod tests {
 
     #[test]
     fn spawn_with_env_applies_custom_env_and_sanitizes_overrides() {
+        struct TempDirGuard(PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
         let base = std::env::temp_dir().join(format!(
             "l2-harness-env-test-{}-{}",
             std::process::id(),
             TMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
         let script = base.join("fake-server.sh");
         let capture = base.join("captured.env");
         let script_body = format!(
@@ -425,6 +433,5 @@ mod tests {
         assert!(!captured.contains("L2NODE_WORLD_TIME_SCALE="));
         assert!(captured.contains("L2NODE_SHARED_CONFIG_FILE=\n"));
         assert!(captured.contains("L2NODE_CONFIG_FILE="));
-        let _ = fs::remove_dir_all(&base);
     }
 }

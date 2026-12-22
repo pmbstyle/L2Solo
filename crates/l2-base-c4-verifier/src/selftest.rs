@@ -975,6 +975,83 @@ mod tests {
         server.join().unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_kills_process_group_and_caps_output() {
+        use crate::checker::run_command_sync;
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let started = std::time::Instant::now();
+        let timed = run_command_sync(
+            "sh",
+            &["-c".to_string(), "sleep 30 & wait".to_string()],
+            &cwd,
+            &env,
+            Duration::from_millis(200),
+        );
+        assert_eq!(timed.exit_code, 124);
+        assert!(timed.stderr.contains("timed out"));
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "process group kill hung: {:?}",
+            started.elapsed()
+        );
+
+        let capped = run_command_sync(
+            "sh",
+            &["-c".to_string(), "head -c 34603008 /dev/zero".to_string()],
+            &cwd,
+            &env,
+            Duration::from_secs(10),
+        );
+        assert_eq!(capped.exit_code, 0);
+        assert!(capped.stdout.contains("[output truncated at 32 MiB]"));
+    }
+
+    #[test]
+    fn send_raw_oversize_preserves_nonzero_xor_cipher_sync() {
+        use l2_c4_protocol::crypto::C4XorCipher;
+        use l2_c4_protocol::framing::MAX_PAYLOAD;
+
+        let xor_key = [0x94, 0x35, 0x00, 0x00, 0xA1, 0x6C, 0x54, 0x87];
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let expected_payload = vec![0x09, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77];
+        let server_expected = expected_payload.clone();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut len_buf = [0u8; 2];
+            sock.read_exact(&mut len_buf).unwrap();
+            let pv_len = u16::from_le_bytes(len_buf) as usize;
+            let mut pv_body = vec![0u8; pv_len - 2];
+            sock.read_exact(&mut pv_body).unwrap();
+
+            sock.write_all(&frame_packet(&encode_cipher_init(xor_key)).unwrap())
+                .unwrap();
+            sock.flush().unwrap();
+
+            // Receive the single valid packet after client rejected oversize send_raw.
+            sock.read_exact(&mut len_buf).unwrap();
+            let total = u16::from_le_bytes(len_buf) as usize;
+            let mut body = vec![0u8; total - 2];
+            sock.read_exact(&mut body).unwrap();
+            let mut server_cipher = C4XorCipher::new(xor_key);
+            server_cipher.enable();
+            server_cipher.decrypt_in_place(&mut body);
+            assert_eq!(body, server_expected);
+        });
+
+        let mut client =
+            C4WireClient::connect_game_server("127.0.0.1", port, Duration::from_secs(3)).unwrap();
+        let oversize = vec![0xABu8; MAX_PAYLOAD + 1];
+        assert!(client.send_raw(&oversize).is_err());
+        client.send_raw(&expected_payload).unwrap();
+        server.join().unwrap();
+    }
+
     #[test]
     #[ignore = "requires built l2-server release binary (run with -- --ignored)"]
     fn live_base_server_full_handshake_and_enter_world() {

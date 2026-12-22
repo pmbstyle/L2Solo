@@ -663,7 +663,11 @@ impl C4WireClient {
     }
 
     /// Sends a raw unframed packet body (encrypting via XOR if enabled).
+    /// Checks frame size BEFORE encrypting so an oversize packet never desyncs the XOR cipher.
     pub fn send_raw(&mut self, body: &[u8]) -> Result<(), String> {
+        if !l2_c4_protocol::framing::fits_frame(body) {
+            return Err("Packet exceeded L2 frame limit".to_string());
+        }
         let mut payload = body.to_vec();
         if self.cipher.is_enabled() {
             self.cipher.encrypt_in_place(&mut payload);
@@ -701,7 +705,7 @@ impl C4WireClient {
             return Ok(Some(pkt));
         }
 
-        let deadline = Instant::now() + timeout;
+        let deadline = Instant::now().checked_add(timeout);
         let mut frames = Vec::new();
         let mut buf = [0u8; 4096];
 
@@ -714,7 +718,10 @@ impl C4WireClient {
                     break;
                 }
             }
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = match deadline {
+                Some(d) => d.saturating_duration_since(Instant::now()),
+                None => timeout,
+            };
             if remaining.is_zero() {
                 return Ok(None);
             }
@@ -782,9 +789,12 @@ impl C4WireClient {
             return Ok(found);
         }
 
-        let deadline = Instant::now() + timeout;
+        let deadline = Instant::now().checked_add(timeout);
         loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = match deadline {
+                Some(d) => d.saturating_duration_since(Instant::now()),
+                None => timeout,
+            };
             if remaining.is_zero() {
                 return Err(format!(
                     "Timed out waiting for matching packet (since_seq={since_seq}, total_logged={})",
@@ -903,7 +913,7 @@ pub struct CharSelectInfo {
 
 pub fn decode_char_select_info(buf: &[u8]) -> Result<CharSelectInfo, DecodeError> {
     let mut r = begin_decode(buf, 0x13)?;
-    let count = checked_count(r.read_d()?, "char_select.count", r.remaining(), 209)?;
+    let count = checked_count(r.read_d()?, "char_select.count", r.remaining(), 285)?;
     let mut chars = Vec::with_capacity(count);
     for _ in 0..count {
         let name = r.read_s()?;

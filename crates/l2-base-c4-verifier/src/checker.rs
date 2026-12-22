@@ -279,7 +279,7 @@ fn contains_token(haystack: &str, token: &str) -> bool {
         if before_ok && after_ok {
             return true;
         }
-        start = idx + 1;
+        start = idx + haystack[idx..].chars().next().map_or(1, char::len_utf8);
     }
     false
 }
@@ -609,7 +609,7 @@ fn contains_word_ci(line: &str, word: &str) -> bool {
         if before_ok && after_ok {
             return true;
         }
-        start = idx + 1;
+        start = idx + lower[idx..].chars().next().map_or(1, char::len_utf8);
     }
     false
 }
@@ -729,9 +729,12 @@ pub fn evaluate_formal_status(input: &FormalStatusInput<'_>) -> FormalCheckResul
 
 const MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
 
-fn read_capped_string<R: Read + Send + 'static>(
+type PipeReadResult = (String, Option<String>);
+
+fn spawn_capped_pipe_reader<R: Read + Send + 'static>(
     mut reader: R,
-) -> thread::JoinHandle<(String, Option<String>)> {
+) -> std::sync::mpsc::Receiver<PipeReadResult> {
+    let (tx, rx) = std::sync::mpsc::channel();
     thread::spawn(move || {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 8192];
@@ -763,8 +766,29 @@ fn read_capped_string<R: Read + Send + 'static>(
         if truncated {
             text.push_str("\n[output truncated at 32 MiB]");
         }
-        (text, read_err)
-    })
+        let _ = tx.send((text, read_err));
+    });
+    rx
+}
+
+fn recv_pipe_bounded(
+    rx: Option<std::sync::mpsc::Receiver<PipeReadResult>>,
+    label: &str,
+) -> (String, Option<String>) {
+    let Some(rx) = rx else {
+        return (String::new(), None);
+    };
+    match rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(res) => res,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (
+            String::new(),
+            Some(format!("{label} reader timed out after 2s; detached")),
+        ),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => (
+            String::new(),
+            Some(format!("{label} reader thread exited unexpectedly")),
+        ),
+    }
 }
 
 #[cfg(unix)]
@@ -786,14 +810,23 @@ fn terminate_child_and_group(child: &mut std::process::Child) -> Option<std::pro
     let pid = child.id();
     kill_process_group(pid, false);
     let term_deadline = Instant::now() + Duration::from_secs(2);
+    let mut leader_status = None;
     while Instant::now() < term_deadline {
         match child.try_wait() {
-            Ok(Some(st)) => return Some(st),
+            Ok(Some(st)) => {
+                leader_status = Some(st);
+                break;
+            }
             Ok(None) => thread::sleep(Duration::from_millis(25)),
             Err(_) => break,
         }
     }
+    // Always SIGKILL the entire process group so background descendants cannot linger
+    // holding stdout/stderr pipes open after leader exit or timeout.
     kill_process_group(pid, true);
+    if leader_status.is_some() {
+        return leader_status;
+    }
     let _ = child.kill();
     child.wait().ok()
 }
@@ -837,17 +870,17 @@ pub fn run_command_sync(
         }
     };
 
-    let stdout_thread = child.stdout.take().map(read_capped_string);
-    let stderr_thread = child.stderr.take().map(read_capped_string);
+    let stdout_rx = child.stdout.take().map(spawn_capped_pipe_reader);
+    let stderr_rx = child.stderr.take().map(spawn_capped_pipe_reader);
 
-    let deadline = Instant::now() + timeout;
+    let deadline = Instant::now().checked_add(timeout);
     let mut timed_out = false;
     let mut wait_err: Option<String> = None;
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break Some(st),
             Ok(None) => {
-                if Instant::now() >= deadline {
+                if deadline.is_some_and(|d| Instant::now() >= d) {
                     timed_out = true;
                     break terminate_child_and_group(&mut child);
                 }
@@ -860,12 +893,8 @@ pub fn run_command_sync(
         }
     };
 
-    let (stdout, stdout_err) = stdout_thread
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
-    let (mut stderr, stderr_err) = stderr_thread
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
+    let (stdout, stdout_err) = recv_pipe_bounded(stdout_rx, "stdout");
+    let (mut stderr, stderr_err) = recv_pipe_bounded(stderr_rx, "stderr");
     for extra in [wait_err, stdout_err.map(|e| format!("stdout read error: {e}")), stderr_err.map(|e| format!("stderr read error: {e}"))].into_iter().flatten() {
         if !stderr.is_empty() {
             stderr.push('\n');
