@@ -1,4 +1,4 @@
-//! Self-tests (all 6 pure positive + negative control groups) matching `scripts/verify-base-c4.mjs`.
+//! Self-tests (all 7 pure positive + negative control groups) for `l2-base-c4-verifier`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -13,6 +13,11 @@ use crate::checker::{
     BuildCheckResult, CommandOutcome, ConformanceReportResult, FormalCheckResult,
     FormalChecksResult, FormalDiscovered, FormalStatusInput, Pillar1Result, RuntimeWiring,
     BOT_CRATES,
+};
+use crate::ci_guard::{
+    check_crate_unused_dependencies, classify_clippy_diagnostic, classify_clippy_diagnostic_span,
+    find_non_prod_line_ranges, lex_rust_source, lint_rust_file_source, parse_unified_zero_diff,
+    run_domain_static_lint, ClippyVerdict,
 };
 use crate::cli::{parse_args, SmokeSuite};
 use crate::perf::{validate_perf_snapshot, LivePerfResult, PerfMetrics};
@@ -607,6 +612,205 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         Ok(())
     })?;
 
+    // 7. CI static guards (`ci_guard`): paired positive + negative controls for all 5 domain rules,
+    //    unused-dependency (`cargo-shear`-compatible) audit, real workspace scan, and diff-Clippy classifier.
+    check("ciGuard.domain_static_rules_and_clippy_diff", &mut checks, || {
+        let bad_core = "pub fn tick() { let _ = std::time::Instant::now(); }\n";
+        let v1 = lint_rust_file_source("crates/l2-trade-core/src/lib.rs", bad_core);
+        if v1.len() != 1 || v1[0].rule != "no-wallclock-in-pure-core" {
+            return Err(format!("expected 1 wallclock violation in *-core, got {v1:?}"));
+        }
+        let bad_verified = "pub fn calc() { let _ = std::time::SystemTime::now(); }\n";
+        let v1b = lint_rust_file_source("crates/l2-economy-verified/src/lib.rs", bad_verified);
+        if v1b.len() != 1 || v1b[0].rule != "no-wallclock-in-pure-core" {
+            return Err(format!("expected 1 wallclock violation in *-verified, got {v1b:?}"));
+        }
+        let ok_core = "// Instant::now()\npub fn tick() -> &'static str { \"SystemTime::now()\" }\n#[cfg(test)]\nmod tests { fn t(buf: [u8; 4]) -> [u8; 4] { let _ = std::time::Instant::now(); buf } }\n";
+        if !lint_rust_file_source("crates/l2-trade-core/src/lib.rs", ok_core).is_empty() {
+            return Err("comments, strings, and #[cfg(test)] with [u8; 4] array signature must not trigger wallclock rule".to_string());
+        }
+
+        let bad_proto = "pub fn dec(x: Option<u8>) -> u8 { x.unwrap() }\n#[cfg(all(unix, not(test)))]\npub fn dec2(x: Result<u8, u8>) -> u8 { x.unwrap_err() }\n#[cfg(any(unix, test))]\npub fn dec3(x: Option<u8>) -> u8 { x.expect(\"boom\") }\npub fn dec_param(\n    buf: &[u8],\n    #[cfg(test)]\n    trace: bool\n) -> u8 {\n    buf.first().copied().unwrap()\n}\n";
+        let v2 = lint_rust_file_source("crates/l2-c4-protocol/src/wire.rs", bad_proto);
+        if v2.len() != 4 || v2.iter().any(|v| v.rule != "no-panic-unwrap-in-protocol") {
+            return Err(format!("expected 4 protocol unwrap violations (incl. after #[cfg(test)] fn param), got {v2:?}"));
+        }
+        let ok_proto = "#[cfg(kani)]\nmod proofs { #[kani::proof] fn p(a: [u8; 4]) -> [u8; 4] { Some(a).unwrap() } }\n#[cfg(all(unix, test))]\nmod u_tests { fn t() { Some(2u8).unwrap(); } }\n";
+        if !lint_rust_file_source("crates/l2-c4-protocol/src/wire.rs", ok_proto).is_empty() {
+            return Err("#[cfg(kani)] with [u8; 4] and #[cfg(all(unix, test))] must not trigger protocol unwrap rule".to_string());
+        }
+
+        let bad_debit = "pub fn pay(opt: Option<&Tx>) -> Res<()> {\n    if let Some(tx) = opt {\n        tx.execute(\"UPDATE characters SET adena = adena - ?1 WHERE id = ?2 AND adena >= ?1\", [])?;\n        let _ = tx.execute(\"UPDATE characters SET sp = sp - ?1 WHERE id = ?2 AND sp >= ?1\", [])?;\n        let _u = tx.execute(\"UPDATE characters SET level = level - ?1 WHERE id = ?2 AND level >= ?1\", []).unwrap();\n    }\n    match opt {\n        Some(tx) => tx.execute(\"UPDATE characters SET exp = exp - ?1 WHERE id = ?2 AND exp >= ?1\", [])?,\n        None => 0,\n    };\n    Ok(())\n}\n";
+        let v3 = lint_rust_file_source("crates/l2-server/src/persistence.rs", bad_debit);
+        if v3.len() != 4 || v3.iter().any(|v| v.rule != "no-unchecked-conditional-debit-sql") {
+            return Err(format!("expected 4 unchecked debit violations (bare + let _ = + let _u = + match =>), got {v3:?}"));
+        }
+        let ok_debit = "pub fn pay(opt: Option<&Tx>) -> Res<usize> {\n    let updated = match opt {\n        Some(tx) => tx.execute(\"UPDATE characters SET adena = adena - ?1 WHERE id = ?2 AND adena >= ?1\", [])?,\n        None => 0,\n    };\n    Ok(updated)\n}\n";
+        if !lint_rust_file_source("crates/l2-server/src/persistence.rs", ok_debit).is_empty() {
+            return Err("bound `let updated = match ... tx.execute(...)` must pass debit rule".to_string());
+        }
+
+        let bad_async = "pub struct S {\n    #[cfg(test)]\n    pub test_map: std::collections::HashMap<u64,\n        Vec<String>>,\n    pub prod_count: usize,\n}\npub struct S2 {\n    pub a: u8,\n    #[cfg(test)]\n    pub b: Vec<Option<u8>>\n}\npub enum E {\n    #[cfg(test)]\n    Flag = 1 << 2,\n    Prod,\n}\npub fn match_guard(x: u32) -> u32 {\n    match x {\n        #[cfg(test)]\n        v if v < 10 => { dbg!(v); v },\n        #[cfg(test)]\n        v if v <= 20 => dbg!(v),\n        _ => { todo!(); }\n    }\n}\n#[cfg(test)]\nconst CMP: bool = 1 < 2;\npub fn after_cfg_field() { todo!(); }\npub fn unimpl_fn() { unimplemented! {}; }\npub async fn net_loop(buf: [u8; 4]) -> [u8; 4] {\n    dbg!(42);\n    std::thread::sleep(std::time::Duration::from_millis(1));\n    buf\n}\n";
+        let v45 = lint_rust_file_source("crates/l2-net-tokio/src/lib.rs", bad_async);
+        if v45.len() != 5
+            || v45[0].rule != "no-todo-dbg-in-prod"
+            || v45[1].rule != "no-todo-dbg-in-prod"
+            || v45[2].rule != "no-todo-dbg-in-prod"
+            || v45[3].rule != "no-todo-dbg-in-prod"
+            || v45[4].rule != "no-blocking-sleep-in-async"
+        {
+            return Err(format!("expected 4 no-todo-dbg-in-prod (incl. after match < guard, enum <<, and nested-generic #[cfg(test)] fields) + 1 no-blocking-sleep-in-async, got {v45:?}"));
+        }
+        let ok_async_and_sync = "pub fn sync_sleep() { std::thread::sleep(std::time::Duration::from_millis(1)); }\npub async fn async_ok() { tokio::time::sleep(std::time::Duration::from_millis(1)).await; }\n#[cfg(test)]\nfn where_helper<T, U>(_a: T, _b: U) where T: Clone, U: Copy { dbg!(1); todo!(); }\n#[cfg(test)]\nmod tests { fn t() { dbg!(1); todo!(); } }\n";
+        if !lint_rust_file_source("crates/l2-net-tokio/src/lib.rs", ok_async_and_sync).is_empty() {
+            return Err("sync thread::sleep, async tokio::time::sleep, and #[cfg(test)] dbg!/todo! must pass".to_string());
+        }
+
+        let sample_toml = "[package] # inline comment\nname = \"l2-sample\"\n[dependencies]\nl2-used-core = {\n  path = \"../l2-used-core\",\n  default-features = false\n}\nl2-dead-core = { path = \"../l2-dead-core\" }\nl2-ignored-core = { path = \"../l2-ignored-core\" }\n[[bin]]\nname = \"l2-sample-bin\"\npath = \"src/main.rs\"\n[dev-dependencies]\nbolero = \"0.13\"\nproptest = \"1\"\n[[test]]\nname = \"integ\"\npath = \"tests/integ.rs\"\n[package.metadata.cargo-shear]\nignored = [\"l2-ignored-core\"]\n";
+        let dep_viols = check_crate_unused_dependencies(
+            "crates/l2-sample/Cargo.toml",
+            sample_toml,
+            &["use l2_used_core::foo;"],
+            &[
+                "use l2_used_core::foo;",
+                "use l2_dead_core::only_in_test;",
+                "use proptest::prelude::*;",
+            ],
+        );
+        if dep_viols.len() != 2
+            || dep_viols[0].rule != "unused-dependency"
+            || dep_viols[0].snippet != "l2-dead-core"
+            || dep_viols[1].rule != "unused-dev-dependency"
+            || dep_viols[1].snippet != "bolero"
+        {
+            return Err(format!("expected [l2-dead-core unused-dependency, bolero unused-dev-dependency] with proptest/[[bin]]/[[test]] clean, got {dep_viols:?}"));
+        }
+
+        let live = run_domain_static_lint(repo_root)?;
+        if !live.ok || live.scanned_files < 250 {
+            return Err(format!(
+                "expected workspace domain lint ok=true with >=250 files, got ok={} files={} violations={:?}",
+                live.ok, live.scanned_files, live.violations
+            ));
+        }
+
+        let diff = "+++ b/crates/l2-server/src/foo.rs\n@@ -5,2 +4,0 @@\n@@ -10,0 +11,3 @@\n@@ -25 +28 @@\n+++ b/crates/l2-combat-verified/src/lib.rs\n@@ -1,0 +2,3 @@\n";
+        let changed = parse_unified_zero_diff(diff);
+        if changed.get("crates/l2-server/src/foo.rs") != Some(&vec![(11, 13), (28, 28)]) {
+            return Err(format!("delete-only hunk must not add changed lines: {changed:?}"));
+        }
+        if classify_clippy_diagnostic_span(
+            "clippy::unwrap_used",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            9,
+            12,
+            "l2-server",
+            &changed,
+            &std::collections::BTreeMap::new(),
+        ) != Some(ClippyVerdict::Error)
+        {
+            return Err("multi-line span 9..=12 overlapping changed line 11..=13 must be Error".to_string());
+        }
+        let lexed = lex_rust_source("fn prod() {\n}\n#[cfg(test)]\nmod tests {\n    fn t(a: [u8; 4]) {}\n}\n");
+        let ranges = find_non_prod_line_ranges(&lexed.scrubbed);
+        if ranges != vec![(3, 6)] {
+            return Err(format!("unexpected non-prod ranges: {ranges:?}"));
+        }
+        let mut non_prod = std::collections::BTreeMap::new();
+        non_prod.insert("crates/l2-server/src/foo.rs".to_string(), vec![(28, 35)]);
+
+        if classify_clippy_diagnostic(
+            "clippy::unwrap_used",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            12,
+            "l2-server",
+            &changed,
+            &non_prod,
+        ) != Some(ClippyVerdict::Error)
+        {
+            return Err("unwrap_used on changed prod line must be Error".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::eq_op",
+            "error",
+            "crates/l2-server/src/foo.rs",
+            11,
+            "l2-server",
+            &changed,
+            &non_prod,
+        ) != Some(ClippyVerdict::Error)
+        {
+            return Err("deny-level clippy::correctness lint (clippy::eq_op) on changed line must be Error".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::cast_possible_truncation",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            13,
+            "l2-server",
+            &changed,
+            &non_prod,
+        ) != Some(ClippyVerdict::Warn)
+        {
+            return Err("cast_possible_truncation on non-verified prod line must be Warn".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::cast_possible_truncation",
+            "warning",
+            "crates/l2-combat-verified/src/lib.rs",
+            3,
+            "l2-combat-verified",
+            &changed,
+            &non_prod,
+        )
+        .is_some()
+        {
+            return Err("cast_possible_truncation in *-verified crate must be exempt".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::unwrap_used",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            28,
+            "l2-server",
+            &changed,
+            &non_prod,
+        )
+        .is_some()
+        {
+            return Err("unwrap_used inside #[cfg(test)] line must be exempt".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::todo",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            28,
+            "l2-server",
+            &changed,
+            &non_prod,
+        ) != Some(ClippyVerdict::Error)
+        {
+            return Err("non-exempt hard lint (clippy::todo) inside #[cfg(test)] must still be Error".to_string());
+        }
+        if classify_clippy_diagnostic(
+            "clippy::unwrap_used",
+            "warning",
+            "crates/l2-server/src/foo.rs",
+            99,
+            "l2-server",
+            &changed,
+            &non_prod,
+        )
+        .is_some()
+        {
+            return Err("untouched line 99 must be ignored".to_string());
+        }
+
+        Ok(())
+    })?;
+
     Ok(SelfTestResult {
         ok: true,
         passed: checks.len(),
@@ -656,7 +860,7 @@ mod tests {
             .expect("workspace root");
         let res = run_selftest(root).expect("selftest must pass");
         assert!(res.ok);
-        assert_eq!(res.passed, 9);
+        assert_eq!(res.passed, 10);
     }
 
     #[test]
@@ -665,8 +869,31 @@ mod tests {
         assert!(parse_args(["--unknown"], cwd).is_err());
         assert!(parse_args(["--out"], cwd).is_err());
         assert!(parse_args(["--out", "  "], cwd).is_err());
-        let opts = parse_args(["--json", "--skip-live", "--skip-formal", "--out", "r.json"], cwd).unwrap();
+        assert!(parse_args(["--base"], cwd).is_err());
+        assert!(parse_args(["--base", "   "], cwd).is_err());
+        assert!(parse_args(["--base", "--evil"], cwd).is_err());
+        assert!(parse_args(["--base", "origin/develop"], cwd).is_err());
+        assert!(parse_args(["--ci-guard", "--clippy-diff"], cwd).is_err());
+        assert!(parse_args(["--selftest", "--ci-guard"], cwd).is_err());
+        assert!(parse_args(["--ci-guard", "--ci-smoke", "--binary", "srv"], cwd).is_err());
+        let opts = parse_args(
+            [
+                "--json",
+                "--clippy-diff",
+                "--base",
+                "origin/develop",
+                "--skip-live",
+                "--skip-formal",
+                "--out",
+                "r.json",
+            ],
+            cwd,
+        )
+        .unwrap();
         assert!(opts.json);
+        assert!(!opts.ci_guard);
+        assert!(opts.clippy_diff);
+        assert_eq!(opts.base_ref, "origin/develop");
         assert!(opts.skip_live);
         assert!(opts.skip_formal);
         assert_eq!(opts.out, Some(cwd.join("r.json")));
@@ -1397,6 +1624,59 @@ sys.exit(0)
 
         run_watchdog_case("dfl");
         run_watchdog_case("ign");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_streaming_stdout_lines_handles_over_32_mib_and_fails_on_16_mib_single_line() {
+        use crate::checker::run_command_streaming_stdout_lines;
+        use std::sync::{Arc, Mutex};
+
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let stats = Arc::new(Mutex::new((0usize, 0usize, String::new())));
+        let stats_sink = Arc::clone(&stats);
+        let streamed = run_command_streaming_stdout_lines(
+            "sh",
+            &[
+                "-c".to_string(),
+                "yes '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde' | head -n 560000 && echo 'TAIL_SENTINEL_AFTER_34_MIB'".to_string(),
+            ],
+            &cwd,
+            &env,
+            Duration::from_secs(15),
+            move |line| {
+                if let Ok(mut g) = stats_sink.lock() {
+                    g.0 += 1;
+                    g.1 += line.len() + 1;
+                    if line.starts_with("TAIL_SENTINEL") {
+                        g.2 = line.to_string();
+                    }
+                }
+            },
+        );
+        assert_eq!(streamed.exit_code, 0, "stderr: {}", streamed.stderr);
+        let (line_count, total_bytes, tail_sentinel) = stats.lock().unwrap().clone();
+        assert_eq!(line_count, 560_001);
+        assert!(total_bytes > 34 * 1024 * 1024, "expected >34 MiB, got {total_bytes}");
+        assert_eq!(tail_sentinel, "TAIL_SENTINEL_AFTER_34_MIB");
+
+        let over_line = run_command_streaming_stdout_lines(
+            "sh",
+            &["-c".to_string(), "head -c 17825792 /dev/zero".to_string()],
+            &cwd,
+            &env,
+            Duration::from_secs(10),
+            |_line| {},
+        );
+        assert_ne!(over_line.exit_code, 0, "oversized single line must fail closed");
+        assert!(
+            over_line.stderr.contains("exceeded 16 MiB"),
+            "expected 16 MiB single-line error in stderr: {}",
+            over_line.stderr
+        );
     }
 
     #[test]
