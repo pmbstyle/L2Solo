@@ -385,3 +385,347 @@ mod tests {
         assert_eq!(wire_h_bounded(123.8), 123);
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn packet_reader_primitives_and_bounds() {
+        let buf: [u8; 16] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let start: usize = kani::any();
+        let slice = &buf[..len];
+
+        let mut r = PacketReader::new_from_offset(slice, start);
+        assert_eq!(r.opcode(), slice.first().copied());
+        assert_eq!(r.offset(), start);
+        assert_eq!(r.remaining(), len.saturating_sub(start));
+
+        let kind: u8 = kani::any();
+        match kind % 5 {
+            0 => {
+                let res = r.read_c();
+                if let Some(end) = start.checked_add(1).filter(|&e| e <= len) {
+                    assert_eq!(res, Ok(slice[start]));
+                    assert_eq!(r.offset(), end);
+                    kani::cover!(true, "valid read_c");
+                } else {
+                    assert_eq!(
+                        res,
+                        Err(WireError::UnexpectedEof {
+                            offset: start,
+                            needed: 1,
+                        })
+                    );
+                    assert_eq!(r.offset(), start);
+                    kani::cover!(start == usize::MAX, "read_c overflow");
+                }
+            }
+            1 => {
+                let res = r.read_h();
+                if let Some(end) = start.checked_add(2).filter(|&e| e <= len) {
+                    assert_eq!(res, Ok(i16::from_le_bytes([slice[start], slice[start + 1]])));
+                    assert_eq!(r.offset(), end);
+                    kani::cover!(true, "valid read_h");
+                } else {
+                    assert_eq!(
+                        res,
+                        Err(WireError::UnexpectedEof {
+                            offset: start,
+                            needed: 2,
+                        })
+                    );
+                    assert_eq!(r.offset(), start);
+                }
+            }
+            2 => {
+                let res = r.read_d();
+                if let Some(end) = start.checked_add(4).filter(|&e| e <= len) {
+                    assert_eq!(
+                        res,
+                        Ok(i32::from_le_bytes([
+                            slice[start],
+                            slice[start + 1],
+                            slice[start + 2],
+                            slice[start + 3],
+                        ]))
+                    );
+                    assert_eq!(r.offset(), end);
+                    kani::cover!(true, "valid read_d");
+                } else {
+                    assert_eq!(
+                        res,
+                        Err(WireError::UnexpectedEof {
+                            offset: start,
+                            needed: 4,
+                        })
+                    );
+                    assert_eq!(r.offset(), start);
+                }
+            }
+            3 => {
+                let res = r.read_f();
+                if let Some(end) = start.checked_add(8).filter(|&e| e <= len) {
+                    let expected = f64::from_le_bytes([
+                        slice[start],
+                        slice[start + 1],
+                        slice[start + 2],
+                        slice[start + 3],
+                        slice[start + 4],
+                        slice[start + 5],
+                        slice[start + 6],
+                        slice[start + 7],
+                    ]);
+                    assert_eq!(res.unwrap().to_bits(), expected.to_bits());
+                    assert_eq!(r.offset(), end);
+                    kani::cover!(true, "valid read_f");
+                } else {
+                    assert_eq!(
+                        res,
+                        Err(WireError::UnexpectedEof {
+                            offset: start,
+                            needed: 8,
+                        })
+                    );
+                    assert_eq!(r.offset(), start);
+                }
+            }
+            _ => {
+                let n: usize = kani::any();
+                let res = r.read_b(n);
+                if let Some(end) = start.checked_add(n).filter(|&e| e <= len) {
+                    assert_eq!(res, Ok(&slice[start..end]));
+                    assert_eq!(r.offset(), end);
+                    kani::cover!(n == 0, "valid read_b empty");
+                    kani::cover!(n > 0, "valid read_b non-empty");
+                } else {
+                    assert_eq!(
+                        res,
+                        Err(WireError::UnexpectedEof {
+                            offset: start,
+                            needed: n,
+                        })
+                    );
+                    assert_eq!(r.offset(), start);
+                    kani::cover!(start.checked_add(n).is_none(), "read_b overflow");
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn packet_reader_read_s_total_and_bounds() {
+        let buf: [u8; 4] = kani::any();
+        let len_choice: u8 = kani::any();
+        let start_choice: u8 = kani::any();
+        let len = match len_choice % 5 {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            _ => 4,
+        };
+        let start = match start_choice % 4 {
+            0 => 0,
+            1 => 1,
+            2 => len,
+            _ => usize::MAX,
+        };
+        // Exclude terminated buffers here so CBMC avoids symbolic String::from_utf16_lossy;
+        // valid terminated strings are verified in `packet_reader_read_s_terminated_and_empty`.
+        if start == 0 && len >= 2 {
+            kani::assume(!(buf[0] == 0x00 && buf[1] == 0x00));
+        }
+        if start == 0 && len >= 4 {
+            kani::assume(!(buf[2] == 0x00 && buf[3] == 0x00));
+        }
+        if start == 1 && len >= 3 {
+            kani::assume(!(buf[1] == 0x00 && buf[2] == 0x00));
+        }
+        let slice = &buf[..len];
+
+        let mut r = PacketReader::new_from_offset(slice, start);
+        let res = r.read_s();
+        assert_eq!(res, Err(WireError::UnterminatedString { offset: start }));
+        assert_eq!(r.offset(), start);
+        kani::cover!(len == 0, "empty slice unterminated");
+        kani::cover!(len == 1, "odd 1-byte slice unterminated");
+        kani::cover!(len == 2 && buf[0] == 0x01 && buf[1] == 0x00, "single zero byte not terminator");
+        kani::cover!(start == usize::MAX, "usize::MAX offset unterminated");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn packet_reader_read_s_terminated_and_empty() {
+        let empty: bool = kani::any();
+        if empty {
+            let buf = [0x4au8, 0x00, 0x00];
+            let mut r = PacketReader::new(&buf);
+            let s = r.read_s().expect("empty NUL-terminated UTF-16LE string");
+            assert!(s.is_empty());
+            assert_eq!(r.offset(), 3);
+            kani::cover!(true, "empty string advances past terminator");
+        } else {
+            let buf = [0x4au8, b'L', 0x00, 0x00, 0x00];
+            let mut r = PacketReader::new(&buf);
+            let s = r.read_s().expect("single-char UTF-16LE string");
+            assert_eq!(s.as_bytes(), b"L");
+            assert_eq!(r.offset(), 5);
+            kani::cover!(true, "ASCII string decoded and advances past terminator");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn packet_writer_primitives_roundtrip() {
+        let opcode: u8 = kani::any();
+        let c: u8 = kani::any();
+        let h: i16 = kani::any();
+        let hu: u16 = kani::any();
+        let d: i32 = kani::any();
+        let du: u32 = kani::any();
+        let f_bits: u64 = kani::any();
+        let f = f64::from_bits(f_bits);
+        let raw_b: [u8; 3] = kani::any();
+        let checksum: bool = kani::any();
+
+        let mut w = PacketWriter::new(opcode);
+        w.write_c(c)
+            .write_h(h)
+            .write_h_u16(hu)
+            .write_d(d)
+            .write_d_u32(du)
+            .write_f(f)
+            .write_b(&raw_b);
+        let raw_len = w.len();
+        assert_eq!(raw_len, 25);
+        assert!(!w.is_empty());
+
+        let finished = w.finish(checksum);
+        assert_eq!(finished.len() % 4, 0);
+        if checksum {
+            assert_eq!(finished.len(), 32);
+            assert_eq!(finished.len() % 8, 0);
+        } else {
+            assert_eq!(finished.len(), 28);
+        }
+        for i in 25..finished.len() {
+            assert_eq!(finished[i], 0);
+        }
+
+        let mut r = PacketReader::new(&finished);
+        assert_eq!(r.opcode(), Some(opcode));
+        assert_eq!(r.read_c(), Ok(c));
+        assert_eq!(r.read_h(), Ok(h));
+        assert_eq!(r.read_h().map(|v| v as u16), Ok(hu));
+        assert_eq!(r.read_d(), Ok(d));
+        assert_eq!(r.read_d().map(|v| v as u32), Ok(du));
+        assert_eq!(r.read_f().unwrap().to_bits(), f_bits);
+        assert_eq!(r.read_b(3), Ok(&raw_b[..]));
+
+        kani::cover!(checksum, "writer roundtrip with checksum");
+        kani::cover!(!checksum, "writer roundtrip without checksum");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn packet_writer_finish_alignment() {
+        let opcode: u8 = kani::any();
+        let pad_case: u8 = kani::any();
+        let checksum: bool = kani::any();
+        let mut w = PacketWriter::new(opcode);
+        // Covers both pad4 % 8 == 4 (extra = 4) and pad4 % 8 == 0 (extra = 8),
+        // with both unaligned (rem4 = 1) and already 4-aligned (rem4 = 0) inputs.
+        let (raw_len, pad4) = match pad_case % 4 {
+            0 => (1, 4),
+            1 => {
+                w.write_c(1).write_h(1);
+                (4, 4)
+            }
+            2 => {
+                w.write_d(1);
+                (5, 8)
+            }
+            _ => {
+                w.write_d(1).write_h(1).write_c(1);
+                (8, 8)
+            }
+        };
+        assert_eq!(w.len(), raw_len);
+        let finished = w.finish(checksum);
+        assert_eq!(finished.len() % 4, 0);
+        if checksum {
+            let expected = if pad4 == 4 { 8 } else { 16 };
+            assert_eq!(finished.len(), expected);
+            assert_eq!(finished.len() % 8, 0);
+            assert_eq!(&finished[finished.len() - 4..], &[0, 0, 0, 0]);
+        } else {
+            assert_eq!(finished.len(), pad4);
+        }
+        if raw_len < finished.len() {
+            assert_eq!(finished[raw_len], 0);
+        }
+        kani::cover!(checksum && pad4 == 4, "checksum extra=4 from pad4=4");
+        kani::cover!(checksum && pad4 == 8, "checksum extra=8 from pad4=8");
+        kani::cover!(!checksum && raw_len == 1, "pad4 from 1 byte");
+        kani::cover!(!checksum && raw_len == 5, "pad8 from 5 bytes");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn packet_writer_write_s_roundtrip() {
+        let empty: bool = kani::any();
+        let mut w = PacketWriter::new(0x4a);
+        if empty {
+            w.write_s("");
+            let raw = w.finish(false);
+            assert_eq!(raw.len(), 4);
+            assert_eq!(&raw[..4], &[0x4a, 0x00, 0x00, 0x00]);
+            kani::cover!(true, "write_s empty");
+        } else {
+            w.write_s("L");
+            let raw = w.finish(false);
+            assert_eq!(raw.len(), 8);
+            assert_eq!(&raw[..5], &[0x4a, b'L', 0x00, 0x00, 0x00]);
+            kani::cover!(true, "write_s ASCII char");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(1)]
+    fn wire_bounded_clamps_all_f64() {
+        let v: f64 = kani::any();
+
+        let d = wire_d_bounded(v);
+        if !v.is_finite() || v <= 0.0 {
+            assert_eq!(d, 0);
+        } else if v >= u32::MAX as f64 {
+            assert_eq!(d, u32::MAX);
+        } else {
+            assert!((d as f64) <= v);
+            assert!((d as f64) + 1.0 > v);
+        }
+
+        let h = wire_h_bounded(v);
+        if !v.is_finite() || v <= 0.0 {
+            assert_eq!(h, 0);
+        } else if v >= i16::MAX as f64 {
+            assert_eq!(h, i16::MAX);
+        } else {
+            assert!(h >= 0);
+            assert!((h as f64) <= v);
+            assert!((h as f64) + 1.0 > v);
+        }
+
+        kani::cover!(v.is_nan(), "NaN clamped to 0");
+        kani::cover!(v == f64::INFINITY, "+Infinity clamped to 0");
+        kani::cover!(v == f64::NEG_INFINITY, "-Infinity clamped to 0");
+        kani::cover!(v < 0.0 && v.is_finite(), "negative finite clamped to 0");
+        kani::cover!(v.is_finite() && v > 0.0 && v < i16::MAX as f64, "in-range value");
+        kani::cover!(v.is_finite() && v > u32::MAX as f64, "overflow clamped to MAX");
+    }
+}

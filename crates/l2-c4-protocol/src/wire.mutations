@@ -1,0 +1,94 @@
+# Mutations for crates/l2-c4-protocol/src/wire.rs Kani proofs.
+
+mutation wire_d_bounded returns 1 instead of 0 for non-finite or negative
+detects wire::proofs::wire_bounded_clamps_all_f64
+- pub fn wire_d_bounded(value: f64) -> u32 {
+-     if !value.is_finite() || value <= 0.0 {
+-         return 0;
+-     }
++ pub fn wire_d_bounded(value: f64) -> u32 {
++     if !value.is_finite() || value <= 0.0 {
++         return 1;
++     }
+
+mutation wire_h_bounded clamps overflow to i16::MAX - 1
+detects wire::proofs::wire_bounded_clamps_all_f64
+-     if floored >= i16::MAX as f64 {
+-         i16::MAX
++     if floored >= i16::MAX as f64 {
++         i16::MAX - 1
+
+mutation wire_d_bounded drops floor rounding
+detects wire::proofs::wire_bounded_clamps_all_f64
+-     let floored = value.floor();
+-     if floored >= u32::MAX as f64 {
++     let floored = value.ceil();
++     if floored >= u32::MAX as f64 {
+
+mutation finish skips 4-byte alignment
+detects wire::proofs::packet_writer_finish_alignment
+-         let rem4 = self.buf.len() % 4;
+-         if rem4 != 0 {
+-             self.buf.resize(self.buf.len() + (4 - rem4), 0);
+-         }
++         let rem4 = self.buf.len() % 4;
++         if rem4 != 0 {
++             self.buf.resize(self.buf.len() + (rem4), 0);
++         }
+
+mutation finish checksum alignment adds wrong extra bytes
+detects wire::proofs::packet_writer_finish_alignment
+-             let extra = 4 + ((self.buf.len() + 4) % 8);
++             let extra = 4 + (self.buf.len() % 8);
+
+mutation finish checksum alignment always adds 4 bytes
+detects wire::proofs::packet_writer_finish_alignment
+-             let extra = 4 + ((self.buf.len() + 4) % 8);
++             let extra = 4;
+
+mutation write_d_u32 encodes big-endian
+detects wire::proofs::packet_writer_primitives_roundtrip
+-     pub fn write_d_u32(&mut self, value: u32) -> &mut Self {
+-         self.buf.extend_from_slice(&value.to_le_bytes());
++     pub fn write_d_u32(&mut self, value: u32) -> &mut Self {
++         self.buf.extend_from_slice(&value.to_be_bytes());
+
+mutation write_s omits null terminator byte
+detects wire::proofs::packet_writer_write_s_roundtrip
+-         self.buf.extend_from_slice(&[0u8, 0u8]);
++         self.buf.extend_from_slice(&[0u8]);
+
+mutation read_h decodes big-endian instead of little-endian
+detects wire::proofs::packet_reader_primitives_and_bounds
+-         Ok(i16::from_le_bytes(self.take::<2>()?))
++         Ok(i16::from_be_bytes(self.take::<2>()?))
+
+mutation read_d decodes big-endian instead of little-endian
+detects wire::proofs::packet_reader_primitives_and_bounds
+-         Ok(i32::from_le_bytes(self.take::<4>()?))
++         Ok(i32::from_be_bytes(self.take::<4>()?))
+
+mutation read_b allows slice past buffer end
+detects wire::proofs::packet_reader_primitives_and_bounds
+-         if end > self.buf.len() {
+-             return Err(WireError::UnexpectedEof {
+-                 offset: self.offset,
+-                 needed: len,
+-             });
+-         }
++         if end > self.buf.len().saturating_add(1) {
++             return Err(WireError::UnexpectedEof {
++                 offset: self.offset,
++                 needed: len,
++             });
++         }
+
+mutation read_s skips advancing past terminator
+detects wire::proofs::packet_reader_read_s_terminated_and_empty
+-         self.offset = end + 2;
++         self.offset = end;
+
+mutation read_s accepts single zero byte as terminator
+detects wire::proofs::packet_reader_read_s_total_and_bounds
+-             if self.buf[i] == 0x00 && self.buf[i + 1] == 0x00 {
++             if self.buf[i] == 0x00 {
