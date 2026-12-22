@@ -3,7 +3,7 @@
 //! Pure-safe Rust deterministic spot evaluation and town waypoint engine for L2Solo.
 //!
 //! Zero external crates and zero `napi-rs` coupling — builds directly on top of
-//! `l2-c4-rules-core` and `l2-matchup-core` in-process (zero FFI hops between crates):
+//! `l2-matchup-core` and `l2-world-data` in-process (zero FFI hops between crates):
 //! - `spot_eval`: deterministic expected-value single-fight simulator (no RNG),
 //!   exact analytical `stacks/h` via `1 - exp(-lambda * H)` across arbitrary drop/spoil
 //!   rates, and bounded dense-storage `SpotEvalCache`.

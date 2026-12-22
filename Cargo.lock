@@ -363,7 +363,6 @@ name = "l2-bot-party-core"
 version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
- "l2-c4-rules-verified",
  "l2-party-core",
 ]
 
@@ -605,7 +604,6 @@ version = "0.1.0"
 name = "l2-spot-eval-core"
 version = "0.1.0"
 dependencies = [
- "l2-c4-rules-core",
  "l2-matchup-core",
  "l2-world-data",
 ]

@@ -33,3 +33,7 @@ l2-bot-travel-core = { path = "../l2-bot-travel-core" }
 l2-bot-party-core = { path = "../l2-bot-party-core" }
 l2-spatial-core = { path = "../l2-spatial-core" }
 l2-matchup-core = { path = "../l2-matchup-core" }
+
+# Pre-wired target crates awaiting remaining conformance rule adapters.
+[package.metadata.cargo-shear]
+ignored = ["l2-combat-verified", "l2-matchup-core", "l2-spatial-core"]
