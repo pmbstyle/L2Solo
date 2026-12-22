@@ -499,7 +499,10 @@ async function main() {
     const hasL2jFiles = (dir) => {
         if (!dir || !fs.existsSync(dir)) return false;
         try {
-            return fs.readdirSync(dir).some((f) => /^\d{1,2}_\d{1,2}\.l2j$/i.test(f));
+            return fs.readdirSync(dir).some((f) => {
+                const m = /^(\d{1,2})_(\d{1,2})\.l2j$/.exec(f);
+                return m && Number(m[1]) <= 40 && Number(m[2]) <= 40;
+            });
         } catch (_) {
             return false;
         }
