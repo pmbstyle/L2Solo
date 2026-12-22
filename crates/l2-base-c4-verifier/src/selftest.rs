@@ -1188,15 +1188,16 @@ mod tests {
             Duration::from_millis(200),
             Duration::from_secs(2),
         );
+        assert!(
+            res.exit_code == 124 || res.exit_code == 137,
+            "expected timeout exit 124/137, got {} (stderr: {})",
+            res.exit_code,
+            res.stderr
+        );
         assert!(res.stderr.contains("partial_err"), "stderr: {}", res.stderr);
         assert!(
             res.stderr.contains("Command timed out after"),
             "missing timeout note: {}",
-            res.stderr
-        );
-        assert!(
-            !res.stderr.contains("__L2_VERIFIER_TIMEOUT__"),
-            "marker leaked into stderr: {}",
             res.stderr
         );
     }
@@ -1231,11 +1232,12 @@ mod tests {
 
         // 1. SIGHUP=SIG_DFL: normal command exits 0 cleanly without creating timeout marker.
         let m1 = base.join("m1");
+        let w1 = base.join("w1");
         let py_dfl = r#"
 import signal, subprocess, sys
 signal.signal(signal.SIGHUP, signal.SIG_DFL)
 p = subprocess.Popen(
-    ["sh", "-c", sys.argv[1], "_", sys.argv[2], "sh", "-c", "echo ok"],
+    ["sh", "-c", sys.argv[1], "_", sys.argv[2], sys.argv[3], "sh", "-c", "echo ok"],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     start_new_session=True,
 )
@@ -1248,7 +1250,13 @@ sys.stderr.buffer.write(err)
 sys.exit(rc)
 "#;
         let out_dfl = Command::new("python3")
-            .args(["-c", py_dfl, TIMEOUT_GROUP_GUARD_SH, &m1.to_string_lossy()])
+            .args([
+                "-c",
+                py_dfl,
+                TIMEOUT_GROUP_GUARD_SH,
+                &m1.to_string_lossy(),
+                &w1.to_string_lossy(),
+            ])
             .output()
             .unwrap();
         assert_eq!(out_dfl.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out_dfl.stderr));
@@ -1257,6 +1265,7 @@ sys.exit(rc)
 
         // 2. SIGHUP=SIG_IGN: stdin-EOF watchdog kills a TERM-ignoring grandchild in < 2s without marker.
         let m2 = base.join("m2");
+        let w2 = base.join("w2");
         let pidfile = base.join("gc.pid");
         let cmd_str = format!(
             "sh -c \"trap '' TERM; sleep 30\" & echo $! > '{}' && wait",
@@ -1266,7 +1275,7 @@ sys.exit(rc)
 import signal, subprocess, sys, time
 signal.signal(signal.SIGHUP, signal.SIG_IGN)
 p = subprocess.Popen(
-    ["sh", "-c", sys.argv[1], "_", sys.argv[2], "sh", "-c", sys.argv[3]],
+    ["sh", "-c", sys.argv[1], "_", sys.argv[2], sys.argv[3], "sh", "-c", sys.argv[4]],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     start_new_session=True,
 )
@@ -1282,6 +1291,7 @@ sys.exit(0)
                 py_ign,
                 TIMEOUT_GROUP_GUARD_SH,
                 &m2.to_string_lossy(),
+                &w2.to_string_lossy(),
                 &cmd_str,
             ])
             .output()

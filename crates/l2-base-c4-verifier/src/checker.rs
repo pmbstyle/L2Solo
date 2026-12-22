@@ -851,8 +851,7 @@ static TIMEOUT_MARKER_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) const TIMEOUT_GROUP_GUARD_SH: &str = "\
 exec 3<&0
-marker=\"$1\"; shift
-wd_marker=\"${marker}.wd\"
+marker=\"$1\"; wd_marker=\"$2\"; shift 2
 (
   trap '' TERM INT QUIT HUP
   IFS= read -r _ <&3
@@ -875,27 +874,73 @@ wait \"$wd_pid\" 2>/dev/null || true
 exit \"$rc\"";
 
 struct TempMarkerGuard {
+    dir: PathBuf,
     path: PathBuf,
     wd_path: PathBuf,
 }
 
-impl TempMarkerGuard {
-    fn new(env: &HashMap<String, String>, cwd: &Path) -> Option<Self> {
-        let base = resolve_default_tmp_base_from(env, cwd);
-        fs::create_dir_all(&base).ok()?;
+fn create_private_dir(base: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(base)
+        .map_err(|e| format!("failed creating temp base {}: {e}", base.display()))?;
+    let pid = std::process::id();
+    for _ in 0..32 {
         let seq = TIMEOUT_MARKER_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = base.join(format!("l2-verifier-to-{}-{seq}", std::process::id()));
-        let wd_path = PathBuf::from(format!("{}.wd", path.display()));
-        let _ = fs::remove_file(&path);
-        let _ = fs::remove_file(&wd_path);
-        Some(Self { path, wd_path })
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let dir = base.join(format!("l2-verifier-to-{pid}-{seq}-{nanos}"));
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(format!(
+                    "failed creating private marker dir {}: {e}",
+                    dir.display()
+                ));
+            }
+        }
+    }
+    Err(format!(
+        "exhausted retries creating private marker dir under {}",
+        base.display()
+    ))
+}
+
+impl TempMarkerGuard {
+    fn new(env: &HashMap<String, String>, cwd: &Path) -> Result<Self, String> {
+        let primary = resolve_default_tmp_base_from(env, cwd);
+        let fallback = std::env::temp_dir();
+        let dir = match create_private_dir(&primary) {
+            Ok(d) => d,
+            Err(primary_err) if fallback != primary => create_private_dir(&fallback).map_err(
+                |fallback_err| {
+                    format!(
+                        "Failed to prepare timeout marker directory ({primary_err}; fallback: {fallback_err})"
+                    )
+                },
+            )?,
+            Err(primary_err) => {
+                return Err(format!(
+                    "Failed to prepare timeout marker directory ({primary_err})"
+                ));
+            }
+        };
+        let path = dir.join("to");
+        let wd_path = dir.join("wd");
+        Ok(Self { dir, path, wd_path })
     }
 }
 
 impl Drop for TempMarkerGuard {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-        let _ = fs::remove_file(&self.wd_path);
+        let _ = fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -928,7 +973,16 @@ pub(crate) fn run_command_sync_with_options(
     let marker_guard = if command_exists_in_env("timeout", &["--version"], env)
         && command_exists_in_env("sh", &["-c", "true"], env)
     {
-        TempMarkerGuard::new(env, cwd)
+        match TempMarkerGuard::new(env, cwd) {
+            Ok(guard) => Some(guard),
+            Err(err) => {
+                return CommandOutcome {
+                    exit_code: 1,
+                    stdout: String::new(),
+                    stderr: err,
+                };
+            }
+        }
     } else {
         None
     };
@@ -943,6 +997,7 @@ pub(crate) fn run_command_sync_with_options(
             .arg(TIMEOUT_GROUP_GUARD_SH)
             .arg("_")
             .arg(&marker.path)
+            .arg(&marker.wd_path)
             .arg(cmd)
             .args(args);
         c
