@@ -12,4 +12,5 @@ pub mod registry;
 pub mod report;
 pub mod selftest;
 pub mod server_harness;
+pub mod smokes;
 pub mod wire_client;

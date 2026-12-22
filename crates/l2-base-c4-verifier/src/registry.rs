@@ -74,14 +74,15 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Lobby / Relog / Macros / Shortcuts",
             "partial",
             &[
-                "scripts/live-no-bots-smoke.js",
-                "scripts/live-exp-smoke.js",
+                "crates/l2-base-c4-verifier/src/smokes/no_bots.rs",
+                "crates/l2-base-c4-verifier/src/smokes/exp.rs",
             ],
-            &[],
+            &["TON14/L2Solo#485"],
             &[
                 "Missing dedicated live TCP oracle for macros",
                 "Missing dedicated live TCP oracle for shortcuts",
                 "No full buff/cooldown/quest relogin persistence matrix",
+                "Open enter_world/logout persistence race tracked in TON14/L2Solo#485",
             ],
         ),
         entry(
@@ -89,12 +90,12 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "NPC Dialogs & Town Services",
             "partial",
             &[
-                "scripts/live-npc-dialog-oracle.js",
-                "scripts/live-echelon2-smoke.js",
+                "crates/l2-base-c4-verifier/src/smokes/npc_dialog.rs",
+                "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],
             &[],
             &[
-                "live-npc-dialog-oracle.js focuses on Giran NPCs; non-Giran town service/bypass coverage incomplete",
+                "smokes/npc_dialog.rs focuses on Giran NPCs; non-Giran town service/bypass coverage incomplete",
             ],
         ),
         entry(
@@ -102,9 +103,9 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Combat / Skills / SA / Effects",
             "partial",
             &[
-                "scripts/live-exp-smoke.js",
-                "scripts/live-death-quest-smoke.js",
-                "scripts/live-no-bots-smoke.js",
+                "crates/l2-base-c4-verifier/src/smokes/exp.rs",
+                "crates/l2-base-c4-verifier/src/smokes/death_quest.rs",
+                "crates/l2-base-c4-verifier/src/smokes/no_bots.rs",
             ],
             &[
                 "TON14/L2Solo#293",
@@ -124,7 +125,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "mob_ai_geodata_doors",
             "Mob AI / Geodata / Doors",
             "partial",
-            &["scripts/live-exp-smoke.js"],
+            &["crates/l2-base-c4-verifier/src/smokes/exp.rs"],
             &[],
             &[
                 "Missing dedicated live TCP oracle for mob aggro/social/return AI, geodata LoS, and doors",
@@ -135,7 +136,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "pets_summons_cubics",
             "Pets / Summons / Cubics",
             "partial",
-            &["scripts/live-c4-e2e-suite.js"],
+            &["crates/l2-base-c4-verifier/src/smokes/e2e.rs"],
             &["TON14/L2Solo#344"],
             &[
                 "Native pet/cubic lifecycle, summon skill actions, and servitor attack mode missing (TON14/L2Solo#344)",
@@ -147,14 +148,15 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Economy / Shops / Warehouse / CWH / Trade / Private Stores / Craft / Enchant / Manor",
             "partial",
             &[
-                "scripts/live-party-trade-smoke.js",
-                "scripts/live-echelon2-smoke.js",
-                "scripts/live-c4-e2e-suite.js",
-                "scripts/live-npc-dialog-oracle.js",
+                "crates/l2-base-c4-verifier/src/smokes/party_trade.rs",
+                "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
+                "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
+                "crates/l2-base-c4-verifier/src/smokes/npc_dialog.rs",
             ],
-            &["TON14/L2Solo#359"],
+            &["TON14/L2Solo#359", "TON14/L2Solo#485"],
             &[
                 "Canonical C4 item and NPC shop numeric audit open (TON14/L2Solo#359)",
+                "Private store revision and ground item TTL gaps tracked in TON14/L2Solo#485",
                 "Missing dedicated 0-bot live TCP oracle for private stores, CWH, and craft workflows",
                 "Conformance unsupported: shop.castle_tax, shop.price_resolution, manor.order_and_trade",
             ],
@@ -164,8 +166,8 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Clans / Wars / Alliances / Clan Halls / Sieges",
             "partial",
             &[
-                "scripts/live-c4-e2e-suite.js",
-                "scripts/live-echelon2-smoke.js",
+                "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
+                "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],
             &["TON14/L2Solo#212", "TON14/L2Solo#297"],
             &[
@@ -179,8 +181,8 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Arena / Olympiad / Seven Signs / Rift / Fishing / Epic Bosses",
             "partial",
             &[
-                "scripts/live-c4-e2e-suite.js",
-                "scripts/live-echelon2-smoke.js",
+                "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
+                "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],
             &[],
             &[

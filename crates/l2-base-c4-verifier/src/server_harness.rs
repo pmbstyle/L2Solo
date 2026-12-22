@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,8 +14,8 @@ use serde::Deserialize;
 
 use crate::checker::{current_env_map, resolve_default_tmp_base_from};
 
-const MAX_LOG_TAIL_BYTES: usize = 8192;
-const LOG_ERROR_TAIL_BYTES: usize = 1200;
+const MAX_LOG_TAIL_BYTES: usize = 128 * 1024;
+const LOG_ERROR_TAIL_BYTES: usize = 2000;
 static TMP_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Readiness payload emitted by `l2-server --ready-file <path>`.
@@ -61,33 +61,101 @@ botSieges = false\n\
 botParticipation = false\n"
 }
 
-fn append_capped_log(buf: &Arc<Mutex<String>>, bytes: &[u8]) {
+#[derive(Default)]
+struct LogState {
+    tail: String,
+    saw_bots_disabled_ready: bool,
+    first_error_line: Option<String>,
+}
+
+fn line_has_log_error(line: &str) -> bool {
+    for needle in [
+        "l2-server: failed",
+        "l2-server: shutdown failed",
+        "l2-server: world observer failed",
+        "l2-server: observer server failed",
+        "panicked",
+    ] {
+        if line.contains(needle) {
+            return true;
+        }
+    }
+    line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|tok| tok == "ERROR" || tok == "FATAL")
+}
+
+fn inspect_log_line(state: &mut LogState, line: &str) {
+    if line.contains("l2-server ready: ") && line.contains("bots=disabled") {
+        state.saw_bots_disabled_ready = true;
+    }
+    if state.first_error_line.is_none() && line_has_log_error(line) {
+        let truncated = if line.len() > 400 {
+            let mut end = 400;
+            while end > 0 && !line.is_char_boundary(end) {
+                end -= 1;
+            }
+            &line[..end]
+        } else {
+            line
+        };
+        state.first_error_line = Some(truncated.to_string());
+    }
+}
+
+fn record_complete_line(buf: &Arc<Mutex<LogState>>, raw_line: &[u8]) {
+    let decoded = String::from_utf8_lossy(raw_line);
+    let line = decoded.trim_end_matches(&['\r', '\n'][..]);
+    let Ok(mut guard) = buf.lock() else {
+        return;
+    };
+    inspect_log_line(&mut guard, line);
+}
+
+fn append_capped_log(buf: &Arc<Mutex<LogState>>, bytes: &[u8]) {
     let text = String::from_utf8_lossy(bytes);
     let Ok(mut guard) = buf.lock() else {
         return;
     };
-    guard.push_str(&text);
-    if guard.len() > MAX_LOG_TAIL_BYTES {
-        let mut cut = guard.len() - MAX_LOG_TAIL_BYTES;
-        while cut < guard.len() && !guard.is_char_boundary(cut) {
+    guard.tail.push_str(&text);
+    if guard.tail.len() > MAX_LOG_TAIL_BYTES {
+        let mut cut = guard.tail.len() - MAX_LOG_TAIL_BYTES;
+        while cut < guard.tail.len() && !guard.tail.is_char_boundary(cut) {
             cut += 1;
         }
-        guard.drain(..cut);
+        guard.tail.drain(..cut);
     }
 }
 
 fn spawn_log_drainer<R: Read + Send + 'static>(
     mut reader: R,
-    sink: Arc<Mutex<String>>,
+    sink: Arc<Mutex<LogState>>,
 ) -> mpsc::Receiver<()> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut chunk = [0u8; 4096];
+        let mut line_buf: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => append_capped_log(&sink, &chunk[..n]),
+                Ok(0) => break,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(_) => break,
+                Ok(n) => {
+                    let slice = &chunk[..n];
+                    append_capped_log(&sink, slice);
+                    line_buf.extend_from_slice(slice);
+                    while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
+                        let raw_line: Vec<u8> = line_buf.drain(..=pos).collect();
+                        record_complete_line(&sink, &raw_line);
+                    }
+                    if line_buf.len() > 8192 {
+                        let overflow = std::mem::take(&mut line_buf);
+                        record_complete_line(&sink, &overflow);
+                    }
+                }
             }
+        }
+        if !line_buf.is_empty() {
+            record_complete_line(&sink, &line_buf);
         }
         let _ = tx.send(());
     });
@@ -122,18 +190,18 @@ fn create_unique_temp_dir(base: &Path, prefix: &str) -> Result<PathBuf, String> 
     ))
 }
 
-fn tail_slice(log: &Arc<Mutex<String>>) -> String {
+fn tail_slice(log: &Arc<Mutex<LogState>>) -> String {
     let Ok(guard) = log.lock() else {
         return String::new();
     };
-    if guard.len() <= LOG_ERROR_TAIL_BYTES {
-        return guard.clone();
+    if guard.tail.len() <= LOG_ERROR_TAIL_BYTES {
+        return guard.tail.clone();
     }
-    let mut start = guard.len() - LOG_ERROR_TAIL_BYTES;
-    while start < guard.len() && !guard.is_char_boundary(start) {
+    let mut start = guard.tail.len() - LOG_ERROR_TAIL_BYTES;
+    while start < guard.tail.len() && !guard.tail.is_char_boundary(start) {
         start += 1;
     }
-    guard[start..].to_string()
+    guard.tail[start..].to_string()
 }
 
 fn wait_for_exit(child: &mut Child, timeout: Duration) -> bool {
@@ -163,6 +231,38 @@ fn send_sigterm(pid: u32) {
 #[cfg(not(unix))]
 fn send_sigterm(_pid: u32) {}
 
+/// Configuration for spawning an isolated `l2-server` harness instance.
+#[derive(Clone, Debug)]
+pub struct HarnessOptions {
+    pub data_dir: Option<PathBuf>,
+    pub ini_content: Option<String>,
+    pub config_path: Option<PathBuf>,
+    pub require_observer: bool,
+    pub temp_prefix: &'static str,
+}
+
+impl Default for HarnessOptions {
+    fn default() -> Self {
+        Self {
+            data_dir: None,
+            ini_content: None,
+            config_path: None,
+            require_observer: true,
+            temp_prefix: "l2-verify-base-c4-",
+        }
+    }
+}
+
+/// Exit outcome returned by `stop_strict` / `stop_with_status`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerExitStatus {
+    pub exit_code: Option<i32>,
+    pub clean: bool,
+    pub log_full: String,
+    pub saw_bots_disabled_ready: bool,
+    pub first_error_line: Option<String>,
+}
+
 /// Managed isolated `l2-server` child process with ephemeral ports and fresh SQLite DB.
 ///
 /// Keeps `l2-server` in the caller's foreground process group and passes `--exit-on-stdin-eof`
@@ -172,11 +272,18 @@ fn send_sigterm(_pid: u32) {}
 pub struct ServerHarness {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
-    log_buf: Arc<Mutex<String>>,
+    log_buf: Arc<Mutex<LogState>>,
     stdout_done: Option<mpsc::Receiver<()>>,
     stderr_done: Option<mpsc::Receiver<()>>,
     temp_dir: Option<PathBuf>,
     db_path: PathBuf,
+    ini_path: PathBuf,
+    ready_file: PathBuf,
+    data_dir: PathBuf,
+    binary_path: PathBuf,
+    repo_root: PathBuf,
+    require_observer: bool,
+    env: HashMap<String, String>,
     auth_port: u16,
     game_port: u16,
     observer_port: u16,
@@ -201,6 +308,23 @@ impl ServerHarness {
         startup_timeout: Duration,
         env: &HashMap<String, String>,
     ) -> Result<Self, String> {
+        Self::spawn_custom(
+            repo_root,
+            binary_path,
+            HarnessOptions::default(),
+            startup_timeout,
+            env,
+        )
+    }
+
+    /// Spawns an isolated `l2-server` instance with custom INI content, config path, or data dir.
+    pub fn spawn_custom(
+        repo_root: &Path,
+        binary_path: &Path,
+        opts: HarnessOptions,
+        startup_timeout: Duration,
+        env: &HashMap<String, String>,
+    ) -> Result<Self, String> {
         if !binary_path.is_file() {
             return Err(format!(
                 "l2-server binary not found at {}",
@@ -210,120 +334,246 @@ impl ServerHarness {
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
         let tmp_base = resolve_default_tmp_base_from(env, &cwd);
-        let temp_dir = create_unique_temp_dir(&tmp_base, "l2-verify-base-c4-")?;
+        let temp_dir = create_unique_temp_dir(&tmp_base, opts.temp_prefix)?;
 
-        let ini_path = temp_dir.join("base-c4.ini");
         let db_path = temp_dir.join("world.sqlite");
         let ready_file = temp_dir.join("ready.json");
+        let ini_path = match opts.config_path {
+            Some(path) => path,
+            None => {
+                let p = temp_dir.join("base-c4.ini");
+                let body = opts
+                    .ini_content
+                    .unwrap_or_else(|| base_game_ini_content().to_string());
+                if let Err(err) = fs::write(&p, body) {
+                    let _ = fs::remove_dir_all(&temp_dir);
+                    return Err(format!("Failed to write temp INI {}: {err}", p.display()));
+                }
+                p
+            }
+        };
+        let data_dir = opts.data_dir.unwrap_or_else(|| repo_root.join("data"));
 
-        if let Err(err) = fs::write(&ini_path, base_game_ini_content()) {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(format!("Failed to write temp INI {}: {err}", ini_path.display()));
-        }
+        let mut harness = Self {
+            child: None,
+            stdin: None,
+            log_buf: Arc::new(Mutex::new(LogState::default())),
+            stdout_done: None,
+            stderr_done: None,
+            temp_dir: Some(temp_dir),
+            db_path,
+            ini_path,
+            ready_file,
+            data_dir,
+            binary_path: binary_path.to_path_buf(),
+            repo_root: repo_root.to_path_buf(),
+            require_observer: opts.require_observer,
+            env: env.clone(),
+            auth_port: 0,
+            game_port: 0,
+            observer_port: 0,
+            server_pid: None,
+        };
+        harness.start_process(startup_timeout)?;
+        Ok(harness)
+    }
 
-        let data_dir = repo_root.join("data");
-        let mut cmd = Command::new(binary_path);
-        cmd.current_dir(repo_root)
+    fn start_process(&mut self, startup_timeout: Duration) -> Result<(), String> {
+        let _ = fs::remove_file(&self.ready_file);
+        self.auth_port = 0;
+        self.game_port = 0;
+        self.observer_port = 0;
+        self.server_pid = None;
+        self.log_buf = Arc::new(Mutex::new(LogState::default()));
+
+        let mut cmd = Command::new(&self.binary_path);
+        cmd.current_dir(&self.repo_root)
             .args(["--config"])
-            .arg(&ini_path)
+            .arg(&self.ini_path)
             .args(["--data-dir"])
-            .arg(&data_dir)
+            .arg(&self.data_dir)
             .args(["--db-path"])
-            .arg(&db_path)
-            .args([
-                "--auth-port",
-                "0",
-                "--game-port",
-                "0",
-                "--observer-port",
-                "0",
-                "--ready-file",
-            ])
-            .arg(&ready_file)
+            .arg(&self.db_path)
+            .args(["--auth-host", "127.0.0.1", "--game-host", "127.0.0.1"])
+            .args(["--auth-port", "0", "--game-port", "0"]);
+        if self.require_observer {
+            cmd.args(["--observer-port", "0"]);
+        }
+        cmd.arg("--ready-file")
+            .arg(&self.ready_file)
             .arg("--exit-on-stdin-eof")
             .env_clear()
-            .envs(env)
-            .env("L2NODE_CONFIG_FILE", &ini_path)
+            .envs(&self.env)
+            .env("L2NODE_CONFIG_FILE", &self.ini_path)
             .env("L2NODE_SHARED_CONFIG_FILE", "")
             .env_remove("L2NODE_WORLD_TIME_SCALE")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(err) => {
-                let _ = fs::remove_dir_all(&temp_dir);
-                return Err(format!("Failed to spawn l2-server: {err}"));
-            }
-        };
+        let mut child = cmd
+            .spawn()
+            .map_err(|err| format!("Failed to spawn l2-server: {err}"))?;
 
-        let stdin = child.stdin.take();
-        let log_buf = Arc::new(Mutex::new(String::new()));
-        let stdout_done = child
+        self.stdin = child.stdin.take();
+        self.stdout_done = child
             .stdout
             .take()
-            .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
-        let stderr_done = child
+            .map(|r| spawn_log_drainer(r, Arc::clone(&self.log_buf)));
+        self.stderr_done = child
             .stderr
             .take()
-            .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
-
-        let mut harness = Self {
-            child: Some(child),
-            stdin,
-            log_buf,
-            stdout_done,
-            stderr_done,
-            temp_dir: Some(temp_dir),
-            db_path,
-            auth_port: 0,
-            game_port: 0,
-            observer_port: 0,
-            server_pid: None,
-        };
+            .map(|r| spawn_log_drainer(r, Arc::clone(&self.log_buf)));
+        self.child = Some(child);
 
         let deadline = Instant::now() + startup_timeout;
         loop {
-            if let Some(child_ref) = harness.child.as_mut() {
+            if let Some(child_ref) = self.child.as_mut() {
                 if let Ok(Some(status)) = child_ref.try_wait() {
-                    let tail = harness.log_tail();
+                    let tail = self.log_tail();
                     return Err(format!("l2-server exited early ({status}): {tail}"));
                 }
             }
-            if let Ok(raw) = fs::read_to_string(&ready_file) {
+            if let Ok(raw) = fs::read_to_string(&self.ready_file) {
                 if let Ok(json_val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    if let Some(obj) = json_val.as_object() {
-                        if obj.contains_key("observerPort") && obj["observerPort"].is_null() {
-                            let tail = harness.log_tail();
-                            return Err(format!(
-                                "ready.json reported observerPort=null (observer disabled or bind failed): {tail}"
-                            ));
+                    if self.require_observer {
+                        if let Some(obj) = json_val.as_object() {
+                            if obj.contains_key("observerPort") && obj["observerPort"].is_null() {
+                                let tail = self.log_tail();
+                                return Err(format!(
+                                    "ready.json reported observerPort=null (observer disabled or bind failed): {tail}"
+                                ));
+                            }
                         }
                     }
                     if let Ok(payload) = serde_json::from_value::<ReadyFilePayload>(json_val) {
-                        if let (Some(auth_port), Some(game_port), Some(observer_port)) =
-                            (payload.auth_port, payload.game_port, payload.observer_port)
+                        if let (Some(auth_port), Some(game_port)) =
+                            (payload.auth_port, payload.game_port)
                         {
-                            if auth_port > 0 && game_port > 0 && observer_port > 0 {
-                                harness.auth_port = auth_port;
-                                harness.game_port = game_port;
-                                harness.observer_port = observer_port;
-                                harness.server_pid = payload.pid;
-                                return Ok(harness);
+                            let obs_ok = !self.require_observer
+                                || payload.observer_port.is_some_and(|p| p > 0);
+                            if auth_port > 0 && game_port > 0 && obs_ok {
+                                self.auth_port = auth_port;
+                                self.game_port = game_port;
+                                self.observer_port = payload.observer_port.unwrap_or(0);
+                                self.server_pid = payload.pid;
+                                return Ok(());
                             }
                         }
                     }
                 }
             }
             if Instant::now() >= deadline {
-                let tail = harness.log_tail();
+                let tail = self.log_tail();
                 return Err(format!(
                     "Timed out waiting for ready.json after {}ms: {tail}",
                     startup_timeout.as_millis()
                 ));
             }
             thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Gracefully stops the server process without deleting `temp_dir` or `db_path`.
+    /// Returns strict exit status (`clean == true` iff exited via stdin quit/EOF with code 0).
+    pub fn stop_keep_db(&mut self) -> ServerExitStatus {
+        if let Some(mut stdin) = self.stdin.take() {
+            let _ = stdin.write_all(b"quit\n");
+            let _ = stdin.flush();
+            drop(stdin);
+        }
+        let mut exit_code = None;
+        let mut clean = false;
+        if let Some(mut child) = self.child.take() {
+            if wait_for_exit(&mut child, Duration::from_secs(15)) {
+                if let Ok(Some(status)) = child.try_wait() {
+                    exit_code = status.code();
+                    clean = status.success();
+                }
+            } else {
+                send_sigterm(child.id());
+                if !wait_for_exit(&mut child, Duration::from_secs(3)) {
+                    let _ = child.kill();
+                    let _ = wait_for_exit(&mut child, Duration::from_secs(2));
+                }
+                if let Ok(Some(status)) = child.try_wait() {
+                    exit_code = status.code();
+                }
+            }
+        }
+        let drain_deadline = Instant::now().checked_add(Duration::from_secs(2));
+        for done in [self.stdout_done.take(), self.stderr_done.take()]
+            .into_iter()
+            .flatten()
+        {
+            let remaining = match drain_deadline {
+                Some(d) => d.saturating_duration_since(Instant::now()),
+                None => Duration::from_secs(2),
+            };
+            let _ = done.recv_timeout(remaining);
+        }
+        let (saw_bots_disabled_ready, first_error_line) = self
+            .log_buf
+            .lock()
+            .map(|g| (g.saw_bots_disabled_ready, g.first_error_line.clone()))
+            .unwrap_or((false, None));
+        ServerExitStatus {
+            exit_code,
+            clean,
+            log_full: self.log_full(),
+            saw_bots_disabled_ready,
+            first_error_line,
+        }
+    }
+
+    /// Stops the server process while preserving `temp_dir`/`db_path`, failing if exit was not clean code 0.
+    pub fn stop_strict(&mut self, label: &str) -> Result<ServerExitStatus, String> {
+        let status = self.stop_keep_db();
+        if !status.clean {
+            let tail = self.log_tail();
+            return Err(format!(
+                "{label}: expected clean exit code 0, got {:?}; log tail: {tail}",
+                status.exit_code
+            ));
+        }
+        Ok(status)
+    }
+
+    /// Restarts `l2-server` over the same temp database after `stop_keep_db`/`stop_strict`.
+    pub fn restart(&mut self, startup_timeout: Duration) -> Result<(), String> {
+        if self.child.is_some() {
+            let _ = self.stop_keep_db();
+        }
+        self.start_process(startup_timeout)
+    }
+
+    /// Full buffered stdout+stderr captured so far (capped at 128 KiB).
+    pub fn log_full(&self) -> String {
+        self.log_buf
+            .lock()
+            .map(|g| g.tail.clone())
+            .unwrap_or_default()
+    }
+
+    /// Sticky full-session check across all lines of the current boot (even past 128 KiB).
+    pub fn saw_bots_disabled_ready(&self) -> bool {
+        self.log_buf
+            .lock()
+            .is_ok_and(|g| g.saw_bots_disabled_ready)
+    }
+
+    /// Sticky first error/panic line seen across all lines of the current boot (even past 128 KiB).
+    pub fn first_error_line(&self) -> Option<String> {
+        self.log_buf
+            .lock()
+            .ok()
+            .and_then(|g| g.first_error_line.clone())
+    }
+
+    /// Clears captured logs and sticky flags for the current boot.
+    pub fn clear_logs(&self) {
+        if let Ok(mut guard) = self.log_buf.lock() {
+            *guard = LogState::default();
         }
     }
 
@@ -357,27 +607,7 @@ impl ServerHarness {
 
     /// Gracefully stops the server via stdin EOF, escalating to SIGTERM then SIGKILL, and cleans temp dir.
     pub fn shutdown(&mut self) {
-        drop(self.stdin.take());
-        if let Some(mut child) = self.child.take() {
-            if !wait_for_exit(&mut child, Duration::from_secs(5)) {
-                send_sigterm(child.id());
-                if !wait_for_exit(&mut child, Duration::from_secs(3)) {
-                    let _ = child.kill();
-                    let _ = wait_for_exit(&mut child, Duration::from_secs(2));
-                }
-            }
-        }
-        let drain_deadline = Instant::now().checked_add(Duration::from_secs(2));
-        for done in [self.stdout_done.take(), self.stderr_done.take()]
-            .into_iter()
-            .flatten()
-        {
-            let remaining = match drain_deadline {
-                Some(d) => d.saturating_duration_since(Instant::now()),
-                None => Duration::from_secs(2),
-            };
-            let _ = done.recv_timeout(remaining);
-        }
+        let _ = self.stop_keep_db();
         if let Some(dir) = self.temp_dir.take() {
             let _ = fs::remove_dir_all(&dir);
         }
@@ -447,5 +677,31 @@ mod tests {
         assert!(!captured.contains("L2NODE_WORLD_TIME_SCALE="));
         assert!(captured.contains("L2NODE_SHARED_CONFIG_FILE=\n"));
         assert!(captured.contains("L2NODE_CONFIG_FILE="));
+    }
+
+    #[test]
+    fn per_stream_log_drainers_do_not_merge_interleaved_partial_lines() {
+        let sink = Arc::new(Mutex::new(LogState::default()));
+        let stdout_partial = std::io::Cursor::new(b"l2-server ready: auth=1 ".to_vec());
+        let stderr_partial = std::io::Cursor::new(b"bots=disabled\n".to_vec());
+        let rx1 = spawn_log_drainer(stdout_partial, Arc::clone(&sink));
+        let rx2 = spawn_log_drainer(stderr_partial, Arc::clone(&sink));
+        rx1.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx2.recv_timeout(Duration::from_secs(2)).unwrap();
+        let guard = sink.lock().unwrap();
+        assert!(
+            !guard.saw_bots_disabled_ready,
+            "interleaved stdout + stderr partial lines must not merge into a fake ready line"
+        );
+        assert!(guard.first_error_line.is_none());
+        drop(guard);
+
+        // Positive control: complete line on a single stream sets the sticky flag.
+        let single = std::io::Cursor::new(
+            b"l2-server ready: auth=127.0.0.1:1 game=127.0.0.1:2 bots=disabled\n".to_vec(),
+        );
+        let rx3 = spawn_log_drainer(single, Arc::clone(&sink));
+        rx3.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(sink.lock().unwrap().saw_bots_disabled_ready);
     }
 }

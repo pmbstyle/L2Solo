@@ -2,12 +2,61 @@
 
 use std::path::{Path, PathBuf};
 
+/// Selectable live TCP smoke suite for `--ci-smoke`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmokeSuite {
+    All,
+    Exp,
+    PartyTrade,
+    NoBots,
+    DeathQuest,
+    Echelon2,
+    E2e,
+    NpcDialog,
+}
+
+impl SmokeSuite {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "all" => Ok(Self::All),
+            "exp" => Ok(Self::Exp),
+            "party-trade" => Ok(Self::PartyTrade),
+            "no-bots" => Ok(Self::NoBots),
+            "death-quest" => Ok(Self::DeathQuest),
+            "echelon2" => Ok(Self::Echelon2),
+            "e2e" => Ok(Self::E2e),
+            "npc-dialog" => Ok(Self::NpcDialog),
+            other => Err(format!(
+                "Invalid --suite '{other}' (expected one of: all, exp, party-trade, no-bots, death-quest, echelon2, e2e, npc-dialog)"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Exp => "exp",
+            Self::PartyTrade => "party-trade",
+            Self::NoBots => "no-bots",
+            Self::DeathQuest => "death-quest",
+            Self::Echelon2 => "echelon2",
+            Self::E2e => "e2e",
+            Self::NpcDialog => "npc-dialog",
+        }
+    }
+}
+
 /// Parsed CLI options for `l2-base-c4-verifier`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliOptions {
     pub mode: String,
     pub json: bool,
     pub selftest: bool,
+    pub ci_smoke: bool,
+    pub binary: Option<PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub timeout_ms: u64,
+    pub suite: SmokeSuite,
     pub skip_live: bool,
     pub skip_formal: bool,
     pub out: Option<PathBuf>,
@@ -20,6 +69,11 @@ impl Default for CliOptions {
             mode: "report".to_string(),
             json: false,
             selftest: false,
+            ci_smoke: false,
+            binary: None,
+            data_dir: None,
+            timeout_ms: 6000,
+            suite: SmokeSuite::All,
             skip_live: false,
             skip_formal: false,
             out: None,
@@ -37,6 +91,25 @@ fn resolve_path_against(cwd: &Path, raw: &str) -> PathBuf {
     }
 }
 
+fn take_non_empty_path<I, S>(
+    iter: &mut I,
+    flag: &str,
+    cwd: &Path,
+) -> Result<PathBuf, String>
+where
+    I: Iterator<Item = S>,
+    S: AsRef<str>,
+{
+    let value = iter
+        .next()
+        .ok_or_else(|| format!("Missing file path for {flag}"))?;
+    let val = value.as_ref();
+    if val.trim().is_empty() {
+        return Err(format!("Empty file path for {flag}"));
+    }
+    Ok(resolve_path_against(cwd, val))
+}
+
 /// Parses CLI arguments (excluding argv[0]), matching `scripts/verify-base-c4.mjs` semantics.
 pub fn parse_args<I, S>(args: I, cwd: &Path) -> Result<CliOptions, String>
 where
@@ -51,21 +124,49 @@ where
             "--report" => opts.mode = "report".to_string(),
             "--json" => opts.json = true,
             "--selftest" => opts.selftest = true,
+            "--ci-smoke" => {
+                opts.ci_smoke = true;
+                opts.mode = "ci-smoke".to_string();
+            }
+            "--binary" => {
+                opts.binary = Some(take_non_empty_path(&mut iter, "--binary", cwd)?);
+            }
+            "--data-dir" => {
+                opts.data_dir = Some(take_non_empty_path(&mut iter, "--data-dir", cwd)?);
+            }
+            "--timeout-ms" => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --timeout-ms".to_string())?;
+                let parsed = raw
+                    .as_ref()
+                    .trim()
+                    .parse::<u64>()
+                    .map_err(|_| format!("Invalid --timeout-ms: '{}'", raw.as_ref()))?;
+                if parsed < 500 {
+                    return Err(format!(
+                        "Invalid --timeout-ms: {parsed} (must be >= 500)"
+                    ));
+                }
+                opts.timeout_ms = parsed;
+            }
+            "--suite" => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --suite".to_string())?;
+                opts.suite = SmokeSuite::parse(raw.as_ref())?;
+            }
             "--skip-live" => opts.skip_live = true,
             "--skip-formal" => opts.skip_formal = true,
             "--out" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "Missing file path for --out".to_string())?;
-                let val = value.as_ref();
-                if val.trim().is_empty() {
-                    return Err("Empty file path for --out".to_string());
-                }
-                opts.out = Some(resolve_path_against(cwd, val));
+                opts.out = Some(take_non_empty_path(&mut iter, "--out", cwd)?);
             }
             "-h" | "--help" => opts.help = true,
             other => return Err(format!("Unknown option: {other}")),
         }
+    }
+    if opts.ci_smoke && opts.binary.is_none() && !opts.help {
+        return Err("--ci-smoke requires --binary <path>".to_string());
     }
     Ok(opts)
 }
@@ -73,11 +174,16 @@ where
 /// Returns CLI usage text.
 pub fn help_text() -> &'static str {
     "Usage: l2-base-c4-verifier [options]\n\
-     \x20 --report       Human-readable summary report (default)\n\
-     \x20 --json         Print machine-readable JSON report to stdout\n\
-     \x20 --selftest     Run pure unit self-tests (positive + negative controls, no cargo/live server)\n\
-     \x20 --skip-live    Skip isolated --no-default-features live /observer/api/perf probe\n\
-     \x20 --skip-formal  Skip Lean, Kani, and TLA+ execution (reported as SKIPPED/UNAVAILABLE)\n\
-     \x20 --out <file>   Write JSON report to <file>\n\
-     \x20 -h, --help     Show this help\n"
+     \x20 --report                Human-readable summary report (default)\n\
+     \x20 --json                  Print machine-readable JSON report to stdout\n\
+     \x20 --selftest              Run pure unit self-tests (positive + negative controls, no cargo/live server)\n\
+     \x20 --ci-smoke              Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
+     \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke)\n\
+     \x20 --data-dir <path>       Static C4 data directory (default: <repo>/data)\n\
+     \x20 --timeout-ms <ms>       Client packet timeout in ms (default: 6000, min: 500)\n\
+     \x20 --suite <name>          Smoke suite: all|exp|party-trade|no-bots|death-quest|echelon2|e2e|npc-dialog\n\
+     \x20 --skip-live             Skip isolated --no-default-features live /observer/api/perf probe\n\
+     \x20 --skip-formal           Skip Lean, Kani, and TLA+ execution (reported as SKIPPED/UNAVAILABLE)\n\
+     \x20 --out <file>            Write JSON report to <file>\n\
+     \x20 -h, --help              Show this help\n"
 }

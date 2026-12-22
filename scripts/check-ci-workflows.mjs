@@ -258,10 +258,26 @@ if (Object.keys(workflows).length > 0) {
     if (pr.includes('verify-base-c4.mjs')) {
       fail('pr-checks.yml must not reference legacy verify-base-c4.mjs; use l2-base-c4-verifier -- --selftest');
     }
+    for (const deletedSmoke of [
+      'scripts/live-exp-smoke.js',
+      'scripts/live-party-trade-smoke.js',
+      'scripts/live-no-bots-smoke.js',
+      'scripts/live-death-quest-smoke.js',
+      'scripts/live-echelon2-smoke.js',
+      'scripts/live-c4-e2e-suite.js',
+      'scripts/live-npc-dialog-oracle.js'
+    ]) {
+      if (pr.includes(deletedSmoke)) {
+        fail('pr-checks.yml must not reference deleted legacy smoke ' + deletedSmoke + '; use l2-base-c4-verifier --ci-smoke');
+      }
+    }
     for (const needle of [
       'cargo test --workspace --locked',
       'cargo tree -p l2-base-c4-verifier --locked',
       'l2-base-c4-verifier -- --selftest',
+      'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite exp',
+      'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite party-trade',
+      'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots',
       'node scripts/check-syntax.js',
       'node scripts/check-tables.js --strict',
       'Live TCP EXP smoke',
