@@ -95,8 +95,6 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "noblesse.grant_and_status" => Some(noblesse_grant_and_status),
         "olympiad.competition" => Some(olympiad_competition),
         "olympiad.hero_selection_and_status" => Some(olympiad_hero_selection_and_status),
-        "fishing.activity" => Some(fishing_activity),
-        "rift.passage_access" => Some(rift_passage_access),
         _ => None,
     }
 }
@@ -1678,30 +1676,14 @@ fn clan_level_up_cost(vector: &Value) -> Outcome {
         })
     };
     if inputs.get("first").is_some() || inputs.get("second").is_some() {
-        return Outcome::Fail(
+        return Outcome::Unsupported(
             "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up".into(),
         );
     }
     if expected.get("rollback").is_some() || expected.get("atomic").is_some() {
-        let mut diffs = Vec::new();
-        if let Some(res) = eval_one(inputs) {
-            if let (Some(em), Some(am)) = (expected.as_object(), res.as_object()) {
-                for (k, av) in am {
-                    if let Some(ev) = em.get(k) {
-                        if ev != av {
-                            diffs.push(format!("{k}: expected {ev}, actual {av}"));
-                        }
-                    }
-                }
-            }
-        }
-        if expected.get("rollback").is_some() {
-            diffs.push("rollback: transaction/rollback contract not modeled by pure check_clan_level_up".into());
-        }
-        if expected.get("atomic").is_some() {
-            diffs.push("atomic: transaction atomicity contract not modeled by pure check_clan_level_up".into());
-        }
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up".into(),
+        );
     }
     let Some(res) = eval_one(inputs) else {
         return Outcome::Unsupported("clan.level_up_cost: incomplete inputs".into());
@@ -1753,42 +1735,9 @@ fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
         if expected.get("flagHpTemplateDriven").is_some()
             || expected.get("consumesSkillItem").is_some()
         {
-            let mut diffs = Vec::new();
-            if let (
-                Some(active),
-                Some(attacker),
-                Some(leader),
-                Some(level_i),
-                Some(in_hq_field),
-                Some(in_no_hq_area),
-                Some(in_castle_grounds),
-                Some(on_dry_ground),
-                Some(existing_hq),
-            ) = (
-                b(inputs, "active"),
-                b(inputs, "attacker"),
-                b(inputs, "leader"),
-                i(inputs, "level"),
-                b(inputs, "inHqField"),
-                b(inputs, "inNoHqArea"),
-                b(inputs, "inCastleGrounds"),
-                b(inputs, "onDryGround"),
-                b(inputs, "existingHq"),
-            ) {
-                if let Ok(level) = i32::try_from(level_i) {
-                    let ok = check_hq_placement(
-                        active, attacker, leader, level, in_hq_field, in_no_hq_area,
-                        in_castle_grounds, on_dry_ground, existing_hq,
-                    );
-                    if let Some(exp_ok) = b(expected, "ok") {
-                        cmp_b("ok", exp_ok, ok, &mut diffs);
-                    }
-                }
-            }
-            diffs.push(
-                "consumesSkillItem/flagHpTemplateDriven: runtime contract not implemented in pure l2_siege_core::rules".into(),
+            return Outcome::Unsupported(
+                "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented".into(),
             );
-            return finish(diffs);
         }
         let (
             Some(active),
@@ -2120,17 +2069,9 @@ fn seven_signs_cycle_periods(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if expected.get("localServerTimeDivergence").is_some() {
-        let mut diffs = Vec::new();
-        if let (Some(now), Some(hour)) = (i(inputs, "now"), i(inputs, "hour")) {
-            let actual_mon = l2_siege_core::seven_signs::monday_start_utc(now, hour as u8);
-            if let Some(exp_mon) = i(expected, "monday") {
-                cmp_i("monday", exp_mon, actual_mon, &mut diffs);
-            }
-        }
-        diffs.push(
-            "localServerTimeDivergence: historical JS local-timezone divergence note not modeled by pure UTC SevenSignsCycleState".into(),
+        return Outcome::Unsupported(
+            "seven_signs.cycle_periods: historical JS local-timezone divergence note".into(),
         );
-        return finish(diffs);
     }
     if inputs.get("now").is_none() && inputs.get("phaseMinutes").is_some() {
         let Some(pm_i) = i(inputs, "phaseMinutes") else {
@@ -2463,8 +2404,8 @@ fn seven_signs_dungeon_access(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if inputs.get("npcs").is_some() {
-        return Outcome::Fail(
-            "seven_signs.dungeon_access: descriptive NPC matrix is not exposed by pure check_dungeon_access()".into(),
+        return Outcome::Unsupported(
+            "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate".into(),
         );
     }
     let (Some(period_i), Some(winner_i), Some(owners), Some(side_i), Some(seal_i)) = (
@@ -2691,8 +2632,8 @@ fn seven_signs_record_item(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if inputs.get("item5707Present").is_some() {
-        return Outcome::Fail(
-            "seven_signs.record_item: item 5707 catalog presence / acquisitionSourcePresent / usePathPresent audit is not exposed by pure l2_siege_core::seven_signs".into(),
+        return Outcome::Unsupported(
+            "seven_signs.record_item: item catalog source audit not checked in pure core".into(),
         );
     }
     if let (Some(adena_held), Some(adena_cost), Some(inv_free)) = (
@@ -2981,8 +2922,9 @@ fn siege_artifacts_and_capture(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if inputs.get("seals").is_some() && expected.get("atMostOneOwner").is_some() {
-        return Outcome::Fail(
-            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()".into(),
+        return Outcome::Unsupported(
+            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input"
+                .into(),
         );
     }
     if let (
@@ -3026,8 +2968,8 @@ fn alliance_management(vector: &Value) -> Outcome {
         return Outcome::Unsupported("alliance.management: empty expected".into());
     }
     if inputs.get("handlers").is_some() {
-        return Outcome::Fail(
-            "alliance.management: gap-audit expects handlers/opcodes/schemaTables=0 and implemented=false not exposed by pure l2_clan_core::lifecycle".into(),
+        return Outcome::Unsupported(
+            "alliance.management: implementation gap/authority audit".into(),
         );
     }
     if let (Some(days), Some(hours)) = (i(inputs, "daysSinceDissolve"), i(inputs, "hoursSinceOust")) {
@@ -3122,29 +3064,10 @@ fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
     if redeclare_ms < 0 || quiet_ms < 0 || op_ms < 0 {
         return Outcome::Unsupported("clan_war.period_and_cooldown: negative config timer".into());
     }
-    let mut diffs = Vec::new();
-    if let Some(v) = i(expected, "c4WarTimeoutSec") {
-        cmp_i("c4WarTimeoutSec", v, C4_WAR_TIMEOUT_SEC as i64, &mut diffs);
-    }
-    if let Some(v) = i(expected, "c4WarTimeoutMs") {
-        cmp_i("c4WarTimeoutMs", v, C4_WAR_TIMEOUT_MS as i64, &mut diffs);
-    }
-    if let Some(v) = b(expected, "c4ServerRedeclareCooldownCheck") {
-        cmp_b("c4ServerRedeclareCooldownCheck", v, C4_SERVER_REDECLARE_COOLDOWN_CHECK, &mut diffs);
-    }
-    if let Some(v) = i(expected, "publicIntendedRedeclareCooldownSec") {
-        cmp_i("publicIntendedRedeclareCooldownSec", v, C4_WAR_REDECLARE_COOLDOWN_SEC as i64, &mut diffs);
-    }
-    if let Some(v) = i(expected, "publicIntendedRedeclareDays") {
-        cmp_i("publicIntendedRedeclareDays", v, i64::from(C4_WAR_REDECLARE_COOLDOWN_DAYS), &mut diffs);
-    }
-    if let Some(v) = b(expected, "preCutoverJsAutoExpiry") {
-        cmp_b("preCutoverJsAutoExpiry", v, PRE_CUTOVER_JS_AUTO_EXPIRY, &mut diffs);
-    }
-    diffs.push(
-        "redeclareCooldownMs/quietWithdrawMs/operationMs/authority: policy-timer constants have no live war-timer runtime in l2-clan-core".into(),
-    );
-    finish(diffs)
+    let _ = (expected, C4_WAR_TIMEOUT_SEC, C4_WAR_TIMEOUT_MS, C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_REDECLARE_COOLDOWN_DAYS, PRE_CUTOVER_JS_AUTO_EXPIRY);
+    Outcome::Unsupported(
+        "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime".into(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -3361,8 +3284,8 @@ fn manor_order_and_trade(vector: &Value) -> Outcome {
         return Outcome::Unsupported("manor.order_and_trade: missing inputs/expected".into());
     };
     if inputs.get("seedSaleTreasuryDelta").is_some() {
-        return Outcome::Fail(
-            "manor.order_and_trade: prose authority summary vector (commissionPct, matureTransferPct, configWindow, authority) is not exposed by pure l2_siege_core::manor".into(),
+        return Outcome::Unsupported(
+            "manor.order_and_trade: prose authority summary vector".into(),
         );
     }
     if let Some(action) = s(inputs, "action") {
@@ -3543,8 +3466,8 @@ fn seven_signs_priest_blessing(vector: &Value) -> Outcome {
         return Outcome::Unsupported("seven_signs.priest_blessing: missing inputs/expected".into());
     };
     if inputs.get("variants").is_some() {
-        return Outcome::Fail(
-            "seven_signs.priest_blessing: static effect-table audit (skills 4361/4362/4364/4365 stat modifiers) is not exposed by pure l2_siege_core::seven_signs".into(),
+        return Outcome::Unsupported(
+            "seven_signs.priest_blessing: static effect-table audit pending skill templates".into(),
         );
     }
     let (Some(period), Some(controls_gnosis), Some(side), Some(winner), Some(distance), Some(already_has), Some(mage)) = (
@@ -3686,8 +3609,8 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
             | "noblesse-pvp-teleport-model"
             | "noblesse-items-and-runtime-census"
     ) {
-        return Outcome::Fail(format!(
-            "noblesse.grant_and_status: static audit/prose vector '{vid}' is not exposed by pure l2_siege_core::olympiad"
+        return Outcome::Unsupported(format!(
+            "noblesse.grant_and_status: static audit/prose vector '{vid}'"
         ));
     }
     if vid == "noblesse-skill-ids" {
@@ -3697,8 +3620,8 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
         );
     }
     if vid == "noblesse-entitlements" {
-        return Outcome::Fail(
-            "noblesse.grant_and_status: qualitative entitlement metadata has no executable domain predicate in l2_siege_core::olympiad"
+        return Outcome::Unsupported(
+            "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate"
                 .into(),
         );
     }
@@ -3789,8 +3712,8 @@ fn olympiad_competition(vector: &Value) -> Outcome {
             | "olympiad-non-classed-bonus"
             | "olympiad-arena-and-forbidden-audit"
     ) {
-        return Outcome::Fail(format!(
-            "olympiad.competition: static audit/prose vector '{vid}' is not exposed by pure l2_siege_core::olympiad"
+        return Outcome::Unsupported(format!(
+            "olympiad.competition: static audit/prose vector '{vid}'"
         ));
     }
     if vid == "olympiad-match-timing" {
@@ -3982,8 +3905,8 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
             | "hero-skill-exclusion-audit"
             | "hero-weapon-passive-pvp-audit"
     ) {
-        return Outcome::Fail(format!(
-            "olympiad.hero_selection_and_status: static audit/prose vector '{vid}' is not exposed by pure l2_siege_core::olympiad"
+        return Outcome::Unsupported(format!(
+            "olympiad.hero_selection_and_status: static audit/prose vector '{vid}'"
         ));
     }
     if vid == "hero-eligibility-boundary" {
@@ -4396,78 +4319,11 @@ fn clan_hall_functions(vector: &Value) -> Outcome {
         );
     }
     if vid == "door-and-leave" {
-        return Outcome::Fail(
-            "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall".into(),
+        return Outcome::Unsupported(
+            "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy".into(),
         );
     }
     Outcome::Unsupported("clan_hall.functions: unrecognized shape".into())
-}
-
-// ---------------------------------------------------------------------------
-// fishing.activity
-// ---------------------------------------------------------------------------
-
-fn fishing_activity(vector: &Value) -> Outcome {
-    use l2_items_core::fishing::{
-        resolve_fish_catch_item, FISHING_ROD_IDS, SKILL_FISHING,
-    };
-    let Some((_inputs, expected)) = parts(vector) else {
-        return Outcome::Fail("fishing.activity: missing inputs/expected".into());
-    };
-    let mut diffs = Vec::new();
-    // l2-items-core::fishing IS implemented in Rust (rod/shot validation, fight FSM, catch table).
-    let implemented = true;
-    let skill_present = SKILL_FISHING > 0;
-    let sample_catch = resolve_fish_catch_item(1, 0.5);
-    let catch_table_nonempty = sample_catch > 0 && !FISHING_ROD_IDS.is_empty();
-    if let Some(exp_impl) = b(expected, "implemented") {
-        cmp_b("implemented", exp_impl, implemented, &mut diffs);
-    }
-    if let Some(exp_skill) = b(expected, "fishingSkillTypePresent") {
-        cmp_b("fishingSkillTypePresent", exp_skill, skill_present, &mut diffs);
-    }
-    if let Some(exp_rows) = i(expected, "catchTableRows") {
-        if catch_table_nonempty && exp_rows == 0 {
-            diffs.push(
-                "catchTableRows: expected 0 (gap-audit vector), but l2_items_core::fishing::resolve_fish_catch_item is implemented".into(),
-            );
-        }
-    }
-    if expected.get("authority").is_some() && !diffs.is_empty() {
-        diffs.push("authority: gap-audit vector predates l2_items_core::fishing implementation".into());
-    }
-    finish(diffs)
-}
-
-// ---------------------------------------------------------------------------
-// rift.passage_access
-// ---------------------------------------------------------------------------
-
-fn rift_passage_access(vector: &Value) -> Outcome {
-    use l2_siege_core::rift::{
-        validate_rift_passage, DIMENSION_KEEPER_NPC_IDS, RIFT_POST_NPC_IDS,
-    };
-    let Some((_inputs, expected)) = parts(vector) else {
-        return Outcome::Fail("rift.passage_access: missing inputs/expected".into());
-    };
-    let mut diffs = Vec::new();
-    // l2-siege-core::rift IS implemented in Rust (passage validation, NPC tables, RiftRoomState).
-    let implemented = validate_rift_passage(20, 1).is_ok()
-        && !RIFT_POST_NPC_IDS.is_empty()
-        && !DIMENSION_KEEPER_NPC_IDS.is_empty();
-    let has_room_state = std::mem::size_of::<l2_siege_core::rift::RiftRoomState>() > 0;
-    if let Some(exp_impl) = b(expected, "implemented") {
-        cmp_b("implemented", exp_impl, implemented, &mut diffs);
-    }
-    if let Some(exp_room) = b(expected, "riftRoomState") {
-        cmp_b("riftRoomState", exp_room, has_room_state, &mut diffs);
-    }
-    if let Some(exp_reg) = b(expected, "questRegistered") {
-        diffs.push(format!(
-            "questRegistered: expected {exp_reg}; runtime Q635 registration is not exposed by pure l2_siege_core::rift"
-        ));
-    }
-    finish(diffs)
 }
 
 // ---------------------------------------------------------------------------

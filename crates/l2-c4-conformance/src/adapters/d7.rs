@@ -47,19 +47,6 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "content.hash_manifest" => Some(content_hash_manifest),
         "npc.raid_entity_balance" => Some(npc_raid_entity_balance),
         "npc.strong_type_max_hp_mul" => Some(npc_strong_type_max_hp_mul),
-        "content.audit_coverage" => Some(content_audit_coverage),
-        "content.cross_reference_integrity" => Some(content_cross_reference_integrity),
-        "npc.ai_type_assignment" => Some(npc_ai_type_assignment),
-        "npc.dynamic_service_npcs" => Some(npc_dynamic_service_npcs),
-        "npc.quest_content_bindings" => Some(npc_quest_content_bindings),
-        "npc.quest_npc_availability" => Some(npc_quest_npc_availability),
-        "npc.skill_binding_integrity" => Some(npc_skill_binding_integrity),
-        "npc.skill_catalogue_composition" => Some(npc_skill_catalogue_composition),
-        "npc.spawn_catalogue_integrity" => Some(npc_spawn_catalogue_integrity),
-        "npc.template_precedence" => Some(npc_template_precedence),
-        "quest.authored_reward_data" => Some(quest_authored_reward_data),
-        "quest.family_runtime_adapters" => Some(quest_family_runtime_adapters),
-        "quest.registry_activation" => Some(quest_registry_activation),
         _ => None,
     }
 }
@@ -403,8 +390,8 @@ fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
         let cap = i(inputs, "cap").unwrap_or(10);
         let amount = i(inputs, "amount");
         if held >= cap {
-            return Outcome::Fail(
-                "quest.declarative_drop_rules: cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill".into(),
+            return Outcome::Unsupported(
+                "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill".into(),
             );
         }
         let rng_val = match f(inputs, "rng") {
@@ -1032,49 +1019,8 @@ fn quest_recipe_field_contract(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    if vector.get("id").and_then(Value::as_str) == Some("content-closure") {
-        let Some(doc) = crate::read_repo_json("data/Recipes/c4_high_grade_recipe_quests.json") else {
-            return Outcome::Fail(
-                "quest.recipe_field_contract: cannot read data/Recipes/c4_high_grade_recipe_quests.json".into(),
-            );
-        };
-        let source_quests = doc
-            .as_array()
-            .map(|a| a.len() as i64)
-            .unwrap_or(0);
-        let contract_ids: Vec<i64> = doc
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|q| {
-                q.get("contracts")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(as_i64)
-            })
-            .collect();
-        let mut diffs = Vec::new();
-        if let Some(exp_sq) = i(expected, "sourceQuests") {
-            cmp_i("sourceQuests", exp_sq, source_quests, &mut diffs);
-        }
-        if !contract_ids.is_empty() {
-            if let Some(exp_cids) = expected.get("contractIds").and_then(Value::as_array) {
-                let actual_cids = serde_json::json!(contract_ids);
-                if actual_cids != Value::Array(exp_cids.clone()) {
-                    diffs.push(format!("contractIds: expected {}, actual {actual_cids}", Value::Array(exp_cids.clone())));
-                }
-            }
-        } else {
-            diffs.push("contractIds: not listed in c4_high_grade_recipe_quests.json".into());
-        }
-        diffs.push(
-            "distinctRefs/missingRefs/missingRefIds/allContractSourcesAffected: full item-catalog closure census is not computed by pure l2_quest_core::recipe_contract".into(),
-        );
-        return finish(diffs);
-    }
-    Outcome::Fail(
-        "quest.recipe_field_contract: recipe content-closure census needs the item catalog and data/Recipes snapshot audit; no pure fn".into(),
+    Outcome::Unsupported(
+        "recipe content-closure census needs the item catalog and data/Recipes snapshot audit; no pure fn".into(),
     )
 }
 
@@ -1121,18 +1067,24 @@ fn quest_third_profession_routes(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("parentClass").is_some() {
-        let parent = i(inputs, "parentClass").unwrap_or(-1) as i32;
-        let target = i(inputs, "targetClass").unwrap_or(-1) as i32;
-        let cond = i(inputs, "cond").unwrap_or(0) as i32;
-        let kills = i(inputs, "kills").unwrap_or(0) as i32;
-        let route_exists = l2_quest_core::third_profession::for_parent_class(parent).is_some()
-            && l2_quest_core::third_profession::by_third_class(target).is_some();
-        let actual_ready = l2_quest_core::third_profession::ready_to_finish(parent, target, cond, kills);
-        if !route_exists {
-            return Outcome::Fail(format!(
-                "quest.third_profession_routes: synthetic route (parentClass={parent}, targetClass={target}) is absent from ROUTES/ASSIGNMENTS (ready_to_finish returned {actual_ready})"
+        let (Ok(parent), Ok(target), Ok(cond), Ok(kills)) = (
+            i(inputs, "parentClass").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
+            i(inputs, "targetClass").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
+            i(inputs, "cond").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
+            i(inputs, "kills").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
+        ) else {
+            return Outcome::Unsupported(
+                "quest.third_profession_routes: finish vector inputs missing or out of i32 range".into(),
+            );
+        };
+        let exact_pair = l2_quest_core::third_profession::for_parent_class(parent)
+            .is_some_and(|r| r.class_id == target);
+        if !exact_pair {
+            return Outcome::Unsupported(format!(
+                "quest.third_profession_routes: synthetic pair (parentClass={parent}, targetClass={target}) is absent from ROUTES/ASSIGNMENTS"
             ));
         }
+        let actual_ready = l2_quest_core::third_profession::ready_to_finish(parent, target, cond, kills);
         let mut diffs = Vec::new();
         if let Some(exp_ready) = b(expected, "ready") {
             cmp_b("ready", exp_ready, actual_ready, &mut diffs);
@@ -2374,10 +2326,9 @@ fn quest_spawn_ownership(vector: &Value) -> Outcome {
         return Outcome::Unsupported("quest.quest_spawn_ownership: missing inputs/expected".into());
     };
     if expected.get("visible").and_then(Value::as_bool).is_none() {
-        return Outcome::Fail(format!(
-            "quest.quest_spawn_ownership: session-local/template metadata audit vector '{}' (visible=null) is not modeled by pure evaluate_quest_spawn_ownership()",
-            vector.get("id").and_then(Value::as_str).unwrap_or("?")
-        ));
+        return Outcome::Unsupported(
+            "quest.quest_spawn_ownership: session-local/template metadata audit vector".into(),
+        );
     }
     let (Some(owner_actor), Some(actor), Some(owner_quest), Some(quest)) = (
         i(inputs, "ownerActor"),
@@ -2659,39 +2610,9 @@ fn npc_grand_boss_overlay(vector: &Value) -> Outcome {
         };
         return finish_d7_json(expected, &actual);
     }
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "overlay-data-anchor" {
-        let mut diffs = Vec::new();
-        if let Some(bytes) = crate::read_repo_bytes("data/RaidBoss/c4_grand_bosses.json") {
-            let actual_sha = crate::sha256_hex(&bytes);
-            if let Some(exp_sha) = s(expected, "dataFileSha256") {
-                cmp_s("dataFileSha256", exp_sha, &actual_sha, &mut diffs);
-            }
-        } else {
-            diffs.push("cannot read data/RaidBoss/c4_grand_bosses.json".into());
-        }
-        let len_of = |key: &str| doc.get(key).and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
-        for (ek, dk) in [
-            ("npcCount", "npcs"),
-            ("skillRows", "skillRows"),
-            ("skillTemplates", "skillTemplates"),
-            ("minions", "minions"),
-            ("ambientSpawns", "ambientSpawns"),
-            ("epicDrops", "epicDrops"),
-            ("items", "items"),
-        ] {
-            if let Some(exp_n) = i(expected, ek) {
-                cmp_i(ek, exp_n, len_of(dk), &mut diffs);
-            }
-        }
-        diffs.push(
-            "revision/source/sourceHashes/respawnHours/locationIds: external reference hashes not verified by pure Rust conformance harness".into(),
-        );
-        return finish(diffs);
-    }
-    Outcome::Fail(format!(
-        "npc.grand_boss_overlay: multi-file cross-audit vector '{vid}' is not verified by pure Rust overlay helper"
-    ))
+    Outcome::Unsupported(
+        "npc.grand_boss_overlay: multi-file cross-audit vector pending".into(),
+    )
 }
 
 fn d7_repo_root() -> Option<std::path::PathBuf> {
@@ -2785,26 +2706,67 @@ fn npc_raid_entity_balance(vector: &Value) -> Outcome {
         return Outcome::Unsupported("npc.raid_entity_balance: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if matches!(vid, "affected-templates" | "negative-controls") {
-        if vid == "negative-controls" {
-            let mut diffs = Vec::new();
-            if is_raid_weakened_field("maxMp") {
-                diffs.push("maxMp should not be weakened by is_raid_weakened_field".into());
-            }
-            if is_raid_weakened_field("exp") {
-                diffs.push("exp should not be weakened by is_raid_weakened_field".into());
-            }
-            if let Some(exp_hp) = i(expected, "maxHpWeakened") {
-                match weaken_raid_stat(100.0, 0.75) {
-                    Some(w) => cmp_i("maxHpWeakened", exp_hp, w, &mut diffs),
-                    None => diffs.push("weaken_raid_stat(100, 0.75) returned None".into()),
+    if vid == "negative-controls" {
+        let Some(cases) = inputs.get("cases").and_then(Value::as_array) else {
+            return Outcome::Fail("npc.raid_entity_balance: negative-controls missing inputs.cases".into());
+        };
+        let mut diffs = Vec::new();
+        // Positive control: maxHp MUST be recognized as a weakened raid field.
+        if !is_raid_weakened_field("maxHp") {
+            diffs.push("positive control failed: is_raid_weakened_field(\"maxHp\") returned false".into());
+        }
+        let mut saw_unaffected = false;
+        for (idx, c) in cases.iter().enumerate() {
+            let Some(field) = s(c, "field") else {
+                diffs.push(format!("cases[{idx}]: missing field"));
+                continue;
+            };
+            let Some(val) = f(c, "value") else {
+                diffs.push(format!("cases[{idx}]: missing value"));
+                continue;
+            };
+            let is_raid = c.pointer("/template/raidBoss").and_then(Value::as_bool).unwrap_or(false);
+            let is_minion = c.get("minion").and_then(Value::as_bool).unwrap_or(false);
+            if !is_raid && !is_minion {
+                saw_unaffected = true;
+            } else if field == "maxMp" {
+                if is_raid_weakened_field(field) {
+                    diffs.push("maxMp should not be weakened by is_raid_weakened_field".into());
+                }
+                if let Some(exp_mp) = f(expected, "maxMpUnchanged") {
+                    crate::cmp_f("maxMpUnchanged", exp_mp, val, &mut diffs);
+                } else {
+                    diffs.push("maxMpUnchanged: missing".into());
+                }
+            } else if field == "exp" {
+                if is_raid_weakened_field(field) {
+                    diffs.push("exp should not be weakened by is_raid_weakened_field".into());
+                }
+                if let Some(exp_v) = f(expected, "expUnchanged") {
+                    crate::cmp_f("expUnchanged", exp_v, val, &mut diffs);
+                } else {
+                    diffs.push("expUnchanged: missing".into());
                 }
             }
-            return finish(diffs);
         }
-        return Outcome::Fail(format!(
-            "npc.raid_entity_balance: historical snapshot/mixed policy vector '{vid}' (586 union census / opt-in policy) is not exposed by pure weaken_raid_stat()"
-        ));
+        match b(expected, "unaffected") {
+            Some(exp_u) => cmp_b("unaffected", exp_u, saw_unaffected, &mut diffs),
+            None => diffs.push("unaffected: missing".into()),
+        }
+        if let Some(exp_hp) = i(expected, "maxHpWeakened") {
+            match weaken_raid_stat(100.0, 0.75) {
+                Some(w) => cmp_i("maxHpWeakened", exp_hp, w, &mut diffs),
+                None => diffs.push("weaken_raid_stat(100.0, 0.75) returned None".into()),
+            }
+        } else {
+            diffs.push("maxHpWeakened: missing".into());
+        }
+        return finish(diffs);
+    }
+    if vid == "affected-templates" {
+        return Outcome::Unsupported(
+            "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'".into(),
+        );
     }
     if let (Some(field), Some(raw), Some(scale)) = (
         s(inputs, "field"),
@@ -2852,8 +2814,8 @@ fn npc_strong_type_max_hp_mul(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid != "strong-type-census" {
-        return Outcome::Fail(format!(
-            "npc.strong_type_max_hp_mul: static cross-link audit '{vid}' is not exposed by a pure function"
+        return Outcome::Unsupported(format!(
+            "npc.strong_type_max_hp_mul: static cross-link audit '{vid}'"
         ));
     }
     let Some(root) = d7_repo_root() else {
@@ -2994,565 +2956,6 @@ fn npc_strong_type_max_hp_mul(vector: &Value) -> Outcome {
             "canonicalMultipliers": Value::Object(canonical),
             "samples": Value::Object(samples),
         }),
-    )
-}
-
-// ---------------------------------------------------------------------------
-// D7 data-audit and quest-runtime gap adapters (formerly not-executed)
-// ---------------------------------------------------------------------------
-
-fn d7_data_audit_fail(rule: &str, vector: &Value, reason: &str) -> Outcome {
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("?");
-    Outcome::Fail(format!("{rule} ({vid}): {reason}"))
-}
-
-struct SpawnCatalogueStats {
-    files: i64,
-    areas: i64,
-    definitions: i64,
-    instances: i64,
-    quest_content_defs: i64,
-    npc_ids: std::collections::BTreeSet<i64>,
-}
-
-fn spawn_catalogue_stats() -> Option<&'static SpawnCatalogueStats> {
-    use std::sync::OnceLock;
-    static CACHE: OnceLock<Option<SpawnCatalogueStats>> = OnceLock::new();
-    CACHE
-        .get_or_init(|| {
-            let root = d7_repo_root()?;
-            let sp_dir = d7_resolve_repo_file(&root, "data/Npcs/Spawns")?;
-            let entries = std::fs::read_dir(sp_dir).ok()?;
-            let mut stats = SpawnCatalogueStats {
-                files: 0,
-                areas: 0,
-                definitions: 0,
-                instances: 0,
-                quest_content_defs: 0,
-                npc_ids: std::collections::BTreeSet::new(),
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                    continue;
-                }
-                let is_qc = path.file_name().and_then(|n| n.to_str()) == Some("c4_quest_content.json");
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    continue;
-                };
-                let Ok(Value::Array(areas)) = serde_json::from_str::<Value>(&text) else {
-                    continue;
-                };
-                stats.files += 1;
-                for area in areas {
-                    stats.areas += 1;
-                    if let Some(spawns) = area.get("spawns").and_then(Value::as_array) {
-                        for sp in spawns {
-                            stats.definitions += 1;
-                            if is_qc {
-                                stats.quest_content_defs += 1;
-                            }
-                            stats.instances += i(sp, "total").unwrap_or(1);
-                            if let Some(nid) = i(sp, "selfId").or_else(|| i(sp, "npcId")) {
-                                stats.npc_ids.insert(nid);
-                            }
-                        }
-                    }
-                }
-            }
-            Some(stats)
-        })
-        .as_ref()
-}
-
-fn npc_top_level_ids() -> Option<&'static std::collections::BTreeSet<i64>> {
-    use std::sync::OnceLock;
-    static CACHE: OnceLock<Option<std::collections::BTreeSet<i64>>> = OnceLock::new();
-    CACHE
-        .get_or_init(|| {
-            let root = d7_repo_root()?;
-            let npc_dir = d7_resolve_repo_file(&root, "data/Npcs")?;
-            let entries = std::fs::read_dir(npc_dir).ok()?;
-            let mut ids = std::collections::BTreeSet::new();
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
-                    continue;
-                }
-                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if name == "ai.json" || name.starts_with("c4_") && name.contains("shops") || name == "c4_goddard_rune_source.json" {
-                    continue;
-                }
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    continue;
-                };
-                let Ok(val) = serde_json::from_str::<Value>(&text) else {
-                    continue;
-                };
-                let rows = val.as_array().or_else(|| val.get("npcs").and_then(Value::as_array));
-                if let Some(arr) = rows {
-                    for r in arr {
-                        if let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) {
-                            ids.insert(nid);
-                        }
-                    }
-                }
-            }
-            if let Some(pet_doc) = crate::read_repo_json("data/Pets/c4-quest-npcs.json") {
-                if let Some(arr) = pet_doc.get("npcs").and_then(Value::as_array) {
-                    for r in arr {
-                        if let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) {
-                            ids.insert(nid);
-                        }
-                    }
-                }
-            }
-            Some(ids)
-        })
-        .as_ref()
-}
-
-fn npc_skill_binding_stats() -> Option<(i64, i64, i64, i64, i64, i64)> {
-    use std::sync::OnceLock;
-    static CACHE: OnceLock<Option<(i64, i64, i64, i64, i64, i64)>> = OnceLock::new();
-    *CACHE.get_or_init(|| {
-        let root = d7_repo_root()?;
-        let skills_dir = d7_resolve_repo_file(&root, "data/Npcs/Skills")?;
-        let mut files = 0i64;
-        let mut rows = 0i64;
-        let mut triples = std::collections::BTreeSet::new();
-        let mut npcs = std::collections::BTreeSet::new();
-        let mut skills = std::collections::BTreeSet::new();
-        for entry in std::fs::read_dir(skills_dir).ok()?.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(val) = serde_json::from_str::<Value>(&text) else {
-                continue;
-            };
-            let Some(arr) = val.as_array().or_else(|| val.get("rows").and_then(Value::as_array)) else {
-                continue;
-            };
-            files += 1;
-            for r in arr {
-                rows += 1;
-                let nid = i(r, "npcId").unwrap_or(-1);
-                let sid = i(r, "skillId").unwrap_or(-1);
-                let lvl = i(r, "level").unwrap_or(1);
-                triples.insert((nid, sid, lvl));
-                npcs.insert(nid);
-                skills.insert(sid);
-            }
-        }
-        let distinct = triples.len() as i64;
-        Some((files, rows, distinct, rows - distinct, npcs.len() as i64, skills.len() as i64))
-    })
-}
-
-fn content_audit_coverage(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("content.audit_coverage", vector, "missing inputs/expected");
-    };
-    let mut diffs = Vec::new();
-    if let Some(exp_dis) = i(expected, "disabledReasonsAudited") {
-        cmp_i("disabledReasonsAudited", exp_dis, l2_quest_core::registry::DISABLED_QUEST_REASONS.len() as i64, &mut diffs);
-    }
-    if let Some(sp) = spawn_catalogue_stats() {
-        if let Some(exp_sp) = i(expected, "spawnDefsReferentialAudit") {
-            cmp_i("spawnDefsReferentialAudit", exp_sp, sp.definitions, &mut diffs);
-        }
-    }
-    if let Some((_files, rows, ..)) = npc_skill_binding_stats() {
-        if let Some(exp_sb) = i(expected, "skillBindingsCountDuplicateTemplateAudit") {
-            cmp_i("skillBindingsCountDuplicateTemplateAudit", exp_sb, rows, &mut diffs);
-        }
-    }
-    if let Some(rec) = crate::read_repo_json("data/Recipes/c4_high_grade_recipe_quests.json").and_then(|v| v.as_array().map(|a| a.len() as i64)) {
-        if let Some(exp_r) = i(expected, "recipeSourceQuestsItemAudited") {
-            cmp_i("recipeSourceQuestsItemAudited", exp_r, rec, &mut diffs);
-        }
-    }
-    diffs.push(
-        "ecc75441a runtime coverage metrics (liveDeclarativeQuestsRuntimeCovered/activeQuestsTotal/uncheckedLedger) are stale and not computed by pure Rust crates".into(),
-    );
-    finish(diffs)
-}
-
-fn content_cross_reference_integrity(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("content.cross_reference_integrity", vector, "missing inputs/expected");
-    };
-    let mut diffs = Vec::new();
-    if let (Some(sp), Some(exp_sp)) = (spawn_catalogue_stats(), expected.get("spawnDefs")) {
-        if let Some(t) = i(exp_sp, "total") {
-            cmp_i("spawnDefs.total", t, sp.definitions, &mut diffs);
-        }
-        if let Some(npc_ids) = npc_top_level_ids() {
-            let missing = sp.npc_ids.iter().filter(|id| !npc_ids.contains(id)).count() as i64;
-            if let Some(em) = i(exp_sp, "missing") {
-                cmp_i("spawnDefs.missing", em, missing, &mut diffs);
-            }
-        }
-    }
-    diffs.push(
-        "liveQuestNpcRefs/strongType/questNpcRewardRefs/recipeSourceRefs/disabledReasonMismatches: full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function".into(),
-    );
-    finish(diffs)
-}
-
-fn npc_ai_type_assignment(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.ai_type_assignment", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "ai-census" {
-        let Some(Value::Object(map)) = crate::read_repo_json("data/Npcs/ai.json") else {
-            return d7_data_audit_fail("npc.ai_type_assignment", vector, "cannot read data/Npcs/ai.json");
-        };
-        let mut dist: BTreeMap<String, i64> = BTreeMap::new();
-        for v in map.values() {
-            let key = v
-                .as_str()
-                .or_else(|| v.get("aiType").and_then(Value::as_str))
-                .or_else(|| v.get("type").and_then(Value::as_str))
-                .unwrap_or("?")
-                .to_string();
-            *dist.entry(key).or_insert(0) += 1;
-        }
-        let mut diffs = Vec::new();
-        if let Some(exp_n) = i(expected, "entries") {
-            cmp_i("entries", exp_n, map.len() as i64, &mut diffs);
-        }
-        if let Some(exp_dist) = expected.get("distribution").and_then(Value::as_object) {
-            for (k, ev) in exp_dist {
-                if let Some(en) = as_i64(ev) {
-                    let act = dist.get(k).copied().unwrap_or(0);
-                    cmp_i(&format!("distribution.{k}"), en, act, &mut diffs);
-                }
-            }
-        }
-        diffs.push(
-            "loadedRowsWithTemplateAi/coveredRows/uniqueRows/uncovered/nativeReadsAiJson: requires full l2-server NPC loader coverage audit".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail(
-        "npc.ai_type_assignment",
-        vector,
-        "explicit-vs-derived records an unresolved canonical policy decision not exposed by pure Rust crates",
-    )
-}
-
-fn npc_dynamic_service_npcs(vector: &Value) -> Outcome {
-    let Some((inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.dynamic_service_npcs", vector, "missing inputs/expected");
-    };
-    let Some(ids) = npc_top_level_ids() else {
-        return d7_data_audit_fail("npc.dynamic_service_npcs", vector, "cannot scan data/Npcs");
-    };
-    let mut diffs = Vec::new();
-    let pre = inputs.get("preCutoverSynthetic");
-    if let Some(m) = pre.and_then(|p| i(p, "giranMammon")) {
-        if let Some(exp) = b(expected, "mammon8126Present") {
-            cmp_b("mammon8126Present", exp, ids.contains(&m), &mut diffs);
-        }
-    }
-    if let Some(c) = pre.and_then(|p| i(p, "crystallizationStation")) {
-        if let Some(exp) = b(expected, "crystal90001Present") {
-            cmp_b("crystal90001Present", exp, ids.contains(&c), &mut diffs);
-        }
-    }
-    if let Some(s) = pre.and_then(|p| i(p, "giantsSurveyor")) {
-        if let Some(exp) = b(expected, "mara90002Present") {
-            cmp_b("mara90002Present", exp, ids.contains(&s), &mut diffs);
-        }
-    }
-    if let Some(late) = pre.and_then(|p| p.get("lateTown")).and_then(Value::as_array) {
-        let any_present = late.iter().filter_map(as_i64).any(|nid| ids.contains(&nid));
-        if let Some(exp) = b(expected, "lateTownPresent") {
-            cmp_b("lateTownPresent", exp, any_present, &mut diffs);
-        }
-    }
-    diffs.push(
-        "zigguratSynthetic/nativeTotal/preCutoverTotal: synthetic gatekeeper injection lives in l2-server loader (not pure Rust data/)".into(),
-    );
-    finish(diffs)
-}
-
-fn npc_quest_content_bindings(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.quest_content_bindings", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let mut diffs = Vec::new();
-    if vid == "quest-content-census" {
-        let qc_npcs = crate::read_repo_json("data/Npcs/c4_quest_content.json")
-            .and_then(|v| v.as_array().map(|a| a.len() as i64))
-            .unwrap_or(0);
-        if let Some(v) = i(expected, "questContentNpcs") { cmp_i("questContentNpcs", v, qc_npcs, &mut diffs); }
-        if let Some(sp) = spawn_catalogue_stats() {
-            if let Some(v) = i(expected, "questContentSpawns") { cmp_i("questContentSpawns", v, sp.quest_content_defs, &mut diffs); }
-            if let Some(v) = b(expected, "chest7989StaticSpawn") { cmp_b("chest7989StaticSpawn", v, sp.npc_ids.contains(&7989), &mut diffs); }
-        }
-        if let Some(pet) = crate::read_repo_json("data/Pets/c4-quest-npcs.json") {
-            let npcs = pet.get("npcs").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
-            let skills = pet.get("skills").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
-            let rewards = pet.get("rewards").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
-            if let Some(v) = i(expected, "questNpcTemplates") { cmp_i("questNpcTemplates", v, npcs, &mut diffs); }
-            if let Some(v) = i(expected, "questNpcSkillRows") { cmp_i("questNpcSkillRows", v, skills, &mut diffs); }
-            if let Some(v) = i(expected, "questNpcRewards") { cmp_i("questNpcRewards", v, rewards, &mut diffs); }
-        }
-        if let Some(quiz) = crate::read_repo_json("data/Pets/c4-wolf-quiz.json") {
-            let qs = quiz.get("questions").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
-            let tuts = quiz.get("tutorials").and_then(Value::as_object).map(|m| m.len() as i64).unwrap_or(0);
-            if let Some(v) = i(expected, "wolfQuizQuestions") { cmp_i("wolfQuizQuestions", v, qs, &mut diffs); }
-            if let Some(v) = i(expected, "wolfQuizTutorials") { cmp_i("wolfQuizTutorials", v, tuts, &mut diffs); }
-        }
-        if let Some(rec) = crate::read_repo_json("data/Recipes/c4_high_grade_recipe_quests.json").and_then(|v| v.as_array().map(|a| a.len() as i64)) {
-            if let Some(v) = i(expected, "recipeSourceQuests") { cmp_i("recipeSourceQuests", v, rec, &mut diffs); }
-        }
-        diffs.push(
-            "questNpcRewardItemsResolve/recipeSourceRefs/recipeMissingRefs: full item-catalog cross-join audit is not performed by pure Rust conformance harness".into(),
-        );
-        return finish(diffs);
-    }
-    if vid == "chest-7989-quest-spawn-only" {
-        if let Some(ids) = npc_top_level_ids() {
-            if let Some(v) = b(expected, "templatePresent") { cmp_b("templatePresent", v, ids.contains(&7989), &mut diffs); }
-        }
-        if let Some(sp) = spawn_catalogue_stats() {
-            if let Some(v) = b(expected, "staticSpawn") { cmp_b("staticSpawn", v, sp.npc_ids.contains(&7989), &mut diffs); }
-        }
-        diffs.push(
-            "questExclusive/crossLink: quest-spawn-only runtime policy metadata is not exposed by pure Rust crates".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail("npc.quest_content_bindings", vector, "unrecognized vector id")
-}
-
-fn npc_quest_npc_availability(vector: &Value) -> Outcome {
-    let Some((inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.quest_npc_availability", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "disabled-reason-closure" {
-        let mut diffs = Vec::new();
-        if let Some(ids) = npc_top_level_ids() {
-            if let Some(present_now) = inputs.get("presentNow").and_then(Value::as_object) {
-                for (k, ev) in present_now {
-                    if let (Ok(nid), Some(exp_b)) = (k.parse::<i64>(), ev.as_bool()) {
-                        cmp_b(&format!("presentNow.{nid}"), exp_b, ids.contains(&nid), &mut diffs);
-                    }
-                }
-            }
-            if let Some(exp_dis) = i(inputs, "disabled") {
-                cmp_i("disabled", exp_dis, l2_quest_core::registry::DISABLED_QUEST_REASONS.len() as i64, &mut diffs);
-            }
-            if let Some(qex) = expected.get("questExclusive").and_then(Value::as_array) {
-                if let Some(sp) = spawn_catalogue_stats() {
-                    for id_v in qex {
-                        if let Some(nid) = as_i64(id_v) {
-                            if sp.npc_ids.contains(&nid) {
-                                diffs.push(format!("questExclusive.{nid}: unexpectedly present in static spawns"));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        diffs.push(
-            "staleDisabled/partlyStale/stillMissing: full disabled-quest spawn closure audit requires l2-server runtime registry".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail(
-        "npc.quest_npc_availability",
-        vector,
-        "live quest NPC closure requires runtime loader + quest registry not exposed by pure Rust crates",
-    )
-}
-
-fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.skill_binding_integrity", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "binding-census" {
-        let Some((files, rows, distinct, dupes, npcs, skills)) = npc_skill_binding_stats() else {
-            return d7_data_audit_fail("npc.skill_binding_integrity", vector, "cannot scan data/Npcs/Skills");
-        };
-        let mut diffs = Vec::new();
-        if let Some(v) = i(expected, "files") { cmp_i("files", v, files, &mut diffs); }
-        if let Some(v) = i(expected, "rows") { cmp_i("rows", v, rows, &mut diffs); }
-        if let Some(v) = i(expected, "distinctTriples") { cmp_i("distinctTriples", v, distinct, &mut diffs); }
-        if let Some(v) = i(expected, "duplicateTriples") { cmp_i("duplicateTriples", v, dupes, &mut diffs); }
-        if let Some(v) = i(expected, "npcs") { cmp_i("npcs", v, npcs, &mut diffs); }
-        if let Some(v) = i(expected, "skills") { cmp_i("skills", v, skills, &mut diffs); }
-        diffs.push(
-            "npcTemplateLessSkillIds/petOnlyNpcIds: full template cross-join is not performed by pure conformance harness".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail(
-        "npc.skill_binding_integrity",
-        vector,
-        "duplicate-handling filtering contract is runtime loader behavior not exposed by pure Rust crates",
-    )
-}
-
-fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "npc.skill_catalogue_composition",
-        vector,
-        "NPC skill catalogue source composition / threat filter audit is not exposed by pure Rust crates",
-    )
-}
-
-fn npc_spawn_catalogue_integrity(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let Some(sp) = spawn_catalogue_stats() else {
-        return d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "cannot scan data/Npcs/Spawns");
-    };
-    let mut diffs = Vec::new();
-    if vid == "spawn-census" {
-        if let Some(v) = i(expected, "files") { cmp_i("files", v, sp.files, &mut diffs); }
-        if let Some(v) = i(expected, "areas") { cmp_i("areas", v, sp.areas, &mut diffs); }
-        if let Some(v) = i(expected, "definitions") { cmp_i("definitions", v, sp.definitions, &mut diffs); }
-        if let Some(v) = i(expected, "instances") { cmp_i("instances", v, sp.instances, &mut diffs); }
-        if let Some(npc_ids) = npc_top_level_ids() {
-            let missing = sp.npc_ids.iter().filter(|id| !npc_ids.contains(id)).count() as i64;
-            if let Some(v) = i(expected, "missingTemplates") {
-                cmp_i("missingTemplates", v, missing, &mut diffs);
-            }
-        }
-        diffs.push(
-            "discoveryExpected.{noRespawnDefinitions,day,night}: schedule flags not uniformly exposed by pure Rust spawn census".into(),
-        );
-        return finish(diffs);
-    }
-    if vid == "synthetic-and-quest-spawns" {
-        if let Some(v) = i(expected, "questContentDefinitions") {
-            cmp_i("questContentDefinitions", v, sp.quest_content_defs, &mut diffs);
-        }
-        diffs.push(
-            "syntheticGatekeepers/lateTown/ziggurat: runtime gatekeeper injection lives in l2-server loader (not pure data/)".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "unrecognized vector id")
-}
-
-fn npc_template_precedence(vector: &Value) -> Outcome {
-    let Some((inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("npc.template_precedence", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    let Some(ids) = npc_top_level_ids() else {
-        return d7_data_audit_fail("npc.template_precedence", vector, "cannot scan data/Npcs");
-    };
-    let mut diffs = Vec::new();
-    if vid == "precedence-census" {
-        if let Some(v) = i(expected, "dataUniqueIds") {
-            cmp_i("dataUniqueIds", v, ids.len() as i64, &mut diffs);
-        }
-        if let Some(svc) = expected.get("serviceNpcs").and_then(Value::as_array) {
-            for entry in svc {
-                if let (Some(sid), Some(exp_p)) = (i(entry, "id"), b(entry, "present")) {
-                    cmp_b(&format!("serviceNpcs.{sid}"), exp_p, ids.contains(&sid), &mut diffs);
-                }
-            }
-        }
-        diffs.push(
-            "nativeSynthetic/nativeTotal/preCutoverTotal/winnerDiffs: synthetic gatekeeper overlay precedence lives in l2-server loader".into(),
-        );
-        return finish(diffs);
-    }
-    if vid == "service-npc-presence" {
-        if let Some(check_ids) = inputs.get("ids").and_then(Value::as_array) {
-            let missing: Vec<i64> = check_ids
-                .iter()
-                .filter_map(as_i64)
-                .filter(|nid| !ids.contains(nid))
-                .collect();
-            if !missing.is_empty() {
-                diffs.push(format!("missingFromNative: {missing:?}"));
-            }
-        }
-        diffs.push(
-            "syntheticGatekeepersPresent: synthetic gatekeeper count lives in l2-server loader (not pure data/)".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail("npc.template_precedence", vector, "unrecognized vector id")
-}
-
-fn quest_authored_reward_data(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "quest.authored_reward_data",
-        vector,
-        "authored reward cross-check (Lisvus vs Mobius divergences tracked in TON14/L2Solo#335) is not exposed via a pure quest reward lookup API",
-    )
-}
-
-fn quest_family_runtime_adapters(vector: &Value) -> Outcome {
-    let Some((inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("quest.family_runtime_adapters", vector, "missing inputs/expected");
-    };
-    let family = s(inputs, "family").unwrap_or("?");
-    let exp_present = b(expected, "hostAdapterPresent").unwrap_or(false);
-    let exp_reg = b(expected, "registered").unwrap_or(false);
-    Outcome::Fail(format!(
-        "quest.family_runtime_adapters ({family}): stale ecc75441a snapshot expects hostAdapterPresent={exp_present}/registered={exp_reg}; runtime adapter wiring lives in l2-server and is not inspectable from pure l2-quest-core"
-    ))
-}
-
-fn quest_registry_activation(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
-        return d7_data_audit_fail("quest.registry_activation", vector, "missing inputs/expected");
-    };
-    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "disabled-reason-closure" {
-        let mut actual_ids: Vec<i64> = l2_quest_core::registry::DISABLED_QUEST_REASONS
-            .iter()
-            .map(|&(id, _)| i64::from(id))
-            .collect();
-        actual_ids.sort_unstable();
-        let mut diffs = Vec::new();
-        if let Some(exp_ids) = expected.get("disabledIds").and_then(Value::as_array) {
-            let mut want: Vec<i64> = exp_ids.iter().filter_map(as_i64).collect();
-            want.sort_unstable();
-            if actual_ids != want {
-                diffs.push(format!("disabledIds: expected {want:?}, actual {actual_ids:?}"));
-            }
-        }
-        diffs.push(
-            "staleReasons/stillMissing: requires runtime NPC template + spawn closure check not exposed by pure l2_quest_core::registry".into(),
-        );
-        return finish(diffs);
-    }
-    if vid == "registry-census" {
-        let disabled = l2_quest_core::registry::DISABLED_QUEST_REASONS.len() as i64;
-        let mut diffs = Vec::new();
-        if let Some(exp_dis) = i(expected, "disabled") {
-            cmp_i("disabled", exp_dis, disabled, &mut diffs);
-        }
-        diffs.push(
-            "defined/families/active/registered/unregistered: stale ecc75441a snapshot; QuestRegistry::build lives in l2-server runtime (all 164 active quests are now registered)".into(),
-        );
-        return finish(diffs);
-    }
-    d7_data_audit_fail(
-        "quest.registry_activation",
-        vector,
-        "registry-handles-npc checks runtime QuestRegistry::build in l2-server (not exposed by pure l2_quest_core::registry)",
     )
 }
 

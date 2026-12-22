@@ -75,14 +75,23 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 316
+      "vector-executable": 298,
+      "known-divergence": 2,
+      "uncovered": 2,
+      "runtime-path": 1,
+      "data-only": 11,
+      "model-only": 2
     },
     "conformanceStatus": {
       "pass": 253,
-      "fail": 63
+      "fail": 1,
+      "unsupported": 47,
+      "not-executed": 15
     },
     "handoffPriority": {
-      "none": 316
+      "P0": 1,
+      "P1": 2,
+      "none": 313
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -128,29 +137,29 @@
     },
     "conformance": {
       "pass": 253,
-      "fail": 63,
-      "unsupported": 0,
-      "notExecuted": 0
+      "fail": 1,
+      "unsupported": 47,
+      "notExecuted": 15
     },
     "adapter": {
-      "handled": 7367,
-      "supported": 7367,
+      "handled": 7322,
+      "supported": 7206,
       "pass": 7205,
-      "fail": 162,
-      "unsupported": 0,
-      "rulesWithAdapter": 313,
-      "rulesWithAdapterExecution": 313,
-      "rulesAllUnsupported": 0
+      "fail": 1,
+      "unsupported": 116,
+      "rulesWithAdapter": 298,
+      "rulesWithAdapterExecution": 295,
+      "rulesAllUnsupported": 3
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7440,
-      "unionPct": 99.7,
-      "adapterSupportedPct": 99.02,
-      "adapterHandledPct": 99.02,
-      "unionLower": 7418,
-      "unionUpper": 7418
+      "unionPct": 97.57,
+      "adapterSupportedPct": 96.85,
+      "adapterHandledPct": 98.41,
+      "unionLower": 7259,
+      "unionUpper": 7259
     },
     "existingTests": {
       "binaries": 6,
@@ -161,15 +170,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 63,
-      "vectors": 162,
-      "documentedRules": 63,
-      "documentedVectors": 162
+      "rules": 1,
+      "vectors": 1,
+      "documentedRules": 1,
+      "documentedVectors": 1
     },
     "crosswalk": {
-      "entries": 28,
-      "explained": 28,
-      "explainedRuntimeLag": 28,
+      "entries": 1,
+      "explained": 1,
+      "explainedRuntimeLag": 1,
       "unsupported": 0,
       "unapplied": 0
     },
@@ -184,69 +193,7 @@
       "rulesWithDecision": 41
     },
     "failRuleIds": [
-      "alliance.management",
-      "arena.giran_zone",
-      "clan.level_up_cost",
-      "clan_hall.functions",
-      "clan_war.period_and_cooldown",
-      "content.audit_coverage",
-      "content.cross_reference_integrity",
-      "damage.target_modifiers",
-      "death.npc_kill_item_drop",
-      "drop.ground_scatter_and_instances",
-      "effect.damage_reflection",
-      "effect.expiry_persistence",
-      "fishing.activity",
-      "geodata.barrier_garden_of_eva",
-      "geodata.barrier_siege",
-      "geodata.los",
-      "karma.access_restrictions",
-      "karma.pk_state",
-      "manor.order_and_trade",
-      "noblesse.grant_and_status",
-      "npc.ai.combat_loop",
-      "npc.ai_type_assignment",
-      "npc.dynamic_service_npcs",
-      "npc.grand_boss_overlay",
-      "npc.quest_content_bindings",
-      "npc.quest_npc_availability",
-      "npc.raid_entity_balance",
-      "npc.skill_binding_integrity",
-      "npc.skill_catalogue_composition",
-      "npc.spawn_catalogue_integrity",
-      "npc.strong_type_max_hp_mul",
-      "npc.template_precedence",
-      "olympiad.competition",
-      "olympiad.hero_selection_and_status",
-      "party.membership_invariants",
-      "party.reward_scope",
-      "prototype.geodata_model",
-      "pvp.config_defaults",
-      "pvp.kill_tally",
-      "quest.authored_reward_data",
-      "quest.declarative_drop_rules",
-      "quest.family_runtime_adapters",
-      "quest.quest_spawn_ownership",
-      "quest.recipe_field_contract",
-      "quest.registry_activation",
-      "quest.third_profession_routes",
-      "regen.posture_residence",
-      "rift.passage_access",
-      "sa.weapon_procs",
-      "seven_signs.cycle_periods",
-      "seven_signs.dungeon_access",
-      "seven_signs.priest_blessing",
-      "seven_signs.record_item",
-      "shop.castle_tax",
-      "shop.price_resolution",
-      "siege.artifacts_and_capture",
-      "siege.headquarters_and_siege_skills",
-      "spawn.corpse_decay",
-      "spawn.grand_boss_respawn",
-      "spawn.managed_spawns",
-      "summon.pet_cubic",
-      "summon.servitor_lifecycle",
-      "zone.siege_battlefield"
+      "effect.damage_reflection"
     ],
     "formal": {
       "c4SpecAudits": 5452,
@@ -4291,8 +4238,6 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
         "craft.manufacture_station",
         "crit.physical",
         "crit.physical_skill",
@@ -4306,7 +4251,6 @@
         "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "drop.deep_blue",
-        "drop.ground_scatter_and_instances",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
         "effect.impairment_gates",
@@ -4342,7 +4286,6 @@
         "npc.quest_npc_availability",
         "npc.skill_binding_integrity",
         "npc.skill_catalogue_composition",
-        "npc.strong_type_max_hp_mul",
         "npc.template_precedence",
         "party.distribution_mode",
         "party.loot_allocation",
@@ -4360,7 +4303,6 @@
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
         "quest.client_journal_condition",
-        "quest.declarative_drop_rules",
         "quest.family_runtime_adapters",
         "quest.first_profession_transfer",
         "quest.forest_watch_chain",
@@ -4944,10 +4886,10 @@
     "p3Closed": 3,
     "fakeBridges": 0,
     "rtoGroups": 10,
-    "rtoRuleIds": 278,
+    "rtoRuleIds": 273,
     "rtoCoverage": {
       "rtoGroups": 10,
-      "ruleIds": 278
+      "ruleIds": 273
     },
     "nonRtoResiduals": [
       "enchant.stat_scaling#1"

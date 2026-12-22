@@ -880,12 +880,16 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/data_loader.rs",
-          "symbol": "load_experience"
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "experience"
         },
         {
-          "file": "crates/l2-server/src/game_server/admin.rs",
-          "symbol": "exp_for_level"
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "experience"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "experience"
         }
       ]
     },
@@ -980,6 +984,10 @@
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
           "symbol": "calc_acquired_exp"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "apply_npc_strong_type_max_hp_muls"
         }
       ]
     },

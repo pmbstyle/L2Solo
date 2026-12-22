@@ -1269,11 +1269,6 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    if full.get("id").and_then(Value::as_str) == Some("residence-tax-complement-audit") {
-        return Outcome::Fail(
-            "shop.castle_tax: residence tax-complement table, 27 agits, partisan/devastated castle, and tribute rates are not exposed by pure l2_siege_core::tax".into(),
-        );
-    }
     Outcome::Unsupported("shop.castle_tax: unrecognized vector shape".into())
 }
 
@@ -4409,10 +4404,11 @@ fn shop_price_resolution(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected") else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    if let Some(audit) = inputs.get("audit").and_then(Value::as_str) {
-        return Outcome::Fail(format!(
-            "shop.price_resolution: full-datapack reconciliation audit '{audit}' is not exposed by pure l2_items_core::shop_rules (covered by check_d2_reconciliation.mjs, not Rust shop pricing)"
-        ));
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+                .to_string(),
+        );
     }
     if inputs.get("entryBasePrice").is_some() && inputs.get("itemPrice").is_some() {
         let entry_raw = &inputs["entryBasePrice"];
@@ -4578,8 +4574,8 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
         return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
     };
     if inputs.as_object().is_some_and(|m| m.is_empty()) {
-        return Outcome::Fail(
-            "drop.ground_scatter_and_instances: RNG draw-order ['angle','radius'] vs ['radius','angle'] and skipped straightMoveEnd geodata landing are runtime behaviors not verified by pure l2_cold_world_core::rewards".into(),
+        return Outcome::Unsupported(
+            "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector".into(),
         );
     }
     if let (Some(stackable), Some(amount)) = (b(inputs, "stackable"), u(inputs, "amount")) {

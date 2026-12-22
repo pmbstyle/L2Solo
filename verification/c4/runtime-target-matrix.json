@@ -468,10 +468,10 @@
     "p3Closed": 3,
     "fakeBridges": 0,
     "rtoGroups": 10,
-    "rtoRuleIds": 278,
+    "rtoRuleIds": 273,
     "rtoCoverage": {
       "rtoGroups": 10,
-      "ruleIds": 278
+      "ruleIds": 273
     },
     "nonRtoResiduals": [
       "enchant.stat_scaling#1"
@@ -957,10 +957,10 @@
       "p3Closed": 3,
       "fakeBridges": 0,
       "rtoGroups": 10,
-      "rtoRuleIds": 278,
+      "rtoRuleIds": 273,
       "rtoCoverage": {
         "rtoGroups": 10,
-        "ruleIds": 278
+        "ruleIds": 273
       },
       "nonRtoResiduals": [
         "enchant.stat_scaling#1"
@@ -1072,14 +1072,23 @@
         "partial": 184
       },
       "conformanceClass": {
-        "vector-executable": 316
+        "data-only": 11,
+        "known-divergence": 2,
+        "model-only": 2,
+        "runtime-path": 1,
+        "uncovered": 2,
+        "vector-executable": 298
       },
       "conformanceStatus": {
-        "fail": 63,
-        "pass": 253
+        "fail": 1,
+        "not-executed": 15,
+        "pass": 253,
+        "unsupported": 47
       },
       "handoffPriority": {
-        "none": 316
+        "P0": 1,
+        "P1": 2,
+        "none": 313
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1125,29 +1134,29 @@
       },
       "conformance": {
         "pass": 253,
-        "fail": 63,
-        "unsupported": 0,
-        "notExecuted": 0
+        "fail": 1,
+        "unsupported": 47,
+        "notExecuted": 15
       },
       "adapter": {
-        "handled": 7367,
-        "supported": 7367,
+        "handled": 7322,
+        "supported": 7206,
         "pass": 7205,
-        "fail": 162,
-        "unsupported": 0,
-        "rulesWithAdapter": 313,
-        "rulesWithAdapterExecution": 313,
-        "rulesAllUnsupported": 0
+        "fail": 1,
+        "unsupported": 116,
+        "rulesWithAdapter": 298,
+        "rulesWithAdapterExecution": 295,
+        "rulesAllUnsupported": 3
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7418,
-        "unionUpper": 7418,
+        "unionLower": 7259,
+        "unionUpper": 7259,
         "unionTotal": 7440,
-        "unionPct": 99.7,
-        "adapterSupportedPct": 99.02,
-        "adapterHandledPct": 99.02
+        "unionPct": 97.57,
+        "adapterSupportedPct": 96.85,
+        "adapterHandledPct": 98.41
       },
       "existingTests": {
         "binaries": 6,
@@ -1158,17 +1167,17 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 63,
-        "vectors": 162,
-        "documentedRules": 63,
-        "documentedVectors": 162,
+        "rules": 1,
+        "vectors": 1,
+        "documentedRules": 1,
+        "documentedVectors": 1,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "crosswalk": {
-        "entries": 28,
-        "explained": 28,
-        "explainedRuntimeLag": 28,
+        "entries": 1,
+        "explained": 1,
+        "explainedRuntimeLag": 1,
         "unsupported": 0,
         "unapplied": 0
       },
@@ -1183,69 +1192,7 @@
         "rulesWithDecision": 41
       },
       "failRuleIds": [
-        "alliance.management",
-        "arena.giran_zone",
-        "clan.level_up_cost",
-        "clan_hall.functions",
-        "clan_war.period_and_cooldown",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
-        "damage.target_modifiers",
-        "death.npc_kill_item_drop",
-        "drop.ground_scatter_and_instances",
-        "effect.damage_reflection",
-        "effect.expiry_persistence",
-        "fishing.activity",
-        "geodata.barrier_garden_of_eva",
-        "geodata.barrier_siege",
-        "geodata.los",
-        "karma.access_restrictions",
-        "karma.pk_state",
-        "manor.order_and_trade",
-        "noblesse.grant_and_status",
-        "npc.ai.combat_loop",
-        "npc.ai_type_assignment",
-        "npc.dynamic_service_npcs",
-        "npc.grand_boss_overlay",
-        "npc.quest_content_bindings",
-        "npc.quest_npc_availability",
-        "npc.raid_entity_balance",
-        "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
-        "npc.spawn_catalogue_integrity",
-        "npc.strong_type_max_hp_mul",
-        "npc.template_precedence",
-        "olympiad.competition",
-        "olympiad.hero_selection_and_status",
-        "party.membership_invariants",
-        "party.reward_scope",
-        "prototype.geodata_model",
-        "pvp.config_defaults",
-        "pvp.kill_tally",
-        "quest.authored_reward_data",
-        "quest.declarative_drop_rules",
-        "quest.family_runtime_adapters",
-        "quest.quest_spawn_ownership",
-        "quest.recipe_field_contract",
-        "quest.registry_activation",
-        "quest.third_profession_routes",
-        "regen.posture_residence",
-        "rift.passage_access",
-        "sa.weapon_procs",
-        "seven_signs.cycle_periods",
-        "seven_signs.dungeon_access",
-        "seven_signs.priest_blessing",
-        "seven_signs.record_item",
-        "shop.castle_tax",
-        "shop.price_resolution",
-        "siege.artifacts_and_capture",
-        "siege.headquarters_and_siege_skills",
-        "spawn.corpse_decay",
-        "spawn.grand_boss_respawn",
-        "spawn.managed_spawns",
-        "summon.pet_cubic",
-        "summon.servitor_lifecycle",
-        "zone.siege_battlefield"
+        "effect.damage_reflection"
       ],
       "formal": {
         "c4SpecAudits": 5452,
@@ -1270,8 +1217,8 @@
           "L2Solo-policy": 16
         },
         "byStatus": {
-          "resolved": 46,
-          "runtime-handoff": 270
+          "resolved": 51,
+          "runtime-handoff": 265
         },
         "byConfidence": {
           "high": 79,
@@ -1280,8 +1227,8 @@
         "semanticItems": 11,
         "policyBoundaryItems": 22,
         "scopeRulings": 6,
-        "runtimeHandoffRules": 270,
-        "resolvedRules": 46,
+        "runtimeHandoffRules": 265,
+        "resolvedRules": 51,
         "runtimeEquivalenceObligations": 10,
         "semanticUnresolved": 0,
         "referenceLimitations": 0,
@@ -1312,29 +1259,31 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 63,
-          "vectors": 162,
+          "rules": 1,
+          "vectors": 1,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 63,
-          "pass": 253
+          "fail": 1,
+          "not-executed": 15,
+          "pass": 253,
+          "unsupported": 47
         },
         "adapter": {
-          "handled": 7367,
-          "supported": 7367,
+          "handled": 7322,
+          "supported": 7206,
           "pass": 7205,
-          "fail": 162,
-          "unsupported": 0,
-          "rulesWithAdapter": 313,
-          "rulesWithAdapterExecution": 313,
-          "rulesAllUnsupported": 0
+          "fail": 1,
+          "unsupported": 116,
+          "rulesWithAdapter": 298,
+          "rulesWithAdapterExecution": 295,
+          "rulesAllUnsupported": 3
         },
         "crosswalk": {
-          "entries": 28,
-          "explained": 28,
-          "explainedRuntimeLag": 28,
+          "entries": 1,
+          "explained": 1,
+          "explainedRuntimeLag": 1,
           "unsupported": 0
         },
         "blocking": 249,
@@ -1347,12 +1296,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7418,
-          "unionUpper": 7418,
+          "unionLower": 7259,
+          "unionUpper": 7259,
           "unionTotal": 7440,
-          "unionPct": 99.7,
-          "adapterSupportedPct": 99.02,
-          "adapterHandledPct": 99.02
+          "unionPct": 97.57,
+          "adapterSupportedPct": 96.85,
+          "adapterHandledPct": 98.41
         }
       },
       "signOff": {
@@ -5610,8 +5559,6 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
         "craft.manufacture_station",
         "crit.physical",
         "crit.physical_skill",
@@ -5625,7 +5572,6 @@
         "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "drop.deep_blue",
-        "drop.ground_scatter_and_instances",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
         "effect.impairment_gates",
@@ -5661,7 +5607,6 @@
         "npc.quest_npc_availability",
         "npc.skill_binding_integrity",
         "npc.skill_catalogue_composition",
-        "npc.strong_type_max_hp_mul",
         "npc.template_precedence",
         "party.distribution_mode",
         "party.loot_allocation",
@@ -5679,7 +5624,6 @@
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
         "quest.client_journal_condition",
-        "quest.declarative_drop_rules",
         "quest.family_runtime_adapters",
         "quest.first_profession_transfer",
         "quest.forest_watch_chain",
@@ -5877,7 +5821,7 @@
       "note": "All 105 refinement theorems are audited with standard axioms only; partial refinement rules are listed in runtimeEquivalenceObligations for Goal v15 one-pass clean-core runtime; no fake bridge."
     },
     "runtimeEquivalenceObligationCount": 10,
-    "runtimeEquivalenceObligationRuleCount": 278,
+    "runtimeEquivalenceObligationRuleCount": 273,
     "note": "Reference proof obligations are closed; formal gates remain as audit evidence. Proving the Goal v15 one-pass clean-core runtime refines the reference model is a Goal v15 runtime-equivalence obligation, not a reference limitation."
   },
   "runtimeOnly": {
@@ -5888,35 +5832,37 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 63,
-        "vectors": 162,
+        "rules": 1,
+        "vectors": 1,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 63,
-        "pass": 253
+        "fail": 1,
+        "not-executed": 15,
+        "pass": 253,
+        "unsupported": 47
       },
       "conformance": {
         "pass": 253,
-        "fail": 63,
-        "unsupported": 0,
-        "notExecuted": 0
+        "fail": 1,
+        "unsupported": 47,
+        "notExecuted": 15
       },
       "adapter": {
-        "handled": 7367,
-        "supported": 7367,
+        "handled": 7322,
+        "supported": 7206,
         "pass": 7205,
-        "fail": 162,
-        "unsupported": 0,
-        "rulesWithAdapter": 313,
-        "rulesWithAdapterExecution": 313,
-        "rulesAllUnsupported": 0
+        "fail": 1,
+        "unsupported": 116,
+        "rulesWithAdapter": 298,
+        "rulesWithAdapterExecution": 295,
+        "rulesAllUnsupported": 3
       },
       "crosswalk": {
-        "entries": 28,
-        "explained": 28,
-        "explainedRuntimeLag": 28,
+        "entries": 1,
+        "explained": 1,
+        "explainedRuntimeLag": 1,
         "unsupported": 0
       },
       "blocking": 249,
@@ -5929,278 +5875,31 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7418,
-        "unionUpper": 7418,
+        "unionLower": 7259,
+        "unionUpper": 7259,
         "unionTotal": 7440,
-        "unionPct": 99.7,
-        "adapterSupportedPct": 99.02,
-        "adapterHandledPct": 99.02
+        "unionPct": 97.57,
+        "adapterSupportedPct": 96.85,
+        "adapterHandledPct": 98.41
       },
       "classes": {
-        "vector-executable": 316
+        "data-only": 11,
+        "known-divergence": 2,
+        "model-only": 2,
+        "runtime-path": 1,
+        "uncovered": 2,
+        "vector-executable": 298
       },
       "handoffPriority": {
-        "none": 316
+        "P0": 1,
+        "P1": 2,
+        "none": 313
       },
-      "mismatchRuleCount": 63,
-      "mismatchVectorCount": 162,
-      "runtimeHandoffRules": 270
+      "mismatchRuleCount": 1,
+      "mismatchVectorCount": 1,
+      "runtimeHandoffRules": 265
     },
     "mismatchRules": [
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "domain": "D1",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "lisvus-config-defaults"
-        ],
-        "divergenceRefs": [
-          "death.npc_kill_item_drop#1",
-          "death.npc_kill_item_drop#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/342",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: reference final; product decision on implementing the non-karma branch is deferred; if implemented add pure planner + D2 item taxonomy + evidence, do not change blocking vectors. Handoff #342 (DEC-10/D2 taxonomy; #295 death follow-ups).",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence",
-          "runtime_gap"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-11"
-        ],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 19,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 19,
-          "executed": 19,
-          "supported": 19,
-          "pass": 18,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "pvp.kill_tally",
-        "domain": "D1",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "flag-duration-ms"
-        ],
-        "divergenceRefs": [
-          "pvp.kill_tally#1",
-          "pvp.kill_tally#2",
-          "pvp.kill_tally#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (PvP/PK kill outcome matrix, tally transitions and kill karma), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence",
-          "runtime_gap",
-          "tested_only"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 35,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 35,
-          "executed": 35,
-          "supported": 35,
-          "pass": 34,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "drop.ground_scatter_and_instances",
-        "domain": "D2",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "rng-draw-order-audit"
-        ],
-        "divergenceRefs": [
-          "drop.ground_scatter_and_instances#1",
-          "drop.ground_scatter_and_instances#2",
-          "drop.ground_scatter_and_instances#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Ground drop instance split, scatter geometry and reward-roll guards), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "memory_policy",
-          "reference_divergence",
-          "simplification"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 15,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 15,
-          "executed": 15,
-          "supported": 15,
-          "pass": 14,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "shop.castle_tax",
-        "domain": "D2",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "residence-tax-complement-audit"
-        ],
-        "divergenceRefs": [
-          "shop.castle_tax#1",
-          "shop.castle_tax#10",
-          "shop.castle_tax#2",
-          "shop.castle_tax#3",
-          "shop.castle_tax#4",
-          "shop.castle_tax#5",
-          "shop.castle_tax#6",
-          "shop.castle_tax#7",
-          "shop.castle_tax#8",
-          "shop.castle_tax#9"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/317",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement/complete castle tax state, reference keyword parsing, DB settlement, setTax/treasury flow and guard parity; handoff #317.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_behavior",
-          "implementation_edge",
-          "implementation_gap",
-          "intentional_divergence",
-          "modeling_edge",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-11"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 56,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 56,
-          "executed": 56,
-          "supported": 56,
-          "pass": 55,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "shop.price_resolution",
-        "domain": "D2",
-        "mismatchCount": 14,
-        "vectorNames": [
-          "duplicate-self-ids-reference",
-          "full-c4-item-catalog-census",
-          "issue-data-parts-closure",
-          "item-numeric-canonical-audit",
-          "local-snapshot-gap-census",
-          "recipe-5008-canonical-duplicate",
-          "recipe-closure-full-c4",
-          "recipe-closure-local-snapshot",
-          "recipe-npc-fee-canonical-vs-public",
-          "recipe-public-data-identity",
-          "recipe-source-catalog-closure",
-          "seven-signs-item-closure",
-          "shop-list-71-npc-7420",
-          "stackable-canonical-census"
-        ],
-        "divergenceRefs": [
-          "shop.price_resolution#1",
-          "shop.price_resolution#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/359",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: keep reference rules; close item/recipe/shop data audit under #318/#359/#327; recipe content-closure census remains an adapter recorded default and documented divergence. Handoff #318/#359/#327.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_edge",
-          "reference_data"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 32,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 32,
-          "executed": 32,
-          "supported": 32,
-          "pass": 18,
-          "fail": 14,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "damage.target_modifiers",
-        "domain": "D3",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "data-audit-loaded-npc-passive-modifiers",
-          "data-audit-loaded-npc-traits"
-        ],
-        "divergenceRefs": [
-          "damage.target_modifiers#1",
-          "damage.target_modifiers#2",
-          "damage.target_modifiers#3",
-          "damage.target_modifiers#4"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Target weapon/element vulnerability, undead and race damage modifiers in hot hits), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/293.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "f64_tested_only",
-          "implementation_gap",
-          "reference_data",
-          "testing_note"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 55,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 55,
-          "executed": 55,
-          "supported": 55,
-          "pass": 53,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
       {
         "ruleId": "effect.damage_reflection",
         "domain": "D3",
@@ -6236,1952 +5935,17 @@
           "unsupported": 0,
           "allUnsupported": false
         }
-      },
-      {
-        "ruleId": "effect.expiry_persistence",
-        "domain": "D3",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "restore-before-userinfo-order",
-          "restore-persist-all-policy-audit"
-        ],
-        "divergenceRefs": [
-          "effect.expiry_persistence#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement persist-all active effects with remaining expiry across logout/relogin, add schema/restore fields and relogin tests, and correct regression-matrix wording; handoff 293.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 16,
-          "pass": 14,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "regen.posture_residence",
-        "domain": "D3",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "npc-unscaled-audit"
-        ],
-        "divergenceRefs": [
-          "regen.posture_residence#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/297",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Posture state multipliers, seated/moving regen context and residence recovery), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/297.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 16,
-          "pass": 15,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "domain": "D3",
-        "mismatchCount": 5,
-        "vectorNames": [
-          "proc-5606",
-          "proc-magic-paralyze-bindings",
-          "proc-magic-paralyze-data",
-          "sa-proc-audit",
-          "sa-proc-samples"
-        ],
-        "divergenceRefs": [
-          "sa.weapon_procs#1",
-          "sa.weapon_procs#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/329",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: adopt C4 120 s/20/wit/bindings, no -50% speed modifiers, item-proc then effect-landing order, implement weapon-SA proc runners and frozen-15 s compatibility override; handoff #329.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-11"
-        ],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 15,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 15,
-          "executed": 15,
-          "supported": 15,
-          "pass": 10,
-          "fail": 5,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "summon.pet_cubic",
-        "domain": "D3",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "cubic-skill-table-audit"
-        ],
-        "divergenceRefs": [
-          "summon.pet_cubic#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/344",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Pet and cubic summoning, control, feed/revive and cubic skill timers), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/344.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 15,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 15,
-          "executed": 15,
-          "supported": 15,
-          "pass": 14,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "summon.servitor_lifecycle",
-        "domain": "D3",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "summon-action-map"
-        ],
-        "divergenceRefs": [
-          "summon.servitor_lifecycle#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/344",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Servitor summon lifecycle: validation, placement, control actions, lifetime and packets), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/344.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "proven",
-        "oracleVectorsTotal": 8,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 8,
-          "executed": 8,
-          "supported": 8,
-          "pass": 7,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "geodata.barrier_garden_of_eva",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "garden-door-table-audit"
-        ],
-        "divergenceRefs": [
-          "geodata.barrier_garden_of_eva#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/357",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Garden of Eva door barriers (24 doors; inactive/closed/open)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/357.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 8,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 8,
-          "executed": 8,
-          "supported": 8,
-          "pass": 7,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "geodata.barrier_siege",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "castle-catalog-audit"
-        ],
-        "divergenceRefs": [
-          "geodata.barrier_siege#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/357",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Castle siege door barrier planes and closed-mask blocking), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/357.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 9,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 9,
-          "executed": 9,
-          "supported": 9,
-          "pass": 8,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "geodata.los",
-        "domain": "D4",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "garden-barrier-blocks",
-          "siege-barrier-blocks"
-        ],
-        "divergenceRefs": [
-          "geodata.los#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/296",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Geodata line-of-sight clearance and blocking branches), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/296.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "proven",
-        "oracleVectorsTotal": 18,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 18,
-          "executed": 18,
-          "supported": 18,
-          "pass": 16,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.ai.combat_loop",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "loop-timing-constants"
-        ],
-        "divergenceRefs": [
-          "npc.ai.combat_loop#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/352",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC combat loop thresholds, target switching and chase/path boundaries), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/352.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 18,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 18,
-          "executed": 18,
-          "supported": 18,
-          "pass": 17,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "prototype.geodata_model",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "geodata-proof-inventory"
-        ],
-        "divergenceRefs": [
-          "prototype.geodata_model#1"
-        ],
-        "handoffIssue": null,
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track Goal v15 one-pass clean-core runtime geodata work under issues 296 and 357.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_exception"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "proven",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "spawn.corpse_decay",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "decay-schedule-audit"
-        ],
-        "divergenceRefs": [
-          "spawn.corpse_decay#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/362",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC corpse decay time, retries and discard), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/362.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_edge"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 11,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 11,
-          "executed": 11,
-          "supported": 11,
-          "pass": 10,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "spawn.grand_boss_respawn",
-        "domain": "D4",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "grand-boss-respawn-audit",
-          "raid-boss-state-schema"
-        ],
-        "divergenceRefs": [
-          "spawn.grand_boss_respawn#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/354",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Grand Boss integer-hour respawn roll and persisted RaidBossState), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/354.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 13,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 13,
-          "executed": 13,
-          "supported": 13,
-          "pass": 11,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "spawn.managed_spawns",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "special-groups-audit"
-        ],
-        "divergenceRefs": [
-          "spawn.managed_spawns#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/355",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Special spawn groups: minions, ambient spawns, quest-exclusive/siege/seal management), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/355.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 11,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 11,
-          "executed": 11,
-          "supported": 11,
-          "pass": 10,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "zone.siege_battlefield",
-        "domain": "D4",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "castle-catalog-audit"
-        ],
-        "divergenceRefs": [
-          "zone.siege_battlefield#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/334",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Castle siege battlefield/grounds/HQ containment and participant sides), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/334.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 20,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 20,
-          "executed": 20,
-          "supported": 20,
-          "pass": 19,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "arena.giran_zone",
-        "domain": "D5",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "arena-data-audit"
-        ],
-        "divergenceRefs": [
-          "arena.giran_zone#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
-        "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v15 one-pass clean-core runtime; implement only if the arena extension is separately scoped under issue 332.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "feature_scope"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 12,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 12,
-          "executed": 12,
-          "supported": 12,
-          "pass": 11,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "karma.access_restrictions",
-        "domain": "D5",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "alt-karma-defaults"
-        ],
-        "divergenceRefs": [
-          "karma.access_restrictions#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/284",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/284.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_exception"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 6,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 6,
-          "executed": 6,
-          "supported": 6,
-          "pass": 5,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "karma.pk_state",
-        "domain": "D5",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "persistence-audit"
-        ],
-        "divergenceRefs": [
-          "karma.pk_state#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Karma/PK counters: thresholds, per-award cap, total cap/overflow, no decay and persistence), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 21,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 21,
-          "executed": 21,
-          "supported": 21,
-          "pass": 20,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "party.membership_invariants",
-        "domain": "D5",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "decline-no-roster-change",
-          "dismiss-0x2d-native-extension"
-        ],
-        "divergenceRefs": [
-          "party.membership_invariants#1",
-          "party.membership_invariants#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/358",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party roster and request lifecycle invariants (max 9, leader, timeout, leave/oust/dismiss)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/358.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_exception",
-          "implementation_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 32,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 32,
-          "executed": 32,
-          "supported": 32,
-          "pass": 30,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "party.reward_scope",
-        "domain": "D5",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "radius-constants"
-        ],
-        "divergenceRefs": [
-          "party.reward_scope#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party reward scope: attacker party only, strict 3-D 1500 reward range, separate quest credit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "policy_decision"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-08"
-        ],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 7,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 7,
-          "executed": 7,
-          "supported": 7,
-          "pass": 6,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "pvp.config_defaults",
-        "domain": "D5",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "lisvus-and-native-config-audit"
-        ],
-        "divergenceRefs": [
-          "pvp.config_defaults#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4/Lisvus PvP, karma, party and request config defaults audit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_exception"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "alliance.management",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "gap-audit"
-        ],
-        "divergenceRefs": [
-          "alliance.management#1",
-          "alliance.management#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/349",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (General alliance management (formation, invite, leave, dissolve, canonical C4 cap 12)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/349, https://github.com/TON14/L2Solo/issues/364.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence",
-          "runtime_gap"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 7,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 7,
-          "executed": 7,
-          "supported": 7,
-          "pass": 6,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "domain": "D6",
-        "mismatchCount": 6,
-        "vectorNames": [
-          "duplicate-serialization",
-          "levelup-0-to-1-ok",
-          "levelup-1-to-2-ok",
-          "levelup-2-to-3-ok",
-          "levelup-3-to-4-ok",
-          "levelup-4-to-5-ok"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement player/hot clan level-up cost/cap/transaction path; keep cold bot auto-level 6-8 guarded to cold-only L2Solo policy/configurable and never applied to player clans. Handoff #326 (cross #292/#327).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 13,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 13,
-          "executed": 13,
-          "supported": 13,
-          "pass": 7,
-          "fail": 6,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "clan_hall.functions",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "door-and-leave"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement C4 clan-hall function set/disable/upgrade and service state from public fee tables; keep the two-week rent reserve as labelled L2Solo simulation policy/configurable layer. Handoff #349.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 16,
-          "pass": 15,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "clan_war.period_and_cooldown",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "policy-timers"
-        ],
-        "divergenceRefs": [
-          "clan_war.period_and_cooldown#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/334",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align clan-war timeout/cooldown runtime behavior to the final 24-hour target and keep bot timers as labelled L2Solo simulation policy; handoff #334/#364.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-03"
-        ],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "fishing.activity",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "fishing-gap-audit"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: load manor/fishing/rift data and implement manor order/trade/harvest, fishing and diamond-exchange flows under handoff #348 (and #220 extractable data); align manor accounting to A5 C4 target (C4Spec/Manor + vectors already synced in Goal v11; MSD-01 resolved) .",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "manor.order_and_trade",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "treasury-direction-confirmed"
-        ],
-        "divergenceRefs": [
-          "manor.order_and_trade#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/348",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: load manor data and implement order/trade/harvest/reserve/settlement/config-window/turnover per C4Spec/Manor final target; keep JS fallback labelled; handoff 348.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_behavior"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-05"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 38,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 38,
-          "executed": 38,
-          "supported": 38,
-          "pass": 37,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "noblesse.grant_and_status",
-        "domain": "D6",
-        "mismatchCount": 8,
-        "vectorNames": [
-          "noblesse-default-params",
-          "noblesse-entitlements",
-          "noblesse-items-and-runtime-census",
-          "noblesse-pvp-teleport-model",
-          "noblesse-skill-data-blessing-fortune",
-          "noblesse-skill-data-cp-potion",
-          "noblesse-skill-data-harmony-symphony",
-          "noblesse-skill-data-siege"
-        ],
-        "divergenceRefs": [
-          "noblesse.grant_and_status#1",
-          "noblesse.grant_and_status#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/350",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement the Noblesse grant quest/status, persistence and skill entitlements 1323/1325/1326/1327; keep exclusive teleports/titles/monument/PvP boost as public behavior with numeric details validated at implementation; handoff 350.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 16,
-          "pass": 8,
-          "fail": 8,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "olympiad.competition",
-        "domain": "D6",
-        "mismatchCount": 4,
-        "vectorNames": [
-          "olympiad-arena-and-forbidden-audit",
-          "olympiad-default-params",
-          "olympiad-month-end-nomination",
-          "olympiad-non-classed-bonus"
-        ],
-        "divergenceRefs": [
-          "olympiad.competition#1",
-          "olympiad.competition#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/350",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement Olympiad registration/eligibility, monthly cycle, competition hours, matchmaking/duel timing, 18+3/week and loser-to-winner points, hero selection; handoff 350.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_behavior",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 16,
-          "pass": 12,
-          "fail": 4,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "olympiad.hero_selection_and_status",
-        "domain": "D6",
-        "mismatchCount": 5,
-        "vectorNames": [
-          "hero-default-params",
-          "hero-runtime-census",
-          "hero-skill-exclusion-audit",
-          "hero-tiara-circlet-audit",
-          "hero-weapon-passive-pvp-audit"
-        ],
-        "divergenceRefs": [
-          "olympiad.hero_selection_and_status#1",
-          "olympiad.hero_selection_and_status#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/350",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement hero selection/stand-by, Monument activation, hero weapons/aura/voice and jewelry exemption; add announcement/packet tests; handoff 350.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_behavior",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 18,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 18,
-          "executed": 18,
-          "supported": 18,
-          "pass": 13,
-          "fail": 5,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "rift.passage_access",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "rift-gap-audit"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dimensional Rift passage access and Q635 boundary), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.cycle_periods",
-        "domain": "D6",
-        "mismatchCount": 3,
-        "vectorNames": [
-          "monday-utc-monday-after-cutover",
-          "monday-utc-monday-start-utc",
-          "monday-utc-sunday-before-cutover"
-        ],
-        "divergenceRefs": [
-          "seven_signs.cycle_periods#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/333",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement missing Seven Signs state and server-local boundary; contribution, festival, gates/access, records, Mammon services, strife effects and priest blessing; reconciled data facts 4361-4365/6388 are data-audit handoff. Handoff #333 (cross #295/#334/#318).",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 12,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 12,
-          "executed": 12,
-          "supported": 12,
-          "pass": 9,
-          "fail": 3,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.dungeon_access",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "npc-can-use-matrix"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement missing Seven Signs state and server-local boundary; contribution, festival, gates/access, records, Mammon services, strife effects and priest blessing; reconciled data facts 4361-4365/6388 are data-audit handoff. Handoff #333 (cross #295/#334/#318).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 8,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 8,
-          "executed": 8,
-          "supported": 8,
-          "pass": 7,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.priest_blessing",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "effect-table"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement missing Seven Signs state and server-local boundary; contribution, festival, gates/access, records, Mammon services, strife effects and priest blessing; reconciled data facts 4361-4365/6388 are data-audit handoff. Handoff #333 (cross #295/#334/#318).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 6,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 6,
-          "executed": 6,
-          "supported": 6,
-          "pass": 5,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.record_item",
-        "domain": "D6",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "item-source-audit"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement missing Seven Signs state and server-local boundary; contribution, festival, gates/access, records, Mammon services, strife effects and priest blessing; reconciled data facts 4361-4365/6388 are data-audit handoff. Handoff #333 (cross #295/#334/#318).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 5,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 5,
-          "executed": 5,
-          "supported": 5,
-          "pass": 4,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "siege.artifacts_and_capture",
-        "domain": "D6",
-        "mismatchCount": 6,
-        "vectorNames": [
-          "capture-empty",
-          "capture-multi-all-other",
-          "capture-multi-all-own",
-          "capture-multi-mixed",
-          "capture-single-other",
-          "capture-single-own"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement player siege registration/pending/capture/ownership and structures/guards state under final reference rules/vectors; complete door-group data audit; keep bot plan simulation-only. Handoff #334/#212 (cross #295/#297/#346).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 15,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 15,
-          "executed": 15,
-          "supported": 15,
-          "pass": 9,
-          "fail": 6,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "domain": "D6",
-        "mismatchCount": 9,
-        "vectorNames": [
-          "hq-already-placed",
-          "hq-castle-grounds",
-          "hq-defender",
-          "hq-inactive",
-          "hq-level-3",
-          "hq-no-hq-zone",
-          "hq-no-zone",
-          "hq-ok",
-          "hq-water"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement player siege registration/pending/capture/ownership and structures/guards state under final reference rules/vectors; complete door-group data audit; keep bot plan simulation-only. Handoff #334/#212 (cross #295/#297/#346).",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 17,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 17,
-          "executed": 17,
-          "supported": 17,
-          "pass": 8,
-          "fail": 9,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "content.audit_coverage",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "coverage-metrics"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (D7 audit coverage metrics and unchecked-item ledger), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "content.cross_reference_integrity",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "audit-summary"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Cross-reference integrity audit for quest and NPC content), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.ai_type_assignment",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "ai-census",
-          "explicit-vs-derived"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC AI type map coverage and explicit-vs-derived policy), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.dynamic_service_npcs",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "service-overlay-census"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Pre-cutover service NPC overlays missing from native data), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 1,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 1,
-          "executed": 1,
-          "supported": 1,
-          "pass": 0,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.grand_boss_overlay",
-        "domain": "D7",
-        "mismatchCount": 7,
-        "vectorNames": [
-          "overlay-data-anchor",
-          "overlay-load-order-replacement",
-          "overlay-public-lisvus-crosscheck",
-          "overlay-raid-balance-pre-cutover-residual",
-          "overlay-reward-basis",
-          "overlay-strong-type-not-applied",
-          "overlay-unmodeled-sections"
-        ],
-        "divergenceRefs": [
-          "npc.grand_boss_overlay#1",
-          "npc.grand_boss_overlay#2",
-          "npc.grand_boss_overlay#3",
-          "npc.grand_boss_overlay#4",
-          "npc.grand_boss_overlay#5",
-          "npc.grand_boss_overlay#6"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/328",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: keep overlay templates; implement active overlay skillRows/skillTemplates execution and catalogue composition, AI/flags/minions/spawns/respawn; apply 0.75 only as optional configurable policy default off. Handoff #328/#351/#335.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_exception",
-          "implementation_bug",
-          "implementation_gap",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 19,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 19,
-          "executed": 19,
-          "supported": 19,
-          "pass": 12,
-          "fail": 7,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.quest_content_bindings",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "chest-7989-quest-spawn-only",
-          "quest-content-census"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: keep reference rules; close item/recipe/shop data audit under #318/#359/#327; recipe content-closure census remains an adapter recorded default and documented divergence. Handoff #318/#359/#327.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.quest_npc_availability",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "disabled-reason-closure",
-          "live-quest-npc-closure"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest-NPC template/spawn availability and disabled-reason closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.raid_entity_balance",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "affected-templates"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/335",
-        "runtimeExpectation": "No runtime change required: preserve the final labelled L2Solo policy.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 8,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 8,
-          "executed": 8,
-          "supported": 8,
-          "pass": 7,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.skill_binding_integrity",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "binding-census",
-          "duplicate-handling"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill binding validity, duplicates and template closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.skill_catalogue_composition",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "source-composition",
-          "threat-and-combat-filter"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill catalogue source composition and threat/combat filtering), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.spawn_catalogue_integrity",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "spawn-census",
-          "synthetic-and-quest-spawns"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: audit/close peace-zone polygons and spawn catalogue counts/respawn/ordinals under #215; keep runtime containment behavior; add tests as data lands. Handoff #215.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.strong_type_max_hp_mul",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "reward-runtime-cross-link"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Strong Type maxHpMul data extraction and multiplier table), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 1,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "npc.template_precedence",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "precedence-census",
-          "service-npc-presence"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC template first-match precedence and overlay order), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 2,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 2,
-          "executed": 2,
-          "supported": 2,
-          "pass": 0,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.authored_reward_data",
-        "domain": "D7",
-        "mismatchCount": 17,
-        "vectorNames": [
-          "authored-01-q3",
-          "authored-02-q11",
-          "authored-03-q215",
-          "authored-04-q216",
-          "authored-05-q216-alternate",
-          "authored-06-q303",
-          "authored-07-q213",
-          "authored-08-q1002",
-          "authored-09-q1003",
-          "authored-10-q401",
-          "authored-11-q402",
-          "authored-12-q403-418",
-          "first-profession-family",
-          "q402-sp-coins-3",
-          "q402-sp-coins-4",
-          "q402-sp-coins-5",
-          "q402-sp-coins-6"
-        ],
-        "divergenceRefs": [
-          "quest.authored_reward_data#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/218",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Authored quest reward rows and representative family invariants), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/218, https://github.com/TON14/L2Solo/issues/335.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 17,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 17,
-          "executed": 17,
-          "supported": 17,
-          "pass": 0,
-          "fail": 17,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.declarative_drop_rules",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "drop-cap-full-skip"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Declarative kill-drop chance, caps, outcomes, side drops and transforms), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 20,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 20,
-          "executed": 20,
-          "supported": 20,
-          "pass": 19,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.family_runtime_adapters",
-        "domain": "D7",
-        "mismatchCount": 6,
-        "vectorNames": [
-          "context-forest",
-          "context-mid",
-          "context-recipe",
-          "context-scripted",
-          "context-second-prof",
-          "context-third-prof"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Host adapters and action executors for non-declarative quest families), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven-component",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 6,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 6,
-          "executed": 6,
-          "supported": 6,
-          "pass": 0,
-          "fail": 6,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.quest_spawn_ownership",
-        "domain": "D7",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "spawn-q501-chest-template",
-          "spawn-radar-session-local"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dynamic quest-spawn ownership and radar lifetime), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 6,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 6,
-          "executed": 6,
-          "supported": 6,
-          "pass": 4,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.recipe_field_contract",
-        "domain": "D7",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "content-closure"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: keep reference rules; close item/recipe/shop data audit under #318/#359/#327; recipe content-closure census remains an adapter recorded default and documented divergence. Handoff #318/#359/#327.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 6,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 6,
-          "executed": 6,
-          "supported": 6,
-          "pass": 5,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.registry_activation",
-        "domain": "D7",
-        "mismatchCount": 3,
-        "vectorNames": [
-          "disabled-reason-closure",
-          "registry-census",
-          "registry-handles-npc"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest registry activation, disabled reasons and family counts), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 3,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 3,
-          "executed": 3,
-          "supported": 3,
-          "pass": 0,
-          "fail": 3,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "quest.third_profession_routes",
-        "domain": "D7",
-        "mismatchCount": 7,
-        "vectorNames": [
-          "finish-cond-over",
-          "finish-cond-short",
-          "finish-count-over",
-          "finish-count-short",
-          "finish-nonstandard-ready-for-target",
-          "finish-ready",
-          "finish-wrong-target"
-        ],
-        "divergenceRefs": [],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Third-profession route table and Q1001 finish checks), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "data-invariant",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 8,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 8,
-          "executed": 8,
-          "supported": 8,
-          "pass": 1,
-          "fail": 7,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
       }
     ],
     "crosswalk": {
-      "entryCount": 28,
-      "explainedCount": 28,
-      "explainedRuntimeLagCount": 28,
+      "entryCount": 1,
+      "explainedCount": 1,
+      "explainedRuntimeLagCount": 1,
       "explainedNonLagCount": 0,
       "unsupportedCount": 0,
       "unappliedCount": 0,
       "explainedLagRules": [
-        "clan.level_up_cost",
-        "clan_hall.functions",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
-        "fishing.activity",
-        "npc.ai_type_assignment",
-        "npc.dynamic_service_npcs",
-        "npc.quest_content_bindings",
-        "npc.quest_npc_availability",
-        "npc.raid_entity_balance",
-        "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
-        "npc.spawn_catalogue_integrity",
-        "npc.strong_type_max_hp_mul",
-        "npc.template_precedence",
-        "party.reward_scope",
-        "quest.declarative_drop_rules",
-        "quest.family_runtime_adapters",
-        "quest.quest_spawn_ownership",
-        "quest.recipe_field_contract",
-        "quest.registry_activation",
-        "quest.third_profession_routes",
-        "rift.passage_access",
-        "seven_signs.dungeon_access",
-        "seven_signs.priest_blessing",
-        "seven_signs.record_item",
-        "siege.artifacts_and_capture",
-        "siege.headquarters_and_siege_skills"
+        "party.reward_scope"
       ],
       "explainedNonLagRules": [],
       "unsupportedRules": [],
@@ -8189,138 +5953,16 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 63,
-        "pass": 253
+        "fail": 1,
+        "not-executed": 15,
+        "pass": 253,
+        "unsupported": 47
       },
       "failRuleIds": [
-        "alliance.management",
-        "arena.giran_zone",
-        "clan.level_up_cost",
-        "clan_hall.functions",
-        "clan_war.period_and_cooldown",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
-        "damage.target_modifiers",
-        "death.npc_kill_item_drop",
-        "drop.ground_scatter_and_instances",
-        "effect.damage_reflection",
-        "effect.expiry_persistence",
-        "fishing.activity",
-        "geodata.barrier_garden_of_eva",
-        "geodata.barrier_siege",
-        "geodata.los",
-        "karma.access_restrictions",
-        "karma.pk_state",
-        "manor.order_and_trade",
-        "noblesse.grant_and_status",
-        "npc.ai.combat_loop",
-        "npc.ai_type_assignment",
-        "npc.dynamic_service_npcs",
-        "npc.grand_boss_overlay",
-        "npc.quest_content_bindings",
-        "npc.quest_npc_availability",
-        "npc.raid_entity_balance",
-        "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
-        "npc.spawn_catalogue_integrity",
-        "npc.strong_type_max_hp_mul",
-        "npc.template_precedence",
-        "olympiad.competition",
-        "olympiad.hero_selection_and_status",
-        "party.membership_invariants",
-        "party.reward_scope",
-        "prototype.geodata_model",
-        "pvp.config_defaults",
-        "pvp.kill_tally",
-        "quest.authored_reward_data",
-        "quest.declarative_drop_rules",
-        "quest.family_runtime_adapters",
-        "quest.quest_spawn_ownership",
-        "quest.recipe_field_contract",
-        "quest.registry_activation",
-        "quest.third_profession_routes",
-        "regen.posture_residence",
-        "rift.passage_access",
-        "sa.weapon_procs",
-        "seven_signs.cycle_periods",
-        "seven_signs.dungeon_access",
-        "seven_signs.priest_blessing",
-        "seven_signs.record_item",
-        "shop.castle_tax",
-        "shop.price_resolution",
-        "siege.artifacts_and_capture",
-        "siege.headquarters_and_siege_skills",
-        "spawn.corpse_decay",
-        "spawn.grand_boss_respawn",
-        "spawn.managed_spawns",
-        "summon.pet_cubic",
-        "summon.servitor_lifecycle",
-        "zone.siege_battlefield"
+        "effect.damage_reflection"
       ],
       "mismatchRuleIds": [
-        "alliance.management",
-        "arena.giran_zone",
-        "clan.level_up_cost",
-        "clan_hall.functions",
-        "clan_war.period_and_cooldown",
-        "content.audit_coverage",
-        "content.cross_reference_integrity",
-        "damage.target_modifiers",
-        "death.npc_kill_item_drop",
-        "drop.ground_scatter_and_instances",
-        "effect.damage_reflection",
-        "effect.expiry_persistence",
-        "fishing.activity",
-        "geodata.barrier_garden_of_eva",
-        "geodata.barrier_siege",
-        "geodata.los",
-        "karma.access_restrictions",
-        "karma.pk_state",
-        "manor.order_and_trade",
-        "noblesse.grant_and_status",
-        "npc.ai.combat_loop",
-        "npc.ai_type_assignment",
-        "npc.dynamic_service_npcs",
-        "npc.grand_boss_overlay",
-        "npc.quest_content_bindings",
-        "npc.quest_npc_availability",
-        "npc.raid_entity_balance",
-        "npc.skill_binding_integrity",
-        "npc.skill_catalogue_composition",
-        "npc.spawn_catalogue_integrity",
-        "npc.strong_type_max_hp_mul",
-        "npc.template_precedence",
-        "olympiad.competition",
-        "olympiad.hero_selection_and_status",
-        "party.membership_invariants",
-        "party.reward_scope",
-        "prototype.geodata_model",
-        "pvp.config_defaults",
-        "pvp.kill_tally",
-        "quest.authored_reward_data",
-        "quest.declarative_drop_rules",
-        "quest.family_runtime_adapters",
-        "quest.quest_spawn_ownership",
-        "quest.recipe_field_contract",
-        "quest.registry_activation",
-        "quest.third_profession_routes",
-        "regen.posture_residence",
-        "rift.passage_access",
-        "sa.weapon_procs",
-        "seven_signs.cycle_periods",
-        "seven_signs.dungeon_access",
-        "seven_signs.priest_blessing",
-        "seven_signs.record_item",
-        "shop.castle_tax",
-        "shop.price_resolution",
-        "siege.artifacts_and_capture",
-        "siege.headquarters_and_siege_skills",
-        "spawn.corpse_decay",
-        "spawn.grand_boss_respawn",
-        "spawn.managed_spawns",
-        "summon.pet_cubic",
-        "summon.servitor_lifecycle",
-        "zone.siege_battlefield"
+        "effect.damage_reflection"
       ],
       "passRuleIds": [
         "adena.wire_cap",
@@ -8579,15 +6221,23 @@
       ]
     },
     "unsupported": {
-      "vectors": 0,
-      "rules": 0,
-      "allUnsupportedRules": 0,
-      "allUnsupportedVectors": 0
+      "vectors": 116,
+      "rules": 47,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 3
     },
     "notExecuted": {
-      "count": 0,
-      "byClass": {},
-      "byHandoffPriority": {}
+      "count": 15,
+      "byClass": {
+        "data-only": 11,
+        "known-divergence": 1,
+        "model-only": 2,
+        "runtime-path": 1
+      },
+      "byHandoffPriority": {
+        "P0": 1,
+        "none": 14
+      }
     },
     "blocking": {
       "configured": true,
@@ -8857,222 +6507,11 @@
     },
     "runtimeOnlyHandoffIssues": [
       {
-        "issue": "https://github.com/TON14/L2Solo/issues/218",
-        "rules": [
-          "quest.authored_reward_data"
-        ],
-        "mismatchVectorCount": 17
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/284",
-        "rules": [
-          "karma.access_restrictions"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/291",
-        "rules": [
-          "party.reward_scope"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
         "issue": "https://github.com/TON14/L2Solo/issues/293",
         "rules": [
-          "damage.target_modifiers",
-          "effect.damage_reflection",
-          "effect.expiry_persistence"
-        ],
-        "mismatchVectorCount": 5
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/296",
-        "rules": [
-          "geodata.los"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/297",
-        "rules": [
-          "regen.posture_residence"
+          "effect.damage_reflection"
         ],
         "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/317",
-        "rules": [
-          "shop.castle_tax"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/328",
-        "rules": [
-          "npc.grand_boss_overlay"
-        ],
-        "mismatchVectorCount": 7
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/329",
-        "rules": [
-          "sa.weapon_procs"
-        ],
-        "mismatchVectorCount": 5
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "rules": [
-          "arena.giran_zone",
-          "karma.pk_state",
-          "pvp.config_defaults",
-          "pvp.kill_tally"
-        ],
-        "mismatchVectorCount": 4
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "rules": [
-          "seven_signs.cycle_periods"
-        ],
-        "mismatchVectorCount": 3
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "rules": [
-          "clan_war.period_and_cooldown",
-          "zone.siege_battlefield"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/335",
-        "rules": [
-          "npc.raid_entity_balance"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/342",
-        "rules": [
-          "death.npc_kill_item_drop"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/344",
-        "rules": [
-          "summon.pet_cubic",
-          "summon.servitor_lifecycle"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/348",
-        "rules": [
-          "manor.order_and_trade"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/349",
-        "rules": [
-          "alliance.management"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/350",
-        "rules": [
-          "noblesse.grant_and_status",
-          "olympiad.competition",
-          "olympiad.hero_selection_and_status"
-        ],
-        "mismatchVectorCount": 17
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/352",
-        "rules": [
-          "npc.ai.combat_loop"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/354",
-        "rules": [
-          "spawn.grand_boss_respawn"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/355",
-        "rules": [
-          "spawn.managed_spawns"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/357",
-        "rules": [
-          "geodata.barrier_garden_of_eva",
-          "geodata.barrier_siege"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/358",
-        "rules": [
-          "party.membership_invariants"
-        ],
-        "mismatchVectorCount": 2
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/359",
-        "rules": [
-          "shop.price_resolution"
-        ],
-        "mismatchVectorCount": 14
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/362",
-        "rules": [
-          "spawn.corpse_decay"
-        ],
-        "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/375",
-        "rules": [
-          "clan.level_up_cost",
-          "clan_hall.functions",
-          "content.audit_coverage",
-          "content.cross_reference_integrity",
-          "drop.ground_scatter_and_instances",
-          "fishing.activity",
-          "npc.ai_type_assignment",
-          "npc.dynamic_service_npcs",
-          "npc.quest_content_bindings",
-          "npc.quest_npc_availability",
-          "npc.skill_binding_integrity",
-          "npc.skill_catalogue_composition",
-          "npc.spawn_catalogue_integrity",
-          "npc.strong_type_max_hp_mul",
-          "npc.template_precedence",
-          "quest.declarative_drop_rules",
-          "quest.family_runtime_adapters",
-          "quest.quest_spawn_ownership",
-          "quest.recipe_field_contract",
-          "quest.registry_activation",
-          "quest.third_profession_routes",
-          "rift.passage_access",
-          "seven_signs.dungeon_access",
-          "seven_signs.priest_blessing",
-          "seven_signs.record_item",
-          "siege.artifacts_and_capture",
-          "siege.headquarters_and_siege_skills"
-        ],
-        "mismatchVectorCount": 66
       }
     ],
     "allRuntimeHandoffIssues": [
@@ -9140,10 +6579,9 @@
       "https://github.com/TON14/L2Solo/issues/362",
       "https://github.com/TON14/L2Solo/issues/363",
       "https://github.com/TON14/L2Solo/issues/364",
-      "https://github.com/TON14/L2Solo/issues/375",
       "https://github.com/TON14/L2Solo/issues/387"
     ],
-    "runtimeHandoffRuleCount": 270,
+    "runtimeHandoffRuleCount": 265,
     "runtimeHandoffRuleIds": [
       "adena.wire_cap",
       "aggro.detection",
@@ -9177,8 +6615,6 @@
       "clan_war.quartering_input",
       "clan_war.relation_bits",
       "command_channel.membership_invariants",
-      "content.audit_coverage",
-      "content.cross_reference_integrity",
       "craft.craft_level_and_learning",
       "craft.manufacture_station",
       "craft.material_and_limits",
@@ -9204,7 +6640,6 @@
       "death.penalty_context_derivation",
       "death.quarter_penalty",
       "drop.deep_blue",
-      "drop.ground_scatter_and_instances",
       "effect.buff_slot_limits",
       "effect.damage_reflection",
       "effect.expiry_persistence",
@@ -9271,7 +6706,6 @@
       "npc.skill_binding_integrity",
       "npc.skill_catalogue_composition",
       "npc.spawn_catalogue_integrity",
-      "npc.strong_type_max_hp_mul",
       "npc.template_precedence",
       "olympiad.competition",
       "olympiad.hero_selection_and_status",
@@ -9301,7 +6735,6 @@
       "quest.bypass_event_gating",
       "quest.clan_sp_reward",
       "quest.client_journal_condition",
-      "quest.declarative_drop_rules",
       "quest.family_runtime_adapters",
       "quest.first_profession_transfer",
       "quest.forest_watch_chain",
@@ -9416,7 +6849,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 63 mismatch rules / 162 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 1 mismatch rules / 1 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -9505,8 +6938,8 @@
         "C4-public": 39
       },
       "byStatus": {
-        "resolved": 7,
-        "runtime-handoff": 33
+        "resolved": 8,
+        "runtime-handoff": 32
       },
       "ruleIds": [
         "adena.wire_cap",
@@ -9832,8 +7265,8 @@
         "L2Solo-policy": 1
       },
       "byStatus": {
-        "resolved": 8,
-        "runtime-handoff": 26
+        "resolved": 12,
+        "runtime-handoff": 22
       },
       "ruleIds": [
         "content.audit_coverage",
@@ -10153,7 +7586,7 @@
         ],
         "oracleVectorCount": 19,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -11471,7 +8904,7 @@
         ],
         "oracleVectorCount": 35,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12712,7 +10145,7 @@
           "reference_divergence",
           "simplification"
         ],
-        "summary": "Recorded reference-divergence entries: drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 (memory_policy, reference_divergence, simplification). Tracking: https://github.com/TON14/L2Solo/issues/375."
+        "summary": "Recorded reference-divergence entries: drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 (memory_policy, reference_divergence, simplification)."
       },
       "formalStatus": {
         "classification": "tested-only",
@@ -12725,17 +10158,15 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Ground drop instance split, scatter geometry and reward-roll guards), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-      "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "openIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/375"
-      ],
-      "status": "runtime-handoff",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Ground drop instance split, scatter geometry and reward-roll guards) and keep oracle/vector parity.",
+      "handoffIssue": null,
+      "openIssue": null,
+      "issueRefs": [],
+      "status": "resolved",
       "semanticItemIds": [
         "A10"
       ],
@@ -13552,7 +10983,7 @@
         ],
         "oracleVectorCount": 56,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13601,7 +11032,7 @@
         ],
         "oracleVectorCount": 32,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -14826,7 +12257,7 @@
         ],
         "oracleVectorCount": 55,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -14960,7 +12391,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15757,7 +13188,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -16076,7 +13507,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -17428,7 +14859,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -17474,7 +14905,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17915,7 +15346,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -17959,7 +15390,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -18089,7 +15520,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -18448,7 +15879,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -18630,10 +16061,10 @@
           "oracle-vectors/d4-prototype-boundary.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "uncovered",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "none"
+        "handoffPriority": "P1"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track Goal v15 one-pass clean-core runtime geodata work under issues 296 and 357.",
       "handoffIssue": null,
@@ -18956,7 +16387,7 @@
         ],
         "oracleVectorCount": 11,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19046,7 +16477,7 @@
         ],
         "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19092,7 +16523,7 @@
         ],
         "oracleVectorCount": 11,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19358,7 +16789,7 @@
         ],
         "oracleVectorCount": 20,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19632,7 +17063,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19724,7 +17155,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19812,7 +17243,7 @@
         ],
         "oracleVectorCount": 21,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -19991,7 +17422,7 @@
         ],
         "oracleVectorCount": 32,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20083,7 +17514,7 @@
         ],
         "oracleVectorCount": 7,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20129,10 +17560,10 @@
           "oracle-vectors/pvp-flags.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "uncovered",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "none"
+        "handoffPriority": "P1"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4/Lisvus PvP, karma, party and request config defaults audit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
@@ -20450,7 +17881,7 @@
         ],
         "oracleVectorCount": 7,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20735,7 +18166,7 @@
         ],
         "oracleVectorCount": 13,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -21026,7 +18457,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21161,8 +18592,8 @@
           "oracle-vectors/clan-war.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "known-divergence",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21289,8 +18720,8 @@
           "oracle-vectors/manor-fishing-rift.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "model-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21478,7 +18909,7 @@
         ],
         "oracleVectorCount": 38,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21622,7 +19053,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21670,7 +19101,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21718,7 +19149,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -21793,7 +19224,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "modeled-invariant",
@@ -21805,17 +19236,16 @@
           "oracle-vectors/manor-fishing-rift.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "model-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dimensional Rift passage access and Q635 boundary), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dimensional Rift passage access and Q635 boundary), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -21991,7 +19421,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -22037,7 +19467,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -22221,7 +19651,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -22267,7 +19697,7 @@
         ],
         "oracleVectorCount": 5,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -22405,7 +19835,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -22540,7 +19970,7 @@
         ],
         "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -22788,7 +20218,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/288."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -22800,19 +20230,18 @@
           "oracle-vectors/content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (D7 audit coverage metrics and unchecked-item ledger), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375.",
-      "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "openIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (D7 audit coverage metrics and unchecked-item ledger) and keep oracle/vector parity. Tracked: https://github.com/TON14/L2Solo/issues/288.",
+      "handoffIssue": null,
+      "openIssue": null,
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/288",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/288"
       ],
-      "status": "runtime-handoff",
+      "status": "resolved",
       "semanticItemIds": [
         "A8",
         "A9"
@@ -22832,7 +20261,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/288."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -22844,19 +20273,18 @@
           "oracle-vectors/content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Cross-reference integrity audit for quest and NPC content), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/288, https://github.com/TON14/L2Solo/issues/375.",
-      "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "openIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Cross-reference integrity audit for quest and NPC content) and keep oracle/vector parity. Tracked: https://github.com/TON14/L2Solo/issues/288.",
+      "handoffIssue": null,
+      "openIssue": null,
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/288",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/288"
       ],
-      "status": "runtime-handoff",
+      "status": "resolved",
       "semanticItemIds": [
         "A8",
         "A9"
@@ -22916,7 +20344,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -22928,17 +20356,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC AI type map coverage and explicit-vs-derived policy), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC AI type map coverage and explicit-vs-derived policy), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/351",
       "openIssue": "https://github.com/TON14/L2Solo/issues/351",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/351",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/351"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [],
@@ -22957,7 +20384,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -22969,17 +20396,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 1,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Pre-cutover service NPC overlays missing from native data), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Pre-cutover service NPC overlays missing from native data), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/351",
       "openIssue": "https://github.com/TON14/L2Solo/issues/351",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/351",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/351"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [],
@@ -23023,7 +20449,7 @@
         ],
         "oracleVectorCount": 19,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -23067,8 +20493,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -23101,7 +20527,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -23113,17 +20539,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest-NPC template/spawn availability and disabled-reason closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest-NPC template/spawn availability and disabled-reason closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [],
@@ -23155,7 +20580,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -23183,7 +20608,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -23195,17 +20620,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill binding validity, duplicates and template closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill binding validity, duplicates and template closure), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/351",
       "openIssue": "https://github.com/TON14/L2Solo/issues/351",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/351",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/351"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -23226,7 +20650,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -23238,17 +20662,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill catalogue source composition and threat/combat filtering), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC skill catalogue source composition and threat/combat filtering), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/351",
       "openIssue": "https://github.com/TON14/L2Solo/issues/351",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/351",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/351"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -23281,8 +20704,8 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -23313,7 +20736,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -23326,17 +20749,15 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Strong Type maxHpMul data extraction and multiplier table), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-      "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "openIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/375"
-      ],
-      "status": "runtime-handoff",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Strong Type maxHpMul data extraction and multiplier table) and keep oracle/vector parity.",
+      "handoffIssue": null,
+      "openIssue": null,
+      "issueRefs": [],
+      "status": "resolved",
       "semanticItemIds": [],
       "overrideSource": "default"
     },
@@ -23353,7 +20774,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/351."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -23365,17 +20786,16 @@
           "oracle-vectors/npc-content-audit.json"
         ],
         "oracleVectorCount": 2,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC template first-match precedence and overlay order), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC template first-match precedence and overlay order), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/351.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/351",
       "openIssue": "https://github.com/TON14/L2Solo/issues/351",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/351",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/351"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -23452,8 +20872,8 @@
           "oracle-vectors/quest-content.json"
         ],
         "oracleVectorCount": 17,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "known-divergence",
+        "conformanceStatus": "not-executed",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -23637,7 +21057,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority."
       },
       "formalStatus": {
         "classification": "tested-only",
@@ -23650,17 +21070,15 @@
         ],
         "oracleVectorCount": 20,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Declarative kill-drop chance, caps, outcomes, side drops and transforms), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/375.",
-      "handoffIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "openIssue": "https://github.com/TON14/L2Solo/issues/375",
-      "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/375"
-      ],
-      "status": "runtime-handoff",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Declarative kill-drop chance, caps, outcomes, side drops and transforms) and keep oracle/vector parity.",
+      "handoffIssue": null,
+      "openIssue": null,
+      "issueRefs": [],
+      "status": "resolved",
       "semanticItemIds": [],
       "overrideSource": "default"
     },
@@ -23833,7 +21251,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "open-gap",
@@ -23845,17 +21263,16 @@
           "oracle-vectors/quest-runtime-state.json"
         ],
         "oracleVectorCount": 6,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "runtime-path",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
-        "handoffPriority": "none"
+        "handoffPriority": "P0"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Host adapters and action executors for non-declarative quest families), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Host adapters and action executors for non-declarative quest families), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -23996,7 +21413,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "open-gap",
@@ -24009,16 +21426,15 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dynamic quest-spawn ownership and radar lifetime), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Dynamic quest-spawn ownership and radar lifetime), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [],
@@ -24050,7 +21466,7 @@
         ],
         "oracleVectorCount": 6,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -24083,7 +21499,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "open-gap",
@@ -24095,17 +21511,16 @@
           "oracle-vectors/quest-runtime-state.json"
         ],
         "oracleVectorCount": 3,
-        "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceClass": "data-only",
+        "conformanceStatus": "not-executed",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest registry activation, disabled reasons and family counts), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Quest registry activation, disabled reasons and family counts), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [
@@ -24171,7 +21586,7 @@
         "count": 0,
         "divergenceIds": [],
         "classifications": [],
-        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375."
+        "summary": "No recorded reference-divergence entry; target follows C4-public authority. Tracking: https://github.com/TON14/L2Solo/issues/327."
       },
       "formalStatus": {
         "classification": "data-verified",
@@ -24184,16 +21599,15 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
-      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Third-profession route table and Q1001 finish checks), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327, https://github.com/TON14/L2Solo/issues/375.",
+      "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Third-profession route table and Q1001 finish checks), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/327",
       "openIssue": "https://github.com/TON14/L2Solo/issues/327",
       "issueRefs": [
-        "https://github.com/TON14/L2Solo/issues/327",
-        "https://github.com/TON14/L2Solo/issues/375"
+        "https://github.com/TON14/L2Solo/issues/327"
       ],
       "status": "runtime-handoff",
       "semanticItemIds": [],

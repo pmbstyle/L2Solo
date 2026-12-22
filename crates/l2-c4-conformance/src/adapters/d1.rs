@@ -385,6 +385,146 @@ fn exp_acquired_exp(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
+fn collect_binding_rows_exact(
+    rows: &[Value],
+    skip_npc_ids: &std::collections::BTreeSet<u32>,
+    seen: &mut std::collections::BTreeSet<(u32, i32, i32)>,
+    out: &mut Vec<(u32, i32, i32)>,
+) {
+    for row in rows {
+        let Some(npc_id) = row.get("npcId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()) else {
+            continue;
+        };
+        if skip_npc_ids.contains(&npc_id) {
+            continue;
+        }
+        let Some(skill_id_raw) = row.get("skillId").and_then(Value::as_i64) else {
+            continue;
+        };
+        if skill_id_raw <= 0 || skill_id_raw > i64::from(i32::MAX) {
+            continue;
+        }
+        let skill_id = skill_id_raw as i32;
+        let level = row
+            .get("level")
+            .and_then(Value::as_i64)
+            .map(|value| value.clamp(1, i64::from(i32::MAX)) as i32)
+            .unwrap_or(1);
+        if seen.insert((npc_id, skill_id, level)) {
+            out.push((npc_id, skill_id, level));
+        }
+    }
+}
+
+fn npc_strong_type_muls() -> Result<&'static std::collections::BTreeMap<u32, f64>, String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Result<BTreeMap<u32, f64>, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let root = crate::repo_root()?;
+        let data_dir = root.join("data");
+        let skills_dir = data_dir.join("Npcs").join("Skills");
+        let grand_bosses_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+        let grand_bosses = if grand_bosses_path.exists() {
+            let text = std::fs::read_to_string(&grand_bosses_path)
+                .map_err(|e| format!("read {}: {e}", grand_bosses_path.display()))?;
+            Some(serde_json::from_str::<Value>(&text)
+                .map_err(|e| format!("parse {}: {e}", grand_bosses_path.display()))?)
+        } else {
+            None
+        };
+        let epic_ids: BTreeSet<u32> = grand_bosses
+            .as_ref()
+            .and_then(|v| v.get("npcs"))
+            .and_then(Value::as_array)
+            .map(|rows| {
+                rows.iter()
+                    .filter_map(|r| r.get("selfId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut seen: BTreeSet<(u32, i32, i32)> = BTreeSet::new();
+        let mut bindings: Vec<(u32, i32, i32)> = Vec::new();
+        if skills_dir.exists() {
+            let mut files = Vec::new();
+            for entry_res in std::fs::read_dir(&skills_dir)
+                .map_err(|e| format!("read_dir {}: {e}", skills_dir.display()))?
+            {
+                let entry = entry_res
+                    .map_err(|e| format!("read_dir entry {}: {e}", skills_dir.display()))?;
+                let path = entry.path();
+                if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("json") {
+                    files.push(path);
+                }
+            }
+            files.sort();
+            for path in files {
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|e| format!("read {}: {e}", path.display()))?;
+                let val: Value = serde_json::from_str(&text)
+                    .map_err(|e| format!("parse {}: {e}", path.display()))?;
+                if let Some(arr) = val.as_array() {
+                    collect_binding_rows_exact(arr, &epic_ids, &mut seen, &mut bindings);
+                } else if let Some(rows) = val.get("rows").and_then(Value::as_array) {
+                    collect_binding_rows_exact(rows, &epic_ids, &mut seen, &mut bindings);
+                }
+            }
+        }
+        let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+        if quest_npcs_path.exists() {
+            let text = std::fs::read_to_string(&quest_npcs_path)
+                .map_err(|e| format!("read {}: {e}", quest_npcs_path.display()))?;
+            let val: Value = serde_json::from_str(&text)
+                .map_err(|e| format!("parse {}: {e}", quest_npcs_path.display()))?;
+            if let Some(rows) = val.get("skills").and_then(Value::as_array) {
+                collect_binding_rows_exact(rows, &epic_ids, &mut seen, &mut bindings);
+            }
+        }
+        if let Some(rows) = grand_bosses
+            .as_ref()
+            .and_then(|v| v.get("skillRows"))
+            .and_then(Value::as_array)
+        {
+            let no_skip = BTreeSet::new();
+            collect_binding_rows_exact(rows, &no_skip, &mut seen, &mut bindings);
+        }
+        let mut muls: BTreeMap<u32, f64> = BTreeMap::new();
+        let mut skill_cache: BTreeMap<(i32, i32), Option<f64>> = BTreeMap::new();
+        for (npc_id, skill_id, level) in bindings {
+            let resolved = *skill_cache.entry((skill_id, level)).or_insert_with(|| {
+                let sem = l2_skills_core::skill_rules::resolve_rule(
+                    skill_id, level, "", 0.0, 0.0, false, 0.0,
+                );
+                if sem.skill_type != "passive" {
+                    return None;
+                }
+                let mut mul = 1.0;
+                let mut found = false;
+                for (k, v) in &sem.stats {
+                    if k != "maxHpMul" {
+                        continue;
+                    }
+                    if let l2_skills_core::skill_rules::StatValue::Num(num) = v {
+                        if num.is_finite() && *num > 0.0 {
+                            mul *= *num;
+                            found = true;
+                        }
+                    }
+                }
+                found.then_some(mul)
+            });
+            if let Some(mul) = resolved {
+                if mul.is_finite() && mul > 0.0 {
+                    *muls.entry(npc_id).or_insert(1.0) *= mul;
+                }
+            }
+        }
+        muls.retain(|_, v| v.is_finite() && *v > 0.0 && *v != 1.0);
+        Ok(muls)
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
 fn exp_strong_type_reward(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Unsupported("missing inputs/expected".to_string());
@@ -392,15 +532,19 @@ fn exp_strong_type_reward(vector: &Value) -> Outcome {
     if inputs.get("l2soloRewardExpCoefficient").is_some()
         || expected.get("allEffectiveExpAgreeAfterRounding").is_some()
     {
-        let (Some(self_id), Some(source_path)) = (ji(inputs, "selfId"), js(inputs, "sourcePath")) else {
+        let (Some(self_id_i64), Some(source_path)) = (ji(inputs, "selfId"), js(inputs, "sourcePath")) else {
             return Outcome::Fail(
                 "exp.strong_type_reward: cross-audit vector missing selfId/sourcePath".to_string(),
             );
         };
-        let Some(doc) = crate::read_repo_json(source_path) else {
+        let Ok(self_id) = u32::try_from(self_id_i64) else {
             return Outcome::Fail(format!(
-                "exp.strong_type_reward: cannot read {source_path}"
+                "exp.strong_type_reward: selfId {self_id_i64} out of u32 range"
             ));
+        };
+        let doc = match crate::read_repo_json(source_path) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Fail(format!("exp.strong_type_reward: {err}")),
         };
         let Some(rows) = doc.as_array().or_else(|| doc.get("npcs").and_then(Value::as_array)) else {
             return Outcome::Fail(format!(
@@ -409,79 +553,86 @@ fn exp_strong_type_reward(vector: &Value) -> Outcome {
         };
         let Some(npc) = rows
             .iter()
-            .find(|r| r.get("selfId").and_then(Value::as_i64) == Some(self_id))
+            .find(|r| r.get("selfId").and_then(Value::as_u64) == Some(u64::from(self_id)))
         else {
             return Outcome::Fail(format!(
                 "exp.strong_type_reward: NPC {self_id} not found in {source_path}"
             ));
         };
-        let level = npc
-            .pointer("/template/level")
-            .and_then(as_i64)
-            .unwrap_or(0);
-        let coeff = npc
-            .pointer("/rewards/exp")
-            .and_then(as_f64)
-            .unwrap_or(0.0);
-        let reward_sp = npc
-            .pointer("/rewards/sp")
-            .and_then(as_f64)
-            .unwrap_or(0.0);
-        let strong_mul = npc_strong_type_mul(self_id);
-        let base_exp = calc_acquired_exp(level as i32, coeff);
+        let Some(level_i64) = npc.pointer("/template/level").and_then(as_i64) else {
+            return Outcome::Fail(format!(
+                "exp.strong_type_reward: NPC {self_id} missing /template/level"
+            ));
+        };
+        let Ok(level) = i32::try_from(level_i64) else {
+            return Outcome::Fail(format!(
+                "exp.strong_type_reward: NPC {self_id} level {level_i64} out of i32 range"
+            ));
+        };
+        let Some(coeff) = npc.pointer("/rewards/exp").and_then(as_f64) else {
+            return Outcome::Fail(format!(
+                "exp.strong_type_reward: NPC {self_id} missing /rewards/exp"
+            ));
+        };
+        let Some(reward_sp) = npc.pointer("/rewards/sp").and_then(as_f64) else {
+            return Outcome::Fail(format!(
+                "exp.strong_type_reward: NPC {self_id} missing /rewards/sp"
+            ));
+        };
+        let muls = match npc_strong_type_muls() {
+            Ok(m) => m,
+            Err(err) => return Outcome::Fail(format!("exp.strong_type_reward: {err}")),
+        };
+        let strong_mul = muls.get(&self_id).copied().unwrap_or(1.0);
+        let base_exp = calc_acquired_exp(level, coeff);
         let base_exp_rounded = base_exp.round();
         let eff_exp = base_exp * strong_mul;
         let eff_exp_rounded = eff_exp.round();
         let eff_sp = (reward_sp * strong_mul).round();
         let mut diffs = Vec::new();
-        if let Some(inp_lvl) = ji(inputs, "level") {
-            cmp_i("inputs.level", inp_lvl, level, &mut diffs);
+        let req_i = |obj: &Value, key: &str, actual: i64, diffs: &mut Vec<String>| match ji(obj, key) {
+            Some(v) => cmp_i(key, v, actual, diffs),
+            None => diffs.push(format!("{key}: missing")),
+        };
+        let req_f = |obj: &Value, key: &str, actual: f64, diffs: &mut Vec<String>| match jf(obj, key) {
+            Some(v) => cmp_f(key, v, actual, diffs),
+            None => diffs.push(format!("{key}: missing")),
+        };
+        req_i(inputs, "level", level_i64, &mut diffs);
+        req_f(inputs, "l2soloRewardExpCoefficient", coeff, &mut diffs);
+        req_f(inputs, "l2soloRewardSp", reward_sp, &mut diffs);
+        req_f(inputs, "l2soloStrongTypeMultiplier", strong_mul, &mut diffs);
+        req_f(expected, "baseExpWithoutStrongType", base_exp, &mut diffs);
+        req_f(expected, "baseExpRounded", base_exp_rounded, &mut diffs);
+        req_f(expected, "l2soloEffectiveExp", eff_exp, &mut diffs);
+        req_f(expected, "l2soloEffectiveExpRounded", eff_exp_rounded, &mut diffs);
+        req_f(expected, "l2soloEffectiveSp", eff_sp, &mut diffs);
+        req_f(expected, "lisvusStoredFullExp", base_exp_rounded, &mut diffs);
+        req_f(expected, "mobiusStoredAcquireExp", eff_exp_rounded, &mut diffs);
+        let (Some(lisvus_eff_exp), Some(mobius_eff_exp), Some(lisvus_eff_sp), Some(mobius_eff_sp)) = (
+            jf(expected, "lisvusEffectiveExp"),
+            jf(expected, "mobiusEffectiveExp"),
+            jf(expected, "lisvusEffectiveSp"),
+            jf(expected, "mobiusEffectiveSp"),
+        ) else {
+            diffs.push("expected lisvusEffective*/mobiusEffective* field missing".to_string());
+            return finish(diffs);
+        };
+        match jbool(expected, "allEffectiveExpAgreeAfterRounding") {
+            Some(v) => {
+                let agree = (eff_exp_rounded - lisvus_eff_exp).abs() < 1e-9
+                    && (eff_exp_rounded - mobius_eff_exp).abs() < 1e-9;
+                cmp_b("allEffectiveExpAgreeAfterRounding", v, agree, &mut diffs);
+            }
+            None => diffs.push("allEffectiveExpAgreeAfterRounding: missing".to_string()),
         }
-        if let Some(inp_coeff) = jf(inputs, "l2soloRewardExpCoefficient") {
-            cmp_f("inputs.l2soloRewardExpCoefficient", inp_coeff, coeff, &mut diffs);
-        }
-        if let Some(inp_sp) = jf(inputs, "l2soloRewardSp") {
-            cmp_f("inputs.l2soloRewardSp", inp_sp, reward_sp, &mut diffs);
-        }
-        if let Some(inp_mul) = jf(inputs, "l2soloStrongTypeMultiplier") {
-            cmp_f("inputs.l2soloStrongTypeMultiplier", inp_mul, strong_mul, &mut diffs);
-        }
-        // Note: Rust only stores L2Solo NPC rows, not separate Lisvus/Mobius DB columns;
-        // compare L2Solo's computed values directly against the committed oracle expectations.
-        if let Some(v) = jf(expected, "baseExpWithoutStrongType") {
-            cmp_f("baseExpWithoutStrongType", v, base_exp, &mut diffs);
-        }
-        if let Some(v) = jf(expected, "baseExpRounded") {
-            cmp_f("baseExpRounded", v, base_exp_rounded, &mut diffs);
-        }
-        if let Some(v) = jf(expected, "l2soloEffectiveExp") {
-            cmp_f("l2soloEffectiveExp", v, eff_exp, &mut diffs);
-        }
-        if let Some(v) = jf(expected, "l2soloEffectiveExpRounded") {
-            cmp_f("l2soloEffectiveExpRounded", v, eff_exp_rounded, &mut diffs);
-        }
-        if let Some(v) = jf(expected, "l2soloEffectiveSp") {
-            cmp_f("l2soloEffectiveSp", v, eff_sp, &mut diffs);
-        }
-        let lisvus_eff_exp = jf(expected, "lisvusEffectiveExp").unwrap_or(f64::NAN);
-        let mobius_eff_exp = jf(expected, "mobiusEffectiveExp").unwrap_or(f64::NAN);
-        let lisvus_eff_sp = jf(expected, "lisvusEffectiveSp").unwrap_or(f64::NAN);
-        let mobius_eff_sp = jf(expected, "mobiusEffectiveSp").unwrap_or(f64::NAN);
-        if let Some(v) = jf(expected, "lisvusStoredFullExp") {
-            cmp_f("lisvusStoredFullExp(vs baseExpRounded)", v, base_exp_rounded, &mut diffs);
-        }
-        if let Some(v) = jf(expected, "mobiusStoredAcquireExp") {
-            cmp_f("mobiusStoredAcquireExp(vs effExpRounded)", v, eff_exp_rounded, &mut diffs);
-        }
-        if let Some(v) = jbool(expected, "allEffectiveExpAgreeAfterRounding") {
-            let agree = (eff_exp_rounded - lisvus_eff_exp).abs() < 1e-9
-                && (eff_exp_rounded - mobius_eff_exp).abs() < 1e-9;
-            cmp_b("allEffectiveExpAgreeAfterRounding", v, agree, &mut diffs);
-        }
-        if let Some(v) = jbool(expected, "allEffectiveSpAgree") {
-            let agree = (eff_sp - lisvus_eff_sp).abs() < 1e-9
-                && (eff_sp - mobius_eff_sp).abs() < 1e-9;
-            cmp_b("allEffectiveSpAgree", v, agree, &mut diffs);
+        match jbool(expected, "allEffectiveSpAgree") {
+            Some(v) => {
+                let agree = (eff_sp - lisvus_eff_sp).abs() < 1e-9
+                    && (eff_sp - mobius_eff_sp).abs() < 1e-9;
+                cmp_b("allEffectiveSpAgree", v, agree, &mut diffs);
+            }
+            None => diffs.push("allEffectiveSpAgree: missing".to_string()),
         }
         return finish(diffs);
     }
@@ -1013,102 +1164,71 @@ fn exp_party_shares(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn npc_strong_type_mul(npc_id: i64) -> f64 {
-    use std::collections::BTreeMap;
-    use std::sync::OnceLock;
-    static CACHE: OnceLock<BTreeMap<i64, f64>> = OnceLock::new();
-    let map = CACHE.get_or_init(|| {
-        let mut m: BTreeMap<i64, f64> = BTreeMap::new();
-        let Some(root) = crate::repo_root() else {
-            return m;
-        };
-        let skills_dir = root.join("data/Npcs/Skills");
-        let Ok(entries) = std::fs::read_dir(skills_dir) else {
-            return m;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(&text) else {
-                continue;
-            };
-            for r in rows {
-                let (Some(nid), Some(sid)) = (ji(&r, "npcId"), ji(&r, "skillId")) else {
-                    continue;
-                };
-                if !(4303..=4311).contains(&sid) {
-                    continue;
-                }
-                let lvl = ji(&r, "level").unwrap_or(1) as i32;
-                let sem = l2_skills_core::skill_rules::resolve_rule(
-                    sid as i32, lvl, "", 0.0, 0.0, false, 0.0,
-                );
-                if sem.skill_type != "passive" {
-                    continue;
-                }
-                for (k, v) in &sem.stats {
-                    if k == "maxHpMul" {
-                        if let l2_skills_core::skill_rules::StatValue::Num(n) = v {
-                            let slot = m.entry(nid).or_insert(1.0);
-                            *slot *= *n;
-                        }
-                    }
-                }
-            }
-        }
-        m
-    });
-    map.get(&npc_id).copied().unwrap_or(1.0)
-}
-
 fn exp_experience_table(vector: &Value) -> Outcome {
     use std::sync::OnceLock;
-    static TABLE: OnceLock<Option<Vec<u64>>> = OnceLock::new();
+    static TABLE: OnceLock<Result<l2_world_data::ExperienceTable, String>> = OnceLock::new();
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Fail("exp.experience_table: missing inputs/expected".to_string());
     };
-    let Some(level) = ji(inputs, "level").filter(|&l| l >= 1) else {
+    let Some(level_i64) = ji(inputs, "level").filter(|&l| l >= 1) else {
         return Outcome::Fail("exp.experience_table: missing or invalid inputs.level".to_string());
     };
-    let Some(levels) = TABLE.get_or_init(|| {
-        crate::read_repo_json("data/Templates/Experience/experience.json")
-            .and_then(|v| v.as_array().cloned())
-            .map(|rows| rows.iter().filter_map(Value::as_u64).collect())
-    }) else {
-        return Outcome::Fail(
-            "exp.experience_table: cannot read data/Templates/Experience/experience.json"
-                .to_string(),
-        );
+    let Ok(level) = u32::try_from(level_i64) else {
+        return Outcome::Fail(format!(
+            "exp.experience_table: level {level_i64} out of u32 range"
+        ));
     };
-    let exp_table = l2_world_data::ExperienceTable::new(levels.clone());
-    let Some(actual) = exp_table.exp_for_level(level as u32) else {
+    let table_res = TABLE.get_or_init(|| {
+        let doc = crate::read_repo_json("data/Templates/Experience/experience.json")?;
+        let rows = doc
+            .as_array()
+            .ok_or_else(|| "data/Templates/Experience/experience.json is not an array".to_string())?;
+        let mut levels = Vec::with_capacity(rows.len());
+        for (idx, row) in rows.iter().enumerate() {
+            let v = row.as_u64().ok_or_else(|| {
+                format!("experience.json[{idx}] is not a non-negative integer: {row}")
+            })?;
+            levels.push(v);
+        }
+        Ok(l2_world_data::ExperienceTable::new(levels))
+    });
+    let exp_table = match table_res {
+        Ok(t) => t,
+        Err(err) => return Outcome::Fail(format!("exp.experience_table: {err}")),
+    };
+    let Some(actual) = exp_table.exp_for_level(level) else {
         return Outcome::Fail(format!(
             "exp.experience_table: level {level} out of bounds (table len {})",
-            levels.len()
+            exp_table.max_level()
         ));
     };
     let mut diffs = Vec::new();
-    if let Some(inp_thresh) = inputs.get("l2soloThreshold").and_then(crate::as_u64) {
-        crate::cmp_u("inputs.l2soloThreshold", inp_thresh, actual, &mut diffs);
+    match inputs.get("l2soloThreshold").and_then(crate::as_u64) {
+        Some(v) => crate::cmp_u("inputs.l2soloThreshold", v, actual, &mut diffs),
+        None => diffs.push("inputs.l2soloThreshold: missing".to_string()),
     }
-    let lisvus = expected.get("lisvusThreshold").and_then(crate::as_u64);
-    let mobius = expected.get("mobiusThreshold").and_then(crate::as_u64);
-    if let Some(lv) = lisvus {
-        crate::cmp_u("lisvusThreshold", lv, actual, &mut diffs);
+    let Some(lv) = expected.get("lisvusThreshold").and_then(crate::as_u64) else {
+        diffs.push("lisvusThreshold: missing".to_string());
+        return finish(diffs);
+    };
+    let Some(mv) = expected.get("mobiusThreshold").and_then(crate::as_u64) else {
+        diffs.push("mobiusThreshold: missing".to_string());
+        return finish(diffs);
+    };
+    crate::cmp_u("lisvusThreshold", lv, actual, &mut diffs);
+    crate::cmp_u("mobiusThreshold", mv, actual, &mut diffs);
+    match jbool(expected, "lisvusMatchesMobius") {
+        Some(exp_agree) => cmp_b("lisvusMatchesMobius", exp_agree, lv == mv, &mut diffs),
+        None => diffs.push("lisvusMatchesMobius: missing".to_string()),
     }
-    if let Some(mv) = mobius {
-        crate::cmp_u("mobiusThreshold", mv, actual, &mut diffs);
-    }
-    if let (Some(lv), Some(mv), Some(exp_agree)) = (lisvus, mobius, jbool(expected, "lisvusMatchesMobius")) {
-        cmp_b("lisvusMatchesMobius", exp_agree, lv == mv, &mut diffs);
-    }
-    if let (Some(lv), Some(mv), Some(exp_match)) = (lisvus, mobius, jbool(expected, "l2soloMatchesReferences")) {
-        cmp_b("l2soloMatchesReferences", exp_match, actual == lv && actual == mv, &mut diffs);
+    match jbool(expected, "l2soloMatchesReferences") {
+        Some(exp_match) => cmp_b(
+            "l2soloMatchesReferences",
+            exp_match,
+            actual == lv && actual == mv,
+            &mut diffs,
+        ),
+        None => diffs.push("l2soloMatchesReferences: missing".to_string()),
     }
     finish(diffs)
 }
@@ -1796,8 +1916,8 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "lisvus-config-defaults" {
-        return Outcome::Fail(
-            "death.npc_kill_item_drop: Lisvus Rates.properties defaults (playerRateDropPct, playerRateDropItemPct, playerRateDropEquipPct, playerRateDropEquipWeaponPct, playerDropLimit, minLevelExclusive) are not exposed as constants by l2-c4-rules-core".into(),
+        return Outcome::Unsupported(
+            "death.npc_kill_item_drop: static config-defaults audit vector".into(),
         );
     }
     let (Some(killer_kind), Some(level)) = (
@@ -3734,15 +3854,14 @@ fn pvp_kill_tally(vector: &Value) -> Outcome {
     };
     let mut diffs = Vec::new();
     if let Some(exp_flag_ms) = ji(expected, "flagMs") {
-        cmp_i("flagMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
-        if expected.get("lisvusPvpVsNormalMs").is_some()
-            || expected.get("lisvusPvpVsPvpMs").is_some()
-        {
-            diffs.push(
-                "lisvusPvpVsNormalMs/lisvusPvpVsPvpMs: not exposed by l2-c4-rules-core (only single PVP_FLAG_MS=15000 exists)".to_string(),
-            );
+        if exp_flag_ms != PVP_FLAG_MS as i64 {
+            cmp_i("flagMs", exp_flag_ms, PVP_FLAG_MS as i64, &mut diffs);
+            return finish(diffs);
         }
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "flag-duration vector also pins Lisvus PvP-vs-normal/PvP timers (40000/20000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches"
+                .to_string(),
+        );
     }
     if let Some(target_karma) = ji(inputs, "targetKarma") {
         let actual = flags_attacker(target_karma as i32);

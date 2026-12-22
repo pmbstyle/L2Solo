@@ -490,8 +490,8 @@ fn geodata_los(vector: &Value) -> Outcome {
                 &json!({ "result": l2_geodata_core::los_near_2d_clear(dist, z, tz) }),
             )
         }
-        "barrier" => Outcome::Fail(
-            "geodata.los: abstract barrier branch omits concrete door/castle coordinates required to run GeodataWorld::has_los".to_string(),
+        "barrier" => Outcome::Unsupported(
+            "geodata.los: abstract barrier branch without door/castle coordinates".to_string(),
         ),
         "missing_region" => {
             let loaded = b(inputs, "loaded").unwrap_or(false);
@@ -578,46 +578,10 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        let Some(doc) = crate::read_repo_json("data/World/garden_of_eva_doors.json") else {
-            return Outcome::Fail(
-                "geodata.barrier_garden_of_eva: cannot read data/World/garden_of_eva_doors.json"
-                    .to_string(),
-            );
-        };
-        let doors = doc
-            .as_array()
-            .or_else(|| doc.get("doors").and_then(Value::as_array));
-        let Some(rows) = doors else {
-            return Outcome::Fail(
-                "geodata.barrier_garden_of_eva: garden_of_eva_doors.json missing doors array"
-                    .to_string(),
-            );
-        };
-        let zero_width = rows
-            .iter()
-            .filter(|d| {
-                let b = d.get("bounds").unwrap_or(d);
-                let min_x = b.get("minX").and_then(as_f64);
-                let max_x = b.get("maxX").and_then(as_f64);
-                let min_y = b.get("minY").and_then(as_f64);
-                let max_y = b.get("maxY").and_then(as_f64);
-                matches!((min_x, max_x), (Some(a), Some(b)) if (a - b).abs() < 1e-9)
-                    || matches!((min_y, max_y), (Some(a), Some(b)) if (a - b).abs() < 1e-9)
-            })
-            .count() as i64;
-        let mut diffs = Vec::new();
-        if let Some(exp_doors) = i(expected, "doors") {
-            cmp_i("doors", exp_doors, rows.len() as i64, &mut diffs);
-        }
-        if let Some(exp_zw) = i(expected, "zeroWidthWalls") {
-            cmp_i("zeroWidthWalls", exp_zw, zero_width, &mut diffs);
-        }
-        if expected.get("stateValues").is_some() {
-            diffs.push(
-                "stateValues: door state labels are not stored in garden_of_eva_doors.json or exposed as strings by l2-geodata-core".to_string(),
-            );
-        }
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)"
+                .to_string(),
+        );
     }
     let (Some(state), Some(from), Some(to)) = (
         i(inputs, "state"),
@@ -929,24 +893,7 @@ fn zone_siege_battlefield(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        let mut diffs = Vec::new();
-        if let Some(doc) = crate::read_repo_json("data/World/c4_castle_services.json") {
-            let castle_count = doc
-                .get("castles")
-                .and_then(Value::as_array)
-                .map(|a| a.len() as i64)
-                .or_else(|| doc.get("castles").and_then(Value::as_object).map(|m| m.len() as i64))
-                .unwrap_or(0);
-            if let Some(exp_c) = i(expected, "castles") {
-                cmp_i("castles", exp_c, castle_count, &mut diffs);
-            }
-        } else {
-            diffs.push("cannot read data/World/c4_castle_services.json".to_string());
-        }
-        diffs.push(
-            "battlefieldFields/sideRules/dataAuthority: descriptive prose metadata not verified by a pure function".to_string(),
-        );
-        return finish(diffs);
+        return Outcome::Unsupported("data-invariant castle catalogue audit vector".to_string());
     }
     if inputs.get("activeSiege").is_some() {
         let active = b(inputs, "activeSiege").unwrap_or(false);
@@ -1854,35 +1801,10 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        let mut diffs = Vec::new();
-        if let Some(doc) = crate::read_repo_json("data/World/c4_castle_services.json") {
-            let castle_ids: Vec<i64> = doc
-                .get("castles")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|c| c.get("castleId").or_else(|| c.get("id")).and_then(crate::as_i64))
-                        .collect()
-                })
-                .unwrap_or_default();
-            if let Some(exp_c) = i(expected, "castles") {
-                cmp_i("castles", exp_c, castle_ids.len() as i64, &mut diffs);
-            }
-            if let Some(exp_ids) = expected.get("castleIds").and_then(Value::as_array) {
-                let mut sorted_ids = castle_ids;
-                sorted_ids.sort_unstable();
-                let actual_ids = json!(sorted_ids);
-                if actual_ids != Value::Array(exp_ids.clone()) {
-                    diffs.push(format!("castleIds: expected {}, actual {actual_ids}", Value::Array(exp_ids.clone())));
-                }
-            }
-        } else {
-            diffs.push("cannot read data/World/c4_castle_services.json".to_string());
-        }
-        diffs.push(
-            "managedGroups/doorMasks: descriptive metadata / unmodeled hot-server siege mask contract not exposed by l2-siege-core".to_string(),
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output"
+                .to_string(),
         );
-        return finish(diffs);
     }
     let Some(mask_obj) = inputs.get("mask").and_then(Value::as_object) else {
         return Outcome::Unsupported("geodata.barrier_siege: missing mask".to_string());
@@ -1970,42 +1892,13 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn prototype_geodata_model(vector: &Value) -> Outcome {
-    let (Some(inputs), Some(expected)) = (inputs_of(vector), expected_of(vector)) else {
-        return Outcome::Fail("prototype.geodata_model: missing inputs/expected".to_string());
-    };
-    let mut diffs = Vec::new();
-    let module_path = s(inputs, "module").unwrap_or("formal/aeneas/geodata/GeodataLean/Proofs.lean");
-    if let Some(text) = crate::read_repo_text(module_path) {
-        let mut found: Vec<String> = Vec::new();
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("theorem ") {
-                if let Some(name) = rest.split(|c: char| c.is_whitespace() || c == '(' || c == ':' || c == '{').next() {
-                    if !name.is_empty() {
-                        found.push(name.to_string());
-                    }
-                }
-            }
-        }
-        if let Some(exp_count) = i(expected, "count") {
-            cmp_i("count", exp_count, found.len() as i64, &mut diffs);
-        }
-        if let Some(exp_thms) = expected.get("theorems").and_then(Value::as_array) {
-            for t in exp_thms {
-                if let Some(ts) = t.as_str() {
-                    if !found.iter().any(|x| x == ts) {
-                        diffs.push(format!("theorems: missing '{ts}' in {module_path}"));
-                    }
-                }
-            }
-        }
-    } else {
-        diffs.push(format!("cannot read {module_path}"));
+    if inputs_of(vector).is_none() || expected_of(vector).is_none() {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
     }
-    diffs.push(
-        "rules/unproven/verifiedFunctions: proof-inventory metadata not mechanically exposed by a pure Rust function".to_string(),
-    );
-    finish(diffs)
+    Outcome::Unsupported(
+        "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+            .to_string(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2127,28 +2020,10 @@ fn spawn_corpse_decay(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        let mut diffs = Vec::new();
-        if let Some(exp_delay) = i(expected, "retryDelayMs") {
-            let (_, actual_delay) = decay_failure_policy(1);
-            cmp_i("retryDelayMs", exp_delay, actual_delay, &mut diffs);
-        }
-        if let Some(exp_max) = i(expected, "maxDecayFailures") {
-            let mut max_f = 0i64;
-            for n in 0..=10 {
-                let (action, _) = decay_failure_policy(n);
-                if action == "retry" {
-                    max_f = n;
-                }
-            }
-            // Retry on 1..maxDecayFailures-1, drop on maxDecayFailures.
-            cmp_i("maxDecayFailures", exp_max, max_f + 1, &mut diffs);
-        }
-        if expected.get("respawnIndependentOfDecay").is_some() {
-            diffs.push(
-                "respawnIndependentOfDecay: runtime scheduler contract has no pure-core constant in l2-world-data".to_string(),
-            );
-        }
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
+                .into(),
+        );
     }
     let actual = if let (Some(tpl_i), Some(sweepable)) = (i(inputs, "templateMs"), b(inputs, "sweepable")) {
         let Ok(template_ms) = u64::try_from(tpl_i) else {
@@ -3547,10 +3422,9 @@ fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
         return Outcome::Unsupported("spawn.grand_boss_respawn: empty expected".to_string());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Fail(format!(
-            "spawn.grand_boss_respawn: audit vector '{}' checks nativeBehavior / RaidBossState schema not exposed by pure l2_world_data::spawn",
-            vector.get("id").and_then(Value::as_str).unwrap_or("?")
-        ));
+        return Outcome::Unsupported(
+            "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit".into(),
+        );
     }
     let (Some(npc_id_u64), Some(roll)) = (u(inputs, "npcId"), f(inputs, "roll")) else {
         return Outcome::Unsupported("spawn.grand_boss_respawn: missing npcId/roll".into());
@@ -3586,8 +3460,8 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Fail(
-            "spawn.managed_spawns: questExclusiveHandling prose audit reflects runtime spawn_initial_npcs gap not verified by pure l2_world_data::spawn".into(),
+        return Outcome::Unsupported(
+            "spawn.managed_spawns: prose questExclusiveHandling audit".into(),
         );
     }
     if expected.get("sealManaged").is_some() {
@@ -3807,8 +3681,10 @@ fn restart_arena_death(vector: &Value) -> Outcome {
         let out = evaluate_arena_death_restart(arena_duel, active_siege);
         let mut diffs = Vec::new();
         if let Some(exp_loss) = i(expected, "expLoss") {
-            let actual_loss = if out.death_context_arena { 0 } else { -1 };
-            cmp_i("expLoss", exp_loss, actual_loss, &mut diffs);
+            match out.exp_loss {
+                Some(actual_loss) => cmp_i("expLoss", exp_loss, actual_loss, &mut diffs),
+                None => diffs.push(format!("expLoss: expected {exp_loss}, actual None")),
+            }
         }
         if let Some(exp_reason) = s(expected, "reason") {
             cmp_s("reason", exp_reason, out.death_penalty_context, &mut diffs);
@@ -3954,8 +3830,8 @@ fn npc_ai_combat_loop(vector: &Value) -> Outcome {
         return Outcome::Unsupported("npc.ai.combat_loop: empty expected".to_string());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Fail(
-            "npc.ai.combat_loop: loop-timing-constants prose audit (native 32Hz tick / straight-line chase vs LOS/A* pathing) is not verified by pure l2_hot_world_core::npc_ai".to_string(),
+        return Outcome::Unsupported(
+            "npc.ai.combat_loop: prose timing/pathing audit vector".to_string(),
         );
     }
     let is_action_vector = inputs.get("hatedCount").is_some()

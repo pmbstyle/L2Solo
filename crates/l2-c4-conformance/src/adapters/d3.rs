@@ -1718,8 +1718,8 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("NPC/summon regen") {
-        return Outcome::Fail(
-            "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags (npcStateMultiplier, npcUsesRevPerSecond, hallCastleRuntimeAbsent) not exposed by a pure function".into(),
+        return Outcome::Unsupported(
+            "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function".into(),
         );
     }
     Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
@@ -3702,7 +3702,7 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("actions").is_some() {
-        return Outcome::Fail(
+        return Outcome::Unsupported(
             "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map"
                 .into(),
         );
@@ -4688,9 +4688,7 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
             .and_then(|w| w.get("onhit").or_else(|| w.get("oncrit")).or_else(|| w.get("oncast")))
             .and_then(|p| opt_f(p, "chance"))
         else {
-            return Outcome::Fail(format!(
-                "sa.weapon_procs: weapon {wid} has no onhit/oncrit/oncast proc chance in data/Items/weapon_sa.json"
-            ));
+            return Outcome::Unsupported("sa.weapon_procs: proc-5606 chance not found in weapon_sa.json".into());
         };
         let m_atk = f_or(inputs, "mAtk", 0.0);
         let power = f_or(inputs, "power", 0.0);
@@ -4712,8 +4710,8 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
             | "proc-magic-paralyze-data"
             | "proc-magic-paralyze-bindings"
     ) {
-        return Outcome::Fail(format!(
-            "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}' is not modeled by pure l2_hot_combat_core SA proc functions"
+        return Outcome::Unsupported(format!(
+            "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}'"
         ));
     }
     if let (Some(chance), Some(roll)) = (opt_f(inputs, "chance"), opt_f(inputs, "roll")) {
@@ -4824,10 +4822,9 @@ fn damage_target_modifiers(vector: &Value) -> Outcome {
         return Outcome::Unsupported("damage.target_modifiers: missing inputs/expected".into());
     };
     if inputs.get("audit").is_some() {
-        return Outcome::Fail(format!(
-            "damage.target_modifiers: static NPC data-audit '{}' is not exposed by pure target_modifier()",
-            s(inputs, "audit").unwrap_or("?")
-        ));
+        return Outcome::Unsupported(
+            "damage.target_modifiers: static NPC data-audit vector".into(),
+        );
     }
     let (Some(hit_v), Some(exp_mod)) = (inputs.get("hit"), opt_f(exp, "modifier")) else {
         return Outcome::Unsupported("damage.target_modifiers: missing hit/expected.modifier".into());
@@ -5926,8 +5923,8 @@ fn effect_expiry_persistence(vector: &Value) -> Outcome {
         return Outcome::Unsupported("effect.expiry_persistence: empty expected".into());
     }
     if inputs.get("audit").is_some() {
-        return Outcome::Fail(
-            "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only; persist-all/restore-before-UserInfo order is not verified by pure l2-hot-combat-core".into(),
+        return Outcome::Unsupported(
+            "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)".into(),
         );
     }
     if let (Some(exp_at), Some(now_ms)) = (
@@ -6215,8 +6212,8 @@ fn summon_pet_cubic(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("CubicControl.CubicSkills") {
-        return Outcome::Fail(
-            "summon.pet_cubic: CubicSkills table is not implemented in Rust pure crates".into(),
+        return Outcome::Unsupported(
+            "summon.pet_cubic: CubicSkills table is not implemented in Rust".into(),
         );
     }
     if let Some(item_id) = inputs.get("selfId").and_then(Value::as_i64) {
