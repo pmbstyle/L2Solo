@@ -3536,13 +3536,15 @@ impl WorldStore {
                 ])
                 .map_err(sql_err)?;
             }
-            // Mirror promoted class ids and live progression into characters in
-            // the same transaction (no bot_life_state schema change). The WHERE
-            // guard keeps unchanged rows cheap.
+            // Mirror promoted class ids, live progression, and world coordinates
+            // into characters in the same transaction (no bot_life_state schema
+            // change). The WHERE guard keeps unchanged rows cheap.
             let mut class_stmt = tx
                 .prepare_cached(
-                    "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = ?4 \
-                     WHERE id = ?5 AND (classId <> ?1 OR level <> ?2 OR exp <> ?3 OR sp <> ?4)",
+                    "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = ?4, \
+                     locX = ?5, locY = ?6, locZ = ?7 \
+                     WHERE id = ?8 AND (classId <> ?1 OR level <> ?2 OR exp <> ?3 OR sp <> ?4 \
+                     OR locX <> ?5 OR locY <> ?6 OR locZ <> ?7)",
                 )
                 .map_err(sql_err)?;
             for row in rows {
@@ -3552,6 +3554,9 @@ impl WorldStore {
                         row.level,
                         row.exp,
                         row.sp,
+                        row.loc_x,
+                        row.loc_y,
+                        row.loc_z,
                         row.character_id
                     ])
                     .map_err(sql_err)?;

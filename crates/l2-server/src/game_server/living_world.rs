@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
 use l2_bot_economy_core::market_counters::is_valid_town;
+use l2_bot_economy_core::market_town_policy::{target_town_for_bot, town_matches_grade_tier};
+use l2_bot_economy_core::merchant_stock::SEATS as STATION_TRADER_SEATS;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
 use l2_bot_ops_core::shop_places::{
@@ -1115,26 +1117,99 @@ fn spawn_point_for(world: &LoadedWorldData, class_id: u32, race: i32, salt: u64)
     (t.loc_x as i32, t.loc_y as i32, t.loc_z as i32)
 }
 
-fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
+fn held_store_town(bot: &BotState) -> Option<&str> {
+    bot.extra_stats
+        .get("storeTown")
+        .and_then(|v| v.get("town"))
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+}
+
+/// Returns `(town, is_station_trader)` so station traders assigned to
+/// Dion/Gludio/etc. persist `storeTown` and are not evicted by tier migration.
+fn select_merchant_market_town(
+    seed: u64,
+    level: i32,
+    karma: i32,
+    origin_xy: (f64, f64),
+) -> (String, bool) {
+    if karma > 0 {
+        return (
+            l2_bot_economy_core::market_town_policy::KARMA_TOWN_NAME.to_string(),
+            false,
+        );
+    }
+    if level >= 20 && seed.is_multiple_of(5) {
+        let seat_idx = ((seed / 5) as usize) % STATION_TRADER_SEATS.len();
+        return (STATION_TRADER_SEATS[seat_idx].town.to_string(), true);
+    }
+    (
+        target_town_for_bot(
+            (seed & (i64::MAX as u64)) as i64,
+            level,
+            karma,
+            None,
+            Some(origin_xy),
+        ),
+        false,
+    )
+}
+
+fn sync_bot_spot_location(bot: &mut BotState, spot: &BotSpot, relocate_cold: bool) {
+    bot.spot_id = spot.key.clone();
+    bot.spot_x = spot.x;
+    bot.spot_y = spot.y;
+    bot.spot_z = spot.z;
+    bot.mob_id = spot.npc_id;
+    bot.mob_name = spot.npc_name.clone();
+    bot.mob_level = spot.npc_level;
+    bot.mob_exp = spot.npc_exp;
+    bot.mob_sp = spot.npc_sp;
+    bot.mob_max_hp = spot.npc_max_hp;
+    bot.target_x = spot.x;
+    bot.target_y = spot.y;
+    bot.target_z = spot.z;
+    let should_relocate = relocate_cold
+        && bot.phase == "cold"
+        && !is_non_hunting_town_activity(&bot.activity)
+        && !bot.dead
+        && bot.activity != "dead"
+        && bot.activity != "siege"
+        && bot.activity != "party_companion"
+        && bot.observing_raid.is_none()
+        && !l2_world_data::restart::closes_towns(bot.karma);
+    if should_relocate {
+        let spot_region = l2_bot_ops_core::leveling_routes::regional_town(
+            f64::from(spot.x),
+            f64::from(spot.y),
+            f64::from(spot.z),
+        )
+        .town
+        .name
+        .to_string();
+        bot.loc_x = spot.x;
+        bot.loc_y = spot.y;
+        bot.loc_z = spot.z;
+        bot.move_from = (spot.x, spot.y, spot.z);
+        bot.move_progress_loc = (spot.x, spot.y, spot.z);
+        bot.current_region = spot_region.clone();
+        bot.town = spot_region;
+    } else if bot.current_region.is_empty() || bot.current_region == "unknown" {
+        let cur_region = l2_bot_ops_core::leveling_routes::regional_town(
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+            f64::from(bot.loc_z),
+        )
+        .town
+        .name
+        .to_string();
+        bot.current_region = cur_region;
+    }
+}
+
+fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64, relocate_cold: bool) {
     if let Some(spot) = pick_spot(spots, bot.level, salt) {
-        bot.spot_id = spot.key.clone();
-        bot.spot_x = spot.x;
-        bot.spot_y = spot.y;
-        bot.spot_z = spot.z;
-        bot.mob_id = spot.npc_id;
-        bot.mob_name = spot.npc_name.clone();
-        bot.mob_level = spot.npc_level;
-        bot.mob_exp = spot.npc_exp;
-        bot.mob_sp = spot.npc_sp;
-        bot.mob_max_hp = spot.npc_max_hp;
-        bot.target_x = spot.x;
-        bot.target_y = spot.y;
-        bot.target_z = spot.z;
-        bot.current_region = if bot.town.is_empty() {
-            "unknown".to_string()
-        } else {
-            bot.town.clone()
-        };
+        sync_bot_spot_location(bot, spot, relocate_cold);
     }
 }
 
@@ -1366,7 +1441,7 @@ fn make_bot_with_class(
         extra_stats: serde_json::Map::new(),
         afk_shop: None,
     };
-    apply_spot(&mut bot, spots, seq ^ 0x9e37);
+    apply_spot(&mut bot, spots, seq ^ 0x9e37, true);
     // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
     // town; the remaining dwarves hunt, level, and advance into 1st/2nd professions.
     let merchant = if is_dwarf {
@@ -1376,39 +1451,76 @@ fn make_bot_with_class(
     };
     let mut temp_shop_key: Option<String> = None;
     let mut shop_places = shop_places;
+    let mut seated_town = town;
     if merchant {
-        if find_plaza(&town).is_some() {
+        let (target_town, is_station_trader) = select_merchant_market_town(
+            seq,
+            bot.level,
+            bot.karma,
+            (f64::from(spawn.0), f64::from(spawn.1)),
+        );
+        let fallback_slice: &[&str] = if l2_world_data::restart::closes_towns(bot.karma) {
+            &[l2_bot_economy_core::market_town_policy::KARMA_TOWN_NAME]
+        } else if is_station_trader {
+            &[target_town.as_str()]
+        } else {
+            &[target_town.as_str(), "Giran", "Dion", "Gludio"]
+        };
+        let mut seated: Option<(String, l2_bot_ops_core::shop_places::Loc3)> = None;
+        for &cand in fallback_slice {
+            if find_plaza(cand).is_none() {
+                continue;
+            }
             let slot = if let Some(reg) = shop_places.as_deref_mut() {
-                ensure_town_shop_places(reg, &town, geodata_cache);
+                ensure_town_shop_places(reg, cand, geodata_cache);
                 let owner = format!("spawn:{seq}");
-                let taken = reg.take(&town, &owner);
+                let taken = reg.take(cand, &owner);
                 if taken.is_some() {
                     temp_shop_key = Some(owner);
                 }
                 taken
             } else {
                 let mut tmp = ShopPlacesRegistry::new();
-                ensure_town_shop_places(&mut tmp, &town, geodata_cache);
-                tmp.take(&town, &format!("spawn:{seq}"))
+                ensure_town_shop_places(&mut tmp, cand, geodata_cache);
+                tmp.take(cand, &format!("spawn:{seq}"))
             };
             if let Some(loc) = slot {
-                bot.activity = "merchant".to_string();
-                bot.loc_x = loc.loc_x;
-                bot.loc_y = loc.loc_y;
-                bot.loc_z = loc.loc_z;
-                bot.spot_x = loc.loc_x;
-                bot.spot_y = loc.loc_y;
-                bot.spot_z = loc.loc_z;
-                bot.target_x = loc.loc_x;
-                bot.target_y = loc.loc_y;
-                bot.target_z = loc.loc_z;
-                bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+                seated = Some((cand.to_string(), loc));
+                break;
             }
+        }
+        if let Some((cand_town, loc)) = seated {
+            bot.activity = "merchant".to_string();
+            bot.town = cand_town.clone();
+            bot.current_region = cand_town.clone();
+            seated_town = cand_town.clone();
+            if is_station_trader {
+                bot.extra_stats
+                    .insert("storeTown".to_string(), json!({ "town": cand_town }));
+            }
+            bot.loc_x = loc.loc_x;
+            bot.loc_y = loc.loc_y;
+            bot.loc_z = loc.loc_z;
+            bot.spot_x = loc.loc_x;
+            bot.spot_y = loc.loc_y;
+            bot.spot_z = loc.loc_z;
+            bot.target_x = loc.loc_x;
+            bot.target_y = loc.loc_y;
+            bot.target_z = loc.loc_z;
+            bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+            bot.move_progress_loc = (loc.loc_x, loc.loc_y, loc.loc_z);
         } else if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
             .iter()
-            .find(|t| t.name == town)
+            .find(|t| t.name == target_town)
         {
             bot.activity = "merchant".to_string();
+            bot.town = target_town.clone();
+            bot.current_region = target_town.clone();
+            seated_town = target_town.clone();
+            if is_station_trader {
+                bot.extra_stats
+                    .insert("storeTown".to_string(), json!({ "town": target_town }));
+            }
             bot.loc_x = town_def.loc_x as i32;
             bot.loc_y = town_def.loc_y as i32;
             bot.loc_z = town_def.loc_z as i32;
@@ -1419,6 +1531,7 @@ fn make_bot_with_class(
             bot.target_y = bot.loc_y;
             bot.target_z = bot.loc_z;
             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+            bot.move_progress_loc = (bot.loc_x, bot.loc_y, bot.loc_z);
         }
     }
     let created = store.lock().ok().and_then(|mut st| {
@@ -1445,7 +1558,12 @@ fn make_bot_with_class(
     };
     if let (Some(reg), Some(key)) = (shop_places, temp_shop_key.as_deref()) {
         reg.release(key);
-        reg.occupy(&format!("bot:{id}"), &town, f64::from(bot.loc_x), f64::from(bot.loc_y));
+        reg.occupy(
+            &format!("bot:{id}"),
+            &seated_town,
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+        );
     }
     bot.id = id;
     if bot.activity == "merchant" {
@@ -2028,7 +2146,7 @@ impl LivingWorld {
                 afk_shop: None,
             };
             if !is_non_hunting_town_activity(&bot.activity) {
-                apply_spot(&mut bot, spots, row.character_id as u64);
+                apply_spot(&mut bot, spots, row.character_id.unsigned_abs(), false);
             }
             let id = bot.id;
             if promoted {
@@ -2849,19 +2967,7 @@ impl LivingWorld {
                 let spot = pick_spot(&self.spots, level, salt).cloned();
                 if let Some(spot) = spot {
                     let bot = &mut self.bots[slot];
-                    bot.spot_id = spot.key;
-                    bot.spot_x = spot.x;
-                    bot.spot_y = spot.y;
-                    bot.spot_z = spot.z;
-                    bot.mob_id = spot.npc_id;
-                    bot.mob_name = spot.npc_name;
-                    bot.mob_level = spot.npc_level;
-                    bot.mob_exp = spot.npc_exp;
-                    bot.mob_sp = spot.npc_sp;
-                    bot.mob_max_hp = spot.npc_max_hp;
-                    bot.target_x = spot.x;
-                    bot.target_y = spot.y;
-                    bot.target_z = spot.z;
+                    sync_bot_spot_location(bot, &spot, true);
                     bot.route.clear();
                     bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                     bot.move_started_ms = now_ms;
@@ -2870,6 +2976,10 @@ impl LivingWorld {
                 }
             }
         }
+
+        // Migrate cold merchants whose level crossed into D-grade (Lv 20+) or
+        // C-grade+ (Lv 40+) out of starter villages onto mainland markets.
+        self.migrate_cold_merchants_to_market_towns(now_ms);
 
         // Karma-carrying bots are barred from regular towns (`closes_towns`) and
         // must route on foot to Floran Village via `trip_town_plan`. We only
@@ -4300,6 +4410,77 @@ impl LivingWorld {
             .unwrap_or_else(|| "unknown".to_string())
     }
 
+    fn migrate_cold_merchants_to_market_towns(&mut self, now_ms: i64) {
+        let mut candidates: Vec<(usize, String)> = Vec::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
+            if bot.phase != "cold"
+                || bot.dead
+                || bot.activity != "merchant"
+                || bot.afk_shop.is_some()
+            {
+                continue;
+            }
+            let held = held_store_town(bot);
+            if town_matches_grade_tier(&bot.town, bot.level, bot.karma, held) {
+                continue;
+            }
+            let target = target_town_for_bot(
+                bot.id,
+                bot.level,
+                bot.karma,
+                held,
+                Some((f64::from(bot.loc_x), f64::from(bot.loc_y))),
+            );
+            if target != bot.town {
+                candidates.push((idx, target));
+            }
+        }
+        for (idx, target_town) in candidates {
+            let bot_id = self.bots[idx].id;
+            let owner_key = format!("bot:{bot_id}");
+            let temp_key = format!("migrate:{bot_id}");
+            if find_plaza(&target_town).is_none() {
+                continue;
+            }
+            ensure_town_shop_places(
+                &mut self.shop_places,
+                &target_town,
+                self.geodata_cache.as_ref(),
+            );
+            // Reserve a slot in target_town BEFORE releasing the bot's existing
+            // slot so a saturated target plaza never thrashes or drops occupancy.
+            // Karma-carrying bots never fall back into guarded regular towns.
+            let Some(loc) = self.shop_places.take(&target_town, &temp_key) else {
+                continue;
+            };
+            self.shop_places.release(&owner_key);
+            self.shop_places.release(&temp_key);
+            self.shop_places.occupy(
+                &owner_key,
+                &target_town,
+                f64::from(loc.loc_x),
+                f64::from(loc.loc_y),
+            );
+            let bot = &mut self.bots[idx];
+            bot.town = target_town.clone();
+            bot.current_region = target_town;
+            bot.loc_x = loc.loc_x;
+            bot.loc_y = loc.loc_y;
+            bot.loc_z = loc.loc_z;
+            bot.spot_x = loc.loc_x;
+            bot.spot_y = loc.loc_y;
+            bot.spot_z = loc.loc_z;
+            bot.target_x = loc.loc_x;
+            bot.target_y = loc.loc_y;
+            bot.target_z = loc.loc_z;
+            bot.route.clear();
+            bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+            bot.move_started_ms = now_ms;
+            bot.move_ends_ms = now_ms;
+            reset_move_progress(bot, now_ms);
+        }
+    }
+
     fn tick_market(&mut self, world: &LoadedWorldData, now_ms: i64) {
         // Rebuild AFK listings from merchant bots deterministically.
         self.market.clear();
@@ -4401,8 +4582,13 @@ impl LivingWorld {
                 self.bots[seller_idx].activity = "hunting".to_string();
                 self.bots[seller_idx].activity_started_ms = now_ms;
                 let salt = (seller_id as u64) ^ (now_ms as u64);
-                apply_spot(&mut self.bots[seller_idx], &self.spots, salt);
-                reset_bot_resolve_window(&mut self.bots[seller_idx], now_ms);
+                apply_spot(&mut self.bots[seller_idx], &self.spots, salt, true);
+                let seller = &mut self.bots[seller_idx];
+                seller.route.clear();
+                seller.move_started_ms = now_ms;
+                seller.move_ends_ms = now_ms;
+                reset_move_progress(seller, now_ms);
+                reset_bot_resolve_window(seller, now_ms);
                 self.market.retain(|l| l.owner_id != seller_id);
                 self.shop_places.release(&format!("bot:{seller_id}"));
             } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
@@ -7614,5 +7800,283 @@ mod tests {
             .unwrap();
         living.drain_geodata_results();
         assert!(living.geo_failed_until.contains_key(&2), "positive control: matching epoch failure must apply backoff");
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn cold_hunter_spot_sync_and_merchant_market_town_migration_work() {
+        let (dir, store, world) = temp_dir("market-town-sync");
+        let spots = vec![
+            BotSpot {
+                key: "ti_low".to_string(),
+                x: -84_108,
+                y: 244_604,
+                z: -3_728,
+                npc_id: 20_001,
+                npc_name: "Gremlin".to_string(),
+                npc_level: 3.0,
+                npc_exp: 100.0,
+                npc_sp: 10.0,
+                npc_max_hp: 50.0,
+            },
+            BotSpot {
+                key: "dion_mid".to_string(),
+                x: 15_631,
+                y: 142_885,
+                z: -2_704,
+                npc_id: 20_040,
+                npc_name: "Monster Eye".to_string(),
+                npc_level: 25.0,
+                npc_exp: 600.0,
+                npc_sp: 40.0,
+                npc_max_hp: 400.0,
+            },
+            BotSpot {
+                key: "giran_high".to_string(),
+                x: 83_396,
+                y: 147_904,
+                z: -3_400,
+                npc_id: 20_550,
+                npc_name: "Breka Orc".to_string(),
+                npc_level: 45.0,
+                npc_exp: 1_500.0,
+                npc_sp: 100.0,
+                npc_max_hp: 1_200.0,
+            },
+        ];
+        let now = 1_700_000_000_000i64;
+        let mut reg = ShopPlacesRegistry::new();
+
+        // Spawn Lv 5 hunter -> stays at low-level Talking Island spot.
+        let low_h = make_bot_with_class(
+            &world, &spots, &store, 1, "human", 1, Some(5), now, 78, Some(0), Some(&mut reg), None,
+        )
+        .expect("low hunter");
+        assert_eq!(low_h.activity, "hunting");
+        assert_eq!((low_h.loc_x, low_h.loc_y), (-84_108, 244_604));
+        assert_eq!(low_h.current_region, "Talking Island");
+
+        // Spawn Lv 25 hunter -> synced directly to mainland Dion spot.
+        let mid_h = make_bot_with_class(
+            &world, &spots, &store, 2, "human", 2, Some(25), now, 78, Some(0), Some(&mut reg), None,
+        )
+        .expect("mid hunter");
+        assert_eq!(mid_h.activity, "hunting");
+        assert_eq!((mid_h.loc_x, mid_h.loc_y), (15_631, 142_885));
+        assert_eq!(mid_h.current_region, "Dion");
+
+        // Spawn Lv 45 hunter -> synced directly to mainland Giran spot.
+        let high_h = make_bot_with_class(
+            &world, &spots, &store, 4, "human", 4, Some(45), now, 78, Some(0), Some(&mut reg), None,
+        )
+        .expect("high hunter");
+        assert_eq!(high_h.activity, "hunting");
+        assert_eq!((high_h.loc_x, high_h.loc_y), (83_396, 147_904));
+        assert_eq!(high_h.current_region, "Giran");
+
+        // Spawn Lv 45 merchant (seq=12, non-dwarf -> merchant) -> Giran Plaza stall area.
+        let m45 = make_bot_with_class(
+            &world, &spots, &store, 12, "human", 12, Some(45), now, 78, Some(0), Some(&mut reg), None,
+        )
+        .expect("lv45 merchant");
+        assert_eq!(m45.activity, "merchant");
+        assert_eq!(m45.town, "Giran");
+        assert_eq!(m45.current_region, "Giran");
+        assert!(is_stall_area("Giran", f64::from(m45.loc_x), f64::from(m45.loc_y)));
+
+        // Restored hunter keeps its seeded coordinates even when living.spots
+        // contains a matching mainland Dion mob (non-vacuous negative control).
+        let mut restore_world = LoadedWorldData::minimal_builtin();
+        restore_world.add_test_npc(
+            crate::data_loader::NpcTemplate {
+                self_id: 20_040,
+                display_id: None,
+                kind: "Monster".to_string(),
+                name: "DionTestMob".to_string(),
+                title: String::new(),
+                level: 25,
+                hostile: true,
+                raid_boss: false,
+                base_str: 40,
+                base_dex: 30,
+                base_con: 43,
+                base_int: 21,
+                base_wit: 20,
+                base_men: 10,
+                p_atk: 9.0,
+                p_atk_rnd: 30.0,
+                p_def: 39.0,
+                m_atk: 3.0,
+                m_def: 32.0,
+                accur: 4.75,
+                evasion: 0.0,
+                crit: 40.0,
+                atk_spd: 278,
+                cast_spd: 253,
+                atk_radius: 40,
+                walk_spd: 22,
+                run_spd: 55,
+                max_hp: 400.0,
+                max_mp: 44.0,
+                rev_hp: 3.16,
+                rev_mp: 0.91,
+                corpse_time_ms: 1000,
+                radius: 10.0,
+                size: 15.0,
+                weapon: 0,
+                shield: 0,
+                armor: 0,
+                reuse_time: 0,
+                exp: 600.0,
+                sp: 40,
+                strong_type_max_hp_mul: 1.0,
+                strong_type_skill_ids: Vec::new(),
+                race: String::new(),
+                undead: false,
+                passive_damage_modifiers: Default::default(),
+            },
+            crate::data_loader::NpcSpawnArea {
+                self_id: "dion_restore_test".to_string(),
+                bounds: vec![crate::data_loader::NpcTerritoryBound {
+                    loc_x: 15_631,
+                    loc_y: 142_885,
+                    min_z: -2_704,
+                    max_z: -2_704,
+                }],
+                spawns: vec![crate::data_loader::NpcSpawnDef {
+                    self_id: 20_040,
+                    name: "DionTestMob".to_string(),
+                    coords: vec![crate::data_loader::NpcSpawnCoord {
+                        loc_x: 15_631,
+                        loc_y: 142_885,
+                        loc_z: -2_704,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: crate::data_loader::SpawnPeriod::Always,
+                }],
+            },
+        );
+        let mut restored_row = bot_life_row(&mid_h, now);
+        restored_row.spot_id = None;
+        restored_row.loc_x = -84_108;
+        restored_row.loc_y = 244_604;
+        restored_row.loc_z = -3_728;
+        restored_row.current_region = Some("Talking Island".to_string());
+        store.lock().unwrap().upsert_bot_life_states(&[restored_row.clone()]).unwrap();
+        // Isolate coord-only WHERE guard: classId/level/exp/sp now match characters;
+        // mutate only loc_x, then loc_y, then loc_z individually.
+        for (dx, dy, dz) in [(10, 0, 0), (10, 20, 0), (10, 20, -15)] {
+            let mut moved = restored_row.clone();
+            moved.loc_x = -84_108 + dx;
+            moved.loc_y = 244_604 + dy;
+            moved.loc_z = -3_728 + dz;
+            store.lock().unwrap().upsert_bot_life_states(&[moved]).unwrap();
+            let ch = store.lock().unwrap().character_by_id(mid_h.id).unwrap();
+            assert_eq!(
+                (ch.loc_x, ch.loc_y, ch.loc_z),
+                (-84_108 + dx, 244_604 + dy, -3_728 + dz),
+                "upsert must mirror coord-only changes into characters"
+            );
+        }
+        store.lock().unwrap().upsert_bot_life_states(&[restored_row]).unwrap();
+        let mut living = LivingWorld::default();
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.bot_population.starter_bots_per_race = 0;
+        cfg.clan_simulation.enabled = false;
+        cfg.sieges.enabled = false;
+        living.initialize(&restore_world, &cfg, &store, now);
+        assert!(!living.spots.is_empty(), "non-vacuous restore check requires populated spots");
+        let restored = living.bots.iter().find(|b| b.id == mid_h.id).expect("restored bot");
+        assert!(
+            restored.spot_id.contains("20040"),
+            "apply_spot must have assigned DionTestMob spot (got {:?})",
+            restored.spot_id
+        );
+        assert_eq!((restored.spot_x, restored.spot_y), (15_631, 142_885));
+        assert_eq!((restored.loc_x, restored.loc_y), (-84_108, 244_604), "initialize must never teleport restored bots");
+
+        // Lv 45 station-trader merchant (seq=15 -> seat 3 "Dion") persists storeTown
+        // and survives migrate_cold_merchants_to_market_towns without eviction to Giran.
+        let st_dwarf = make_bot_with_class(
+            &world, &spots, &store, 15, "dwarf", 15, Some(45), now, 78, Some(53), Some(&mut reg), None,
+        )
+        .expect("lv45 station trader");
+        assert_eq!(st_dwarf.activity, "merchant");
+        assert_eq!(st_dwarf.town, "Dion");
+        assert_eq!(held_store_town(&st_dwarf), Some("Dion"));
+        let st_id = st_dwarf.id;
+        living.add_bot(st_dwarf);
+        living.migrate_cold_merchants_to_market_towns(now);
+        let st_after = living.bots.iter().find(|b| b.id == st_id).unwrap();
+        assert_eq!(st_after.town, "Dion", "station trader must stay in held storeTown");
+
+        // Cold merchant migration: starter village -> Gludio (id=999_001, %100=1 < 15) -> Giran (Lv 45).
+        let mut m = m45;
+        m.id = 999_001;
+        m.account = "headless-account-mig-1".to_string();
+        m.name = "headless-char-mig-1".to_string();
+        m.level = 10;
+        m.town = "Talking Island".to_string();
+        m.current_region = "Talking Island".to_string();
+        m.loc_x = -84_700;
+        m.loc_y = 244_200;
+        m.loc_z = -3_730;
+        living.add_bot(m);
+        living.migrate_cold_merchants_to_market_towns(now);
+        let after_lv10 = living.bots.iter().find(|b| b.id == 999_001).unwrap();
+        assert_eq!(after_lv10.town, "Talking Island", "Lv 10 merchant stays in starter village");
+
+        let idx = *living.by_id.get(&999_001).unwrap();
+        living.bots[idx].level = 25;
+        living.migrate_cold_merchants_to_market_towns(now + 1_000);
+        assert_eq!(living.bots[idx].town, "Gludio", "id=999_001 Lv 25 merchant maps deterministically to Gludio");
+        assert_eq!(living.bots[idx].current_region, "Gludio");
+        assert!(is_stall_area("Gludio", f64::from(living.bots[idx].loc_x), f64::from(living.bots[idx].loc_y)));
+
+        // Negative controls for migration guards: hot, dead, and non-merchant skip migration.
+        living.bots[idx].level = 45;
+        living.bots[idx].phase = "hot".to_string();
+        living.migrate_cold_merchants_to_market_towns(now + 1_500);
+        assert_eq!(living.bots[idx].town, "Gludio", "hot merchant must not be migrated");
+        living.bots[idx].phase = "cold".to_string();
+        living.bots[idx].dead = true;
+        living.migrate_cold_merchants_to_market_towns(now + 1_600);
+        assert_eq!(living.bots[idx].town, "Gludio", "dead merchant must not be migrated");
+        living.bots[idx].dead = false;
+        living.bots[idx].activity = "hunting".to_string();
+        living.migrate_cold_merchants_to_market_towns(now + 1_700);
+        assert_eq!(living.bots[idx].town, "Gludio", "non-merchant must not be migrated");
+        living.bots[idx].activity = "merchant".to_string();
+
+        living.migrate_cold_merchants_to_market_towns(now + 2_000);
+        assert_eq!(living.bots[idx].town, "Giran", "Lv 45 merchant must migrate to Giran");
+        assert_eq!(living.bots[idx].current_region, "Giran");
+        assert!(is_stall_area("Giran", f64::from(living.bots[idx].loc_x), f64::from(living.bots[idx].loc_y)));
+
+        // Karma merchant moves strictly to Floran Village (never guarded towns).
+        living.bots[idx].karma = 100;
+        living.migrate_cold_merchants_to_market_towns(now + 3_000);
+        assert_eq!(living.bots[idx].town, "Floran Village", "karma merchant must relocate to Floran Village");
+
+        // Cold karma hunter must not be teleported by sync_bot_spot_location.
+        let mut kh = high_h;
+        kh.karma = 100;
+        kh.loc_x = 17_144;
+        kh.loc_y = 170_156;
+        kh.loc_z = -3_504;
+        kh.current_region = "Floran Village".to_string();
+        kh.town = "Floran Village".to_string();
+        sync_bot_spot_location(&mut kh, &spots[2], true);
+        assert_eq!((kh.loc_x, kh.loc_y), (17_144, 170_156), "karma hunter must not teleport away from Floran");
+        // Positive control on the same fixture: clearing karma allows cold spot relocation.
+        kh.karma = 0;
+        sync_bot_spot_location(&mut kh, &spots[2], true);
+        assert_eq!((kh.loc_x, kh.loc_y), (spots[2].x, spots[2].y));
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
