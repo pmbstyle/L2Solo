@@ -863,18 +863,31 @@ function runPillar1({ repoRoot, skipFormal }) {
         exitCode: null,
       };
     } else {
-      const res = runCommandSync('bash', ['verification/check-proofs.sh', 'c4-spec'], {
-        cwd: repoRoot,
-        env: leanEnv,
-      });
-      lean = evaluateFormalStatus({
-        name: 'lean-c4-spec',
-        skillDirExists: true,
-        scriptsPresent: true,
-        skipFormal: false,
-        targetFound: true,
-        runResult: res,
-      });
+      const tmpDir = resolveDefaultTmpBase(process.env);
+      try {
+        ensureDir(tmpDir);
+        leanEnv.TMPDIR = tmpDir;
+        const res = runCommandSync('bash', ['verification/check-proofs.sh', 'c4-spec'], {
+          cwd: repoRoot,
+          env: leanEnv,
+        });
+        lean = evaluateFormalStatus({
+          name: 'lean-c4-spec',
+          skillDirExists: true,
+          scriptsPresent: true,
+          skipFormal: false,
+          targetFound: true,
+          runResult: res,
+        });
+      } catch (err) {
+        lean = {
+          name: 'lean-c4-spec',
+          status: 'FAIL',
+          reason: `Failed to prepare TMPDIR (${tmpDir}): ${err.message}`,
+          summary: null,
+          exitCode: null,
+        };
+      }
     }
   }
 
@@ -915,7 +928,10 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   const runnerEnv = { ...process.env, TMPDIR: tmpDir };
   const hasPython3 = mutateScriptExists && commandExists('python3', runnerEnv);
   const willSpawn = !skipFormal && skillDirExists
-    && (hasKaniHarness || (hasPython3 && kaniMutations.length > 0) || tlaMatrices.length > 0 || (hasPython3 && tlaMutations.length > 0));
+    && ((kaniScriptExists && hasKaniHarness)
+      || (hasPython3 && kaniMutations.length > 0)
+      || (tlcScriptExists && tlaMatrices.length > 0)
+      || (hasPython3 && tlaMutations.length > 0));
   if (willSpawn) {
     try {
       ensureDir(tmpDir);
