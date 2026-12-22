@@ -3,11 +3,15 @@
 
 use std::collections::HashMap;
 
-use l2_c4_protocol::economy_responses::{encode_private_store_list_sell, PS_LIST_SELL_F64_STRIDE};
+use l2_c4_protocol::economy_responses::{
+    encode_private_store_list_buy, encode_private_store_list_sell, PS_LIST_BUY_F64_STRIDE,
+    PS_LIST_SELL_F64_STRIDE,
+};
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_console_text, encode_die, encode_join_party,
-    encode_magic_skill_launched, encode_move_to_location, encode_private_store_msg, encode_revive,
-    encode_skill_started, encode_social_action, encode_speak, encode_stop_move, ConsoleParam,
+    encode_magic_skill_launched, encode_move_to_location, encode_private_store_buy_msg,
+    encode_private_store_msg, encode_recipe_shop_msg, encode_revive, encode_skill_started,
+    encode_social_action, encode_speak, encode_stop_move, ConsoleParam,
 };
 use l2_c4_protocol::social_responses::encode_relation_changed;
 use l2_c4_protocol::wire::js_num_to_wire_i32;
@@ -186,13 +190,44 @@ pub(super) struct BotMeleeTarget {
     pub head: i32,
 }
 
+fn encode_store_msg(bot_id: i32, store_type: u8, title: &str) -> Vec<u8> {
+    match store_type {
+        3 => encode_private_store_buy_msg(bot_id, title),
+        5 => encode_recipe_shop_msg(bot_id, title),
+        _ => encode_private_store_msg(bot_id, title),
+    }
+}
+
 fn store_type_for_bot(bot: &BotState) -> u8 {
-    // Every bot merchant runs a native sell store (type 1); type-3 buy stores
-    // are not advertised until the PrivateStoreSell (0x96) flow exists.
-    u8::from(bot_store_state(bot).is_some())
+    bot_store_state(bot).map_or(0, |(t, _)| t)
 }
 
 fn bot_store_state(bot: &BotState) -> Option<(u8, String)> {
+    if let Some(shop) = &bot.afk_shop {
+        if shop.lines.iter().any(|l| l.count > 0) {
+            return Some((shop.store_type, shop.title.clone()));
+        }
+        return None;
+    }
+    if bot.activity == "crafting" {
+        if let Some(craft_shop) = bot
+            .extra_stats
+            .get("craftShop")
+            .and_then(serde_json::Value::as_object)
+        {
+            if craft_shop
+                .get("open")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true)
+            {
+                let title = craft_shop
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("Craft");
+                return Some((5, title.to_string()));
+            }
+        }
+    }
     let title = bot.merchant_title.as_ref()?;
     if super::living_world::market_stock_for_bot(bot) <= 0 {
         return None;
@@ -200,9 +235,17 @@ fn bot_store_state(bot: &BotState) -> Option<(u8, String)> {
     Some((1, title.clone()))
 }
 
+fn bot_store_revision(bot: &BotState) -> u64 {
+    bot.afk_shop
+        .as_ref()
+        .map_or_else(|| bot.market_revision.max(1), |s| s.revision.max(1))
+}
+
 fn bot_wants_move(bot: &BotState) -> bool {
     !bot.dead
         && bot.activity != "merchant"
+        && bot.afk_shop.is_none()
+        && bot_store_state(bot).is_none()
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
@@ -882,7 +925,7 @@ pub(super) fn is_bot_trade_eligible(state: &WorldState, conn_id: u64, bot_id: i6
         return false;
     };
     let bot = &state.sim.living.bots[idx];
-    if bot.merchant_title.is_some() || bot.activity == "merchant" {
+    if bot.afk_shop.is_some() || bot.merchant_title.is_some() || bot.activity == "merchant" || bot_store_state(bot).is_some() {
         return false;
     }
     !state
@@ -911,7 +954,7 @@ pub(super) fn check_bot_party_eligible(
         return Err("I can't join a party right now.");
     };
     let bot = &state.sim.living.bots[idx];
-    if bot.merchant_title.is_some() || bot.activity == "merchant" {
+    if bot.afk_shop.is_some() || bot.merchant_title.is_some() || bot.activity == "merchant" || bot_store_state(bot).is_some() {
         return Err("I'm busy running my shop right now.");
     }
     if bot.party_id.is_some() || state.sim.parties.group_for_char(bot_id).is_some() {
@@ -979,7 +1022,8 @@ pub(super) fn queue_bot_arrival(
         let living = &state.sim.living;
         living.by_id.get(&bot_id).and_then(|&idx| {
             let bot = &living.bots[idx];
-            bot_store_state(bot).map(|(_, title)| encode_private_store_msg(bot_id as i32, &title))
+            bot_store_state(bot)
+                .map(|(store_type, title)| encode_store_msg(bot_id as i32, store_type, &title))
         })
     };
     let move_pkt = {
@@ -1289,7 +1333,10 @@ pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_
         return;
     };
     let bot_dead = state.sim.living.bots[idx].dead;
-    let is_merchant = state.sim.living.bots[idx].merchant_title.is_some();
+    let is_merchant = {
+        let b = &state.sim.living.bots[idx];
+        b.afk_shop.is_some() || b.merchant_title.is_some() || bot_store_state(b).is_some()
+    };
     if bot_dead
         || is_merchant
         || !state
@@ -2199,8 +2246,8 @@ pub(super) fn sync_visible_bots(
         // Private store title/type changes.
         let store_state = bot_store_state(bot);
         if last_store != store_state {
-            if let Some((_, title)) = &store_state {
-                let pkt = encode_private_store_msg(bot_id as i32, title);
+            if let Some((store_type, title)) = &store_state {
+                let pkt = encode_store_msg(bot_id as i32, *store_type, title);
                 broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
             } else if last_store.is_some() {
                 // Shop closed (e.g. cold market sell-out): close open buyer windows
@@ -2325,10 +2372,15 @@ pub(super) fn tick_bot_trades(state: &mut WorldState) {
                         let Some((store_type, _)) = bot_store_state(bot) else {
                             return true;
                         };
-                        store_type != 1
+                        (store_type != 1 && store_type != 3)
                             || bot.dead
-                            || trade.package_sale
-                            || trade.revision != bot.market_revision.max(1)
+                            || (store_type == 3 && trade.package_sale)
+                            || (store_type == 1
+                                && bot
+                                    .afk_shop
+                                    .as_ref()
+                                    .map_or(trade.package_sale, |s| trade.package_sale != s.package_sale))
+                            || trade.revision != bot_store_revision(bot)
                     })
                     || state
                         .hot_world
@@ -2402,7 +2454,7 @@ fn open_bot_store(
     let Some((store_type, title)) = bot_store_state(&bot) else {
         return false;
     };
-    if store_type != 1 {
+    if store_type != 1 && store_type != 3 {
         return false;
     }
     let Some(bot_entity_id) = bot_entity(bot_id) else {
@@ -2419,6 +2471,141 @@ fn open_bot_store(
     let dy = f64::from(bsnap.y) - f64::from(ssnap.y);
     let dz = f64::from(bsnap.z) - f64::from(ssnap.z);
     if (dx * dx + dy * dy + dz * dz) > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE) {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    if let Some(afk_shop) = &bot.afk_shop {
+        let revision = afk_shop.revision.max(1);
+        if afk_shop.store_type == 3 {
+            let (visitor_items, locked) = store
+                .lock()
+                .ok()
+                .and_then(|st| {
+                    let ch = st.character_by_id(buyer_id)?;
+                    let locked: std::collections::HashSet<i64> = ch
+                        .items
+                        .iter()
+                        .filter(|it| {
+                            super::summon::is_pet_control_item_locked(state, &st, buyer_id, it.id)
+                        })
+                        .map(|it| it.id)
+                        .collect();
+                    Some((ch.items, locked))
+                })
+                .unwrap_or_default();
+            let mut rows = Vec::with_capacity(afk_shop.lines.len() * PS_LIST_BUY_F64_STRIDE);
+            for wanted in &afk_shop.lines {
+                if wanted.count <= 0 {
+                    continue;
+                }
+                let matched = visitor_items.iter().find(|it| {
+                    let kind = world_data
+                        .static_world
+                        .get_item_meta(it.self_id)
+                        .map(|m| m.kind.as_str());
+                    it.self_id == wanted.self_id
+                        && it.amount > 0
+                        && wanted.enchant >= 0
+                        && i32::from(it.enchant) == wanted.enchant
+                        && !l2_items_core::store_craft::is_restricted_store_item_with_pet(
+                            it.self_id,
+                            it.amount,
+                            it.equipped,
+                            i32::from(it.class2),
+                            kind,
+                            locked.contains(&it.id),
+                        )
+                        && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
+                });
+                let obj_id = matched.map_or(0i64, |it| it.id);
+                let wire = world_data.item_wire.get(&wanted.self_id);
+                let body_part = wire.map_or(0.0, |w| {
+                    if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                        f64::from(1u32 << w.slot)
+                    } else {
+                        0.0
+                    }
+                });
+                let class2 = wire.map_or(0.0, |w| f64::from(w.class2));
+                let ref_price = wire.map_or(0.0, |w| w.price);
+                rows.push(obj_id as f64);
+                rows.push(f64::from(wanted.self_id));
+                rows.push(f64::from(wanted.enchant));
+                rows.push(wanted.count as f64);
+                rows.push(ref_price);
+                rows.push(body_part);
+                rows.push(class2);
+                rows.push(wanted.price as f64);
+            }
+            if rows.is_empty() {
+                return false;
+            }
+            let merchant_adena = afk_shop.escrow_adena.max(0).saturating_add(bot.adena.max(0));
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.active_npc_shop = None;
+                session.active_npc_sell_shop = None;
+                session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+                    merchant_char_id: bot_id,
+                    revision,
+                    package_sale: false,
+                });
+            }
+            let msg_pkt = encode_private_store_buy_msg(bot_id as i32, &title);
+            let list_pkt =
+                encode_private_store_list_buy(bot_id as f64, merchant_adena as f64, &rows);
+            queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return true;
+        }
+        let mut rows = Vec::with_capacity(afk_shop.lines.len() * PS_LIST_SELL_F64_STRIDE);
+        for line in &afk_shop.lines {
+            if line.count <= 0 {
+                continue;
+            }
+            let wire = world_data.item_wire.get(&line.self_id);
+            let class2 = wire.map_or(0, |w| w.class2);
+            let body_part = wire.map_or(0.0, |w| {
+                if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                    f64::from(1u32 << w.slot)
+                } else {
+                    0.0
+                }
+            });
+            let ref_price = wire.map_or(0.0, |w| w.price);
+            let object_id = line.id;
+            rows.push(f64::from(class2));
+            rows.push(object_id as f64);
+            rows.push(f64::from(line.self_id));
+            rows.push(line.count as f64);
+            rows.push(f64::from(line.enchant.max(0)));
+            rows.push(body_part);
+            rows.push(line.price as f64);
+            rows.push(ref_price);
+        }
+        if rows.is_empty() {
+            return false;
+        }
+        let buyer_adena = store
+            .lock()
+            .ok()
+            .and_then(|st| st.character_by_id(buyer_id))
+            .map(|ch| total_adena(&ch.items))
+            .unwrap_or(0);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.active_npc_shop = None;
+            session.active_npc_sell_shop = None;
+            session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+                merchant_char_id: bot_id,
+                revision,
+                package_sale: afk_shop.package_sale,
+            });
+        }
+        let msg_pkt = encode_private_store_msg(bot_id as i32, &title);
+        let list_pkt =
+            encode_private_store_list_sell(bot_id as i32, afk_shop.package_sale, buyer_adena as f64, &rows);
+        queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return true;
     }
@@ -2502,8 +2689,9 @@ pub(super) fn on_bot_private_store_buy(
         || bot.dead
         || !state.sim.living.bot_visibility.is_tracked(seller_id)
         || trade.merchant_char_id != seller_id
-        || trade.revision != bot.market_revision.max(1)
+        || trade.revision != bot_store_revision(&bot)
         || trade.package_sale
+            != bot.afk_shop.as_ref().is_some_and(|s| s.package_sale)
         || !state
             .sessions
             .get(&conn_id)
@@ -2511,6 +2699,214 @@ pub(super) fn on_bot_private_store_buy(
     {
         clear_bot_trade(state, conn_id);
         reject(state, outbound);
+        return;
+    }
+    if let Some(afk_shop) = bot.afk_shop.clone().filter(|s| s.store_type == 1) {
+        if rows_flat.is_empty()
+            || !rows_flat.len().is_multiple_of(3)
+            || !l2_items_core::store_craft::store_row_count_allowed(12, (rows_flat.len() / 3) as i64)
+        {
+            reject(state, outbound);
+            return;
+        }
+        let Some(buyer_entity) = bot_entity(buyer_id) else {
+            reject(state, outbound);
+            return;
+        };
+        let Some(seller_entity) = bot_entity(seller_id) else {
+            clear_bot_trade(state, conn_id);
+            reject(state, outbound);
+            return;
+        };
+        let Some(ssnap) = state.hot_world.get_entity(seller_entity) else {
+            clear_bot_trade(state, conn_id);
+            reject(state, outbound);
+            return;
+        };
+        let Some(bsnap) = state.hot_world.get_entity(buyer_entity) else {
+            reject(state, outbound);
+            return;
+        };
+        if (bsnap.flags & FLAG_ALIVE) == 0 || (ssnap.flags & FLAG_ALIVE) == 0 {
+            clear_bot_trade(state, conn_id);
+            reject(state, outbound);
+            return;
+        }
+        let dx = f64::from(bsnap.x) - f64::from(ssnap.x);
+        let dy = f64::from(bsnap.y) - f64::from(ssnap.y);
+        let dz = f64::from(bsnap.z) - f64::from(ssnap.z);
+        if (dx * dx + dy * dy + dz * dz) > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE) {
+            clear_bot_trade(state, conn_id);
+            reject(state, outbound);
+            return;
+        }
+        let mut total: i64 = 0;
+        let mut added_mass = 0.0_f64;
+        let mut seen_obj = std::collections::HashSet::new();
+        let mut line_debits: Vec<(i64, i64)> = Vec::new();
+        let mut grants: Vec<AddItemSpec> = Vec::new();
+        let mut used_lines: Vec<i64> = afk_shop.lines.iter().map(|l| l.count).collect();
+        let mut bought_count_summary: Option<(i64, String)> = None;
+        for chunk in rows_flat.chunks_exact(3) {
+            let object_id = i64::from(chunk[0]);
+            let amount = i64::from(chunk[1]);
+            let unit_price = i64::from(chunk[2]);
+            if amount < 1 || unit_price < 0 || !seen_obj.insert(object_id) {
+                reject(state, outbound);
+                return;
+            }
+            let Some((li, line)) = afk_shop.lines.iter().enumerate().find(|(i, l)| {
+                l.id == object_id
+                    && l.price == unit_price
+                    && used_lines[*i] >= amount
+            }) else {
+                clear_bot_trade(state, conn_id);
+                reject(state, outbound);
+                return;
+            };
+            if line.self_id == 0
+                || line.self_id == ADENA_ITEM_ID
+                || !(0..=i32::from(i16::MAX)).contains(&line.enchant)
+            {
+                reject(state, outbound);
+                return;
+            }
+            if afk_shop.package_sale && amount != line.count {
+                reject(state, outbound);
+                return;
+            }
+            let Some(sub) = amount
+                .checked_mul(unit_price)
+                .filter(|&v| v > 0 && v <= i64::from(i32::MAX))
+            else {
+                reject(state, outbound);
+                return;
+            };
+            let Some(new_total) = total.checked_add(sub).filter(|&v| v <= i64::from(i32::MAX)) else {
+                reject(state, outbound);
+                return;
+            };
+            total = new_total;
+            used_lines[li] -= amount;
+            let wire = world_data.item_wire.get(&line.self_id);
+            let stackable = wire.map_or(line.stackable, |w| w.stackable);
+            let item_name = wire.map_or_else(|| line.name.clone(), |w| w.name.clone());
+            added_mass += wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0)
+                * (amount as f64);
+            line_debits.push((line.id, amount));
+            if bought_count_summary.is_none() {
+                bought_count_summary = Some((amount, item_name.clone()));
+            }
+            grants.push(AddItemSpec {
+                self_id: line.self_id,
+                name: item_name,
+                amount,
+                enchant: line.enchant.clamp(0, i32::from(i16::MAX)) as i16,
+                slot: line.slot,
+                stackable,
+            });
+        }
+        let all_empty = used_lines.iter().all(|&c| c <= 0);
+        if afk_shop.package_sale && !all_empty {
+            reject(state, outbound);
+            return;
+        }
+        let now_ms = state.epoch_now_ms();
+        state.sim.living.flush_persist_barrier();
+        let new_revision = {
+            let Ok(mut guard) = store.lock() else {
+                reject(state, outbound);
+                return;
+            };
+            let Some(buyer_ch) = guard.character_by_id(buyer_id) else {
+                reject(state, outbound);
+                return;
+            };
+            if total_adena(&buyer_ch.items) < total {
+                reject(state, outbound);
+                return;
+            }
+            let current_load: f64 = buyer_ch
+                .items
+                .iter()
+                .map(|it| {
+                    let mass = world_data
+                        .item_wire
+                        .get(&it.self_id)
+                        .map(|w| w.mass)
+                        .filter(|m| m.is_finite() && *m > 0.0)
+                        .unwrap_or(0.0);
+                    mass * (it.amount as f64)
+                })
+                .sum();
+            if current_load + added_mass > buyer_max_load + f64::EPSILON {
+                reject(state, outbound);
+                return;
+            }
+            match guard.settle_bot_afk_sell_store(
+                buyer_id,
+                seller_id,
+                afk_shop.shop_id,
+                afk_shop.revision,
+                total,
+                &line_debits,
+                &grants,
+                all_empty,
+                now_ms,
+            ) {
+                Ok(rev) => rev,
+                Err(err) => {
+                    eprintln!(
+                        "[afk-trade] sell settlement failed for shop {} (buyer {buyer_id}): {err}",
+                        afk_shop.shop_id
+                    );
+                    clear_bot_trade(state, conn_id);
+                    reject(state, outbound);
+                    return;
+                }
+            }
+        };
+        if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
+            bot_state.adena = bot_state.adena.saturating_add(total);
+            if let Some(shop) = bot_state.afk_shop.as_mut() {
+                for (line, &new_count) in shop.lines.iter_mut().zip(used_lines.iter()) {
+                    line.count = new_count;
+                }
+                shop.revision = new_revision;
+            }
+            if all_empty {
+                bot_state.afk_shop = None;
+                bot_state.merchant_title = None;
+                bot_state.activity = "resting".to_string();
+                bot_state.activity_started_ms = now_ms;
+                super::living_world::reset_bot_resolve_window(bot_state, now_ms);
+            }
+        }
+        if all_empty {
+            state.sim.living.shop_places.release(&format!("afk:{seller_id}"));
+        }
+        super::items::refresh_actor_equipment_and_stats(
+            world_data, store, state, conn_id, true, false, true, outbound,
+        );
+        let summary = if line_debits.len() == 1 {
+            let (amt, nm) = bought_count_summary.unwrap_or((0, String::new()));
+            format!("Bought {amt}x {nm} from {} for {total} Adena.", bot.name)
+        } else {
+            format!(
+                "Bought {} line(s) from {} for {total} Adena.",
+                line_debits.len(),
+                bot.name
+            )
+        };
+        let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
+        queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        if all_empty {
+            super::private_store::clear_viewer_windows(state, seller_id);
+            broadcast_bot_refresh(state, seller_id, outbound);
+        }
         return;
     }
     let Some(listing) = super::living_world::market_listing_for_bot(world_data, &bot) else {
@@ -2717,10 +3113,283 @@ pub(super) fn on_bot_private_store_buy(
     let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     if sold_out {
-        // Clear every viewer's stale window and refresh the merchant's visible
-        // actor state (store closed, standing up).
+        // Release the synthetic merchant's plaza slot, clear every viewer's stale
+        // window, and refresh visible actor state (store closed, standing up).
+        state.sim.living.shop_places.release(&format!("bot:{seller_id}"));
         super::private_store::clear_viewer_windows(state, seller_id);
         broadcast_bot_refresh(state, seller_id, outbound);
+    }
+}
+
+/// Settles a player sale into a bot merchant AFK buy store (type 3): validates
+/// line quotas/range/escrow/locks, consumes seller items, credits seller Adena,
+/// and persists updated line counts and escrow in `afk_trade_shops`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_bot_private_store_sell(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    seller_id: i64,
+    buyer_id: i64,
+    trade: &super::private_store::ActiveMerchantTrade,
+    rows_flat: &[i32],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let fail = encode_action_failed();
+    let reject = |state: &mut WorldState, outbound: &mut Vec<OutboundCmd>| {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    };
+    let Some(&idx) = state.sim.living.by_id.get(&buyer_id) else {
+        reject(state, outbound);
+        return;
+    };
+    let bot = state.sim.living.bots[idx].clone();
+    let Some((store_type, _)) = bot_store_state(&bot) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    let Some(afk_shop) = bot.afk_shop.clone().filter(|s| s.store_type == 3) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    if store_type != 3
+        || bot.dead
+        || !state.sim.living.bot_visibility.is_tracked(buyer_id)
+        || trade.merchant_char_id != buyer_id
+        || trade.revision != afk_shop.revision.max(1)
+        || trade.package_sale
+        || !state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.known_bots.contains(&buyer_id))
+    {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let Some(seller_entity) = bot_entity(seller_id) else {
+        reject(state, outbound);
+        return;
+    };
+    let Some(buyer_entity) = bot_entity(buyer_id) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    let Some(ssnap) = state.hot_world.get_entity(seller_entity) else {
+        reject(state, outbound);
+        return;
+    };
+    let Some(bsnap) = state.hot_world.get_entity(buyer_entity) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 || (bsnap.flags & FLAG_ALIVE) == 0 {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let dx = f64::from(ssnap.x) - f64::from(bsnap.x);
+    let dy = f64::from(ssnap.y) - f64::from(bsnap.y);
+    let dz = f64::from(ssnap.z) - f64::from(bsnap.z);
+    if (dx * dx + dy * dy + dz * dz) > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE) {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    if rows_flat.is_empty() || !rows_flat.len().is_multiple_of(4) {
+        reject(state, outbound);
+        return;
+    }
+    let (seller_items, locked_ids) = {
+        let Ok(st) = store.lock() else {
+            reject(state, outbound);
+            return;
+        };
+        let Some(ch) = st.character_by_id(seller_id) else {
+            reject(state, outbound);
+            return;
+        };
+        let locked: std::collections::HashSet<i64> = ch
+            .items
+            .iter()
+            .filter(|it| super::summon::is_pet_control_item_locked(state, &st, seller_id, it.id))
+            .map(|it| it.id)
+            .collect();
+        (ch.items, locked)
+    };
+    let mut remaining_quotas: Vec<i64> = afk_shop.lines.iter().map(|l| l.count).collect();
+    let mut seen_obj = std::collections::HashSet::new();
+    let mut sales: Vec<(usize, i64, i64, i64, String)> = Vec::new();
+    let mut total: i64 = 0;
+    for quad in rows_flat.chunks_exact(4) {
+        let object_id = i64::from(quad[0]);
+        if quad[1] <= 0 {
+            reject(state, outbound);
+            return;
+        }
+        let self_id = quad[1] as u32;
+        let amount = i64::from(quad[2]);
+        let unit_price = i64::from(quad[3]);
+        if amount < 1 || unit_price < 0 || !seen_obj.insert(object_id) {
+            reject(state, outbound);
+            return;
+        }
+        let Some(item) = seller_items.iter().find(|it| {
+            let kind = world_data
+                .static_world
+                .get_item_meta(it.self_id)
+                .map(|m| m.kind.as_str());
+            it.id == object_id
+                && it.self_id == self_id
+                && it.enchant >= 0
+                && it.amount >= amount
+                && !l2_items_core::store_craft::is_restricted_store_item_with_pet(
+                    it.self_id,
+                    it.amount,
+                    it.equipped,
+                    i32::from(it.class2),
+                    kind,
+                    locked_ids.contains(&it.id),
+                )
+                && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
+        }) else {
+            reject(state, outbound);
+            return;
+        };
+        let Some((li, line)) = afk_shop.lines.iter().enumerate().find(|(i, l)| {
+            l.self_id == self_id
+                && l.enchant >= 0
+                && l.enchant == i32::from(item.enchant)
+                && l.price == unit_price
+                && remaining_quotas[*i] >= amount
+        }) else {
+            clear_bot_trade(state, conn_id);
+            reject(state, outbound);
+            return;
+        };
+        let Some(sub) = amount
+            .checked_mul(unit_price)
+            .filter(|&v| v > 0 && v <= i64::from(i32::MAX))
+        else {
+            reject(state, outbound);
+            return;
+        };
+        let Some(new_total) = total.checked_add(sub).filter(|&v| v <= i64::from(i32::MAX)) else {
+            reject(state, outbound);
+            return;
+        };
+        total = new_total;
+        remaining_quotas[li] -= amount;
+        let name = world_data
+            .item_wire
+            .get(&self_id)
+            .map_or_else(|| line.name.clone(), |w| w.name.clone());
+        sales.push((li, line.id, object_id, amount, name));
+    }
+    let from_escrow = total.min(afk_shop.escrow_adena.max(0));
+    let from_wallet = total - from_escrow;
+    if bot.adena.max(0) < from_wallet {
+        reject(state, outbound);
+        return;
+    }
+    let line_debits: Vec<(i64, i64)> = sales.iter().map(|&(_, line_id, _, amount, _)| (line_id, amount)).collect();
+    let consumes: Vec<(i64, u32, i16, i64, bool)> = sales
+        .iter()
+        .filter_map(|&(li, _, object_id, amount, _)| {
+            let item = seller_items.iter().find(|it| it.id == object_id)?;
+            let stackable = world_data
+                .item_wire
+                .get(&item.self_id)
+                .map_or(afk_shop.lines[li].stackable, |w| w.stackable);
+            Some((object_id, item.self_id, item.enchant, amount, stackable))
+        })
+        .collect();
+    if consumes.len() != sales.len() {
+        reject(state, outbound);
+        return;
+    }
+    let now_ms = state.epoch_now_ms();
+    let all_empty = remaining_quotas.iter().all(|&c| c <= 0);
+    let new_escrow = afk_shop.escrow_adena.saturating_sub(from_escrow);
+    state.sim.living.flush_persist_barrier();
+    let new_revision = {
+        let Ok(mut guard) = store.lock() else {
+            reject(state, outbound);
+            return;
+        };
+        match guard.settle_bot_afk_buy_store(
+            seller_id,
+            buyer_id,
+            afk_shop.shop_id,
+            afk_shop.revision,
+            total,
+            from_escrow,
+            from_wallet,
+            &line_debits,
+            &consumes,
+            all_empty,
+            now_ms,
+        ) {
+            Ok(rev) => rev,
+            Err(err) => {
+                eprintln!(
+                    "[afk-trade] buy settlement failed for shop {} (seller {seller_id}): {err}",
+                    afk_shop.shop_id
+                );
+                clear_bot_trade(state, conn_id);
+                reject(state, outbound);
+                return;
+            }
+        }
+    };
+    if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
+        if from_wallet > 0 {
+            bot_state.adena = bot_state.adena.saturating_sub(from_wallet);
+        }
+        if let Some(shop) = bot_state.afk_shop.as_mut() {
+            shop.escrow_adena = new_escrow;
+            for (line, &new_count) in shop.lines.iter_mut().zip(remaining_quotas.iter()) {
+                line.count = new_count;
+            }
+            shop.revision = new_revision;
+        }
+        if all_empty {
+            bot_state.afk_shop = None;
+            bot_state.merchant_title = None;
+            bot_state.activity = "resting".to_string();
+            bot_state.activity_started_ms = now_ms;
+            super::living_world::reset_bot_resolve_window(bot_state, now_ms);
+        }
+    }
+    if all_empty {
+        state.sim.living.shop_places.release(&format!("afk:{buyer_id}"));
+    }
+    super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, false, true, outbound,
+    );
+    let summary = if sales.len() == 1 {
+        format!(
+            "Sold {}x {} to {} for {} Adena.",
+            sales[0].3, sales[0].4, bot.name, total
+        )
+    } else {
+        format!(
+            "Sold {} line(s) to {} for {} Adena.",
+            sales.len(),
+            bot.name,
+            total
+        )
+    };
+    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+    if all_empty {
+        super::private_store::clear_viewer_windows(state, buyer_id);
+        broadcast_bot_refresh(state, buyer_id, outbound);
     }
 }
 
@@ -2757,7 +3426,9 @@ pub(super) fn handle_bot_click(
         let bot = &state.sim.living.bots[idx];
         // A merchant whose store sold out still opens/answers as a merchant
         // (ActionFailed), rather than falling through to an attack.
-        (bot.dead, bot.level, bot.merchant_title.is_some())
+        let is_merchant =
+            bot.afk_shop.is_some() || bot.merchant_title.is_some() || bot_store_state(bot).is_some();
+        (bot.dead, bot.level, is_merchant)
     });
     let Some((bot_dead, bot_level, is_merchant)) = bot_info else {
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -3235,6 +3906,7 @@ pub(super) mod tests {
             observing_raid: None,
             route: Vec::new(),
             extra_stats: serde_json::Map::new(),
+            afk_shop: None,
         }
     }
 
@@ -6272,5 +6944,449 @@ pub(super) mod tests {
         ));
         assert_eq!(out_rel & 0x18000, 0x10000);
         assert_eq!(out_aa, 1);
+    }
+
+    #[test]
+    fn crafting_bot_with_open_craft_shop_advertises_recipe_shop_msg() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut bot = make_test_bot(&world, 56, 81820, 148080, -3466);
+        bot.activity = "crafting".to_string();
+        bot.target_x = 82000;
+        bot.target_y = 148200;
+        bot.extra_stats.insert(
+            "craftShop".to_string(),
+            serde_json::json!({ "town": "Giran", "open": true, "title": "OracleCraft" }),
+        );
+        assert_eq!(bot_store_state(&bot), Some((5, "OracleCraft".to_string())));
+        assert_eq!(store_type_for_bot(&bot), 5);
+        assert!(!bot_wants_move(&bot), "seated crafter must not walk");
+        let pkt = encode_store_msg(bot.id as i32, 5, "OracleCraft");
+        assert_eq!(pkt[0], 0xdb, "type-5 craft shop must encode RecipeShopMsg (0xdb)");
+
+        // Negative control: closed craftShop does not advertise or block movement.
+        bot.extra_stats.insert(
+            "craftShop".to_string(),
+            serde_json::json!({ "town": "Giran", "open": false, "title": "Closed" }),
+        );
+        assert_eq!(bot_store_state(&bot), None);
+        assert_eq!(store_type_for_bot(&bot), 0);
+        assert!(bot_wants_move(&bot));
+    }
+
+    #[test]
+    fn afk_trade_shop_type1_and_type3_advertise_open_and_settle() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        fn extract_opcodes(cmds: &[OutboundCmd]) -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(_, packet) => {
+                        super::super::unframe_body(packet).ok().and_then(|b| b.first().copied())
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("afk-type1-type3");
+        let _dir_guard = DropDir(dir.clone());
+        let db_path = dir.join("world.sqlite");
+        let _bot_owner_id = {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('bot_afk_vis_1', 'pw')", []).unwrap();
+            conn.execute(
+                "INSERT INTO characters (id, username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
+                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 56, 4, 0, 0, 0, 0, 81220, 147900, -3466, 900, 900, 400, 400, 15422851, 0)",
+                [BOT_ID],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO bot_life_state (characterId, accountName, characterName, level, exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, statsJson, updatedAt)
+                 VALUES (?1, 'bot_afk_vis_1', 'AfkVisBot', 40, 15422851, 0, 0, 'dwarf', 'Giran', 's', 'merchant', 'hot', 81220, 147900, -3466, 900, 900, 400, 400, '{}', 10000000)",
+                [BOT_ID],
+            )
+            .unwrap();
+            BOT_ID
+        };
+        let player_id = {
+            let mut guard = store.lock().unwrap();
+            guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+            guard.ensure_account("headless_1", "pw").unwrap();
+            guard
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "Visitor".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 500.0,
+                    max_hp: 500.0,
+                    mp: 200.0,
+                    max_mp: 200.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    loc_x: 81200,
+                    loc_y: 147900,
+                    loc_z: -3466,
+                    starter_items: vec![
+                        NewItemSpec {
+                            self_id: ADENA_ITEM_ID,
+                            name: "Adena".to_string(),
+                            amount: 50_000,
+                            equipped: false,
+                            slot: 0,
+                            class1: 0,
+                            class2: 0,
+                        },
+                        NewItemSpec {
+                            self_id: 1864,
+                            name: "Stem".to_string(),
+                            amount: 10,
+                            equipped: false,
+                            slot: 0,
+                            class1: 3,
+                            class2: 0,
+                        },
+                    ],
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap()
+                .id
+        };
+        let now = 10_000_000i64;
+        let (sell_shop_id, sell_line1_id, sell_line2_id) = {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 1, 'active', 'AfkSell', 'Giran', 81220, 147900, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+                rusqlite::params![BOT_ID, now],
+            )
+            .unwrap();
+            let sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, sourceObjectId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 9001, 1865, 'Varnish', 5, 5, 200, 0, 0, 1, ?2, ?2)",
+                rusqlite::params![sid, now],
+            )
+            .unwrap();
+            let l1 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, sourceObjectId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 9002, 1866, 'Suede', 4, 4, 100, 0, 0, 1, ?2, ?2)",
+                rusqlite::params![sid, now],
+            )
+            .unwrap();
+            let l2 = conn.last_insert_rowid();
+            (sid, l1, l2)
+        };
+
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, 81220, 147900, -3466, None);
+        let _visitor = add_live_player(
+            &mut state, &world, player_id, 9, "Visitor", 81200, 147900, -3466,
+        );
+        state.sessions.get_mut(&9).unwrap().known_bots.insert(BOT_ID);
+
+        // --- Type 1 (sell store): 0x9c + 0x9b + multi-line atomic buy settlement ---
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.activity = "merchant".to_string();
+            bot.afk_shop = Some(super::super::living_world::AfkBotShop {
+                shop_id: sell_shop_id,
+                store_type: 1,
+                title: "AfkSell".to_string(),
+                package_sale: false,
+                escrow_adena: 0,
+                revision: 1,
+                lines: vec![
+                    crate::persistence::AfkTradeLineRow {
+                        id: sell_line1_id,
+                        shop_id: sell_shop_id,
+                        source_object_id: None,
+                        self_id: 1865,
+                        name: "Varnish".to_string(),
+                        count: 5,
+                        initial_count: 5,
+                        price: 200,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                    crate::persistence::AfkTradeLineRow {
+                        id: sell_line2_id,
+                        shop_id: sell_shop_id,
+                        // Intentionally equals sell_line1_id to verify wire object_id uses unique line.id.
+                        source_object_id: Some(sell_line1_id),
+                        self_id: 1866,
+                        name: "Suede".to_string(),
+                        count: 4,
+                        initial_count: 4,
+                        price: 100,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                ],
+            });
+        }
+        assert_eq!(store_type_for_bot(&state.sim.living.bots[0]), 1);
+        let mut out = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out));
+        let opcodes = extract_opcodes(&out);
+        assert!(opcodes.contains(&0x9c), "sell store must emit 0x9c: {opcodes:?}");
+        assert!(opcodes.contains(&0x9b), "sell store must emit 0x9b: {opcodes:?}");
+        // Decode 0x9b payload directly so wire object_id uses unique line.id (not colliding source_object_id).
+        let wire_obj_ids: Vec<i32> = out
+            .iter()
+            .find_map(|cmd| match cmd {
+                OutboundCmd::Send(_, packet) => {
+                    let body = super::super::unframe_body(packet).ok()?;
+                    if body.first().copied() != Some(0x9b) || body.len() < 17 {
+                        return None;
+                    }
+                    let count = i32::from_le_bytes(body[13..17].try_into().ok()?) as usize;
+                    let mut ids = Vec::with_capacity(count);
+                    for i in 0..count {
+                        let base = 17 + i * 34;
+                        if base + 8 > body.len() {
+                            return None;
+                        }
+                        ids.push(i32::from_le_bytes(body[base + 4..base + 8].try_into().ok()?));
+                    }
+                    Some(ids)
+                }
+                _ => None,
+            })
+            .expect("must decode 0x9b PrivateStoreListSell rows");
+        let s1 = sell_line1_id as i32;
+        let s2 = sell_line2_id as i32;
+        assert_eq!(
+            wire_obj_ids,
+            vec![s1, s2],
+            "0x9b must emit distinct afk_trade_lines.id values, not colliding source_object_id"
+        );
+        let trade = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+
+        // Negative controls on type-1 sell store: duplicate object_id & wrong price.
+        let mut bad_dup = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
+            &[wire_obj_ids[0], 1, 200, wire_obj_ids[0], 1, 200], &mut bad_dup,
+        );
+        assert!(extract_opcodes(&bad_dup).contains(&0x25), "duplicate object_id must be rejected");
+        let mut bad_price = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
+            &[wire_obj_ids[0], 1, 199], &mut bad_price,
+        );
+        assert!(extract_opcodes(&bad_price).contains(&0x25), "wrong price must be rejected");
+
+        // Re-open after negative clear and execute valid 2-line buy (total = 2*200 + 3*100 = 700).
+        let mut out_reopen = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_reopen));
+        let trade = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        let mut buy_out = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
+            &[wire_obj_ids[0], 2, 200, wire_obj_ids[1], 3, 100], &mut buy_out,
+        );
+        assert!(!extract_opcodes(&buy_out).contains(&0x25), "valid buy must not emit ActionFailed");
+        let shop_after_buy = state.sim.living.bots[0].afk_shop.as_ref().unwrap();
+        assert_eq!(shop_after_buy.lines[0].count, 3);
+        assert_eq!(shop_after_buy.lines[1].count, 1);
+        assert_eq!(shop_after_buy.revision, 2, "multi-line buy must bump revision exactly once");
+        assert_eq!(state.sim.living.bots[0].adena, 700);
+        // Verify SQLite state matches runtime exactly.
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            let (db_rev, db_status): (i64, String) = conn
+                .query_row("SELECT revision, status FROM afk_trade_shops WHERE id = ?1", [sell_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            assert_eq!(db_rev, 2, "SQLite revision must match runtime (single +1)");
+            assert_eq!(db_status, "active");
+            let c1: i64 = conn.query_row("SELECT count FROM afk_trade_lines WHERE id = ?1", [sell_line1_id], |r| r.get(0)).unwrap();
+            let c2: i64 = conn.query_row("SELECT count FROM afk_trade_lines WHERE id = ?1", [sell_line2_id], |r| r.get(0)).unwrap();
+            assert_eq!((c1, c2), (3, 1));
+        }
+        let buyer_adena = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|it| it.self_id == ADENA_ITEM_ID)
+            .map(|it| it.amount)
+            .sum::<i64>();
+        assert_eq!(buyer_adena, 49_300);
+
+        // Package-sale negative control (partial buy fails) + positive control (full package succeeds).
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("UPDATE afk_trade_shops SET packageSale = 1 WHERE id = ?1", [sell_shop_id]).unwrap();
+            let shop = state.sim.living.bots[0].afk_shop.as_mut().unwrap();
+            shop.package_sale = true;
+        }
+        let mut out_pkg = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_pkg));
+        let trade_pkg = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        let mut bad_pkg = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg,
+            &[s1, 1, 200], &mut bad_pkg,
+        );
+        assert!(extract_opcodes(&bad_pkg).contains(&0x25), "partial package_sale buy must fail");
+        let mut out_pkg_ok = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_pkg_ok));
+        let trade_pkg_ok = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        state.sim.living.shop_places.init_town("Giran", &[81220, 147900, -3466]).unwrap();
+        state.sim.living.shop_places.occupy(&format!("afk:{BOT_ID}"), "Giran", 81220.0, 147900.0);
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 0);
+        let mut good_pkg = Vec::new();
+        on_bot_private_store_buy(
+            &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg_ok,
+            &[s1, 3, 200, s2, 1, 100], &mut good_pkg,
+        );
+        assert!(!extract_opcodes(&good_pkg).contains(&0x25), "full package_sale buy must succeed");
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 1, "filled type-1 shop must release plaza slot");
+        assert!(state.sim.living.bots[0].afk_shop.is_none(), "sold-out package shop must clear afk_shop");
+        assert_eq!(state.sim.living.bots[0].activity, "resting", "sold-out package shop must transition to resting");
+        assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "sold-out package shop must close");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            let (st_str, closed_at): (String, Option<i64>) = conn
+                .query_row("SELECT status, closedAt FROM afk_trade_shops WHERE id = ?1", [sell_shop_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            let act: String = conn
+                .query_row("SELECT activity FROM bot_life_state WHERE characterId = ?1", [BOT_ID], |r| r.get(0))
+                .unwrap();
+            assert_eq!(st_str, "filled");
+            assert!(closed_at.is_some());
+            assert_eq!(act, "resting");
+        }
+
+        // --- Type 3 (buy store): 0xb9 + 0xb8 + atomic sell settlement ---
+        let (buy_shop_id, buy_line_id) = {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("UPDATE afk_trade_shops SET status = 'closed' WHERE id = ?1", [sell_shop_id]).unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 3, 'active', 'AfkBuy', 'Giran', 81220, 147900, -3466, 0, '{}', 0, 1000, 1, ?2, ?2, 'shop', 0)",
+                rusqlite::params![BOT_ID, now],
+            )
+            .unwrap();
+            let sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'Stem', 4, 4, 150, 0, 0, 1, ?2, ?2)",
+                rusqlite::params![sid, now],
+            )
+            .unwrap();
+            (sid, conn.last_insert_rowid())
+        };
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.activity = "merchant".to_string();
+            bot.adena = 100;
+            bot.afk_shop = Some(super::super::living_world::AfkBotShop {
+                shop_id: buy_shop_id,
+                store_type: 3,
+                title: "AfkBuy".to_string(),
+                package_sale: false,
+                escrow_adena: 1000,
+                revision: 1,
+                lines: vec![crate::persistence::AfkTradeLineRow {
+                    id: buy_line_id,
+                    shop_id: buy_shop_id,
+                    source_object_id: None,
+                    self_id: 1864,
+                    name: "Stem".to_string(),
+                    count: 4,
+                    initial_count: 4,
+                    price: 150,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                }],
+            });
+        }
+        assert_eq!(store_type_for_bot(&state.sim.living.bots[0]), 3);
+        let mut out_buy = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_buy));
+        let opcodes_buy = extract_opcodes(&out_buy);
+        assert!(opcodes_buy.contains(&0xb9), "buy store must emit 0xb9: {opcodes_buy:?}");
+        assert!(opcodes_buy.contains(&0xb8), "buy store must emit 0xb8: {opcodes_buy:?}");
+        let stem_obj_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id)
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|it| it.self_id == 1864)
+            .unwrap()
+            .id;
+        let trade_buy = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+
+        // Negative control: selling more than line quota fails.
+        let mut bad_qty = Vec::new();
+        on_bot_private_store_sell(
+            &world, &store, &mut state, 9, player_id, BOT_ID, &trade_buy,
+            &[stem_obj_id as i32, 1864, 5, 150], &mut bad_qty,
+        );
+        assert!(extract_opcodes(&bad_qty).contains(&0x25), "exceeding buy quota must fail");
+
+        let mut out_buy2 = Vec::new();
+        assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_buy2));
+        let trade_buy2 = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        state.sim.living.shop_places.occupy(&format!("afk:{BOT_ID}"), "Giran", 81220.0, 147900.0);
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 0);
+        let mut sell_out = Vec::new();
+        on_bot_private_store_sell(
+            &world, &store, &mut state, 9, player_id, BOT_ID, &trade_buy2,
+            &[stem_obj_id as i32, 1864, 4, 150], &mut sell_out,
+        );
+        assert!(!extract_opcodes(&sell_out).contains(&0x25), "valid sell must not emit ActionFailed");
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 1, "filled shop must release plaza slot");
+        assert!(state.sim.living.bots[0].afk_shop.is_none(), "filled shop must clear afk_shop");
+        assert_eq!(state.sim.living.bots[0].activity, "resting", "filled shop must transition out of merchant");
+        assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "filled shop must close");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            let (db_rev, db_status, db_escrow, closed_at): (i64, String, i64, Option<i64>) = conn
+                .query_row(
+                    "SELECT revision, status, escrowAdena, closedAt FROM afk_trade_shops WHERE id = ?1",
+                    [buy_shop_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .unwrap();
+            let act: String = conn
+                .query_row("SELECT activity FROM bot_life_state WHERE characterId = ?1", [BOT_ID], |r| r.get(0))
+                .unwrap();
+            assert_eq!((db_rev, db_status.as_str(), db_escrow), (2, "filled", 400));
+            assert!(closed_at.is_some());
+            assert_eq!(act, "resting");
+        }
+        let seller_adena = store
+            .lock()
+            .unwrap()
+            .character_by_id(player_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|it| it.self_id == ADENA_ITEM_ID)
+            .map(|it| it.amount)
+            .sum::<i64>();
+        assert_eq!(seller_adena, 49_200, "seller Adena must increase by 600 after type-3 buy-store sale");
     }
 }
