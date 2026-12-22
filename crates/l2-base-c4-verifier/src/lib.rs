@@ -8,10 +8,12 @@
 pub mod checker;
 pub mod ci_guard;
 pub mod cli;
+pub mod oracles;
 pub mod perf;
 pub mod registry;
 pub mod report;
 pub mod selftest;
 pub mod server_harness;
 pub mod smokes;
+pub mod strict;
 pub mod wire_client;

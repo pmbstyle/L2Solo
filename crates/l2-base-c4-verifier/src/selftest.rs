@@ -19,10 +19,16 @@ use crate::ci_guard::{
     find_non_prod_line_ranges, lex_rust_source, lint_rust_file_source, parse_unified_zero_diff,
     run_domain_static_lint, ClippyVerdict,
 };
-use crate::cli::{parse_args, SmokeSuite};
+use crate::cli::{parse_args, SmokeSuite, MAX_TIMEOUT_MS};
+use crate::oracles::{
+    check_rule_coverage_with_root, scan_unwired_rules_core, strip_rust_comments_strings_and_tests,
+    OracleCheck, OracleModuleResult, OracleStatus, OracleSuiteResult, RuleCoverageAuditResult,
+    UnwiredRulesScanResult, RULE_COVERAGE_MATRIX,
+};
 use crate::perf::{validate_perf_snapshot, LivePerfResult, PerfMetrics};
 use crate::registry::{base_c4_subsystems, validate_subsystem_registry, RegistryCounts, RegistryValidation};
 use crate::report::{format_human_report, FullReport, Pillar3, Pillars, ReportOptions};
+use crate::strict::{evaluate_strict_outcome, STRICT_MAX_P95_MS};
 
 /// JSON output returned by `--selftest`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -811,6 +817,457 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         Ok(())
     })?;
 
+    // 8. --strict CLI parsing & --timeout-ms upper bound.
+    check("cli.strict_and_timeout_cap", &mut checks, || {
+        let cwd = Path::new("/tmp");
+        let ok = parse_args(["--strict", "--timeout-ms", "15000", "--skip-formal"], cwd)?;
+        if !ok.strict || ok.mode != "strict" || ok.timeout_ms != 15_000 || !ok.skip_formal {
+            return Err(format!("unexpected parsed strict opts: {ok:?}"));
+        }
+        let max_str = MAX_TIMEOUT_MS.to_string();
+        let at_cap = parse_args(["--strict", "--timeout-ms", &max_str], cwd)?;
+        if at_cap.timeout_ms != MAX_TIMEOUT_MS {
+            return Err("expected MAX_TIMEOUT_MS to be accepted".to_string());
+        }
+        let over = (MAX_TIMEOUT_MS + 1).to_string();
+        if parse_args(["--strict", "--timeout-ms", &over], cwd).is_ok() {
+            return Err("expected --timeout-ms above MAX_TIMEOUT_MS to be rejected".to_string());
+        }
+        for bad in [
+            vec!["--strict", "--selftest"],
+            vec!["--strict", "--ci-guard"],
+            vec!["--strict", "--clippy-diff"],
+            vec!["--strict", "--ci-smoke", "--binary", "/tmp/l2-server"],
+            vec!["--selftest", "--ci-smoke", "--binary", "/tmp/l2-server"],
+            vec!["--strict", "--binary", "/tmp/l2-server"],
+            vec!["--strict", "--suite", "exp"],
+        ] {
+            if parse_args(bad, cwd).is_ok() {
+                return Err("expected conflicting/disallowed flags to be rejected".to_string());
+            }
+        }
+        Ok(())
+    })?;
+
+    // 8. RULE_COVERAGE_MATRIX covers 100% of real conformance-report.json non-pass rules + negative control.
+    check("oracles.rule_coverage_matrix_complete", &mut checks, || {
+        let report_path = repo_root
+            .join("verification")
+            .join("c4")
+            .join("conformance")
+            .join("conformance-report.json");
+        let raw = fs::read_to_string(&report_path)
+            .map_err(|e| format!("read {}: {e}", report_path.display()))?;
+        let val: Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("parse {}: {e}", report_path.display()))?;
+        let conf = parse_conformance_report(&val, false);
+        let audit = check_rule_coverage_with_root(&conf, repo_root);
+        if !audit.ok {
+            return Err(format!(
+                "RULE_COVERAGE_MATRIX incomplete: uncovered={:?}, dup={:?}, stale={:?}, missing_lean={:?}",
+                audit.uncovered_rules,
+                audit.duplicate_matrix_entries,
+                audit.stale_matrix_entries,
+                audit.missing_lean_targets
+            ));
+        }
+        if audit.total_non_pass != RULE_COVERAGE_MATRIX.len() {
+            return Err(format!(
+                "expected {} matrix entries to match {} non-pass rules",
+                RULE_COVERAGE_MATRIX.len(),
+                audit.total_non_pass
+            ));
+        }
+        // Negative control: adding an unknown unsupported rule MUST fail coverage check.
+        let mut fake = conf;
+        fake.unsupported_rules.push("synthetic.uncovered.rule".to_string());
+        let neg = check_rule_coverage_with_root(&fake, repo_root);
+        if neg.ok || !neg.uncovered_rules.contains(&"synthetic.uncovered.rule".to_string()) {
+            return Err("negative control failed: uncovered rule was not flagged".to_string());
+        }
+        Ok(())
+    })?;
+
+    // 9. scan_unwired_rules_core: positive wired + negative unwired + ignores #[cfg(test)]/any(test)/impl/br#""#/comments/strings.
+    check("oracles.scan_unwired_rules_core_controls", &mut checks, || {
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "l2-verifier-wiring-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+        let _guard = TempDirGuard(base.clone());
+
+        let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let server_dir = base.join("crates/l2-server/src");
+        let bots_dir = server_dir.join("game_server/bots");
+        fs::create_dir_all(&rules_dir).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&bots_dir).map_err(|e| e.to_string())?;
+
+        fs::write(
+            rules_dir.join("lib.rs"),
+            "pub fn wired_alpha() -> i32 { 1 }\n\
+             pub fn wired_imported_alias() -> i32 { 12 }\n\
+             pub fn unwired_beta() -> i32 { 2 }\n\
+             pub fn test_only_gamma() -> i32 { 3 }\n\
+             pub fn comment_only_delta() -> i32 { 4 }\n\
+             pub fn bot_only_epsilon() -> i32 { 5 }\n\
+             pub fn clamp_pet_recovery_percent() -> i32 { 6 }\n\
+             pub fn unused_import_eta() -> i32 { 7 }\n\
+             pub struct Foo;\n\
+             impl Foo {\n\
+               pub fn as_str(&self) -> &'static str { \"x\" }\n\
+             }\n\
+             #[cfg(test)]\n\
+             mod tests {\n\
+               pub fn ignored_test_fn() -> i32 { 9 }\n\
+             }\n\
+             #[cfg(all(test, feature = \"extra\"))]\n\
+             mod all_tests {\n\
+               pub fn ignored_all_test_fn() -> i32 { 10 }\n\
+             }\n\
+             #[cfg(any(test, feature = \"extra\"))]\n\
+             pub fn kept_any_test_fn() -> i32 { 11 }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            bots_dir.join("bot_visibility.rs"),
+            "pub fn bot_check() { let _ = l2_c4_rules_core::bot_only_epsilon(); }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            server_dir.join("main.rs"),
+            "use l2_c4_rules_core::{\n\
+               wired_imported_alias as my_alias,\n\
+               unused_import_eta,\n\
+             };\n\
+             fn call_it() { let _ = l2_c4_rules_core::wired_alpha(); let _ = my_alias(); }\n\
+             fn wrong_crate() { let _ = l2_cold_world_core::resurrect::clamp_pet_recovery_percent(); }\n\
+             // l2_c4_rules_core::comment_only_delta()\n\
+             fn msg() -> &'static str { \"l2_c4_rules_core::comment_only_delta\" }\n\
+             fn raw_bytes() -> &'static [u8] { br#\"l2_c4_rules_core::comment_only_delta\"# }\n\
+             fn unrelated() -> &'static str { \"x\".as_str() }\n\
+             #[cfg(test)]\n\
+             mod tests {\n\
+               fn use_test_only() { let _ = l2_c4_rules_core::test_only_gamma(); }\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        let cleaned = strip_rust_comments_strings_and_tests(
+            "pub fn a() {}\n\
+             let b = br#\"hidden_ident\"#;\n\
+             pub struct World {\n\
+               #[cfg(test)]\n\
+               pub sieges: Vec<CastleState>,\n\
+               pub count: usize,\n\
+             }\n\
+             pub fn hash64() -> u64 { 0 }\n\
+             #[cfg(all(test, foo))]\n\
+             mod t { pub fn c() {} }\n\
+             #[cfg(all(test))]\n\
+             fn d() {}\n\
+             #[cfg(test)]\n\
+             fn arr_hdr(buf: &[u8; 8]) { hidden_arr_body(); }\n\
+             #[cfg(any(test, foo))]\n\
+             pub fn kept() {}\n\
+             #[cfg(all(any(feature = \"bots\", test), unix))]\n\
+             pub fn kept_nested_any() {}\n\
+             #[cfg(all(feature = \"bots\", not(any(windows, test))))]\n\
+             pub fn kept_nested_not() {}\n",
+        );
+        for forbidden in ["fn c(", "fn d(", "hidden_ident", "hidden_arr_body", "pub sieges:"] {
+            if cleaned.contains(forbidden) {
+                return Err(format!(
+                    "strip_rust_comments_strings_and_tests failed to strip '{forbidden}': {cleaned}"
+                ));
+            }
+        }
+        for required in ["fn a(", "fn hash64(", "pub count: usize,", "fn kept(", "fn kept_nested_any(", "fn kept_nested_not("] {
+            if !cleaned.contains(required) {
+                return Err(format!(
+                    "strip_rust_comments_strings_and_tests wrongly stripped '{required}': {cleaned}"
+                ));
+            }
+        }
+
+        let res = scan_unwired_rules_core(&base);
+        if res.error.is_some() || res.ok {
+            return Err(format!("expected ok=false with no scan error, got {res:?}"));
+        }
+        let unwired_names: Vec<&str> = res.unwired.iter().map(|u| u.name.as_str()).collect();
+        if res.wired_count != 2 || res.total_pub_fns != 9 {
+            return Err(format!("expected 2/9 wired (qualified + aliased import; excluded wrong-crate, unused import, bots, impl, cfg(all)), got {res:?}"));
+        }
+        for expected in [
+            "unwired_beta",
+            "test_only_gamma",
+            "comment_only_delta",
+            "bot_only_epsilon",
+            "clamp_pet_recovery_percent",
+            "unused_import_eta",
+            "kept_any_test_fn",
+        ] {
+            if !unwired_names.contains(&expected) {
+                return Err(format!("missing expected unwired fn '{expected}' in {unwired_names:?}"));
+            }
+        }
+        if unwired_names.contains(&"ignored_test_fn")
+            || unwired_names.contains(&"ignored_all_test_fn")
+            || unwired_names.contains(&"as_str")
+            || unwired_names.contains(&"wired_alpha")
+            || unwired_names.contains(&"wired_imported_alias")
+        {
+            return Err(format!("unexpected fn in unwired list: {unwired_names:?}"));
+        }
+        Ok(())
+    })?;
+
+    // 10. evaluate_strict_outcome: SKIPPED/UNAVAILABLE fails, p95 > 25ms fails, never short-circuits, 100% green passes.
+    check("strict.evaluate_strict_outcome_controls", &mut checks, || {
+        let clean_build = BuildCheckResult {
+            status: "PASS".to_string(),
+            build_ok: true,
+            build_args: vec![],
+            build_duration_ms: 0,
+            binary_path: String::new(),
+            bot_crate_check: crate::checker::BotCrateCheck {
+                ok: true,
+                leaked_crates: vec![],
+                checked_crates: vec![],
+                error: None,
+            },
+            verifier_bot_crate_check: None,
+            error: None,
+        };
+        let green_formal = |name: &str| FormalCheckResult {
+            name: name.to_string(),
+            status: "PASS".to_string(),
+            reason: "ok".to_string(),
+            summary: None,
+            exit_code: Some(0),
+        };
+        let skipped_formal = |name: &str| FormalCheckResult {
+            name: name.to_string(),
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: "skipped".to_string(),
+            summary: None,
+            exit_code: None,
+        };
+        let green_p1 = Pillar1Result {
+            status: "PASS".to_string(),
+            conformance: ConformanceReportResult {
+                ok: true,
+                ..ConformanceReportResult::default()
+            },
+            lean: green_formal("lean-c4-spec"),
+        };
+        let green_cov = RuleCoverageAuditResult {
+            ok: true,
+            total_non_pass: 0,
+            covered: 0,
+            uncovered_rules: vec![],
+            duplicate_matrix_entries: vec![],
+            stale_matrix_entries: vec![],
+            missing_lean_targets: vec![],
+            by_pillar: std::collections::BTreeMap::new(),
+        };
+        let green_wiring = UnwiredRulesScanResult {
+            ok: true,
+            total_pub_fns: 1,
+            wired_count: 1,
+            unwired: vec![],
+            error: None,
+        };
+        let green_formal_suite = FormalChecksResult {
+            status: "PASS".to_string(),
+            runner_configured: true,
+            discovered: FormalDiscovered::default(),
+            kani: vec![green_formal("kani:proto")],
+            tla: vec![green_formal("tla:trade")],
+        };
+        let green_oracles = OracleSuiteResult {
+            ok: true,
+            total_elapsed_ms: 10,
+            pass_count: 1,
+            fail_count: 0,
+            gap_count: 0,
+            modules: vec![OracleModuleResult {
+                module: "m".to_string(),
+                groups: vec!["g".to_string()],
+                elapsed_ms: 10,
+                pass_count: 1,
+                fail_count: 0,
+                gap_count: 0,
+                checks: vec![OracleCheck {
+                    id: "c1".to_string(),
+                    group: "g".to_string(),
+                    status: OracleStatus::Pass,
+                    issue_ref: None,
+                    rule_id: None,
+                    message: "ok".to_string(),
+                    evidence: None,
+                }],
+                server_log_tail: None,
+            }],
+        };
+        let green_perf = LivePerfResult {
+            status: "PASS".to_string(),
+            reason: None,
+            errors: vec![],
+            metrics: Some(PerfMetrics {
+                tick_count: Some(20),
+                avg_ms: Some(1.0),
+                p95_ms: Some(STRICT_MAX_P95_MS - 1.0),
+                max_ms: Some(5.0),
+                bots_count: Some(0),
+                slow_ticks: Some(0),
+                tick_hz: Some(20),
+                bots_enabled: Some(false),
+            }),
+            observe_ms: Some(1000),
+        };
+        let green_reg = RegistryValidation {
+            ok: true,
+            errors: vec![],
+            counts: RegistryCounts::default(),
+        };
+
+        // Positive control: 100% green -> PASS, exit 0, 0 red bugs.
+        let (st, rc, bugs) = evaluate_strict_outcome(
+            &clean_build,
+            &green_p1,
+            &green_cov,
+            &green_wiring,
+            &green_formal_suite,
+            Some(&green_oracles),
+            &green_perf,
+            &green_reg,
+        );
+        if st != "PASS" || rc != 0 || !bugs.is_empty() {
+            return Err(format!("expected strict PASS/0/0, got {st}/{rc}/{}", bugs.len()));
+        }
+
+        // Negative control: SKIPPED Lean/Kani/TLA+ + p95 > 25ms + 1 oracle gap all reported together.
+        let mut red_p1 = green_p1.clone();
+        red_p1.lean = skipped_formal("lean-c4-spec");
+        let red_formal = FormalChecksResult {
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            runner_configured: false,
+            discovered: FormalDiscovered::default(),
+            kani: vec![skipped_formal("kani:proto")],
+            tla: vec![skipped_formal("tla:trade")],
+        };
+        let mut red_perf = green_perf.clone();
+        if let Some(ref mut m) = red_perf.metrics {
+            m.p95_ms = Some(STRICT_MAX_P95_MS + 0.5);
+        }
+        let mut red_oracles = green_oracles.clone();
+        red_oracles.ok = false;
+        red_oracles.gap_count = 1;
+        red_oracles.modules[0].gap_count = 1;
+        red_oracles.modules[0].checks.push(OracleCheck {
+            id: "gap1".to_string(),
+            group: "g".to_string(),
+            status: OracleStatus::Gap,
+            issue_ref: Some("TON14/L2Solo#288".to_string()),
+            rule_id: None,
+            message: "open gap".to_string(),
+            evidence: None,
+        });
+
+        let (st2, rc2, bugs2) = evaluate_strict_outcome(
+            &clean_build,
+            &red_p1,
+            &green_cov,
+            &green_wiring,
+            &red_formal,
+            Some(&red_oracles),
+            &red_perf,
+            &green_reg,
+        );
+        if st2 != "FAIL" || rc2 != 1 || bugs2.len() != 5 {
+            return Err(format!(
+                "expected strict FAIL/1/5 red bugs (no short-circuit), got {st2}/{rc2}/{} ({bugs2:?})",
+                bugs2.len()
+            ));
+        }
+
+        // Negative control: live_perf PASS with metrics == None must fail.
+        let missing_metrics_perf = LivePerfResult {
+            status: "PASS".to_string(),
+            reason: None,
+            errors: vec![],
+            metrics: None,
+            observe_ms: Some(1000),
+        };
+        let (st3, rc3, bugs3) = evaluate_strict_outcome(
+            &clean_build,
+            &green_p1,
+            &green_cov,
+            &green_wiring,
+            &green_formal_suite,
+            Some(&green_oracles),
+            &missing_metrics_perf,
+            &green_reg,
+        );
+        if st3 != "FAIL" || rc3 != 1 || !bugs3.iter().any(|b| b.id == "perf::metrics_missing") {
+            return Err(format!(
+                "expected perf::metrics_missing failure, got {st3}/{rc3}/{bugs3:?}"
+            ));
+        }
+
+        // Negative control: empty kani/tla vectors, formal.status != PASS, empty oracles.modules, and oracles.ok == false must all fail.
+        let empty_formal = FormalChecksResult {
+            status: "FAIL".to_string(),
+            runner_configured: true,
+            discovered: FormalDiscovered::default(),
+            kani: vec![],
+            tla: vec![],
+        };
+        let mut bad_status_formal = green_formal_suite.clone();
+        bad_status_formal.status = "FAIL".to_string();
+        let mut empty_oracles = green_oracles.clone();
+        empty_oracles.modules.clear();
+        let mut ok_false_oracles = green_oracles.clone();
+        ok_false_oracles.ok = false;
+
+        let (_, rc4, bugs4) = evaluate_strict_outcome(
+            &clean_build, &green_p1, &green_cov, &green_wiring, &empty_formal, Some(&empty_oracles), &green_perf, &green_reg,
+        );
+        if rc4 != 1
+            || !bugs4.iter().any(|b| b.id == "formal::kani_empty")
+            || !bugs4.iter().any(|b| b.id == "formal::tla_empty")
+            || !bugs4.iter().any(|b| b.id == "pillar3::oracles_empty")
+        {
+            return Err(format!("expected empty formal/oracles failures, got {bugs4:?}"));
+        }
+
+        let (_, rc5, bugs5) = evaluate_strict_outcome(
+            &clean_build, &green_p1, &green_cov, &green_wiring, &bad_status_formal, Some(&ok_false_oracles), &green_perf, &green_reg,
+        );
+        if rc5 != 1
+            || !bugs5.iter().any(|b| b.id == "formal::aggregate_not_pass")
+            || !bugs5.iter().any(|b| b.id == "pillar3::oracles_ok_false")
+        {
+            return Err(format!("expected aggregate formal/oracles failures, got {bugs5:?}"));
+        }
+        Ok(())
+    })?;
+
     Ok(SelfTestResult {
         ok: true,
         passed: checks.len(),
@@ -860,7 +1317,7 @@ mod tests {
             .expect("workspace root");
         let res = run_selftest(root).expect("selftest must pass");
         assert!(res.ok);
-        assert_eq!(res.passed, 10);
+        assert_eq!(res.passed, 14);
     }
 
     #[test]
