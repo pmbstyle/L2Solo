@@ -2858,7 +2858,11 @@ pub(super) fn on_bot_private_store_buy(
                 now_ms,
             ) {
                 Ok(rev) => rev,
-                Err(_) => {
+                Err(err) => {
+                    eprintln!(
+                        "[afk-trade] sell settlement failed for shop {} (buyer {buyer_id}): {err}",
+                        afk_shop.shop_id
+                    );
                     clear_bot_trade(state, conn_id);
                     reject(state, outbound);
                     return;
@@ -3332,7 +3336,11 @@ pub(super) fn on_bot_private_store_sell(
             now_ms,
         ) {
             Ok(rev) => rev,
-            Err(_) => {
+            Err(err) => {
+                eprintln!(
+                    "[afk-trade] buy settlement failed for shop {} (seller {seller_id}): {err}",
+                    afk_shop.shop_id
+                );
                 clear_bot_trade(state, conn_id);
                 reject(state, outbound);
                 return;
@@ -7137,21 +7145,49 @@ pub(super) mod tests {
         let opcodes = extract_opcodes(&out);
         assert!(opcodes.contains(&0x9c), "sell store must emit 0x9c: {opcodes:?}");
         assert!(opcodes.contains(&0x9b), "sell store must emit 0x9b: {opcodes:?}");
+        // Decode 0x9b payload directly so wire object_id uses unique line.id (not colliding source_object_id).
+        let wire_obj_ids: Vec<i32> = out
+            .iter()
+            .find_map(|cmd| match cmd {
+                OutboundCmd::Send(_, packet) => {
+                    let body = super::super::unframe_body(packet).ok()?;
+                    if body.first().copied() != Some(0x9b) || body.len() < 17 {
+                        return None;
+                    }
+                    let count = i32::from_le_bytes(body[13..17].try_into().ok()?) as usize;
+                    let mut ids = Vec::with_capacity(count);
+                    for i in 0..count {
+                        let base = 17 + i * 34;
+                        if base + 8 > body.len() {
+                            return None;
+                        }
+                        ids.push(i32::from_le_bytes(body[base + 4..base + 8].try_into().ok()?));
+                    }
+                    Some(ids)
+                }
+                _ => None,
+            })
+            .expect("must decode 0x9b PrivateStoreListSell rows");
+        let s1 = sell_line1_id as i32;
+        let s2 = sell_line2_id as i32;
+        assert_eq!(
+            wire_obj_ids,
+            vec![s1, s2],
+            "0x9b must emit distinct afk_trade_lines.id values, not colliding source_object_id"
+        );
         let trade = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
 
         // Negative controls on type-1 sell store: duplicate object_id & wrong price.
-        let s1 = sell_line1_id as i32;
-        let s2 = sell_line2_id as i32;
         let mut bad_dup = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[s1, 1, 200, s1, 1, 200], &mut bad_dup,
+            &[wire_obj_ids[0], 1, 200, wire_obj_ids[0], 1, 200], &mut bad_dup,
         );
         assert!(extract_opcodes(&bad_dup).contains(&0x25), "duplicate object_id must be rejected");
         let mut bad_price = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[s1, 1, 199], &mut bad_price,
+            &[wire_obj_ids[0], 1, 199], &mut bad_price,
         );
         assert!(extract_opcodes(&bad_price).contains(&0x25), "wrong price must be rejected");
 
@@ -7162,7 +7198,7 @@ pub(super) mod tests {
         let mut buy_out = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[s1, 2, 200, s2, 3, 100], &mut buy_out,
+            &[wire_obj_ids[0], 2, 200, wire_obj_ids[1], 3, 100], &mut buy_out,
         );
         assert!(!extract_opcodes(&buy_out).contains(&0x25), "valid buy must not emit ActionFailed");
         let shop_after_buy = state.sim.living.bots[0].afk_shop.as_ref().unwrap();

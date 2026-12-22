@@ -9529,7 +9529,7 @@ impl WorldStore {
         let mut line_stmt = self
             .conn
             .prepare(
-                "SELECT id, shopId, sourceObjectId, selfId, name, count, initialCount, price, enchant, slot, stackable
+                "SELECT id, shopId, sourceObjectId, selfId, name, count, initialCount, price, enchant, slot, stackable, petData IS NOT NULL
                  FROM afk_trade_lines
                  WHERE shopId = ?1 AND count > 0
                  ORDER BY id",
@@ -9545,6 +9545,14 @@ impl WorldStore {
             }
             let line_iter = line_stmt
                 .query_map(params![shop.id], |r| {
+                    let has_pet_data: i64 = r.get(11)?;
+                    if has_pet_data != 0 {
+                        return Err(rusqlite::Error::InvalidColumnType(
+                            11,
+                            "petData".to_string(),
+                            rusqlite::types::Type::Blob,
+                        ));
+                    }
                     let line_id: i64 = r.get(0)?;
                     if !(1..=i64::from(i32::MAX)).contains(&line_id) {
                         return Err(rusqlite::Error::IntegralValueOutOfRange(0, line_id));
@@ -18686,6 +18694,21 @@ mod native_persistence_tests {
         }
 
         // Malformed-line quarantine test: corrupt shop is dropped whole while sibling shop still loads.
+        let pet_bot_id = store
+            .create_bot_character(
+                "bot_persist_pet",
+                "PersistPetBot",
+                4,
+                0,
+                56,
+                40,
+                (81210, 147900, -3466),
+                900.0,
+                900.0,
+                400.0,
+                400.0,
+            )
+            .unwrap();
         {
             let conn = rusqlite::Connection::open(&db).unwrap();
             conn.execute(
@@ -18707,10 +18730,25 @@ mod native_persistence_tests {
                 params![bad_sid, now],
             )
             .unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 1, 'active', 'PetDataShop', 'Giran', 81210, 147900, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+                params![pet_bot_id, now],
+            )
+            .unwrap();
+            let pet_sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, petData, createdAt, updatedAt)
+                 VALUES (?1, 2375, 'Wolf Collar', 1, 1, 1000, 0, 0, 0, '{\"level\":15}', ?2, ?2)",
+                params![pet_sid, now],
+            )
+            .unwrap();
         }
         let reloaded = store.load_active_afk_trade_shops().unwrap();
         let corrupt_row = reloaded.iter().find(|s| s.title == "CorruptShop").expect("quarantined row retained");
         assert!(corrupt_row.corrupt && corrupt_row.lines.is_empty(), "corrupt shop must be quarantined whole");
+        let pet_row = reloaded.iter().find(|s| s.title == "PetDataShop").expect("petData row retained");
+        assert!(pet_row.corrupt && pet_row.lines.is_empty(), "petData line must quarantine shop whole");
         let sibling_row = reloaded.iter().find(|s| s.id == player_shop_id).expect("valid sibling shop must still load");
         assert!(!sibling_row.corrupt && sibling_row.lines.len() == 1, "sibling shop lines must still decode cleanly");
     }
