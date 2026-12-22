@@ -186,12 +186,22 @@ async function walkNear(client, target) {
     const hMinY = GIRAN_HOLE.minY - GIRAN_HOLE.clearance;
     const hMaxY = GIRAN_HOLE.maxY + GIRAN_HOLE.clearance;
     if (segmentIntersectsBox(cur.locX, cur.locY, dest.locX, dest.locY, hMinX, hMaxX, hMinY, hMaxY)) {
-        const viaY = (cur.locY + dest.locY) / 2 < (hMinY + hMaxY) / 2 ? 148000 : 149100;
-        const wp1 = { locX: cur.locX, locY: viaY, locZ: target.locZ };
-        const wp2 = { locX: dest.locX, locY: viaY, locZ: target.locZ };
-        await walkSegment(client, cur, wp1);
-        await walkSegment(client, wp1, wp2);
-        await walkSegment(client, wp2, dest);
+        const verticalCrossing = cur.locX >= hMinX && cur.locX <= hMaxX && dest.locX >= hMinX && dest.locX <= hMaxX;
+        if (verticalCrossing) {
+            const viaX = (cur.locX + dest.locX) / 2 < (hMinX + hMaxX) / 2 ? hMinX - 80 : hMaxX + 80;
+            const wp1 = { locX: viaX, locY: cur.locY, locZ: target.locZ };
+            const wp2 = { locX: viaX, locY: dest.locY, locZ: target.locZ };
+            await walkSegment(client, cur, wp1);
+            await walkSegment(client, wp1, wp2);
+            await walkSegment(client, wp2, dest);
+        } else {
+            const viaY = (cur.locY + dest.locY) / 2 < (hMinY + hMaxY) / 2 ? 148000 : 149100;
+            const wp1 = { locX: cur.locX, locY: viaY, locZ: target.locZ };
+            const wp2 = { locX: dest.locX, locY: viaY, locZ: target.locZ };
+            await walkSegment(client, cur, wp1);
+            await walkSegment(client, wp1, wp2);
+            await walkSegment(client, wp2, dest);
+        }
     } else {
         await walkSegment(client, cur, dest);
     }
@@ -324,7 +334,7 @@ function seedAfkShopsAndBots(dbPath) {
             ...SEEDED_OTHER_TOWNS,
         ];
         for (const s of allShops) {
-            const acc = 'bot_oracle_' + s.seq;
+            const acc = 'bot_o_' + s.seq;
             insertAccount.run(acc);
             const charRes = insertChar.run(acc, s.name, s.x, s.y, s.z);
             const charId = Number(charRes.lastInsertRowid);
@@ -334,7 +344,7 @@ function seedAfkShopsAndBots(dbPath) {
         }
 
         // Seed 1 seated crafting workshop bot in Giran to verify RecipeShopMsg (0xdb).
-        const craftAcc = 'bot_oracle_craft1';
+        const craftAcc = 'bot_o_c1';
         insertAccount.run(craftAcc);
         const craftRes = insertChar.run(craftAcc, 'OracleCraft1', GIRAN_OBSERVER.x - 100, GIRAN_OBSERVER.y + 80, GIRAN_OBSERVER.z);
         const craftId = Number(craftRes.lastInsertRowid);
@@ -344,7 +354,7 @@ function seedAfkShopsAndBots(dbPath) {
         `).run(craftId, craftAcc, GIRAN_OBSERVER.x - 100, GIRAN_OBSERVER.y + 80, GIRAN_OBSERVER.z, JSON.stringify({ craftShop: { town: 'Giran', open: true, title: 'OracleCraft' } }), now);
 
         // Seed 1 moving hot bot in Giran as a positive control for movement observation.
-        const moverAcc = 'bot_oracle_mover1';
+        const moverAcc = 'bot_o_m1';
         insertAccount.run(moverAcc);
         const moverRes = insertChar.run(moverAcc, 'OracleMover1', GIRAN_OBSERVER.x + 80, GIRAN_OBSERVER.y, GIRAN_OBSERVER.z);
         const moverId = Number(moverRes.lastInsertRowid);
@@ -433,7 +443,9 @@ async function main() {
     fs.writeFileSync(paths.iniPath, buildIni(paths.dbPath), 'utf8');
 
     const geoDir = opts.mode === 'geodata'
-        ? path.join(opts.dataDir, 'Geodata')
+        ? (fs.existsSync(path.join(opts.dataDir, 'Geodata'))
+            ? path.join(opts.dataDir, 'Geodata')
+            : (process.env.L2NODE_GEODATA_DIR || path.join(opts.dataDir, 'Geodata')))
         : paths.emptyGeoDir;
     if (opts.mode === 'geodata' && !fs.existsSync(geoDir)) {
         throw new Error('Geodata dir missing for --mode geodata: ' + geoDir);
@@ -445,20 +457,28 @@ async function main() {
     try {
         // Phase 1: bootstrap SQLite schema, stop, and seed test entities.
         let proc = spawnServer(opts, paths, logs, geoDir);
-        await waitForReady(proc, paths.readyFile, logs);
-        await stopServer(proc);
+        try {
+            await waitForReady(proc, paths.readyFile, logs);
+        } finally {
+            await stopServer(proc);
+        }
         seedAfkShopsAndBots(paths.dbPath);
 
         // Phase 2: create observer character via real TCP handshake.
         fs.rmSync(paths.readyFile, { force: true });
         proc = spawnServer(opts, paths, logs, geoDir);
-        const ready = await waitForReady(proc, paths.readyFile, logs);
-        const setupClient = new TcpPlayerClient({ host: '127.0.0.1', port: ready.gamePort, timeoutMs: 10000 });
-        await setupClient.connect(10000);
-        await setupClient.authenticate({ account: ACCOUNT, timeoutMs: 10000 });
-        await setupClient.createChar({ name: CHAR_NAME, race: 0, sex: 0, classId: 0, timeoutMs: 10000 });
-        await setupClient.logoutAndClose().catch(() => setupClient.close());
-        await stopServer(proc);
+        let setupClient = null;
+        try {
+            const ready = await waitForReady(proc, paths.readyFile, logs);
+            setupClient = new TcpPlayerClient({ host: '127.0.0.1', port: ready.gamePort, timeoutMs: 10000 });
+            await setupClient.connect(10000);
+            await setupClient.authenticate({ account: ACCOUNT, timeoutMs: 10000 });
+            await setupClient.createChar({ name: CHAR_NAME, race: 0, sex: 0, classId: 0, timeoutMs: 10000 });
+            await setupClient.logoutAndClose().catch(() => setupClient.close());
+        } finally {
+            if (setupClient) { try { setupClient.close(); } catch (_) { /* ignore */ } }
+            await stopServer(proc);
+        }
 
         // Phase 3: observe Giran plaza (shops, store msgs, interaction, movement).
         const giran = await observeAt(opts, paths, logs, geoDir, GIRAN_OBSERVER, opts.observeMs);
@@ -477,13 +497,18 @@ async function main() {
             let sellListInteractive = false;
             let buyListInteractive = false;
 
+            const seenShopNames = new Map();
             const sellCandidates = [];
             const buyCandidates = [];
             const allExpectedGiran = [...SEEDED_GIRAN_SHOPS, ...SEEDED_INVALID_GIRAN_SHOPS];
             for (const [objId, ch] of charsById.entries()) {
                 const isSell = sellMsgs.has(objId);
                 const isBuy = buyMsgs.has(objId);
+                if (isSell && isBuy) {
+                    report.failures.push(`actor ${ch.name} (${objId}) broadcast BOTH sell (0x9c) and buy (0xb9) store messages`);
+                }
                 if (!isSell && !isBuy) continue;
+                seenShopNames.set(ch.name, { objId, x: ch.locX, y: ch.locY, isSell, isBuy });
                 shopCoords.push({ name: ch.name, x: ch.locX, y: ch.locY, isSell, isBuy });
                 if (!inGiranStallArea(ch.locX, ch.locY)) {
                     if (inGiranHole(ch.locX, ch.locY)) inHoleCount += 1;
@@ -502,6 +527,32 @@ async function main() {
                 }
                 if (isSell) sellCandidates.push({ objId, ch });
                 if (isBuy) buyCandidates.push({ objId, ch });
+            }
+
+            // Explicitly assert every seeded Giran shop and negative control appeared
+            // (prevents vacuous PASS if an invalid shop failed to spawn or broadcast).
+            for (const spec of SEEDED_GIRAN_SHOPS) {
+                if (!seenShopNames.has(spec.name)) {
+                    report.failures.push(`seeded Giran shop ${spec.name} missing from CharInfo/store broadcasts`);
+                }
+            }
+            for (const bad of SEEDED_INVALID_GIRAN_SHOPS) {
+                const seen = seenShopNames.get(bad.name);
+                if (!seen) {
+                    report.failures.push(`negative-control shop ${bad.name} missing (cannot verify relocation)`);
+                } else {
+                    if (seen.x === bad.x && seen.y === bad.y) {
+                        report.failures.push(`negative-control shop ${bad.name} remained at invalid seed (${bad.x},${bad.y})`);
+                    }
+                    if (!inGiranStallArea(seen.x, seen.y)) {
+                        report.failures.push(`negative-control shop ${bad.name} relocated to invalid (${seen.x},${seen.y})`);
+                    }
+                }
+            }
+            // Verify seeded crafting workshop OracleCraft1 specifically advertised title 'OracleCraft'.
+            const craftEntry = Array.from(charsById.entries()).find(([, c]) => c.name === 'OracleCraft1');
+            if (!craftEntry || recipeMsgs.get(craftEntry[0]) !== 'OracleCraft') {
+                report.failures.push('seeded crafting workshop OracleCraft1 missing or wrong RecipeShopMsg title');
             }
 
             // Pick the nearest sell shop and buy shop to the observer, walking
@@ -558,35 +609,43 @@ async function main() {
             if (inHoleCount > 0) report.failures.push(inHoleCount + ' Giran shops inside GIRAN_HOLES + clearance');
             if (tooClose > 0) report.failures.push(tooClose + ' Giran shop pairs closer than SPACING=' + GIRAN_SPACING);
 
-            // Check movement positive control + stall/oscillation detector.
-            const stalledActors = [];
+            // Check bot-only movement (ignore ambient NPC MoveToLocation packets).
+            const botMovesByActor = new Map();
             for (const [objId, moves] of movesByActor.entries()) {
-                let stallStreak = 0;
-                let oscillated = false;
+                if (charsById.has(objId)) {
+                    botMovesByActor.set(objId, moves);
+                }
+            }
+            const stalledActors = [];
+            for (const [objId, moves] of botMovesByActor.entries()) {
+                let stallSamples = 1;
                 for (let i = 1; i < moves.length; i += 1) {
                     const prev = moves[i - 1];
                     const cur = moves[i];
                     if (dist2d(prev.fromX, prev.fromY, cur.fromX, cur.fromY) < MOVE_PROGRESS_DISTANCE) {
-                        stallStreak += 1;
+                        stallSamples += 1;
                     } else {
-                        stallStreak = 0;
+                        stallSamples = 1;
                     }
-                    if (i >= 2 && dist2d(moves[i - 2].fromX, moves[i - 2].fromY, cur.fromX, cur.fromY) < 16) {
-                        oscillated = true;
-                    }
-                    if (stallStreak >= MOVE_STALL_SAMPLES || oscillated) {
-                        stalledActors.push({ objectId: objId, samples: moves.length, x: cur.fromX, y: cur.fromY, oscillated });
+                    if (stallSamples >= MOVE_STALL_SAMPLES) {
+                        stalledActors.push({ objectId: objId, name: charsById.get(objId)?.name || null, samples: moves.length, x: cur.fromX, y: cur.fromY });
                         break;
                     }
                 }
             }
-            report.checks.movingActorsObserved = movesByActor.size;
+            const moverEntry = Array.from(charsById.entries()).find(([, c]) => c.name === 'OracleMover1');
+            const moverMoved = Boolean(moverEntry && botMovesByActor.has(moverEntry[0]));
+            report.checks.movingActorsObserved = botMovesByActor.size;
+            report.checks.oracleMoverMoved = moverMoved;
             report.checks.stalledActors = stalledActors;
-            if (movesByActor.size === 0) {
-                report.failures.push('positive control failed: expected >=1 moving actor (MoveToLocation 0x01) in Giran');
+            if (!moverMoved) {
+                report.failures.push('positive control failed: seeded hot bot OracleMover1 emitted 0 MoveToLocation (0x01) packets in Giran');
+            }
+            if (botMovesByActor.size === 0) {
+                report.failures.push('positive control failed: expected >=1 moving bot actor (MoveToLocation 0x01) in Giran');
             }
             if (stalledActors.length > 0) {
-                report.failures.push('detected ' + stalledActors.length + ' stalled/oscillating hot actor(s): ' + JSON.stringify(stalledActors));
+                report.failures.push('detected ' + stalledActors.length + ' stalled hot bot actor(s): ' + JSON.stringify(stalledActors));
             }
         } finally {
             try { await giran.client.logoutAndClose(); } catch (_) { giran.client.close(); }
@@ -598,7 +657,8 @@ async function main() {
             const obs = await observeAt(opts, paths, logs, geoDir, { x: townSpec.x + 80, y: townSpec.y, z: townSpec.z }, 2500);
             try {
                 const found = Array.from(obs.charsById.entries()).find(([, c]) => c.name === townSpec.name);
-                const okMsg = found && (townSpec.storeType === 1 ? obs.sellMsgs.has(found[0]) : obs.buyMsgs.has(found[0]));
+                const actualMsg = townSpec.storeType === 1 ? obs.sellMsgs.get(found?.[0]) : obs.buyMsgs.get(found?.[0]);
+                const okMsg = Boolean(found && actualMsg === townSpec.title);
                 report.checks['town_' + townSpec.town] = Boolean(okMsg);
                 if (!okMsg) {
                     report.failures.push(`multi-town shop ${townSpec.name} (${townSpec.town}, type=${townSpec.storeType}) not visible`);

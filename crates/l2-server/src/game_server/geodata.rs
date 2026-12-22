@@ -253,15 +253,23 @@ impl NativeGeodata {
     }
 
     /// Snaps a waypoint to the nearest walkable stand point outside virtual
-    /// obstacles (probing cardinal/diagonal rings `32..=128u`). Returns `None`
-    /// when no loaded walkable cell is found within range.
+    /// obstacles (probing cardinal/diagonal rings `32..=128u`). When the origin
+    /// region is loaded, candidates must belong to a loaded region (preventing
+    /// snaps across borders into unloaded regions) and `None` is returned if no
+    /// loaded walkable cell exists within range. When the origin region is not
+    /// loaded and not inside a virtual obstacle, returns `Some((x, y, z))`.
     pub(super) fn nearest_walkable_point(
         &mut self,
         x: i32,
         y: i32,
         z: i32,
     ) -> Option<(i32, i32, i32)> {
-        if !self.world.is_in_virtual_obstacle(x, y) && self.is_walkable_stand_point(x, y, z) {
+        let origin_loaded = self.has_region_for(x, y);
+        let in_virtual = self.world.is_in_virtual_obstacle(x, y);
+        if !origin_loaded && !in_virtual {
+            return Some((x, y, z));
+        }
+        if origin_loaded && !in_virtual && self.is_walkable_stand_point(x, y, z) {
             let fz = self.floor_z(x, y, z).unwrap_or(z);
             return Some((x, y, fz));
         }
@@ -275,12 +283,19 @@ impl NativeGeodata {
             (-1, 1),
             (-1, -1),
         ];
-        for radius in [32, 64, 96, 128] {
+        for radius in [32i32, 64, 96, 128] {
             for (dx, dy) in DIRS {
-                let cx = x + dx * radius;
-                let cy = y + dy * radius;
+                let cx = x.saturating_add(dx.saturating_mul(radius));
+                let cy = y.saturating_add(dy.saturating_mul(radius));
                 if self.world.is_in_virtual_obstacle(cx, cy) {
                     continue;
+                }
+                if origin_loaded {
+                    if !self.has_region_for(cx, cy) {
+                        continue;
+                    }
+                } else if !self.has_region_for(cx, cy) {
+                    return Some((cx, cy, z));
                 }
                 if self.is_walkable_stand_point(cx, cy, z) {
                     let fz = self.floor_z(cx, cy, z).unwrap_or(z);
@@ -575,5 +590,32 @@ mod tests {
             )
             .unwrap();
         assert!(!geo2.is_walkable_stand_point(64, 64, -200));
+    }
+
+    #[test]
+    fn nearest_walkable_point_snaps_off_wall_and_respects_loaded_regions() {
+        let mut geo = NativeGeodata::new(PathBuf::from("/nonexistent-geodata-dir"));
+        let (idx, bytes) = NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        geo.register_test_region(20, 18, idx, bytes).unwrap();
+
+        // Wall-blocked cell snaps to a nearby loaded walkable cell at floor z=-200.
+        let snapped = geo
+            .nearest_walkable_point(900, 900, -200)
+            .expect("should snap off wall block");
+        assert_ne!((snapped.0, snapped.1), (900, 900));
+        assert_eq!(snapped.2, -200);
+        assert!(geo.is_walkable_stand_point(snapped.0, snapped.1, snapped.2));
+
+        // Walkable cell with stale Z snaps Z to floor.
+        assert_eq!(
+            geo.nearest_walkable_point(700, 900, -150),
+            Some((700, 900, -200))
+        );
+
+        // Unloaded region outside virtual obstacle returns input verbatim.
+        assert_eq!(
+            geo.nearest_walkable_point(170_000, 170_000, -3_000),
+            Some((170_000, 170_000, -3_000))
+        );
     }
 }
