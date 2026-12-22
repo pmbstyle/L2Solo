@@ -883,3 +883,115 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
         assert_eq!(bot.afk_shop.as_ref().unwrap().revision, rev, "marker must prevent rev bump");
     }
 }
+
+#[test]
+fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
+    const REF_SPACING: f64 = 40.0;
+    let mut probe = l2_bot_ops_core::shop_places::ShopPlacesRegistry::new();
+    super::living_world::ensure_town_shop_places(&mut probe, "Giran", None);
+    let slot0 = probe.take("Giran", "probe:0").expect("Giran slot 0");
+    let slot1 = probe.take("Giran", "probe:1").expect("Giran slot 1");
+
+    // Part A: giranShopDistributionV1 reserves an open craftShop with town: ""
+    // and does NOT reserve a closed craftShop with town: "".
+    {
+        let (guard, store, world) = temp_oracle_env("craft-giran-dist");
+        let db_path = guard.0.join("test.sqlite");
+        let mut config = oracle_config();
+        config.bot_population.starter_bots_per_race = 0;
+        config.bot_population.max_playing_population = 10;
+        config.bot_population.max_bots = 10;
+        let now = 10_000_000i64;
+
+        let open_crafter = seed_bot_with_stats(
+            &store, 1, "crafting", "Giran", (slot0.loc_x, slot0.loc_y, slot0.loc_z),
+            "craft_open", r#"{"craftShop":{"open":true,"town":""}}"#, now,
+        );
+        let closed_crafter = seed_bot_with_stats(
+            &store, 2, "crafting", "Giran", (slot1.loc_x, slot1.loc_y, slot1.loc_z),
+            "craft_closed", r#"{"craftShop":{"open":false,"town":""}}"#, now,
+        );
+        let afk_bot = seed_bot_with_stats(
+            &store, 3, "resting", "Giran", (81920, 148600, -3466),
+            "afk_hole", "{}", now,
+        );
+        {
+            let conn = rusqlite::Connection::open(&db_path).expect("open sqlite");
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 1, 'active', 'HoleShop', 'Giran', 81920, 148600, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'shop', 0)",
+                rusqlite::params![afk_bot, now],
+            ).unwrap();
+            let sid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'Stem', 1, 1, 100, 0, 0, 1, ?2, ?2)",
+                rusqlite::params![sid, now],
+            ).unwrap();
+        }
+        let mut living = LivingWorld::default();
+        living.initialize(&world, &config, &store, now);
+        let relocated = living.bots.iter().find(|b| b.id == afk_bot).expect("relocated AFK bot");
+        let dist_open = f64::hypot(
+            f64::from(relocated.loc_x - slot0.loc_x),
+            f64::from(relocated.loc_y - slot0.loc_y),
+        );
+        assert!(
+            dist_open >= REF_SPACING,
+            "AFK shop must not overlap open craftShop with empty town (dist={dist_open})"
+        );
+        let dist_closed = f64::hypot(
+            f64::from(relocated.loc_x - slot1.loc_x),
+            f64::from(relocated.loc_y - slot1.loc_y),
+        );
+        assert!(
+            dist_closed < REF_SPACING,
+            "closed craftShop must NOT block reuse of slot 1 (dist={dist_closed})"
+        );
+        assert!(living.bots.iter().any(|b| b.id == open_crafter));
+        assert!(living.bots.iter().any(|b| b.id == closed_crafter));
+    }
+
+    // Part B: Pass 1 / Pass 2 (no active AFK shops) reserves later-index valid
+    // synthetic merchants and open craftShops before relocating an earlier-index
+    // out-of-stall synthetic merchant.
+    {
+        let (_guard, store, world) = temp_oracle_env("craft-pass1-pass2");
+        let mut config = oracle_config();
+        config.bot_population.starter_bots_per_race = 0;
+        config.bot_population.max_playing_population = 10;
+        config.bot_population.max_bots = 10;
+        let now = 10_000_000i64;
+
+        let hole_merchant = seed_bot_with_stats(
+            &store, 11, "merchant", "Giran", (81920, 148600, -3466),
+            "hole_merchant", r#"{"merchantTitle":"HoleSell"}"#, now,
+        );
+        let seated_merchant = seed_bot_with_stats(
+            &store, 12, "merchant", "Giran", (slot0.loc_x, slot0.loc_y, slot0.loc_z),
+            "seated_merchant", r#"{"merchantTitle":"SeatedSell"}"#, now,
+        );
+        let open_crafter = seed_bot_with_stats(
+            &store, 13, "crafting", "Giran", (slot1.loc_x, slot1.loc_y, slot1.loc_z),
+            "craft_open_p2", r#"{"craftShop":{"open":true,"town":""}}"#, now,
+        );
+        let mut living = LivingWorld::default();
+        living.initialize(&world, &config, &store, now);
+
+        let moved = living.bots.iter().find(|b| b.id == hole_merchant).expect("hole merchant");
+        let d_merch = f64::hypot(
+            f64::from(moved.loc_x - slot0.loc_x),
+            f64::from(moved.loc_y - slot0.loc_y),
+        );
+        let d_craft = f64::hypot(
+            f64::from(moved.loc_x - slot1.loc_x),
+            f64::from(moved.loc_y - slot1.loc_y),
+        );
+        assert!(d_merch >= REF_SPACING, "relocated merchant overlapped later synthetic merchant: {d_merch}");
+        assert!(d_craft >= REF_SPACING, "relocated merchant overlapped later open craftShop: {d_craft}");
+        let stay_m = living.bots.iter().find(|b| b.id == seated_merchant).expect("seated merchant");
+        assert_eq!((stay_m.loc_x, stay_m.loc_y), (slot0.loc_x, slot0.loc_y));
+        let stay_c = living.bots.iter().find(|b| b.id == open_crafter).expect("open crafter");
+        assert_eq!((stay_c.loc_x, stay_c.loc_y), (slot1.loc_x, slot1.loc_y));
+    }
+}

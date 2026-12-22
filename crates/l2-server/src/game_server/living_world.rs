@@ -605,7 +605,7 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
     }
 }
 
-fn ensure_town_shop_places(
+pub(super) fn ensure_town_shop_places(
     shop_places: &mut ShopPlacesRegistry,
     town: &str,
     geodata_cache: Option<&super::geodata::SharedRegionCache>,
@@ -1611,6 +1611,7 @@ impl LivingWorld {
                         let craft_town = craft_shop
                             .get("town")
                             .and_then(Value::as_str)
+                            .filter(|t| !t.is_empty())
                             .unwrap_or(&bot.town);
                         if bot.activity == "crafting" && is_open && craft_town == "Giran" {
                             self.shop_places.occupy(
