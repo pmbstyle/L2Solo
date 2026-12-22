@@ -5,6 +5,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -846,31 +847,56 @@ fn command_exists_in_env(cmd: &str, args: &[&str], env: &HashMap<String, String>
         .is_ok_and(|s| s.success())
 }
 
-const TIMEOUT_MARKER: &str = "__L2_VERIFIER_TIMEOUT__";
+static TIMEOUT_MARKER_SEQ: AtomicU64 = AtomicU64::new(1);
 
-const TIMEOUT_GROUP_GUARD_SH: &str = "\
-trap 'printf \"__L2_VERIFIER_TIMEOUT__\\n\" >&2; exec sleep 3600' TERM
-trap 'trap \"\" TERM HUP; kill -TERM 0 2>/dev/null; sleep 0.2; kill -KILL 0 2>/dev/null; exit 129' HUP
-( IFS= read -r _; kill -HUP $$ 2>/dev/null ) >/dev/null 2>/dev/null &
+pub(crate) const TIMEOUT_GROUP_GUARD_SH: &str = "\
+exec 3<&0
+marker=\"$1\"; shift
+wd_marker=\"${marker}.wd\"
+(
+  trap '' TERM INT QUIT HUP
+  IFS= read -r _ <&3
+  : > \"$wd_marker\" 2>/dev/null || true
+  kill -TERM 0 2>/dev/null
+  sleep 0.2 2>/dev/null || true
+  kill -KILL 0 2>/dev/null
+) >/dev/null 2>/dev/null &
 wd_pid=$!
+exec 3<&-
+trap 'trap \"\" TERM INT QUIT HUP; [ -e \"$wd_marker\" ] || : > \"$marker\" 2>/dev/null || true; kill -TERM 0 2>/dev/null; exec sleep 3600' TERM
+trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/null || true; kill -KILL 0 2>/dev/null; exit 130' INT
+trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/null || true; kill -KILL 0 2>/dev/null; exit 131' QUIT
 \"$@\" </dev/null &
 child_pid=$!
 wait \"$child_pid\"
 rc=$?
-kill \"$wd_pid\" 2>/dev/null || true
+kill -KILL \"$wd_pid\" 2>/dev/null || true
+wait \"$wd_pid\" 2>/dev/null || true
 exit \"$rc\"";
 
-fn strip_timeout_marker(stderr: &str) -> (String, bool) {
-    let mut found = false;
-    let mut kept = Vec::new();
-    for line in stderr.lines() {
-        if line == TIMEOUT_MARKER {
-            found = true;
-        } else {
-            kept.push(line);
-        }
+struct TempMarkerGuard {
+    path: PathBuf,
+    wd_path: PathBuf,
+}
+
+impl TempMarkerGuard {
+    fn new(env: &HashMap<String, String>, cwd: &Path) -> Option<Self> {
+        let base = resolve_default_tmp_base_from(env, cwd);
+        fs::create_dir_all(&base).ok()?;
+        let seq = TIMEOUT_MARKER_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = base.join(format!("l2-verifier-to-{}-{seq}", std::process::id()));
+        let wd_path = PathBuf::from(format!("{}.wd", path.display()));
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&wd_path);
+        Some(Self { path, wd_path })
     }
-    (kept.join("\n"), found)
+}
+
+impl Drop for TempMarkerGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+        let _ = fs::remove_file(&self.wd_path);
+    }
 }
 
 #[cfg(unix)]
@@ -899,9 +925,15 @@ pub(crate) fn run_command_sync_with_options(
     // the verifier dies on Ctrl-C/SIGINT/SIGTERM/SIGKILL or hits `outer_timeout`
     // (note `"$@" </dev/null &` does not receive terminal SIGINT directly, which
     // is why the watchdog closes that gap).
-    let use_timeout_wrapper = command_exists_in_env("timeout", &["--version"], env)
-        && command_exists_in_env("sh", &["-c", "true"], env);
-    let mut command = if use_timeout_wrapper {
+    let marker_guard = if command_exists_in_env("timeout", &["--version"], env)
+        && command_exists_in_env("sh", &["-c", "true"], env)
+    {
+        TempMarkerGuard::new(env, cwd)
+    } else {
+        None
+    };
+    let use_timeout_wrapper = marker_guard.is_some();
+    let mut command = if let Some(ref marker) = marker_guard {
         let mut c = Command::new("timeout");
         c.arg("-k")
             .arg(format_duration_secs(kill_after))
@@ -910,6 +942,7 @@ pub(crate) fn run_command_sync_with_options(
             .arg("-c")
             .arg(TIMEOUT_GROUP_GUARD_SH)
             .arg("_")
+            .arg(&marker.path)
             .arg(cmd)
             .args(args);
         c
@@ -1009,12 +1042,8 @@ pub(crate) fn run_command_sync_with_options(
     let (stdout_drain_err, stderr_drain_err) =
         wait_pipes_shared_deadline(stdout_rx.as_ref(), stderr_rx.as_ref(), drain_timeout);
     let (stdout, stdout_read_err) = extract_captured_pipe(stdout_buf);
-    let (raw_stderr, stderr_read_err) = extract_captured_pipe(stderr_buf);
-    let (mut stderr, marker_timed_out) = if use_timeout_wrapper {
-        strip_timeout_marker(&raw_stderr)
-    } else {
-        (raw_stderr, false)
-    };
+    let (mut stderr, stderr_read_err) = extract_captured_pipe(stderr_buf);
+    let marker_timed_out = marker_guard.as_ref().is_some_and(|m| m.path.exists());
 
     let incomplete_capture = stdout_drain_err.is_some()
         || stderr_drain_err.is_some()
@@ -1085,14 +1114,7 @@ pub fn run_command_sync(
 }
 
 fn command_exists(cmd: &str, env: &HashMap<String, String>) -> bool {
-    Command::new(cmd)
-        .arg("--version")
-        .envs(env)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    command_exists_in_env(cmd, &["--version"], env)
 }
 
 fn list_files_recursive<F>(dir_path: &Path, predicate: &F) -> Vec<PathBuf>

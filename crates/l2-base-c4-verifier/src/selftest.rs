@@ -1153,20 +1153,162 @@ mod tests {
         let mut env = HashMap::new();
         env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
 
-        let res = run_command_sync(
+        for (code, msg) in [(137, "real_oom_err"), (124, "real_tool_exit_124")] {
+            let res = run_command_sync(
+                "sh",
+                &["-c".to_string(), format!("echo {msg} >&2; exit {code}")],
+                &cwd,
+                &env,
+                Duration::from_secs(5),
+            );
+            assert_eq!(res.exit_code, code);
+            assert!(res.stderr.contains(msg), "stderr: {}", res.stderr);
+            assert!(!res.stderr.contains("timed out"), "false timeout: {}", res.stderr);
+            assert_eq!(
+                extract_error_summary(&res.stderr, &res.stdout).as_deref(),
+                Some(msg)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_partial_stderr_on_timeout_preserves_text_and_reports_timeout() {
+        use crate::checker::run_command_sync_with_options;
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let res = run_command_sync_with_options(
             "sh",
-            &["-c".to_string(), "echo real_oom_err >&2; exit 137".to_string()],
+            &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
             &cwd,
             &env,
-            Duration::from_secs(5),
+            Duration::from_millis(250),
+            Duration::from_millis(200),
+            Duration::from_secs(2),
         );
-        assert_eq!(res.exit_code, 137);
-        assert!(res.stderr.contains("real_oom_err"), "stderr: {}", res.stderr);
-        assert!(!res.stderr.contains("timed out"), "false timeout: {}", res.stderr);
-        assert_eq!(
-            extract_error_summary(&res.stderr, &res.stdout).as_deref(),
-            Some("real_oom_err")
+        assert!(res.stderr.contains("partial_err"), "stderr: {}", res.stderr);
+        assert!(
+            res.stderr.contains("Command timed out after"),
+            "missing timeout note: {}",
+            res.stderr
         );
+        assert!(
+            !res.stderr.contains("__L2_VERIFIER_TIMEOUT__"),
+            "marker leaked into stderr: {}",
+            res.stderr
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_guard_works_under_sighup_dfl_and_ign_watchdog() {
+        use crate::checker::TIMEOUT_GROUP_GUARD_SH;
+        use std::process::{Command, Stdio};
+
+        let has_python3 = Command::new("python3")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !has_python3 {
+            return;
+        }
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!("l2-guard-sighup-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+
+        // 1. SIGHUP=SIG_DFL: normal command exits 0 cleanly without creating timeout marker.
+        let m1 = base.join("m1");
+        let py_dfl = r#"
+import signal, subprocess, sys
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
+p = subprocess.Popen(
+    ["sh", "-c", sys.argv[1], "_", sys.argv[2], "sh", "-c", "echo ok"],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    start_new_session=True,
+)
+rc = p.wait(timeout=5)
+p.stdin.close()
+out = p.stdout.read()
+err = p.stderr.read()
+sys.stdout.buffer.write(out)
+sys.stderr.buffer.write(err)
+sys.exit(rc)
+"#;
+        let out_dfl = Command::new("python3")
+            .args(["-c", py_dfl, TIMEOUT_GROUP_GUARD_SH, &m1.to_string_lossy()])
+            .output()
+            .unwrap();
+        assert_eq!(out_dfl.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out_dfl.stderr));
+        assert_eq!(String::from_utf8_lossy(&out_dfl.stdout).trim(), "ok");
+        assert!(!m1.exists(), "timeout marker must not exist on normal exit");
+
+        // 2. SIGHUP=SIG_IGN: stdin-EOF watchdog kills a TERM-ignoring grandchild in < 2s without marker.
+        let m2 = base.join("m2");
+        let pidfile = base.join("gc.pid");
+        let cmd_str = format!(
+            "sh -c \"trap '' TERM; sleep 30\" & echo $! > '{}' && wait",
+            pidfile.display()
+        );
+        let py_ign = r#"
+import signal, subprocess, sys, time
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+p = subprocess.Popen(
+    ["sh", "-c", sys.argv[1], "_", sys.argv[2], "sh", "-c", sys.argv[3]],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    start_new_session=True,
+)
+time.sleep(0.25)
+p.stdin.close()
+p.wait(timeout=2.0)
+sys.exit(0)
+"#;
+        let started = std::time::Instant::now();
+        let out_ign = Command::new("python3")
+            .args([
+                "-c",
+                py_ign,
+                TIMEOUT_GROUP_GUARD_SH,
+                &m2.to_string_lossy(),
+                &cmd_str,
+            ])
+            .output()
+            .unwrap();
+        assert!(out_ign.status.success(), "stderr: {}", String::from_utf8_lossy(&out_ign.stderr));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(!m2.exists(), "watchdog teardown must not set timeout marker");
+
+        let gc_pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+        assert!(!gc_pid.is_empty());
+        let mut alive = true;
+        for _ in 0..10 {
+            let status = Command::new("kill")
+                .args(["-0", &gc_pid])
+                .stderr(Stdio::null())
+                .status()
+                .unwrap();
+            if !status.success() {
+                alive = false;
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        if alive {
+            let _ = Command::new("kill").args(["-KILL", &gc_pid]).status();
+            panic!("grandchild pid {gc_pid} survived SIGHUP=SIG_IGN watchdog teardown");
+        }
     }
 
     #[test]
