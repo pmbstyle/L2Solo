@@ -207,3 +207,14 @@ detects game_requests::proofs::decode_macro_make_contract
 +     if buf.len() <= MIN_MAKE_MACRO_BYTES {
 +         return Ok(None);
 +     }
+
+mutation decode_macro_make skips command truncation guard
+detects game_requests::proofs::decode_macro_make_contract
+-     for _ in 0..count {
+-         if r.offset() + MIN_MACRO_COMMAND_BYTES > buf.len() {
+-             return Ok(None);
+-         }
++     for _ in 0..count {
++         if r.offset() + MIN_MACRO_COMMAND_BYTES > buf.len().saturating_add(1) {
++             return Ok(None);
++         }

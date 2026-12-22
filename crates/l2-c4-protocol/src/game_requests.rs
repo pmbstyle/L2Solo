@@ -1348,7 +1348,8 @@ mod tests {
 
     #[test]
     fn variable_length_upper_bound_caps() {
-        // Purchase & Sell exact MAX_INVENTORY_CAPACITY (148) accepted, 149 rejected.
+        // Purchase 149 rejected (148 accepted is checked in variable_length_decoders_enforce_exact_bounds);
+        // Sell exact MAX_INVENTORY_CAPACITY (148) accepted, 149 rejected.
         let mut pur_over = vec![0x1fu8];
         pur_over.extend_from_slice(&77i32.to_le_bytes());
         pur_over.extend_from_slice(&((MAX_INVENTORY_CAPACITY + 1) as i32).to_le_bytes());
@@ -1432,6 +1433,17 @@ mod tests {
         assert_eq!(m_ok.commands[11].d1, 1011);
         assert_eq!(m_ok.commands[11].command, "/sit");
         assert_eq!(decode_macro_make(&build_macro(MAX_MACRO_COMMANDS + 1)).unwrap(), None);
+        // Header truncation (< 13 bytes) and missing icon/count (r.offset() + 2 > buf.len()).
+        assert_eq!(decode_macro_make(&[0xc1u8; 12]).unwrap(), None);
+        let mut missing_icon_count = vec![0u8; 14];
+        missing_icon_count[0] = 0xc1;
+        missing_icon_count[5] = b'N';
+        assert_eq!(decode_macro_make(&missing_icon_count).unwrap(), None);
+        // Command truncation (21-byte packet with count=1; needs 13 + 9 = 22 bytes).
+        let mut cmd_truncated = [0u8; 21];
+        cmd_truncated[0] = 0xc1;
+        cmd_truncated[12] = 1;
+        assert_eq!(decode_macro_make(&cmd_truncated).unwrap(), None);
 
         // ClanWarName exact 16 UTF-16 code units accepted, 17 rejected.
         let build_cw = |units: usize| {
@@ -2089,9 +2101,10 @@ mod proofs {
         // Case 1: valid 13-byte header with count = 0
         // Case 2: valid 13-byte header with count > MAX_MACRO_COMMANDS (13..=255)
         // Case 3: r.offset() + 2 > buf.len() after non-empty name
-        // Case 4: valid 22-byte packet with 1 command row (exercises command loop)
+        // Case 4: truncated command row (21-byte packet with count=1; needs 13 + 9 = 22 bytes)
+        // Case 5: valid 22-byte packet with 1 command row (exercises command loop)
         let mode: u8 = kani::any();
-        match mode % 5 {
+        match mode % 6 {
             0 => {
                 let buf = [0xc1u8; 12];
                 assert_eq!(decode_macro_make(&buf), Ok(None));
@@ -2127,6 +2140,13 @@ mod proofs {
                 buf[5] = b'N'; // name="N" (4 bytes), descr="" (2), acronym="" (2) -> offset 13, len 14
                 assert_eq!(decode_macro_make(&buf), Ok(None));
                 kani::cover!(true, "macro missing icon/count rejected");
+            }
+            4 => {
+                let mut buf = [0u8; 21];
+                buf[0] = 0xc1;
+                buf[12] = 1; // count = 1, offset = 13, needs 13 + 9 = 22 bytes
+                assert_eq!(decode_macro_make(&buf), Ok(None));
+                kani::cover!(true, "macro truncated command rejected");
             }
             _ => {
                 let mut buf = [0u8; 22];
