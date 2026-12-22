@@ -3913,6 +3913,7 @@ pub(super) mod tests {
             route: Vec::new(),
             next_ambient_move_ms: 0,
             needs_geo_snap: false,
+            geo_snap_epoch: 0,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
         }

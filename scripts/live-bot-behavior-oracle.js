@@ -496,6 +496,23 @@ async function main() {
         throw new Error('Server binary not found: ' + opts.binary);
     }
 
+    const hasL2jFiles = (dir) => {
+        if (!dir || !fs.existsSync(dir)) return false;
+        try {
+            return fs.readdirSync(dir).some((f) => /^\d{1,2}_\d{1,2}\.l2j$/i.test(f));
+        } catch (_) {
+            return false;
+        }
+    };
+    const dataGeoDir = path.join(opts.dataDir, 'Geodata');
+    const envGeoDir = process.env.L2NODE_GEODATA_DIR || '';
+    const resolvedGeoDir = opts.mode === 'geodata'
+        ? (hasL2jFiles(dataGeoDir) ? dataGeoDir : (hasL2jFiles(envGeoDir) ? envGeoDir : dataGeoDir))
+        : null;
+    if (opts.mode === 'geodata' && !hasL2jFiles(resolvedGeoDir)) {
+        throw new Error('Geodata dir missing or contains no <rx>_<ry>.l2j files for --mode geodata: ' + resolvedGeoDir);
+    }
+
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-track2-live-'));
     const paths = {
         iniPath: path.join(tmpDir, 'local.ini'),
@@ -505,15 +522,7 @@ async function main() {
     };
     fs.mkdirSync(paths.emptyGeoDir, { recursive: true });
     fs.writeFileSync(paths.iniPath, buildIni(paths.dbPath), 'utf8');
-
-    const geoDir = opts.mode === 'geodata'
-        ? (fs.existsSync(path.join(opts.dataDir, 'Geodata'))
-            ? path.join(opts.dataDir, 'Geodata')
-            : (process.env.L2NODE_GEODATA_DIR || path.join(opts.dataDir, 'Geodata')))
-        : paths.emptyGeoDir;
-    if (opts.mode === 'geodata' && !fs.existsSync(geoDir)) {
-        throw new Error('Geodata dir missing for --mode geodata: ' + geoDir);
-    }
+    const geoDir = opts.mode === 'geodata' ? resolvedGeoDir : paths.emptyGeoDir;
 
     const logs = { text: '' };
     const report = { mode: opts.mode, geodataDir: geoDir, checks: {}, failures: [] };
