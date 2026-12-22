@@ -876,6 +876,19 @@
         }
       ]
     },
+    "exp.experience_table": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_experience"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/admin.rs",
+          "symbol": "exp_for_level"
+        }
+      ]
+    },
     "exp.kill_pipeline_rounding": {
       "status": "runtime-wired",
       "calls": [
@@ -954,6 +967,19 @@
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
           "symbol": "reward_participants"
+        }
+      ]
+    },
+    "exp.strong_type_reward": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "calc_acquired_exp"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "calc_acquired_exp"
         }
       ]
     },

@@ -231,9 +231,8 @@ fn karma_pk_state(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
-                .to_string(),
+        return Outcome::Fail(
+            "karma.pk_state: persistence-audit (characters pvp/pk/karma columns and player-victim tally gap) is not verified by pure l2-c4-rules-core/l2-cold-world-core".to_string(),
         );
     }
     // award-*: pk_kill_karma(pk, killerLevel, victimLevel)
@@ -504,8 +503,8 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 }),
             )
         }
-        "decline" => Outcome::Unsupported(
-            "party.membership_invariants: decline branch is host packet flow (no pure fn)".to_string(),
+        "decline" => Outcome::Fail(
+            "party.membership_invariants: decline branch is host packet flow not modeled by pure l2-party-core".to_string(),
         ),
         "timeout" => {
             let age = i(inputs, "pendingAgeMs").unwrap_or(0).max(0) as u64;
@@ -556,8 +555,8 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 }),
             )
         }
-        other => Outcome::Unsupported(format!(
-            "scenario {other:?}: not modeled in l2-party-core"
+        other => Outcome::Fail(format!(
+            "party.membership_invariants: scenario {other:?} is not modeled in l2-party-core"
         )),
     }
 }
@@ -578,10 +577,20 @@ fn party_reward_scope(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core"
-                .to_string(),
+        let mut diffs = Vec::new();
+        if let Some(exp_r) = i(expected, "partyRewardRadius") {
+            cmp_i("partyRewardRadius", exp_r, PARTY_REWARD_RADIUS.round() as i64, &mut diffs);
+        }
+        if let Some(exp_qr) = i(expected, "questCreditRadius") {
+            cmp_i("questCreditRadius", exp_qr, PARTY_QUEST_RADIUS.round() as i64, &mut diffs);
+        }
+        if let Some(exp_dz) = i(expected, "questMaxHeightDiff") {
+            cmp_i("questMaxHeightDiff", exp_dz, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE.round() as i64, &mut diffs);
+        }
+        diffs.push(
+            "lisvusAltPartyRange/lisvusAltPartyRange2/nativeRuntimeFrozenPartyRewardRadius: not exposed by l2-party-core".to_string(),
         );
+        return finish(diffs);
     }
     let Some(members) = arr(inputs, "partyMembers") else {
         return Outcome::Unsupported("missing partyMembers".to_string());
@@ -797,8 +806,8 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
     if !diffs.is_empty() {
         return finish(diffs);
     }
-    Outcome::Unsupported(format!(
-        "config-default audit: pure dependency constants verified for [{}], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked",
+    Outcome::Fail(format!(
+        "config-default audit: pure dependency constants verified for [{}], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them",
         verified.join(", ")
     ))
 }
@@ -1053,8 +1062,8 @@ fn karma_access_restrictions(vector: &Value) -> Outcome {
         && inputs.get("karma").is_none()
         && inputs.get("bothInTownPeaceZone").is_none()
     {
-        return Outcome::Unsupported(
-            "karma.access_restrictions: AltSettings.properties config audit not a pure predicate".into(),
+        return Outcome::Fail(
+            "karma.access_restrictions: AltSettings.properties config audit (flags beyond gatekeeper refusal) is not exposed as pure predicates in l2-c4-rules-core".into(),
         );
     }
     if let Some(karma_i) = i(inputs, "karma") {
@@ -1407,8 +1416,8 @@ fn arena_giran_zone(vector: &Value) -> Outcome {
         return Outcome::Unsupported("arena.giran_zone: empty expected".into());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "arena.giran_zone: external lisvusArenaZones XML list not in data/".into(),
+        return Outcome::Fail(
+            "arena.giran_zone: external lisvusArenaZones XML list is not present in data/ and not exposed by l2_world_data::zones".into(),
         );
     }
     let coord = |key: &str| match inputs.get(key) {
