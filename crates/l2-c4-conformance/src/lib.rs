@@ -123,3 +123,35 @@ pub fn opt_s<'a>(v: &'a Value, key: &str) -> Option<Option<&'a str>> {
         Some(x) => x.as_str().map(Some),
     }
 }
+
+/// Candidate repository roots, preferring `CARGO_MANIFEST_DIR/../..` before `cwd`.
+pub fn repo_roots() -> Vec<std::path::PathBuf> {
+    let mut roots = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")];
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    roots
+}
+
+/// First candidate root containing a `data/` directory.
+pub fn repo_root() -> Result<std::path::PathBuf, String> {
+    for root in repo_roots() {
+        if root.join("data").is_dir() {
+            return Ok(std::fs::canonicalize(&root).unwrap_or(root));
+        }
+    }
+    Err("repository root containing data/ not found".to_string())
+}
+
+/// Read UTF-8 text from a repository-relative path, reporting the underlying error.
+pub fn read_repo_text(rel: &str) -> Result<String, String> {
+    let root = repo_root()?;
+    let path = root.join(rel);
+    std::fs::read_to_string(&path).map_err(|err| format!("read {}: {err}", path.display()))
+}
+
+/// Read and parse JSON from a repository-relative path, reporting I/O and parse errors.
+pub fn read_repo_json(rel: &str) -> Result<Value, String> {
+    let text = read_repo_text(rel)?;
+    serde_json::from_str(&text).map_err(|err| format!("parse {rel}: {err}"))
+}

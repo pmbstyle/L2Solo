@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "569cdf987b10ccb0f4538160f32c517c5bb3d362d8da7d0554cb540ab82f6d91",
-        "bytes": 629095
+        "sha256": "2b96203d1dd8ba2bc6569c249fdf7ee87af39e09e3f9b40b6a20ce24eb8e1df0",
+        "bytes": 629054
       },
       "adapter-results.json": {
-        "sha256": "afbabbd0abbc661a27d32ab4c7b7482d261223972cc088420d3e7ea59ca3a748",
-        "bytes": 120173
+        "sha256": "46fa9c3a8fbcd52ac1ab1bde7ff4faca7064916255ff7272b56416a8775021e3",
+        "bytes": 95804
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "4314691d69f71c661f48026efd5cf626bf6bc0339a8626ea03031455ab87b641",
-        "bytes": 8220
+        "sha256": "44a9d945fa25393b57d70d8198f63c548b7ebdcfb6e8a580a511c3be819b1a1e",
+        "bytes": 8311
       },
       "runtime-wiring.json": {
-        "sha256": "fb92dba05abbe5bea2056d36fc577baed1a388eff1f90b512209399bd7a5e2f6",
-        "bytes": 82355
+        "sha256": "c3d00cbb4993cce183bb20d435be52e93a9053669c4c70e9663ae5e53211dac1",
+        "bytes": 83306
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 301,
       "notExecuted": 15,
       "byStatus": {
-        "pass": 250,
+        "pass": 253,
         "fail": 0,
-        "unsupported": 51,
+        "unsupported": 48,
         "not-executed": 15
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7440,
       "adapterHandled": 7322,
-      "adapterSupported": 7121,
-      "adapterPass": 7121,
+      "adapterSupported": 7204,
+      "adapterPass": 7204,
       "adapterFail": 0,
-      "adapterUnsupported": 201,
+      "adapterUnsupported": 118,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7174,
-        "upperBound": 7174,
+        "lowerBound": 7257,
+        "upperBound": 7257,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 95.71,
+        "adapterVerdictPct": 96.83,
         "adapterHandledPct": 98.41,
         "existingOracleTestsPct": 7.38,
-        "combinedLowerBoundPct": 96.42,
-        "combinedUpperBoundPct": 96.42
+        "combinedLowerBoundPct": 97.54,
+        "combinedUpperBoundPct": 97.54
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7440 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -129,18 +129,18 @@
       "rules": 316,
       "rulesWithAdapter": 298,
       "rulesExecuted": 298,
-      "rulesSupported": 294,
-      "rulesFullyPassing": 247,
+      "rulesSupported": 295,
+      "rulesFullyPassing": 250,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 51,
-      "rulesAllUnsupported": 4,
+      "rulesWithUnsupported": 48,
+      "rulesAllUnsupported": 3,
       "vectors": 7440,
       "executed": 7322,
-      "supported": 7121,
-      "rulesWithAdapterExecution": 294,
-      "pass": 7121,
+      "supported": 7204,
+      "rulesWithAdapterExecution": 295,
+      "pass": 7204,
       "fail": 0,
-      "unsupported": 201
+      "unsupported": 118
     },
     "failures": {
       "adapter": 0,
@@ -163,10 +163,10 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 201,
-      "rules": 51,
-      "allUnsupportedRules": 4,
-      "allUnsupportedVectors": 81
+      "vectors": 118,
+      "rules": 48,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 3
     },
     "uncovered": {
       "rules": 2,
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 247,
+      "rules": 249,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 247,
-        "runtimeWired": 240,
+        "total": 249,
+        "runtimeWired": 242,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 69
+      "ruleCount": 67
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 247,
+      "ruleCount": 249,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -272,6 +272,7 @@
         "enchant.valid_target",
         "event.seven_signs_festival_kill",
         "exp.acquired_exp",
+        "exp.experience_table",
         "exp.kill_pipeline_rounding",
         "exp.kill_reward_eligibility",
         "exp.level_gap_factor",
@@ -279,6 +280,7 @@
         "exp.party_bonus_table",
         "exp.party_shares",
         "exp.party_valid_cutoff",
+        "exp.strong_type_reward",
         "fishing.extractable_catch",
         "fishing.rod_and_shot",
         "geodata.astar_heuristic",
@@ -466,13 +468,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 250,
+      "passing": 253,
       "failing": 0,
-      "unsupported": 48,
+      "unsupported": 45,
       "byStatus": {
-        "pass": 250,
+        "pass": 253,
         "fail": 0,
-        "unsupported": 48,
+        "unsupported": 45,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -480,19 +482,19 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7319,
-        "adapterSupported": 7121,
-        "unionLowerBound": 7174,
-        "unionUpperBound": 7174
+        "adapterSupported": 7204,
+        "unionLowerBound": 7257,
+        "unionUpperBound": 7257
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 7121,
+        "supported": 7204,
         "executed": 7319,
-        "pass": 7121,
+        "pass": 7204,
         "fail": 0,
-        "unsupported": 198,
-        "allUnsupportedRules": 1
+        "unsupported": 115,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 68,
@@ -720,13 +722,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 47,
+      "passing": 49,
       "failing": 0,
-      "unsupported": 4,
+      "unsupported": 2,
       "byStatus": {
-        "pass": 47,
+        "pass": 49,
         "fail": 0,
-        "unsupported": 4,
+        "unsupported": 2,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -734,19 +736,19 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1937,
-        "unionLowerBound": 1937,
-        "unionUpperBound": 1937
+        "adapterSupported": 2019,
+        "unionLowerBound": 2019,
+        "unionUpperBound": 2019
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1937,
+        "supported": 2019,
         "executed": 2021,
-        "pass": 1937,
+        "pass": 2019,
         "fail": 0,
-        "unsupported": 84,
-        "allUnsupportedRules": 1
+        "unsupported": 2,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 24,
@@ -852,13 +854,13 @@
       "rules": 43,
       "executed": 43,
       "notExecuted": 0,
-      "passing": 33,
+      "passing": 34,
       "failing": 0,
-      "unsupported": 10,
+      "unsupported": 9,
       "byStatus": {
-        "pass": 33,
+        "pass": 34,
         "fail": 0,
-        "unsupported": 10,
+        "unsupported": 9,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -866,18 +868,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 864,
-        "adapterSupported": 852,
-        "unionLowerBound": 852,
-        "unionUpperBound": 852
+        "adapterSupported": 853,
+        "unionLowerBound": 853,
+        "unionUpperBound": 853
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 852,
+        "supported": 853,
         "executed": 864,
-        "pass": 852,
+        "pass": 853,
         "fail": 0,
-        "unsupported": 12,
+        "unsupported": 11,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1080,10 +1082,10 @@
     "files": 103,
     "total": 7440,
     "adapterHandled": 7322,
-    "adapterSupported": 7121,
-    "adapterPass": 7121,
+    "adapterSupported": 7204,
+    "adapterPass": 7204,
     "adapterFail": 0,
-    "adapterUnsupported": 201,
+    "adapterUnsupported": 118,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1106,16 +1108,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7174,
-      "upperBound": 7174,
+      "lowerBound": 7257,
+      "upperBound": 7257,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 95.71,
+      "adapterVerdictPct": 96.83,
       "adapterHandledPct": 98.41,
       "existingOracleTestsPct": 7.38,
-      "combinedLowerBoundPct": 96.42,
-      "combinedUpperBoundPct": 96.42
+      "combinedLowerBoundPct": 97.54,
+      "combinedUpperBoundPct": 97.54
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7440 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1211,18 +1213,18 @@
     "rules": 316,
     "rulesWithAdapter": 298,
     "rulesExecuted": 298,
-    "rulesSupported": 294,
-    "rulesFullyPassing": 247,
+    "rulesSupported": 295,
+    "rulesFullyPassing": 250,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 51,
-    "rulesAllUnsupported": 4,
+    "rulesWithUnsupported": 48,
+    "rulesAllUnsupported": 3,
     "vectors": 7440,
     "executed": 7322,
-    "supported": 7121,
-    "rulesWithAdapterExecution": 294,
-    "pass": 7121,
+    "supported": 7204,
+    "rulesWithAdapterExecution": 295,
+    "pass": 7204,
     "fail": 0,
-    "unsupported": 201
+    "unsupported": 118
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1433,22 +1435,19 @@
     }
   },
   "unsupported": {
-    "vectors": 201,
-    "rules": 51,
-    "withMatchingDivergence": 37,
+    "vectors": 118,
+    "rules": 48,
+    "withMatchingDivergence": 35,
     "allUnsupported": {
-      "count": 4,
-      "vectors": 81,
+      "count": 3,
+      "vectors": 3,
       "ruleIds": [
         "clan_war.period_and_cooldown",
-        "exp.experience_table",
         "prototype.geodata_model",
         "pvp.config_defaults"
       ],
       "adapterExecutableRuleIds": [],
-      "existingTestExecutableRuleIds": [
-        "exp.experience_table"
-      ],
+      "existingTestExecutableRuleIds": [],
       "notExecutableRuleIds": [
         "clan_war.period_and_cooldown",
         "prototype.geodata_model",
@@ -1456,23 +1455,6 @@
       ]
     },
     "byRule": [
-      {
-        "ruleId": "exp.experience_table",
-        "vectors": 78,
-        "messages": [
-          "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 78 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule remains executable via existing test coverage only; no matching reference divergence"
-        }
-      },
       {
         "ruleId": "shop.price_resolution",
         "vectors": 14,
@@ -1762,41 +1744,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): sa.weapon_procs#1, sa.weapon_procs#2"
-        }
-      },
-      {
-        "ruleId": "exp.strong_type_reward",
-        "vectors": 4,
-        "messages": [
-          "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
-        ],
-        "matchingDivergenceIds": [
-          "exp.strong_type_reward#1",
-          "exp.strong_type_reward#2"
-        ],
-        "divergences": [
-          {
-            "id": "exp.strong_type_reward#1",
-            "classification": "implementation_bug",
-            "severity": "high",
-            "summary": "Fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1): hot Rust solo and party kill paths now load the permanent Strong Type maxHpMul from NPC skill data (including quest NPC skills) and apply it to base EXP/SP before the gap factor. Baseline bug: they awarded baseExpWithoutStrongType (for example 2103 EXP instead of 4206 for Blade Stakato 794, and 137 SP instead of 274) because progression.rs and party_rewards.rs used template exp/sp without the Strong Type maxHpMul multiplier.",
-            "issue": null
-          },
-          {
-            "id": "exp.strong_type_reward#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Mobius stores already-scaled acquire EXP in its NPC XML while Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier in getExpReward; both give the same effective reward. The l2_solo coefficient plus JS maxHpMul matches both effective values.",
-            "issue": null
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2"
         }
       },
       {
@@ -2651,33 +2598,6 @@
         }
       },
       {
-        "ruleId": "restart.arena_death",
-        "vectors": 1,
-        "messages": [
-          "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')"
-        ],
-        "matchingDivergenceIds": [
-          "restart.arena_death#1"
-        ],
-        "divergences": [
-          {
-            "id": "restart.arena_death#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Arena/duel death contexts and restart destinations are unreachable because no native arena/duel runtime exists.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): restart.arena_death#1"
-        }
-      },
-      {
         "ruleId": "seven_signs.dungeon_access",
         "vectors": 1,
         "messages": [
@@ -3067,498 +2987,6 @@
         "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
       },
       {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-01",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-02",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-03",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-04",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-05",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-06",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-07",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-08",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-09",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-10",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-11",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-12",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-13",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-14",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-15",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-16",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-17",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-18",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-19",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-20",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-21",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-22",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-23",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-24",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-25",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-26",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-27",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-28",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-29",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-30",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-31",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-32",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-33",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-34",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-35",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-36",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-37",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-38",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-39",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-40",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-41",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-42",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-43",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-44",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-45",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-46",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-47",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-48",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-49",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-50",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-51",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-52",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-53",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-54",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-55",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-56",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-57",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-58",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-59",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-60",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-61",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-62",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-63",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-64",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-65",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-66",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-67",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-68",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-69",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-70",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-71",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-72",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-73",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-74",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-75",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-76",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-77",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.experience_table",
-        "vectorId": "level-78",
-        "file": "exp-table-comparison.json",
-        "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)"
-      },
-      {
-        "ruleId": "exp.strong_type_reward",
-        "vectorId": "npc-1",
-        "file": "npc-coefficient-comparison.json",
-        "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
-      },
-      {
-        "ruleId": "exp.strong_type_reward",
-        "vectorId": "npc-5198",
-        "file": "npc-coefficient-comparison.json",
-        "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
-      },
-      {
-        "ruleId": "exp.strong_type_reward",
-        "vectorId": "npc-794",
-        "file": "npc-coefficient-comparison.json",
-        "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
-      },
-      {
-        "ruleId": "exp.strong_type_reward",
-        "vectorId": "npc-798",
-        "file": "npc-coefficient-comparison.json",
-        "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core"
-      },
-      {
         "ruleId": "geodata.barrier_garden_of_eva",
         "vectorId": "garden-door-table-audit",
         "file": "geodata-barriers.json",
@@ -3875,12 +3303,6 @@
         "vectorId": "npc-unscaled-audit",
         "file": "regen.json",
         "message": "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function"
-      },
-      {
-        "ruleId": "restart.arena_death",
-        "vectorId": "arena-death-suppresses-exp-penalty",
-        "file": "restart-locations.json",
-        "message": "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')"
       },
       {
         "ruleId": "sa.weapon_procs",
@@ -4556,6 +3978,7 @@
       "enchant.valid_target",
       "event.seven_signs_festival_kill",
       "exp.acquired_exp",
+      "exp.experience_table",
       "exp.kill_pipeline_rounding",
       "exp.kill_reward_eligibility",
       "exp.level_gap_factor",
@@ -4563,6 +3986,7 @@
       "exp.party_bonus_table",
       "exp.party_shares",
       "exp.party_valid_cutoff",
+      "exp.strong_type_reward",
       "fishing.extractable_catch",
       "fishing.rod_and_shot",
       "geodata.astar_heuristic",
@@ -5151,6 +4575,12 @@
         "reasons": []
       },
       {
+        "ruleId": "exp.experience_table",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "exp.kill_pipeline_rounding",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -5188,6 +4618,12 @@
       },
       {
         "ruleId": "exp.party_valid_cutoff",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "exp.strong_type_reward",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -6220,8 +5656,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 247,
-      "runtimeWired": 240,
+      "total": 249,
+      "runtimeWired": 242,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -7233,7 +6669,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 0,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_table_and_level_boundary_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/78 oracle vectors executed); adapter registered but all 78 vectors are Unsupported (shape/runtime limitation); executable only via existing test coverage.",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_table_and_level_boundary_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/78 oracle vectors executed); l2-c4-conformance adapter supported 78/78 vectors (pass 78, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/lib.rs::ExperienceTable"
@@ -7243,11 +6679,11 @@
           "crates/l2-progression-verified/src/lib.rs::resolve_exp_progression"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 78 vector(s) unsupported",
+        "adapter: 78/78 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -7255,24 +6691,15 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 78,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 78,
+        "unionLowerBound": 78,
+        "unionUpperBound": 78
       },
       "oracleFiles": [
         "oracle-vectors/exp-table-comparison.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -7284,11 +6711,11 @@
         "hasAdapter": true,
         "vectors": 78,
         "executed": 78,
-        "supported": 0,
-        "pass": 0,
+        "supported": 78,
+        "pass": 78,
         "fail": 0,
-        "unsupported": 78,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [
@@ -7908,7 +7335,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 3/7 vectors (pass 3, fail 0, unsupported 4).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 7/7 vectors (pass 7, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_for_fight"
@@ -7919,20 +7346,20 @@
           "crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 4 vector(s) unsupported"
+        "adapter: 7/7 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 7,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 7,
-        "adapterSupported": 3,
-        "unionLowerBound": 3,
-        "unionUpperBound": 3
+        "adapterSupported": 7,
+        "unionLowerBound": 7,
+        "unionUpperBound": 7
       },
       "oracleFiles": [
         "oracle-vectors/exp-acquired.json",
@@ -7942,34 +7369,7 @@
         "exp.strong_type_reward#1",
         "exp.strong_type_reward#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "exp.strong_type_reward#1",
-          "exp.strong_type_reward#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2",
-        "divergences": [
-          {
-            "id": "exp.strong_type_reward#1",
-            "classification": "implementation_bug",
-            "severity": "high",
-            "summary": "Fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1): hot Rust solo and party kill paths now load the permanent Strong Type maxHpMul from NPC skill data (including quest NPC skills) and apply it to base EXP/SP before the gap factor. Baseline bug: they awarded baseExpWithoutStrongType (for example 2103 EXP instead of 4206 for Blade Stakato 794, and 137 SP instead of 274) because progression.rs and party_rewards.rs used template exp/sp without the Strong Type maxHpMul multiplier.",
-            "issue": null
-          },
-          {
-            "id": "exp.strong_type_reward#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Mobius stores already-scaled acquire EXP in its NPC XML while Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier in getExpReward; both give the same effective reward. The l2_solo coefficient plus JS maxHpMul matches both effective values.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -7983,10 +7383,10 @@
         "hasAdapter": true,
         "vectors": 7,
         "executed": 7,
-        "supported": 3,
-        "pass": 3,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
-        "unsupported": 4,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -21336,25 +20736,25 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 3/4 vectors (pass 3, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 4/4 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 4,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 4,
-        "adapterSupported": 3,
-        "unionLowerBound": 3,
-        "unionUpperBound": 3
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/restart-locations.json"
@@ -21362,26 +20762,7 @@
       "referenceDivergenceIds": [
         "restart.arena_death#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "restart.arena_death#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): restart.arena_death#1",
-        "divergences": [
-          {
-            "id": "restart.arena_death#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Arena/duel death contexts and restart destinations are unreachable because no native arena/duel runtime exists.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21393,10 +20774,10 @@
         "hasAdapter": true,
         "vectors": 4,
         "executed": 4,
-        "supported": 3,
-        "pass": 3,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

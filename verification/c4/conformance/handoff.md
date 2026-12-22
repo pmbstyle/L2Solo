@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **301**; not executed: **15**.
-- Oracle vectors: **7,440** in **103** files; adapter-handled (incl. unsupported) **7,322** (98.41%), adapter supported (pass+fail, vectors with a verdict) **7,121** (95.71%); existing oracle-corpus tests execute **549** (7.38%; file-level linked vectors: **626**); combined per-rule union **7,174..7,174** (96.42%..96.42%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
-- Coverage statement: at least 95.71% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.38%; file-level linked vectors: 626). Adapter-handled (7,322) includes unsupported outcomes and is not a verdict count.
-- Adapters: **298** rules with adapter (294 with supported verdict, 4 all-unsupported/not executable); vectors: 7,322 adapter-handled (incl. unsupported), 7,121 supported (pass+fail): 7,121 pass, 0 fail, 201 unsupported.
+- Oracle vectors: **7,440** in **103** files; adapter-handled (incl. unsupported) **7,322** (98.41%), adapter supported (pass+fail, vectors with a verdict) **7,204** (96.83%); existing oracle-corpus tests execute **549** (7.38%; file-level linked vectors: **626**); combined per-rule union **7,257..7,257** (97.54%..97.54%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
+- Coverage statement: at least 96.83% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.38%; file-level linked vectors: 626). Adapter-handled (7,322) includes unsupported outcomes and is not a verdict count.
+- Adapters: **298** rules with adapter (295 with supported verdict, 3 all-unsupported/not executable); vectors: 7,322 adapter-handled (incl. unsupported), 7,204 supported (pass+fail): 7,204 pass, 0 fail, 118 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **247**.
-- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **201** across **51** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **249**.
+- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **118** across **48** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `569cdf987b10ccb0f4538160f32c517c5bb3d362d8da7d0554cb540ab82f6d91`; adapter-results.json `afbabbd0abbc661a27d32ab4c7b7482d261223972cc088420d3e7ea59ca3a748`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `4314691d69f71c661f48026efd5cf626bf6bc0339a8626ea03031455ab87b641`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `2b96203d1dd8ba2bc6569c249fdf7ee87af39e09e3f9b40b6a20ce24eb8e1df0`; adapter-results.json `46fa9c3a8fbcd52ac1ab1bde7ff4faca7064916255ff7272b56416a8775021e3`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `44a9d945fa25393b57d70d8198f63c548b7ebdcfb6e8a580a511c3be819b1a1e`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **201** across **51** rule(s); matching documented divergence ids on **37** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **118** across **48** rule(s); matching documented divergence ids on **35** rule(s).
 - Divergence crosswalk entries: **1**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -60,16 +60,15 @@ No adapter vector mismatches in the current run.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (201 across 51 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (118 across 48 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
-- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **4** rule(s) / **81** vector(s): `clan_war.period_and_cooldown`, `exp.experience_table`, `prototype.geodata_model`, `pvp.config_defaults`.
-- Of these, existing test coverage keeps **1** rule(s) executable via existing tests (`exp.experience_table`); the remaining **3** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
+- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **3** rule(s) / **3** vector(s): `clan_war.period_and_cooldown`, `prototype.geodata_model`, `pvp.config_defaults`.
+- Of these, existing test coverage keeps **0** rule(s) executable via existing tests (none); the remaining **3** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
 
 | Rule | Vectors | Adapter state | Matching divergence IDs | Assessment | Model correction | Messages |
 | --- | --- | --- | --- | --- | --- | --- |
-| `exp.experience_table` | 78 | all vectors unsupported (not executable) | - | all 78 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule remains executable via existing test coverage only; no matching reference divergence | - | cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available) |
 | `shop.price_resolution` | 14 | partial (some vectors supported) | shop.price_resolution#1, shop.price_resolution#2 | adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2 | - | shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic |
 | `siege.headquarters_and_siege_skills` | 9 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented |
 | `noblesse.grant_and_status` | 8 | partial (some vectors supported) | noblesse.grant_and_status#1, noblesse.grant_and_status#2 | adapter limitation (not a mismatch); related documented divergence(s): noblesse.grant_and_status#1, noblesse.grant_and_status#2 | - | noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'; noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate; noblesse.grant_and_sta... |
@@ -79,7 +78,6 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `siege.artifacts_and_capture` | 6 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in single-castle vector input |
 | `olympiad.hero_selection_and_status` | 5 | partial (some vectors supported) | olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2 | adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2 | - | olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'; olympiad.hero_selection_and_status: static audit/prose vector 'hero-runtime-census'; olympiad.hero_selection_and_s... |
 | `sa.weapon_procs` | 5 | partial (some vectors supported) | sa.weapon_procs#1, sa.weapon_procs#2 | adapter limitation (not a mismatch); related documented divergence(s): sa.weapon_procs#1, sa.weapon_procs#2 | - | sa.weapon_procs: proc-5606 chance not found in weapon_sa.json; sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'; sa.weapon_procs: static catalog/unmodeled-chance... |
-| `exp.strong_type_reward` | 4 | partial (some vectors supported) | exp.strong_type_reward#1, exp.strong_type_reward#2 | adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2 | - | cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core |
 | `olympiad.competition` | 4 | partial (some vectors supported) | olympiad.competition#1, olympiad.competition#2 | adapter limitation (not a mismatch); related documented divergence(s): olympiad.competition#1, olympiad.competition#2 | - | olympiad.competition: static audit/prose vector 'olympiad-arena-and-forbidden-audit'; olympiad.competition: static audit/prose vector 'olympiad-default-params'; olympiad.competition: static audit/pro... |
 | `seven_signs.cycle_periods` | 3 | partial (some vectors supported) | seven_signs.cycle_periods#1 | adapter limitation (not a mismatch); related documented divergence(s): seven_signs.cycle_periods#1 | - | seven_signs.cycle_periods: historical JS local-timezone divergence note |
 | `damage.target_modifiers` | 2 | partial (some vectors supported) | damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | - | damage.target_modifiers: static NPC data-audit vector |
@@ -110,7 +108,6 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `quest.declarative_drop_rules` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill |
 | `quest.recipe_field_contract` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | recipe content-closure census needs the item catalog and data/Recipes snapshot audit; no pure fn |
 | `regen.posture_residence` | 1 | partial (some vectors supported) | regen.posture_residence#1 | adapter limitation (not a mismatch); related documented divergence(s): regen.posture_residence#1 | - | regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function |
-| `restart.arena_death` | 1 | partial (some vectors supported) | restart.arena_death#1 | adapter limitation (not a mismatch); related documented divergence(s): restart.arena_death#1 | - | restart.arena_death: vector overloads reason with deathPenaltyContext ('arena') |
 | `seven_signs.dungeon_access` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate |
 | `seven_signs.priest_blessing` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.priest_blessing: static effect-table audit pending skill templates |
 | `seven_signs.record_item` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.record_item: item catalog source audit not checked in pure core |

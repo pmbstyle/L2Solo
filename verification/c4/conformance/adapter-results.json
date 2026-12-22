@@ -826,10 +826,10 @@
       "executed": 78,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 78,
       "ruleId": "exp.experience_table",
-      "supported": 0,
-      "unsupported": 78,
+      "supported": 78,
+      "unsupported": 0,
       "vectors": 78
     },
     {
@@ -906,10 +906,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 7,
       "ruleId": "exp.strong_type_reward",
-      "supported": 3,
-      "unsupported": 4,
+      "supported": 7,
+      "unsupported": 0,
       "vectors": 7
     },
     {
@@ -2156,10 +2156,10 @@
       "executed": 4,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 4,
       "ruleId": "restart.arena_death",
-      "supported": 3,
-      "unsupported": 1,
+      "supported": 4,
+      "unsupported": 0,
       "vectors": 4
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7322,
     "fail": 0,
-    "pass": 7121,
+    "pass": 7204,
     "rules": 316,
     "rulesWithAdapter": 298,
-    "rulesWithAdapterExecution": 294,
-    "supported": 7121,
-    "unsupported": 201,
+    "rulesWithAdapterExecution": 295,
+    "supported": 7204,
+    "unsupported": 118,
     "vectors": 7440
   },
   "unsupported": [
@@ -3364,474 +3364,6 @@
       "vectorId": "reflect-source-audit"
     },
     {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-01"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-02"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-03"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-04"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-05"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-06"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-07"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-08"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-09"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-10"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-11"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-12"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-13"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-14"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-15"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-16"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-17"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-18"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-19"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-20"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-21"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-22"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-23"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-24"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-25"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-26"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-27"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-28"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-29"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-30"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-31"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-32"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-33"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-34"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-35"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-36"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-37"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-38"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-39"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-40"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-41"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-42"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-43"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-44"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-45"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-46"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-47"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-48"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-49"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-50"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-51"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-52"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-53"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-54"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-55"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-56"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-57"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-58"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-59"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-60"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-61"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-62"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-63"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-64"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-65"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-66"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-67"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-68"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-69"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-70"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-71"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-72"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-73"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-74"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-75"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-76"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-77"
-    },
-    {
-      "file": "exp-table-comparison.json",
-      "message": "cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available)",
-      "ruleId": "exp.experience_table",
-      "vectorId": "level-78"
-    },
-    {
       "file": "geodata-barriers.json",
       "message": "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)",
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -3878,30 +3410,6 @@
       "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
       "ruleId": "npc.ai.combat_loop",
       "vectorId": "loop-timing-constants"
-    },
-    {
-      "file": "npc-coefficient-comparison.json",
-      "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core",
-      "ruleId": "exp.strong_type_reward",
-      "vectorId": "npc-794"
-    },
-    {
-      "file": "npc-coefficient-comparison.json",
-      "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core",
-      "ruleId": "exp.strong_type_reward",
-      "vectorId": "npc-798"
-    },
-    {
-      "file": "npc-coefficient-comparison.json",
-      "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core",
-      "ruleId": "exp.strong_type_reward",
-      "vectorId": "npc-5198"
-    },
-    {
-      "file": "npc-coefficient-comparison.json",
-      "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core",
-      "ruleId": "exp.strong_type_reward",
-      "vectorId": "npc-1"
     },
     {
       "file": "npc-content-audit.json",
@@ -4172,12 +3680,6 @@
       "message": "regen.posture_residence: npc-unscaled-audit expects runtime-absence flags not exposed by a pure function",
       "ruleId": "regen.posture_residence",
       "vectorId": "npc-unscaled-audit"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')",
-      "ruleId": "restart.arena_death",
-      "vectorId": "arena-death-suppresses-exp-penalty"
     },
     {
       "file": "sa-sets-enchant.json",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (247 rules): includes D7 quest.talk_selection (DirectTalk/QuestLink dialog routing). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (249 rules): includes D1 exp.experience_table and exp.strong_type_reward (with runtime wiring verified in l2-server). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.detection",
@@ -71,6 +71,7 @@
     "enchant.valid_target",
     "event.seven_signs_festival_kill",
     "exp.acquired_exp",
+    "exp.experience_table",
     "exp.kill_pipeline_rounding",
     "exp.kill_reward_eligibility",
     "exp.level_gap_factor",
@@ -78,6 +79,7 @@
     "exp.party_bonus_table",
     "exp.party_shares",
     "exp.party_valid_cutoff",
+    "exp.strong_type_reward",
     "fishing.extractable_catch",
     "fishing.rod_and_shot",
     "geodata.astar_heuristic",

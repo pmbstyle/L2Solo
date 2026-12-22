@@ -3678,10 +3678,20 @@ fn restart_arena_death(vector: &Value) -> Outcome {
         return Outcome::Unsupported("restart.arena_death: unrecognized shape".into());
     };
     if vector.get("id").and_then(Value::as_str) == Some("arena-death-suppresses-exp-penalty") {
-        return Outcome::Unsupported(
-            "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')"
-                .to_string(),
-        );
+        let out = evaluate_arena_death_restart(arena_duel, active_siege);
+        let mut diffs = Vec::new();
+        match i(expected, "expLoss") {
+            Some(exp_loss) => match out.exp_loss {
+                Some(actual_loss) => cmp_i("expLoss", exp_loss, actual_loss, &mut diffs),
+                None => diffs.push(format!("expLoss: expected {exp_loss}, actual None")),
+            },
+            None => diffs.push("expLoss: missing or non-integer in expected".to_string()),
+        }
+        match s(expected, "reason") {
+            Some(exp_reason) => cmp_s("reason", exp_reason, out.death_penalty_context, &mut diffs),
+            None => diffs.push("reason: missing or non-string in expected".to_string()),
+        }
+        return finish(diffs);
     }
     let out = evaluate_arena_death_restart(arena_duel, active_siege);
     let destination = out
