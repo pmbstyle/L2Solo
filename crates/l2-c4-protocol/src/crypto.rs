@@ -413,8 +413,11 @@ mod proofs {
         assert_eq!(dec.in_key[0..4], w2.to_le_bytes());
         assert_eq!(enc.out_key[4..8], key[4..8]);
         assert_eq!(dec.in_key[4..8], key[4..8]);
+        assert_eq!(enc.in_key, key);
+        assert_eq!(dec.out_key, key);
 
         kani::cover!(len1 == 0, "empty first packet");
+        kani::cover!(len2 == 0, "empty second packet");
         kani::cover!(len1 > 8, "first packet wraps 8-byte key");
         kani::cover!(len2 > 8, "second packet wraps 8-byte key");
         kani::cover!(w1 < w0, "u32 rolling key wraparound");

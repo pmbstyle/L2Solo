@@ -11,10 +11,13 @@ detects framing::proofs::frame_packet_size_boundary
 -     payload.len() <= MAX_PAYLOAD
 +     payload.len() <= MAX_PAYLOAD + 1
 
-# Note: mutating `total > MAX_FRAME` to `total > MAX_FRAME + 1` causes CBMC
-# 6.11.0 to SIGSEGV (status 139) while allocating/copying a 65536-byte Vec;
-# exact +/-1 boundary mutations are tested on `fits_frame` above, and the
-# oversize rejection branch of `frame_packet` is tested below.
+# Note: mutating `total >= MAX_FRAME` / `total > MAX_FRAME + 1` in
+# `frame_packet` cannot run in CBMC 6.11.0 (SIGSEGV, status 139, while
+# allocating/copying a 65536-byte Vec); exact `MAX_PAYLOAD` acceptance and
+# `MAX_PAYLOAD + 1` rejection are covered by unit test
+# `framing::tests::frame_unframe_and_oversize_guard`, exact +/-1 boundary
+# mutations are tested on `fits_frame` above, and the oversize `None`
+# rejection branch of `frame_packet` is tested below.
 mutation frame_packet returns frame instead of None when exceeding MAX_FRAME
 detects framing::proofs::frame_packet_size_boundary
 -     if total > MAX_FRAME {

@@ -134,6 +134,18 @@ mod tests {
         let framed = frame_packet(&[0x25, 0, 0, 0]).unwrap();
         assert_eq!(framed, vec![6, 0, 0x25, 0, 0, 0]);
         assert_eq!(unframe_body(&framed).unwrap(), &[0x25, 0, 0, 0]);
+
+        let max_payload = vec![0xABu8; MAX_PAYLOAD];
+        let max_framed = frame_packet(&max_payload).unwrap();
+        assert_eq!(max_framed.len(), MAX_FRAME);
+        assert_eq!(&max_framed[0..2], &[0xFF, 0xFF]);
+        assert_eq!(unframe_body(&max_framed).unwrap(), max_payload.as_slice());
+
+        let p256 = vec![0xCDu8; 256];
+        let f256 = frame_packet(&p256).unwrap();
+        assert_eq!(&f256[0..2], &[2, 1]);
+        assert_eq!(unframe_body(&f256).unwrap(), p256.as_slice());
+
         assert!(frame_packet(&vec![0u8; MAX_PAYLOAD + 1]).is_none());
         assert!(unframe_body(&[1, 0, 0x25]).is_err());
         assert!(unframe_body(&[10, 0, 0x25]).is_err());
@@ -218,7 +230,6 @@ mod proofs {
             kani::cover!(true, "oversize payload rejected");
         } else {
             assert!(fits_frame(&AT_LIMIT));
-            assert!(!fits_frame(&OVER_LIMIT));
             kani::cover!(true, "at MAX_PAYLOAD limit accepted by fits_frame");
         }
     }

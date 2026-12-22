@@ -15,11 +15,18 @@ only reach=commit
 -     /\ balance' = [p \in Players |-> balance[p] - offer[p] + offer[Other(p)]]
 +     /\ balance' = [p \in Players |-> balance[p] + offer[Other(p)]]
 
-mutation external mutate allows negative balance
+mutation CanSettle skips balance check allowing negative balance after ExternalDebit
 detects NoNegativeBalance
 only reach=itemchg
--     /\ balance' = [balance EXCEPT ![p] = @ - 1]
-+     /\ balance' = [balance EXCEPT ![p] = @ - 2]
+- CanSettle ==
+-     /\ PairLive
+-     /\ ~itemDirty["A"]
+-     /\ ~itemDirty["B"]
+-     /\ offer["A"] <= balance["A"]
++ CanSettle ==
++     /\ PairLive
++     /\ ~itemDirty["A"]
++     /\ ~itemDirty["B"]
 
 mutation settle updates only player A balance (partial commit)
 detects NoPartialCommit
@@ -61,6 +68,41 @@ only reach=commit
 -     /\ ~confirmed[p]
 -     /\ ~confirmed[Other(p)]
 +     /\ ~confirmed[p]
+
+mutation CanSettle skips itemDirty check on player A
+detects CommittedUnderValidState
+only maxoffer=2 ext=true
+- CanSettle ==
+-     /\ PairLive
+-     /\ ~itemDirty["A"]
+-     /\ ~itemDirty["B"]
++ CanSettle ==
++     /\ PairLive
++     /\ ~itemDirty["B"]
+
+mutation CanSettle skips CapA capacity check
+detects CommittedUnderValidState
+only reach=cap
+-     /\ offer["B"] <= balance["B"]
+-     /\ balance["A"] - offer["A"] + offer["B"] <= CapA
+-     /\ balance["B"] - offer["B"] + offer["A"] <= CapB
++     /\ offer["B"] <= balance["B"]
++     /\ balance["B"] - offer["B"] + offer["A"] <= CapB
+
+mutation CanSettle skips PairLive check
+detects CommittedUnderValidState
+only live=unlive
+- CanSettle ==
+-     /\ PairLive
+-     /\ ~itemDirty["A"]
++ CanSettle ==
++     /\ ~itemDirty["A"]
+
+mutation Confirm enters settling without PairLive check
+detects CommittedUnderValidState
+only live=unlive
+-     /\ IF ~PairLive
++     /\ IF FALSE
 
 mutation rollback leaves trade unsettled breaking liveness
 detects EventuallyTerminates
@@ -108,5 +150,15 @@ detects reach:DisconnectedAfterOneConfirm
 
 mutation external mutate disabled blocks RolledBackOnItemChange
 detects reach:RolledBackOnItemChange
+- ExternalMutate(p) ==
 -     /\ AllowExtMut
++ ExternalMutate(p) ==
 +     /\ FALSE
+
+mutation capacity limit raised blocks RolledBackOnCapacity
+detects reach:RolledBackOnCapacity
+-     /\ offer["B"] <= balance["B"]
+-     /\ balance["A"] - offer["A"] + offer["B"] <= CapA
+-     /\ balance["B"] - offer["B"] + offer["A"] <= CapB
++     /\ offer["B"] <= balance["B"]
++     /\ TRUE
