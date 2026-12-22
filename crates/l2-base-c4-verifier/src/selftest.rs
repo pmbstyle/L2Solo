@@ -977,27 +977,161 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn run_command_sync_kills_process_group_and_caps_output() {
+    fn run_command_sync_sigkills_term_ignoring_grandchild() {
+        use crate::checker::run_command_sync_with_options;
+        use std::process::Command;
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!(
+            "l2-cmd-pgkill-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+        let pidfile = base.join("grandchild.pid");
+
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        let cmd_str = format!(
+            "sh -c \"trap '' TERM; sleep 30\" & echo $! > '{}' && wait",
+            pidfile.display()
+        );
+
+        let started = std::time::Instant::now();
+        let res = run_command_sync_with_options(
+            "sh",
+            &["-c".to_string(), cmd_str],
+            &base,
+            &env,
+            Duration::from_millis(300),
+            Duration::from_millis(200),
+            Duration::from_secs(2),
+        );
+        let elapsed = started.elapsed();
+        assert!(
+            matches!(res.exit_code, 124 | 137),
+            "expected timeout exit 124/137, got {} (stderr: {})",
+            res.exit_code,
+            res.stderr
+        );
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "timeout kill took too long: {elapsed:?}"
+        );
+        assert!(!res.stderr.contains("detached"), "unexpected detach: {}", res.stderr);
+        assert!(!res.stderr.contains("read error"), "unexpected read error: {}", res.stderr);
+        assert!(res.stderr.contains("timed out"));
+
+        let grandchild_pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+        assert!(!grandchild_pid.is_empty());
+        let mut alive = true;
+        for _ in 0..10 {
+            let status = Command::new("kill")
+                .args(["-0", &grandchild_pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            if !status.success() {
+                alive = false;
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        if alive {
+            let _ = Command::new("kill")
+                .args(["-KILL", &grandchild_pid])
+                .status();
+            panic!("grandchild pid {grandchild_pid} survived timeout SIGKILL");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_preserves_partial_output_and_fails_on_lingering_pipe() {
+        use crate::checker::run_command_sync_with_options;
+        use std::process::Command;
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!(
+            "l2-cmd-linger-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+        let pidfile = base.join("linger.pid");
+
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        let cmd_str = format!(
+            "echo hello; (sleep 5) & echo $! > '{}'; exit 0",
+            pidfile.display()
+        );
+
+        let res = run_command_sync_with_options(
+            "sh",
+            &["-c".to_string(), cmd_str],
+            &base,
+            &env,
+            Duration::from_secs(5),
+            Duration::from_millis(200),
+            Duration::from_millis(250),
+        );
+
+        if let Ok(raw_pid) = fs::read_to_string(&pidfile) {
+            let pid = raw_pid.trim();
+            if !pid.is_empty() {
+                let _ = Command::new("kill")
+                    .args(["-KILL", pid])
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            }
+        }
+
+        assert!(
+            res.stdout.contains("hello"),
+            "partial stdout lost: {:?}",
+            res.stdout
+        );
+        assert_ne!(res.exit_code, 0, "incomplete capture must never return 0");
+        assert!(
+            res.stderr.contains("detached"),
+            "expected detached note in stderr: {}",
+            res.stderr
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_caps_output_at_32_mib_with_positive_control() {
         use crate::checker::run_command_sync;
         let cwd = std::env::temp_dir();
         let mut env = HashMap::new();
         env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
 
-        let started = std::time::Instant::now();
-        let timed = run_command_sync(
+        let under = run_command_sync(
             "sh",
-            &["-c".to_string(), "sleep 30 & wait".to_string()],
+            &["-c".to_string(), "printf 'ok-under-cap'".to_string()],
             &cwd,
             &env,
-            Duration::from_millis(200),
+            Duration::from_secs(5),
         );
-        assert_eq!(timed.exit_code, 124);
-        assert!(timed.stderr.contains("timed out"));
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "process group kill hung: {:?}",
-            started.elapsed()
-        );
+        assert_eq!(under.exit_code, 0);
+        assert_eq!(under.stdout, "ok-under-cap");
+        assert!(!under.stdout.contains("[output truncated at 32 MiB]"));
 
         let capped = run_command_sync(
             "sh",
@@ -1007,6 +1141,7 @@ mod tests {
             Duration::from_secs(10),
         );
         assert_eq!(capped.exit_code, 0);
+        assert!(capped.stdout.len() <= 32 * 1024 * 1024 + 64);
         assert!(capped.stdout.contains("[output truncated at 32 MiB]"));
     }
 

@@ -728,131 +728,190 @@ pub fn evaluate_formal_status(input: &FormalStatusInput<'_>) -> FormalCheckResul
 }
 
 const MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
+const DEFAULT_KILL_AFTER: Duration = Duration::from_secs(2);
+const DEFAULT_PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
-type PipeReadResult = (String, Option<String>);
+#[derive(Default)]
+struct CapturedPipe {
+    bytes: Vec<u8>,
+    truncated: bool,
+    error: Option<String>,
+}
 
 fn spawn_capped_pipe_reader<R: Read + Send + 'static>(
     mut reader: R,
-) -> std::sync::mpsc::Receiver<PipeReadResult> {
+) -> (
+    std::sync::Arc<std::sync::Mutex<CapturedPipe>>,
+    std::sync::mpsc::Receiver<()>,
+) {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(CapturedPipe::default()));
+    let state_clone = std::sync::Arc::clone(&state);
     let (tx, rx) = std::sync::mpsc::channel();
     thread::spawn(move || {
-        let mut buf = Vec::new();
         let mut chunk = [0u8; 8192];
-        let mut truncated = false;
-        let mut read_err = None;
         loop {
             match reader.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(n) => {
-                    let remaining = MAX_BUFFER_BYTES.saturating_sub(buf.len());
-                    if remaining > 0 {
-                        let take = n.min(remaining);
-                        buf.extend_from_slice(&chunk[..take]);
-                        if take < n {
-                            truncated = true;
+                    if let Ok(mut guard) = state_clone.lock() {
+                        let remaining = MAX_BUFFER_BYTES.saturating_sub(guard.bytes.len());
+                        if remaining > 0 {
+                            let take = n.min(remaining);
+                            guard.bytes.extend_from_slice(&chunk[..take]);
+                            if take < n {
+                                guard.truncated = true;
+                            }
+                        } else {
+                            guard.truncated = true;
                         }
-                    } else {
-                        truncated = true;
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                 Err(e) => {
-                    read_err = Some(e.to_string());
+                    if let Ok(mut guard) = state_clone.lock() {
+                        guard.error = Some(e.to_string());
+                    }
                     break;
                 }
             }
         }
-        let mut text = String::from_utf8_lossy(&buf).into_owned();
-        if truncated {
-            text.push_str("\n[output truncated at 32 MiB]");
-        }
-        let _ = tx.send((text, read_err));
+        let _ = tx.send(());
     });
-    rx
+    (state, rx)
 }
 
-fn recv_pipe_bounded(
-    rx: Option<std::sync::mpsc::Receiver<PipeReadResult>>,
-    label: &str,
+fn extract_captured_pipe(
+    state: Option<std::sync::Arc<std::sync::Mutex<CapturedPipe>>>,
 ) -> (String, Option<String>) {
-    let Some(rx) = rx else {
+    let Some(state) = state else {
         return (String::new(), None);
     };
-    match rx.recv_timeout(Duration::from_secs(2)) {
-        Ok(res) => res,
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (
-            String::new(),
-            Some(format!("{label} reader timed out after 2s; detached")),
-        ),
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => (
-            String::new(),
-            Some(format!("{label} reader thread exited unexpectedly")),
-        ),
+    let Ok(guard) = state.lock() else {
+        return (String::new(), Some("pipe capture lock poisoned".to_string()));
+    };
+    let mut text = String::from_utf8_lossy(&guard.bytes).into_owned();
+    if guard.truncated {
+        text.push_str("\n[output truncated at 32 MiB]");
+    }
+    (text, guard.error.clone())
+}
+
+fn wait_pipes_shared_deadline(
+    stdout_rx: Option<&std::sync::mpsc::Receiver<()>>,
+    stderr_rx: Option<&std::sync::mpsc::Receiver<()>>,
+    drain_timeout: Duration,
+) -> (Option<String>, Option<String>) {
+    let deadline = Instant::now().checked_add(drain_timeout);
+    let wait_one = |rx: Option<&std::sync::mpsc::Receiver<()>>, label: &str| -> Option<String> {
+        let rx = rx?;
+        let remaining = match deadline {
+            Some(d) => d.saturating_duration_since(Instant::now()),
+            None => drain_timeout,
+        };
+        match rx.recv_timeout(remaining) {
+            Ok(()) => None,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Some(format!(
+                "{label} reader timed out after {}ms; detached",
+                drain_timeout.as_millis()
+            )),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Some(format!("{label} reader thread exited unexpectedly"))
+            }
+        }
+    };
+    let out_err = wait_one(stdout_rx, "stdout");
+    let err_err = wait_one(stderr_rx, "stderr");
+    (out_err, err_err)
+}
+
+fn format_duration_secs(dur: Duration) -> String {
+    let secs = dur.as_secs();
+    let millis = dur.subsec_millis();
+    if millis == 0 {
+        format!("{secs}s")
+    } else {
+        format!("{secs}.{millis:03}s")
     }
 }
 
-#[cfg(unix)]
-fn kill_process_group(pid: u32, force: bool) {
-    let sig = if force { "-KILL" } else { "-TERM" };
-    let target = format!("-{pid}");
-    let _ = Command::new("kill")
-        .args([sig, &target])
+fn command_exists_in_env(cmd: &str, args: &[&str], env: &HashMap<String, String>) -> bool {
+    Command::new(cmd)
+        .args(args)
+        .env_clear()
+        .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+const TIMEOUT_GROUP_GUARD_SH: &str = "\
+got_term=0; \
+trap 'got_term=1' TERM; \
+\"$@\" & p=$!; \
+rc=0; \
+while true; do \
+  wait \"$p\"; \
+  rc=$?; \
+  if [ \"$got_term\" = 1 ]; then exec sleep 3600 >/dev/null 2>&1; fi; \
+  kill -0 \"$p\" 2>/dev/null || break; \
+done; \
+exit \"$rc\"";
+
+#[cfg(unix)]
+fn status_exit_code(status: Option<std::process::ExitStatus>) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    status.and_then(|s| s.code().or_else(|| s.signal().map(|sig| 128 + sig)))
 }
 
 #[cfg(not(unix))]
-fn kill_process_group(_pid: u32, _force: bool) {}
-
-fn terminate_child_and_group(child: &mut std::process::Child) -> Option<std::process::ExitStatus> {
-    let pid = child.id();
-    kill_process_group(pid, false);
-    let term_deadline = Instant::now() + Duration::from_secs(2);
-    let mut leader_status = None;
-    while Instant::now() < term_deadline {
-        match child.try_wait() {
-            Ok(Some(st)) => {
-                leader_status = Some(st);
-                break;
-            }
-            Ok(None) => thread::sleep(Duration::from_millis(25)),
-            Err(_) => break,
-        }
-    }
-    // Always SIGKILL the entire process group so background descendants cannot linger
-    // holding stdout/stderr pipes open after leader exit or timeout.
-    kill_process_group(pid, true);
-    if leader_status.is_some() {
-        return leader_status;
-    }
-    let _ = child.kill();
-    child.wait().ok()
+fn status_exit_code(status: Option<std::process::ExitStatus>) -> Option<i32> {
+    status.and_then(|s| s.code())
 }
 
-/// Runs a subprocess synchronously with captured stdout/stderr (capped at 32 MiB) and a hard timeout.
-pub fn run_command_sync(
+pub(crate) fn run_command_sync_with_options(
     cmd: &str,
     args: &[String],
     cwd: &Path,
     env: &HashMap<String, String>,
     timeout: Duration,
+    kill_after: Duration,
+    drain_timeout: Duration,
 ) -> CommandOutcome {
-    let mut command = Command::new(cmd);
+    // Prefer GNU `timeout` with a small TERM-catching sentinel shell so the
+    // wrapper stays in our foreground process group (receiving terminal
+    // SIGINT/SIGTERM) while keeping the group leader alive until `timeout -k`
+    // sends SIGKILL to the entire child process group — even when a grandchild
+    // traps SIGTERM and the direct child exits immediately. Zero `process_group(0)`
+    // and zero PID/PGID reuse race.
+    let use_timeout_wrapper = command_exists_in_env("timeout", &["--version"], env)
+        && command_exists_in_env("sh", &["-c", "true"], env);
+    let mut command = if use_timeout_wrapper {
+        let mut c = Command::new("timeout");
+        c.arg("-k")
+            .arg(format_duration_secs(kill_after))
+            .arg(format_duration_secs(timeout))
+            .arg("sh")
+            .arg("-c")
+            .arg(TIMEOUT_GROUP_GUARD_SH)
+            .arg("_")
+            .arg(cmd)
+            .args(args);
+        c
+    } else {
+        let mut c = Command::new(cmd);
+        c.args(args);
+        c
+    };
+
     command
-        .args(args)
         .current_dir(cwd)
         .env_clear()
         .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
 
     let mut child = match command.spawn() {
         Ok(c) => c,
@@ -870,37 +929,79 @@ pub fn run_command_sync(
         }
     };
 
-    let stdout_rx = child.stdout.take().map(spawn_capped_pipe_reader);
-    let stderr_rx = child.stderr.take().map(spawn_capped_pipe_reader);
+    let (stdout_buf, stdout_rx) = match child.stdout.take() {
+        Some(r) => {
+            let (b, rx) = spawn_capped_pipe_reader(r);
+            (Some(b), Some(rx))
+        }
+        None => (None, None),
+    };
+    let (stderr_buf, stderr_rx) = match child.stderr.take() {
+        Some(r) => {
+            let (b, rx) = spawn_capped_pipe_reader(r);
+            (Some(b), Some(rx))
+        }
+        None => (None, None),
+    };
 
-    let deadline = Instant::now().checked_add(timeout);
-    let mut timed_out = false;
+    let outer_timeout = if use_timeout_wrapper {
+        timeout
+            .saturating_add(kill_after)
+            .saturating_add(Duration::from_secs(5))
+    } else {
+        timeout
+    };
+    let deadline = Instant::now().checked_add(outer_timeout);
+    let mut outer_timed_out = false;
     let mut wait_err: Option<String> = None;
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break Some(st),
             Ok(None) => {
                 if deadline.is_some_and(|d| Instant::now() >= d) {
-                    timed_out = true;
-                    break terminate_child_and_group(&mut child);
+                    outer_timed_out = true;
+                    let _ = child.kill();
+                    break child.wait().ok();
                 }
-                thread::sleep(Duration::from_millis(50));
+                thread::sleep(Duration::from_millis(25));
             }
             Err(err) => {
                 wait_err = Some(format!("Failed waiting on child process: {err}"));
-                break terminate_child_and_group(&mut child);
+                let _ = child.kill();
+                break child.wait().ok();
             }
         }
     };
 
-    let (stdout, stdout_err) = recv_pipe_bounded(stdout_rx, "stdout");
-    let (mut stderr, stderr_err) = recv_pipe_bounded(stderr_rx, "stderr");
-    for extra in [wait_err, stdout_err.map(|e| format!("stdout read error: {e}")), stderr_err.map(|e| format!("stderr read error: {e}"))].into_iter().flatten() {
+    let (stdout_drain_err, stderr_drain_err) =
+        wait_pipes_shared_deadline(stdout_rx.as_ref(), stderr_rx.as_ref(), drain_timeout);
+    let (stdout, stdout_read_err) = extract_captured_pipe(stdout_buf);
+    let (mut stderr, stderr_read_err) = extract_captured_pipe(stderr_buf);
+
+    let incomplete_capture = stdout_drain_err.is_some()
+        || stderr_drain_err.is_some()
+        || stdout_read_err.is_some()
+        || stderr_read_err.is_some();
+
+    for extra in [
+        wait_err,
+        stdout_drain_err,
+        stderr_drain_err,
+        stdout_read_err.map(|e| format!("stdout read error: {e}")),
+        stderr_read_err.map(|e| format!("stderr read error: {e}")),
+    ]
+    .into_iter()
+    .flatten()
+    {
         if !stderr.is_empty() {
             stderr.push('\n');
         }
         stderr.push_str(&extra);
     }
+
+    let raw_code = status_exit_code(status);
+    let wrapper_timed_out = use_timeout_wrapper && matches!(raw_code, Some(124 | 137));
+    let timed_out = outer_timed_out || wrapper_timed_out;
     if timed_out {
         if !stderr.is_empty() {
             stderr.push('\n');
@@ -911,16 +1012,39 @@ pub fn run_command_sync(
         ));
     }
 
-    let exit_code = if timed_out {
+    let mut exit_code = if outer_timed_out {
         124
     } else {
-        status.and_then(|s| s.code()).unwrap_or(1)
+        raw_code.unwrap_or(1)
     };
+    if incomplete_capture && exit_code == 0 {
+        exit_code = 1;
+    }
+
     CommandOutcome {
         exit_code,
         stdout,
         stderr,
     }
+}
+
+/// Runs a subprocess synchronously with captured stdout/stderr (capped at 32 MiB) and a hard timeout.
+pub fn run_command_sync(
+    cmd: &str,
+    args: &[String],
+    cwd: &Path,
+    env: &HashMap<String, String>,
+    timeout: Duration,
+) -> CommandOutcome {
+    run_command_sync_with_options(
+        cmd,
+        args,
+        cwd,
+        env,
+        timeout,
+        DEFAULT_KILL_AFTER,
+        DEFAULT_PIPE_DRAIN_TIMEOUT,
+    )
 }
 
 fn command_exists(cmd: &str, env: &HashMap<String, String>) -> bool {

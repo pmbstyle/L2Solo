@@ -6,8 +6,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
@@ -76,7 +76,11 @@ fn append_capped_log(buf: &Arc<Mutex<String>>, bytes: &[u8]) {
     }
 }
 
-fn spawn_log_drainer<R: Read + Send + 'static>(mut reader: R, sink: Arc<Mutex<String>>) -> JoinHandle<()> {
+fn spawn_log_drainer<R: Read + Send + 'static>(
+    mut reader: R,
+    sink: Arc<Mutex<String>>,
+) -> mpsc::Receiver<()> {
+    let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut chunk = [0u8; 4096];
         loop {
@@ -85,7 +89,9 @@ fn spawn_log_drainer<R: Read + Send + 'static>(mut reader: R, sink: Arc<Mutex<St
                 Ok(n) => append_capped_log(&sink, &chunk[..n]),
             }
         }
-    })
+        let _ = tx.send(());
+    });
+    rx
 }
 
 fn create_unique_temp_dir(base: &Path, prefix: &str) -> Result<PathBuf, String> {
@@ -159,13 +165,16 @@ fn send_sigterm(_pid: u32) {}
 
 /// Managed isolated `l2-server` child process with ephemeral ports and fresh SQLite DB.
 ///
+/// Keeps `l2-server` in the caller's foreground process group and passes `--exit-on-stdin-eof`
+/// so terminal `SIGINT`/`SIGTERM` (or parent exit closing stdin) shuts down the server cleanly
+/// without orphaned processes, while staying `#![forbid(unsafe_code)]` with zero extra signal crates.
 /// Guarantees graceful stdin-EOF -> SIGTERM -> SIGKILL shutdown and temp directory removal on drop.
 pub struct ServerHarness {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     log_buf: Arc<Mutex<String>>,
-    stdout_thread: Option<JoinHandle<()>>,
-    stderr_thread: Option<JoinHandle<()>>,
+    stdout_done: Option<mpsc::Receiver<()>>,
+    stderr_done: Option<mpsc::Receiver<()>>,
     temp_dir: Option<PathBuf>,
     db_path: PathBuf,
     auth_port: u16,
@@ -251,11 +260,11 @@ impl ServerHarness {
 
         let stdin = child.stdin.take();
         let log_buf = Arc::new(Mutex::new(String::new()));
-        let stdout_thread = child
+        let stdout_done = child
             .stdout
             .take()
             .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
-        let stderr_thread = child
+        let stderr_done = child
             .stderr
             .take()
             .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
@@ -264,8 +273,8 @@ impl ServerHarness {
             child: Some(child),
             stdin,
             log_buf,
-            stdout_thread,
-            stderr_thread,
+            stdout_done,
+            stderr_done,
             temp_dir: Some(temp_dir),
             db_path,
             auth_port: 0,
@@ -358,11 +367,16 @@ impl ServerHarness {
                 }
             }
         }
-        if let Some(handle) = self.stdout_thread.take() {
-            let _ = handle.join();
-        }
-        if let Some(handle) = self.stderr_thread.take() {
-            let _ = handle.join();
+        let drain_deadline = Instant::now().checked_add(Duration::from_secs(2));
+        for done in [self.stdout_done.take(), self.stderr_done.take()]
+            .into_iter()
+            .flatten()
+        {
+            let remaining = match drain_deadline {
+                Some(d) => d.saturating_duration_since(Instant::now()),
+                None => Duration::from_secs(2),
+            };
+            let _ = done.recv_timeout(remaining);
         }
         if let Some(dir) = self.temp_dir.take() {
             let _ = fs::remove_dir_all(&dir);
