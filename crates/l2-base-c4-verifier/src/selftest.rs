@@ -1000,7 +1000,7 @@ mod tests {
         let mut env = HashMap::new();
         env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
         let cmd_str = format!(
-            "sh -c \"trap '' TERM; sleep 30\" & echo $! > '{}' && wait",
+            "sh -c \"trap '' TERM; echo \\$\\$ > '{}'; exec sleep 30\" & wait",
             pidfile.display()
         );
 
@@ -1010,8 +1010,8 @@ mod tests {
             &["-c".to_string(), cmd_str],
             &base,
             &env,
-            Duration::from_millis(300),
-            Duration::from_millis(200),
+            Duration::from_millis(800),
+            Duration::from_millis(250),
             Duration::from_secs(2),
         );
         let elapsed = started.elapsed();
@@ -1022,17 +1022,20 @@ mod tests {
             res.stderr
         );
         assert!(
-            elapsed < Duration::from_secs(2),
+            elapsed < Duration::from_secs(5),
             "timeout kill took too long: {elapsed:?}"
         );
         assert!(!res.stderr.contains("detached"), "unexpected detach: {}", res.stderr);
         assert!(!res.stderr.contains("read error"), "unexpected read error: {}", res.stderr);
         assert!(res.stderr.contains("timed out"));
 
-        let grandchild_pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
-        assert!(!grandchild_pid.is_empty());
+        let grandchild_pid_raw = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+        let grandchild_pid: u32 = grandchild_pid_raw
+            .parse()
+            .expect("grandchild pidfile must contain a valid integer PID");
+        let grandchild_pid = grandchild_pid.to_string();
         let mut alive = true;
-        for _ in 0..10 {
+        for _ in 0..40 {
             let status = Command::new("kill")
                 .args(["-0", &grandchild_pid])
                 .stderr(std::process::Stdio::null())
@@ -1184,7 +1187,7 @@ mod tests {
             &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
             &cwd,
             &env,
-            Duration::from_millis(250),
+            Duration::from_millis(600),
             Duration::from_millis(200),
             Duration::from_secs(2),
         );
@@ -1194,10 +1197,9 @@ mod tests {
             res.exit_code,
             res.stderr
         );
-        assert!(res.stderr.contains("partial_err"), "stderr: {}", res.stderr);
         assert!(
-            res.stderr.contains("Command timed out after"),
-            "missing timeout note: {}",
+            res.stderr.contains("partial_err\nCommand timed out after"),
+            "expected exact newline boundary in stderr: {:?}",
             res.stderr
         );
     }
@@ -1206,17 +1208,13 @@ mod tests {
     #[test]
     fn timeout_guard_works_under_sighup_dfl_and_ign_watchdog() {
         use crate::checker::TIMEOUT_GROUP_GUARD_SH;
-        use std::process::{Command, Stdio};
+        use std::process::Command;
 
-        let has_python3 = Command::new("python3")
+        let py_status = Command::new("python3")
             .arg("--version")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
             .status()
-            .is_ok_and(|s| s.success());
-        if !has_python3 {
-            return;
-        }
+            .expect("python3 must be available for timeout guard watchdog test");
+        assert!(py_status.success(), "python3 --version failed: {py_status}");
 
         struct TempDirGuard(std::path::PathBuf);
         impl Drop for TempDirGuard {
@@ -1230,7 +1228,7 @@ mod tests {
         fs::create_dir_all(&base).unwrap();
         let _guard = TempDirGuard(base.clone());
 
-        // 1. SIGHUP=SIG_DFL: normal command exits 0 cleanly without creating timeout marker.
+        // 1. SIGHUP=SIG_DFL: normal command exits 0 cleanly without creating either marker.
         let m1 = base.join("m1");
         let w1 = base.join("w1");
         let py_dfl = r#"
@@ -1262,63 +1260,110 @@ sys.exit(rc)
         assert_eq!(out_dfl.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out_dfl.stderr));
         assert_eq!(String::from_utf8_lossy(&out_dfl.stdout).trim(), "ok");
         assert!(!m1.exists(), "timeout marker must not exist on normal exit");
+        assert!(!w1.exists(), "watchdog marker must not exist on normal exit");
 
-        // 2. SIGHUP=SIG_IGN: stdin-EOF watchdog kills a TERM-ignoring grandchild in < 2s without marker.
-        let m2 = base.join("m2");
-        let w2 = base.join("w2");
-        let pidfile = base.join("gc.pid");
-        let cmd_str = format!(
-            "sh -c \"trap '' TERM; sleep 30\" & echo $! > '{}' && wait",
-            pidfile.display()
-        );
-        let py_ign = r#"
-import signal, subprocess, sys, time
-signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        // 2. Shared helper: verify stdin-EOF watchdog teardown under BOTH SIGHUP=SIG_DFL and SIGHUP=SIG_IGN.
+        let run_watchdog_case = |mode: &str| {
+            let to_marker = base.join(format!("to_{mode}"));
+            let wd_marker = base.join(format!("wd_{mode}"));
+            let pidfile = base.join(format!("gc_{mode}.pid"));
+            let cmd_str = format!(
+                "sh -c \"trap '' TERM; echo \\$\\$ > '{}'; exec sleep 30\" & wait",
+                pidfile.display()
+            );
+            let py_wd = r#"
+import os, signal, subprocess, sys, time
+mode = sys.argv[1]
+script = sys.argv[2]
+to_marker = sys.argv[3]
+wd_marker = sys.argv[4]
+pidfile = sys.argv[5]
+cmd_str = sys.argv[6]
+if mode == "dfl":
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+elif mode == "ign":
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+else:
+    raise RuntimeError(f"unknown mode: {mode}")
+
 p = subprocess.Popen(
-    ["sh", "-c", sys.argv[1], "_", sys.argv[2], sys.argv[3], "sh", "-c", sys.argv[4]],
+    ["sh", "-c", script, "_", to_marker, wd_marker, "sh", "-c", cmd_str],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     start_new_session=True,
 )
-time.sleep(0.25)
+
+# Wait until grandchild installed `trap '' TERM` and wrote its PID.
+gpid = None
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    if os.path.exists(pidfile):
+        raw = open(pidfile, "r", encoding="utf-8").read().strip()
+        if raw.isdigit():
+            gpid = int(raw)
+            break
+    time.sleep(0.01)
+if gpid is None:
+    p.kill()
+    p.wait(timeout=2.0)
+    raise AssertionError(f"grandchild pidfile not populated within 5s for mode={mode}")
+
 p.stdin.close()
-p.wait(timeout=2.0)
+rc = p.wait(timeout=5.0)
+if rc == 0:
+    raise AssertionError(f"expected non-zero rc on watchdog teardown for mode={mode}, got 0")
+if not os.path.exists(wd_marker):
+    raise AssertionError(f"expected watchdog marker to exist for mode={mode}")
+if os.path.exists(to_marker):
+    raise AssertionError(f"timeout marker must not exist on watchdog teardown for mode={mode}")
+
+# Poll briefly for grandchild reap.
+alive = True
+reap_deadline = time.monotonic() + 2.0
+while time.monotonic() < reap_deadline:
+    try:
+        os.kill(gpid, 0)
+    except ProcessLookupError:
+        alive = False
+        break
+    time.sleep(0.02)
+if alive:
+    try:
+        os.kill(gpid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    raise AssertionError(f"grandchild pid {gpid} survived watchdog teardown for mode={mode}")
 sys.exit(0)
 "#;
-        let started = std::time::Instant::now();
-        let out_ign = Command::new("python3")
-            .args([
-                "-c",
-                py_ign,
-                TIMEOUT_GROUP_GUARD_SH,
-                &m2.to_string_lossy(),
-                &w2.to_string_lossy(),
-                &cmd_str,
-            ])
-            .output()
-            .unwrap();
-        assert!(out_ign.status.success(), "stderr: {}", String::from_utf8_lossy(&out_ign.stderr));
-        assert!(started.elapsed() < Duration::from_secs(2));
-        assert!(!m2.exists(), "watchdog teardown must not set timeout marker");
-
-        let gc_pid = fs::read_to_string(&pidfile).unwrap().trim().to_string();
-        assert!(!gc_pid.is_empty());
-        let mut alive = true;
-        for _ in 0..10 {
-            let status = Command::new("kill")
-                .args(["-0", &gc_pid])
-                .stderr(Stdio::null())
-                .status()
+            let started = std::time::Instant::now();
+            let out = Command::new("python3")
+                .args([
+                    "-c",
+                    py_wd,
+                    mode,
+                    TIMEOUT_GROUP_GUARD_SH,
+                    &to_marker.to_string_lossy(),
+                    &wd_marker.to_string_lossy(),
+                    &pidfile.to_string_lossy(),
+                    &cmd_str,
+                ])
+                .output()
                 .unwrap();
-            if !status.success() {
-                alive = false;
-                break;
-            }
-            thread::sleep(Duration::from_millis(50));
-        }
-        if alive {
-            let _ = Command::new("kill").args(["-KILL", &gc_pid]).status();
-            panic!("grandchild pid {gc_pid} survived SIGHUP=SIG_IGN watchdog teardown");
-        }
+            assert!(
+                out.status.success(),
+                "watchdog mode={mode} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "watchdog mode={mode} took too long: {:?}",
+                started.elapsed()
+            );
+            assert!(wd_marker.exists(), "wd_marker missing for mode={mode}");
+            assert!(!to_marker.exists(), "to_marker must not exist for mode={mode}");
+        };
+
+        run_watchdog_case("dfl");
+        run_watchdog_case("ign");
     }
 
     #[test]
