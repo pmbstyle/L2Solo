@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use l2_base_c4_verifier::checker::{run_build_and_tree, run_formal_checks, run_pillar1};
+use l2_base_c4_verifier::ci_guard::{run_clippy_diff, run_domain_static_lint};
 use l2_base_c4_verifier::cli::{help_text, parse_args};
 use l2_base_c4_verifier::perf::{run_isolated_perf_probe, LivePerfResult};
 use l2_base_c4_verifier::registry::{base_c4_subsystems, validate_subsystem_registry};
@@ -109,6 +110,104 @@ fn main() -> ExitCode {
             }
         }
         return ExitCode::SUCCESS;
+    }
+
+    if opts.ci_guard {
+        let res = match run_domain_static_lint(&repo_root) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: l2-base-c4-verifier --ci-guard: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let serialized = match serde_json::to_string_pretty(&res) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --ci-guard output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else if res.ok {
+            println!(
+                "PASS: L2Solo domain static guard ({} files scanned, 0 violations)",
+                res.scanned_files
+            );
+        } else {
+            eprintln!(
+                "FAIL: L2Solo domain static guard ({} violation(s) across {} files):",
+                res.violations.len(),
+                res.scanned_files
+            );
+            for v in &res.violations {
+                eprintln!("  - {}:{} [{}] {} ({})", v.file, v.line, v.rule, v.message, v.snippet);
+            }
+        }
+        return if res.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if opts.clippy_diff {
+        let res = match run_clippy_diff(&repo_root, &opts.base_ref) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: l2-base-c4-verifier --clippy-diff: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let serialized = match serde_json::to_string_pretty(&res) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize --clippy-diff output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            for w in &res.advisory_warnings {
+                eprintln!("  WARN: {w}");
+            }
+            if res.ok {
+                println!(
+                    "PASS: diff-scoped Clippy guard ({} crate(s) checked against {}, 0 hard issues, {} advisory warning(s))",
+                    res.checked_crates.len(),
+                    res.base_ref,
+                    res.advisory_warnings.len()
+                );
+            } else {
+                eprintln!(
+                    "FAIL: diff-scoped Clippy guard ({} hard issue(s), {} advisory warning(s) across {} crate(s)):",
+                    res.hard_findings.len(),
+                    res.advisory_warnings.len(),
+                    res.checked_crates.len()
+                );
+                for h in &res.hard_findings {
+                    eprintln!("  FAIL: {h}");
+                }
+            }
+        }
+        return if res.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
 
     if opts.ci_smoke {

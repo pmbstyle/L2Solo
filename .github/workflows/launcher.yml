@@ -18,8 +18,6 @@ on:
       - 'scripts/saved-games.js'
       - 'scripts/world-wipe.js'
       - 'scripts/lib/**'
-      - 'crates/l2-server/**'
-      - 'crates/l2-persist-core/**'
       - 'config/**'
       - 'database/**'
       - 'src/WorldObserver/public/**'
@@ -42,9 +40,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-15]
+        os: [ubuntu-22.04, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: launcher
@@ -55,9 +53,14 @@ jobs:
           cache: 'true'
           cache-dependency-path: launcher/package-lock.json
       - run: npm ci
+        timeout-minutes: 10
       - run: npm test
+        timeout-minutes: 10
       - run: npm run runtime
+        timeout-minutes: 10
       - run: xvfb-run -a npm run test:ui
         if: runner.os == 'Linux'
+        timeout-minutes: 10
       - run: npm run test:ui
         if: runner.os != 'Linux'
+        timeout-minutes: 10

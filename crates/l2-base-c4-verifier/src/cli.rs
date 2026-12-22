@@ -52,6 +52,9 @@ pub struct CliOptions {
     pub mode: String,
     pub json: bool,
     pub selftest: bool,
+    pub ci_guard: bool,
+    pub clippy_diff: bool,
+    pub base_ref: String,
     pub ci_smoke: bool,
     pub binary: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
@@ -69,6 +72,9 @@ impl Default for CliOptions {
             mode: "report".to_string(),
             json: false,
             selftest: false,
+            ci_guard: false,
+            clippy_diff: false,
+            base_ref: "upstream/develop".to_string(),
             ci_smoke: false,
             binary: None,
             data_dir: None,
@@ -117,6 +123,7 @@ where
     S: AsRef<str>,
 {
     let mut opts = CliOptions::default();
+    let mut saw_base = false;
     let mut iter = args.into_iter();
     while let Some(raw_arg) = iter.next() {
         let arg = raw_arg.as_ref();
@@ -124,6 +131,25 @@ where
             "--report" => opts.mode = "report".to_string(),
             "--json" => opts.json = true,
             "--selftest" => opts.selftest = true,
+            "--ci-guard" => {
+                opts.ci_guard = true;
+                opts.mode = "ci-guard".to_string();
+            }
+            "--clippy-diff" => {
+                opts.clippy_diff = true;
+                opts.mode = "clippy-diff".to_string();
+            }
+            "--base" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "Missing git ref for --base".to_string())?;
+                let val = value.as_ref().trim();
+                if val.is_empty() || val.starts_with('-') {
+                    return Err("Invalid git ref for --base".to_string());
+                }
+                opts.base_ref = val.to_string();
+                saw_base = true;
+            }
             "--ci-smoke" => {
                 opts.ci_smoke = true;
                 opts.mode = "ci-smoke".to_string();
@@ -165,6 +191,19 @@ where
             other => return Err(format!("Unknown option: {other}")),
         }
     }
+    let active_modes = usize::from(opts.selftest)
+        + usize::from(opts.ci_smoke)
+        + usize::from(opts.ci_guard)
+        + usize::from(opts.clippy_diff);
+    if active_modes > 1 {
+        return Err(
+            "--selftest, --ci-smoke, --ci-guard, and --clippy-diff are mutually exclusive modes"
+                .to_string(),
+        );
+    }
+    if saw_base && !opts.clippy_diff {
+        return Err("--base requires --clippy-diff".to_string());
+    }
     if opts.ci_smoke && opts.binary.is_none() && !opts.help {
         return Err("--ci-smoke requires --binary <path>".to_string());
     }
@@ -177,6 +216,9 @@ pub fn help_text() -> &'static str {
      \x20 --report                Human-readable summary report (default)\n\
      \x20 --json                  Print machine-readable JSON report to stdout\n\
      \x20 --selftest              Run pure unit self-tests (positive + negative controls, no cargo/live server)\n\
+     \x20 --ci-guard              Run L2Solo domain static Rust lint + unused-dependency audit across all crates\n\
+     \x20 --clippy-diff           Run diff-scoped cargo clippy regression guard against --base <ref>\n\
+     \x20 --base <git-ref>        Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke              Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
      \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke)\n\
      \x20 --data-dir <path>       Static C4 data directory (default: <repo>/data)\n\

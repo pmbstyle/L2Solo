@@ -728,7 +728,9 @@ pub fn evaluate_formal_status(input: &FormalStatusInput<'_>) -> FormalCheckResul
     }
 }
 
+pub const OUTPUT_TRUNCATED_MARKER: &str = "[output truncated at 32 MiB]";
 const MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
+const MAX_STREAMING_SINGLE_LINE_BYTES: usize = 16 * 1024 * 1024;
 const DEFAULT_KILL_AFTER: Duration = Duration::from_secs(2);
 const DEFAULT_PIPE_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -792,9 +794,86 @@ fn extract_captured_pipe(
     };
     let mut text = String::from_utf8_lossy(&guard.bytes).into_owned();
     if guard.truncated {
-        text.push_str("\n[output truncated at 32 MiB]");
+        text.push('\n');
+        text.push_str(OUTPUT_TRUNCATED_MARKER);
     }
     (text, guard.error.clone())
+}
+
+fn spawn_streaming_line_pipe_reader<R: Read + Send + 'static>(
+    mut reader: R,
+    mut on_line: Box<dyn FnMut(&str) + Send>,
+) -> (
+    std::sync::Arc<std::sync::Mutex<CapturedPipe>>,
+    std::sync::mpsc::Receiver<()>,
+) {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(CapturedPipe::default()));
+    let state_clone = std::sync::Arc::clone(&state);
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut chunk = [0u8; 16384];
+        let mut line_buf: Vec<u8> = Vec::with_capacity(4096);
+        let mut oversized_line = false;
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => {
+                    if !oversized_line && !line_buf.is_empty() {
+                        if line_buf.last().copied() == Some(b'\r') {
+                            line_buf.pop();
+                        }
+                        let s = String::from_utf8_lossy(&line_buf);
+                        on_line(&s);
+                    }
+                    break;
+                }
+                Ok(n) => {
+                    let mut slice = &chunk[..n];
+                    while let Some(nl_pos) = slice.iter().position(|&b| b == b'\n') {
+                        let part = &slice[..nl_pos];
+                        if !oversized_line {
+                            if line_buf.len() + part.len() <= MAX_STREAMING_SINGLE_LINE_BYTES {
+                                line_buf.extend_from_slice(part);
+                                if line_buf.last().copied() == Some(b'\r') {
+                                    line_buf.pop();
+                                }
+                                let s = String::from_utf8_lossy(&line_buf);
+                                on_line(&s);
+                            } else if let Ok(mut guard) = state_clone.lock() {
+                                guard.error = Some(
+                                    "single stdout line exceeded 16 MiB safety cap".to_string(),
+                                );
+                            }
+                        }
+                        line_buf.clear();
+                        oversized_line = false;
+                        slice = &slice[nl_pos + 1..];
+                    }
+                    if !slice.is_empty() && !oversized_line {
+                        if line_buf.len() + slice.len() <= MAX_STREAMING_SINGLE_LINE_BYTES {
+                            line_buf.extend_from_slice(slice);
+                        } else {
+                            oversized_line = true;
+                            line_buf.clear();
+                            if let Ok(mut guard) = state_clone.lock() {
+                                guard.error = Some(
+                                    "single stdout line exceeded 16 MiB safety cap".to_string(),
+                                );
+                            }
+                        }
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    if let Ok(mut guard) = state_clone.lock() {
+                        guard.error = Some(e.to_string());
+                    }
+                    break;
+                }
+            }
+        }
+        let _ = tx.send(());
+    });
+    (state, rx)
 }
 
 fn wait_pipes_shared_deadline(
@@ -964,6 +1043,54 @@ pub(crate) fn run_command_sync_with_options(
     kill_after: Duration,
     drain_timeout: Duration,
 ) -> CommandOutcome {
+    run_command_sync_core(
+        cmd,
+        args,
+        cwd,
+        env,
+        timeout,
+        kill_after,
+        drain_timeout,
+        None,
+    )
+}
+
+/// Streams stdout line-by-line without a total 32 MiB output ceiling (capping only single lines
+/// at 16 MiB fail-closed), while preserving full process-group timeout and stdin-EOF watchdog safety.
+pub fn run_command_streaming_stdout_lines<F>(
+    cmd: &str,
+    args: &[String],
+    cwd: &Path,
+    env: &HashMap<String, String>,
+    timeout: Duration,
+    on_line: F,
+) -> CommandOutcome
+where
+    F: FnMut(&str) + Send + 'static,
+{
+    run_command_sync_core(
+        cmd,
+        args,
+        cwd,
+        env,
+        timeout,
+        DEFAULT_KILL_AFTER,
+        DEFAULT_PIPE_DRAIN_TIMEOUT,
+        Some(Box::new(on_line)),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_command_sync_core(
+    cmd: &str,
+    args: &[String],
+    cwd: &Path,
+    env: &HashMap<String, String>,
+    timeout: Duration,
+    kill_after: Duration,
+    drain_timeout: Duration,
+    stdout_line_sink: Option<Box<dyn FnMut(&str) + Send>>,
+) -> CommandOutcome {
     // GNU `timeout` (without `--foreground`) places the command in its own process
     // group so `timeout -k` reliably SIGKILLs `trap '' TERM` grandchildren, while
     // the stdin-EOF `read` watchdog tears down the entire child process group if
@@ -1036,12 +1163,16 @@ pub(crate) fn run_command_sync_with_options(
     };
 
     let mut child_stdin = child.stdin.take();
-    let (stdout_buf, stdout_rx) = match child.stdout.take() {
-        Some(r) => {
+    let (stdout_buf, stdout_rx) = match (child.stdout.take(), stdout_line_sink) {
+        (Some(r), Some(sink)) => {
+            let (b, rx) = spawn_streaming_line_pipe_reader(r, sink);
+            (Some(b), Some(rx))
+        }
+        (Some(r), None) => {
             let (b, rx) = spawn_capped_pipe_reader(r);
             (Some(b), Some(rx))
         }
-        None => (None, None),
+        (None, _) => (None, None),
     };
     let (stderr_buf, stderr_rx) = match child.stderr.take() {
         Some(r) => {

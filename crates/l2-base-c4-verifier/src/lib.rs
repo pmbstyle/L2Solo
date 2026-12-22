@@ -6,6 +6,7 @@
 //! built directly over `l2-c4-protocol` with zero bot-crate dependencies.
 
 pub mod checker;
+pub mod ci_guard;
 pub mod cli;
 pub mod perf;
 pub mod registry;
