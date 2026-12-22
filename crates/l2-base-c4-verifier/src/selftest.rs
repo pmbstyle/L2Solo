@@ -879,7 +879,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             ));
         }
         // Negative control: adding an unknown unsupported rule MUST fail coverage check.
-        let mut fake = conf.clone();
+        let mut fake = conf;
         fake.unsupported_rules.push("synthetic.uncovered.rule".to_string());
         let neg = check_rule_coverage_with_root(&fake, repo_root);
         if neg.ok || !neg.uncovered_rules.contains(&"synthetic.uncovered.rule".to_string()) {
