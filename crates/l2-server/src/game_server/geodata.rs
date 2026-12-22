@@ -59,6 +59,7 @@ fn talking_island_obelisk_shape() -> ObstacleShape {
 }
 
 pub(super) fn register_default_virtual_obstacles(world: &mut GeodataWorld) {
+    // Static single 13-vertex polygon cannot exceed GeodataWorld's obstacle limits.
     let _ = world.set_region_obstacles(17, 25, vec![talking_island_obelisk_shape()]);
 }
 
@@ -188,17 +189,47 @@ impl NativeGeodata {
         self.world.is_in_virtual_obstacle(x, y)
     }
 
+    /// Returns any regions marked missing/unreadable since the previous call
+    /// (recording them in `reported` so each failed file is sent only once).
+    pub(super) fn drain_new_missing_regions(
+        &self,
+        reported: &mut HashSet<(i32, i32)>,
+    ) -> Vec<(i32, i32)> {
+        let mut out = Vec::new();
+        for &key in &self.missing {
+            if reported.insert(key) {
+                out.push(key);
+            }
+        }
+        out
+    }
+
     /// Returns `true` when `(x, y, z)` is a safe walkable stand point:
     /// - Rejects any virtual obstacle registered on `GeodataWorld`.
-    /// - When the region is missing (no geodata files), gracefully returns `true`.
-    /// - When the region is loaded, rejects missing layers, cliff-mismatched
-    ///   floors (`floor_z.abs_diff(z) > 128`), and closed cells (`nswe == 0`).
+    /// - When the region is missing (no geodata files) or a cell has zero
+    ///   layers / truncated data, gracefully returns `true`.
+    /// - When a layer is present, rejects cliff-mismatched floors
+    ///   (`floor_z.abs_diff(z) > 128`) and closed cells (`nswe == 0`).
     pub(super) fn is_walkable_stand_point(&mut self, x: i32, y: i32, z: i32) -> bool {
+        self.is_walkable_stand_point_with_z_diff(x, y, z, 128)
+    }
+
+    /// Variant of [`Self::is_walkable_stand_point`] with a caller-supplied
+    /// maximum floor Z difference (pass `u32::MAX` inside water volumes where
+    /// depth routinely exceeds 128 units while still rejecting `nswe == 0` walls
+    /// and virtual obstacles).
+    pub(super) fn is_walkable_stand_point_with_z_diff(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+        max_z_diff: u32,
+    ) -> bool {
         let rx = l2_geodata_core::region_x_of(x);
         let ry = l2_geodata_core::region_y_of(y);
         let _ = self.ensure_region(rx, ry);
         self.world
-            .stand_point_walkable(x, y, z, 128)
+            .stand_point_walkable(x, y, z, max_z_diff)
             .unwrap_or(true)
     }
 

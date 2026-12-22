@@ -294,16 +294,18 @@ pub(super) fn start_player_move_to(
     // Reject moves whose destination lies inside an in-memory virtual obstacle
     // (zero disk I/O, even for long moves or water) or, on land within the
     // geodata cap, on a closed cell (nswe == 0) or cliff-mismatched Z layer.
-    // Swimming players / water-zone destinations bypass floor Z-delta checks
-    // because C4 water volumes routinely exceed 128 units depth.
-    let in_water_ctx = state.sessions.get(&conn_id).is_some_and(|s| s.in_water)
-        || l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
+    // Water-zone destinations bypass only the 128-unit floor Z-delta check
+    // (C4 water volumes routinely exceed 128 units depth) while still
+    // rejecting closed wall cells (`nswe == 0`) and virtual obstacles; dry-land
+    // destinations always enforce the 128-unit Z-delta even if `session.in_water`.
+    let in_water_zone =
+        l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
+    let max_z_diff = if in_water_zone { u32::MAX } else { 128 };
     if state.geodata.is_in_virtual_obstacle(dst_x, dst_y)
         || (within_geo_cap
-            && !in_water_ctx
             && !state
                 .geodata
-                .is_walkable_stand_point(dst_x, dst_y, dst_z))
+                .is_walkable_stand_point_with_z_diff(dst_x, dst_y, dst_z, max_z_diff))
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1091,15 +1093,32 @@ mod tests {
         assert!(accepted_flat);
         assert!(ops_flat.contains(&0x01) && !ops_flat.contains(&0x25), "expected MoveToLocation on valid loaded floor, got {ops_flat:?}");
 
-        // 4. Deep-water positive control: seabed Z = -200 vs surface click dst_z = +400 (>128)
-        //    must succeed when destination lies inside a WaterZone OR session.in_water is true.
+        // 4. Deep-water positive control + closed-wall negative control:
+        //    Inside a WaterZone, seabed Z = -200 vs surface click dst_z = +400 (>128)
+        //    must succeed on an open cell, while a complex block cell with nswe == 0
+        //    at (600, 600) inside the same WaterZone must still be rejected.
+        {
+            let mut idx_w = vec![0i32; 256 * 256];
+            let fz = (-200i16).to_le_bytes();
+            let mut bytes_w = vec![0u8, fz[0], fz[1]];
+            let wall_off = bytes_w.len() as i32;
+            bytes_w.push(1u8); // complex block
+            let raw_closed = (((-200i16) << 1) as u16) & 0xfff0; // exact z = -200, nswe = 0
+            for _ in 0..64 {
+                bytes_w.extend_from_slice(&raw_closed.to_le_bytes());
+            }
+            let bx = (600i32.rem_euclid(32768) >> 7) as usize;
+            let by = (600i32.rem_euclid(32768) >> 7) as usize;
+            idx_w[(bx << 8) + by] = wall_off;
+            state.geodata.register_test_region(20, 18, idx_w, bytes_w).unwrap();
+        }
         let deep_water = [l2_world_data::zones::WaterZone {
             id: 1,
             shape: l2_world_data::zones::WaterZoneShape::Cuboid,
             min_x: 0,
-            max_x: 500,
+            max_x: 1000,
             min_y: 0,
-            max_y: 500,
+            max_y: 1000,
             min_z: -500,
             max_z: 600,
         }];
@@ -1117,13 +1136,27 @@ mod tests {
         assert!(accepted_water);
         assert!(ops_water.contains(&0x01) && !ops_water.contains(&0x25), "deep water move must not be blocked, got {ops_water:?}");
 
-        // Also allowed when session.in_water is true even without WaterZone list.
+        let mut out_water_wall = Vec::new();
+        let accepted_water_wall = start_player_move_to(
+            &mut state,
+            conn_id,
+            600,
+            600,
+            -200,
+            &deep_water,
+            &mut out_water_wall,
+        );
+        let ops_water_wall = opcode_of(&out_water_wall);
+        assert!(!accepted_water_wall, "closed nswe==0 cell inside WaterZone must be rejected");
+        assert!(ops_water_wall.contains(&0x25) && !ops_water_wall.contains(&0x01), "expected ActionFailed for closed water wall, got {ops_water_wall:?}");
+
+        // Dry-land cliff destination is rejected even when session.in_water is true.
         state.sessions.get_mut(&conn_id).unwrap().in_water = true;
         let mut out_swim = Vec::new();
         let accepted_swim = start_player_move_to(&mut state, conn_id, 200, 100, 400, &[], &mut out_swim);
         let ops_swim = opcode_of(&out_swim);
-        assert!(accepted_swim);
-        assert!(ops_swim.contains(&0x01) && !ops_swim.contains(&0x25), "swimming move must not be blocked, got {ops_swim:?}");
+        assert!(!accepted_swim, "dry-land cliff move must be rejected even if session.in_water");
+        assert!(ops_swim.contains(&0x25) && !ops_swim.contains(&0x01), "expected ActionFailed for dry-land cliff while swimming, got {ops_swim:?}");
         state.sessions.get_mut(&conn_id).unwrap().in_water = false;
 
         // 5. Long move (>9900 units) into Talking Island obelisk is still rejected with zero disk load.

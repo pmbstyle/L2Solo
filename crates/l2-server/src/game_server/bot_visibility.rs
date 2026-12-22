@@ -246,6 +246,9 @@ fn bot_wants_move(bot: &BotState) -> bool {
         && bot.activity != "merchant"
         && bot.afk_shop.is_none()
         && bot_store_state(bot).is_none()
+        && (bot.activity == "party_companion"
+            || ((bot.phase == "hot" || bot.activity == "siege")
+                && bot.move_ends_ms > bot.move_started_ms))
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
@@ -3903,6 +3906,9 @@ pub(super) mod tests {
             move_started_ms: 0,
             move_ends_ms: 0,
             move_from: (x, y, z),
+            move_progress_sample_ms: 0,
+            move_progress_loc: (x, y, z),
+            move_stalled_samples: 0,
             observing_raid: None,
             route: Vec::new(),
             extra_stats: serde_json::Map::new(),
@@ -4215,6 +4221,8 @@ pub(super) mod tests {
             bot.target_x = far.0;
             bot.target_y = far.1;
             bot.target_z = far.2;
+            bot.move_started_ms = 0;
+            bot.move_ends_ms = 1_000;
         }
         state
             .sim
@@ -6953,6 +6961,8 @@ pub(super) mod tests {
         bot.activity = "crafting".to_string();
         bot.target_x = 82000;
         bot.target_y = 148200;
+        bot.move_started_ms = 0;
+        bot.move_ends_ms = 1_000;
         bot.extra_stats.insert(
             "craftShop".to_string(),
             serde_json::json!({ "town": "Giran", "open": true, "title": "OracleCraft" }),
@@ -6971,6 +6981,10 @@ pub(super) mod tests {
         assert_eq!(bot_store_state(&bot), None);
         assert_eq!(store_type_for_bot(&bot), 0);
         assert!(bot_wants_move(&bot));
+        bot.move_ends_ms = 0;
+        assert!(!bot_wants_move(&bot), "unapproved leg (move_ends_ms == move_started_ms) must not broadcast");
+        bot.activity = "party_companion".to_string();
+        assert!(bot_wants_move(&bot), "party_companion stays eligible even without move_ends_ms > move_started_ms");
     }
 
     #[test]

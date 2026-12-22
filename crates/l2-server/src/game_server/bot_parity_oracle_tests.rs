@@ -1026,3 +1026,150 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
         );
     }
 }
+
+#[test]
+fn oracle_hot_bot_never_walks_straight_through_wall() {
+    let (guard, store, world) = temp_oracle_env("hot-wall");
+    let geo_dir = guard.0.join("geodata");
+    std::fs::create_dir_all(&geo_dir).expect("create geodata dir");
+
+    // Always write a real disk-backed 20_18.l2j wall region so the server's
+    // background NativeGeodata worker loads the exact same wall from disk.
+    let (_idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| bx == 10 && by == 10);
+    std::fs::write(geo_dir.join("20_18.l2j"), &bytes).expect("write disk 20_18.l2j");
+
+    let mut geo = NativeGeodata::new(geo_dir.clone());
+    assert!(
+        geo.has_region_for(10 * 128 + 64, 10 * 128 + 64),
+        "oracle setup failed: disk-backed 20_18.l2j did not load"
+    );
+
+    let start = (8 * 128 + 64, 10 * 128 + 64, -200);
+    let blocked_goal = (12 * 128 + 64, 10 * 128 + 64, -200);
+    let open_goal = (8 * 128 + 64, 13 * 128 + 64, -200);
+
+    assert!(
+        !geo.can_walk_straight(start, blocked_goal),
+        "oracle setup failed: start->blocked_goal must be blocked by disk geodata"
+    );
+    assert!(
+        geo.can_walk_straight(start, open_goal),
+        "oracle setup failed: start->open_goal must be clear"
+    );
+
+    let mut config = oracle_config();
+    config.geodata_dir = geo_dir;
+    config.bot_population.starter_bots_per_race = 0;
+    config.bot_population.max_playing_population = 2;
+    config.bot_population.max_bots = 2;
+    let now = 10_000_000i64;
+
+    let wall_bot_id = seed_bot_with_stats(&store, 201, "hunting", "Giran", start, "wall_test", "{}", now);
+    let open_bot_id = seed_bot_with_stats(&store, 202, "hunting", "Giran", start, "open_test", "{}", now);
+
+    let mut living = LivingWorld::default();
+    living.initialize(&world, &config, &store, now);
+    living.next_wave_ms = now + 1_000_000;
+    living.next_persist_ms = now + 1_000_000;
+
+    if let Some(b) = living.bots.iter_mut().find(|b| b.id == wall_bot_id) {
+        b.target_x = blocked_goal.0;
+        b.target_y = blocked_goal.1;
+        b.target_z = blocked_goal.2;
+        b.move_from = start;
+        b.move_started_ms = now;
+        b.move_ends_ms = now;
+        b.next_resolve_ms = i64::MAX;
+        b.route.clear();
+    }
+    if let Some(b) = living.bots.iter_mut().find(|b| b.id == open_bot_id) {
+        b.target_x = open_goal.0;
+        b.target_y = open_goal.1;
+        b.target_z = open_goal.2;
+        b.move_from = start;
+        b.move_started_ms = now;
+        b.move_ends_ms = now;
+        b.next_resolve_ms = i64::MAX;
+        b.route.clear();
+    }
+
+    // Phase 1: wait (bounded 3s deadline) for the background geodata worker to
+    // load 20_18.l2j and arm approved legs (move_ends_ms > move_started_ms) on
+    // both bots without advancing simulated time past the first tick.
+    let observer = vec![(999_999i64, f64::from(start.0), f64::from(start.1))];
+    let mut prev_wall = start;
+    let mut crossed_wall = false;
+    let mut wall_moved = false;
+    let mut open_moved = false;
+    let mut wall_armed = false;
+    let mut open_armed = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < deadline && (!wall_armed || !open_armed) {
+        living.tick(&world, &config, &store, now + 1_000, &observer);
+        if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
+            wall_armed = b.move_ends_ms > b.move_started_ms;
+            let cur = (b.loc_x, b.loc_y, b.loc_z);
+            if cur != prev_wall {
+                wall_moved = true;
+                if !geo.can_walk_straight(prev_wall, cur) {
+                    crossed_wall = true;
+                }
+            }
+            prev_wall = cur;
+        }
+        if let Some(b) = living.bots.iter().find(|b| b.id == open_bot_id) {
+            open_armed = b.move_ends_ms > b.move_started_ms;
+            if b.loc_y > start.1 {
+                open_moved = true;
+            }
+        }
+        if !wall_armed || !open_armed {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+    }
+    assert!(wall_armed, "blocked hot bot must receive an approved detour leg within 3s");
+    assert!(open_armed, "open hot bot must receive an approved straight leg within 3s");
+
+    // Phase 2: advance simulated ticks until wall_bot clears the east face of
+    // block (10, 10) (x > 10*128 + 128 = 1408) or hits the step cap.
+    let wall_east_edge = 10 * 128 + 128;
+    let mut wall_cleared_obstacle = prev_wall.0 > wall_east_edge;
+    for step in 2..=30i64 {
+        living.tick(&world, &config, &store, now + step * 1_000, &observer);
+        if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
+            let cur = (b.loc_x, b.loc_y, b.loc_z);
+            if cur != prev_wall {
+                wall_moved = true;
+                if !geo.can_walk_straight(prev_wall, cur) {
+                    crossed_wall = true;
+                }
+                if cur.0 > wall_east_edge {
+                    wall_cleared_obstacle = true;
+                }
+            }
+            prev_wall = cur;
+        }
+        if let Some(b) = living.bots.iter().find(|b| b.id == open_bot_id) {
+            if b.loc_y > start.1 {
+                open_moved = true;
+            }
+        }
+        if wall_cleared_obstacle && open_moved {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    assert!(
+        open_moved,
+        "positive control failed: unobstructed hot bot must move north toward open goal"
+    );
+    assert!(
+        wall_moved && wall_cleared_obstacle,
+        "blocked hot bot must reroute past wall block (10,10) x>{wall_east_edge}, ended at {prev_wall:?}"
+    );
+    assert!(
+        !crossed_wall,
+        "hot bot walked straight through a blocked disk geodata wall from {start:?} toward {blocked_goal:?}"
+    );
+}
