@@ -211,16 +211,29 @@ function fmtMs(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(3) : 'n/a';
 }
 
-function extractSummaryLine(text) {
+function extractSummaryLine(text, { preferError = false } = {}) {
   if (typeof text !== 'string' || text.length === 0) return null;
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (/\bSUMMARY\b/i.test(lines[i])) return lines[i];
+  if (lines.length === 0) return null;
+  if (!preferError) {
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      if (/\bSUMMARY\b/i.test(lines[i])) return lines[i];
+    }
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      if (/^OK:/.test(lines[i])) return lines[i];
+    }
+    return lines[lines.length - 1];
   }
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (/^OK:/.test(lines[i])) return lines[i];
+    if (!/^OK:/.test(lines[i])) return lines[i];
   }
-  return lines.length > 0 ? lines[lines.length - 1] : null;
+  return lines[lines.length - 1];
+}
+
+function extractErrorSummary(stderr, stdout) {
+  const fromStderr = extractSummaryLine(stderr, { preferError: true });
+  if (fromStderr) return fromStderr;
+  return extractSummaryLine(stdout, { preferError: true });
 }
 
 export function resolveFormalSkillDir(env = process.env) {
@@ -242,9 +255,11 @@ export function resolveLakeBin(env = process.env) {
 }
 
 function resolveCargoTargetDir(repoRoot, env = process.env) {
-  const raw = env.CARGO_BUILD_TARGET_DIR || env.CARGO_TARGET_DIR;
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    return path.resolve(repoRoot, raw.trim());
+  const candidates = [env.CARGO_BUILD_TARGET_DIR, env.CARGO_TARGET_DIR];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      return path.resolve(repoRoot, candidate.trim());
+    }
   }
   return path.join(repoRoot, 'target');
 }
@@ -548,18 +563,19 @@ export function evaluateFormalStatus({
     return { ...base, status: 'SKIPPED/UNAVAILABLE', reason: 'Formal runner did not execute' };
   }
 
-  const combined = [runResult.stdout || '', runResult.stderr || ''].filter(Boolean).join('\n');
-  const summary = extractSummaryLine(combined);
   if (runResult.exitCode === 3) {
+    const reason = extractErrorSummary(runResult.stderr, runResult.stdout);
     return {
       name,
       status: 'SKIPPED/UNAVAILABLE',
-      reason: summary || 'Tool unavailable (exit 3)',
-      summary,
+      reason: reason || 'Tool unavailable (exit 3)',
+      summary: reason,
       exitCode: 3,
     };
   }
   if (runResult.exitCode === 0) {
+    const combined = [runResult.stdout || '', runResult.stderr || ''].filter(Boolean).join('\n');
+    const summary = extractSummaryLine(combined);
     return {
       name,
       status: 'PASS',
@@ -568,11 +584,12 @@ export function evaluateFormalStatus({
       exitCode: 0,
     };
   }
+  const errorSummary = extractErrorSummary(runResult.stderr, runResult.stdout);
   return {
     name,
     status: 'FAIL',
-    reason: summary || `Runner exited with code ${runResult.exitCode}`,
-    summary,
+    reason: errorSummary || `Runner exited with code ${runResult.exitCode}`,
+    summary: errorSummary,
     exitCode: runResult.exitCode,
   };
 }
@@ -728,6 +745,9 @@ export function parseArgs(argv) {
         throw new Error('Missing file path for --out');
       }
       i += 1;
+      if (argv[i].trim().length === 0) {
+        throw new Error('Empty file path for --out');
+      }
       opts.out = path.resolve(argv[i]);
     } else if (arg === '-h' || arg === '--help') {
       opts.help = true;
@@ -793,7 +813,7 @@ function runBuildAndTree({ repoRoot, release }) {
       buildDurationMs,
       binaryPath,
       botCrateCheck: { ok: false, leakedCrates: [], checkedCrates: [...BOT_CRATES] },
-      error: extractSummaryLine(buildRes.stderr || buildRes.stdout) || `cargo build failed (${buildRes.exitCode})`,
+      error: extractErrorSummary(buildRes.stderr, buildRes.stdout) || `cargo build failed (${buildRes.exitCode})`,
     };
   }
 
@@ -807,7 +827,7 @@ function runBuildAndTree({ repoRoot, release }) {
       buildDurationMs,
       binaryPath,
       botCrateCheck: { ok: false, leakedCrates: [], checkedCrates: [...BOT_CRATES] },
-      error: extractSummaryLine(treeRes.stderr || treeRes.stdout) || `cargo tree failed (${treeRes.exitCode})`,
+      error: extractErrorSummary(treeRes.stderr, treeRes.stdout) || `cargo tree failed (${treeRes.exitCode})`,
     };
   }
 
@@ -1197,7 +1217,7 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
   let child = null;
   let spawnError = null;
   let cleanupPromise = null;
-  let signalReceived = false;
+  let pendingSignalExitCode = null;
   let logBuf = '';
 
   const unregisterSignals = () => {
@@ -1235,12 +1255,15 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
 
   const onSignal = (sig) => {
     const exitCode = sig === 'SIGINT' ? 130 : 143;
-    if (signalReceived) {
+    if (pendingSignalExitCode !== null) {
       try { child?.kill('SIGKILL'); } catch { /* ignore */ }
       safeRmDir(tmpDir);
       process.exit(exitCode);
     }
-    signalReceived = true;
+    pendingSignalExitCode = exitCode;
+    if (child && child.exitCode === null && child.signalCode === null) {
+      try { child.kill('SIGTERM'); } catch { /* ignore */ }
+    }
     cleanup('signal').finally(() => {
       process.exit(exitCode);
     });
@@ -1362,6 +1385,9 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
     };
   } finally {
     await cleanup('finally');
+    if (pendingSignalExitCode !== null) {
+      process.exit(pendingSignalExitCode);
+    }
   }
 }
 
@@ -1583,6 +1609,25 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
       runResult: { exitCode: 1, stdout: 'SUMMARY invariant violated\n', stderr: '' },
     });
     assert.equal(fail.status, 'FAIL');
+
+    // Non-zero exit must surface stderr error rather than OK: lines from stdout.
+    const maskedFail = evaluateFormalStatus({
+      name: 'lean-c4-spec',
+      skillDirExists: true,
+      scriptsPresent: true,
+      skipFormal: false,
+      runResult: {
+        exitCode: 1,
+        stdout: 'OK: 0 Lean linter warnings\n',
+        stderr: 'error: axiom audit failed\n',
+      },
+    });
+    assert.equal(maskedFail.status, 'FAIL');
+    assert.equal(maskedFail.reason, 'error: axiom audit failed');
+
+    // Reject empty --out path.
+    assert.throws(() => parseArgs(['--out', '']), /Empty file path for --out/);
+    assert.throws(() => parseArgs(['--out', '   ']), /Empty file path for --out/);
   });
 
   // 4. validateSubsystemRegistry: real registry + negative controls.
