@@ -103,11 +103,14 @@ def stakeTransfer (divisor winnerPts loserPts : Nat) : Nat :=
   if divisor = 0 then 0
   else min (winnerPts / divisor) (loserPts / divisor)
 
-/-- Apply a stake transfer with a winner cap `maxPoints` and a natural-number
-zero floor for the loser. -/
+/-- Apply a stake transfer symmetrically: cap the transferred delta at
+`min raw (maxPoints - winnerPts)` so total points are strictly conserved even
+at the `maxPoints` ceiling (whenever `winnerPts ≤ maxPoints`), and the loser
+never drops below zero. -/
 def applyStakeUpdate (divisor winnerPts loserPts maxPoints : Nat) : Nat × Nat :=
-  let d := stakeTransfer divisor winnerPts loserPts
-  (min maxPoints (winnerPts + d), loserPts - d)
+  let raw := stakeTransfer divisor winnerPts loserPts
+  let delta := min raw (maxPoints - winnerPts)
+  (winnerPts + delta, loserPts - delta)
 
 /-- Registration guard: competition window open, contestant idle, and
 `C4Spec.Social.olympiadEligible` (honors `p.requiresNoblesse`). -/
@@ -252,7 +255,8 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
   | .grantPeriodPoints =>
     if !st.matchActive &&
         decide (st.a.phase = .idle) && decide (st.b.phase = .idle) &&
-        decide (st.a.points = 0) && decide (st.b.points = 0) then
+        decide (st.a.points = 0) && decide (st.b.points = 0) &&
+        decide (st.a.matchCount = 0) && decide (st.b.matchCount = 0) then
       let initPts := min st.maxPoints p.initialPoints
       some { st with
         a := { st.a with points := initPts },

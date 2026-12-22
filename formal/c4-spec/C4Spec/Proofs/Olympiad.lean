@@ -39,35 +39,38 @@ theorem stakeTransfer_le_winner (divisor w l : Nat) :
   · simp only [h, ↓reduceIte]
     exact Nat.le_trans (Nat.min_le_left _ _) (Nat.div_le_self w divisor)
 
-theorem applyStakeUpdate_winner_le_cap (divisor w l cap : Nat) :
+theorem applyStakeUpdate_winner_le_cap (divisor w l cap : Nat) (hW : w ≤ cap) :
     (applyStakeUpdate divisor w l cap).1 ≤ cap := by
   unfold applyStakeUpdate
-  exact Nat.min_le_left _ _
+  dsimp only
+  have hMin : min (stakeTransfer divisor w l) (cap - w) ≤ cap - w := Nat.min_le_right _ _
+  omega
 
 theorem applyStakeUpdate_loser_eq_sub (divisor w l cap : Nat) :
-    (applyStakeUpdate divisor w l cap).2 = l - stakeTransfer divisor w l := rfl
+    (applyStakeUpdate divisor w l cap).2 =
+      l - min (stakeTransfer divisor w l) (cap - w) := rfl
 
 theorem applyStakeUpdate_loser_le_before (divisor w l cap : Nat) :
     (applyStakeUpdate divisor w l cap).2 ≤ l := by
   unfold applyStakeUpdate
   exact Nat.sub_le l _
 
-theorem applyStakeUpdate_conserves_under_cap (divisor w l cap : Nat)
-    (hCap : w + stakeTransfer divisor w l ≤ cap) :
+theorem applyStakeUpdate_conserves (divisor w l cap : Nat) :
     (applyStakeUpdate divisor w l cap).1 + (applyStakeUpdate divisor w l cap).2 = w + l := by
   unfold applyStakeUpdate
   dsimp only
-  have hLe : stakeTransfer divisor w l ≤ l := stakeTransfer_le_loser divisor w l
-  rw [Nat.min_eq_right hCap]
+  have hLeRaw : stakeTransfer divisor w l ≤ l := stakeTransfer_le_loser divisor w l
+  have hLe : min (stakeTransfer divisor w l) (cap - w) ≤ l :=
+    Nat.le_trans (Nat.min_le_left _ _) hLeRaw
   omega
 
 theorem applyStakeUpdate_no_creation (divisor w l cap : Nat) :
     (applyStakeUpdate divisor w l cap).1 + (applyStakeUpdate divisor w l cap).2 ≤ w + l := by
   unfold applyStakeUpdate
   dsimp only
-  have hLe : stakeTransfer divisor w l ≤ l := stakeTransfer_le_loser divisor w l
-  have hMin : min cap (w + stakeTransfer divisor w l) ≤ w + stakeTransfer divisor w l :=
-    Nat.min_le_right _ _
+  have hLeRaw : stakeTransfer divisor w l ≤ l := stakeTransfer_le_loser divisor w l
+  have hLe : min (stakeTransfer divisor w l) (cap - w) ≤ l :=
+    Nat.le_trans (Nat.min_le_left _ _) hLeRaw
   omega
 
 theorem applyStakeUpdate_matches_social (p : OlympiadParams)
@@ -76,7 +79,8 @@ theorem applyStakeUpdate_matches_social (p : OlympiadParams)
   unfold applyStakeUpdate olympiadApplyPointTransfer
   dsimp only
   rw [stakeTransfer_eq_social p w l]
-  rw [Nat.min_eq_right hCap]
+  have hDiff : olympiadPointTransfer p w l ≤ cap - w := by omega
+  rw [Nat.min_eq_left hDiff]
 
 /-! ### Noblesse and eligibility guards -/
 
@@ -134,7 +138,7 @@ theorem settleMatch_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState
       simp only [↓reduceIte] at hSettle
       injection hSettle with hEq
       subst hEq
-      refine ⟨applyStakeUpdate_winner_le_cap _ _ _ _,
+      refine ⟨applyStakeUpdate_winner_le_cap _ _ _ _ hAp,
         Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.a.points st.b.points st.maxPoints) hBp, ?_⟩
       simp
     | false =>
@@ -142,7 +146,7 @@ theorem settleMatch_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState
       injection hSettle with hEq
       subst hEq
       refine ⟨Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.b.points st.a.points st.maxPoints) hAp,
-        applyStakeUpdate_winner_le_cap _ _ _ _, ?_⟩
+        applyStakeUpdate_winner_le_cap _ _ _ _ hBp, ?_⟩
       simp
   · cases hSettle
 
@@ -158,13 +162,9 @@ theorem olyStep_forfeit_eq_matchFinish (p : OlympiadParams) (st : OlyState)
     simp only [Bool.false_eq_true, ↓reduceIte] at hPhase
     simp [olyStep, hPhase]
 
-theorem olyStep_forfeit_conserves_under_cap (p : OlympiadParams) (st st' : OlyState)
+theorem olyStep_forfeit_conserves (p : OlympiadParams) (st st' : OlyState)
     (isA : Bool)
     (hPhase : if isA then st.a.phase = .inMatch else st.b.phase = .inMatch)
-    (hCap : if isA then
-        st.b.points + stakeTransfer p.winTransferDivisor st.b.points st.a.points ≤ st.maxPoints
-      else
-        st.a.points + stakeTransfer p.winTransferDivisor st.a.points st.b.points ≤ st.maxPoints)
     (hStep : olyStep p st (.withdraw isA) = some st') :
     st'.a.points + st'.b.points = st.a.points + st.b.points ∧
       st'.a.matchCount = st.a.matchCount + 1 ∧
@@ -178,26 +178,26 @@ theorem olyStep_forfeit_conserves_under_cap (p : OlympiadParams) (st st' : OlySt
   cases isA with
   | true =>
     simp only [Bool.not_true] at hStep
-    simp only [↓reduceIte] at hCap ⊢
+    simp only [↓reduceIte]
     dsimp only [olyStep] at hStep
     unfold settleMatch at hStep
     split at hStep
     · simp only [Bool.false_eq_true, ↓reduceIte] at hStep
       injection hStep with hEq
       subst hEq
-      have hCons := applyStakeUpdate_conserves_under_cap p.winTransferDivisor st.b.points st.a.points st.maxPoints hCap
+      have hCons := applyStakeUpdate_conserves p.winTransferDivisor st.b.points st.a.points st.maxPoints
       refine ⟨by dsimp only; omega, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
     · cases hStep
   | false =>
     simp only [Bool.not_false] at hStep
-    simp only [Bool.false_eq_true, ↓reduceIte] at hCap ⊢
+    simp only [Bool.false_eq_true, ↓reduceIte]
     dsimp only [olyStep] at hStep
     unfold settleMatch at hStep
     split at hStep
     · simp only [↓reduceIte] at hStep
       injection hStep with hEq
       subst hEq
-      have hCons := applyStakeUpdate_conserves_under_cap p.winTransferDivisor st.a.points st.b.points st.maxPoints hCap
+      have hCons := applyStakeUpdate_conserves p.winTransferDivisor st.a.points st.b.points st.maxPoints
       refine ⟨by dsimp only; omega, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
     · cases hStep
 
@@ -313,7 +313,7 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     simp [resetContestant, olympiadSeasonReset]
   | grantPeriodPoints =>
     simp [olyStep] at hStep
-    rcases hStep with ⟨⟨⟨⟨⟨hNotAct, hIdleA⟩, _⟩, _⟩, _⟩, hEq⟩
+    rcases hStep with ⟨⟨⟨⟨⟨⟨⟨hNotAct, hIdleA⟩, _⟩, _⟩, _⟩, _⟩, _⟩, hEq⟩
     subst hEq
     refine ⟨Nat.min_le_left _ _, Nat.min_le_left _ _, ?_⟩
     simp [hNotAct, hIdleA]
@@ -324,13 +324,13 @@ theorem olyStep_grantPeriodPoints_sets_initial (p : OlympiadParams) (st st' : Ol
       st'.matchActive = false ∧
       st'.a.points = min st.maxPoints p.initialPoints ∧
       st'.b.points = min st.maxPoints p.initialPoints ∧
-      st'.a.matchCount = st.a.matchCount ∧ st'.b.matchCount = st.b.matchCount ∧
+      st'.a.matchCount = 0 ∧ st'.b.matchCount = 0 ∧
       st'.a.wins = st.a.wins ∧ st'.b.wins = st.b.wins ∧
       st'.a.losses = st.a.losses ∧ st'.b.losses = st.b.losses := by
   simp [olyStep] at hStep
-  rcases hStep with ⟨⟨⟨⟨⟨hNotAct, _⟩, _⟩, _⟩, _⟩, hEq⟩
+  rcases hStep with ⟨⟨⟨⟨⟨⟨⟨hNotAct, _⟩, _⟩, _⟩, _⟩, hMcA⟩, hMcB⟩, hEq⟩
   subst hEq
-  simp [hNotAct]
+  simp [hNotAct, hMcA, hMcB]
 
 theorem olyStep_returnToIdle_preserves_stats (p : OlympiadParams) (st st' : OlyState)
     (isA : Bool) (hStep : olyStep p st (.returnToIdle isA) = some st') :
@@ -486,8 +486,9 @@ def sampleContestantB : OlyContestant :=
 def sampleNonNoblesse : OlyContestant :=
   { sampleContestantA with noblesse := false }
 
+/-- Abstract balance ceiling for the FSM (distinct from `olympiadExchangeCapPoints = 2000`). -/
 def sampleInitState : OlyState :=
-  { period := 1, windowOpen := true, maxPoints := 2000, matchActive := false,
+  { period := 1, windowOpen := true, maxPoints := 10000, matchActive := false,
     a := sampleContestantA, b := sampleContestantB }
 
 theorem sample_full_match_trace_positive :

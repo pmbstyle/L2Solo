@@ -12,8 +12,8 @@ Clean-room finite state machines modelling:
      damage while `.resting` and penalizes while `.pulling`; `reel` deals
      damage while `.pulling` and penalizes while `.resting`; wrong-phase
      actions heal the fish (capped at `maxHp`) and increment `wrongActions`,
-     breaking the line (`.failed`) once `wrongActions ≥ maxWrongActions`
-     (default `3`);
+     breaking the line (`.failed`) once `wrongActions ≥ cfg.maxWrongActions`
+     (a caller-supplied parameter; no canonical numeric value is asserted);
    * bounded fish HP (`fishHp ≤ maxHp`), wrong-action count
      (`wrongActions ≤ maxWrongActions`), and rod timer (`timer ≤ maxTimer`)
      preserved by every transition;
@@ -65,11 +65,10 @@ inductive FishStance where
   | pulling
   deriving DecidableEq, Repr
 
-/-- Default C4 wrong-phase penalty limit before the fishing line snaps. -/
-def defaultMaxWrongActions : Nat := 3
-
 /-- Bounded configuration for a fishing attempt, reusing
-`C4Spec.Events.FishingActivityParams`. -/
+`C4Spec.Events.FishingActivityParams`. All numeric bounds (including
+`maxWrongActions`) are caller-supplied parameters; no canonical numeric value
+is asserted. -/
 structure FishConfig where
   activity : C4Spec.Events.FishingActivityParams
   maxHp : Nat

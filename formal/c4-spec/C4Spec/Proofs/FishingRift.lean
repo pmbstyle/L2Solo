@@ -190,7 +190,8 @@ def sampleFishConfig : FishConfig :=
       requiresRod := true,
       requiresNoChargedShot := false,
       hasCatchTable := true },
-    maxHp := 100, maxTimer := 60, maxWrongActions := defaultMaxWrongActions,
+    -- Caller-supplied test abstraction (not asserted as a canonical C4 constant).
+    maxHp := 100, maxTimer := 60, maxWrongActions := 3,
     pumpDmg := 40, reelDmg := 30, wrongRegen := 10 }
 
 def sampleFishIdle : FishState :=

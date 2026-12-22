@@ -5594,7 +5594,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_winner_le_cap
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_loser_eq_sub
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_loser_le_before
-#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_conserves_under_cap
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_conserves
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_no_creation
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_matches_social
 #print axioms C4Spec.Proofs.Olympiad.canRegister_iff
@@ -5605,7 +5605,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.canStartMatch_non_noblesse_b_false
 #print axioms C4Spec.Proofs.Olympiad.settleMatch_preserves_wellFormed
 #print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_eq_matchFinish
-#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_conserves_under_cap
+#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_conserves
 #print axioms C4Spec.Proofs.Olympiad.olyStep_preserves_wellFormed
 #print axioms C4Spec.Proofs.Olympiad.olyStep_grantPeriodPoints_sets_initial
 #print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_preserves_stats
