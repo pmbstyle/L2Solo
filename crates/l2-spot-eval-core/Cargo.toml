@@ -5,6 +5,5 @@ edition = "2021"
 description = "Pure-safe Rust deterministic expected-value spot evaluator and town waypoint engine for L2Solo"
 
 [dependencies]
-l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-matchup-core = { path = "../l2-matchup-core" }
 l2-world-data = { path = "../l2-world-data" }
