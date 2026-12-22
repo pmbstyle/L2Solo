@@ -3911,6 +3911,7 @@ pub(super) mod tests {
             move_stalled_samples: 0,
             observing_raid: None,
             route: Vec::new(),
+            next_ambient_move_ms: 0,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
         }

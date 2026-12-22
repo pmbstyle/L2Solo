@@ -252,6 +252,45 @@ impl NativeGeodata {
         self.world.floor_z(x, y, z)
     }
 
+    /// Snaps a waypoint to the nearest walkable stand point outside virtual
+    /// obstacles (probing cardinal/diagonal rings `32..=128u`). Returns `None`
+    /// when no loaded walkable cell is found within range.
+    pub(super) fn nearest_walkable_point(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> Option<(i32, i32, i32)> {
+        if !self.world.is_in_virtual_obstacle(x, y) && self.is_walkable_stand_point(x, y, z) {
+            let fz = self.floor_z(x, y, z).unwrap_or(z);
+            return Some((x, y, fz));
+        }
+        const DIRS: [(i32, i32); 8] = [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ];
+        for radius in [32, 64, 96, 128] {
+            for (dx, dy) in DIRS {
+                let cx = x + dx * radius;
+                let cy = y + dy * radius;
+                if self.world.is_in_virtual_obstacle(cx, cy) {
+                    continue;
+                }
+                if self.is_walkable_stand_point(cx, cy, z) {
+                    let fz = self.floor_z(cx, cy, z).unwrap_or(z);
+                    return Some((cx, cy, fz));
+                }
+            }
+        }
+        None
+    }
+
     /// Checks line of sight between two world points, lazy-loading crossed
     /// `.l2j` regions on demand. Missing regions return `true` so servers
     /// without geodata files remain playable.
@@ -371,10 +410,10 @@ impl NativeGeodata {
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
         let opts = FindPathOptions {
-            max_nodes: 8_000,
+            max_nodes: 24_000,
             goal_radius: 48.0,
             goal_z_tolerance: 128.0,
-            heuristic_weight: 1.0,
+            heuristic_weight: 1.25,
             preserve_turns: false,
         };
         let barriers = DynamicBarriers {
