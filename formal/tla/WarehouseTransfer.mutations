@@ -1,0 +1,106 @@
+# Mutations for formal/tla/WarehouseTransfer.tla.
+# Source read at ae3cc1245.
+
+mutation queue deposit sets opAmt past TypeOK bound
+detects TypeOK
+only reach=pwh
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
++     /\ inv[p] > 0
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ opAmt' = [opAmt EXCEPT ![p] = 2]
+
+mutation deposit credits pwh without debiting inv violating Conservation
+detects Conservation
+only reach=pwh
+-     /\ inv' = [inv EXCEPT ![p] = @ - opAmt[p]]
+-     /\ adena' = [adena EXCEPT ![p] = @ - Fee]
++     /\ inv' = inv
++     /\ adena' = [adena EXCEPT ![p] = @ - Fee]
+
+mutation withdraw skips reserved floor violating NoNegativeCount
+detects NoNegativeCount
+only reach=reserved
+-             /\ p = "L"
+-             /\ cwh - amt >= Reserved
++             /\ p = "L"
+
+mutation deposit skips priv check violating NoDupeOnConcurrentCwh
+detects NoDupeOnConcurrentCwh
+only reach=priv
+-        ELSE /\ kind = "cwh_dep"
+-             /\ hasPriv[p]
+-             /\ cwh + amt <= MaxStack
++        ELSE /\ kind = "cwh_dep"
++             /\ cwh + amt <= MaxStack
+
+mutation disconnect leaves activeWh set violating NoDupeOnConcurrentCwh
+detects NoDupeOnConcurrentCwh
+only reach=disc
+-     /\ connected' = [connected EXCEPT ![p] = FALSE]
+-     /\ activeWh' = [activeWh EXCEPT ![p] = "none"]
++     /\ connected' = [connected EXCEPT ![p] = FALSE]
++     /\ activeWh' = activeWh
+
+mutation rollback deposit leaves op pending breaking liveness
+detects EventuallyTerminates
+only live=cwh
+-     /\ opKind' = [opKind EXCEPT ![p] = "none"]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
+-     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
++     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+
+mutation block opening personal warehouse deposit prevents ReachedPersonalDepositAndWithdraw
+detects reach:ReachedPersonalDepositAndWithdraw
+-     /\ m \in {"pwh_dep", "pwh_wd", "cwh_dep", "cwh_wd"}
++     /\ m \in {"pwh_wd", "cwh_dep", "cwh_wd"}
+
+mutation block cwh deposit into non-empty stack prevents ReachedCwhStackMerge
+detects reach:ReachedCwhStackMerge
+-     /\ IF opKind[p] = "pwh_dep"
+-        THEN /\ pwh' = pwh + opAmt[p]
++     /\ (opKind[p] = "cwh_dep" => cwh = 0)
++     /\ IF opKind[p] = "pwh_dep"
++        THEN /\ pwh' = pwh + opAmt[p]
+
+mutation queue withdraw enforces Reserved floor blocking ReachedReservedRollback
+detects reach:ReachedReservedRollback
+-     /\ (IF activeWh[p] = "pwh_wd" THEN pwh > 0 ELSE cwh > 0)
++     /\ (IF activeWh[p] = "pwh_wd" THEN pwh > 0 ELSE cwh > Reserved)
+
+mutation disable RevokePriv blocks ReachedPrivRevokedRollback
+detects reach:ReachedPrivRevokedRollback
+- RevokePriv(p) ==
+-     /\ AllowRevoke
++ RevokePriv(p) ==
++     /\ FALSE
+
+mutation queue deposit checks fee blocking ReachedInsufficientFeeRollback
+detects reach:ReachedInsufficientFeeRollback
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
++     /\ inv[p] > 0
++     /\ adena[p] >= Fee
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
+
+# adena[p] >= Fee is required alongside pwh < MaxStack because in reach=stackcap
+# underfunded M (adena=0) can withdraw to pwh=1, queue pwh_dep, let L refill
+# pwh=2, and then hit RollbackDeposit on both fee and MaxStack.
+mutation queue deposit enforces fee and pwh MaxStack blocking ReachedStackCapRollback
+detects reach:ReachedStackCapRollback
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ inv[p] > 0
++     /\ adena[p] >= Fee
++     /\ (activeWh[p] = "pwh_dep" => pwh < MaxStack)
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
+
+mutation disable Disconnect blocks ReachedDisconnectWithOpenOp
+detects reach:ReachedDisconnectWithOpenOp
+- Disconnect(p) ==
+-     /\ connected[p]
++ Disconnect(p) ==
++     /\ FALSE

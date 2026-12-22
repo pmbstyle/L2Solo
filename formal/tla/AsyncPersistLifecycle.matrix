@@ -1,0 +1,18 @@
+# Matrix for formal/tla/AsyncPersistLifecycle.tla.
+# Source read at ae3cc1245.
+
+spec AsyncPersistLifecycle.tla
+check INVARIANTS TypeOK NoInventoryRollbackOnFastRelog NoItemDupeOnFastRelog Conservation
+reach ReachedFastRelogAfterLogoutFlush | reach=relog_flush
+reach ReachedMidSessionCheckpointAndRelog | reach=mid_flush
+reach ReachedMultipleOpsSpendAndGain | reach=multi_ops
+
+run reach=relog_flush | InitInv=1 InitPool=1 MaxOps=1 AllowAsyncFlush=FALSE
+run reach=mid_flush | InitInv=1 InitPool=1 MaxOps=1 AllowAsyncFlush=TRUE
+run reach=multi_ops | InitInv=1 InitPool=1 MaxOps=2 AllowAsyncFlush=TRUE
+
+# Separate section for temporal liveness (no symmetry).
+spec AsyncPersistLifecycle.tla
+check INVARIANTS TypeOK NoInventoryRollbackOnFastRelog NoItemDupeOnFastRelog Conservation
+check PROPERTIES EventuallyTerminates
+run live=flush | InitInv=1 InitPool=1 MaxOps=2 AllowAsyncFlush=TRUE

@@ -1,0 +1,22 @@
+# Matrix for formal/tla/GroundDropPickup.tla.
+# Source read at ae3cc1245.
+
+spec GroundDropPickup.tla
+check INVARIANTS TypeOK AtMostOneOwner Conservation NoPickupAfterDecay
+reach ReachedPickedByB | reach=picked_b
+reach ReachedFullBagRollback | reach=fullbag
+reach ReachedDecayAndStaleCleared | reach=decay
+reach ReachedDisconnectWhileApproaching | reach=disc
+
+run reach=picked_b | InitAmt=1 AllowDecay=FALSE AllowFullBagA=FALSE
+run reach=fullbag | InitAmt=1 AllowDecay=FALSE AllowFullBagA=TRUE
+run reach=decay | InitAmt=1 AllowDecay=TRUE AllowFullBagA=FALSE
+run reach=disc | InitAmt=1 AllowDecay=FALSE AllowFullBagA=FALSE
+run both=true | InitAmt=2 AllowDecay=TRUE AllowFullBagA=TRUE
+
+# Separate section for temporal liveness (no symmetry).
+spec GroundDropPickup.tla
+check INVARIANTS TypeOK AtMostOneOwner Conservation NoPickupAfterDecay
+check PROPERTIES EventuallyTerminates
+run live=decay | InitAmt=1 AllowDecay=TRUE AllowFullBagA=FALSE
+run live=fullbag | InitAmt=1 AllowDecay=FALSE AllowFullBagA=TRUE

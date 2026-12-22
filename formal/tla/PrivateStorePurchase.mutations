@@ -1,0 +1,83 @@
+# Mutations for formal/tla/PrivateStorePurchase.tla.
+# Source read at ae3cc1245.
+
+mutation storeRev increment overflows TypeOK bound
+detects TypeOK
+only reach=sell
+-     /\ storeQty' = storeQty - 1
+-     /\ storeRev' = storeRev + 1
++     /\ storeQty' = storeQty - 1
++     /\ storeRev' = storeRev + 10
+
+mutation sell purchase credits adena without debiting buyer violating Conservation
+detects Conservation
+only reach=sell
+-        THEN /\ adena' = [adena EXCEPT ![c] = @ - Price, !["M"] = @ + Price]
++        THEN /\ adena' = [adena EXCEPT !["M"] = @ + Price]
+
+mutation sell purchase skips buyer adena check violating NoNegativeBalance
+detects NoNegativeBalance
+only reach=switch
+-        THEN /\ adena[c] >= Price
+-             /\ item["M"] >= 1
++        THEN /\ item["M"] >= 1
+
+mutation CanSettle skips revision check violating NoPurchaseAfterCloseOrSwitch
+detects NoPurchaseAfterCloseOrSwitch
+only reach=stale
+-     /\ storeType = viewerMode[c]
+-     /\ viewerRev[c] = storeRev
++     /\ storeType = viewerMode[c]
+
+mutation close store leaves viewer open violating NoPurchaseAfterCloseOrSwitch
+detects NoPurchaseAfterCloseOrSwitch
+only reach=sell
+- CloseStore ==
+-     /\ mConnected
+-     /\ storeType \in {"sell", "buy"}
+-     /\ pendingTx = "none"
+-     /\ storeType' = "none"
+-     /\ storeQty' = 0
+-     /\ viewerMode' = [c \in Customers |-> "none"]
++ CloseStore ==
++     /\ mConnected
++     /\ storeType \in {"sell", "buy"}
++     /\ pendingTx = "none"
++     /\ storeType' = "none"
++     /\ storeQty' = 0
++     /\ viewerMode' = viewerMode
+
+mutation rollback leaves pendingTx stuck breaking liveness
+detects EventuallyTerminates
+only live=all
+-     /\ pendingTx' = "none"
+-     /\ UNCHANGED <<merchantVars, balanceVars, viewerMode, viewerRev, badPurchase, switchedStore, autoClosed, discCleared>>
++     /\ pendingTx' = pendingTx
++     /\ UNCHANGED <<merchantVars, balanceVars, viewerMode, viewerRev, badPurchase, switchedStore, autoClosed, discCleared>>
+
+mutation prevent store auto-close when stock exhausted blocks ReachedSellStoreFulfilled
+detects reach:ReachedSellStoreFulfilled
+-     /\ IF storeQty - 1 = 0
++     /\ IF FALSE
+
+mutation switch disabled blocks ReachedSwitchToBuyAndSold
+detects reach:ReachedSwitchToBuyAndSold
+- SwitchToBuyStore ==
+-     /\ AllowSwitch
++ SwitchToBuyStore ==
++     /\ FALSE
+
+mutation disconnect disabled blocks ReachedDisconnectClearedViewer
+detects reach:ReachedDisconnectClearedViewer
+- MerchantDisconnect ==
+-     /\ AllowDisconnect
++ MerchantDisconnect ==
++     /\ FALSE
+
+mutation request trade rejects stale revision blocking ReachedStaleRevisionRollback
+detects reach:ReachedStaleRevisionRollback
+-     /\ viewerMode[c] \in {"sell", "buy"}
+-     /\ pendingTx = "none"
++     /\ viewerMode[c] \in {"sell", "buy"}
++     /\ viewerRev[c] = storeRev
++     /\ pendingTx = "none"

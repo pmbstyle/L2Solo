@@ -1,0 +1,89 @@
+# Mutations for formal/tla/GroundDropPickup.tla.
+# Source read at ae3cc1245.
+
+mutation drop sets negative groundAmt violating TypeOK
+detects TypeOK
+only reach=picked_b
+-     /\ groundAmt' = InitAmt
+-     /\ itemState' = "present"
++     /\ groundAmt' = -1
++     /\ itemState' = "present"
+
+mutation pickup awards item without clearing itemState violating AtMostOneOwner
+detects AtMostOneOwner
+only reach=picked_b
+-     /\ groundAmt' = 0
+-     /\ itemState' = "picked"
++     /\ groundAmt' = groundAmt
++     /\ itemState' = "present"
+
+mutation decay forgets to increment decayedAmt violating Conservation
+detects Conservation
+only reach=decay
+-     /\ decayedAmt' = decayedAmt + groundAmt
+-     /\ groundAmt' = 0
++     /\ decayedAmt' = decayedAmt
++     /\ groundAmt' = 0
+
+mutation commit pickup drops itemState guard allowing pickup after decay
+detects NoPickupAfterDecay
+only reach=decay
+-     /\ itemState = "present"
+-     /\ groundAmt = InitAmt
++     /\ itemState \in {"present", "decayed"}
++     /\ groundAmt \in {0, InitAmt}
+
+mutation clear stale approach disabled breaking liveness
+detects EventuallyTerminates
+only live=decay
+- ClearStaleApproach(p) ==
+-     /\ approaching[p]
+-     /\ itemState # "present"
+-     /\ claiming = "none"
+-     /\ approaching' = [approaching EXCEPT ![p] = FALSE]
++ ClearStaleApproach(p) ==
++     /\ approaching[p]
++     /\ itemState # "present"
++     /\ claiming = "none"
++     /\ approaching' = approaching
+
+mutation rollback pickup stuck claiming breaking liveness
+detects EventuallyTerminates
+only live=fullbag
+-     /\ rolledBackFull' = (rolledBackFull \/ (itemState = "present" /\ bagFull[p]))
+-     /\ claiming' = "none"
++     /\ rolledBackFull' = (rolledBackFull \/ (itemState = "present" /\ bagFull[p]))
++     /\ claiming' = claiming
+
+mutation commit pickup blocked for B prevents ReachedPickedByB
+detects reach:ReachedPickedByB
+- CommitPickup(p) ==
+-     /\ claiming = p
++ CommitPickup(p) ==
++     /\ claiming = p
++     /\ p = "A"
+
+mutation request pickup blocks full bag preventing ReachedFullBagRollback
+detects reach:ReachedFullBagRollback
+-     /\ connected[p]
+-     /\ itemState = "present"
+-     /\ ~approaching[p]
++     /\ connected[p]
++     /\ itemState = "present"
++     /\ ~bagFull[p]
++     /\ ~approaching[p]
+
+mutation decay disabled blocks ReachedDecayAndStaleCleared
+detects reach:ReachedDecayAndStaleCleared
+- DecayItem ==
+-     /\ AllowDecay
++ DecayItem ==
++     /\ FALSE
+
+mutation disconnect blocked while approaching prevents ReachedDisconnectWhileApproaching
+detects reach:ReachedDisconnectWhileApproaching
+-     /\ connected[p]
+-     /\ claiming # p
++     /\ connected[p]
++     /\ claiming # p
++     /\ ~approaching[p]

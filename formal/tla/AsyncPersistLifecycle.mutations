@@ -1,0 +1,97 @@
+# Mutations for formal/tla/AsyncPersistLifecycle.tla.
+# Source read at ae3cc1245.
+
+mutation spend increments opsDone past MaxOps violating TypeOK
+detects TypeOK
+only reach=relog_flush
+-     /\ opsDone < MaxOps
+-     /\ memInv > 0
++     /\ opsDone <= MaxOps
++     /\ memInv > 0
+
+mutation logout drops flush barrier violating NoInventoryRollbackOnFastRelog
+detects NoInventoryRollbackOnFastRelog
+only reach=relog_flush
+- FinishLogout ==
+-     /\ phase = "logging_out"
+-     /\ IF pendingDirty
+-        THEN /\ dbInv' = pendingInv
+-             /\ dbPool' = pendingPool
+-             /\ dbVer' = pendingVer
+-             /\ pendingDirty' = FALSE
+-             /\ flushedOnLogout' = TRUE
+-        ELSE /\ UNCHANGED <<dbVars, pendingDirty, flushedOnLogout>>
++ FinishLogout ==
++     /\ phase = "logging_out"
++     /\ pendingDirty' = FALSE
++     /\ UNCHANGED <<dbVars, flushedOnLogout>>
+
+mutation spend skips updating PendingHot violating NoInventoryRollbackOnFastRelog
+detects NoInventoryRollbackOnFastRelog
+only reach=mid_flush
+-     /\ pendingDirty' = TRUE
+-     /\ pendingInv' = memInv - 1
+-     /\ pendingPool' = memPool + 1
+-     /\ pendingVer' = memVer + 1
++     /\ pendingDirty' = TRUE
++     /\ pendingInv' = memInv
++     /\ pendingPool' = memPool
++     /\ pendingVer' = memVer
+
+mutation enter world doubles loaded inventory violating NoItemDupeOnFastRelog
+detects NoItemDupeOnFastRelog
+only reach=relog_flush
+-     /\ LET srcInv == IF pendingDirty THEN pendingInv ELSE dbInv
+-            srcPool == IF pendingDirty THEN pendingPool ELSE dbPool
++     /\ LET srcInv == (IF pendingDirty THEN pendingInv ELSE dbInv) + 1
++            srcPool == IF pendingDirty THEN pendingPool ELSE dbPool
+
+mutation spend forgets to credit memPool violating Conservation
+detects Conservation
+only reach=relog_flush
+-     /\ memInv' = memInv - 1
+-     /\ memPool' = memPool + 1
++     /\ memInv' = memInv - 1
++     /\ memPool' = memPool
+
+mutation flush checkpoint stays dirty breaking liveness
+detects EventuallyTerminates
+only live=flush
+- FlushCheckpoint ==
+-     /\ AllowAsyncFlush
+-     /\ pendingDirty
+-     /\ dbInv' = pendingInv
+-     /\ dbPool' = pendingPool
+-     /\ dbVer' = pendingVer
+-     /\ pendingDirty' = FALSE
++ FlushCheckpoint ==
++     /\ AllowAsyncFlush
++     /\ pendingDirty
++     /\ dbInv' = pendingInv
++     /\ dbPool' = pendingPool
++     /\ dbVer' = pendingVer
++     /\ pendingDirty' = TRUE
+
+mutation begin logout blocks dirty pending preventing ReachedFastRelogAfterLogoutFlush
+detects reach:ReachedFastRelogAfterLogoutFlush
+- BeginLogout ==
+-     /\ phase = "in_world"
++ BeginLogout ==
++     /\ phase = "in_world"
++     /\ ~pendingDirty
+
+mutation async flush disabled blocks ReachedMidSessionCheckpointAndRelog
+detects reach:ReachedMidSessionCheckpointAndRelog
+- FlushCheckpoint ==
+-     /\ AllowAsyncFlush
++ FlushCheckpoint ==
++     /\ FALSE
+
+mutation max ops blocked prevents ReachedMultipleOpsSpendAndGain
+detects reach:ReachedMultipleOpsSpendAndGain
+- MutateGain ==
+-     /\ phase = "in_world"
+-     /\ opsDone < MaxOps
++ MutateGain ==
++     /\ phase = "in_world"
++     /\ opsDone < 0
