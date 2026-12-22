@@ -77,15 +77,15 @@ fn talk_and_bypass(
     cmd: &str,
     timeout: Duration,
 ) -> Result<String, String> {
-    let hseq = client.next_seq();
+    let first_seq = client.next_seq();
     client.action(npc.object_id, spot.0, spot.1, spot.2, false)?;
-    client.pump(Duration::from_millis(80));
-    client.action(npc.object_id, spot.0, spot.1, spot.2, false)?;
-    if let Err(err) = client.wait_packet(hseq, timeout, |p| p.opcode == Some(0x0f)) {
-        if !err.starts_with("Timed out waiting for matching packet") {
-            return Err(err);
-        }
+    let first = client.wait_packet(first_seq, timeout, |p| matches!(p.opcode, Some(0xa6 | 0x0f)))?;
+    if first.opcode == Some(0xa6) {
+        let open_seq = client.next_seq();
+        client.action(npc.object_id, spot.0, spot.1, spot.2, false)?;
+        let _ = client.wait_packet(open_seq, timeout, |p| p.opcode == Some(0x0f))?;
     }
+    client.pump(Duration::from_millis(60));
     let seq = client.next_seq();
     client.bypass(cmd)?;
     let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
@@ -332,16 +332,22 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     ctx.pass("siege negative: clanless registration rejected with 0 DB rows", None);
 
     let (mut c2, _) = login_and_read(port, "headless_2", true, 300, timeout).map_err(|e| with_tail(e, &harness))?;
+    let before_rift_loc = c2.actor_loc();
     let rift = wait_for_mob(&mut c2, RIFT_RECRUIT_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let r_st = talk_and_bypass(&mut c2, &rift, RIFT_SPOT, "rift status", timeout).map_err(|e| with_tail(e, &harness))?;
     let r_neg = talk_and_bypass(&mut c2, &rift, RIFT_SPOT, "rift enter recruit", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&r_st, &["rift", "recruit", "fragment", "party"])
-        || !contains_any_ci(&r_neg, &["party", "fragment", "member", "cannot"])
+    c2.pump(Duration::from_millis(250));
+    if !contains_any_ci(&r_st, &["recruit rift", "active rift"])
+        || !contains_any_ci(&r_neg, &["you must be in a party to enter the dimensional rift."])
+        || c2.actor_loc() != before_rift_loc
     {
-        return Err(with_tail("Rift status/solo rejection mismatch", &harness));
+        return Err(with_tail(
+            format!("Rift status/solo rejection mismatch: status={r_st} neg={r_neg} before={before_rift_loc:?} after={:?}", c2.actor_loc()),
+            &harness,
+        ));
     }
     c2.logout_graceful(Duration::from_millis(1200));
-    ctx.pass("rift positive+negative: status HTML and solo enter rejected", None);
+    ctx.pass("rift positive+negative: status HTML and solo enter rejected without teleport", None);
 
     // Phase 4: seed level-4 clan + move c2 to Wilford.
     harness.stop_strict("phase3 shutdown").map_err(err_msg)?;

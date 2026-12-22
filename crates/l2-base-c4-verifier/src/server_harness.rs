@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -64,7 +64,6 @@ botParticipation = false\n"
 #[derive(Default)]
 struct LogState {
     tail: String,
-    line_buf: String,
     saw_bots_disabled_ready: bool,
     first_error_line: Option<String>,
 }
@@ -103,6 +102,15 @@ fn inspect_log_line(state: &mut LogState, line: &str) {
     }
 }
 
+fn record_complete_line(buf: &Arc<Mutex<LogState>>, raw_line: &[u8]) {
+    let decoded = String::from_utf8_lossy(raw_line);
+    let line = decoded.trim_end_matches(&['\r', '\n'][..]);
+    let Ok(mut guard) = buf.lock() else {
+        return;
+    };
+    inspect_log_line(&mut guard, line);
+}
+
 fn append_capped_log(buf: &Arc<Mutex<LogState>>, bytes: &[u8]) {
     let text = String::from_utf8_lossy(bytes);
     let Ok(mut guard) = buf.lock() else {
@@ -116,25 +124,6 @@ fn append_capped_log(buf: &Arc<Mutex<LogState>>, bytes: &[u8]) {
         }
         guard.tail.drain(..cut);
     }
-    guard.line_buf.push_str(&text);
-    while let Some(pos) = guard.line_buf.find('\n') {
-        let line: String = guard.line_buf.drain(..=pos).collect();
-        inspect_log_line(&mut guard, line.trim_end_matches(&['\r', '\n'][..]));
-    }
-    if guard.line_buf.len() > 8192 {
-        let overflow = std::mem::take(&mut guard.line_buf);
-        inspect_log_line(&mut guard, &overflow);
-    }
-}
-
-fn flush_log_line_buf(buf: &Arc<Mutex<LogState>>) {
-    let Ok(mut guard) = buf.lock() else {
-        return;
-    };
-    if !guard.line_buf.is_empty() {
-        let rem = std::mem::take(&mut guard.line_buf);
-        inspect_log_line(&mut guard, rem.trim_end_matches(&['\r', '\n'][..]));
-    }
 }
 
 fn spawn_log_drainer<R: Read + Send + 'static>(
@@ -144,13 +133,30 @@ fn spawn_log_drainer<R: Read + Send + 'static>(
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut chunk = [0u8; 4096];
+        let mut line_buf: Vec<u8> = Vec::new();
         loop {
             match reader.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => append_capped_log(&sink, &chunk[..n]),
+                Ok(0) => break,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(_) => break,
+                Ok(n) => {
+                    let slice = &chunk[..n];
+                    append_capped_log(&sink, slice);
+                    line_buf.extend_from_slice(slice);
+                    while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
+                        let raw_line: Vec<u8> = line_buf.drain(..=pos).collect();
+                        record_complete_line(&sink, &raw_line);
+                    }
+                    if line_buf.len() > 8192 {
+                        let overflow = std::mem::take(&mut line_buf);
+                        record_complete_line(&sink, &overflow);
+                    }
+                }
             }
         }
-        flush_log_line_buf(&sink);
+        if !line_buf.is_empty() {
+            record_complete_line(&sink, &line_buf);
+        }
         let _ = tx.send(());
     });
     rx
@@ -506,7 +512,6 @@ impl ServerHarness {
             };
             let _ = done.recv_timeout(remaining);
         }
-        flush_log_line_buf(&self.log_buf);
         let (saw_bots_disabled_ready, first_error_line) = self
             .log_buf
             .lock()
@@ -672,5 +677,31 @@ mod tests {
         assert!(!captured.contains("L2NODE_WORLD_TIME_SCALE="));
         assert!(captured.contains("L2NODE_SHARED_CONFIG_FILE=\n"));
         assert!(captured.contains("L2NODE_CONFIG_FILE="));
+    }
+
+    #[test]
+    fn per_stream_log_drainers_do_not_merge_interleaved_partial_lines() {
+        let sink = Arc::new(Mutex::new(LogState::default()));
+        let stdout_partial = std::io::Cursor::new(b"l2-server ready: auth=1 ".to_vec());
+        let stderr_partial = std::io::Cursor::new(b"bots=disabled\n".to_vec());
+        let rx1 = spawn_log_drainer(stdout_partial, Arc::clone(&sink));
+        let rx2 = spawn_log_drainer(stderr_partial, Arc::clone(&sink));
+        rx1.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx2.recv_timeout(Duration::from_secs(2)).unwrap();
+        let guard = sink.lock().unwrap();
+        assert!(
+            !guard.saw_bots_disabled_ready,
+            "interleaved stdout + stderr partial lines must not merge into a fake ready line"
+        );
+        assert!(guard.first_error_line.is_none());
+        drop(guard);
+
+        // Positive control: complete line on a single stream sets the sticky flag.
+        let single = std::io::Cursor::new(
+            b"l2-server ready: auth=127.0.0.1:1 game=127.0.0.1:2 bots=disabled\n".to_vec(),
+        );
+        let rx3 = spawn_log_drainer(single, Arc::clone(&sink));
+        rx3.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(sink.lock().unwrap().saw_bots_disabled_ready);
     }
 }

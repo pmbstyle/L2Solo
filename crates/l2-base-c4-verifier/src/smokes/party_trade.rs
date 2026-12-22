@@ -82,13 +82,19 @@ fn query_quest_state_cond(db_path: &Path, char_id: i64, quest_id: i64) -> Result
         )
         .optional()
         .map_err(|e| format!("Query quest {quest_id}: {e}"))?;
-    Ok(row.map(|(state, raw)| {
-        let cond = serde_json::from_str::<Value>(&raw)
-            .ok()
-            .and_then(|v| v.get("cond").and_then(Value::as_str).map(ToString::to_string))
-            .unwrap_or_default();
-        (state, cond)
-    }))
+    let Some((state, raw)) = row else {
+        return Ok(None);
+    };
+    let v: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Malformed quest {quest_id} variables JSON '{raw}': {e}"))?;
+    let obj = v
+        .as_object()
+        .ok_or_else(|| format!("Quest {quest_id} variables JSON is not an object: '{raw}'"))?;
+    let cond = obj
+        .get("cond")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("Quest {quest_id} variables JSON missing string 'cond': '{raw}'"))?;
+    Ok(Some((state, cond.to_string())))
 }
 
 fn teleport(client: &mut C4WireClient, x: i32, y: i32, z: i32) -> Result<(), String> {
@@ -243,6 +249,8 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         || a_add.distribution != 2
         || a_add.member.id != b_id
         || a_add.member.name != "PartyTwo"
+        || a_add.member.level != 1
+        || a_add.member.class_id != 0
         || a_add.member.max_hp <= 0
         || a_add.member.hp <= 0
     {
@@ -667,6 +675,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     if ts_a.partner_id != t2_id
         || ts_b.partner_id != t1_id
         || !ts_a.items.iter().any(|i| i.item_id == ADENA_ID as i32 && i.amount == 100)
+        || !ts_a.items.iter().any(|i| i.item_id == LESSER_HEALING_POTION_ID as i32 && i.amount == 10)
+        || !ts_a.items.iter().any(|i| i.item_id == D_GRADE_SOULSHOT_ID as i32 && i.amount == 10)
+        || !ts_b.items.iter().any(|i| i.item_id == ADENA_ID as i32 && i.amount == 50)
         || ts_b.items.iter().any(|i| i.item_id == D_GRADE_SOULSHOT_ID as i32)
     {
         return Err(with_tail("TradeStart inventory list mismatch", &harness));

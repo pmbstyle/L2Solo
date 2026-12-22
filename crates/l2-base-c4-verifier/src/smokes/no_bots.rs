@@ -269,6 +269,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         || market.get("items").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
         || market.pointer("/transactions/recent").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
         || clans.get("total").and_then(Value::as_i64) != Some(0)
+        || clans.get("clans").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
         || clan_wars.get("enabled").and_then(Value::as_bool) != Some(false)
     {
         return Err(with_tail("Observer initial no-bots state mismatch", &harness));
@@ -414,7 +415,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     thread::sleep(Duration::from_millis(1200));
 
     let leg_clans = http_json(leg_obs, "/observer/api/clans").map_err(|e| with_tail(e, &harness))?;
+    let leg_clans_arr = leg_clans
+        .get("clans")
+        .and_then(Value::as_array)
+        .ok_or_else(|| with_tail(format!("Legacy observer clans missing array: {leg_clans}"), &harness))?;
     if !is_json_num(leg_clans.get("total"), 1.0)
+        || leg_clans_arr.len() != 1
         || !is_json_num(leg_clans.pointer("/totals/autonomous"), 0.0)
         || !is_json_num(leg_clans.pointer("/totals/playerManaged"), 1.0)
         || !is_json_num(leg_clans.pointer("/totals/bots"), 0.0)
@@ -443,6 +449,14 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     }
     let leg_status = http_json(leg_obs, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
     check_zero_population(&leg_status, "legacy status").map_err(|e| with_tail(e, &harness))?;
+    let leg_snap = http_json(leg_obs, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
+    if leg_snap
+        .get("bots")
+        .and_then(Value::as_array)
+        .is_none_or(|a| !a.is_empty())
+    {
+        return Err(with_tail(format!("Legacy observer snapshot must have 0 bots: {leg_snap}"), &harness));
+    }
     ctx.pass("legacy bot clan/bot_life_state rows preserved but excluded; player clan reported", None);
 
     // 7. Clean shutdown + sticky full-session log check across the entire boot.
