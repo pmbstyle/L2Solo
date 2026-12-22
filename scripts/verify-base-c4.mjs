@@ -3,8 +3,8 @@
  * verify-base-c4.mjs — Unified Layer 1 (Base C4 Game, 0 bots) verifier CLI.
  *
  * Aggregates all 4 pillars of Layer 1 verification without requiring external
- * npm packages or duplicating GPL-3.0 tooling:
- *   - Build & Dependency Graph: `l2-server --no-default-features` excludes all 11 bot crates
+ * npm packages or bundling external formal-verification tooling:
+ *   - Build & Dependency Graph: `l2-server --no-default-features` excludes all 13 bot crates
  *   - Pillar 1: Lean (`check-proofs.sh c4-spec`) & `l2-c4-conformance` report (316 rules)
  *   - Pillar 2 & 4 (Formal): External Kani (`crates/l2-c4-protocol`) & TLA+ (`formal/tla/`)
  *   - Pillar 3: Honest 8-group client-perspective subsystem registry + isolated live perf probe
@@ -13,10 +13,12 @@
  *   node scripts/verify-base-c4.mjs [--report] [--json] [--selftest]
  *                                   [--skip-live] [--skip-formal] [--out <file>]
  *
- * Environment overrides (no hardcoded personal paths):
- *   CARGO_TARGET_DIR         Cargo target directory (default: <repo>/target)
- *   FORMAL_VERIFY_SKILL_DIR  External formal-verify skill directory
- *   TMPDIR                   Temp directory for builds, probes, and formal runners
+ * Environment overrides (no hardcoded personal or plugin paths):
+ *   CARGO_BUILD_TARGET_DIR   Cargo target directory override (relative to repo root or absolute)
+ *   CARGO_TARGET_DIR         Cargo target directory fallback (default: <repo>/target)
+ *   FORMAL_VERIFY_SKILL_DIR  External formal-verify skill directory (unset -> SKIPPED/UNAVAILABLE)
+ *   LAKE_BIN                 Lean Lake binary override (default: `lake` on PATH / ~/.elan/bin)
+ *   TMPDIR                   Temp directory for probes and formal runners (default: os.tmpdir())
  *
  * Exit codes:
  *   0 = PASS (SKIPPED/UNAVAILABLE formal checks never count as FAIL or false PASS)
@@ -33,9 +35,11 @@ import { fileURLToPath } from 'node:url';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 const DEFAULT_REPO_ROOT = path.resolve(path.dirname(THIS_FILE), '..');
+const DEFAULT_CMD_TIMEOUT_MS = 10 * 60 * 1000;
 
 export const BOT_CRATES = Object.freeze([
   'l2-bot-ai-core',
+  'l2-bot-ai-planning-core',
   'l2-bot-economy-core',
   'l2-bot-ops-core',
   'l2-bot-party-core',
@@ -46,6 +50,7 @@ export const BOT_CRATES = Object.freeze([
   'l2-population-state-core',
   'l2-spot-eval-core',
   'l2-wish-core',
+  'l2-wish-verified',
 ]);
 
 export const REQUIRED_SUBSYSTEM_GROUP_IDS = Object.freeze([
@@ -202,6 +207,10 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function fmtMs(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(3) : 'n/a';
+}
+
 function extractSummaryLine(text) {
   if (typeof text !== 'string' || text.length === 0) return null;
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -214,13 +223,44 @@ function extractSummaryLine(text) {
   return lines.length > 0 ? lines[lines.length - 1] : null;
 }
 
-function resolveDefaultTmpBase() {
-  return process.env.TMPDIR || path.join(os.homedir(), '.cache', 'agent-formal-verify', 'tmp');
+export function resolveFormalSkillDir(env = process.env) {
+  const configured = typeof env.FORMAL_VERIFY_SKILL_DIR === 'string'
+    ? env.FORMAL_VERIFY_SKILL_DIR.trim()
+    : '';
+  return configured.length > 0 ? configured : null;
+}
+
+export function resolveDefaultTmpBase(env = process.env) {
+  const configured = typeof env.TMPDIR === 'string' ? env.TMPDIR.trim() : '';
+  return configured.length > 0 ? configured : os.tmpdir();
+}
+
+function resolveCargoTargetDir(repoRoot, env = process.env) {
+  const raw = env.CARGO_BUILD_TARGET_DIR || env.CARGO_TARGET_DIR;
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    return path.resolve(repoRoot, raw.trim());
+  }
+  return path.join(repoRoot, 'target');
+}
+
+function buildAugmentedElanPath(env = process.env) {
+  const elanBin = path.join(os.homedir(), '.elan', 'bin');
+  const current = env.PATH || '';
+  return current ? `${elanBin}${path.delimiter}${current}` : elanBin;
 }
 
 function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
   return dirPath;
+}
+
+function safeRmDir(dirPath) {
+  if (!dirPath) return;
+  try {
+    fs.rmSync(dirPath, { recursive: true, force: true });
+  } catch {
+    // Cleanup error must never mask the primary verification result.
+  }
 }
 
 function listFilesRecursive(dirPath, predicate) {
@@ -251,8 +291,10 @@ function listFilesRecursive(dirPath, predicate) {
 }
 
 /**
- * Pure helper: checks `cargo tree` output for any of the 11 bot crates using
- * exact identifier boundaries so partial substrings cannot false-positive.
+ * Pure helper: checks `cargo tree` output for `l2-server` root presence and
+ * verifies none of the 13 bot crates appear as package identifiers.
+ * Strips parenthesized path/feature annotations before matching so a worktree
+ * directory name cannot cause false positives.
  */
 export function checkBotCrateExclusion(treeOutput) {
   if (typeof treeOutput !== 'string') {
@@ -263,10 +305,24 @@ export function checkBotCrateExclusion(treeOutput) {
       error: 'treeOutput must be a string',
     };
   }
+  const sanitized = treeOutput
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\([^)]*\)/g, ''))
+    .join('\n');
+
+  if (!/(?<![A-Za-z0-9_-])l2-server(?![A-Za-z0-9_-])/.test(sanitized)) {
+    return {
+      ok: false,
+      leakedCrates: [],
+      checkedCrates: [...BOT_CRATES],
+      error: 'cargo tree output did not contain l2-server',
+    };
+  }
+
   const leakedCrates = [];
   for (const crate of BOT_CRATES) {
     const re = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(crate)}(?![A-Za-z0-9_-])`);
-    if (re.test(treeOutput)) {
+    if (re.test(sanitized)) {
       leakedCrates.push(crate);
     }
   }
@@ -274,26 +330,37 @@ export function checkBotCrateExclusion(treeOutput) {
     ok: leakedCrates.length === 0,
     leakedCrates,
     checkedCrates: [...BOT_CRATES],
+    error: leakedCrates.length === 0 ? null : `Bot crate(s) leaked: ${leakedCrates.join(', ')}`,
   };
 }
 
 /**
- * Pure helper: parses and validates `verification/c4/conformance/conformance-report.json`.
+ * Pure helper: parses and strictly validates `verification/c4/conformance/conformance-report.json`.
  */
 export function parseConformanceReport(reportJson) {
   const errors = [];
   if (!reportJson || typeof reportJson !== 'object' || Array.isArray(reportJson)) {
-    return { ok: false, errors: ['conformance report must be an object'] };
+    return { ok: false, errors: ['conformance report must be an object'], blockingPass: false };
   }
   const summaryRules = reportJson.summary?.rules;
   if (!summaryRules || typeof summaryRules !== 'object' || !Number.isInteger(summaryRules.total)) {
-    return { ok: false, errors: ['conformance report missing summary.rules.total integer'] };
+    return {
+      ok: false,
+      errors: ['conformance report missing summary.rules.total integer'],
+      blockingPass: false,
+    };
   }
   if (!Array.isArray(reportJson.rules)) {
-    return { ok: false, errors: ['conformance report missing rules array'] };
+    return {
+      ok: false,
+      errors: ['conformance report missing rules array'],
+      blockingPass: false,
+    };
   }
 
   const total = summaryRules.total;
+  const seenRuleIds = new Set();
+  const duplicateRuleIds = [];
   const unsupportedRules = [];
   const notExecutedRules = [];
   let pass = 0;
@@ -313,6 +380,12 @@ export function parseConformanceReport(reportJson) {
       errors.push('rule entry missing ruleId');
       continue;
     }
+    if (seenRuleIds.has(id)) {
+      duplicateRuleIds.push(id);
+      continue;
+    }
+    seenRuleIds.add(id);
+
     switch (rule.status) {
       case 'pass':
         pass += 1;
@@ -334,9 +407,16 @@ export function parseConformanceReport(reportJson) {
     }
   }
 
+  if (duplicateRuleIds.length > 0) {
+    errors.push(`duplicate ruleId(s): ${[...new Set(duplicateRuleIds)].sort().join(', ')}`);
+  }
+
   unsupportedRules.sort();
   notExecutedRules.sort();
 
+  if (total <= 0) {
+    errors.push('summary.rules.total must be > 0');
+  }
   if (reportJson.rules.length !== total) {
     errors.push(`rules.length (${reportJson.rules.length}) != summary.rules.total (${total})`);
   }
@@ -345,8 +425,11 @@ export function parseConformanceReport(reportJson) {
       `status sum (${pass + fail + unsupportedCount + notExecutedCount}) != total (${total})`,
     );
   }
+
   const byStatus = summaryRules.byStatus;
-  if (byStatus && typeof byStatus === 'object') {
+  if (!byStatus || typeof byStatus !== 'object' || Array.isArray(byStatus)) {
+    errors.push('conformance report missing summary.rules.byStatus object');
+  } else {
     const checks = [
       ['pass', pass],
       ['fail', fail],
@@ -354,29 +437,49 @@ export function parseConformanceReport(reportJson) {
       ['not-executed', notExecutedCount],
     ];
     for (const [key, actual] of checks) {
-      if (Number.isInteger(byStatus[key]) && byStatus[key] !== actual) {
+      if (!Number.isInteger(byStatus[key])) {
+        errors.push(`summary.rules.byStatus.${key} must be an integer`);
+      } else if (byStatus[key] !== actual) {
         errors.push(`summary.rules.byStatus.${key} (${byStatus[key]}) != counted (${actual})`);
       }
     }
   }
-  if (total <= 0) {
-    errors.push('summary.rules.total must be > 0');
-  }
+
   if (fail > 0) {
     errors.push(`conformance report has ${fail} failing rule(s)`);
   }
 
   const blocking = reportJson.summary?.blocking;
-  const blockingPass = Boolean(
-    blocking
-    && blocking.status === 'pass'
-    && blocking.violations === 0
-    && blocking.existingTestsPass !== false,
-  );
-  if (blocking && !blockingPass) {
-    errors.push(
-      `blocking conformance gate did not pass (status=${String(blocking.status)}, violations=${String(blocking.violations)})`,
-    );
+  let blockingPass = false;
+  if (!blocking || typeof blocking !== 'object' || Array.isArray(blocking)) {
+    errors.push('conformance report missing summary.blocking object');
+  } else {
+    const blockingErrors = [];
+    if (blocking.configured !== undefined && typeof blocking.configured !== 'boolean') {
+      blockingErrors.push('summary.blocking.configured must be a boolean');
+    } else if (blocking.configured === false) {
+      blockingErrors.push('summary.blocking.configured must be true');
+    }
+    if (typeof blocking.status !== 'string' || blocking.status.length === 0) {
+      blockingErrors.push('summary.blocking.status must be a non-empty string');
+    } else if (blocking.status !== 'pass') {
+      blockingErrors.push(`summary.blocking.status must be "pass", got ${JSON.stringify(blocking.status)}`);
+    }
+    if (typeof blocking.existingTestsPass !== 'boolean') {
+      blockingErrors.push('summary.blocking.existingTestsPass must be a boolean');
+    } else if (blocking.existingTestsPass !== true) {
+      blockingErrors.push('summary.blocking.existingTestsPass must be true');
+    }
+    if (!Number.isInteger(blocking.violations)) {
+      blockingErrors.push('summary.blocking.violations must be an integer');
+    } else if (blocking.violations !== 0) {
+      blockingErrors.push(`summary.blocking.violations must be 0, got ${blocking.violations}`);
+    }
+    if (blockingErrors.length === 0) {
+      blockingPass = true;
+    } else {
+      errors.push(...blockingErrors);
+    }
   }
 
   const rw = blocking?.runtimeWiring ?? {};
@@ -413,6 +516,7 @@ export function parseConformanceReport(reportJson) {
 export function evaluateFormalStatus({
   name,
   skillDirExists = false,
+  missingSkillReason = 'Set FORMAL_VERIFY_SKILL_DIR to run external Kani/TLA+ verification',
   scriptsPresent = false,
   skipFormal = false,
   targetFound = true,
@@ -424,7 +528,7 @@ export function evaluateFormalStatus({
     return { ...base, status: 'SKIPPED/UNAVAILABLE', reason: 'Skipped via --skip-formal' };
   }
   if (!skillDirExists) {
-    return { ...base, status: 'SKIPPED/UNAVAILABLE', reason: 'External formal-verify runner not found' };
+    return { ...base, status: 'SKIPPED/UNAVAILABLE', reason: missingSkillReason };
   }
   if (!scriptsPresent) {
     return { ...base, status: 'SKIPPED/UNAVAILABLE', reason: 'Required formal-verify runner script missing' };
@@ -476,7 +580,11 @@ export function evaluateFormalStatus({
 export function validateSubsystemRegistry(registry, repoRoot) {
   const errors = [];
   if (!Array.isArray(registry)) {
-    return { ok: false, errors: ['subsystem registry must be an array'], counts: { total: 0, verified: 0, partial: 0, unchecked: 0 } };
+    return {
+      ok: false,
+      errors: ['subsystem registry must be an array'],
+      counts: { total: 0, verified: 0, partial: 0, unchecked: 0 },
+    };
   }
 
   const seenIds = new Set();
@@ -548,8 +656,8 @@ export function validatePerfSnapshot(snapshot) {
     return { ok: false, errors: ['perf snapshot missing subsystems object'], metrics: null };
   }
 
-  if (typeof snapshot.botsEnabled === 'boolean' && snapshot.botsEnabled !== false) {
-    errors.push(`botsEnabled must be false in Layer 1 probe, got ${String(snapshot.botsEnabled)}`);
+  if (typeof snapshot.botsEnabled !== 'boolean' || snapshot.botsEnabled !== false) {
+    errors.push(`botsEnabled must be boolean false in Layer 1 probe, got ${String(snapshot.botsEnabled)}`);
   }
 
   const bots = subsystems.bots;
@@ -576,9 +684,9 @@ export function validatePerfSnapshot(snapshot) {
 
   const metrics = {
     tickCount: Number.isInteger(tickTotal?.count) ? tickTotal.count : null,
-    avgMs: typeof tickTotal?.avg_ms === 'number' ? tickTotal.avg_ms : null,
-    p95Ms: typeof tickTotal?.p95_ms === 'number' ? tickTotal.p95_ms : null,
-    maxMs: typeof tickTotal?.max_ms === 'number' ? tickTotal.max_ms : null,
+    avgMs: typeof tickTotal?.avg_ms === 'number' && Number.isFinite(tickTotal.avg_ms) ? tickTotal.avg_ms : null,
+    p95Ms: typeof tickTotal?.p95_ms === 'number' && Number.isFinite(tickTotal.p95_ms) ? tickTotal.p95_ms : null,
+    maxMs: typeof tickTotal?.max_ms === 'number' && Number.isFinite(tickTotal.max_ms) ? tickTotal.max_ms : null,
     botsCount: Number.isInteger(bots?.count) ? bots.count : null,
     slowTicks: Number.isInteger(snapshot.slowTicks) ? snapshot.slowTicks : null,
     tickHz: Number.isInteger(snapshot.tickHz) ? snapshot.tickHz : null,
@@ -626,22 +734,35 @@ export function parseArgs(argv) {
   return opts;
 }
 
-function runCommandSync(cmd, args, { cwd, env } = {}) {
+function runCommandSync(cmd, args, { cwd, env, timeoutMs = DEFAULT_CMD_TIMEOUT_MS } = {}) {
   const res = spawnSync(cmd, args, {
     cwd,
     env,
     encoding: 'utf8',
+    timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
   });
+  const signalNote = res.signal ? `terminated by signal ${res.signal}` : '';
+  const errorNote = res.error ? String(res.error.message || res.error) : '';
+  const extraStderr = [signalNote, errorNote].filter(Boolean).join('; ');
+  const stderr = [res.stderr || '', extraStderr].filter(Boolean).join('\n');
+  let exitCode = 1;
+  if (typeof res.status === 'number') {
+    exitCode = res.status;
+  } else if (res.error?.code === 'ENOENT') {
+    exitCode = 127;
+  }
   return {
-    exitCode: typeof res.status === 'number' ? res.status : (res.error ? 127 : 1),
+    exitCode,
+    signal: res.signal || null,
     stdout: res.stdout || '',
-    stderr: res.stderr || (res.error ? String(res.error.message || res.error) : ''),
+    stderr,
   };
 }
 
-function commandExists(cmd) {
+function commandExists(cmd, env = process.env) {
   const res = spawnSync(cmd, ['--version'], {
+    env,
     encoding: 'utf8',
     stdio: 'ignore',
   });
@@ -649,7 +770,7 @@ function commandExists(cmd) {
 }
 
 function runBuildAndTree({ repoRoot, release }) {
-  const targetDir = process.env.CARGO_TARGET_DIR || path.join(repoRoot, 'target');
+  const targetDir = resolveCargoTargetDir(repoRoot, process.env);
   const profileDir = release ? 'release' : 'debug';
   const binaryPath = path.join(targetDir, profileDir, process.platform === 'win32' ? 'l2-server.exe' : 'l2-server');
 
@@ -694,7 +815,7 @@ function runBuildAndTree({ repoRoot, release }) {
     buildDurationMs,
     binaryPath,
     botCrateCheck,
-    error: botCrateCheck.ok ? null : `Bot crate(s) leaked: ${botCrateCheck.leakedCrates.join(', ')}`,
+    error: botCrateCheck.ok ? null : (botCrateCheck.error || `Bot crate(s) leaked: ${botCrateCheck.leakedCrates.join(', ')}`),
   };
 }
 
@@ -708,6 +829,7 @@ function runPillar1({ repoRoot, skipFormal }) {
     conformance = {
       ok: false,
       errors: [`Failed to read ${path.relative(repoRoot, reportPath)}: ${err.message}`],
+      blockingPass: false,
     };
   }
 
@@ -715,14 +837,17 @@ function runPillar1({ repoRoot, skipFormal }) {
   if (skipFormal) {
     lean = evaluateFormalStatus({ name: 'lean-c4-spec', skipFormal: true });
   } else {
-    const hasLake = commandExists('lake');
-    const hasLean = commandExists('lean');
+    const leanEnv = { ...process.env, PATH: buildAugmentedElanPath(process.env) };
+    const lakeBin = (typeof process.env.LAKE_BIN === 'string' && process.env.LAKE_BIN.trim().length > 0)
+      ? process.env.LAKE_BIN.trim()
+      : 'lake';
+    const hasLake = commandExists(lakeBin, leanEnv);
     const scriptPath = path.join(repoRoot, 'verification', 'check-proofs.sh');
-    if (!hasLake && !hasLean) {
+    if (!hasLake) {
       lean = {
         name: 'lean-c4-spec',
         status: 'SKIPPED/UNAVAILABLE',
-        reason: 'Neither lake nor lean is available on PATH',
+        reason: `${lakeBin} not found on PATH or ~/.elan/bin`,
         summary: null,
         exitCode: null,
       };
@@ -737,7 +862,7 @@ function runPillar1({ repoRoot, skipFormal }) {
     } else {
       const res = runCommandSync('bash', ['verification/check-proofs.sh', 'c4-spec'], {
         cwd: repoRoot,
-        env: process.env,
+        env: leanEnv,
       });
       lean = evaluateFormalStatus({
         name: 'lean-c4-spec',
@@ -755,13 +880,17 @@ function runPillar1({ repoRoot, skipFormal }) {
 }
 
 function runFormalChecks({ repoRoot, skipFormal }) {
-  const skillDir = process.env.FORMAL_VERIFY_SKILL_DIR
-    || path.join(os.homedir(), '.gemini', 'config', 'plugins', 'agent-formal-verify', 'skills', 'formal-verify');
-  const tmpDir = resolveDefaultTmpBase();
-  const skillDirExists = fs.existsSync(skillDir);
-  const kaniScript = path.join(skillDir, 'scripts', 'kani-check.sh');
-  const tlcScript = path.join(skillDir, 'scripts', 'tlc-matrix.sh');
-  const mutateScript = path.join(skillDir, 'scripts', 'mutate.py');
+  const skillDir = resolveFormalSkillDir(process.env);
+  const skillDirExists = skillDir !== null && fs.existsSync(skillDir);
+  const missingSkillReason = skillDir === null
+    ? 'Set FORMAL_VERIFY_SKILL_DIR to run external Kani/TLA+ verification'
+    : `FORMAL_VERIFY_SKILL_DIR does not exist: ${skillDir}`;
+  const kaniScript = skillDir ? path.join(skillDir, 'scripts', 'kani-check.sh') : null;
+  const tlcScript = skillDir ? path.join(skillDir, 'scripts', 'tlc-matrix.sh') : null;
+  const mutateScript = skillDir ? path.join(skillDir, 'scripts', 'mutate.py') : null;
+  const kaniScriptExists = kaniScript !== null && fs.existsSync(kaniScript);
+  const tlcScriptExists = tlcScript !== null && fs.existsSync(tlcScript);
+  const mutateScriptExists = mutateScript !== null && fs.existsSync(mutateScript);
 
   const protoSrcDir = path.join(repoRoot, 'crates', 'l2-c4-protocol', 'src');
   const protoRsFiles = listFilesRecursive(protoSrcDir, (_full, name) => name.endsWith('.rs'));
@@ -779,18 +908,43 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   const tlaMatrices = listFilesRecursive(tlaDir, (_full, name) => name.endsWith('.matrix'));
   const tlaMutations = listFilesRecursive(tlaDir, (_full, name) => name.endsWith('.mutations'));
 
+  const tmpDir = resolveDefaultTmpBase(process.env);
   const runnerEnv = { ...process.env, TMPDIR: tmpDir };
-  const canSpawn = !skipFormal && skillDirExists;
-  if (canSpawn && (hasKaniHarness || kaniMutations.length > 0 || tlaMatrices.length > 0 || tlaMutations.length > 0)) {
-    ensureDir(tmpDir);
+  const willSpawn = !skipFormal && skillDirExists
+    && (hasKaniHarness || kaniMutations.length > 0 || tlaMatrices.length > 0 || tlaMutations.length > 0);
+  if (willSpawn) {
+    try {
+      ensureDir(tmpDir);
+    } catch (err) {
+      const failItem = (name) => ({
+        name,
+        status: 'FAIL',
+        reason: `Failed to prepare TMPDIR (${tmpDir}): ${err.message}`,
+        summary: null,
+        exitCode: null,
+      });
+      return {
+        status: 'FAIL',
+        runnerConfigured: skillDirExists,
+        discovered: {
+          hasKaniHarness,
+          kaniMutations: kaniMutations.map((f) => path.relative(repoRoot, f)),
+          tlaMatrices: tlaMatrices.map((f) => path.relative(repoRoot, f)),
+          tlaMutations: tlaMutations.map((f) => path.relative(repoRoot, f)),
+        },
+        kani: [failItem('kani:crates/l2-c4-protocol')],
+        tla: [failItem('tla:formal/tla')],
+      };
+    }
   }
 
   let kaniCheck;
-  if (skipFormal || !skillDirExists || !fs.existsSync(kaniScript) || !hasKaniHarness) {
+  if (skipFormal || !skillDirExists || !kaniScriptExists || !hasKaniHarness) {
     kaniCheck = evaluateFormalStatus({
       name: 'kani:crates/l2-c4-protocol',
       skillDirExists,
-      scriptsPresent: fs.existsSync(kaniScript),
+      missingSkillReason,
+      scriptsPresent: kaniScriptExists,
       skipFormal,
       targetFound: hasKaniHarness,
       targetReason: 'No #[cfg(kani)] harnesses found in crates/l2-c4-protocol/src',
@@ -803,6 +957,7 @@ function runFormalChecks({ repoRoot, skipFormal }) {
     kaniCheck = evaluateFormalStatus({
       name: 'kani:crates/l2-c4-protocol',
       skillDirExists,
+      missingSkillReason,
       scriptsPresent: true,
       skipFormal: false,
       targetFound: true,
@@ -815,7 +970,8 @@ function runFormalChecks({ repoRoot, skipFormal }) {
     kaniMutationResults.push(evaluateFormalStatus({
       name: 'kani-mutations:crates/l2-c4-protocol',
       skillDirExists,
-      scriptsPresent: fs.existsSync(mutateScript),
+      missingSkillReason,
+      scriptsPresent: mutateScriptExists,
       skipFormal,
       targetFound: false,
       targetReason: 'No *.mutations files found in crates/l2-c4-protocol/src',
@@ -823,11 +979,12 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   } else {
     for (const mutFile of kaniMutations) {
       const rel = path.relative(repoRoot, mutFile);
-      if (skipFormal || !skillDirExists || !fs.existsSync(mutateScript)) {
+      if (skipFormal || !skillDirExists || !mutateScriptExists) {
         kaniMutationResults.push(evaluateFormalStatus({
           name: `kani-mutations:${rel}`,
           skillDirExists,
-          scriptsPresent: fs.existsSync(mutateScript),
+          missingSkillReason,
+          scriptsPresent: mutateScriptExists,
           skipFormal,
           targetFound: true,
         }));
@@ -839,6 +996,7 @@ function runFormalChecks({ repoRoot, skipFormal }) {
         kaniMutationResults.push(evaluateFormalStatus({
           name: `kani-mutations:${rel}`,
           skillDirExists,
+          missingSkillReason,
           scriptsPresent: true,
           skipFormal: false,
           targetFound: true,
@@ -853,7 +1011,8 @@ function runFormalChecks({ repoRoot, skipFormal }) {
     tlcResults.push(evaluateFormalStatus({
       name: 'tla:formal/tla',
       skillDirExists,
-      scriptsPresent: fs.existsSync(tlcScript),
+      missingSkillReason,
+      scriptsPresent: tlcScriptExists,
       skipFormal,
       targetFound: false,
       targetReason: 'No *.matrix files found in formal/tla',
@@ -861,11 +1020,12 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   } else {
     for (const matrixFile of tlaMatrices) {
       const rel = path.relative(repoRoot, matrixFile);
-      if (skipFormal || !skillDirExists || !fs.existsSync(tlcScript)) {
+      if (skipFormal || !skillDirExists || !tlcScriptExists) {
         tlcResults.push(evaluateFormalStatus({
           name: `tla:${rel}`,
           skillDirExists,
-          scriptsPresent: fs.existsSync(tlcScript),
+          missingSkillReason,
+          scriptsPresent: tlcScriptExists,
           skipFormal,
           targetFound: true,
         }));
@@ -877,6 +1037,7 @@ function runFormalChecks({ repoRoot, skipFormal }) {
         tlcResults.push(evaluateFormalStatus({
           name: `tla:${rel}`,
           skillDirExists,
+          missingSkillReason,
           scriptsPresent: true,
           skipFormal: false,
           targetFound: true,
@@ -891,7 +1052,8 @@ function runFormalChecks({ repoRoot, skipFormal }) {
     tlaMutationResults.push(evaluateFormalStatus({
       name: 'tla-mutations:formal/tla',
       skillDirExists,
-      scriptsPresent: fs.existsSync(mutateScript),
+      missingSkillReason,
+      scriptsPresent: mutateScriptExists,
       skipFormal,
       targetFound: false,
       targetReason: 'No *.mutations files found in formal/tla',
@@ -899,11 +1061,12 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   } else {
     for (const mutFile of tlaMutations) {
       const rel = path.relative(repoRoot, mutFile);
-      if (skipFormal || !skillDirExists || !fs.existsSync(mutateScript)) {
+      if (skipFormal || !skillDirExists || !mutateScriptExists) {
         tlaMutationResults.push(evaluateFormalStatus({
           name: `tla-mutations:${rel}`,
           skillDirExists,
-          scriptsPresent: fs.existsSync(mutateScript),
+          missingSkillReason,
+          scriptsPresent: mutateScriptExists,
           skipFormal,
           targetFound: true,
         }));
@@ -915,6 +1078,7 @@ function runFormalChecks({ repoRoot, skipFormal }) {
         tlaMutationResults.push(evaluateFormalStatus({
           name: `tla-mutations:${rel}`,
           skillDirExists,
+          missingSkillReason,
           scriptsPresent: true,
           skipFormal: false,
           targetFound: true,
@@ -948,16 +1112,28 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   };
 }
 
-async function waitForReadyFile(proc, readyFile, getLogTail, timeoutMs = 30000) {
+async function waitForReadyFile(proc, readyFile, getState, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    const state = getState();
+    if (state.spawnError) {
+      throw new Error(`Failed to spawn l2-server: ${state.spawnError.message || String(state.spawnError)}`);
+    }
     if (proc.exitCode !== null || proc.signalCode !== null) {
       throw new Error(
-        `l2-server exited early (code=${String(proc.exitCode)} signal=${String(proc.signalCode)}): ${getLogTail()}`,
+        `l2-server exited early (code=${String(proc.exitCode)} signal=${String(proc.signalCode)}): ${state.logTail}`,
       );
     }
+    let parsed = null;
     try {
-      const parsed = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
+      parsed = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
+    } catch {
+      // Server still booting and has not written ready.json yet.
+    }
+    if (parsed && typeof parsed === 'object') {
+      if (Object.prototype.hasOwnProperty.call(parsed, 'observerPort') && parsed.observerPort === null) {
+        throw new Error(`ready.json reported observerPort=null (observer disabled or bind failed): ${state.logTail}`);
+      }
       if (
         Number.isInteger(parsed.authPort) && parsed.authPort > 0
         && Number.isInteger(parsed.gamePort) && parsed.gamePort > 0
@@ -965,16 +1141,14 @@ async function waitForReadyFile(proc, readyFile, getLogTail, timeoutMs = 30000) 
       ) {
         return parsed;
       }
-    } catch {
-      // Server still booting and has not written ready.json yet.
     }
     await sleep(100);
   }
-  throw new Error(`Timed out waiting for ready.json after ${timeoutMs}ms: ${getLogTail()}`);
+  throw new Error(`Timed out waiting for ready.json after ${timeoutMs}ms: ${getState().logTail}`);
 }
 
 async function waitForChildExit(proc, timeoutMs) {
-  if (proc.exitCode !== null || proc.signalCode !== null) return true;
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return true;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       proc.removeListener('exit', onExit);
@@ -997,53 +1171,73 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
     };
   }
 
-  const tmpBase = ensureDir(resolveDefaultTmpBase());
-  const tmpDir = fs.mkdtempSync(path.join(tmpBase, 'l2-verify-base-c4-'));
-  const iniPath = path.join(tmpDir, 'base-c4.ini');
-  const dbPath = path.join(tmpDir, 'world.sqlite');
-  const readyFile = path.join(tmpDir, 'ready.json');
-
-  const iniContent = [
-    '[WorldObserver]',
-    'enabled = true',
-    'hostname = 127.0.0.1',
-    'port = 0',
-    '',
-    '[BotPopulation]',
-    'enabled = false',
-    'backgroundResolverEnabled = false',
-    'backgroundPartyEnabled = false',
-    'opportunisticRaidsEnabled = false',
-    'starterBotsPerRace = 0',
-    'maxPlayingPopulation = 0',
-    'maxBots = 0',
-    'generatedColdBatchSize = 0',
-    'activationRadius = 0',
-    '',
-    '[ClanSimulation]',
-    'enabled = false',
-    '',
-    '[ClanWars]',
-    'enabled = false',
-    '',
-    '[Sieges]',
-    'enabled = false',
-    'botSieges = false',
-    '',
-    '[SevenSigns]',
-    'botParticipation = false',
-    '',
-  ].join('\n');
-  fs.writeFileSync(iniPath, iniContent, 'utf8');
-
+  let tmpDir = null;
+  let child = null;
+  let spawnError = null;
+  let interrupted = false;
   let logBuf = '';
+
+  const onSignal = (sig) => {
+    interrupted = true;
+    try {
+      child?.kill('SIGTERM');
+    } catch {
+      // Ignore error during signal cleanup.
+    }
+    safeRmDir(tmpDir);
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  };
+  const onSigInt = () => onSignal('SIGINT');
+  const onSigTerm = () => onSignal('SIGTERM');
+
+  process.once('SIGINT', onSigInt);
+  process.once('SIGTERM', onSigTerm);
+
   const appendLog = (chunk) => {
     logBuf += chunk.toString('utf8');
     if (logBuf.length > 8192) logBuf = logBuf.slice(-8192);
   };
 
-  let child = null;
   try {
+    const tmpBase = ensureDir(resolveDefaultTmpBase(process.env));
+    tmpDir = fs.mkdtempSync(path.join(tmpBase, 'l2-verify-base-c4-'));
+    const iniPath = path.join(tmpDir, 'base-c4.ini');
+    const dbPath = path.join(tmpDir, 'world.sqlite');
+    const readyFile = path.join(tmpDir, 'ready.json');
+
+    const iniContent = [
+      '[WorldObserver]',
+      'enabled = true',
+      'hostname = 127.0.0.1',
+      'port = 0',
+      '',
+      '[BotPopulation]',
+      'enabled = false',
+      'backgroundResolverEnabled = false',
+      'backgroundPartyEnabled = false',
+      'opportunisticRaidsEnabled = false',
+      'starterBotsPerRace = 0',
+      'maxPlayingPopulation = 0',
+      'maxBots = 0',
+      'generatedColdBatchSize = 0',
+      'activationRadius = 0',
+      '',
+      '[ClanSimulation]',
+      'enabled = false',
+      '',
+      '[ClanWars]',
+      'enabled = false',
+      '',
+      '[Sieges]',
+      'enabled = false',
+      'botSieges = false',
+      '',
+      '[SevenSigns]',
+      'botParticipation = false',
+      '',
+    ].join('\n');
+    fs.writeFileSync(iniPath, iniContent, 'utf8');
+
     child = spawn(
       binaryPath,
       [
@@ -1066,10 +1260,20 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
         },
       },
     );
-    child.stdout.on('data', appendLog);
-    child.stderr.on('data', appendLog);
+    child.on('error', (err) => {
+      spawnError = err;
+    });
+    child.stdin?.on('error', () => {
+      // Ignore EPIPE / broken pipe when child exits early.
+    });
+    child.stdout?.on('data', appendLog);
+    child.stderr?.on('data', appendLog);
 
-    const ready = await waitForReadyFile(child, readyFile, () => logBuf.slice(-1200));
+    const ready = await waitForReadyFile(
+      child,
+      readyFile,
+      () => ({ spawnError, logTail: logBuf.slice(-1200) }),
+    );
     await sleep(observeMs);
 
     const url = `http://127.0.0.1:${ready.observerPort}/observer/api/perf`;
@@ -1096,7 +1300,9 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
       metrics: null,
     };
   } finally {
-    if (child) {
+    process.off('SIGINT', onSigInt);
+    process.off('SIGTERM', onSigTerm);
+    if (child && !interrupted) {
       try {
         child.stdin?.end();
       } catch {
@@ -1112,7 +1318,7 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
         await waitForChildExit(child, 2000);
       }
     }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    safeRmDir(tmpDir);
   }
 }
 
@@ -1124,34 +1330,41 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
   };
 
   // 1. checkBotCrateExclusion: positive + negative controls.
-  record('checkBotCrateExclusion.clean', () => {
+  record('checkBotCrateExclusion.clean_and_annotations', () => {
     const clean = [
-      'l2-server v0.1.0',
+      'l2-server v0.1.0 (/work/l2-wish-core-check/crates/l2-server)',
       '├── l2-c4-protocol v0.1.0',
       '├── l2-party-core v0.1.0',
       '├── l2-clan-core v0.1.0',
-      '├── l2-c4-rules-core v0.1.0',
+      '├── my-l2-wish-core-helper v0.1.0',
       '└── l2-hot-combat-core v0.1.0',
     ].join('\n');
     const res = checkBotCrateExclusion(clean);
     assert.equal(res.ok, true);
     assert.deepEqual(res.leakedCrates, []);
-    assert.equal(res.checkedCrates.length, 11);
+    assert.equal(res.checkedCrates.length, 13);
   });
 
-  record('checkBotCrateExclusion.leaked_crates', () => {
+  record('checkBotCrateExclusion.empty_and_leaked_crates', () => {
+    assert.equal(checkBotCrateExclusion('').ok, false);
+    assert.equal(checkBotCrateExclusion('no matching root here').ok, false);
+
     const dirty = [
       'l2-server v0.1.0',
       '├── l2-bot-party-core v0.1.0',
+      '├── l2-bot-ai-planning-core v0.1.0',
       '├── l2-cold-resolver-core v0.1.0',
-      '└── l2-wish-core v0.1.0',
+      '├── l2-wish-core v0.1.0',
+      '└── l2-wish-verified v0.1.0',
     ].join('\n');
     const res = checkBotCrateExclusion(dirty);
     assert.equal(res.ok, false);
     assert.deepEqual(res.leakedCrates, [
+      'l2-bot-ai-planning-core',
       'l2-bot-party-core',
       'l2-cold-resolver-core',
       'l2-wish-core',
+      'l2-wish-verified',
     ]);
   });
 
@@ -1164,6 +1377,7 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
           byStatus: { pass: 2, fail: 0, unsupported: 1, 'not-executed': 1 },
         },
         blocking: {
+          configured: true,
           status: 'pass',
           violations: 0,
           existingTestsPass: true,
@@ -1192,21 +1406,65 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     assert.equal(res.runtimeWiring.runtimeWired, 2);
   });
 
-  record('parseConformanceReport.fail_and_missing', () => {
-    const failing = {
-      summary: { rules: { total: 2 } },
+  record('parseConformanceReport.strict_negative_controls', () => {
+    const baseValid = () => ({
+      summary: {
+        rules: {
+          total: 2,
+          byStatus: { pass: 2, fail: 0, unsupported: 0, 'not-executed': 0 },
+        },
+        blocking: {
+          configured: true,
+          status: 'pass',
+          violations: 0,
+          existingTestsPass: true,
+          rules: 2,
+        },
+      },
       rules: [
         { ruleId: 'a.ok', status: 'pass' },
-        { ruleId: 'b.bad', status: 'fail' },
+        { ruleId: 'b.ok', status: 'pass' },
       ],
-    };
+    });
+
+    // Missing summary.blocking
+    const noBlocking = baseValid();
+    delete noBlocking.summary.blocking;
+    assert.equal(parseConformanceReport(noBlocking).ok, false);
+
+    // Non-boolean existingTestsPass
+    const badExisting = baseValid();
+    badExisting.summary.blocking.existingTestsPass = 'true';
+    assert.equal(parseConformanceReport(badExisting).ok, false);
+
+    // Duplicate ruleId
+    const dupRule = baseValid();
+    dupRule.rules[1].ruleId = 'a.ok';
+    assert.equal(parseConformanceReport(dupRule).ok, false);
+
+    // byStatus mismatch
+    const mismatch = baseValid();
+    mismatch.summary.rules.byStatus.pass = 1;
+    assert.equal(parseConformanceReport(mismatch).ok, false);
+
+    // total <= 0
+    const zeroTotal = baseValid();
+    zeroTotal.summary.rules.total = 0;
+    zeroTotal.rules = [];
+    zeroTotal.summary.rules.byStatus.pass = 0;
+    assert.equal(parseConformanceReport(zeroTotal).ok, false);
+
+    // Failing rule
+    const failing = baseValid();
+    failing.rules[1].status = 'fail';
+    failing.summary.rules.byStatus.pass = 1;
+    failing.summary.rules.byStatus.fail = 1;
     const resFail = parseConformanceReport(failing);
     assert.equal(resFail.ok, false);
     assert.equal(resFail.fail, 1);
 
-    const missing = { summary: {} };
-    const resMissing = parseConformanceReport(missing);
-    assert.equal(resMissing.ok, false);
+    // Missing rules array
+    assert.equal(parseConformanceReport({ summary: {} }).ok, false);
   });
 
   record('parseConformanceReport.real_report_sum', () => {
@@ -1214,6 +1472,7 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     const real = JSON.parse(fs.readFileSync(realPath, 'utf8'));
     const res = parseConformanceReport(real);
     assert.equal(res.ok, true, `real conformance report failed: ${res.errors.join('; ')}`);
+    assert.equal(res.blockingPass, true);
     assert.equal(
       res.pass + res.fail + res.unsupportedCount + res.notExecutedCount,
       res.total,
@@ -1222,8 +1481,11 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     assert.equal(res.notExecutedRules.length, res.notExecutedCount);
   });
 
-  // 3. evaluateFormalStatus: never returns false PASS.
-  record('evaluateFormalStatus.matrix', () => {
+  // 3. evaluateFormalStatus & env resolvers: never default to plugin paths or false PASS.
+  record('evaluateFormalStatus.matrix_and_env', () => {
+    assert.equal(resolveFormalSkillDir({}), null);
+    assert.equal(resolveDefaultTmpBase({}), os.tmpdir());
+
     const missing = evaluateFormalStatus({
       name: 'kani',
       skillDirExists: false,
@@ -1231,6 +1493,7 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
       skipFormal: false,
     });
     assert.equal(missing.status, 'SKIPPED/UNAVAILABLE');
+    assert.match(missing.reason, /FORMAL_VERIFY_SKILL_DIR/);
 
     const skipped = evaluateFormalStatus({
       name: 'tla',
@@ -1289,7 +1552,7 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     assert.equal(validateSubsystemRegistry(missingGroup, repoRoot).ok, false);
   });
 
-  // 5. validatePerfSnapshot: positive + negative controls.
+  // 5. validatePerfSnapshot: positive + strict negative controls.
   record('validatePerfSnapshot.positive_and_negative', () => {
     const valid = {
       botsEnabled: false,
@@ -1306,6 +1569,13 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     assert.equal(okRes.metrics.tickCount, 42);
     assert.equal(okRes.metrics.p95Ms, 1.2);
 
+    const botsTrue = { ...valid, botsEnabled: true };
+    assert.equal(validatePerfSnapshot(botsTrue).ok, false);
+
+    const noBotsFlag = { ...valid };
+    delete noBotsFlag.botsEnabled;
+    assert.equal(validatePerfSnapshot(noBotsFlag).ok, false);
+
     const withBots = {
       ...valid,
       subsystems: { ...valid.subsystems, bots: { count: 3 } },
@@ -1318,32 +1588,109 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     };
     assert.equal(validatePerfSnapshot(zeroTicks).ok, false);
 
-    const missingP95 = {
+    const nullLatency = {
       ...valid,
-      subsystems: { ...valid.subsystems, tick_total: { count: 10, avg_ms: 0.5, max_ms: 1.0 } },
+      subsystems: { ...valid.subsystems, tick_total: { count: 10, avg_ms: null, p95_ms: Infinity, max_ms: 1.0 } },
     };
-    assert.equal(validatePerfSnapshot(missingP95).ok, false);
+    const nullRes = validatePerfSnapshot(nullLatency);
+    assert.equal(nullRes.ok, false);
+    assert.equal(nullRes.metrics.avgMs, null);
+    assert.equal(nullRes.metrics.p95Ms, null);
+  });
+
+  // 6. formatHumanReport: never throws on null latencies and surfaces errors.
+  record('formatHumanReport.null_latency_and_errors', () => {
+    const fakeReport = {
+      overallStatus: 'FAIL',
+      pillars: {
+        build: {
+          status: 'FAIL',
+          botCrateCheck: { ok: false, leakedCrates: [], checkedCrates: [...BOT_CRATES] },
+          error: 'cargo tree output did not contain l2-server',
+        },
+        pillar1: {
+          status: 'FAIL',
+          conformance: {
+            ok: false,
+            total: 4,
+            pass: 3,
+            fail: 1,
+            unsupportedCount: 0,
+            notExecutedCount: 0,
+            unsupportedRules: [],
+            notExecutedRules: [],
+            blockingPass: false,
+            blockingRules: 2,
+            runtimeWiring: { total: 2, runtimeWired: 2, coreOnly: 0, dataOnly: 0 },
+            unionCoveragePct: null,
+            errors: ['conformance report has 1 failing rule(s)'],
+          },
+          lean: { status: 'SKIPPED/UNAVAILABLE', reason: 'Skipped via --skip-formal' },
+        },
+        formal: {
+          kani: [{ name: 'kani', status: 'SKIPPED/UNAVAILABLE' }],
+          tla: [{ name: 'tla', status: 'SKIPPED/UNAVAILABLE' }],
+        },
+        pillar3: {
+          registryValidation: { ok: true, counts: { total: 8, verified: 0, partial: 8, unchecked: 0 } },
+          subsystems: BASE_C4_SUBSYSTEMS,
+          livePerf: {
+            status: 'FAIL',
+            errors: ['subsystems.tick_total.p95_ms must be a finite non-negative number'],
+            metrics: { botsCount: 0, tickCount: 10, avgMs: null, p95Ms: null, maxMs: null },
+          },
+        },
+      },
+    };
+    const text = formatHumanReport(fakeReport);
+    assert.match(text, /avg=n\/ams, p95=n\/ams, max=n\/ams/);
+    assert.match(text, /subsystems\.tick_total\.p95_ms must be a finite non-negative number/);
+    assert.match(text, /conformance report has 1 failing rule\(s\)/);
+    assert.match(text, /Conformance Blocking: FAIL/);
+    assert.match(text, /cargo tree output did not contain l2-server/);
   });
 
   return { ok: true, passed: checks.length, checks };
 }
 
-function formatHumanReport(report) {
+export function formatHumanReport(report) {
   const lines = [];
   lines.push('Layer 1 — Base C4 Game Verification Report (0 bots)');
   lines.push('====================================================');
   lines.push(`Overall: ${report.overallStatus}`);
   lines.push('');
 
+  const buildDetails = report.pillars.build.botCrateCheck.ok
+    ? `0/${BOT_CRATES.length} bot crates linked (--no-default-features)`
+    : (report.pillars.build.botCrateCheck.leakedCrates.length > 0
+      ? `LEAKED: ${report.pillars.build.botCrateCheck.leakedCrates.join(', ')}`
+      : (report.pillars.build.error || 'build or dependency check failed'));
+
+  const conf = report.pillars.pillar1.conformance;
+  const confParts = [];
+  if (conf.total != null) {
+    confParts.push(`${conf.pass} pass / ${conf.fail} fail / ${conf.unsupportedCount} unsupported / ${conf.notExecutedCount} not-executed (of ${conf.total})`);
+  }
+  if (!conf.ok && Array.isArray(conf.errors) && conf.errors.length > 0) {
+    confParts.push(`ERRORS: ${conf.errors.join('; ')}`);
+  }
+
+  const livePerf = report.pillars.pillar3.livePerf;
+  const liveParts = [];
+  if (livePerf.metrics) {
+    liveParts.push(
+      `bots=${livePerf.metrics.botsCount ?? 'n/a'}, ticks=${livePerf.metrics.tickCount ?? 'n/a'}, avg=${fmtMs(livePerf.metrics.avgMs)}ms, p95=${fmtMs(livePerf.metrics.p95Ms)}ms, max=${fmtMs(livePerf.metrics.maxMs)}ms`,
+    );
+  }
+  if (livePerf.status === 'FAIL' && Array.isArray(livePerf.errors) && livePerf.errors.length > 0) {
+    liveParts.push(`ERRORS: ${livePerf.errors.join('; ')}`);
+  } else if (!livePerf.metrics) {
+    liveParts.push(livePerf.reason || (livePerf.errors || []).join('; '));
+  }
+
   const rows = [
-    ['Pillar 0 (Build & Deps)', report.pillars.build.status,
-      report.pillars.build.botCrateCheck.ok
-        ? '0/11 bot crates linked (--no-default-features)'
-        : `LEAKED: ${report.pillars.build.botCrateCheck.leakedCrates.join(', ')}`],
-    ['Pillar 1 (Conformance)', report.pillars.pillar1.conformance.ok ? 'PASS' : 'FAIL',
-      report.pillars.pillar1.conformance.total != null
-        ? `${report.pillars.pillar1.conformance.pass} pass / ${report.pillars.pillar1.conformance.fail} fail / ${report.pillars.pillar1.conformance.unsupportedCount} unsupported / ${report.pillars.pillar1.conformance.notExecutedCount} not-executed (of ${report.pillars.pillar1.conformance.total})`
-        : (report.pillars.pillar1.conformance.errors || []).join('; ')],
+    ['Pillar 0 (Build & Deps)', report.pillars.build.status, buildDetails],
+    ['Pillar 1 (Conformance)', conf.ok ? 'PASS' : 'FAIL', confParts.join('; ')],
     ['Pillar 1 (Lean c4-spec)', report.pillars.pillar1.lean.status,
       report.pillars.pillar1.lean.reason || ''],
     ['Pillar 2 (Kani Protocol)', summarizeFormalGroup(report.pillars.formal.kani),
@@ -1352,10 +1699,7 @@ function formatHumanReport(report) {
       report.pillars.formal.tla.map((c) => `${c.name}=${c.status}`).join(', ')],
     ['Pillar 3 (Registry)', report.pillars.pillar3.registryValidation.ok ? 'PASS' : 'FAIL',
       `${report.pillars.pillar3.registryValidation.counts.total} groups (verified=${report.pillars.pillar3.registryValidation.counts.verified}, partial=${report.pillars.pillar3.registryValidation.counts.partial}, unchecked=${report.pillars.pillar3.registryValidation.counts.unchecked})`],
-    ['Pillar 3 (Live Perf)', report.pillars.pillar3.livePerf.status,
-      report.pillars.pillar3.livePerf.metrics
-        ? `bots=${report.pillars.pillar3.livePerf.metrics.botsCount}, ticks=${report.pillars.pillar3.livePerf.metrics.tickCount}, avg=${report.pillars.pillar3.livePerf.metrics.avgMs.toFixed(3)}ms, p95=${report.pillars.pillar3.livePerf.metrics.p95Ms.toFixed(3)}ms, max=${report.pillars.pillar3.livePerf.metrics.maxMs.toFixed(3)}ms`
-        : (report.pillars.pillar3.livePerf.reason || (report.pillars.pillar3.livePerf.errors || []).join('; '))],
+    ['Pillar 3 (Live Perf)', livePerf.status, liveParts.join('; ')],
   ];
 
   const col1 = Math.max(...rows.map((r) => r[0].length), 6);
@@ -1366,14 +1710,16 @@ function formatHumanReport(report) {
     lines.push(`${label.padEnd(col1)}  ${status.padEnd(col2)}  ${details}`);
   }
 
-  const conf = report.pillars.pillar1.conformance;
-  if (conf.ok) {
-    lines.push('');
-    lines.push(`Conformance Blocking: ${conf.blockingPass ? 'PASS' : 'FAIL'} (${conf.blockingRules} rules; runtimeWired=${conf.runtimeWiring.runtimeWired}, coreOnly=${conf.runtimeWiring.coreOnly}, dataOnly=${conf.runtimeWiring.dataOnly})`);
-    if (conf.unionCoveragePct !== null) {
-      lines.push(`Oracle Vector Union Coverage: ${conf.unionCoveragePct}%`);
-    }
+  lines.push('');
+  const rw = conf.runtimeWiring || { runtimeWired: 0, coreOnly: 0, dataOnly: 0 };
+  lines.push(`Conformance Blocking: ${conf.blockingPass ? 'PASS' : 'FAIL'} (${conf.blockingRules ?? 0} rules; runtimeWired=${rw.runtimeWired}, coreOnly=${rw.coreOnly}, dataOnly=${rw.dataOnly})`);
+  if (conf.unionCoveragePct != null) {
+    lines.push(`Oracle Vector Union Coverage: ${conf.unionCoveragePct}%`);
+  }
+  if (Array.isArray(conf.unsupportedRules)) {
     lines.push(`Remaining unsupported (${conf.unsupportedCount}): ${conf.unsupportedRules.join(', ')}`);
+  }
+  if (Array.isArray(conf.notExecutedRules)) {
     lines.push(`Remaining not-executed (${conf.notExecutedCount}): ${conf.notExecutedRules.join(', ')}`);
   }
 
@@ -1432,6 +1778,7 @@ async function main(argv) {
       process.stdout.write(`PASS: verify-base-c4 selftest (${res.passed}/${res.passed} checks passed)\n`);
     }
     if (opts.out) {
+      ensureDir(path.dirname(opts.out));
       fs.writeFileSync(opts.out, `${JSON.stringify(res, null, 2)}\n`, 'utf8');
     }
     process.exit(0);
@@ -1491,6 +1838,7 @@ async function main(argv) {
   };
 
   if (opts.out) {
+    ensureDir(path.dirname(opts.out));
     fs.writeFileSync(opts.out, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
   }
 
