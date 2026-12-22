@@ -644,7 +644,7 @@ fn extract_summary_line(text: &str, prefer_error: bool) -> Option<String> {
     Some(lines[lines.len() - 1].to_string())
 }
 
-fn extract_error_summary(stderr: &str, stdout: &str) -> Option<String> {
+pub(crate) fn extract_error_summary(stderr: &str, stdout: &str) -> Option<String> {
     extract_summary_line(stderr, true).or_else(|| extract_summary_line(stdout, true))
 }
 
@@ -846,18 +846,32 @@ fn command_exists_in_env(cmd: &str, args: &[&str], env: &HashMap<String, String>
         .is_ok_and(|s| s.success())
 }
 
+const TIMEOUT_MARKER: &str = "__L2_VERIFIER_TIMEOUT__";
+
 const TIMEOUT_GROUP_GUARD_SH: &str = "\
-got_term=0; \
-trap 'got_term=1' TERM; \
-\"$@\" & p=$!; \
-rc=0; \
-while true; do \
-  wait \"$p\"; \
-  rc=$?; \
-  if [ \"$got_term\" = 1 ]; then exec sleep 3600 >/dev/null 2>&1; fi; \
-  kill -0 \"$p\" 2>/dev/null || break; \
-done; \
+trap 'printf \"__L2_VERIFIER_TIMEOUT__\\n\" >&2; exec sleep 3600' TERM
+trap 'trap \"\" TERM HUP; kill -TERM 0 2>/dev/null; sleep 0.2; kill -KILL 0 2>/dev/null; exit 129' HUP
+( IFS= read -r _; kill -HUP $$ 2>/dev/null ) >/dev/null 2>/dev/null &
+wd_pid=$!
+\"$@\" </dev/null &
+child_pid=$!
+wait \"$child_pid\"
+rc=$?
+kill \"$wd_pid\" 2>/dev/null || true
 exit \"$rc\"";
+
+fn strip_timeout_marker(stderr: &str) -> (String, bool) {
+    let mut found = false;
+    let mut kept = Vec::new();
+    for line in stderr.lines() {
+        if line == TIMEOUT_MARKER {
+            found = true;
+        } else {
+            kept.push(line);
+        }
+    }
+    (kept.join("\n"), found)
+}
 
 #[cfg(unix)]
 fn status_exit_code(status: Option<std::process::ExitStatus>) -> Option<i32> {
@@ -879,12 +893,12 @@ pub(crate) fn run_command_sync_with_options(
     kill_after: Duration,
     drain_timeout: Duration,
 ) -> CommandOutcome {
-    // Prefer GNU `timeout` with a small TERM-catching sentinel shell so the
-    // wrapper stays in our foreground process group (receiving terminal
-    // SIGINT/SIGTERM) while keeping the group leader alive until `timeout -k`
-    // sends SIGKILL to the entire child process group — even when a grandchild
-    // traps SIGTERM and the direct child exits immediately. Zero `process_group(0)`
-    // and zero PID/PGID reuse race.
+    // GNU `timeout` (without `--foreground`) places the command in its own process
+    // group so `timeout -k` reliably SIGKILLs `trap '' TERM` grandchildren, while
+    // the stdin-EOF `read` watchdog tears down the entire child process group if
+    // the verifier dies on Ctrl-C/SIGINT/SIGTERM/SIGKILL or hits `outer_timeout`
+    // (note `"$@" </dev/null &` does not receive terminal SIGINT directly, which
+    // is why the watchdog closes that gap).
     let use_timeout_wrapper = command_exists_in_env("timeout", &["--version"], env)
         && command_exists_in_env("sh", &["-c", "true"], env);
     let mut command = if use_timeout_wrapper {
@@ -909,7 +923,11 @@ pub(crate) fn run_command_sync_with_options(
         .current_dir(cwd)
         .env_clear()
         .envs(env)
-        .stdin(Stdio::null())
+        .stdin(if use_timeout_wrapper {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -929,6 +947,7 @@ pub(crate) fn run_command_sync_with_options(
         }
     };
 
+    let mut child_stdin = child.stdin.take();
     let (stdout_buf, stdout_rx) = match child.stdout.take() {
         Some(r) => {
             let (b, rx) = spawn_capped_pipe_reader(r);
@@ -954,21 +973,35 @@ pub(crate) fn run_command_sync_with_options(
     let deadline = Instant::now().checked_add(outer_timeout);
     let mut outer_timed_out = false;
     let mut wait_err: Option<String> = None;
+    let stop_with_watchdog = |child: &mut std::process::Child, stdin: &mut Option<std::process::ChildStdin>| {
+        drop(stdin.take());
+        let grace_deadline = Instant::now().checked_add(Duration::from_millis(350));
+        while grace_deadline.is_some_and(|d| Instant::now() < d) {
+            match child.try_wait() {
+                Ok(Some(st)) => return Some(st),
+                Ok(None) => thread::sleep(Duration::from_millis(25)),
+                Err(_) => break,
+            }
+        }
+        let _ = child.kill();
+        child.wait().ok()
+    };
     let status = loop {
         match child.try_wait() {
-            Ok(Some(st)) => break Some(st),
+            Ok(Some(st)) => {
+                drop(child_stdin.take());
+                break Some(st);
+            }
             Ok(None) => {
                 if deadline.is_some_and(|d| Instant::now() >= d) {
                     outer_timed_out = true;
-                    let _ = child.kill();
-                    break child.wait().ok();
+                    break stop_with_watchdog(&mut child, &mut child_stdin);
                 }
                 thread::sleep(Duration::from_millis(25));
             }
             Err(err) => {
                 wait_err = Some(format!("Failed waiting on child process: {err}"));
-                let _ = child.kill();
-                break child.wait().ok();
+                break stop_with_watchdog(&mut child, &mut child_stdin);
             }
         }
     };
@@ -976,7 +1009,12 @@ pub(crate) fn run_command_sync_with_options(
     let (stdout_drain_err, stderr_drain_err) =
         wait_pipes_shared_deadline(stdout_rx.as_ref(), stderr_rx.as_ref(), drain_timeout);
     let (stdout, stdout_read_err) = extract_captured_pipe(stdout_buf);
-    let (mut stderr, stderr_read_err) = extract_captured_pipe(stderr_buf);
+    let (raw_stderr, stderr_read_err) = extract_captured_pipe(stderr_buf);
+    let (mut stderr, marker_timed_out) = if use_timeout_wrapper {
+        strip_timeout_marker(&raw_stderr)
+    } else {
+        (raw_stderr, false)
+    };
 
     let incomplete_capture = stdout_drain_err.is_some()
         || stderr_drain_err.is_some()
@@ -1000,8 +1038,7 @@ pub(crate) fn run_command_sync_with_options(
     }
 
     let raw_code = status_exit_code(status);
-    let wrapper_timed_out = use_timeout_wrapper && matches!(raw_code, Some(124 | 137));
-    let timed_out = outer_timed_out || wrapper_timed_out;
+    let timed_out = outer_timed_out || marker_timed_out;
     if timed_out {
         if !stderr.is_empty() {
             stderr.push('\n');

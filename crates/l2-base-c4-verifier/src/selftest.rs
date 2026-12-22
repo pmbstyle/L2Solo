@@ -1145,6 +1145,30 @@ mod tests {
         assert!(capped.stdout.contains("[output truncated at 32 MiB]"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_does_not_misattribute_child_exit_137_as_timeout() {
+        use crate::checker::{extract_error_summary, run_command_sync};
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let res = run_command_sync(
+            "sh",
+            &["-c".to_string(), "echo real_oom_err >&2; exit 137".to_string()],
+            &cwd,
+            &env,
+            Duration::from_secs(5),
+        );
+        assert_eq!(res.exit_code, 137);
+        assert!(res.stderr.contains("real_oom_err"), "stderr: {}", res.stderr);
+        assert!(!res.stderr.contains("timed out"), "false timeout: {}", res.stderr);
+        assert_eq!(
+            extract_error_summary(&res.stderr, &res.stdout).as_deref(),
+            Some("real_oom_err")
+        );
+    }
+
     #[test]
     fn send_raw_oversize_preserves_nonzero_xor_cipher_sync() {
         use l2_c4_protocol::crypto::C4XorCipher;
