@@ -255,8 +255,12 @@ if (Object.keys(workflows).length > 0) {
     if (pr.includes('issue-token-guard:') || pr.includes('check-pr-issue-tokens.js')) {
       fail('pr-checks.yml must not run the issue-token guard; it lives in issue-token-guard.yml so PR body edits do not re-run Rust tests');
     }
+    if (pr.includes('verify-base-c4.mjs')) {
+      fail('pr-checks.yml must not reference legacy verify-base-c4.mjs; use l2-base-c4-verifier -- --selftest');
+    }
     for (const needle of [
       'cargo test --workspace --locked',
+      'l2-base-c4-verifier -- --selftest',
       'node scripts/check-syntax.js',
       'node scripts/check-tables.js --strict',
       'Live TCP EXP smoke',

@@ -55,6 +55,15 @@ jobs:
             exit 1
           fi
 
+      - name: Verify base C4 verifier excludes bot crates and passes self-test
+        run: |
+          verifier_tree="$(cargo tree -p l2-base-c4-verifier --locked)"
+          if printf '%s\n' "$verifier_tree" | grep -E 'l2-bot-|l2-cold-resolver-core|l2-population-state-core|l2-spot-eval-core|l2-wish-core|l2-wish-verified'; then
+            echo "ERROR: l2-base-c4-verifier pulled in bot crate(s)" >&2
+            exit 1
+          fi
+          cargo run --locked -p l2-base-c4-verifier -- --selftest
+
       - name: Build native server binary
         run: cargo build --release -p l2-server --locked
 
@@ -92,6 +101,3 @@ jobs:
 
       - name: Lint workflow pins, concurrency, path filters and C4/issue guards
         run: node scripts/check-ci-workflows.mjs
-
-      - name: Self-test base C4 verifier CLI
-        run: node scripts/verify-base-c4.mjs --selftest
