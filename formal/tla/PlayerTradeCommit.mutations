@@ -19,12 +19,10 @@ mutation CanSettle skips balance check allowing negative balance after ExternalD
 detects NoNegativeBalance
 only reach=itemchg
 - CanSettle ==
--     /\ PairLive
 -     /\ ~itemDirty["A"]
 -     /\ ~itemDirty["B"]
 -     /\ offer["A"] <= balance["A"]
 + CanSettle ==
-+     /\ PairLive
 +     /\ ~itemDirty["A"]
 +     /\ ~itemDirty["B"]
 
@@ -73,11 +71,9 @@ mutation CanSettle skips itemDirty check on player A
 detects CommittedUnderValidState
 only maxoffer=2 ext=true
 - CanSettle ==
--     /\ PairLive
 -     /\ ~itemDirty["A"]
 -     /\ ~itemDirty["B"]
 + CanSettle ==
-+     /\ PairLive
 +     /\ ~itemDirty["B"]
 
 mutation CanSettle skips CapA capacity check
@@ -88,15 +84,6 @@ only reach=cap
 -     /\ balance["B"] - offer["B"] + offer["A"] <= CapB
 +     /\ offer["B"] <= balance["B"]
 +     /\ balance["B"] - offer["B"] + offer["A"] <= CapB
-
-mutation CanSettle skips PairLive check
-detects CommittedUnderValidState
-only live=unlive
-- CanSettle ==
--     /\ PairLive
--     /\ ~itemDirty["A"]
-+ CanSettle ==
-+     /\ ~itemDirty["A"]
 
 mutation Confirm enters settling without PairLive check
 detects CommittedUnderValidState

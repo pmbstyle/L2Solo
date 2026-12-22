@@ -26,7 +26,7 @@ check INVARIANTS TypeOK Conservation NoNegativeBalance NoPartialCommit NoDoubleC
 check PROPERTIES EventuallyTerminates
 # EventuallyTerminates with settlement rollback from ExternalMutate/ExternalDebit.
 run live=ext | InitA=1 InitB=1 MaxOffer=1 CapA=2 CapB=2 AllowExtMut=TRUE AllowUnlive=FALSE
-# EventuallyTerminates with LeaveRange (before or during settling) and TickSweep.
+# EventuallyTerminates with LeaveRange and TickSweep.
 run live=unlive | InitA=1 InitB=1 MaxOffer=1 CapA=2 CapB=2 AllowExtMut=FALSE AllowUnlive=TRUE
 # EventuallyTerminates with capacity rollback.
 run live=cap | InitA=2 InitB=2 MaxOffer=2 CapA=2 CapB=2 AllowExtMut=FALSE AllowUnlive=FALSE

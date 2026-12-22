@@ -23,13 +23,12 @@
  *       (abstracted into static CapA/CapB limits)
  *     * Rust fixed integer widths / overflow vs unbounded mathematical integers
  *     * durability / crash recovery after tx.commit() and clock skew
- * - GameRuntime handles Cancel, Disconnect, and TickSweep sequentially on
- *   WorldState, so those actions do not interleave inside an active
- *   settle_player_trade call (`~settling` guard).
- * - LeaveRange models any condition breaking trade_pair_live (moving out of
- *   range, dying, or entering store mode). It is allowed both before and
- *   during `settling` so CanSettle's `PairLive` guard is exercised even after
- *   Confirm's initial live check.
+ * - GameRuntime handles Cancel, Disconnect, LeaveRange, and TickSweep
+ *   sequentially on WorldState, so those actions do not interleave inside an
+ *   active settle_player_trade call (`~settling` guard). PairLive is checked
+ *   in Confirm (trade.rs:931) before entering settlement; settle_player_trade
+ *   itself (persistence.rs:13529-13897) checks item state, balances, and
+ *   capacity limits.
  * - persistence.rs::settle_player_trade executes under store.lock() and a
  *   SQLite TransactionBehavior::Immediate transaction, so all reads, capacity
  *   checks, removals, deliveries, and tx.commit() take effect atomically in
@@ -85,7 +84,6 @@ PairLive ==
     /\ inRange
 
 CanSettle ==
-    /\ PairLive
     /\ ~itemDirty["A"]
     /\ ~itemDirty["B"]
     /\ offer["A"] <= balance["A"]
@@ -155,7 +153,6 @@ SettleCommit ==
     /\ settling' = FALSE
     /\ commitCount' = commitCount + 1
     /\ committedValid' = (
-            /\ PairLive
             /\ ~itemDirty["A"]
             /\ ~itemDirty["B"]
             /\ offer["A"] <= balance["A"]
@@ -197,6 +194,7 @@ Disconnect(p) ==
 LeaveRange ==
     /\ AllowUnlive
     /\ inRange
+    /\ ~settling
     /\ active["A"]
     /\ active["B"]
     /\ inRange' = FALSE
