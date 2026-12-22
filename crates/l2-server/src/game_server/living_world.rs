@@ -546,14 +546,7 @@ fn pick_ambient_town_point(
     available_regions: &HashSet<(i32, i32)>,
     loaded_regions: &HashSet<(i32, i32)>,
 ) -> Option<(i32, i32, i32)> {
-    let town_name = if find_plaza(&bot.town).is_some() {
-        bot.town.as_str()
-    } else if find_plaza(&bot.current_region).is_some() {
-        bot.current_region.as_str()
-    } else {
-        return None;
-    };
-    let plaza = find_plaza(town_name)?;
+    let plaza = find_plaza(&bot.town).or_else(|| find_plaza(&bot.current_region))?;
     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
     for attempt in 0..8u64 {
         let seed = hash64(
@@ -643,11 +636,15 @@ fn next_geodata_segment_target(from: (i32, i32, i32), goal: (i32, i32, i32)) -> 
             if d > 1_500.0 {
                 // Keep `raw` (the selected gate waypoint) when no better interior
                 // street node exists; substituting `goal_loc` would cut across walls.
-                resolve_step(
-                    town_nav::choose_next_town_step(&town_nav::TOWNS[fi], from_loc, raw),
-                    raw,
-                    gate,
-                )
+                if let Some(town) = town_nav::TOWNS.get(fi) {
+                    resolve_step(
+                        town_nav::choose_next_town_step(town, from_loc, raw),
+                        raw,
+                        gate,
+                    )
+                } else {
+                    raw
+                }
             } else {
                 raw
             }
@@ -2377,15 +2374,23 @@ impl LivingWorld {
                         };
                         let mut reported_missing = HashSet::new();
                         while let Ok(request) = req_rx.recv() {
-                            let (search_to, segment_to) = if request.segmented {
-                                let snapped = geo
-                                    .nearest_walkable_point(request.to.0, request.to.1, request.to.2)
-                                    .unwrap_or(request.to);
-                                (snapped, Some(snapped))
+                            let (route, segment_to) = if request.segmented {
+                                match geo.nearest_walkable_point(
+                                    request.to.0,
+                                    request.to.1,
+                                    request.to.2,
+                                ) {
+                                    Some(snapped) => (
+                                        geo.find_path(request.from, snapped),
+                                        Some(snapped),
+                                    ),
+                                    // Fast-reject unwalkable segmented waypoints instead of
+                                    // exhausting 24k A* nodes into a solid obstacle interior.
+                                    None => (None, Some(request.to)),
+                                }
                             } else {
-                                (request.to, None)
+                                (geo.find_path(request.from, request.to), None)
                             };
-                            let route = geo.find_path(request.from, search_to);
                             let missing_regions = geo.drain_new_missing_regions(&mut reported_missing);
                             if res_tx
                                 .send(GeodataResult {
@@ -6858,10 +6863,10 @@ mod tests {
         let world = LoadedWorldData::minimal_builtin();
         let (dir, store, _) = temp_dir("ambient");
         // Load a real geodata region (22, 22) covering Giran plaza with floor
-        // z=-3466 and a wall block at (81350, 148000) so pick_ambient_town_point
-        // exercises floor snapping and walk_straight wall rejection.
+        // z=-3450 (distinct from plaza.loc_z=-3466) so assertions prove
+        // pick_ambient_town_point actually snapped Z from geodata.
         let (idx, bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
-            -3_466, -2_000, 81_350, 148_000,
+            -3_450, -2_000, 81_350, 148_000,
         );
         let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
         let mut gw = l2_geodata_core::GeodataWorld::new();
@@ -6888,10 +6893,10 @@ mod tests {
             b.current_region = town.to_string();
             b.loc_x = 81_200;
             b.loc_y = 148_000;
-            b.loc_z = -3_466;
+            b.loc_z = -3_450;
             b.target_x = 81_200;
             b.target_y = 148_000;
-            b.target_z = -3_466;
+            b.target_z = -3_450;
             b.next_resolve_ms = i64::MAX;
             b.next_ambient_move_ms = 0;
             if merchant {
@@ -6919,12 +6924,14 @@ mod tests {
         let obs = vec![(999_999i64, 81_200.0, 148_000.0)];
         living.tick(&world, &cfg, &store, 10_000, &obs);
 
-        // Positive controls: resting, idle, and shopping bots in Giran start clear plaza strolls.
+        // Positive controls: resting, idle, and shopping bots in Giran start clear plaza strolls
+        // with geodata-snapped floor Z (-3450, NOT plaza default -3466).
         let gw_ref = living.tick_geo_world.as_ref().unwrap();
         for idx in [0usize, 6, 7] {
             let b = &living.bots[idx];
             let d = flat_dist(81_200.0, 148_000.0, f64::from(b.target_x), f64::from(b.target_y));
             assert!(d >= 119.0 && d <= 361.0, "bot idx={idx} ambient stroll dist out of bounds: {d}");
+            assert_eq!(b.target_z, -3_450, "bot idx={idx} must snap ambient target Z from geodata floor (-3450 != plaza -3466)");
             assert!(b.move_ends_ms > 10_000, "bot idx={idx} ambient stroll must start a movement leg");
             assert!(b.next_ambient_move_ms >= 16_000, "bot idx={idx} ambient stroll must arm cooldown");
             assert!(
@@ -6936,13 +6943,49 @@ mod tests {
                     gw_ref,
                     &living.available_geo_regions,
                     &living.tick_geo_loaded,
-                    (81_200, 148_000, -3_466),
+                    (81_200, 148_000, -3_450),
                     (b.target_x, b.target_y, b.target_z),
                 ),
                 SegmentCheck::Clear,
                 "bot idx={idx} ambient stroll must stay clear of loaded walls"
             );
         }
+
+        // Deterministic wall-rejection check: a bot boxed inside closed walls
+        // must get None from pick_ambient_town_point.
+        let mut wall_idx = vec![0i32; 256 * 256];
+        let fz_bytes = (-3_450i16).to_le_bytes();
+        let mut wall_bytes = vec![0u8, fz_bytes[0], fz_bytes[1]];
+        let closed_off = wall_bytes.len() as i32;
+        wall_bytes.push(1u8);
+        let closed_cell: i16 = (-3_450i16) << 1;
+        for _ in 0..64 {
+            wall_bytes.extend_from_slice(&closed_cell.to_le_bytes());
+        }
+        // Surround (81200, 148000) in region (22, 22) with closed 3x3 blocks (128u each).
+        let base_bx = (81_200i32.rem_euclid(32_768) >> 7) as usize;
+        let base_by = (148_000i32.rem_euclid(32_768) >> 7) as usize;
+        for bx in (base_bx.saturating_sub(3))..=(base_bx + 3) {
+            for by in (base_by.saturating_sub(3))..=(base_by + 3) {
+                if bx < 256 && by < 256 {
+                    wall_idx[(bx << 8) + by] = closed_off;
+                }
+            }
+        }
+        let boxed_region = Arc::new(l2_geodata_core::RegionData::new(wall_idx, wall_bytes).unwrap());
+        let mut boxed_gw = l2_geodata_core::GeodataWorld::new();
+        boxed_gw.register_shared_region(22, 22, boxed_region).unwrap();
+        assert_eq!(
+            pick_ambient_town_point(
+                &living.bots[0],
+                10_000,
+                Some(&boxed_gw),
+                &living.available_geo_regions,
+                &living.tick_geo_loaded,
+            ),
+            None,
+            "ambient stroll must reject all candidates blocked by closed walls"
+        );
 
         // Negative controls: seated merchant, hunting bot, unknown town, and cooldown bot
         // must not move at all; karma bot must NOT take a Giran ambient stroll (it is
