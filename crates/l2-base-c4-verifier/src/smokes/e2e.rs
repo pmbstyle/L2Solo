@@ -65,9 +65,10 @@ fn e2e_ini() -> String {
         .to_string()
 }
 
-fn contains_any_ci(haystack: &str, needles: &[&str]) -> bool {
-    let lower = haystack.to_ascii_lowercase();
-    needles.iter().any(|n| lower.contains(&n.to_ascii_lowercase()))
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    haystack
+        .to_ascii_lowercase()
+        .contains(&needle.to_ascii_lowercase())
 }
 
 fn talk_and_bypass(
@@ -172,7 +173,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         .map_err(|e| with_tail(e, &harness))?;
     let neg_reg = talk_and_bypass(&mut c1, &oly, OLY_SPOT, "olympiad register-nonclassed", timeout)
         .map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&neg_reg, &["noblesse", "not eligible", "level", "class"]) {
+    if !neg_reg.contains("Only Noblesse characters may enter the Grand Olympiad.")
+        || !neg_reg.contains("Queued: No")
+    {
         return Err(with_tail(format!("Olympiad non-Noblesse rejection mismatch: {neg_reg}"), &harness));
     }
     c1.logout_graceful(Duration::from_millis(1200));
@@ -183,8 +186,11 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         .map_err(|e| with_tail(e, &harness))?;
     let info = talk_and_bypass(&mut c2, &fish, FISHERMAN_SPOT, "fisherman info", timeout)
         .map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&info, &["fish"]) {
-        return Err(with_tail("Fisherman info HTML missing 'fish'", &harness));
+    if !info.contains("Fishermen's Guild")
+        || !info.contains("Status: Idle.")
+        || !info.contains("bypass -h fisherman learn")
+    {
+        return Err(with_tail(format!("Fisherman info HTML mismatch: {info}"), &harness));
     }
     let _ = talk_and_bypass(&mut c2, &fish, FISHERMAN_SPOT, "fisherman learn", timeout)
         .map_err(|e| with_tail(e, &harness))?;
@@ -226,14 +232,34 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let (mut c1, _) = login_and_read(port, "headless_1", true, 300, timeout).map_err(|e| with_tail(e, &harness))?;
     let oly = wait_for_mob(&mut c1, OLYMPIAD_MANAGER_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let st = talk_and_bypass(&mut c1, &oly, OLY_SPOT, "olympiad status", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&st, &["olympiad", "point", "noblesse"]) {
-        return Err(with_tail("Olympiad status HTML mismatch", &harness));
+    if !st.contains("Noblesse: Yes") || !st.contains("Olympiad Points: 18") {
+        return Err(with_tail(format!("Olympiad status HTML mismatch: {st}"), &harness));
     }
     let mon = wait_for_mob(&mut c1, MONUMENT_OF_HEROES_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let act = talk_and_bypass(&mut c1, &mon, OLY_SPOT, "olympiad activate", timeout).map_err(|e| with_tail(e, &harness))?;
     let claim = talk_and_bypass(&mut c1, &mon, OLY_SPOT, &format!("olympiad claim-weapon {HERO_WEAPON_ID}"), timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&act, &["hero", "activated"]) || !contains_any_ci(&claim, &["infinity blade", "received"]) {
-        return Err(with_tail("Hero activation/weapon claim HTML mismatch", &harness));
+    if !act.contains("Hero status activated! Your aura now shines across the realm.")
+        || !claim.contains("You have received Infinity Blade.")
+        || claim.contains("Claim a Hero Weapon:")
+    {
+        return Err(with_tail(
+            format!("Hero activation/weapon claim HTML mismatch: act={act} claim={claim}"),
+            &harness,
+        ));
+    }
+    let (abilities_active, weapon_item_id): (i64, Option<i64>) = open_db(&db_path)
+        .map_err(|e| with_tail(e, &harness))?
+        .query_row(
+            "SELECT abilities_active, weapon_item_id FROM heroes WHERE char_id = ?1",
+            params![id1],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|e| with_tail(format!("Query heroes row after activate/claim: {e}"), &harness))?;
+    if abilities_active != 1 || weapon_item_id != Some(HERO_WEAPON_ID) {
+        return Err(with_tail(
+            format!("Hero DB state mismatch: abilities_active={abilities_active} weapon_item_id={weapon_item_id:?}"),
+            &harness,
+        ));
     }
     c1.logout_graceful(Duration::from_millis(1200));
     ctx.pass("olympiad+hero positive: status, activate, and claim Infinity Blade (6611)", None);
@@ -341,11 +367,14 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let herald = wait_for_mob(&mut c1, GLUDIO_HERALD_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let st = talk_and_bypass(&mut c1, &herald, HERALD_SPOT, "castle-siege status", timeout).map_err(|e| with_tail(e, &harness))?;
     let neg_siege = talk_and_bypass(&mut c1, &herald, HERALD_SPOT, "castle-siege attack", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&st, &["gludio", "siege"])
-        || contains_any_ci(&neg_siege, &["attackers:", "your registration: attack"])
+    if !contains_ci(&st, "gludio")
+        || !(st.contains("Next siege:") || st.contains("Siege active until"))
+        || !neg_siege.contains("You must be a clan leader to register for this siege.")
+        || contains_ci(&neg_siege, "attackers:")
+        || contains_ci(&neg_siege, "your registration:")
         || siege_registrations_len(&db_path).map_err(|e| with_tail(e, &harness))? != 0
     {
-        return Err(with_tail("Clanless siege rejection failed", &harness));
+        return Err(with_tail(format!("Clanless siege rejection failed: status={st} neg={neg_siege}"), &harness));
     }
     c1.logout_graceful(Duration::from_millis(1200));
     ctx.pass("siege negative: clanless registration rejected with 0 DB rows", None);
@@ -356,8 +385,8 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let r_st = talk_and_bypass(&mut c2, &rift, RIFT_SPOT, "rift status", timeout).map_err(|e| with_tail(e, &harness))?;
     let r_neg = talk_and_bypass(&mut c2, &rift, RIFT_SPOT, "rift enter recruit", timeout).map_err(|e| with_tail(e, &harness))?;
     c2.pump(Duration::from_millis(250));
-    if !contains_any_ci(&r_st, &["recruit rift", "active rift"])
-        || !contains_any_ci(&r_neg, &["you must be in a party to enter the dimensional rift."])
+    if !(contains_ci(&r_st, "recruit rift") || contains_ci(&r_st, "active rift"))
+        || !contains_ci(&r_neg, "you must be in a party to enter the dimensional rift.")
         || c2.actor_loc() != before_rift_loc
     {
         return Err(with_tail(
@@ -388,10 +417,11 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let (mut c1, _) = login_and_read(port, "headless_1", true, 300, timeout).map_err(|e| with_tail(e, &harness))?;
     let herald = wait_for_mob(&mut c1, GLUDIO_HERALD_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let atk = talk_and_bypass(&mut c1, &herald, HERALD_SPOT, "castle-siege attack", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&atk, &["headlessclane2e"])
+    if !atk.contains("Attackers: HeadlessClanE2E")
+        || !atk.contains("Your registration: attacker.")
         || siege_registrations_len(&db_path).map_err(|e| with_tail(e, &harness))? != 1
     {
-        return Err(with_tail("Level-4 clan siege registration failed", &harness));
+        return Err(with_tail(format!("Level-4 clan siege registration failed: {atk}"), &harness));
     }
     ctx.pass("siege positive: level-4 clan registered and persisted in castle_sieges", None);
 
@@ -399,8 +429,8 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     c1.bypass("clan level-info").map_err(|e| with_tail(e, &harness))?;
     let ch_pkt = c1.wait_packet(cseq, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| with_tail(e, &harness))?;
     let chtml = decode_npc_html_message(&ch_pkt.body).map_err(|e| with_tail(e.to_string(), &harness))?.html;
-    if !contains_any_ci(&chtml, &["level", "clan"]) {
-        return Err(with_tail("clan level-info HTML mismatch", &harness));
+    if !chtml.contains("Clan Level:") || !chtml.contains("bypass -h clan level-up") {
+        return Err(with_tail(format!("clan level-info HTML mismatch: {chtml}"), &harness));
     }
     c1.logout_graceful(Duration::from_millis(1200));
     ctx.pass("clan positive: level-info HTML returned", None);
@@ -442,7 +472,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let (mut c1, _) = login_and_read(port, "headless_1", true, 300, timeout).map_err(|e| with_tail(e, &harness))?;
     let ch = wait_for_mob(&mut c1, GLUDIO_CHAMBERLAIN_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let ch_html = talk_and_bypass(&mut c1, &ch, CHAMBERLAIN_SPOT, "castle-chamberlain", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&ch_html, &["not the castle owner", "only the castle owner", "do not own", "not lord", "deny", "not the owner", "not owner"]) {
+    if !ch_html.contains("Only the castle owner clan may use chamberlain services.") {
         return Err(with_tail(format!("Chamberlain non-owner rejection mismatch: {ch_html}"), &harness));
     }
     c1.logout_graceful(Duration::from_millis(1200));
