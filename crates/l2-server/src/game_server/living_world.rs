@@ -2564,8 +2564,6 @@ impl LivingWorld {
             }
         }
 
-        // Refresh cached geodata view and drain completed async routes before
-        // advancing hot-bot movement so newly computed detours apply this tick.
         // Refresh cached geodata view, drain completed async routes, and dispatch
         // due shared castle route requests BEFORE the per-bot hot loop so siege
         // routing is never starved by 256+ blocked hot bots.
@@ -2636,7 +2634,9 @@ impl LivingWorld {
             } else {
                 // Snap finished leg to its validated target so short legs do not
                 // leave a non-zero residual and re-arm move_ends_ms indefinitely.
-                if now_ms >= bot.move_ends_ms && bot.move_ends_ms > bot.move_started_ms {
+                let leg_finished =
+                    now_ms >= bot.move_ends_ms && bot.move_ends_ms > bot.move_started_ms;
+                if leg_finished {
                     bot.loc_x = bot.target_x;
                     bot.loc_y = bot.target_y;
                     bot.loc_z = bot.target_z;
@@ -2645,13 +2645,12 @@ impl LivingWorld {
                     bot.move_ends_ms = now_ms;
                     reset_move_progress(bot, now_ms);
                 }
-                let remaining = flat_dist(
-                    f64::from(bot.loc_x),
-                    f64::from(bot.loc_y),
-                    f64::from(bot.target_x),
-                    f64::from(bot.target_y),
-                );
-                if remaining <= 64.0 && !bot.route.is_empty() {
+                // Advance route waypoints only after completing the current leg or
+                // when already standing on the target waypoint, so held/pending legs
+                // never erode queued waypoints while awaiting A*, regions, or backoff.
+                if (leg_finished || (bot.loc_x, bot.loc_y) == (bot.target_x, bot.target_y))
+                    && !bot.route.is_empty()
+                {
                     let next = bot.route.remove(0);
                     bot.target_x = next.0;
                     bot.target_y = next.1;
@@ -3371,7 +3370,6 @@ impl LivingWorld {
                             || bot.activity != "siege"
                             || bot.dead
                             || is_seated_bot(bot)
-                            || bot.activity == "party_companion"
                         {
                             continue;
                         }
@@ -6026,7 +6024,9 @@ mod tests {
         living.available_geo_regions.insert((20, 18));
 
         // 1. Active siege scoring + shared castle route retry after queue-full.
-        let (req_tx, req_rx) = std::sync::mpsc::sync_channel::<GeodataRequest>(1);
+        // Capacity > 1 ensures duplicate per-bot herald requests would be observed
+        // rather than silently dropped as channel-full.
+        let (req_tx, req_rx) = std::sync::mpsc::sync_channel::<GeodataRequest>(16);
         let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
         living.geodata_tx = Some(req_tx);
         living.geodata_rx = Some(res_rx);
@@ -6090,6 +6090,7 @@ mod tests {
         assert!(living.sieges[0].route_requested, "shared castle route must be requested");
         let queued = req_rx.try_recv().expect("shared Castle request queued");
         assert!(matches!(queued.target, GeodataTarget::Castle(7)));
+        assert_eq!(queued.from.0, 1_050, "attempt=0 must pick closest siege member (1050)");
 
         // Castle route: None sets backoff, backs off blocked bot WITHOUT wiping herald target,
         // and leaves clear bot's herald target intact.
@@ -6209,6 +6210,7 @@ mod tests {
             .unwrap();
         living.drain_geodata_results();
         assert!(living.bots[1].move_ends_ms > 1_000, "clear empty-pts goal must start leg");
+        assert!(!living.geo_failed_until.contains_key(&2), "clear empty-pts goal must clear backoff");
 
         // Siege bot receiving GeodataTarget::Bot failure/Blocked preserves herald target,
         // and NeedsRegion leaves goal intact without setting backoff.
@@ -6217,6 +6219,7 @@ mod tests {
         living.bots[1].loc_y = 900;
         living.bots[1].target_x = 1_100;
         living.bots[1].target_y = 900;
+        living.bots[1].move_ends_ms = 5_000;
         living.bots[1].route.clear();
         living.geo_failed_until.remove(&2);
         res_tx
@@ -6235,11 +6238,16 @@ mod tests {
             (1_100, 900),
             "siege bot must keep herald target on GeodataTarget::Bot route: None"
         );
+        assert_eq!(living.bots[1].move_ends_ms, 1_000, "siege bot failure must hold leg");
+        assert!(living.geo_failed_until.contains_key(&2), "siege bot failure must record backoff");
 
-        // NeedsRegion preserves goal without adding geo_failed_until backoff.
+        // NeedsRegion preserves goal without starting a leg or adding backoff.
+        // Use activity="hunting" so target preservation also distinguishes NeedsRegion from Blocked.
         living.available_geo_regions.insert((21, 18));
+        living.bots[1].activity = "hunting".to_string();
         living.bots[1].target_x = 32_768 + 100;
         living.bots[1].target_y = 900;
+        living.bots[1].move_ends_ms = 5_000;
         living.geo_failed_until.remove(&2);
         res_tx
             .send(GeodataResult {
@@ -6253,6 +6261,7 @@ mod tests {
             .unwrap();
         living.drain_geodata_results();
         assert_eq!(living.bots[1].target_x, 32_768 + 100, "NeedsRegion must preserve goal");
+        assert_eq!(living.bots[1].move_ends_ms, 1_000, "NeedsRegion must hold leg (not start)");
         assert!(!living.geo_failed_until.contains_key(&2), "NeedsRegion must not trigger backoff");
         living.available_geo_regions.remove(&(21, 18));
 
@@ -6282,6 +6291,7 @@ mod tests {
         living.sieges[0].route_requested = false;
         living.castle_route_retry_after.insert(7, 1_000 + GEODATA_RETRY_BACKOFF_MS);
         living.castle_route_attempts.insert(7, 1); // rotate away from closest bot onto second member
+        living.bots[1].activity = "siege".to_string();
         living.bots[1].target_x = 1_100;
         living.bots[1].target_y = 900;
         living.bots[1].move_started_ms = 1_000;
@@ -6337,6 +6347,50 @@ mod tests {
             (floran.loc_x, floran.loc_y),
             "positive control: failed_goal >64u from Floran must redirect to Floran"
         );
+
+        // 4b. Held/uncompleted leg within 64u awaiting A* must not erode queued
+        //     route waypoints, paired with a positive control whose leg finished.
+        let t_hold = 1_000 + GEODATA_RETRY_BACKOFF_MS + 2_000;
+        living.bots[1].karma = 0;
+        living.bots[1].phase = "hot".to_string();
+        living.bots[1].activity = "hunting".to_string();
+        living.bots[1].loc_x = 860;
+        living.bots[1].loc_y = 900;
+        living.bots[1].target_x = 910; // 50u <= 64u away, blocked by wall (900, 900)
+        living.bots[1].target_y = 900;
+        living.bots[1].move_started_ms = t_hold;
+        living.bots[1].move_ends_ms = t_hold; // held (uncompleted) leg
+        living.bots[1].route = vec![(1_100, 900, -200)];
+        living.bots[1].next_resolve_ms = i64::MAX;
+        living.geo_failed_until.remove(&2);
+        living.pending_geo_bots.insert(2);
+        living.bots[ctrl_idx].karma = 0;
+        living.bots[ctrl_idx].phase = "hot".to_string();
+        living.bots[ctrl_idx].activity = "hunting".to_string();
+        living.bots[ctrl_idx].loc_x = 860;
+        living.bots[ctrl_idx].loc_y = 900;
+        living.bots[ctrl_idx].target_x = 910;
+        living.bots[ctrl_idx].target_y = 900;
+        living.bots[ctrl_idx].move_started_ms = t_hold - 500;
+        living.bots[ctrl_idx].move_ends_ms = t_hold; // completed leg
+        living.bots[ctrl_idx].route = vec![(1_100, 900, -200)];
+        living.bots[ctrl_idx].next_resolve_ms = i64::MAX;
+        living.geo_failed_until.remove(&99);
+        living.pending_geo_bots.insert(99);
+        living.tick(&world, &cfg, &store, t_hold, &obs);
+        assert_eq!(
+            (living.bots[1].target_x, living.bots[1].target_y),
+            (910, 900),
+            "held leg within 64u must not pop queued route waypoint"
+        );
+        assert_eq!(living.bots[1].route.len(), 1, "held leg must preserve queued route");
+        assert_eq!(
+            (living.bots[ctrl_idx].target_x, living.bots[ctrl_idx].target_y),
+            (1_100, 900),
+            "positive control: finished leg must advance queued route waypoint"
+        );
+        assert!(living.bots[ctrl_idx].route.is_empty());
+        living.pending_geo_bots.clear();
 
         // 5. TrySendError::Disconnected on tick_sieges retry clears worker state.
         living.sieges[0].route = None;
