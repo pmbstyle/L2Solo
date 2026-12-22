@@ -316,3 +316,110 @@ mod tests {
         }
     }
 }
+
+// Kani bounded verification proofs for crates/l2-c4-protocol/src/crypto.rs.
+// Source read at 36ab0e5c8.
+// Covers:
+// - `C4XorCipher` struct and methods (lines 160-215): `new`, `enable`,
+//   `is_enabled`, `advance_key`, `decrypt_in_place`, `encrypt_in_place`.
+// Bounds and assumptions:
+// - `c4_xor_disabled_is_noop`: arbitrary `[u8; 8]` key, `[u8; 12]` buffer, and
+//   symbolic length `len <= 12`.
+// - `c4_xor_roundtrip_and_rolling_key`: arbitrary `[u8; 8]` key, two sequential
+//   packets of up to 10 bytes each (`len1 <= 10`, `len2 <= 10`) so `i & 7`
+//   wrapping and empty packets are both covered, plus cover for `u32` wraparound
+//   on `key[0..4]`.
+// - No stubs are used; every harness calls `C4XorCipher` directly.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(14)]
+    fn c4_xor_disabled_is_noop() {
+        let key: [u8; 8] = kani::any();
+        let raw: [u8; 12] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= raw.len());
+
+        let mut cipher = C4XorCipher::new(key);
+        assert!(!cipher.is_enabled());
+
+        let mut buf_enc = raw;
+        let mut buf_dec = raw;
+        cipher.encrypt_in_place(&mut buf_enc[..len]);
+        cipher.decrypt_in_place(&mut buf_dec[..len]);
+
+        assert_eq!(buf_enc, raw);
+        assert_eq!(buf_dec, raw);
+        assert_eq!(cipher.in_key, key);
+        assert_eq!(cipher.out_key, key);
+
+        // Enabling afterwards must match a freshly constructed enabled cipher.
+        cipher.enable();
+        assert!(cipher.is_enabled());
+        let mut fresh = C4XorCipher::new(key);
+        fresh.enable();
+
+        let mut check_a = raw;
+        let mut check_b = raw;
+        cipher.encrypt_in_place(&mut check_a[..len]);
+        fresh.encrypt_in_place(&mut check_b[..len]);
+        assert_eq!(check_a, check_b);
+        assert_eq!(cipher.out_key, fresh.out_key);
+
+        kani::cover!(len == 0, "disabled empty packet");
+        kani::cover!(len > 0, "disabled non-empty packet");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn c4_xor_roundtrip_and_rolling_key() {
+        let key: [u8; 8] = kani::any();
+        let orig1: [u8; 10] = kani::any();
+        let orig2: [u8; 10] = kani::any();
+        let len1: usize = kani::any();
+        let len2: usize = kani::any();
+        kani::assume(len1 <= orig1.len());
+        kani::assume(len2 <= orig2.len());
+
+        let mut enc = C4XorCipher::new(key);
+        let mut dec = C4XorCipher::new(key);
+        enc.enable();
+        dec.enable();
+
+        let w0 = u32::from_le_bytes([key[0], key[1], key[2], key[3]]);
+
+        let mut pkt1 = orig1;
+        enc.encrypt_in_place(&mut pkt1[..len1]);
+        dec.decrypt_in_place(&mut pkt1[..len1]);
+        assert_eq!(&pkt1[..len1], &orig1[..len1]);
+
+        let w1 = w0.wrapping_add(len1 as u32);
+        assert_eq!(enc.out_key[0..4], w1.to_le_bytes());
+        assert_eq!(dec.in_key[0..4], w1.to_le_bytes());
+        assert_eq!(enc.out_key[4..8], key[4..8]);
+        assert_eq!(dec.in_key[4..8], key[4..8]);
+        assert_eq!(enc.in_key, key);
+        assert_eq!(dec.out_key, key);
+
+        let mut pkt2 = orig2;
+        enc.encrypt_in_place(&mut pkt2[..len2]);
+        dec.decrypt_in_place(&mut pkt2[..len2]);
+        assert_eq!(&pkt2[..len2], &orig2[..len2]);
+
+        let w2 = w1.wrapping_add(len2 as u32);
+        assert_eq!(enc.out_key[0..4], w2.to_le_bytes());
+        assert_eq!(dec.in_key[0..4], w2.to_le_bytes());
+        assert_eq!(enc.out_key[4..8], key[4..8]);
+        assert_eq!(dec.in_key[4..8], key[4..8]);
+        assert_eq!(enc.in_key, key);
+        assert_eq!(dec.out_key, key);
+
+        kani::cover!(len1 == 0, "empty first packet");
+        kani::cover!(len2 == 0, "empty second packet");
+        kani::cover!(len1 > 8, "first packet wraps 8-byte key");
+        kani::cover!(len2 > 8, "second packet wraps 8-byte key");
+        kani::cover!(w1 < w0, "u32 rolling key wraparound");
+    }
+}

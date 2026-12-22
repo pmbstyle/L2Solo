@@ -134,6 +134,18 @@ mod tests {
         let framed = frame_packet(&[0x25, 0, 0, 0]).unwrap();
         assert_eq!(framed, vec![6, 0, 0x25, 0, 0, 0]);
         assert_eq!(unframe_body(&framed).unwrap(), &[0x25, 0, 0, 0]);
+
+        let max_payload = vec![0xABu8; MAX_PAYLOAD];
+        let max_framed = frame_packet(&max_payload).unwrap();
+        assert_eq!(max_framed.len(), MAX_FRAME);
+        assert_eq!(&max_framed[0..2], &[0xFF, 0xFF]);
+        assert_eq!(unframe_body(&max_framed).unwrap(), max_payload.as_slice());
+
+        let p256 = vec![0xCDu8; 256];
+        let f256 = frame_packet(&p256).unwrap();
+        assert_eq!(&f256[0..2], &[2, 1]);
+        assert_eq!(unframe_body(&f256).unwrap(), p256.as_slice());
+
         assert!(frame_packet(&vec![0u8; MAX_PAYLOAD + 1]).is_none());
         assert!(unframe_body(&[1, 0, 0x25]).is_err());
         assert!(unframe_body(&[10, 0, 0x25]).is_err());
@@ -159,5 +171,113 @@ mod tests {
         // Invalid size < 2 must fail and clear state.
         assert_eq!(framer.push_chunk(&[1, 0, 0xFF], &mut frames), Err(1));
         assert_eq!(framer.pending_bytes(), 0);
+    }
+}
+
+// Kani bounded verification proofs for crates/l2-c4-protocol/src/framing.rs.
+// Source read at 36ab0e5c8.
+// Covers:
+// - `HEADER_SIZE`, `MAX_FRAME`, `MAX_PAYLOAD` (lines 5-7)
+// - `fits_frame` (lines 35-37)
+// - `frame_packet` (lines 41-50)
+// - `unframe_body` (lines 53-68)
+// Bounds and assumptions:
+// - Roundtrip and unframe harnesses quantify over arbitrary `[u8; 16]` buffers
+//   with symbolic prefix length `len: usize` constrained to `len <= 16`.
+// - Boundary harness checks concrete static payloads of length `MAX_PAYLOAD`
+//   (65533) and `MAX_PAYLOAD + 1` (65534) without allocating oversize frames,
+//   covering both `fits_frame` sides and `frame_packet` oversize rejection.
+// - No stubs are used; every harness calls the production functions directly.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    const MAX_BOUNDED_LEN: usize = 16;
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn frame_and_unframe_roundtrip() {
+        let buf: [u8; MAX_BOUNDED_LEN] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+
+        let payload = &buf[..len];
+        let framed = frame_packet(payload).expect("bounded payload must fit frame");
+        let expected_total = len + HEADER_SIZE;
+        assert_eq!(framed.len(), expected_total);
+        assert_eq!(framed[0], (expected_total & 0xFF) as u8);
+        assert_eq!(framed[1], (expected_total >> 8) as u8);
+        assert_eq!(
+            u16::from_le_bytes([framed[0], framed[1]]) as usize,
+            expected_total
+        );
+        assert_eq!(unframe_body(&framed), Ok(payload));
+
+        kani::cover!(len == 0, "empty payload roundtrip");
+        kani::cover!(len == MAX_BOUNDED_LEN, "max bounded payload roundtrip");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn frame_packet_size_boundary() {
+        static AT_LIMIT: [u8; MAX_PAYLOAD] = [0u8; MAX_PAYLOAD];
+        static OVER_LIMIT: [u8; MAX_PAYLOAD + 1] = [0u8; MAX_PAYLOAD + 1];
+
+        let over: bool = kani::any();
+        if over {
+            assert!(!fits_frame(&OVER_LIMIT));
+            assert!(frame_packet(&OVER_LIMIT).is_none());
+            kani::cover!(true, "oversize payload rejected");
+        } else {
+            assert!(fits_frame(&AT_LIMIT));
+            kani::cover!(true, "at MAX_PAYLOAD limit accepted by fits_frame");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn unframe_body_rejects_malformed_and_accepts_valid() {
+        let buf: [u8; MAX_BOUNDED_LEN] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+
+        let frame = &buf[..len];
+        let res = unframe_body(frame);
+
+        if len < HEADER_SIZE {
+            assert_eq!(
+                res,
+                Err(FrameError::InvalidSize {
+                    declared: 0,
+                    actual: len,
+                })
+            );
+            kani::cover!(true, "short header len < HEADER_SIZE");
+        } else {
+            let declared = u16::from_le_bytes([frame[0], frame[1]]) as usize;
+            if declared < HEADER_SIZE {
+                assert_eq!(
+                    res,
+                    Err(FrameError::InvalidSize {
+                        declared,
+                        actual: len,
+                    })
+                );
+                kani::cover!(true, "declared size < HEADER_SIZE");
+            } else if declared > len {
+                assert_eq!(
+                    res,
+                    Err(FrameError::InvalidSize {
+                        declared,
+                        actual: len,
+                    })
+                );
+                kani::cover!(true, "declared size > frame length");
+            } else {
+                assert_eq!(res, Ok(&frame[HEADER_SIZE..declared]));
+                kani::cover!(declared == HEADER_SIZE, "valid empty body");
+                kani::cover!(declared > HEADER_SIZE && declared <= len, "valid non-empty body");
+            }
+        }
     }
 }

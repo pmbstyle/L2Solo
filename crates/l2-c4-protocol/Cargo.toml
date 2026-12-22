@@ -8,3 +8,6 @@ description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-EC
 
 [dev-dependencies]
 proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
