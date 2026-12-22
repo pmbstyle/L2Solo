@@ -1206,6 +1206,7 @@ impl GameRuntime {
         let bots_enabled = cfg!(feature = "bots") && state.sim.config.bot_population.enabled;
         let mut combat_skills_effects_us = 0u64;
         let mut bots_us = 0u64;
+        let mut sqlite_writes_us = 0u64;
         let mut observer_us: Option<u64> = None;
 
         state.clock.advance_steps(1);
@@ -1359,9 +1360,14 @@ impl GameRuntime {
                         recorded.push((char_id, ix, iy, iz));
                     }
                 }
-                if !recorded.is_empty() && st.flush_hot_wal().is_ok() {
-                    for (char_id, ix, iy, iz) in recorded {
-                        state.last_committed_pos.insert(char_id, (ix, iy, iz));
+                if !recorded.is_empty() {
+                    let t_sql = Instant::now();
+                    let flushed = st.flush_hot_wal().is_ok();
+                    sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
+                    if flushed {
+                        for (char_id, ix, iy, iz) in recorded {
+                            state.last_committed_pos.insert(char_id, (ix, iy, iz));
+                        }
                     }
                 }
             }
@@ -1385,16 +1391,16 @@ impl GameRuntime {
         let t_combat = Instant::now();
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         combat_skills_effects_us = combat_skills_effects_us.saturating_add(perf::elapsed_us(t_combat));
-        if bots_enabled {
-            let t_bots = Instant::now();
-            bots::tick_bot_combat_with_stats(
-                &self.world_data,
-                &self.store,
-                &mut state,
-                &mut outbound,
-            );
-            bots::tick_bot_trades(&mut state);
-            bots_us = bots_us.saturating_add(perf::elapsed_us(t_bots));
+        let t_bots = bots_enabled.then(Instant::now);
+        bots::tick_bot_combat_with_stats(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            &mut outbound,
+        );
+        bots::tick_bot_trades(&mut state);
+        if let Some(t0) = t_bots {
+            bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
         }
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
@@ -1449,11 +1455,13 @@ impl GameRuntime {
         if !state.npc_world.respawned_boss_ids.is_empty() {
             let drained: Vec<u32> = state.npc_world.respawned_boss_ids.drain(..).collect();
             if let Ok(st) = self.store.lock() {
+                let t_sql = Instant::now();
                 for boss_id in drained {
                     if let Err(err) = st.delete_raid_boss_respawn(boss_id) {
                         eprintln!("l2-server: failed to clear raid_boss_state for {boss_id}: {err}");
                     }
                 }
+                sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
             }
         }
         let npc_lifecycle_us = perf::elapsed_us(t_lc);
@@ -1489,22 +1497,23 @@ impl GameRuntime {
             let newly_activated =
                 siege::tick_base_siege_start_and_missed(&mut state.sim, epoch_now_i64);
             state.sim.last_siege_tick_ms = epoch_now_i64;
-            if bots_enabled {
-                let t_bots = Instant::now();
-                bots::tick_living_world(
-                    &self.world_data,
-                    &self.store,
-                    &mut state.sim,
-                    epoch_now_i64,
-                    &players,
-                    &newly_activated,
-                );
-                bots_us = bots_us.saturating_add(perf::elapsed_us(t_bots));
+            let t_bots = bots_enabled.then(Instant::now);
+            bots::tick_living_world(
+                &self.world_data,
+                &self.store,
+                &mut state.sim,
+                epoch_now_i64,
+                &players,
+                &newly_activated,
+            );
+            if let Some(t0) = t_bots {
+                bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
             }
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
             if !cleared.is_empty() {
                 bots::on_sieges_cleared(&mut state.sim.living, &cleared);
                 if let Ok(mut st) = self.store.lock() {
+                    let t_sql = Instant::now();
                     for castle_id in cleared {
                         if let Err(err) =
                             st.save_castle_siege_registrations(i64::from(castle_id), &[])
@@ -1514,20 +1523,21 @@ impl GameRuntime {
                             );
                         }
                     }
+                    sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
                 }
             }
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
-            if bots_enabled {
-                let t_bots = Instant::now();
-                bots_changed = bots::sync_visible_bots(
-                    &self.world_data,
-                    &self.store,
-                    &mut state,
-                    epoch_now_i64.max(0) as u64,
-                    self.opts.aoi_radius,
-                    &mut outbound,
-                );
-                bots_us = bots_us.saturating_add(perf::elapsed_us(t_bots));
+            let t_bots = bots_enabled.then(Instant::now);
+            bots_changed = bots::sync_visible_bots(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                epoch_now_i64.max(0) as u64,
+                self.opts.aoi_radius,
+                &mut outbound,
+            );
+            if let Some(t0) = t_bots {
+                bots_us = bots_us.saturating_add(perf::elapsed_us(t0));
             }
             seven_signs::tick_festival_rounds(
                 &self.world_data,
@@ -1587,7 +1597,9 @@ impl GameRuntime {
         if self.opts.checkpoint_interval_ms > 0 {
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
                 if let Ok(mut st) = self.store.lock() {
+                    let t_sql = Instant::now();
                     let _ = st.checkpoint();
+                    sqlite_writes_us = sqlite_writes_us.saturating_add(perf::elapsed_us(t_sql));
                 }
                 state.last_checkpoint_ms = now_ms;
             }
@@ -1612,6 +1624,7 @@ impl GameRuntime {
             ("npc_day_night_spawns", npc_day_night_spawns_us),
             ("npc_lifecycle", npc_lifecycle_us),
             ("npc_wander", npc_wander_us),
+            ("sqlite_writes", sqlite_writes_us),
             ("bots", if bots_enabled { bots_us } else { 0 }),
             ("observer", observer_us.unwrap_or(0)),
         ];

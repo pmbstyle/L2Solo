@@ -23,7 +23,6 @@
 //! documented on the fields below.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use l2_sim_clock::{SimClock, WallClock};
@@ -179,9 +178,7 @@ pub struct ObserverShared {
     pub(crate) live: RwLock<ObserverLive>,
     pub(crate) knowledge: kb::KnowledgeBase,
     pub(crate) icons: icons::IconCache,
-    pub(crate) perf: RwLock<Option<SharedPerfCollector>>,
-    pub(crate) perf_bots_enabled: AtomicBool,
-    pub(crate) perf_tick_hz: AtomicU32,
+    pub(crate) perf: RwLock<(Option<SharedPerfCollector>, bool, u32)>,
 }
 
 impl ObserverShared {
@@ -227,9 +224,7 @@ impl ObserverShared {
             live: RwLock::new(ObserverLive::default()),
             knowledge,
             icons,
-            perf: RwLock::new(None),
-            perf_bots_enabled: AtomicBool::new(false),
-            perf_tick_hz: AtomicU32::new(l2_hot_world_core::BASE_HZ),
+            perf: RwLock::new((None, false, l2_hot_world_core::BASE_HZ)),
         })
     }
 
@@ -240,22 +235,20 @@ impl ObserverShared {
         bots_enabled: bool,
         tick_hz: u32,
     ) {
-        self.perf_bots_enabled.store(bots_enabled, Ordering::Relaxed);
-        self.perf_tick_hz.store(tick_hz.max(1), Ordering::Relaxed);
+        let state = (Some(perf), bots_enabled, tick_hz.max(1));
         match self.perf.write() {
-            Ok(mut guard) => *guard = Some(perf),
-            Err(poisoned) => *poisoned.into_inner() = Some(perf),
+            Ok(mut guard) => *guard = state,
+            Err(poisoned) => *poisoned.into_inner() = state,
         }
     }
 
     /// Builds the JSON snapshot returned by `GET /observer/api/perf`.
     pub fn perf_json(&self, now_ms: u64) -> Value {
-        let bots_enabled = self.perf_bots_enabled.load(Ordering::Relaxed);
-        let tick_hz = self.perf_tick_hz.load(Ordering::Relaxed).max(1);
-        let collector = match self.perf.read() {
+        let (collector, bots_enabled, tick_hz) = match self.perf.read() {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         };
+        let tick_hz = tick_hz.max(1);
         if let Some(perf) = collector {
             perf.snapshot_json(now_ms, bots_enabled, tick_hz)
         } else {

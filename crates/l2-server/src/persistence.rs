@@ -1057,7 +1057,7 @@ impl WorldStore {
     #[inline]
     fn record_sqlite_write_since(&self, start: Instant) {
         if let Some(perf) = &self.perf {
-            let us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+            let us = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX);
             perf.record_sqlite_write_us(us);
         }
     }
@@ -4094,14 +4094,11 @@ impl WorldStore {
         head: i32,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        let t0 = self.sqlite_write_start();
         self.require_character(character_id)?;
         self.pending.entry(character_id).or_default().location = Some((loc_x, loc_y, loc_z, head));
-        let res = self.after_record(wait_durable);
-        if !wait_durable {
-            self.finish_sqlite_write(t0);
-        }
-        res
+        // When `wait_durable` is true, `after_record` calls `flush_hot_wal()`,
+        // which records the actual SQLite commit into `sqlite_writes`.
+        self.after_record(wait_durable)
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -10,7 +10,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use l2_c4_protocol::crypto::C4XorCipher;
 use l2_c4_protocol::framing::frame_packet;
@@ -206,8 +206,9 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
     let _char_select = client.recv_until(0x13);
 
     let mut create = PacketWriter::new(0x0b);
+    // C4 character names are ASCII alphanumeric (no underscore).
     create
-        .write_s("PerfHero")
+        .write_s("HeadlessChar1")
         .write_d(0) // race: Human
         .write_d(0) // sex: Male
         .write_d(0) // class_id: Human Fighter
@@ -240,11 +241,29 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
         .write_d(258_200)
         .write_d(-3_100);
     client.send(move_pkt.finish(false));
+    let _move_echo = client.recv_until(0x01);
 
-    // Allow ticks, movement commits, and observer publish to accumulate metrics.
-    std::thread::sleep(Duration::from_millis(650));
-
-    let (status, json) = http_get_json(observer_port, "/observer/api/perf");
+    // Poll until ticks, movement commit, and observer publish populate all expected metrics.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (mut status, mut json) = http_get_json(observer_port, "/observer/api/perf");
+    while Instant::now() < deadline {
+        let subs = &json["subsystems"];
+        let ready = status == 200
+            && subs["tick_total"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["packets"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["sqlite_writes"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["npc_lifecycle"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["npc_day_night_spawns"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["combat_skills_effects"]["count"].as_u64().unwrap_or(0) > 0
+            && subs["observer"]["count"].as_u64().unwrap_or(0) > 0;
+        if ready {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let next = http_get_json(observer_port, "/observer/api/perf");
+        status = next.0;
+        json = next.1;
+    }
     drop(client);
     let _ = server.shutdown();
 
@@ -273,6 +292,18 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
         subs["npc_lifecycle"]["count"].as_u64().unwrap_or(0) > 0,
         "expected npc_lifecycle.count > 0, got {subs}"
     );
+    assert!(
+        subs["npc_day_night_spawns"]["count"].as_u64().unwrap_or(0) > 0,
+        "expected npc_day_night_spawns.count > 0, got {subs}"
+    );
+    assert!(
+        subs["combat_skills_effects"]["count"].as_u64().unwrap_or(0) > 0,
+        "expected combat_skills_effects.count > 0, got {subs}"
+    );
+    assert!(
+        subs["observer"]["count"].as_u64().unwrap_or(0) > 0,
+        "expected observer.count > 0, got {subs}"
+    );
     assert_eq!(
         subs["bots"]["count"].as_u64(),
         Some(0),
@@ -290,5 +321,54 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
         top.iter()
             .any(|row| row["opcode"] == "EnterWorld" && row["count"].as_u64().unwrap_or(0) > 0),
         "expected EnterWorld in topOpcodes, got {top:?}"
+    );
+}
+
+#[cfg(feature = "bots")]
+#[test]
+fn isolated_server_with_bots_enabled_records_bots_metric() {
+    let tmp = TempDirGuard::new("bots_enabled");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("repo root");
+
+    let mut cfg = ServerConfig::default();
+    cfg.runtime.data_dir = tmp.path().join("no_data_builtin");
+    cfg.storage.db_path = tmp.path().join("perf_bots.sqlite");
+    cfg.auth.hostname = "127.0.0.1".to_string();
+    cfg.auth.port = 0;
+    cfg.game.hostname = "127.0.0.1".to_string();
+    cfg.game.port = 0;
+    cfg.observer.enabled = true;
+    cfg.observer.hostname = "127.0.0.1".to_string();
+    cfg.observer.port = 0;
+    cfg.observer.static_dir = repo_root.join("src/WorldObserver/public");
+    cfg.bot_population.enabled = true;
+    cfg.bot_population.max_playing_population = 5;
+    cfg.runtime.tick_hz = 32;
+
+    let mut server = ServerRuntime::start(cfg).expect("start isolated ServerRuntime with bots");
+    let observer_port = server.observer_port().expect("observer port bound");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (mut status, mut json) = http_get_json(observer_port, "/observer/api/perf");
+    while Instant::now() < deadline {
+        if status == 200 && json["subsystems"]["bots"]["count"].as_u64().unwrap_or(0) > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let next = http_get_json(observer_port, "/observer/api/perf");
+        status = next.0;
+        json = next.1;
+    }
+    let _ = server.shutdown();
+
+    assert_eq!(status, 200, "unexpected HTTP status: {status}");
+    assert_eq!(json["botsEnabled"], true);
+    assert!(
+        json["subsystems"]["bots"]["count"].as_u64().unwrap_or(0) > 0,
+        "expected bots.count > 0 when bot_population.enabled = true, got {}",
+        json["subsystems"]
     );
 }

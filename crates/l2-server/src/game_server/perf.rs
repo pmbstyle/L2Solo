@@ -2,9 +2,14 @@
 //! Lightweight, allocation-free hot-path profiler for `l2-server`.
 //!
 //! Tracks fixed-window rolling latency samples (ring buffer of 256 microsecond
-//! observations) per subsystem and per decoded C4 request opcode. The collector
-//! uses a leaf-only `std::sync::Mutex` that is never held across `WorldState`,
-//! `WorldStore`, or I/O (including slow-tick stderr warnings).
+//! observations) per subsystem and per decoded C4 request opcode.
+//! [`PerfMetric::record_us`] is strictly zero-allocation;
+//! [`PerfCollector::record_packet`] allocates at most once per distinct static
+//! opcode key (when inserting into the opcode map);
+//! [`PerfCollector::snapshot_json`] allocates only after releasing the lock.
+//! The collector uses a leaf-only `std::sync::Mutex` that is never held
+//! across `WorldState`, `WorldStore`, or I/O (including slow-tick stderr
+//! warnings and JSON serialization).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -278,73 +283,63 @@ impl PerfCollector {
     }
 
     /// Produces the JSON payload exposed at `GET /observer/api/perf`.
+    ///
+    /// Copies immutable metric snapshots under the lock and releases the mutex
+    /// before sorting opcodes or allocating `serde_json::Value`.
     pub fn snapshot_json(&self, generated_at_ms: u64, bots_enabled: bool, tick_hz: u32) -> Value {
-        let (subsystems, mut opcodes, slow_ticks) = match self.state.lock() {
-            Ok(st) => {
-                let mut subs = Map::new();
-                subs.insert("tick_total".to_string(), st.tick_total.snapshot().to_json());
-                subs.insert("packets".to_string(), st.packets.snapshot().to_json());
-                subs.insert(
-                    "npc_day_night_spawns".to_string(),
-                    st.npc_day_night_spawns.snapshot().to_json(),
-                );
-                subs.insert(
-                    "npc_lifecycle".to_string(),
-                    st.npc_lifecycle.snapshot().to_json(),
-                );
-                subs.insert("npc_wander".to_string(), st.npc_wander.snapshot().to_json());
-                subs.insert(
-                    "combat_skills_effects".to_string(),
-                    st.combat_skills_effects.snapshot().to_json(),
-                );
-                subs.insert("geodata".to_string(), st.geodata.snapshot().to_json());
-                subs.insert(
-                    "sqlite_writes".to_string(),
-                    st.sqlite_writes.snapshot().to_json(),
-                );
-                subs.insert("observer".to_string(), st.observer.snapshot().to_json());
-                subs.insert("bots".to_string(), st.bots.snapshot().to_json());
-                let ops: Vec<(&'static str, PerfMetricSnapshot)> = st
-                    .opcodes
-                    .iter()
-                    .map(|(&name, metric)| (name, metric.snapshot()))
-                    .collect();
-                (subs, ops, st.slow_ticks)
-            }
-            Err(poisoned) => {
-                let st = poisoned.into_inner();
-                let mut subs = Map::new();
-                subs.insert("tick_total".to_string(), st.tick_total.snapshot().to_json());
-                subs.insert("packets".to_string(), st.packets.snapshot().to_json());
-                subs.insert(
-                    "npc_day_night_spawns".to_string(),
-                    st.npc_day_night_spawns.snapshot().to_json(),
-                );
-                subs.insert(
-                    "npc_lifecycle".to_string(),
-                    st.npc_lifecycle.snapshot().to_json(),
-                );
-                subs.insert("npc_wander".to_string(), st.npc_wander.snapshot().to_json());
-                subs.insert(
-                    "combat_skills_effects".to_string(),
-                    st.combat_skills_effects.snapshot().to_json(),
-                );
-                subs.insert("geodata".to_string(), st.geodata.snapshot().to_json());
-                subs.insert(
-                    "sqlite_writes".to_string(),
-                    st.sqlite_writes.snapshot().to_json(),
-                );
-                subs.insert("observer".to_string(), st.observer.snapshot().to_json());
-                subs.insert("bots".to_string(), st.bots.snapshot().to_json());
-                let ops: Vec<(&'static str, PerfMetricSnapshot)> = st
-                    .opcodes
-                    .iter()
-                    .map(|(&name, metric)| (name, metric.snapshot()))
-                    .collect();
-                (subs, ops, st.slow_ticks)
-            }
-        };
+        struct RawSnapshot {
+            tick_total: PerfMetricSnapshot,
+            packets: PerfMetricSnapshot,
+            npc_day_night_spawns: PerfMetricSnapshot,
+            npc_lifecycle: PerfMetricSnapshot,
+            npc_wander: PerfMetricSnapshot,
+            combat_skills_effects: PerfMetricSnapshot,
+            geodata: PerfMetricSnapshot,
+            sqlite_writes: PerfMetricSnapshot,
+            observer: PerfMetricSnapshot,
+            bots: PerfMetricSnapshot,
+            opcodes: Vec<(&'static str, PerfMetricSnapshot)>,
+            slow_ticks: u64,
+        }
 
+        let raw = self.with_state(|st| RawSnapshot {
+            tick_total: st.tick_total.snapshot(),
+            packets: st.packets.snapshot(),
+            npc_day_night_spawns: st.npc_day_night_spawns.snapshot(),
+            npc_lifecycle: st.npc_lifecycle.snapshot(),
+            npc_wander: st.npc_wander.snapshot(),
+            combat_skills_effects: st.combat_skills_effects.snapshot(),
+            geodata: st.geodata.snapshot(),
+            sqlite_writes: st.sqlite_writes.snapshot(),
+            observer: st.observer.snapshot(),
+            bots: st.bots.snapshot(),
+            opcodes: st
+                .opcodes
+                .iter()
+                .map(|(&name, metric)| (name, metric.snapshot()))
+                .collect(),
+            slow_ticks: st.slow_ticks,
+        });
+
+        let mut subsystems = Map::with_capacity(10);
+        subsystems.insert("tick_total".to_string(), raw.tick_total.to_json());
+        subsystems.insert("packets".to_string(), raw.packets.to_json());
+        subsystems.insert(
+            "npc_day_night_spawns".to_string(),
+            raw.npc_day_night_spawns.to_json(),
+        );
+        subsystems.insert("npc_lifecycle".to_string(), raw.npc_lifecycle.to_json());
+        subsystems.insert("npc_wander".to_string(), raw.npc_wander.to_json());
+        subsystems.insert(
+            "combat_skills_effects".to_string(),
+            raw.combat_skills_effects.to_json(),
+        );
+        subsystems.insert("geodata".to_string(), raw.geodata.to_json());
+        subsystems.insert("sqlite_writes".to_string(), raw.sqlite_writes.to_json());
+        subsystems.insert("observer".to_string(), raw.observer.to_json());
+        subsystems.insert("bots".to_string(), raw.bots.to_json());
+
+        let mut opcodes = raw.opcodes;
         opcodes.sort_unstable_by(|a, b| {
             b.1.total_ms
                 .total_cmp(&a.1.total_ms)
@@ -370,7 +365,7 @@ impl PerfCollector {
             "generatedAt": generated_at_ms,
             "tickHz": tick_hz,
             "slowTickThresholdMs": (self.slow_tick_threshold_us as f64) / 1000.0,
-            "slowTicks": slow_ticks,
+            "slowTicks": raw.slow_ticks,
             "botsEnabled": bots_enabled,
             "subsystems": Value::Object(subsystems),
             "topOpcodes": top_opcodes,
@@ -380,7 +375,7 @@ impl PerfCollector {
 
 #[inline]
 pub(super) fn elapsed_us(start: Instant) -> u64 {
-    start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64
+    u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]
@@ -476,5 +471,57 @@ mod tests {
         assert_eq!(top[0]["opcode"], "Op24");
         assert_eq!(top[19]["opcode"], "Op05");
         assert!(top[0]["total_ms"].as_f64().unwrap() > top[1]["total_ms"].as_f64().unwrap());
+    }
+
+    #[test]
+    fn all_subsystems_record_independently_with_positive_controls() {
+        let perf = PerfCollector::new(32);
+        let t0 = Instant::now();
+        let _ = perf.record_tick_total_at(100, &[], t0);
+        perf.record_packet("MoveToLocation", 200);
+        perf.record_npc_day_night_spawns_us(300);
+        perf.record_npc_lifecycle_us(400);
+        perf.record_npc_wander_us(500);
+        perf.record_combat_skills_effects_us(600);
+        perf.record_geodata_us(700);
+        perf.record_sqlite_write_us(800);
+        perf.record_observer_us(900);
+        perf.record_bots_us(1_000);
+
+        let snap = perf.snapshot_json(5_000, true, 32);
+        let subs = snap["subsystems"].as_object().expect("subsystems object");
+        assert_eq!(subs.len(), 10);
+
+        let expected = [
+            ("tick_total", 0.1),
+            ("packets", 0.2),
+            ("npc_day_night_spawns", 0.3),
+            ("npc_lifecycle", 0.4),
+            ("npc_wander", 0.5),
+            ("combat_skills_effects", 0.6),
+            ("geodata", 0.7),
+            ("sqlite_writes", 0.8),
+            ("observer", 0.9),
+            ("bots", 1.0),
+        ];
+        for (name, total_ms) in expected {
+            let entry = &subs[name];
+            assert_eq!(entry["count"], 1, "{name} count mismatch");
+            assert!(
+                (entry["total_ms"].as_f64().unwrap() - total_ms).abs() < 1e-9,
+                "{name} total_ms mismatch: got {}, expected {total_ms}",
+                entry["total_ms"]
+            );
+            assert!(
+                (entry["last_ms"].as_f64().unwrap() - total_ms).abs() < 1e-9,
+                "{name} last_ms mismatch"
+            );
+        }
+
+        let top = snap["topOpcodes"].as_array().expect("topOpcodes array");
+        assert_eq!(top.len(), 1);
+        assert_eq!(top[0]["opcode"], "MoveToLocation");
+        assert_eq!(top[0]["count"], 1);
+        assert!((top[0]["total_ms"].as_f64().unwrap() - 0.2).abs() < 1e-9);
     }
 }
