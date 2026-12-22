@@ -1,0 +1,15 @@
+#![forbid(unsafe_code)]
+//! Unified Layer 1 (Base C4 Game, 0 bots) verifier crate.
+//!
+//! Provides deterministic checks across all 4 pillars of Base C4 verification,
+//! a reusable isolated zero-bot `ServerHarness`, and a typed `C4WireClient`
+//! built directly over `l2-c4-protocol` with zero bot-crate dependencies.
+
+pub mod checker;
+pub mod cli;
+pub mod perf;
+pub mod registry;
+pub mod report;
+pub mod selftest;
+pub mod server_harness;
+pub mod wire_client;

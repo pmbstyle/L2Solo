@@ -334,6 +334,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-base-c4-verifier"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "l2-bot-ai-core"
 version = "0.1.0"
 

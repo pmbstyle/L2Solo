@@ -1,0 +1,1449 @@
+//! Self-tests (all 6 pure positive + negative control groups) matching `scripts/verify-base-c4.mjs`.
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::checker::{
+    check_bot_crate_exclusion, evaluate_formal_status, parse_conformance_report,
+    resolve_default_tmp_base_from, resolve_formal_skill_dir_from, resolve_lake_bin_from,
+    BuildCheckResult, CommandOutcome, ConformanceReportResult, FormalCheckResult,
+    FormalChecksResult, FormalDiscovered, FormalStatusInput, Pillar1Result, RuntimeWiring,
+    BOT_CRATES,
+};
+use crate::cli::parse_args;
+use crate::perf::{validate_perf_snapshot, LivePerfResult, PerfMetrics};
+use crate::registry::{base_c4_subsystems, validate_subsystem_registry, RegistryCounts, RegistryValidation};
+use crate::report::{format_human_report, FullReport, Pillar3, Pillars, ReportOptions};
+
+/// JSON output returned by `--selftest`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SelfTestResult {
+    pub ok: bool,
+    pub passed: usize,
+    pub checks: Vec<String>,
+}
+
+fn check(name: &str, checks: &mut Vec<String>, f: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    f().map_err(|e| format!("{name}: {e}"))?;
+    checks.push(name.to_string());
+    Ok(())
+}
+
+fn base_valid_conformance() -> Value {
+    json!({
+        "summary": {
+            "rules": {
+                "total": 2,
+                "byStatus": { "pass": 2, "fail": 0, "unsupported": 0, "not-executed": 0 }
+            },
+            "blocking": {
+                "configured": true,
+                "status": "pass",
+                "violations": 0,
+                "existingTestsPass": true,
+                "rules": 2
+            }
+        },
+        "rules": [
+            { "ruleId": "a.ok", "status": "pass" },
+            { "ruleId": "b.ok", "status": "pass" }
+        ]
+    })
+}
+
+/// Runs all 6 self-test groups (positive and negative controls) without spawning cargo or a server.
+pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
+    let mut checks = Vec::new();
+
+    // 1. check_bot_crate_exclusion: clean + path annotation + empty + leaked crates.
+    check("checkBotCrateExclusion.clean_and_annotations", &mut checks, || {
+        let clean = [
+            "l2-server v0.1.0 (/work/l2-wish-core-check/crates/l2-server)",
+            "├── l2-c4-protocol v0.1.0",
+            "├── l2-party-core v0.1.0",
+            "├── l2-clan-core v0.1.0",
+            "├── my-l2-wish-core-helper v0.1.0",
+            "└── l2-hot-combat-core v0.1.0",
+        ]
+        .join("\n");
+        let res = check_bot_crate_exclusion(&clean);
+        if !res.ok {
+            return Err(format!("expected ok=true, got error={:?}", res.error));
+        }
+        if !res.leaked_crates.is_empty() {
+            return Err(format!("expected no leaks, got {:?}", res.leaked_crates));
+        }
+        if res.checked_crates.len() != 13 {
+            return Err(format!("expected 13 checked crates, got {}", res.checked_crates.len()));
+        }
+        Ok(())
+    })?;
+
+    check("checkBotCrateExclusion.empty_and_leaked_crates", &mut checks, || {
+        if check_bot_crate_exclusion("").ok {
+            return Err("empty output must fail".to_string());
+        }
+        if check_bot_crate_exclusion("no matching root here").ok {
+            return Err("missing root must fail".to_string());
+        }
+        let dirty = [
+            "l2-server v0.1.0",
+            "├── l2-bot-party-core v0.1.0",
+            "├── l2-bot-ai-planning-core v0.1.0",
+            "├── l2-cold-resolver-core v0.1.0",
+            "├── l2-wish-core v0.1.0",
+            "└── l2-wish-verified v0.1.0",
+        ]
+        .join("\n");
+        let res = check_bot_crate_exclusion(&dirty);
+        if res.ok {
+            return Err("dirty tree must fail".to_string());
+        }
+        let expected = vec![
+            "l2-bot-ai-planning-core",
+            "l2-bot-party-core",
+            "l2-cold-resolver-core",
+            "l2-wish-core",
+            "l2-wish-verified",
+        ];
+        if res.leaked_crates != expected {
+            return Err(format!("expected leaks {expected:?}, got {:?}", res.leaked_crates));
+        }
+        Ok(())
+    })?;
+
+    // 2. parse_conformance_report: synthetic positive + strict negative + real committed JSON.
+    check("parseConformanceReport.synthetic_pass", &mut checks, || {
+        let sample = json!({
+            "summary": {
+                "rules": {
+                    "total": 4,
+                    "byStatus": { "pass": 2, "fail": 0, "unsupported": 1, "not-executed": 1 }
+                },
+                "blocking": {
+                    "configured": true,
+                    "status": "pass",
+                    "violations": 0,
+                    "existingTestsPass": true,
+                    "rules": 2,
+                    "runtimeWiring": { "total": 2, "runtimeWired": 2, "coreOnly": 0, "dataOnly": 0 }
+                },
+                "oracleVectors": { "coverage": { "combinedLowerBoundPct": 90.5 } }
+            },
+            "rules": [
+                { "ruleId": "a.one", "status": "pass" },
+                { "ruleId": "b.two", "status": "pass" },
+                { "ruleId": "z.unsupported", "status": "unsupported" },
+                { "ruleId": "c.not_exec", "status": "not-executed" }
+            ]
+        });
+        let res = parse_conformance_report(&sample, false);
+        if !res.ok || res.total != Some(4) || res.pass != 2 || res.fail != 0 {
+            return Err(format!("unexpected result: {res:?}"));
+        }
+        if res.unsupported_count != 1 || res.not_executed_count != 1 {
+            return Err(format!("unexpected counts: {res:?}"));
+        }
+        if res.unsupported_rules != vec!["z.unsupported"]
+            || res.not_executed_rules != vec!["c.not_exec"]
+            || !res.blocking_pass
+            || res.runtime_wiring.runtime_wired != 2
+        {
+            return Err(format!("unexpected details: {res:?}"));
+        }
+        Ok(())
+    })?;
+
+    check("parseConformanceReport.strict_negative_controls", &mut checks, || {
+        let mut no_blocking = base_valid_conformance();
+        no_blocking["summary"].as_object_mut().unwrap().remove("blocking");
+        if parse_conformance_report(&no_blocking, false).ok {
+            return Err("missing summary.blocking must fail".to_string());
+        }
+
+        let mut no_configured = base_valid_conformance();
+        no_configured["summary"]["blocking"].as_object_mut().unwrap().remove("configured");
+        if parse_conformance_report(&no_configured, false).ok {
+            return Err("missing summary.blocking.configured must fail".to_string());
+        }
+
+        let mut bad_existing = base_valid_conformance();
+        bad_existing["summary"]["blocking"]["existingTestsPass"] = json!("true");
+        if parse_conformance_report(&bad_existing, false).ok {
+            return Err("non-boolean existingTestsPass must fail".to_string());
+        }
+
+        let mut dup_rule = base_valid_conformance();
+        dup_rule["rules"][1]["ruleId"] = json!("a.ok");
+        if parse_conformance_report(&dup_rule, false).ok {
+            return Err("duplicate ruleId must fail".to_string());
+        }
+
+        let mut mismatch = base_valid_conformance();
+        mismatch["summary"]["rules"]["byStatus"]["pass"] = json!(1);
+        if parse_conformance_report(&mismatch, false).ok {
+            return Err("byStatus mismatch must fail".to_string());
+        }
+
+        let mut zero_total = base_valid_conformance();
+        zero_total["summary"]["rules"]["total"] = json!(0);
+        zero_total["rules"] = json!([]);
+        zero_total["summary"]["rules"]["byStatus"]["pass"] = json!(0);
+        if parse_conformance_report(&zero_total, false).ok {
+            return Err("zero total must fail".to_string());
+        }
+
+        let mut advisory_fail = base_valid_conformance();
+        advisory_fail["rules"][1]["status"] = json!("fail");
+        advisory_fail["summary"]["rules"]["byStatus"]["pass"] = json!(1);
+        advisory_fail["summary"]["rules"]["byStatus"]["fail"] = json!(1);
+        let res_adv = parse_conformance_report(&advisory_fail, false);
+        if !res_adv.ok
+            || res_adv.fail != 1
+            || res_adv.advisory_failures != 1
+            || res_adv.advisory_ok
+            || res_adv.failed_rules != vec!["b.ok"]
+        {
+            return Err(format!("unexpected advisory fail handling: {res_adv:?}"));
+        }
+        if parse_conformance_report(&advisory_fail, true).ok {
+            return Err("failOnAdvisoryFailure=true must fail on advisory failure".to_string());
+        }
+
+        let mut blocking_fail = base_valid_conformance();
+        blocking_fail["summary"]["blocking"]["status"] = json!("fail");
+        let res_blk = parse_conformance_report(&blocking_fail, false);
+        if res_blk.ok || res_blk.blocking_pass {
+            return Err("blocking status=fail must fail".to_string());
+        }
+
+        if parse_conformance_report(&json!({ "summary": {} }), false).ok {
+            return Err("missing rules array must fail".to_string());
+        }
+        Ok(())
+    })?;
+
+    check("parseConformanceReport.real_report_sum", &mut checks, || {
+        let real_path = repo_root
+            .join("verification")
+            .join("c4")
+            .join("conformance")
+            .join("conformance-report.json");
+        let raw = fs::read_to_string(&real_path)
+            .map_err(|e| format!("failed reading {}: {e}", real_path.display()))?;
+        let val: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        let res = parse_conformance_report(&val, false);
+        if !res.ok {
+            return Err(format!("real conformance report failed: {}", res.errors.join("; ")));
+        }
+        if !res.blocking_pass {
+            return Err("real conformance report blockingPass must be true".to_string());
+        }
+        if Some(res.pass + res.fail + res.unsupported_count + res.not_executed_count) != res.total {
+            return Err("real conformance report status sum mismatch".to_string());
+        }
+        if res.unsupported_rules.len() as i64 != res.unsupported_count
+            || res.not_executed_rules.len() as i64 != res.not_executed_count
+        {
+            return Err("real conformance report rule list length mismatch".to_string());
+        }
+        Ok(())
+    })?;
+
+    // 3. evaluate_formal_status & env resolvers & CLI --out validation.
+    check("evaluateFormalStatus.matrix_and_env", &mut checks, || {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
+        let empty = HashMap::new();
+        if resolve_formal_skill_dir_from(&empty, &cwd).is_some() {
+            return Err("unset FORMAL_VERIFY_SKILL_DIR must return None".to_string());
+        }
+        let mut env_skill = HashMap::new();
+        env_skill.insert("FORMAL_VERIFY_SKILL_DIR".to_string(), "rel/skill".to_string());
+        if resolve_formal_skill_dir_from(&env_skill, &cwd) != Some(cwd.join("rel/skill")) {
+            return Err("relative FORMAL_VERIFY_SKILL_DIR mismatch".to_string());
+        }
+        if resolve_default_tmp_base_from(&empty, &cwd) != std::env::temp_dir() {
+            return Err("default TMPDIR must match std::env::temp_dir()".to_string());
+        }
+        let mut env_tmp = HashMap::new();
+        env_tmp.insert("TMPDIR".to_string(), "rel/tmp".to_string());
+        if resolve_default_tmp_base_from(&env_tmp, &cwd) != cwd.join("rel/tmp") {
+            return Err("relative TMPDIR mismatch".to_string());
+        }
+        if resolve_lake_bin_from(&empty, &cwd) != "lake" {
+            return Err("default LAKE_BIN must be 'lake'".to_string());
+        }
+        let mut env_lake = HashMap::new();
+        env_lake.insert("LAKE_BIN".to_string(), "custom-lake".to_string());
+        if resolve_lake_bin_from(&env_lake, &cwd) != "custom-lake" {
+            return Err("custom LAKE_BIN mismatch".to_string());
+        }
+        env_lake.insert("LAKE_BIN".to_string(), "bin/lake".to_string());
+        if resolve_lake_bin_from(&env_lake, &cwd) != cwd.join("bin/lake").to_string_lossy() {
+            return Err("relative LAKE_BIN mismatch".to_string());
+        }
+
+        let missing = evaluate_formal_status(&FormalStatusInput {
+            name: "kani",
+            skill_dir_exists: false,
+            missing_skill_reason: "Set FORMAL_VERIFY_SKILL_DIR to run external Kani/TLA+ verification",
+            scripts_present: false,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: None,
+        });
+        if missing.status != "SKIPPED/UNAVAILABLE" || !missing.reason.contains("FORMAL_VERIFY_SKILL_DIR") {
+            return Err(format!("missing skill dir mismatch: {missing:?}"));
+        }
+
+        let skipped = evaluate_formal_status(&FormalStatusInput::skipped("tla"));
+        if skipped.status != "SKIPPED/UNAVAILABLE" {
+            return Err(format!("skip_formal mismatch: {skipped:?}"));
+        }
+
+        let exit3_out = CommandOutcome {
+            exit_code: 3,
+            stdout: String::new(),
+            stderr: "kani binary missing".to_string(),
+        };
+        let exit3 = evaluate_formal_status(&FormalStatusInput {
+            name: "kani",
+            skill_dir_exists: true,
+            missing_skill_reason: "",
+            scripts_present: true,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: Some(&exit3_out),
+        });
+        if exit3.status != "SKIPPED/UNAVAILABLE" {
+            return Err(format!("exit 3 must yield SKIPPED/UNAVAILABLE, got {exit3:?}"));
+        }
+
+        let pass_out = CommandOutcome {
+            exit_code: 0,
+            stdout: "SUMMARY 5 of 5 harnesses passed\n".to_string(),
+            stderr: String::new(),
+        };
+        let pass = evaluate_formal_status(&FormalStatusInput {
+            name: "kani",
+            skill_dir_exists: true,
+            missing_skill_reason: "",
+            scripts_present: true,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: Some(&pass_out),
+        });
+        if pass.status != "PASS" || pass.summary.as_deref() != Some("SUMMARY 5 of 5 harnesses passed") {
+            return Err(format!("pass mismatch: {pass:?}"));
+        }
+
+        let fail_out = CommandOutcome {
+            exit_code: 1,
+            stdout: "SUMMARY invariant violated\n".to_string(),
+            stderr: String::new(),
+        };
+        let fail = evaluate_formal_status(&FormalStatusInput {
+            name: "tla",
+            skill_dir_exists: true,
+            missing_skill_reason: "",
+            scripts_present: true,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: Some(&fail_out),
+        });
+        if fail.status != "FAIL" {
+            return Err(format!("fail mismatch: {fail:?}"));
+        }
+
+        let masked_out = CommandOutcome {
+            exit_code: 1,
+            stdout: "OK: 0 Lean linter warnings\n".to_string(),
+            stderr: "error: axiom audit failed\n".to_string(),
+        };
+        let masked_fail = evaluate_formal_status(&FormalStatusInput {
+            name: "lean-c4-spec",
+            skill_dir_exists: true,
+            missing_skill_reason: "",
+            scripts_present: true,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: Some(&masked_out),
+        });
+        if masked_fail.status != "FAIL" || masked_fail.reason != "error: axiom audit failed" {
+            return Err(format!("masked fail mismatch: {masked_fail:?}"));
+        }
+
+        if parse_args(["--out", ""], &cwd).is_ok() {
+            return Err("empty --out must fail".to_string());
+        }
+        if parse_args(["--out", "   "], &cwd).is_ok() {
+            return Err("whitespace --out must fail".to_string());
+        }
+        Ok(())
+    })?;
+
+    // 4. validate_subsystem_registry: real registry + negative controls.
+    check("validateSubsystemRegistry.real_and_negative", &mut checks, || {
+        let subsystems = base_c4_subsystems();
+        let ok_res = validate_subsystem_registry(&subsystems, repo_root);
+        if !ok_res.ok || ok_res.counts.total != 8 {
+            return Err(format!("real registry invalid: {}", ok_res.errors.join("; ")));
+        }
+        let mut bad_status = subsystems.clone();
+        bad_status[0].status = "maybe".to_string();
+        if validate_subsystem_registry(&bad_status, repo_root).ok {
+            return Err("invalid status must fail".to_string());
+        }
+        let mut missing_script = subsystems.clone();
+        missing_script[0].live_oracles = vec!["scripts/does-not-exist-oracle.js".to_string()];
+        if validate_subsystem_registry(&missing_script, repo_root).ok {
+            return Err("missing oracle script must fail".to_string());
+        }
+        let missing_group = &subsystems[1..];
+        if validate_subsystem_registry(missing_group, repo_root).ok {
+            return Err("missing required group must fail".to_string());
+        }
+        Ok(())
+    })?;
+
+    // 5. validate_perf_snapshot: positive + negative controls.
+    check("validatePerfSnapshot.positive_and_negative", &mut checks, || {
+        let valid = json!({
+            "botsEnabled": false,
+            "tickHz": 20,
+            "slowTicks": 0,
+            "subsystems": {
+                "bots": { "count": 0, "avg_ms": 0, "p95_ms": 0, "max_ms": 0 },
+                "tick_total": { "count": 42, "avg_ms": 0.45, "p95_ms": 1.2, "max_ms": 2.8 }
+            }
+        });
+        let ok_res = validate_perf_snapshot(&valid);
+        let metrics = ok_res.metrics.as_ref().ok_or("expected metrics")?;
+        if !ok_res.ok || metrics.bots_count != Some(0) || metrics.tick_count != Some(42) || metrics.p95_ms != Some(1.2) {
+            return Err(format!("unexpected valid perf snapshot result: {ok_res:?}"));
+        }
+
+        let mut bots_true = valid.clone();
+        bots_true["botsEnabled"] = json!(true);
+        if validate_perf_snapshot(&bots_true).ok {
+            return Err("botsEnabled=true must fail".to_string());
+        }
+        let mut no_bots_flag = valid.clone();
+        no_bots_flag.as_object_mut().unwrap().remove("botsEnabled");
+        if validate_perf_snapshot(&no_bots_flag).ok {
+            return Err("missing botsEnabled must fail".to_string());
+        }
+        let mut with_bots = valid.clone();
+        with_bots["subsystems"]["bots"]["count"] = json!(3);
+        if validate_perf_snapshot(&with_bots).ok {
+            return Err("bots.count=3 must fail".to_string());
+        }
+        let mut zero_ticks = valid.clone();
+        zero_ticks["subsystems"]["tick_total"]["count"] = json!(0);
+        if validate_perf_snapshot(&zero_ticks).ok {
+            return Err("tick_total.count=0 must fail".to_string());
+        }
+        let mut null_lat = valid.clone();
+        null_lat["subsystems"]["tick_total"]["avg_ms"] = Value::Null;
+        null_lat["subsystems"]["tick_total"]["p95_ms"] = json!("Infinity");
+        let null_res = validate_perf_snapshot(&null_lat);
+        let nm = null_res.metrics.as_ref().ok_or("expected metrics on null latency")?;
+        if null_res.ok || nm.avg_ms.is_some() || nm.p95_ms.is_some() {
+            return Err(format!("null latency must fail cleanly: {null_res:?}"));
+        }
+        Ok(())
+    })?;
+
+    // 6. format_human_report: null-safe formatting and error surfacing.
+    check("formatHumanReport.null_latency_and_errors", &mut checks, || {
+        let fake_report = FullReport {
+            schema_version: 1,
+            generated_at: "2026-01-01T00:00:00.000Z".to_string(),
+            overall_status: "FAIL".to_string(),
+            options: ReportOptions {
+                skip_live: false,
+                skip_formal: true,
+            },
+            pillars: Pillars {
+                build: BuildCheckResult {
+                    status: "FAIL".to_string(),
+                    build_ok: false,
+                    build_args: Vec::new(),
+                    build_duration_ms: 0,
+                    binary_path: String::new(),
+                    bot_crate_check: crate::checker::BotCrateCheck {
+                        ok: false,
+                        leaked_crates: Vec::new(),
+                        checked_crates: BOT_CRATES.iter().map(|s| (*s).to_string()).collect(),
+                        error: Some("cargo tree output did not contain l2-server".to_string()),
+                    },
+                    verifier_bot_crate_check: None,
+                    error: Some("cargo tree output did not contain l2-server".to_string()),
+                },
+                pillar1: Pillar1Result {
+                    status: "FAIL".to_string(),
+                    conformance: ConformanceReportResult {
+                        ok: false,
+                        errors: vec!["conformance report has 1 failing rule(s)".to_string()],
+                        total: Some(4),
+                        pass: 3,
+                        fail: 1,
+                        advisory_ok: false,
+                        advisory_failures: 1,
+                        failed_rules: vec!["x.bad".to_string()],
+                        unsupported_count: 0,
+                        not_executed_count: 0,
+                        unsupported_rules: Vec::new(),
+                        not_executed_rules: Vec::new(),
+                        blocking_pass: false,
+                        blocking_rules: 2,
+                        runtime_wiring: RuntimeWiring {
+                            total: 2,
+                            runtime_wired: 2,
+                            core_only: 0,
+                            data_only: 0,
+                        },
+                        union_coverage_pct: None,
+                    },
+                    lean: FormalCheckResult {
+                        name: "lean-c4-spec".to_string(),
+                        status: "SKIPPED/UNAVAILABLE".to_string(),
+                        reason: "Skipped via --skip-formal".to_string(),
+                        summary: None,
+                        exit_code: None,
+                    },
+                },
+                formal: FormalChecksResult {
+                    status: "SKIPPED/UNAVAILABLE".to_string(),
+                    runner_configured: false,
+                    discovered: FormalDiscovered::default(),
+                    kani: vec![FormalCheckResult {
+                        name: "kani".to_string(),
+                        status: "SKIPPED/UNAVAILABLE".to_string(),
+                        reason: "Skipped".to_string(),
+                        summary: None,
+                        exit_code: None,
+                    }],
+                    tla: vec![FormalCheckResult {
+                        name: "tla".to_string(),
+                        status: "SKIPPED/UNAVAILABLE".to_string(),
+                        reason: "Skipped".to_string(),
+                        summary: None,
+                        exit_code: None,
+                    }],
+                },
+                pillar3: Pillar3 {
+                    registry_validation: RegistryValidation {
+                        ok: true,
+                        errors: Vec::new(),
+                        counts: RegistryCounts {
+                            total: 8,
+                            verified: 0,
+                            partial: 8,
+                            unchecked: 0,
+                        },
+                    },
+                    subsystems: base_c4_subsystems(),
+                    live_perf: LivePerfResult {
+                        status: "FAIL".to_string(),
+                        reason: None,
+                        errors: vec![
+                            "subsystems.tick_total.p95_ms must be a finite non-negative number"
+                                .to_string(),
+                        ],
+                        metrics: Some(PerfMetrics {
+                            tick_count: Some(10),
+                            avg_ms: None,
+                            p95_ms: None,
+                            max_ms: None,
+                            bots_count: Some(0),
+                            slow_ticks: None,
+                            tick_hz: None,
+                            bots_enabled: Some(false),
+                        }),
+                        observe_ms: None,
+                    },
+                },
+            },
+        };
+        let text = format_human_report(&fake_report);
+        for needle in [
+            "avg=n/ams, p95=n/ams, max=n/ams",
+            "subsystems.tick_total.p95_ms must be a finite non-negative number",
+            "conformance report has 1 failing rule(s)",
+            "Conformance Blocking: FAIL",
+            "cargo tree output did not contain l2-server",
+        ] {
+            if !text.contains(needle) {
+                return Err(format!("missing expected text '{needle}' in report:\n{text}"));
+            }
+        }
+        Ok(())
+    })?;
+
+    Ok(SelfTestResult {
+        ok: true,
+        passed: checks.len(),
+        checks,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::checker::check_bot_crate_exclusion_for;
+    use crate::perf::parse_http_response;
+    use crate::server_harness::ServerHarness;
+    use crate::wire_client::{
+        decode_char_info, decode_char_select_info, decode_die, decode_items_list,
+        decode_macro_list, decode_npc_html_message, decode_npc_info, decode_revive,
+        decode_shortcut_init, decode_status_update, decode_system_message, decode_user_info,
+        rsa_encrypt_login_block, rsa_mod_pow_raw, scramble_rsa_modulus, unscramble_rsa_modulus,
+        C4WireClient, DecodeError, SysMsgParam, GAME_PROTOCOL_VERSION, LOGIN_PROTOCOL_VERSION,
+        RSA_MODULUS_BYTES,
+    };
+    use l2_c4_protocol::economy_responses::encode_items_list;
+    use l2_c4_protocol::entity_responses::{
+        encode_char_info, encode_char_select_info, encode_npc_info, encode_user_info,
+        CHAR_INFO_INTS_LEN, CHAR_SELECT_INT_STRIDE, NPC_INFO_INTS_LEN, USER_INFO_INTS_LEN,
+    };
+    use l2_c4_protocol::framing::frame_packet;
+    use l2_c4_protocol::game_responses::{
+        encode_cipher_init, encode_console_text, encode_die, encode_revive, encode_status_update,
+        ConsoleParam,
+    };
+    use l2_c4_protocol::social_responses::{
+        encode_macro_list, encode_npc_html, encode_shortcut_init, MacroCommandEntry,
+        MacroPacketEntry,
+    };
+    use l2_c4_protocol::wire::PacketReader;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn selftest_passes_against_workspace_root() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("workspace root");
+        let res = run_selftest(root).expect("selftest must pass");
+        assert!(res.ok);
+        assert_eq!(res.passed, 9);
+    }
+
+    #[test]
+    fn cli_rejects_bad_flags_and_accepts_valid_flags() {
+        let cwd = Path::new("/tmp");
+        assert!(parse_args(["--unknown"], cwd).is_err());
+        assert!(parse_args(["--out"], cwd).is_err());
+        assert!(parse_args(["--out", "  "], cwd).is_err());
+        let opts = parse_args(["--json", "--skip-live", "--skip-formal", "--out", "r.json"], cwd).unwrap();
+        assert!(opts.json);
+        assert!(opts.skip_live);
+        assert!(opts.skip_formal);
+        assert_eq!(opts.out, Some(cwd.join("r.json")));
+    }
+
+    #[test]
+    fn http_response_parser_handles_content_length_chunked_and_eof() {
+        let cl = b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}";
+        let (code, body) = parse_http_response(cl).unwrap();
+        assert_eq!(code, 200);
+        assert_eq!(body, b"{\"ok\":true}");
+
+        let ch = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        let (code, body) = parse_http_response(ch).unwrap();
+        assert_eq!(code, 200);
+        assert_eq!(body, b"hello world");
+
+        let eof = b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\nmissing";
+        let (code, body) = parse_http_response(eof).unwrap();
+        assert_eq!(code, 404);
+        assert_eq!(body, b"missing");
+
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nNoHeaderEnd").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n").is_err());
+    }
+
+    #[test]
+    fn verifier_bot_exclusion_and_extra_negative_controls() {
+        let ok_tree = "l2-base-c4-verifier v0.1.0 (/work/l2-wish-core/x)\n└── l2-c4-protocol v0.1.0\n";
+        assert!(check_bot_crate_exclusion_for(ok_tree, "l2-base-c4-verifier").ok);
+        let dirty_tree = "l2-base-c4-verifier v0.1.0\n└── l2-wish-verified v0.1.0\n";
+        assert!(!check_bot_crate_exclusion_for(dirty_tree, "l2-base-c4-verifier").ok);
+
+        let mut bad_violations = base_valid_conformance();
+        bad_violations["summary"]["blocking"]["violations"] = json!(2);
+        assert!(!parse_conformance_report(&bad_violations, false).ok);
+
+        let mut bad_existing = base_valid_conformance();
+        bad_existing["summary"]["blocking"]["existingTestsPass"] = json!(false);
+        assert!(!parse_conformance_report(&bad_existing, false).ok);
+
+        let neg_lat = json!({
+            "botsEnabled": false,
+            "subsystems": {
+                "bots": { "count": 0 },
+                "tick_total": { "count": 5, "avg_ms": -0.1, "p95_ms": 0.1, "max_ms": "bad" }
+            }
+        });
+        assert!(!validate_perf_snapshot(&neg_lat).ok);
+    }
+
+    #[test]
+    fn rsa_scramble_and_encrypt_roundtrip_with_known_1024_keypair() {
+        // Test keypair matching standard L2 C4 raw RSA (e = 65537).
+        let modulus: [u8; RSA_MODULUS_BYTES] = [
+            0xe4, 0xf1, 0x8d, 0xfb, 0x10, 0xbc, 0xca, 0x9f, 0x6c, 0x3e, 0xc4, 0x79, 0x3a, 0x39,
+            0x70, 0xea, 0x61, 0x76, 0x5a, 0x2d, 0x5b, 0xf9, 0xfd, 0x2a, 0x59, 0x5b, 0x26, 0xeb,
+            0x7c, 0xe7, 0xc3, 0xb9, 0x2e, 0x91, 0x6b, 0x9d, 0x4e, 0x84, 0x02, 0xe2, 0x16, 0xe9,
+            0xb0, 0xbf, 0x70, 0x38, 0xbf, 0xff, 0xfe, 0x90, 0x50, 0x00, 0x0c, 0x89, 0x35, 0xf1,
+            0xe1, 0x2d, 0x6a, 0xf7, 0x57, 0xaf, 0x87, 0x3a, 0xf7, 0x98, 0x3e, 0x5c, 0xd6, 0x00,
+            0xf2, 0x0c, 0x8d, 0x84, 0xb8, 0x35, 0x09, 0x0d, 0x24, 0xb4, 0xe1, 0xf8, 0x2b, 0xef,
+            0xc4, 0xb6, 0x55, 0xba, 0x93, 0xfd, 0xe8, 0x72, 0xe7, 0x84, 0xe6, 0x23, 0x96, 0x50,
+            0x8d, 0xa0, 0x86, 0x5b, 0x86, 0x3b, 0xe1, 0x78, 0x52, 0xc8, 0xbf, 0x5e, 0xe3, 0xdd,
+            0x45, 0x07, 0xdf, 0xf6, 0x08, 0x61, 0x20, 0x69, 0x1d, 0x8e, 0xcd, 0x91, 0x08, 0x78,
+            0x61, 0xdf,
+        ];
+        let priv_exp: [u8; RSA_MODULUS_BYTES] = [
+            0x54, 0xec, 0x5d, 0x54, 0x42, 0x13, 0x25, 0xbe, 0x19, 0x32, 0xf7, 0x42, 0x58, 0x9c,
+            0xb2, 0x0b, 0xde, 0xf7, 0x3d, 0xe0, 0x11, 0x7c, 0x1b, 0xb2, 0xb7, 0xce, 0x9e, 0x13,
+            0x40, 0x13, 0xe0, 0x80, 0x32, 0x8b, 0xf2, 0xb5, 0x39, 0x48, 0xb2, 0xa1, 0x17, 0x0a,
+            0xbc, 0x6b, 0x66, 0xbf, 0x46, 0x49, 0x39, 0x2e, 0x62, 0xde, 0x81, 0xc7, 0xeb, 0xe0,
+            0xbb, 0x3c, 0x53, 0xaf, 0x48, 0x31, 0x6e, 0x21, 0x77, 0x9c, 0xcf, 0xba, 0xa2, 0x4f,
+            0x38, 0x12, 0xa9, 0xd3, 0x8e, 0xfe, 0xe2, 0x08, 0xbd, 0x0c, 0x91, 0xb0, 0x21, 0xe8,
+            0xf7, 0x07, 0x08, 0x1f, 0x65, 0x26, 0x3b, 0x02, 0xb5, 0x76, 0x3e, 0xbd, 0xd0, 0x5f,
+            0x15, 0xb8, 0xb5, 0x2e, 0xa7, 0xcb, 0x62, 0xd2, 0xdd, 0xb0, 0x61, 0x02, 0x97, 0xb8,
+            0xe5, 0x1e, 0x05, 0x7c, 0x52, 0xcb, 0x83, 0x3e, 0xfb, 0x2a, 0x26, 0x2e, 0x96, 0xd1,
+            0xd6, 0xa1,
+        ];
+        let scrambled = scramble_rsa_modulus(&modulus);
+        assert_ne!(scrambled, modulus);
+        assert_eq!(unscramble_rsa_modulus(&scrambled), modulus);
+
+        // Pinned byte-vector control for unscramble_rsa_modulus on sequential bytes.
+        let mut seq = [0u8; RSA_MODULUS_BYTES];
+        for (i, b) in seq.iter_mut().enumerate() {
+            *b = i as u8;
+        }
+        let unscrambled_seq = unscramble_rsa_modulus(&seq);
+        assert_eq!(unscrambled_seq[0..4], [0x40, 0x40, 0x40, 0x40]);
+        assert_eq!(unscrambled_seq[0x0d..0x11], [0x79, 0x7b, 0x79, 0x67]);
+        assert_eq!(unscrambled_seq[0x4d..0x51], [0x40, 0x41, 0x42, 0x43]);
+        assert_eq!(scramble_rsa_modulus(&unscrambled_seq), seq);
+
+        assert_eq!(LOGIN_PROTOCOL_VERSION, 0x0000_C621);
+        assert_eq!(GAME_PROTOCOL_VERSION, 656);
+
+        let ct = rsa_encrypt_login_block(&modulus, "headless_1", "secret_pw").unwrap();
+        let pt = rsa_mod_pow_raw(&ct, &priv_exp, &modulus).unwrap();
+        assert_eq!(&pt[0x62..0x62 + 10], b"headless_1");
+        assert_eq!(pt[0x62 + 10], 0);
+        assert_eq!(&pt[0x70..0x70 + 9], b"secret_pw");
+        assert_eq!(pt[0x70 + 9], 0);
+
+        assert!(rsa_encrypt_login_block(&modulus, "", "pw").is_err());
+        assert!(rsa_encrypt_login_block(&modulus, "too_long_username_15", "pw").is_err());
+    }
+
+    #[test]
+    fn wire_decoders_match_l2_c4_protocol_encoders() {
+        let mut cs_ints = [0i32; CHAR_SELECT_INT_STRIDE];
+        cs_ints[0] = 42;
+        cs_ints[1] = 1;
+        cs_ints[2] = 0;
+        cs_ints[3] = 10;
+        cs_ints[9] = 25;
+        let cs = decode_char_select_info(&encode_char_select_info(
+            &["HeadlessOne"],
+            &["headless_1"],
+            &cs_ints,
+            &[300.0, 200.0, 500.0, 400.0],
+        ))
+        .unwrap();
+        assert_eq!(cs.chars.len(), 1);
+        assert_eq!(cs.chars[0].name, "HeadlessOne");
+        assert_eq!(cs.chars[0].char_id, 42);
+        assert_eq!(cs.chars[0].level, 25);
+        assert_eq!(cs.chars[0].max_hp, 500.0);
+
+        let mut ui_ints = [0i32; USER_INFO_INTS_LEN];
+        ui_ints[0] = 83400;
+        ui_ints[1] = 148600;
+        ui_ints[2] = -3400;
+        ui_ints[4] = 2_000_001;
+        ui_ints[8] = 40;
+        ui_ints[16] = 1200;
+        ui_ints[17] = 1100;
+        ui_ints[88] = 400;
+        ui_ints[89] = 350;
+        let ui = decode_user_info(&encode_user_info(
+            &ui_ints,
+            &[500.0, 5000.0, 1.0, 1.0, 8.0, 24.0],
+            "Hero",
+            "Title",
+            &[1, 2],
+        ))
+        .unwrap();
+        assert_eq!(ui.actor_id, 2_000_001);
+        assert_eq!(ui.name, "Hero");
+        assert_eq!(ui.title, "Title");
+        assert_eq!((ui.max_hp, ui.hp, ui.max_cp, ui.cp), (1200, 1100, 400, 350));
+
+        let items = decode_items_list(&encode_items_list(
+            true,
+            &[4.0, 1001.0, 57.0, 5000.0, 5.0, 1.0, 0.0, 3.0],
+        ))
+        .unwrap();
+        assert!(items.popup);
+        assert_eq!(items.items[0].item_id, 57);
+        assert_eq!(items.items[0].amount, 5000);
+        assert!(items.items[0].equipped);
+        assert_eq!(items.items[0].enchant, 3);
+
+        let html = decode_npc_html_message(&encode_npc_html(77, "<html>Hi</html>")).unwrap();
+        assert_eq!(html.npc_object_id, 77);
+        assert_eq!(html.html, "<html>Hi</html>");
+
+        let sm = decode_system_message(&encode_console_text(
+            1234,
+            &[
+                ConsoleParam::Text("Alice"),
+                ConsoleParam::Int { kind: 1, value: 99 },
+                ConsoleParam::Skill { id: 1204, level: 2 },
+            ],
+        ))
+        .unwrap();
+        assert_eq!(sm.message_id, 1234);
+        assert_eq!(
+            sm.params,
+            vec![
+                SysMsgParam::Text("Alice".to_string()),
+                SysMsgParam::Int { kind: 1, value: 99 },
+                SysMsgParam::Skill { id: 1204, level: 2 },
+            ]
+        );
+
+        let su = decode_status_update(&encode_status_update(99, &[9, 10], &[500.0, 600.0])).unwrap();
+        assert_eq!(su.object_id, 99);
+        assert_eq!(su.attrs, vec![(9, 500), (10, 600)]);
+
+        let mut ci_ints = [0i32; CHAR_INFO_INTS_LEN];
+        ci_ints[4] = 2_000_002;
+        ci_ints[27] = 55;
+        let ci = decode_char_info(&encode_char_info(
+            &ci_ints,
+            &[1.0, 1.0, 8.0, 24.0],
+            "Other",
+            "Shop",
+            &[],
+        ))
+        .unwrap();
+        assert_eq!(ci.actor_id, 2_000_002);
+        assert_eq!(ci.name, "Other");
+        assert_eq!(ci.title, "Shop");
+        assert_eq!(ci.clan_id, 55);
+
+        let mut ni_ints = [0i32; NPC_INFO_INTS_LEN];
+        ni_ints[0] = 3_000_001;
+        ni_ints[1] = 1_007_001;
+        ni_ints[2] = 1;
+        ni_ints[16] = 1;
+        let ni = decode_npc_info(&encode_npc_info(
+            &ni_ints,
+            &[1.0, 8.0, 24.0, 1.0],
+            "Guard",
+            "Town",
+        ))
+        .unwrap();
+        assert_eq!(ni.object_id, 3_000_001);
+        assert!(ni.attackable);
+        assert!(ni.dead);
+        assert_eq!(ni.name, "Guard");
+        assert_eq!(ni.title, "Town");
+
+        let die = decode_die(&encode_die(123, true, false, true, false)).unwrap();
+        assert_eq!(die.object_id, 123);
+        assert!(die.sweepable && die.to_castle && !die.to_clan_hall);
+
+        let rev = decode_revive(&encode_revive(123)).unwrap();
+        assert_eq!(rev.object_id, 123);
+
+        let sc = decode_shortcut_init(&encode_shortcut_init(&[2, 0, 1204, 2, 1, 1, 3, 57, 0, 0])).unwrap();
+        assert_eq!(sc.shortcuts.len(), 2);
+        assert_eq!(sc.shortcuts[0].level, Some(2));
+        assert_eq!(sc.shortcuts[1].level, None);
+
+        let cmds = [MacroCommandEntry {
+            cmd_type: 1,
+            d1: 0,
+            d2: 0,
+            command: "/useskill Heal",
+        }];
+        let m_entry = MacroPacketEntry {
+            id: 1000,
+            name: "Heal",
+            descr: "Self",
+            acronym: "HL",
+            icon: 2,
+            commands: &cmds,
+        };
+        let ml = decode_macro_list(&encode_macro_list(5, 1, Some(&m_entry))).unwrap();
+        assert_eq!(ml.revision, 5);
+        assert_eq!(ml.count, 1);
+        let me = ml.entry.unwrap();
+        assert_eq!(me.id, 1000);
+        assert_eq!(me.commands[0].command, "/useskill Heal");
+
+        // Negative controls: wrong opcode, empty frame, negative count, oversized count, truncated packet.
+        assert_eq!(decode_die(&[]), Err(DecodeError::EmptyFrame));
+        assert!(matches!(
+            decode_die(&encode_revive(1)),
+            Err(DecodeError::UnexpectedOpcode {
+                expected: 0x06,
+                actual: Some(0x07)
+            })
+        ));
+        assert!(matches!(
+            decode_items_list(&[0x1b, 0, 0, 0xff, 0xff]),
+            Err(DecodeError::InvalidCount { count: -1, .. })
+        ));
+        assert!(matches!(
+            decode_status_update(&[0x0e, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0x7f]),
+            Err(DecodeError::InvalidCount { count: 2_147_483_647, .. })
+        ));
+        assert!(matches!(
+            decode_char_select_info(&[0x13, 0xff, 0xff, 0xff, 0x7f]),
+            Err(DecodeError::InvalidCount { count: 2_147_483_647, .. })
+        ));
+        assert!(decode_revive(&[0x07, 1, 2]).is_err());
+    }
+
+    #[test]
+    fn wire_client_sends_game_protocol_656_and_preserves_coalesced_frames() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut len_buf = [0u8; 2];
+            sock.read_exact(&mut len_buf).unwrap();
+            let total = u16::from_le_bytes(len_buf) as usize;
+            let mut body = vec![0u8; total - 2];
+            sock.read_exact(&mut body).unwrap();
+            let mut r = PacketReader::new(&body);
+            assert_eq!(r.opcode(), Some(0x00));
+            assert_eq!(r.read_d().unwrap(), GAME_PROTOCOL_VERSION);
+
+            // Plaintext CipherInit (zero xor key).
+            sock.write_all(&frame_packet(&encode_cipher_init([0u8; 8])).unwrap())
+                .unwrap();
+
+            // Send 3 coalesced packets in one TCP write.
+            let mut batch = Vec::new();
+            batch.extend_from_slice(&frame_packet(&encode_revive(101)).unwrap());
+            batch.extend_from_slice(&frame_packet(&encode_revive(202)).unwrap());
+            batch.extend_from_slice(&frame_packet(&[]).unwrap()); // empty 2-byte frame -> opcode: None
+            sock.write_all(&batch).unwrap();
+            sock.flush().unwrap();
+        });
+
+        let mut client =
+            C4WireClient::connect_game_server("127.0.0.1", port, Duration::from_secs(3)).unwrap();
+        let p1 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        let p2 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        let p3 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(p1.seq, 0);
+        assert_eq!(decode_revive(&p1.body).unwrap().object_id, 101);
+        assert_eq!(p2.seq, 1);
+        assert_eq!(decode_revive(&p2.body).unwrap().object_id, 202);
+        assert_eq!(p3.seq, 2);
+        assert_eq!(p3.opcode, None);
+        server.join().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_sigkills_term_ignoring_grandchild() {
+        use crate::checker::run_command_sync_with_options;
+        use std::process::Command;
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!(
+            "l2-cmd-pgkill-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+        let pidfile = base.join("grandchild.pid");
+
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        let cmd_str = format!(
+            "sh -c \"trap '' TERM; echo \\$\\$ > '{}'; exec sleep 30\" & wait",
+            pidfile.display()
+        );
+
+        let started = std::time::Instant::now();
+        let res = run_command_sync_with_options(
+            "sh",
+            &["-c".to_string(), cmd_str],
+            &base,
+            &env,
+            Duration::from_millis(800),
+            Duration::from_millis(250),
+            Duration::from_secs(2),
+        );
+        let elapsed = started.elapsed();
+        assert!(
+            matches!(res.exit_code, 124 | 137),
+            "expected timeout exit 124/137, got {} (stderr: {})",
+            res.exit_code,
+            res.stderr
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "timeout kill took too long: {elapsed:?}"
+        );
+        assert!(!res.stderr.contains("detached"), "unexpected detach: {}", res.stderr);
+        assert!(!res.stderr.contains("read error"), "unexpected read error: {}", res.stderr);
+        assert!(res.stderr.contains("timed out"));
+
+        let grandchild_pid_raw = fs::read_to_string(&pidfile).unwrap().trim().to_string();
+        let grandchild_pid: u32 = grandchild_pid_raw
+            .parse()
+            .expect("grandchild pidfile must contain a valid integer PID");
+        let grandchild_pid = grandchild_pid.to_string();
+        let mut alive = true;
+        for _ in 0..40 {
+            let status = Command::new("kill")
+                .args(["-0", &grandchild_pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            if !status.success() {
+                alive = false;
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        if alive {
+            let _ = Command::new("kill")
+                .args(["-KILL", &grandchild_pid])
+                .status();
+            panic!("grandchild pid {grandchild_pid} survived timeout SIGKILL");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_preserves_partial_output_and_fails_on_lingering_pipe() {
+        use crate::checker::run_command_sync_with_options;
+        use std::process::Command;
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!(
+            "l2-cmd-linger-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+        let pidfile = base.join("linger.pid");
+
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        let cmd_str = format!(
+            "echo hello; (sleep 5) & echo $! > '{}'; exit 0",
+            pidfile.display()
+        );
+
+        let res = run_command_sync_with_options(
+            "sh",
+            &["-c".to_string(), cmd_str],
+            &base,
+            &env,
+            Duration::from_secs(5),
+            Duration::from_millis(200),
+            Duration::from_millis(250),
+        );
+
+        if let Ok(raw_pid) = fs::read_to_string(&pidfile) {
+            let pid = raw_pid.trim();
+            if !pid.is_empty() {
+                let _ = Command::new("kill")
+                    .args(["-KILL", pid])
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            }
+        }
+
+        assert!(
+            res.stdout.contains("hello"),
+            "partial stdout lost: {:?}",
+            res.stdout
+        );
+        assert_ne!(res.exit_code, 0, "incomplete capture must never return 0");
+        assert!(
+            res.stderr.contains("detached"),
+            "expected detached note in stderr: {}",
+            res.stderr
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_caps_output_at_32_mib_with_positive_control() {
+        use crate::checker::run_command_sync;
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let under = run_command_sync(
+            "sh",
+            &["-c".to_string(), "printf 'ok-under-cap'".to_string()],
+            &cwd,
+            &env,
+            Duration::from_secs(5),
+        );
+        assert_eq!(under.exit_code, 0);
+        assert_eq!(under.stdout, "ok-under-cap");
+        assert!(!under.stdout.contains("[output truncated at 32 MiB]"));
+
+        let capped = run_command_sync(
+            "sh",
+            &["-c".to_string(), "head -c 34603008 /dev/zero".to_string()],
+            &cwd,
+            &env,
+            Duration::from_secs(10),
+        );
+        assert_eq!(capped.exit_code, 0);
+        assert!(capped.stdout.len() <= 32 * 1024 * 1024 + 64);
+        assert!(capped.stdout.contains("[output truncated at 32 MiB]"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_does_not_misattribute_child_exit_137_as_timeout() {
+        use crate::checker::{extract_error_summary, run_command_sync};
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        for (code, msg) in [(137, "real_oom_err"), (124, "real_tool_exit_124")] {
+            let res = run_command_sync(
+                "sh",
+                &["-c".to_string(), format!("echo {msg} >&2; exit {code}")],
+                &cwd,
+                &env,
+                Duration::from_secs(5),
+            );
+            assert_eq!(res.exit_code, code);
+            assert!(res.stderr.contains(msg), "stderr: {}", res.stderr);
+            assert!(!res.stderr.contains("timed out"), "false timeout: {}", res.stderr);
+            assert_eq!(
+                extract_error_summary(&res.stderr, &res.stdout).as_deref(),
+                Some(msg)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_sync_partial_stderr_on_timeout_preserves_text_and_reports_timeout() {
+        use crate::checker::run_command_sync_with_options;
+        let cwd = std::env::temp_dir();
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+
+        let res = run_command_sync_with_options(
+            "sh",
+            &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
+            &cwd,
+            &env,
+            Duration::from_millis(600),
+            Duration::from_millis(200),
+            Duration::from_secs(2),
+        );
+        assert!(
+            res.exit_code == 124 || res.exit_code == 137,
+            "expected timeout exit 124/137, got {} (stderr: {})",
+            res.exit_code,
+            res.stderr
+        );
+        assert!(
+            res.stderr.contains("partial_err\nCommand timed out after"),
+            "expected exact newline boundary in stderr: {:?}",
+            res.stderr
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_guard_works_under_sighup_dfl_and_ign_watchdog() {
+        use crate::checker::TIMEOUT_GROUP_GUARD_SH;
+        use std::process::Command;
+
+        let py_status = Command::new("python3")
+            .arg("--version")
+            .status()
+            .expect("python3 must be available for timeout guard watchdog test");
+        assert!(py_status.success(), "python3 --version failed: {py_status}");
+
+        struct TempDirGuard(std::path::PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!("l2-guard-sighup-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let _guard = TempDirGuard(base.clone());
+
+        // 1. SIGHUP=SIG_DFL: normal command exits 0 cleanly without creating either marker.
+        let m1 = base.join("m1");
+        let w1 = base.join("w1");
+        let py_dfl = r#"
+import signal, subprocess, sys
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
+p = subprocess.Popen(
+    ["sh", "-c", sys.argv[1], "_", sys.argv[2], sys.argv[3], "sh", "-c", "echo ok"],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    start_new_session=True,
+)
+rc = p.wait(timeout=5)
+p.stdin.close()
+out = p.stdout.read()
+err = p.stderr.read()
+sys.stdout.buffer.write(out)
+sys.stderr.buffer.write(err)
+sys.exit(rc)
+"#;
+        let out_dfl = Command::new("python3")
+            .args([
+                "-c",
+                py_dfl,
+                TIMEOUT_GROUP_GUARD_SH,
+                &m1.to_string_lossy(),
+                &w1.to_string_lossy(),
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(out_dfl.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out_dfl.stderr));
+        assert_eq!(String::from_utf8_lossy(&out_dfl.stdout).trim(), "ok");
+        assert!(!m1.exists(), "timeout marker must not exist on normal exit");
+        assert!(!w1.exists(), "watchdog marker must not exist on normal exit");
+
+        // 2. Shared helper: verify stdin-EOF watchdog teardown under BOTH SIGHUP=SIG_DFL and SIGHUP=SIG_IGN.
+        let run_watchdog_case = |mode: &str| {
+            let to_marker = base.join(format!("to_{mode}"));
+            let wd_marker = base.join(format!("wd_{mode}"));
+            let pidfile = base.join(format!("gc_{mode}.pid"));
+            let cmd_str = format!(
+                "sh -c \"trap '' TERM; echo \\$\\$ > '{}'; exec sleep 30\" & wait",
+                pidfile.display()
+            );
+            let py_wd = r#"
+import os, signal, subprocess, sys, time
+mode = sys.argv[1]
+script = sys.argv[2]
+to_marker = sys.argv[3]
+wd_marker = sys.argv[4]
+pidfile = sys.argv[5]
+cmd_str = sys.argv[6]
+if mode == "dfl":
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+elif mode == "ign":
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+else:
+    raise RuntimeError(f"unknown mode: {mode}")
+
+p = subprocess.Popen(
+    ["sh", "-c", script, "_", to_marker, wd_marker, "sh", "-c", cmd_str],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    start_new_session=True,
+)
+
+# Wait until grandchild installed `trap '' TERM` and wrote its PID.
+gpid = None
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    if os.path.exists(pidfile):
+        raw = open(pidfile, "r", encoding="utf-8").read().strip()
+        if raw.isdigit():
+            gpid = int(raw)
+            break
+    time.sleep(0.01)
+if gpid is None:
+    p.kill()
+    p.wait(timeout=2.0)
+    raise AssertionError(f"grandchild pidfile not populated within 5s for mode={mode}")
+
+p.stdin.close()
+rc = p.wait(timeout=5.0)
+if rc == 0:
+    raise AssertionError(f"expected non-zero rc on watchdog teardown for mode={mode}, got 0")
+if not os.path.exists(wd_marker):
+    raise AssertionError(f"expected watchdog marker to exist for mode={mode}")
+if os.path.exists(to_marker):
+    raise AssertionError(f"timeout marker must not exist on watchdog teardown for mode={mode}")
+
+# Poll briefly for grandchild reap.
+alive = True
+reap_deadline = time.monotonic() + 2.0
+while time.monotonic() < reap_deadline:
+    try:
+        os.kill(gpid, 0)
+    except ProcessLookupError:
+        alive = False
+        break
+    time.sleep(0.02)
+if alive:
+    try:
+        os.kill(gpid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    raise AssertionError(f"grandchild pid {gpid} survived watchdog teardown for mode={mode}")
+sys.exit(0)
+"#;
+            let started = std::time::Instant::now();
+            let out = Command::new("python3")
+                .args([
+                    "-c",
+                    py_wd,
+                    mode,
+                    TIMEOUT_GROUP_GUARD_SH,
+                    &to_marker.to_string_lossy(),
+                    &wd_marker.to_string_lossy(),
+                    &pidfile.to_string_lossy(),
+                    &cmd_str,
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "watchdog mode={mode} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "watchdog mode={mode} took too long: {:?}",
+                started.elapsed()
+            );
+            assert!(wd_marker.exists(), "wd_marker missing for mode={mode}");
+            assert!(!to_marker.exists(), "to_marker must not exist for mode={mode}");
+        };
+
+        run_watchdog_case("dfl");
+        run_watchdog_case("ign");
+    }
+
+    #[test]
+    fn send_raw_oversize_preserves_nonzero_xor_cipher_sync() {
+        use l2_c4_protocol::crypto::C4XorCipher;
+        use l2_c4_protocol::framing::MAX_PAYLOAD;
+
+        let xor_key = [0x94, 0x35, 0x00, 0x00, 0xA1, 0x6C, 0x54, 0x87];
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let expected_payload = vec![0x09, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77];
+        let server_expected = expected_payload.clone();
+
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut len_buf = [0u8; 2];
+            sock.read_exact(&mut len_buf).unwrap();
+            let pv_len = u16::from_le_bytes(len_buf) as usize;
+            let mut pv_body = vec![0u8; pv_len - 2];
+            sock.read_exact(&mut pv_body).unwrap();
+
+            sock.write_all(&frame_packet(&encode_cipher_init(xor_key)).unwrap())
+                .unwrap();
+            sock.flush().unwrap();
+
+            // Receive the single valid packet after client rejected oversize send_raw.
+            sock.read_exact(&mut len_buf).unwrap();
+            let total = u16::from_le_bytes(len_buf) as usize;
+            let mut body = vec![0u8; total - 2];
+            sock.read_exact(&mut body).unwrap();
+            let mut server_cipher = C4XorCipher::new(xor_key);
+            server_cipher.enable();
+            server_cipher.decrypt_in_place(&mut body);
+            assert_eq!(body, server_expected);
+        });
+
+        let mut client =
+            C4WireClient::connect_game_server("127.0.0.1", port, Duration::from_secs(3)).unwrap();
+        let oversize = vec![0xABu8; MAX_PAYLOAD + 1];
+        assert!(client.send_raw(&oversize).is_err());
+        client.send_raw(&expected_payload).unwrap();
+        server.join().unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires built l2-server release binary (run with -- --ignored)"]
+    fn live_base_server_full_handshake_and_enter_world() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap();
+        let target_dir = std::env::var("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| root.join("target"));
+        let bin = target_dir.join("release").join("l2-server");
+        let mut harness = ServerHarness::spawn(root, &bin, Duration::from_secs(30)).unwrap();
+        let timeout = Duration::from_secs(10);
+
+        let mut client = C4WireClient::authenticate(
+            "127.0.0.1",
+            harness.auth_port(),
+            Some(harness.game_port()),
+            "headless_1",
+            "testpass123",
+            timeout,
+        )
+        .unwrap();
+        let _lobby = client.wait_char_select(0, timeout).unwrap();
+        let updated = client
+            .create_char("HeadlessOne", 0, 0, 0, 0, 0, 0, timeout)
+            .unwrap();
+        assert_eq!(updated.chars.len(), 1);
+        assert_eq!(updated.chars[0].name, "HeadlessOne");
+
+        let ui = client.enter_world(0, timeout).unwrap();
+        assert_eq!(ui.name, "HeadlessOne");
+        assert!(ui.actor_id > 0);
+        assert!(ui.max_hp > 0);
+
+        client.logout_and_close(timeout).unwrap();
+        harness.shutdown();
+    }
+}

@@ -1,0 +1,194 @@
+#![forbid(unsafe_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use l2_base_c4_verifier::checker::{run_build_and_tree, run_formal_checks, run_pillar1};
+use l2_base_c4_verifier::cli::{help_text, parse_args};
+use l2_base_c4_verifier::perf::{run_isolated_perf_probe, LivePerfResult};
+use l2_base_c4_verifier::registry::{base_c4_subsystems, validate_subsystem_registry};
+use l2_base_c4_verifier::report::{
+    format_human_report, iso_timestamp_now, FullReport, Pillar3, Pillars, ReportOptions,
+};
+use l2_base_c4_verifier::selftest::run_selftest;
+
+const DEFAULT_OBSERVE_MS: u64 = 3500;
+
+fn is_repo_root(dir: &Path) -> bool {
+    dir.join("Cargo.toml").is_file()
+        && dir
+            .join("verification")
+            .join("c4")
+            .join("conformance")
+            .join("conformance-report.json")
+            .is_file()
+}
+
+fn resolve_repo_root(cwd: &Path) -> PathBuf {
+    for ancestor in cwd.ancestors() {
+        if is_repo_root(ancestor) {
+            return ancestor.to_path_buf();
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            if is_repo_root(ancestor) {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
+    let manifest_parent = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent);
+    if let Some(root) = manifest_parent {
+        if is_repo_root(root) {
+            return root.to_path_buf();
+        }
+    }
+    cwd.to_path_buf()
+}
+
+fn write_json_file(path: &Path, json: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create directory {}: {e}", parent.display()))?;
+    }
+    fs::write(path, format!("{json}\n"))
+        .map_err(|e| format!("Failed to write {}: {e}", path.display()))
+}
+
+fn main() -> ExitCode {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let opts = match parse_args(&args, &cwd) {
+        Ok(o) => o,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            return ExitCode::from(2);
+        }
+    };
+
+    if opts.help {
+        print!("{}", help_text());
+        return ExitCode::SUCCESS;
+    }
+
+    let repo_root = resolve_repo_root(&cwd);
+
+    if opts.selftest {
+        let res = match run_selftest(&repo_root) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: l2-base-c4-verifier selftest: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        let serialized = match serde_json::to_string_pretty(&res) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize selftest output: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            println!(
+                "PASS: l2-base-c4-verifier selftest ({}/{} checks passed)",
+                res.passed, res.passed
+            );
+        }
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    let build = run_build_and_tree(&repo_root, !opts.skip_live);
+    let pillar1 = run_pillar1(&repo_root, opts.skip_formal);
+    let formal = run_formal_checks(&repo_root, opts.skip_formal);
+    let subsystems = base_c4_subsystems();
+    let registry_validation = validate_subsystem_registry(&subsystems, &repo_root);
+
+    let live_perf = if opts.skip_live {
+        LivePerfResult {
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: Some("Skipped via --skip-live".to_string()),
+            errors: Vec::new(),
+            metrics: None,
+            observe_ms: None,
+        }
+    } else if build.status != "PASS" {
+        let reason = if !build.build_ok {
+            "Skipped because --no-default-features build failed"
+        } else {
+            "Skipped because bot-crate exclusion check failed"
+        };
+        LivePerfResult {
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: Some(reason.to_string()),
+            errors: Vec::new(),
+            metrics: None,
+            observe_ms: None,
+        }
+    } else {
+        run_isolated_perf_probe(&repo_root, Path::new(&build.binary_path), DEFAULT_OBSERVE_MS)
+    };
+
+    let has_fail = build.status == "FAIL"
+        || pillar1.status == "FAIL"
+        || formal.status == "FAIL"
+        || !registry_validation.ok
+        || live_perf.status == "FAIL";
+
+    let report = FullReport {
+        schema_version: 1,
+        generated_at: iso_timestamp_now(),
+        overall_status: if has_fail { "FAIL" } else { "PASS" }.to_string(),
+        options: ReportOptions {
+            skip_live: opts.skip_live,
+            skip_formal: opts.skip_formal,
+        },
+        pillars: Pillars {
+            build,
+            pillar1,
+            formal,
+            pillar3: Pillar3 {
+                registry_validation,
+                subsystems,
+                live_perf,
+            },
+        },
+    };
+
+    let serialized = match serde_json::to_string_pretty(&report) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("Failed to serialize report: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if let Some(out_path) = &opts.out {
+        if let Err(err) = write_json_file(out_path, &serialized) {
+            eprintln!("Error: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+
+    if opts.json {
+        println!("{serialized}");
+    } else {
+        print!("{}", format_human_report(&report));
+    }
+
+    if has_fail {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
