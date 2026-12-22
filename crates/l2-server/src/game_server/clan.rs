@@ -2712,6 +2712,7 @@ pub(super) mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         (temp, runtime)
     }

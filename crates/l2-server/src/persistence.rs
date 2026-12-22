@@ -22,6 +22,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
 use l2_items_core::trade_capacity::{
@@ -34,6 +35,7 @@ use l2_quest_core::json::write_json_escaped;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::data_loader::LoadedWorldData;
+use crate::game_server::perf::SharedPerfCollector;
 
 /// Baseline schema shared with the JS server.
 const BASE_SCHEMA_SQL: &str = include_str!("../../../database/sql/sqlite.sql");
@@ -560,6 +562,7 @@ pub struct WorldStore {
     newbie_policy: NewbiePolicy,
     pending: HashMap<i64, PendingHot>,
     flush_seq: u64,
+    perf: Option<SharedPerfCollector>,
 }
 
 /// Extra atomic side-effects executed inside `WorldStore::apply_quest_step_with_extras`'s
@@ -1035,9 +1038,35 @@ impl WorldStore {
                 newbie_policy: NewbiePolicy::Strict,
                 pending: HashMap::new(),
                 flush_seq: 0,
+                perf: None,
             },
             stats,
         ))
+    }
+
+    /// Attaches the runtime hot-path profiler to time SQLite writes.
+    pub fn set_perf_collector(&mut self, perf: SharedPerfCollector) {
+        self.perf = Some(perf);
+    }
+
+    #[inline]
+    fn sqlite_write_start(&self) -> Option<Instant> {
+        self.perf.as_ref().map(|_| Instant::now())
+    }
+
+    #[inline]
+    fn record_sqlite_write_since(&self, start: Instant) {
+        if let Some(perf) = &self.perf {
+            let us = start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+            perf.record_sqlite_write_us(us);
+        }
+    }
+
+    #[inline]
+    fn finish_sqlite_write(&self, start: Option<Instant>) {
+        if let Some(t0) = start {
+            self.record_sqlite_write_since(t0);
+        }
     }
 
     /// Supplies static item/vitals data used to fill fields the SQL schema does not store.
@@ -1060,6 +1089,7 @@ impl WorldStore {
         respawn_at_ms: i64,
         updated_at: i64,
     ) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         self.conn
             .execute(
                 "INSERT INTO raid_boss_state (boss_id, respawn_at_ms, updated_at)
@@ -1070,6 +1100,7 @@ impl WorldStore {
                 params![i64::from(boss_id), respawn_at_ms, updated_at],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -1098,12 +1129,14 @@ impl WorldStore {
 
     /// Deletes a Grand Boss respawn deadline once the boss has respawned.
     pub fn delete_raid_boss_respawn(&self, boss_id: u32) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         self.conn
             .execute(
                 "DELETE FROM raid_boss_state WHERE boss_id = ?1",
                 params![i64::from(boss_id)],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -1380,6 +1413,7 @@ impl WorldStore {
         if skills.is_empty() {
             return Ok(());
         }
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1399,6 +1433,7 @@ impl WorldStore {
             .map_err(sql_err)?;
         }
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -1492,6 +1527,7 @@ impl WorldStore {
     /// Upserts one shortcut row for `character_id`. The `shortcuts` primary key is
     /// `(characterId, slot)`, so an existing slot is replaced (matching JS `Database.setShortcut`).
     pub fn set_shortcut(&mut self, character_id: i64, shortcut: &NewShortcutSpec) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         self.conn
             .execute(
                 "INSERT INTO shortcuts (id, kind, slot, unknown, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
@@ -1499,11 +1535,13 @@ impl WorldStore {
                 params![shortcut.id, shortcut.kind, shortcut.slot, shortcut.unknown, character_id],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
     /// Deletes one shortcut row for `character_id`; returns whether a row was removed.
     pub fn delete_shortcut(&mut self, character_id: i64, slot: i32) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
         let removed = self
             .conn
             .execute(
@@ -1511,6 +1549,7 @@ impl WorldStore {
                 params![slot, character_id],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(removed > 0)
     }
 
@@ -1548,6 +1587,7 @@ impl WorldStore {
 
     /// Upserts one `macros` row for `character_id` (matching JS `Database.setMacro`).
     pub fn set_macro(&mut self, character_id: i64, macro_rec: &MacroRecord) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         let commands = serialize_macro_commands(&macro_rec.commands);
         self.conn
             .execute(
@@ -1566,11 +1606,13 @@ impl WorldStore {
                 ],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
     /// Deletes one macro row for `character_id`; returns whether a row was removed.
     pub fn delete_macro(&mut self, character_id: i64, macro_id: i32) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
         let removed = self
             .conn
             .execute(
@@ -1578,6 +1620,7 @@ impl WorldStore {
                 params![character_id, macro_id],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(removed > 0)
     }
 
@@ -1790,6 +1833,7 @@ impl WorldStore {
 
     /// Persists the serialized `characters.effects` JSON column for `character_id`.
     pub fn save_character_effects(&mut self, character_id: i64, effects_json: &str) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1801,6 +1845,7 @@ impl WorldStore {
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -1823,6 +1868,7 @@ impl WorldStore {
         character_id: i64,
         cooldowns_json: &str,
     ) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1834,6 +1880,7 @@ impl WorldStore {
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -1907,12 +1954,14 @@ impl WorldStore {
                 "username cannot be empty",
             ));
         }
+        let t0 = self.sqlite_write_start();
         self.conn
             .execute(
                 "INSERT INTO accounts(username, password) VALUES (?1, ?2)",
                 params![lower, password],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -3244,7 +3293,10 @@ impl WorldStore {
 
     /// Inserts or updates a persistent pet state row keyed by control item `object_id`.
     pub fn save_pet_data(&mut self, record: &PetDataRecord) -> io::Result<()> {
-        tx_save_pet_data(&self.conn, record)
+        let t0 = self.sqlite_write_start();
+        tx_save_pet_data(&self.conn, record)?;
+        self.finish_sqlite_write(t0);
+        Ok(())
     }
 
     /// Returns `true` if `item_id` carries inline `items.petData` or a `pet_data` row.
@@ -3277,12 +3329,14 @@ impl WorldStore {
 
     /// Deletes a persistent pet state row keyed by control item `object_id`.
     pub fn delete_pet_data(&mut self, object_id: i64) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         self.conn
             .execute(
                 "DELETE FROM pet_data WHERE object_id = ?1",
                 params![object_id],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -3477,6 +3531,7 @@ impl WorldStore {
         if rows.is_empty() {
             return Ok(());
         }
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -3563,6 +3618,7 @@ impl WorldStore {
             }
         }
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -3628,6 +3684,7 @@ impl WorldStore {
             }
         }
         let policy = self.newbie_policy;
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -3747,6 +3804,7 @@ impl WorldStore {
             .map_err(|e| CreateCharError::Io(sql_err(e)))?;
         }
         tx.commit().map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        self.finish_sqlite_write(t0);
         Ok(CharacterRecord {
             id: char_id,
             username: canonical,
@@ -3799,6 +3857,7 @@ impl WorldStore {
     /// server settles meeting escrow/refunds before deleting, which this store does not
     /// replicate.
     pub fn delete_character(&mut self, username: &str, slot: usize) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -3847,6 +3906,7 @@ impl WorldStore {
             .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
         Ok(true)
     }
 
@@ -3955,6 +4015,7 @@ impl WorldStore {
         loc_z: i32,
         head: i32,
     ) -> io::Result<i64> {
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -3981,6 +4042,7 @@ impl WorldStore {
         .map_err(sql_err)?;
         let row_id = tx.last_insert_rowid();
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(row_id)
     }
 
@@ -4011,6 +4073,7 @@ impl WorldStore {
     }
 
     pub fn delete_saved_location(&mut self, character_id: i64, id: i64) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
         let affected = self
             .conn
             .execute(
@@ -4018,6 +4081,7 @@ impl WorldStore {
                 params![character_id, id],
             )
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(affected > 0)
     }
 
@@ -4030,9 +4094,14 @@ impl WorldStore {
         head: i32,
         wait_durable: bool,
     ) -> io::Result<u64> {
+        let t0 = self.sqlite_write_start();
         self.require_character(character_id)?;
         self.pending.entry(character_id).or_default().location = Some((loc_x, loc_y, loc_z, head));
-        self.after_record(wait_durable)
+        let res = self.after_record(wait_durable);
+        if !wait_durable {
+            self.finish_sqlite_write(t0);
+        }
+        res
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4162,6 +4231,7 @@ impl WorldStore {
         if self.pending.is_empty() {
             return Ok(self.flush_seq);
         }
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -4170,14 +4240,17 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.clear();
         self.flush_seq += 1;
+        self.finish_sqlite_write(t0);
         Ok(self.flush_seq)
     }
 
     pub fn checkpoint(&mut self) -> io::Result<u64> {
         let seq = self.flush_hot_wal()?;
+        let t0 = self.sqlite_write_start();
         self.conn
             .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))
             .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(seq)
     }
 
@@ -8561,6 +8634,7 @@ impl WorldStore {
         }
 
         let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -8569,6 +8643,7 @@ impl WorldStore {
         let record = tx_set_item_enchant(&tx, world_data.as_deref(), character_id, item_id, enchant)?;
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
         Ok(record)
     }
 
@@ -9518,6 +9593,7 @@ impl WorldStore {
                 ));
             }
         }
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -9526,6 +9602,7 @@ impl WorldStore {
             tx_save_castle_finance(&tx, update)?;
         }
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -10644,12 +10721,14 @@ impl WorldStore {
     }
 
     pub fn save_manor_state(&mut self, row: &ManorStateRow) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         tx_save_manor_state(&tx, row)?;
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -11612,6 +11691,7 @@ impl WorldStore {
                 "invalid castle_id for siege registrations",
             ));
         }
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -11668,6 +11748,7 @@ impl WorldStore {
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 
@@ -13580,6 +13661,7 @@ impl WorldStore {
         }
 
         let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -13893,6 +13975,7 @@ impl WorldStore {
         tx.commit().map_err(|_| PlayerTradeFailure::Storage)?;
         self.pending.remove(&a_char_id);
         self.pending.remove(&b_char_id);
+        self.finish_sqlite_write(t0);
         Ok(())
     }
 

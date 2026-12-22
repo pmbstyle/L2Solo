@@ -9,10 +9,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use l2_geodata_core::{
     DynamicBarriers, FindPathOutcome, FindPathOptions, GeodataWorld, ObstacleShape, RegionData,
 };
+
+use super::perf::{elapsed_us, SharedPerfCollector};
 
 const BLOCKS: usize = 256 * 256;
 
@@ -69,6 +72,7 @@ pub(super) struct NativeGeodata {
     loaded: HashSet<(i32, i32)>,
     missing: HashSet<(i32, i32)>,
     cache: SharedRegionCache,
+    perf: Option<SharedPerfCollector>,
 }
 
 impl std::fmt::Debug for NativeGeodata {
@@ -127,6 +131,23 @@ impl NativeGeodata {
             loaded: HashSet::new(),
             missing: HashSet::new(),
             cache,
+            perf: None,
+        }
+    }
+
+    pub(super) fn set_perf_collector(&mut self, perf: SharedPerfCollector) {
+        self.perf = Some(perf);
+    }
+
+    #[inline]
+    fn perf_start(&self) -> Option<Instant> {
+        self.perf.as_ref().map(|_| Instant::now())
+    }
+
+    #[inline]
+    fn record_perf_since(&self, start: Option<Instant>) {
+        if let (Some(perf), Some(t0)) = (&self.perf, start) {
+            perf.record_geodata_us(elapsed_us(t0));
         }
     }
 
@@ -135,6 +156,10 @@ impl NativeGeodata {
     }
 
     fn ensure_region(&mut self, rx: i32, ry: i32) -> bool {
+        self.ensure_region_inner(rx, ry, true)
+    }
+
+    fn ensure_region_inner(&mut self, rx: i32, ry: i32, record_perf: bool) -> bool {
         if !(0..=40).contains(&rx) || !(0..=40).contains(&ry) {
             return false;
         }
@@ -144,7 +169,8 @@ impl NativeGeodata {
         if self.missing.contains(&(rx, ry)) {
             return false;
         }
-        if let Some(shared) = self
+        let t0 = if record_perf { self.perf_start() } else { None };
+        let loaded = if let Some(shared) = self
             .cache
             .lock()
             .ok()
@@ -152,35 +178,44 @@ impl NativeGeodata {
         {
             if self.world.register_shared_region(rx, ry, shared).is_ok() {
                 self.loaded.insert((rx, ry));
-                return true;
+                true
+            } else {
+                self.missing.insert((rx, ry));
+                false
             }
-            self.missing.insert((rx, ry));
-            return false;
-        }
-        let path = self.dir.join(format!("{rx}_{ry}.l2j"));
-        let Ok(bytes) = fs::read(&path) else {
-            self.missing.insert((rx, ry));
-            return false;
+        } else {
+            let path = self.dir.join(format!("{rx}_{ry}.l2j"));
+            if let Ok(bytes) = fs::read(&path) {
+                let index = build_offset_index(&bytes);
+                if let Ok(region) = RegionData::new(index, bytes) {
+                    let shared = Arc::new(region);
+                    if self
+                        .world
+                        .register_shared_region(rx, ry, Arc::clone(&shared))
+                        .is_ok()
+                    {
+                        if let Ok(mut map) = self.cache.lock() {
+                            map.entry((rx, ry)).or_insert(shared);
+                        }
+                        self.loaded.insert((rx, ry));
+                        true
+                    } else {
+                        self.missing.insert((rx, ry));
+                        false
+                    }
+                } else {
+                    self.missing.insert((rx, ry));
+                    false
+                }
+            } else {
+                self.missing.insert((rx, ry));
+                false
+            }
         };
-        let index = build_offset_index(&bytes);
-        let Ok(region) = RegionData::new(index, bytes) else {
-            self.missing.insert((rx, ry));
-            return false;
-        };
-        let shared = Arc::new(region);
-        if self
-            .world
-            .register_shared_region(rx, ry, Arc::clone(&shared))
-            .is_err()
-        {
-            self.missing.insert((rx, ry));
-            return false;
+        if record_perf {
+            self.record_perf_since(t0);
         }
-        if let Ok(mut map) = self.cache.lock() {
-            map.entry((rx, ry)).or_insert(shared);
-        }
-        self.loaded.insert((rx, ry));
-        true
+        loaded
     }
 
     /// Returns `true` when `(x, y)` lies inside any registered virtual obstacle
@@ -244,12 +279,16 @@ impl NativeGeodata {
     /// Returns the nearest geodata floor Z at world `(x, y, z)`, lazy-loading
     /// the `.l2j` region if present.
     pub(super) fn floor_z(&mut self, x: i32, y: i32, z: i32) -> Option<i32> {
+        let t0 = self.perf_start();
         let rx = l2_geodata_core::region_x_of(x);
         let ry = l2_geodata_core::region_y_of(y);
-        if !self.ensure_region(rx, ry) {
-            return None;
-        }
-        self.world.floor_z(x, y, z)
+        let out = if !self.ensure_region_inner(rx, ry, false) {
+            None
+        } else {
+            self.world.floor_z(x, y, z)
+        };
+        self.record_perf_since(t0);
+        out
     }
 
     /// Snaps a waypoint to the nearest walkable stand point outside virtual
@@ -328,6 +367,7 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> bool {
+        let t0 = self.perf_start();
         let barriers = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
@@ -336,28 +376,34 @@ impl NativeGeodata {
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
         let end_ry = l2_geodata_core::region_y_of(to.1);
-        if !self.ensure_region(start_rx, start_ry) || !self.ensure_region(end_rx, end_ry) {
-            return true;
-        }
-        for _ in 0..16 {
-            match self.world.has_line_of_sight(
-                f64::from(from.0),
-                f64::from(from.1),
-                f64::from(from.2),
-                f64::from(to.0),
-                f64::from(to.1),
-                f64::from(to.2),
-                barriers,
-            ) {
-                l2_geodata_core::LosOutcome::Result(clear) => return clear,
-                l2_geodata_core::LosOutcome::NeedRegion(rx, ry) => {
-                    if !self.ensure_region(rx, ry) {
-                        return true;
+        let mut clear = true;
+        if self.ensure_region_inner(start_rx, start_ry, false)
+            && self.ensure_region_inner(end_rx, end_ry, false)
+        {
+            for _ in 0..16 {
+                match self.world.has_line_of_sight(
+                    f64::from(from.0),
+                    f64::from(from.1),
+                    f64::from(from.2),
+                    f64::from(to.0),
+                    f64::from(to.1),
+                    f64::from(to.2),
+                    barriers,
+                ) {
+                    l2_geodata_core::LosOutcome::Result(res) => {
+                        clear = res;
+                        break;
+                    }
+                    l2_geodata_core::LosOutcome::NeedRegion(rx, ry) => {
+                        if !self.ensure_region_inner(rx, ry, false) {
+                            break;
+                        }
                     }
                 }
             }
         }
-        true
+        self.record_perf_since(t0);
+        clear
     }
 
     /// Checks straight-line geodata walkability between two world points,
@@ -368,6 +414,7 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> bool {
+        let t0 = self.perf_start();
         let barriers = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
@@ -376,28 +423,34 @@ impl NativeGeodata {
         let start_ry = l2_geodata_core::region_y_of(from.1);
         let end_rx = l2_geodata_core::region_x_of(to.0);
         let end_ry = l2_geodata_core::region_y_of(to.1);
-        if !self.ensure_region(start_rx, start_ry) || !self.ensure_region(end_rx, end_ry) {
-            return true;
-        }
-        for _ in 0..16 {
-            match self.world.walk_straight(
-                f64::from(from.0),
-                f64::from(from.1),
-                f64::from(from.2),
-                f64::from(to.0),
-                f64::from(to.1),
-                f64::from(to.2),
-                barriers,
-            ) {
-                l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => return reached,
-                l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
-                    if !self.ensure_region(rx, ry) {
-                        return true;
+        let mut can_walk = true;
+        if self.ensure_region_inner(start_rx, start_ry, false)
+            && self.ensure_region_inner(end_rx, end_ry, false)
+        {
+            for _ in 0..16 {
+                match self.world.walk_straight(
+                    f64::from(from.0),
+                    f64::from(from.1),
+                    f64::from(from.2),
+                    f64::from(to.0),
+                    f64::from(to.1),
+                    f64::from(to.2),
+                    barriers,
+                ) {
+                    l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => {
+                        can_walk = reached;
+                        break;
+                    }
+                    l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                        if !self.ensure_region_inner(rx, ry, false) {
+                            break;
+                        }
                     }
                 }
             }
         }
-        true
+        self.record_perf_since(t0);
+        can_walk
     }
 
     #[cfg(test)]
@@ -438,6 +491,7 @@ impl NativeGeodata {
         from: (i32, i32, i32),
         to: (i32, i32, i32),
     ) -> Option<Vec<(i32, i32, i32)>> {
+        let t0 = self.perf_start();
         let opts = FindPathOptions {
             max_nodes: 24_000,
             goal_radius: 48.0,
@@ -454,46 +508,50 @@ impl NativeGeodata {
         let start_ry = (from.1 >> 15) + 18;
         let end_rx = (to.0 >> 15) + 20;
         let end_ry = (to.1 >> 15) + 18;
-        if !self.ensure_region(start_rx, start_ry) || !self.ensure_region(end_rx, end_ry) {
-            return None;
-        }
-        for _ in 0..64 {
-            match self.world.find_path(
-                f64::from(from.0),
-                f64::from(from.1),
-                f64::from(from.2),
-                f64::from(to.0),
-                f64::from(to.1),
-                f64::from(to.2),
-                opts,
-                barriers,
-            ) {
-                FindPathOutcome::Found { points, .. } => {
-                    // `opts.preserve_turns == false` means `l2-geodata-core::step_find_path`
-                    // already performs walk-straight-preserving greedy string-pulling; return
-                    // that minimal corner list verbatim instead of blindly index-thinning
-                    // through walls or duplicating an O(K^2) pass here.
-                    let out: Vec<(i32, i32, i32)> = points
-                        .into_iter()
-                        .map(|(x, y, z)| {
-                            (
-                                x.round() as i32,
-                                y.round() as i32,
-                                z.round() as i32,
-                            )
-                        })
-                        .collect();
-                    return Some(out);
-                }
-                FindPathOutcome::NeedRegion(rx, ry) => {
-                    if !self.ensure_region(rx, ry) {
-                        return None;
+        let mut result = None;
+        if self.ensure_region_inner(start_rx, start_ry, false)
+            && self.ensure_region_inner(end_rx, end_ry, false)
+        {
+            for _ in 0..64 {
+                match self.world.find_path(
+                    f64::from(from.0),
+                    f64::from(from.1),
+                    f64::from(from.2),
+                    f64::from(to.0),
+                    f64::from(to.1),
+                    f64::from(to.2),
+                    opts,
+                    barriers,
+                ) {
+                    FindPathOutcome::Found { points, .. } => {
+                        // `opts.preserve_turns == false` means `l2-geodata-core::step_find_path`
+                        // already performs walk-straight-preserving greedy string-pulling; return
+                        // that minimal corner list verbatim instead of blindly index-thinning
+                        // through walls or duplicating an O(K^2) pass here.
+                        let out: Vec<(i32, i32, i32)> = points
+                            .into_iter()
+                            .map(|(x, y, z)| {
+                                (
+                                    x.round() as i32,
+                                    y.round() as i32,
+                                    z.round() as i32,
+                                )
+                            })
+                            .collect();
+                        result = Some(out);
+                        break;
                     }
+                    FindPathOutcome::NeedRegion(rx, ry) => {
+                        if !self.ensure_region_inner(rx, ry, false) {
+                            break;
+                        }
+                    }
+                    FindPathOutcome::NotFound { .. } => break,
                 }
-                FindPathOutcome::NotFound { .. } => return None,
             }
         }
-        None
+        self.record_perf_since(t0);
+        result
     }
 }
 

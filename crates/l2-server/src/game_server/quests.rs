@@ -2879,6 +2879,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
 
         let mut st_lock = runtime.state.lock().unwrap();

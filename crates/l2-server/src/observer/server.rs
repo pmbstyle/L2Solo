@@ -184,14 +184,15 @@ fn not_found_json(message: &str) -> Response {
 }
 
 fn handle_api(shared: &Arc<ObserverShared>, path: &str, query: &HashMap<String, String>, now: u64) -> Response {
-    // Knowledge-base endpoints never read live actors; avoid cloning the whole
-    // live projection (bots/clans/stores) for them.
-    let live = if path.starts_with("/observer/api/knowledge/") {
+    // Knowledge-base and perf endpoints never read live actors; avoid cloning
+    // the whole live projection (bots/clans/stores) for them.
+    let live = if path.starts_with("/observer/api/knowledge/") || path == "/observer/api/perf" {
         super::ObserverLive::default()
     } else {
         shared.live_snapshot()
     };
     match path {
+        "/observer/api/perf" => json_response(StatusCode::OK, &shared.perf_json(now)),
         "/observer/api/world/status" => json_response(StatusCode::OK, &shared.status_json(&live, now)),
         "/observer/api/world/bootstrap" => json_response(StatusCode::OK, &shared.bootstrap_json(&live, now)),
         "/observer/api/snapshot" => {

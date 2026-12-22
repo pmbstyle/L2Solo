@@ -375,6 +375,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         let mut state = runtime.state.lock().unwrap();
         let npc_oid = state.npc_world.allocate_id();

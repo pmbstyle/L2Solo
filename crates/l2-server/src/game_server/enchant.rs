@@ -633,6 +633,7 @@ mod tests {
             state: Mutex::new(empty_world_state(42)),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
 
         (dir, world_data, store, rt, state, refreshed.id)
@@ -1143,6 +1144,7 @@ mod tests {
             state: Mutex::new(make_state()),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         let mut state = make_state();
         let mut session = ConnSession::new([0u8; 8]);
