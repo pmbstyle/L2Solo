@@ -208,6 +208,9 @@ pub(super) struct BotState {
     /// Next timestamp when a stationary hot idle/resting/shopping bot may start
     /// a bounded ambient stroll inside its town plaza.
     pub next_ambient_move_ms: i64,
+    /// True after cold->hot promotion until the bot's geodata region is loaded
+    /// and a one-time floor/obstacle stand-point snap completes.
+    pub needs_geo_snap: bool,
     /// Preserved unknown keys from `bot_life_state.statsJson` (e.g. `craftShop`,
     /// `equipmentPlan`, `travel`, `tradeMeeting`, `partyRequest`) so periodic
     /// persistence never wipes fields owned by other subsystems or virtual columns.
@@ -1237,6 +1240,7 @@ fn make_bot_with_class(
         observing_raid: None,
         route: Vec::new(),
         next_ambient_move_ms: now_ms,
+        needs_geo_snap: false,
         extra_stats: serde_json::Map::new(),
         afk_shop: None,
     };
@@ -1896,6 +1900,7 @@ impl LivingWorld {
                 observing_raid: None,
                 route: Vec::new(),
                 next_ambient_move_ms: now_ms,
+                needs_geo_snap: false,
                 extra_stats: restored_extra_stats,
                 afk_shop: None,
             };
@@ -2587,26 +2592,43 @@ impl LivingWorld {
             } else {
                 "cold".to_string()
             };
-            // On cold->hot promotion, snap unwalkable/virtual-obstacle stand points
-            // to valid ground (when geodata is loaded) and clear unvalidated cold
-            // leg timers so the hot-bot loop verifies or reroutes before walking.
+            // On cold->hot promotion, arm a one-time floor/obstacle snap (retried
+            // automatically once the bot's `.l2j` region finishes loading into
+            // `tick_geo_loaded`) and clear unvalidated cold leg timers.
             if !was_hot && now_hot {
-                if !bot.dead && !is_seated_bot(bot) {
-                    let old_loc = (bot.loc_x, bot.loc_y);
-                    if let Some(gw) = act_geo_world {
-                        if snap_bot_to_walkable_stand_point(bot, gw, act_loaded)
-                            && (bot.target_x, bot.target_y) == old_loc
-                        {
-                            bot.target_x = bot.loc_x;
-                            bot.target_y = bot.loc_y;
-                            bot.target_z = bot.loc_z;
-                        }
-                    }
-                }
+                bot.needs_geo_snap = !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion";
                 bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                 bot.move_started_ms = now_ms;
                 bot.move_ends_ms = now_ms;
                 reset_move_progress(bot, now_ms);
+            } else if !now_hot {
+                bot.needs_geo_snap = false;
+            }
+            if now_hot && bot.needs_geo_snap && !bot.dead && !is_seated_bot(bot) && bot.activity != "party_companion" {
+                if let Some(gw) = act_geo_world {
+                    let key = (
+                        l2_geodata_core::region_x_of(bot.loc_x),
+                        l2_geodata_core::region_y_of(bot.loc_y),
+                    );
+                    let old_loc = (bot.loc_x, bot.loc_y);
+                    let region_loaded = act_loaded.contains(&key);
+                    if region_loaded || gw.is_in_virtual_obstacle(bot.loc_x, bot.loc_y) {
+                        if snap_bot_to_walkable_stand_point(bot, gw, act_loaded) {
+                            if (bot.target_x, bot.target_y) == old_loc {
+                                bot.target_x = bot.loc_x;
+                                bot.target_y = bot.loc_y;
+                                bot.target_z = bot.loc_z;
+                            }
+                            bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                            bot.move_started_ms = now_ms;
+                            bot.move_ends_ms = now_ms;
+                            reset_move_progress(bot, now_ms);
+                        }
+                        if region_loaded {
+                            bot.needs_geo_snap = false;
+                        }
+                    }
+                }
             }
         }
 
@@ -5020,6 +5042,7 @@ mod tests {
             observing_raid: None,
             route: Vec::new(),
             next_ambient_move_ms: 0,
+            needs_geo_snap: false,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
         }
@@ -6776,7 +6799,8 @@ mod tests {
         let world = LoadedWorldData::minimal_builtin();
         let (dir, store, _) = temp_dir("cold_hot_snap");
         living.tick_geo_world = Some(gw);
-        living.tick_geo_loaded.insert((20, 18));
+        // Intentionally leave (20, 18) unloaded on the promotion tick to verify
+        // deferred snapping runs once the worker finishes loading the region.
         living.available_geo_regions.insert((20, 18));
         living.initialized = true;
         living.next_wave_ms = i64::MAX;
@@ -6807,6 +6831,12 @@ mod tests {
         living.by_id.insert(2, 1);
         living.tick(&world, &cfg, &store, 5_000, &[(999_999, 900.0, 900.0)]);
         assert_eq!(living.bots[0].phase, "hot");
+        assert!(living.bots[0].needs_geo_snap, "deferred snap must stay armed until region loads");
+        assert_eq!((living.bots[0].loc_x, living.bots[0].loc_y), (900, 900));
+        // Now mark region (20, 18) loaded and tick again -> deferred snap executes.
+        living.tick_geo_loaded.insert((20, 18));
+        living.tick(&world, &cfg, &store, 5_500, &[(999_999, 900.0, 900.0)]);
+        assert!(!living.bots[0].needs_geo_snap, "snap flag must clear once region is loaded and snapped");
         assert_ne!((living.bots[0].loc_x, living.bots[0].loc_y), (900, 900));
         assert_eq!(
             (living.bots[0].target_x, living.bots[0].target_y),
@@ -6814,6 +6844,8 @@ mod tests {
             "stationary promoted bot must update target alongside nudged loc"
         );
         assert_eq!((living.bots[1].loc_x, living.bots[1].loc_y), (900, 900), "seated merchant must not be relocated on promotion");
+        assert_eq!(living.bots[1].phase, "hot");
+        assert!(!living.bots[1].needs_geo_snap);
         let _ = std::fs::remove_dir_all(dir);
         let gw = living.tick_geo_world.as_ref().unwrap();
 

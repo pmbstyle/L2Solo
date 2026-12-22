@@ -86,7 +86,11 @@ function parseArgs(argv) {
         if (arg === '--binary') opts.binary = path.resolve(next());
         else if (arg === '--data-dir') opts.dataDir = path.resolve(next());
         else if (arg === '--mode') opts.mode = next();
-        else if (arg === '--observe-ms') opts.observeMs = Number(next());
+        else if (arg === '--observe-ms') {
+            const v = Number(next());
+            if (!Number.isFinite(v) || v < 0) throw new Error('Invalid --observe-ms: ' + v);
+            opts.observeMs = v;
+        }
         else if (arg === '--json') opts.json = true;
         else if (arg === '-h' || arg === '--help') {
             console.log('Usage: node scripts/live-bot-behavior-oracle.js [--binary <path>] [--data-dir <path>] [--mode geodata|no-geodata] [--observe-ms <ms>] [--json]');
@@ -162,11 +166,73 @@ async function walkSegment(client, from, to) {
             locZ: to.locZ,
         };
         const hopDist = dist2d(cur.locX, cur.locY, next.locX, next.locY);
+        const seq = client.seq;
         client.walk(next, cur);
+        let confirmed = null;
+        try {
+            const pkt = await client.packet('MoveToLocation', {
+                sinceSeq: seq,
+                timeoutMs: 1200,
+                match: (entry) => entry.body.length >= 29 && entry.body.readUInt32LE(1) === client.actorId,
+            });
+            confirmed = parseMoveToLocation(pkt.body);
+        } catch (_) { /* server rejected or didn't echo; keep last confirmed actorLoc */ }
         await sleep(Math.min(6000, Math.max(250, Math.ceil((hopDist / 115) * 1000) + 250)));
-        cur = next;
-        client.actorLoc = { ...next };
+        if (confirmed) {
+            cur = { locX: confirmed.toX, locY: confirmed.toY, locZ: confirmed.toZ };
+            client.actorLoc = { ...cur };
+        } else {
+            break;
+        }
     }
+}
+
+function exitBoxStep(pt, minX, maxX, minY, maxY, pad) {
+    if (pt.locX < minX || pt.locX > maxX || pt.locY < minY || pt.locY > maxY) {
+        return pt;
+    }
+    const candidates = [
+        { locX: minX - pad, locY: pt.locY, locZ: pt.locZ },
+        { locX: maxX + pad, locY: pt.locY, locZ: pt.locZ },
+        { locX: pt.locX, locY: minY - pad, locZ: pt.locZ },
+        { locX: pt.locX, locY: maxY + pad, locZ: pt.locZ },
+    ];
+    candidates.sort((a, b) => dist2d(pt.locX, pt.locY, a.locX, a.locY) - dist2d(pt.locX, pt.locY, b.locX, b.locY));
+    return candidates[0];
+}
+
+function boxCornerPath(start, end, minX, maxX, minY, maxY, pad) {
+    if (!segmentIntersectsBox(start.locX, start.locY, end.locX, end.locY, minX, maxX, minY, maxY)) {
+        return [end];
+    }
+    const corners = [
+        { locX: minX - pad, locY: minY - pad, locZ: end.locZ },
+        { locX: maxX + pad, locY: minY - pad, locZ: end.locZ },
+        { locX: maxX + pad, locY: maxY + pad, locZ: end.locZ },
+        { locX: minX - pad, locY: maxY + pad, locZ: end.locZ },
+    ];
+    const clear = (a, b) => !segmentIntersectsBox(a.locX, a.locY, b.locX, b.locY, minX, maxX, minY, maxY);
+    let best = null;
+    let bestLen = Infinity;
+    const consider = (pts) => {
+        let len = 0;
+        let prev = start;
+        for (const p of pts) {
+            if (!clear(prev, p)) return;
+            len += dist2d(prev.locX, prev.locY, p.locX, p.locY);
+            prev = p;
+        }
+        if (len < bestLen) {
+            bestLen = len;
+            best = pts;
+        }
+    };
+    for (let i = 0; i < corners.length; i += 1) {
+        consider([corners[i], end]);
+        consider([corners[i], corners[(i + 1) % 4], end]);
+        consider([corners[i], corners[(i + 3) % 4], end]);
+    }
+    return best || [end];
 }
 
 async function walkNear(client, target) {
@@ -185,25 +251,23 @@ async function walkNear(client, target) {
     const hMaxX = GIRAN_HOLE.maxX + GIRAN_HOLE.clearance;
     const hMinY = GIRAN_HOLE.minY - GIRAN_HOLE.clearance;
     const hMaxY = GIRAN_HOLE.maxY + GIRAN_HOLE.clearance;
-    if (segmentIntersectsBox(cur.locX, cur.locY, dest.locX, dest.locY, hMinX, hMaxX, hMinY, hMaxY)) {
-        const verticalCrossing = cur.locX >= hMinX && cur.locX <= hMaxX && dest.locX >= hMinX && dest.locX <= hMaxX;
-        if (verticalCrossing) {
-            const viaX = (cur.locX + dest.locX) / 2 < (hMinX + hMaxX) / 2 ? hMinX - 80 : hMaxX + 80;
-            const wp1 = { locX: viaX, locY: cur.locY, locZ: target.locZ };
-            const wp2 = { locX: viaX, locY: dest.locY, locZ: target.locZ };
-            await walkSegment(client, cur, wp1);
-            await walkSegment(client, wp1, wp2);
-            await walkSegment(client, wp2, dest);
-        } else {
-            const viaY = (cur.locY + dest.locY) / 2 < (hMinY + hMaxY) / 2 ? 148000 : 149100;
-            const wp1 = { locX: cur.locX, locY: viaY, locZ: target.locZ };
-            const wp2 = { locX: dest.locX, locY: viaY, locZ: target.locZ };
-            await walkSegment(client, cur, wp1);
-            await walkSegment(client, wp1, wp2);
-            await walkSegment(client, wp2, dest);
+    const pad = 40;
+    const startSafe = exitBoxStep(cur, hMinX, hMaxX, hMinY, hMaxY, pad);
+    const waypoints = [];
+    if (startSafe !== cur) waypoints.push(startSafe);
+    if (segmentIntersectsBox(startSafe.locX, startSafe.locY, dest.locX, dest.locY, hMinX, hMaxX, hMinY, hMaxY)) {
+        const destSafe = exitBoxStep(dest, hMinX, hMaxX, hMinY, hMaxY, pad);
+        for (const p of boxCornerPath(startSafe, destSafe, hMinX, hMaxX, hMinY, hMaxY, pad)) {
+            waypoints.push(p);
         }
+        if (destSafe !== dest) waypoints.push(dest);
     } else {
-        await walkSegment(client, cur, dest);
+        waypoints.push(dest);
+    }
+    let from = cur;
+    for (const wp of waypoints) {
+        await walkSegment(client, from, wp);
+        from = client.actorLoc || wp;
     }
 }
 

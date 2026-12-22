@@ -3912,6 +3912,7 @@ pub(super) mod tests {
             observing_raid: None,
             route: Vec::new(),
             next_ambient_move_ms: 0,
+            needs_geo_snap: false,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
         }
