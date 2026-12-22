@@ -1,0 +1,20 @@
+# Matrix for formal/tla/PrivateStorePurchase.tla.
+# Source read at ae3cc1245.
+
+spec PrivateStorePurchase.tla
+check INVARIANTS TypeOK Conservation NoNegativeBalance NoPurchaseAfterCloseOrSwitch
+reach ReachedSellStoreFulfilled | reach=sell
+reach ReachedSwitchToBuyAndSold | reach=switch
+reach ReachedDisconnectClearedViewer | reach=disc
+reach ReachedStaleRevisionRollback | reach=stale
+
+run reach=sell | InitItemM=2 InitItemC1=0 InitItemC2=0 InitAdenaM=0 InitAdenaC1=1 InitAdenaC2=1 Price=1 AllowSwitch=FALSE AllowDisconnect=FALSE
+run reach=switch | InitItemM=1 InitItemC1=1 InitItemC2=0 InitAdenaM=1 InitAdenaC1=0 InitAdenaC2=0 Price=1 AllowSwitch=TRUE AllowDisconnect=FALSE
+run reach=disc | InitItemM=1 InitItemC1=0 InitItemC2=0 InitAdenaM=0 InitAdenaC1=1 InitAdenaC2=0 Price=1 AllowSwitch=FALSE AllowDisconnect=TRUE
+run reach=stale | InitItemM=2 InitItemC1=0 InitItemC2=0 InitAdenaM=0 InitAdenaC1=1 InitAdenaC2=1 Price=1 AllowSwitch=FALSE AllowDisconnect=FALSE
+
+# Separate section for temporal liveness (no symmetry).
+spec PrivateStorePurchase.tla
+check INVARIANTS TypeOK Conservation NoNegativeBalance NoPurchaseAfterCloseOrSwitch
+check PROPERTIES EventuallyTerminates
+run live=all | InitItemM=2 InitItemC1=1 InitItemC2=0 InitAdenaM=1 InitAdenaC1=1 InitAdenaC2=1 Price=1 AllowSwitch=TRUE AllowDisconnect=TRUE

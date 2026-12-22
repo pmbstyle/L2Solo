@@ -1,0 +1,95 @@
+# Mutations for formal/tla/WarehouseTransfer.tla.
+# Source read at ae3cc1245.
+
+mutation queue deposit sets opAmt past TypeOK bound
+detects TypeOK
+only reach=pwh
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
++     /\ inv[p] > 0
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ opAmt' = [opAmt EXCEPT ![p] = 2]
+
+mutation deposit credits pwh without debiting inv violating Conservation
+detects Conservation
+only reach=pwh
+-     /\ inv' = [inv EXCEPT ![p] = @ - opAmt[p]]
+-     /\ adena' = [adena EXCEPT ![p] = @ - Fee]
++     /\ inv' = inv
++     /\ adena' = [adena EXCEPT ![p] = @ - Fee]
+
+mutation withdraw skips reserved floor violating NoNegativeCount
+detects NoNegativeCount
+only reach=reserved
+-             /\ p = "L"
+-             /\ cwh - amt >= Reserved
++             /\ p = "L"
+
+mutation deposit skips leader/priv check violating NoDupeOnConcurrentCwh
+detects NoDupeOnConcurrentCwh
+only reach=priv
+-        ELSE /\ kind = "cwh_dep"
+-             /\ hasPriv[p]
+-             /\ cwh + amt <= MaxStack
++        ELSE /\ kind = "cwh_dep"
++             /\ cwh + amt <= MaxStack
+
+mutation disconnect leaves activeWh set violating NoDupeOnConcurrentCwh
+detects NoDupeOnConcurrentCwh
+only reach=disc
+-     /\ connected' = [connected EXCEPT ![p] = FALSE]
+-     /\ activeWh' = [activeWh EXCEPT ![p] = "none"]
++     /\ connected' = [connected EXCEPT ![p] = FALSE]
++     /\ activeWh' = activeWh
+
+mutation rollback deposit leaves op pending breaking liveness
+detects EventuallyTerminates
+only live=cwh
+-     /\ opKind' = [opKind EXCEPT ![p] = "none"]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
+-     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
++     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+
+mutation disable fee prevents personal deposit reach witness
+detects reach:ReachedPersonalDepositAndWithdraw
+-     /\ feePaid' = feePaid + Fee
++     /\ feePaid' = feePaid
+
+mutation disable cwh merge flag blocks ReachedCwhStackMerge
+detects reach:ReachedCwhStackMerge
+-             /\ cwhMergeSeen' = (cwhMergeSeen \/ cwh > 0)
++             /\ cwhMergeSeen' = cwhMergeSeen
+
+mutation disable reserved rollback flag blocks ReachedReservedRollback
+detects reach:ReachedReservedRollback
+-     /\ rolledBackReserved' = (rolledBackReserved \/ (opKind[p] = "cwh_wd" /\ cwh - opAmt[p] < Reserved))
++     /\ rolledBackReserved' = rolledBackReserved
+
+mutation disable RevokePriv blocks ReachedPrivRevokedRollback
+detects reach:ReachedPrivRevokedRollback
+- RevokePriv(p) ==
+-     /\ AllowRevoke
++ RevokePriv(p) ==
++     /\ FALSE
+
+mutation disable fee rollback flag blocks ReachedInsufficientFeeRollback
+detects reach:ReachedInsufficientFeeRollback
+-     /\ rolledBackFee' = (rolledBackFee \/ adena[p] < Fee)
++     /\ rolledBackFee' = rolledBackFee
+
+mutation disable stack rollback flag blocks ReachedStackCapRollback
+detects reach:ReachedStackCapRollback
+-     /\ rolledBackStack' = (
+-             rolledBackStack
+-             \/ (opKind[p] = "pwh_dep" /\ pwh + opAmt[p] > MaxStack)
+-             \/ (opKind[p] = "cwh_dep" /\ cwh + opAmt[p] > MaxStack)
+-        )
++     /\ rolledBackStack' = rolledBackStack
+
+mutation disable Disconnect blocks ReachedDisconnectWithOpenOp
+detects reach:ReachedDisconnectWithOpenOp
+- Disconnect(p) ==
+-     /\ connected[p]
++ Disconnect(p) ==
++     /\ FALSE

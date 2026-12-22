@@ -1,0 +1,27 @@
+# Matrix for formal/tla/WarehouseTransfer.tla.
+# Source read at ae3cc1245.
+
+spec WarehouseTransfer.tla
+check INVARIANTS TypeOK Conservation NoNegativeCount NoDupeOnConcurrentCwh
+reach ReachedPersonalDepositAndWithdraw | reach=pwh
+reach ReachedCwhStackMerge | reach=cwh_merge
+reach ReachedReservedRollback | reach=reserved
+reach ReachedPrivRevokedRollback | reach=priv
+reach ReachedInsufficientFeeRollback | reach=fee
+reach ReachedStackCapRollback | reach=stackcap
+reach ReachedDisconnectWithOpenOp | reach=disc
+
+run reach=pwh | InitInvL=1 InitInvM=0 InitPwh=1 InitCwh=0 Reserved=0 InitAdenaL=1 InitAdenaM=0 Fee=1 MaxStack=3 CapInv=3 AllowRevoke=FALSE
+run reach=cwh_merge | InitInvL=1 InitInvM=1 InitPwh=0 InitCwh=1 Reserved=0 InitAdenaL=1 InitAdenaM=1 Fee=1 MaxStack=3 CapInv=3 AllowRevoke=FALSE
+run reach=reserved | InitInvL=0 InitInvM=0 InitPwh=0 InitCwh=1 Reserved=1 InitAdenaL=0 InitAdenaM=0 Fee=0 MaxStack=2 CapInv=2 AllowRevoke=FALSE
+run reach=priv | InitInvL=1 InitInvM=1 InitPwh=0 InitCwh=0 Reserved=0 InitAdenaL=1 InitAdenaM=1 Fee=1 MaxStack=3 CapInv=3 AllowRevoke=TRUE
+run reach=fee | InitInvL=1 InitInvM=0 InitPwh=0 InitCwh=0 Reserved=0 InitAdenaL=0 InitAdenaM=0 Fee=1 MaxStack=2 CapInv=2 AllowRevoke=FALSE
+run reach=stackcap | InitInvL=1 InitInvM=0 InitPwh=2 InitCwh=0 Reserved=0 InitAdenaL=1 InitAdenaM=0 Fee=1 MaxStack=2 CapInv=3 AllowRevoke=FALSE
+run reach=disc | InitInvL=1 InitInvM=0 InitPwh=0 InitCwh=0 Reserved=0 InitAdenaL=1 InitAdenaM=0 Fee=1 MaxStack=2 CapInv=2 AllowRevoke=FALSE
+
+# Separate section for temporal liveness (no symmetry).
+spec WarehouseTransfer.tla
+check INVARIANTS TypeOK Conservation NoNegativeCount NoDupeOnConcurrentCwh
+check PROPERTIES EventuallyTerminates
+run live=cwh | InitInvL=1 InitInvM=1 InitPwh=0 InitCwh=1 Reserved=0 InitAdenaL=1 InitAdenaM=1 Fee=1 MaxStack=3 CapInv=3 AllowRevoke=TRUE
+run live=reserved | InitInvL=0 InitInvM=0 InitPwh=0 InitCwh=1 Reserved=1 InitAdenaL=0 InitAdenaM=0 Fee=0 MaxStack=2 CapInv=2 AllowRevoke=FALSE
