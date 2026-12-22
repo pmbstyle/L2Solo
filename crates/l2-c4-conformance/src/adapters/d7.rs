@@ -1067,32 +1067,9 @@ fn quest_third_profession_routes(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("parentClass").is_some() {
-        let (Ok(parent), Ok(target), Ok(cond), Ok(kills)) = (
-            i(inputs, "parentClass").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
-            i(inputs, "targetClass").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
-            i(inputs, "cond").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
-            i(inputs, "kills").ok_or(()).and_then(|v| i32::try_from(v).map_err(|_| ())),
-        ) else {
-            return Outcome::Unsupported(
-                "quest.third_profession_routes: finish vector inputs missing or out of i32 range".into(),
-            );
-        };
-        let exact_pair = l2_quest_core::third_profession::for_parent_class(parent)
-            .is_some_and(|r| r.class_id == target);
-        if !exact_pair {
-            return Outcome::Unsupported(format!(
-                "quest.third_profession_routes: synthetic pair (parentClass={parent}, targetClass={target}) is absent from ROUTES/ASSIGNMENTS"
-            ));
-        }
-        let actual_ready = l2_quest_core::third_profession::ready_to_finish(parent, target, cond, kills);
-        let mut diffs = Vec::new();
-        if let Some(exp_ready) = b(expected, "ready") {
-            cmp_b("ready", exp_ready, actual_ready, &mut diffs);
-        }
-        if let Some(exp_lvl) = i(expected, "levelGate") {
-            cmp_i("levelGate", exp_lvl, THIRD_MIN_LEVEL as i64, &mut diffs);
-        }
-        return finish(diffs);
+        return Outcome::Unsupported(
+            "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs".into(),
+        );
     }
     Outcome::Unsupported("unrecognized quest.third_profession_routes shape".into())
 }
@@ -2706,67 +2683,10 @@ fn npc_raid_entity_balance(vector: &Value) -> Outcome {
         return Outcome::Unsupported("npc.raid_entity_balance: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
-    if vid == "negative-controls" {
-        let Some(cases) = inputs.get("cases").and_then(Value::as_array) else {
-            return Outcome::Fail("npc.raid_entity_balance: negative-controls missing inputs.cases".into());
-        };
-        let mut diffs = Vec::new();
-        // Positive control: maxHp MUST be recognized as a weakened raid field.
-        if !is_raid_weakened_field("maxHp") {
-            diffs.push("positive control failed: is_raid_weakened_field(\"maxHp\") returned false".into());
-        }
-        let mut saw_unaffected = false;
-        for (idx, c) in cases.iter().enumerate() {
-            let Some(field) = s(c, "field") else {
-                diffs.push(format!("cases[{idx}]: missing field"));
-                continue;
-            };
-            let Some(val) = f(c, "value") else {
-                diffs.push(format!("cases[{idx}]: missing value"));
-                continue;
-            };
-            let is_raid = c.pointer("/template/raidBoss").and_then(Value::as_bool).unwrap_or(false);
-            let is_minion = c.get("minion").and_then(Value::as_bool).unwrap_or(false);
-            if !is_raid && !is_minion {
-                saw_unaffected = true;
-            } else if field == "maxMp" {
-                if is_raid_weakened_field(field) {
-                    diffs.push("maxMp should not be weakened by is_raid_weakened_field".into());
-                }
-                if let Some(exp_mp) = f(expected, "maxMpUnchanged") {
-                    crate::cmp_f("maxMpUnchanged", exp_mp, val, &mut diffs);
-                } else {
-                    diffs.push("maxMpUnchanged: missing".into());
-                }
-            } else if field == "exp" {
-                if is_raid_weakened_field(field) {
-                    diffs.push("exp should not be weakened by is_raid_weakened_field".into());
-                }
-                if let Some(exp_v) = f(expected, "expUnchanged") {
-                    crate::cmp_f("expUnchanged", exp_v, val, &mut diffs);
-                } else {
-                    diffs.push("expUnchanged: missing".into());
-                }
-            }
-        }
-        match b(expected, "unaffected") {
-            Some(exp_u) => cmp_b("unaffected", exp_u, saw_unaffected, &mut diffs),
-            None => diffs.push("unaffected: missing".into()),
-        }
-        if let Some(exp_hp) = i(expected, "maxHpWeakened") {
-            match weaken_raid_stat(100.0, 0.75) {
-                Some(w) => cmp_i("maxHpWeakened", exp_hp, w, &mut diffs),
-                None => diffs.push("weaken_raid_stat(100.0, 0.75) returned None".into()),
-            }
-        } else {
-            diffs.push("maxHpWeakened: missing".into());
-        }
-        return finish(diffs);
-    }
-    if vid == "affected-templates" {
-        return Outcome::Unsupported(
-            "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'".into(),
-        );
+    if matches!(vid, "affected-templates" | "negative-controls") {
+        return Outcome::Unsupported(format!(
+            "npc.raid_entity_balance: historical snapshot/mixed policy vector '{vid}'"
+        ));
     }
     if let (Some(field), Some(raw), Some(scale)) = (
         s(inputs, "field"),

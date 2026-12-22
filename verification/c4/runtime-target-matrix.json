@@ -1080,10 +1080,9 @@
         "vector-executable": 298
       },
       "conformanceStatus": {
-        "fail": 1,
         "not-executed": 15,
         "pass": 253,
-        "unsupported": 47
+        "unsupported": 48
       },
       "handoffPriority": {
         "P0": 1,
@@ -1134,16 +1133,16 @@
       },
       "conformance": {
         "pass": 253,
-        "fail": 1,
-        "unsupported": 47,
+        "fail": 0,
+        "unsupported": 48,
         "notExecuted": 15
       },
       "adapter": {
         "handled": 7322,
-        "supported": 7206,
-        "pass": 7205,
-        "fail": 1,
-        "unsupported": 116,
+        "supported": 7204,
+        "pass": 7204,
+        "fail": 0,
+        "unsupported": 118,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 295,
         "rulesAllUnsupported": 3
@@ -1151,11 +1150,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7259,
-        "unionUpper": 7259,
+        "unionLower": 7257,
+        "unionUpper": 7257,
         "unionTotal": 7440,
-        "unionPct": 97.57,
-        "adapterSupportedPct": 96.85,
+        "unionPct": 97.54,
+        "adapterSupportedPct": 96.83,
         "adapterHandledPct": 98.41
       },
       "existingTests": {
@@ -1167,10 +1166,10 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 1,
-        "vectors": 1,
-        "documentedRules": 1,
-        "documentedVectors": 1,
+        "rules": 0,
+        "vectors": 0,
+        "documentedRules": 0,
+        "documentedVectors": 0,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
@@ -1191,9 +1190,7 @@
         "decisions": 11,
         "rulesWithDecision": 41
       },
-      "failRuleIds": [
-        "effect.damage_reflection"
-      ],
+      "failRuleIds": [],
       "formal": {
         "c4SpecAudits": 5452,
         "c4RefinementAudits": 105,
@@ -1259,23 +1256,22 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 1,
-          "vectors": 1,
+          "rules": 0,
+          "vectors": 0,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 1,
           "not-executed": 15,
           "pass": 253,
-          "unsupported": 47
+          "unsupported": 48
         },
         "adapter": {
           "handled": 7322,
-          "supported": 7206,
-          "pass": 7205,
-          "fail": 1,
-          "unsupported": 116,
+          "supported": 7204,
+          "pass": 7204,
+          "fail": 0,
+          "unsupported": 118,
           "rulesWithAdapter": 298,
           "rulesWithAdapterExecution": 295,
           "rulesAllUnsupported": 3
@@ -1296,11 +1292,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7259,
-          "unionUpper": 7259,
+          "unionLower": 7257,
+          "unionUpper": 7257,
           "unionTotal": 7440,
-          "unionPct": 97.57,
-          "adapterSupportedPct": 96.85,
+          "unionPct": 97.54,
+          "adapterSupportedPct": 96.83,
           "adapterHandledPct": 98.41
         }
       },
@@ -5832,29 +5828,28 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 1,
-        "vectors": 1,
+        "rules": 0,
+        "vectors": 0,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 1,
         "not-executed": 15,
         "pass": 253,
-        "unsupported": 47
+        "unsupported": 48
       },
       "conformance": {
         "pass": 253,
-        "fail": 1,
-        "unsupported": 47,
+        "fail": 0,
+        "unsupported": 48,
         "notExecuted": 15
       },
       "adapter": {
         "handled": 7322,
-        "supported": 7206,
-        "pass": 7205,
-        "fail": 1,
-        "unsupported": 116,
+        "supported": 7204,
+        "pass": 7204,
+        "fail": 0,
+        "unsupported": 118,
         "rulesWithAdapter": 298,
         "rulesWithAdapterExecution": 295,
         "rulesAllUnsupported": 3
@@ -5875,11 +5870,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7259,
-        "unionUpper": 7259,
+        "unionLower": 7257,
+        "unionUpper": 7257,
         "unionTotal": 7440,
-        "unionPct": 97.57,
-        "adapterSupportedPct": 96.85,
+        "unionPct": 97.54,
+        "adapterSupportedPct": 96.83,
         "adapterHandledPct": 98.41
       },
       "classes": {
@@ -5895,48 +5890,11 @@
         "P1": 2,
         "none": 313
       },
-      "mismatchRuleCount": 1,
-      "mismatchVectorCount": 1,
+      "mismatchRuleCount": 0,
+      "mismatchVectorCount": 0,
       "runtimeHandoffRules": 265
     },
-    "mismatchRules": [
-      {
-        "ruleId": "effect.damage_reflection",
-        "domain": "D3",
-        "mismatchCount": 1,
-        "vectorNames": [
-          "reflect-source-audit"
-        ],
-        "divergenceRefs": [
-          "effect.damage_reflection#1",
-          "effect.damage_reflection#2"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Skill reflection and runtime reflection application for melee and skill damage), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/293.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap",
-          "simplification"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "proven",
-        "oracleVectorsTotal": 9,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 9,
-          "executed": 9,
-          "supported": 9,
-          "pass": 8,
-          "fail": 1,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      }
-    ],
+    "mismatchRules": [],
     "crosswalk": {
       "entryCount": 1,
       "explainedCount": 1,
@@ -5953,17 +5911,12 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 1,
         "not-executed": 15,
         "pass": 253,
-        "unsupported": 47
+        "unsupported": 48
       },
-      "failRuleIds": [
-        "effect.damage_reflection"
-      ],
-      "mismatchRuleIds": [
-        "effect.damage_reflection"
-      ],
+      "failRuleIds": [],
+      "mismatchRuleIds": [],
       "passRuleIds": [
         "adena.wire_cap",
         "aggro.detection",
@@ -6221,8 +6174,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 116,
-      "rules": 47,
+      "vectors": 118,
+      "rules": 48,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 3
     },
@@ -6505,15 +6458,7 @@
       "ignored": 0,
       "complete": true
     },
-    "runtimeOnlyHandoffIssues": [
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "rules": [
-          "effect.damage_reflection"
-        ],
-        "mismatchVectorCount": 1
-      }
-    ],
+    "runtimeOnlyHandoffIssues": [],
     "allRuntimeHandoffIssues": [
       "https://github.com/TON14/L2Solo/issues/197",
       "https://github.com/TON14/L2Solo/issues/211",
@@ -6849,7 +6794,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 1 mismatch rules / 1 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 0 mismatch rules / 0 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -12345,7 +12290,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

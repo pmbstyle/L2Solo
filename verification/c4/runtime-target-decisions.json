@@ -84,8 +84,7 @@
     },
     "conformanceStatus": {
       "pass": 253,
-      "fail": 1,
-      "unsupported": 47,
+      "unsupported": 48,
       "not-executed": 15
     },
     "handoffPriority": {
@@ -137,16 +136,16 @@
     },
     "conformance": {
       "pass": 253,
-      "fail": 1,
-      "unsupported": 47,
+      "fail": 0,
+      "unsupported": 48,
       "notExecuted": 15
     },
     "adapter": {
       "handled": 7322,
-      "supported": 7206,
-      "pass": 7205,
-      "fail": 1,
-      "unsupported": 116,
+      "supported": 7204,
+      "pass": 7204,
+      "fail": 0,
+      "unsupported": 118,
       "rulesWithAdapter": 298,
       "rulesWithAdapterExecution": 295,
       "rulesAllUnsupported": 3
@@ -155,11 +154,11 @@
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7440,
-      "unionPct": 97.57,
-      "adapterSupportedPct": 96.85,
+      "unionPct": 97.54,
+      "adapterSupportedPct": 96.83,
       "adapterHandledPct": 98.41,
-      "unionLower": 7259,
-      "unionUpper": 7259
+      "unionLower": 7257,
+      "unionUpper": 7257
     },
     "existingTests": {
       "binaries": 6,
@@ -170,10 +169,10 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 1,
-      "vectors": 1,
-      "documentedRules": 1,
-      "documentedVectors": 1
+      "rules": 0,
+      "vectors": 0,
+      "documentedRules": 0,
+      "documentedVectors": 0
     },
     "crosswalk": {
       "entries": 1,
@@ -192,9 +191,7 @@
       "decisions": 11,
       "rulesWithDecision": 41
     },
-    "failRuleIds": [
-      "effect.damage_reflection"
-    ],
+    "failRuleIds": [],
     "formal": {
       "c4SpecAudits": 5452,
       "c4RefinementAudits": 105,

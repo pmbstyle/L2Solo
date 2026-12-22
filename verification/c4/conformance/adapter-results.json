@@ -1,22 +1,5 @@
 {
-  "failures": [
-    {
-      "expected": {
-        "armorSet3551ReflectDam": 5,
-        "equipmentReflectSkillEntryCount": 6,
-        "infinityReflectDam": 9,
-        "infinityReflectSkill": 10,
-        "raidBossExcluded": true
-      },
-      "file": "effects.json",
-      "inputs": {
-        "audit": "reflect stat entries"
-      },
-      "message": "equipmentReflectSkillEntryCount: expected 6, actual 5",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "reflect-source-audit"
-    }
-  ],
+  "failures": [],
   "files": 103,
   "rules": [
     {
@@ -711,12 +694,12 @@
     },
     {
       "executed": 9,
-      "fail": 1,
+      "fail": 0,
       "hasAdapter": true,
       "pass": 8,
       "ruleId": "effect.damage_reflection",
-      "supported": 9,
-      "unsupported": 0,
+      "supported": 8,
+      "unsupported": 1,
       "vectors": 9
     },
     {
@@ -1483,10 +1466,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 6,
       "ruleId": "npc.raid_entity_balance",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 6,
+      "unsupported": 2,
       "vectors": 8
     },
     {
@@ -3184,13 +3167,13 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 7322,
-    "fail": 1,
-    "pass": 7205,
+    "fail": 0,
+    "pass": 7204,
     "rules": 316,
     "rulesWithAdapter": 298,
     "rulesWithAdapterExecution": 295,
-    "supported": 7206,
-    "unsupported": 116,
+    "supported": 7204,
+    "unsupported": 118,
     "vectors": 7440
   },
   "unsupported": [
@@ -3375,6 +3358,12 @@
       "vectorId": "restore-before-userinfo-order"
     },
     {
+      "file": "effects.json",
+      "message": "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)",
+      "ruleId": "effect.damage_reflection",
+      "vectorId": "reflect-source-audit"
+    },
+    {
       "file": "geodata-barriers.json",
       "message": "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)",
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -3427,6 +3416,12 @@
       "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'",
       "ruleId": "npc.raid_entity_balance",
       "vectorId": "affected-templates"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls'",
+      "ruleId": "npc.raid_entity_balance",
+      "vectorId": "negative-controls"
     },
     {
       "file": "npc-content-audit.json",
@@ -3622,43 +3617,43 @@
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-ready"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=3) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-wrong-target"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-count-short"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-count-over"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-cond-short"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-cond-over"
     },
     {
       "file": "quest-content.json",
-      "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
+      "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs",
       "ruleId": "quest.third_profession_routes",
       "vectorId": "finish-nonstandard-ready-for-target"
     },

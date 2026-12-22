@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "a6eb21f82c982c4ceb2343a3197bc3c72df8c0e53806a6778f71d812689ae76f",
+        "sha256": "2b96203d1dd8ba2bc6569c249fdf7ee87af39e09e3f9b40b6a20ce24eb8e1df0",
         "bytes": 629054
       },
       "adapter-results.json": {
-        "sha256": "97bacb6674b0baccc4c212226521702e3f7d5692db199ef3c79e2c4f4e7e79cc",
-        "bytes": 95085
+        "sha256": "46fa9c3a8fbcd52ac1ab1bde7ff4faca7064916255ff7272b56416a8775021e3",
+        "bytes": 95804
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -51,8 +51,8 @@
       "notExecuted": 15,
       "byStatus": {
         "pass": 253,
-        "fail": 1,
-        "unsupported": 47,
+        "fail": 0,
+        "unsupported": 48,
         "not-executed": 15
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7440,
       "adapterHandled": 7322,
-      "adapterSupported": 7206,
-      "adapterPass": 7205,
-      "adapterFail": 1,
-      "adapterUnsupported": 116,
+      "adapterSupported": 7204,
+      "adapterPass": 7204,
+      "adapterFail": 0,
+      "adapterUnsupported": 118,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7259,
-        "upperBound": 7259,
+        "lowerBound": 7257,
+        "upperBound": 7257,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 96.85,
+        "adapterVerdictPct": 96.83,
         "adapterHandledPct": 98.41,
         "existingOracleTestsPct": 7.38,
-        "combinedLowerBoundPct": 97.57,
-        "combinedUpperBoundPct": 97.57
+        "combinedLowerBoundPct": 97.54,
+        "combinedUpperBoundPct": 97.54
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7440 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -131,26 +131,26 @@
       "rulesExecuted": 298,
       "rulesSupported": 295,
       "rulesFullyPassing": 250,
-      "rulesWithFailures": 1,
-      "rulesWithUnsupported": 47,
+      "rulesWithFailures": 0,
+      "rulesWithUnsupported": 48,
       "rulesAllUnsupported": 3,
       "vectors": 7440,
       "executed": 7322,
-      "supported": 7206,
+      "supported": 7204,
       "rulesWithAdapterExecution": 295,
-      "pass": 7205,
-      "fail": 1,
-      "unsupported": 116
+      "pass": 7204,
+      "fail": 0,
+      "unsupported": 118
     },
     "failures": {
-      "adapter": 1,
+      "adapter": 0,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 1,
-      "rules": 1,
-      "documentedRules": 1,
-      "documentedVectors": 1,
+      "vectors": 0,
+      "rules": 0,
+      "documentedRules": 0,
+      "documentedVectors": 0,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 116,
-      "rules": 47,
+      "vectors": 118,
+      "rules": 48,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 3
     },
@@ -469,12 +469,12 @@
       "executed": 298,
       "notExecuted": 0,
       "passing": 253,
-      "failing": 1,
-      "unsupported": 44,
+      "failing": 0,
+      "unsupported": 45,
       "byStatus": {
         "pass": 253,
-        "fail": 1,
-        "unsupported": 44,
+        "fail": 0,
+        "unsupported": 45,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -482,18 +482,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7319,
-        "adapterSupported": 7206,
-        "unionLowerBound": 7259,
-        "unionUpperBound": 7259
+        "adapterSupported": 7204,
+        "unionLowerBound": 7257,
+        "unionUpperBound": 7257
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 7206,
+        "supported": 7204,
         "executed": 7319,
-        "pass": 7205,
-        "fail": 1,
-        "unsupported": 113,
+        "pass": 7204,
+        "fail": 0,
+        "unsupported": 115,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -811,12 +811,12 @@
       "executed": 71,
       "notExecuted": 0,
       "passing": 64,
-      "failing": 1,
-      "unsupported": 6,
+      "failing": 0,
+      "unsupported": 7,
       "byStatus": {
         "pass": 64,
-        "fail": 1,
-        "unsupported": 6,
+        "fail": 0,
+        "unsupported": 7,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -824,18 +824,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2224,
-        "unionLowerBound": 2229,
-        "unionUpperBound": 2229
+        "adapterSupported": 2223,
+        "unionLowerBound": 2228,
+        "unionUpperBound": 2228
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2224,
+        "supported": 2223,
         "executed": 2236,
         "pass": 2223,
-        "fail": 1,
-        "unsupported": 12,
+        "fail": 0,
+        "unsupported": 13,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1004,18 +1004,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 187,
-        "adapterSupported": 167,
-        "unionLowerBound": 167,
-        "unionUpperBound": 167
+        "adapterSupported": 166,
+        "unionLowerBound": 166,
+        "unionUpperBound": 166
       },
       "adapter": {
         "rulesWithAdapter": 21,
         "rulesExecuted": 21,
-        "supported": 167,
+        "supported": 166,
         "executed": 187,
-        "pass": 167,
+        "pass": 166,
         "fail": 0,
-        "unsupported": 20,
+        "unsupported": 21,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1082,10 +1082,10 @@
     "files": 103,
     "total": 7440,
     "adapterHandled": 7322,
-    "adapterSupported": 7206,
-    "adapterPass": 7205,
-    "adapterFail": 1,
-    "adapterUnsupported": 116,
+    "adapterSupported": 7204,
+    "adapterPass": 7204,
+    "adapterFail": 0,
+    "adapterUnsupported": 118,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1108,16 +1108,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7259,
-      "upperBound": 7259,
+      "lowerBound": 7257,
+      "upperBound": 7257,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 96.85,
+      "adapterVerdictPct": 96.83,
       "adapterHandledPct": 98.41,
       "existingOracleTestsPct": 7.38,
-      "combinedLowerBoundPct": 97.57,
-      "combinedUpperBoundPct": 97.57
+      "combinedLowerBoundPct": 97.54,
+      "combinedUpperBoundPct": 97.54
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7440 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1215,110 +1215,28 @@
     "rulesExecuted": 298,
     "rulesSupported": 295,
     "rulesFullyPassing": 250,
-    "rulesWithFailures": 1,
-    "rulesWithUnsupported": 47,
+    "rulesWithFailures": 0,
+    "rulesWithUnsupported": 48,
     "rulesAllUnsupported": 3,
     "vectors": 7440,
     "executed": 7322,
-    "supported": 7206,
+    "supported": 7204,
     "rulesWithAdapterExecution": 295,
-    "pass": 7205,
-    "fail": 1,
-    "unsupported": 116
+    "pass": 7204,
+    "fail": 0,
+    "unsupported": 118
   },
-  "failures": [
-    {
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "reflect-source-audit",
-      "file": "effects.json",
-      "message": "equipmentReflectSkillEntryCount: expected 6, actual 5",
-      "expected": {
-        "armorSet3551ReflectDam": 5,
-        "equipmentReflectSkillEntryCount": 6,
-        "infinityReflectDam": 9,
-        "infinityReflectSkill": 10,
-        "raidBossExcluded": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "effect.damage_reflection#1",
-        "effect.damage_reflection#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): effect.damage_reflection#1, effect.damage_reflection#2; confirm they explain these mismatches (not new)."
-    }
-  ],
+  "failures": [],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 1,
-      "vectors": 1,
-      "documentedRules": 1,
-      "documentedVectors": 1,
+      "rules": 0,
+      "vectors": 0,
+      "documentedRules": 0,
+      "documentedVectors": 0,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
-    "documented": [
-      {
-        "ruleId": "effect.damage_reflection",
-        "domain": "D3",
-        "title": "Skill reflection and runtime reflection application for melee and skill damage",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "reflect-source-audit"
-        ],
-        "matchingDivergenceIds": [
-          "effect.damage_reflection#1",
-          "effect.damage_reflection#2"
-        ],
-        "divergences": [
-          {
-            "id": "effect.damage_reflection#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "effect.damage_reflection#2",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): effect.damage_reflection#1, effect.damage_reflection#2; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-combat-verified/src/lib.rs::melee_reflection_split",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
-            "crates/l2-cold-world-core/src/hit_rules.rs::melee_reflection"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
-            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
-            "crates/l2-server/src/game_server/effects.rs::apply_skill_effect_to_target"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      }
-    ],
+    "documented": [],
     "newFindings": []
   },
   "divergenceCrosswalk": {
@@ -1517,9 +1435,9 @@
     }
   },
   "unsupported": {
-    "vectors": 116,
-    "rules": 47,
-    "withMatchingDivergence": 34,
+    "vectors": 118,
+    "rules": 48,
+    "withMatchingDivergence": 35,
     "allUnsupported": {
       "count": 3,
       "vectors": 3,
@@ -1702,8 +1620,7 @@
         "ruleId": "quest.third_profession_routes",
         "vectors": 7,
         "messages": [
-          "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS",
-          "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=3) is absent from ROUTES/ASSIGNMENTS"
+          "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -2000,6 +1917,24 @@
         }
       },
       {
+        "ruleId": "npc.raid_entity_balance",
+        "vectors": 2,
+        "messages": [
+          "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'",
+          "npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls'"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
         "ruleId": "party.membership_invariants",
         "vectors": 2,
         "messages": [
@@ -2264,6 +2199,41 @@
         }
       },
       {
+        "ruleId": "effect.damage_reflection",
+        "vectors": 1,
+        "messages": [
+          "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)"
+        ],
+        "matchingDivergenceIds": [
+          "effect.damage_reflection#1",
+          "effect.damage_reflection#2"
+        ],
+        "divergences": [
+          {
+            "id": "effect.damage_reflection#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "effect.damage_reflection#2",
+            "classification": "simplification",
+            "severity": "low",
+            "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.damage_reflection#1, effect.damage_reflection#2"
+        }
+      },
+      {
         "ruleId": "geodata.barrier_garden_of_eva",
         "vectors": 1,
         "messages": [
@@ -2423,23 +2393,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_loop#1"
-        }
-      },
-      {
-        "ruleId": "npc.raid_entity_balance",
-        "vectors": 1,
-        "messages": [
-          "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -3016,6 +2969,12 @@
         "message": "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector"
       },
       {
+        "ruleId": "effect.damage_reflection",
+        "vectorId": "reflect-source-audit",
+        "file": "effects.json",
+        "message": "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)"
+      },
+      {
         "ruleId": "effect.expiry_persistence",
         "vectorId": "restore-before-userinfo-order",
         "file": "effects.json",
@@ -3172,6 +3131,12 @@
         "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'"
       },
       {
+        "ruleId": "npc.raid_entity_balance",
+        "vectorId": "negative-controls",
+        "file": "npc-content-audit.json",
+        "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls'"
+      },
+      {
         "ruleId": "npc.strong_type_max_hp_mul",
         "vectorId": "reward-runtime-cross-link",
         "file": "npc-content-audit.json",
@@ -3295,43 +3260,43 @@
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-cond-over",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-cond-short",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-count-over",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-count-short",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-nonstandard-ready-for-target",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-ready",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=2) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "quest.third_profession_routes",
         "vectorId": "finish-wrong-target",
         "file": "quest-content.json",
-        "message": "quest.third_profession_routes: synthetic pair (parentClass=1, targetClass=3) is absent from ROUTES/ASSIGNMENTS"
+        "message": "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs"
       },
       {
         "ruleId": "regen.posture_residence",
@@ -14284,7 +14249,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 8, fail 1, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/9 vectors (pass 8, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-combat-verified/src/lib.rs::melee_reflection_split",
@@ -14300,18 +14265,18 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) failed"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 9,
-        "adapterSupported": 9,
-        "unionLowerBound": 9,
-        "unionUpperBound": 9
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/effects.json"
@@ -14321,16 +14286,16 @@
         "effect.damage_reflection#2"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "effect.damage_reflection#1",
           "effect.damage_reflection#2"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): effect.damage_reflection#1, effect.damage_reflection#2; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.damage_reflection#1, effect.damage_reflection#2",
         "divergences": [
           {
             "id": "effect.damage_reflection#1",
@@ -14359,10 +14324,10 @@
         "hasAdapter": true,
         "vectors": 9,
         "executed": 9,
-        "supported": 9,
+        "supported": 8,
         "pass": 8,
-        "fail": 1,
-        "unsupported": 0,
+        "fail": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -28101,7 +28066,7 @@
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/335",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 7/8 vectors (pass 7, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/8 vectors (pass 6, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28112,16 +28077,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 8,
-        "adapterSupported": 7,
-        "unionLowerBound": 7,
-        "unionUpperBound": 7
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/npc-content-audit.json"
@@ -28148,10 +28113,10 @@
         "hasAdapter": true,
         "vectors": 8,
         "executed": 8,
-        "supported": 7,
-        "pass": 7,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {

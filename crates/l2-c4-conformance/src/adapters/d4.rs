@@ -3680,14 +3680,16 @@ fn restart_arena_death(vector: &Value) -> Outcome {
     if vector.get("id").and_then(Value::as_str) == Some("arena-death-suppresses-exp-penalty") {
         let out = evaluate_arena_death_restart(arena_duel, active_siege);
         let mut diffs = Vec::new();
-        if let Some(exp_loss) = i(expected, "expLoss") {
-            match out.exp_loss {
+        match i(expected, "expLoss") {
+            Some(exp_loss) => match out.exp_loss {
                 Some(actual_loss) => cmp_i("expLoss", exp_loss, actual_loss, &mut diffs),
                 None => diffs.push(format!("expLoss: expected {exp_loss}, actual None")),
-            }
+            },
+            None => diffs.push("expLoss: missing or non-integer in expected".to_string()),
         }
-        if let Some(exp_reason) = s(expected, "reason") {
-            cmp_s("reason", exp_reason, out.death_penalty_context, &mut diffs);
+        match s(expected, "reason") {
+            Some(exp_reason) => cmp_s("reason", exp_reason, out.death_penalty_context, &mut diffs),
+            None => diffs.push("reason: missing or non-string in expected".to_string()),
         }
         return finish(diffs);
     }
