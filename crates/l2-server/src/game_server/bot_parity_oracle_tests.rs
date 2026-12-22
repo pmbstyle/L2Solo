@@ -891,6 +891,7 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
     super::living_world::ensure_town_shop_places(&mut probe, "Giran", None);
     let slot0 = probe.take("Giran", "probe:0").expect("Giran slot 0");
     let slot1 = probe.take("Giran", "probe:1").expect("Giran slot 1");
+    let slot2 = probe.take("Giran", "probe:2").expect("Giran slot 2");
 
     // Part A: giranShopDistributionV1 reserves an open craftShop with town: ""
     // and does NOT reserve a closed craftShop with town: "".
@@ -979,6 +980,26 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
         living.initialize(&world, &config, &store, now);
 
         let moved = living.bots.iter().find(|b| b.id == hole_merchant).expect("hole merchant");
+        assert_ne!(
+            (moved.loc_x, moved.loc_y),
+            (81920, 148600),
+            "Pass 2 must relocate out-of-stall synthetic merchant out of central hole"
+        );
+        assert!(
+            l2_bot_ops_core::shop_places::is_stall_area(
+                "Giran",
+                f64::from(moved.loc_x),
+                f64::from(moved.loc_y),
+            ),
+            "relocated hole_merchant must land inside Giran stall area: ({}, {})",
+            moved.loc_x,
+            moved.loc_y
+        );
+        assert_eq!(
+            (moved.loc_x, moved.loc_y),
+            (slot2.loc_x, slot2.loc_y),
+            "Pass 1 must reserve slot0/slot1 before Pass 2 relocates hole_merchant onto slot2"
+        );
         let d_merch = f64::hypot(
             f64::from(moved.loc_x - slot0.loc_x),
             f64::from(moved.loc_y - slot0.loc_y),
