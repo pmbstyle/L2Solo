@@ -311,6 +311,26 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     subst hEq
     refine ⟨Nat.zero_le _, Nat.zero_le _, ?_⟩
     simp [resetContestant, olympiadSeasonReset]
+  | grantPeriodPoints =>
+    simp [olyStep] at hStep
+    rcases hStep with ⟨⟨⟨⟨⟨hNotAct, hIdleA⟩, _⟩, _⟩, _⟩, hEq⟩
+    subst hEq
+    refine ⟨Nat.min_le_left _ _, Nat.min_le_left _ _, ?_⟩
+    simp [hNotAct, hIdleA]
+
+theorem olyStep_grantPeriodPoints_sets_initial (p : OlympiadParams) (st st' : OlyState)
+    (hStep : olyStep p st .grantPeriodPoints = some st') :
+    st'.period = st.period ∧
+      st'.matchActive = false ∧
+      st'.a.points = min st.maxPoints p.initialPoints ∧
+      st'.b.points = min st.maxPoints p.initialPoints ∧
+      st'.a.matchCount = st.a.matchCount ∧ st'.b.matchCount = st.b.matchCount ∧
+      st'.a.wins = st.a.wins ∧ st'.b.wins = st.b.wins ∧
+      st'.a.losses = st.a.losses ∧ st'.b.losses = st.b.losses := by
+  simp [olyStep] at hStep
+  rcases hStep with ⟨⟨⟨⟨⟨hNotAct, _⟩, _⟩, _⟩, _⟩, hEq⟩
+  subst hEq
+  simp [hNotAct]
 
 theorem olyStep_returnToIdle_preserves_stats (p : OlympiadParams) (st st' : OlyState)
     (isA : Bool) (hStep : olyStep p st (.returnToIdle isA) = some st') :
@@ -592,6 +612,21 @@ theorem sample_resetPeriod_resets_stats :
       s5.a.matchCount = 0 ∧ s5.a.wins = 0 ∧ s5.a.losses = 0 ∧
       s5.b.previousPoints = 10 ∧ s5.b.points = 0 ∧
       s5.b.matchCount = 0 ∧ s5.b.wins = 0 ∧ s5.b.losses = 0 := by
+  decide
+
+theorem sample_period2_grant_and_register :
+    let s1 := olyStepTotal olympiadDefaultParams sampleInitState (.register true)
+    let s2 := olyStepTotal olympiadDefaultParams s1 (.register false)
+    let s3 := olyStepTotal olympiadDefaultParams s2 .matchStart
+    let s4 := olyStepTotal olympiadDefaultParams s3 (.matchFinish true)
+    let s5 := olyStepTotal olympiadDefaultParams s4 .resetPeriod
+    let s6 := olyStepTotal olympiadDefaultParams s5 .grantPeriodPoints
+    let s7 := olyStepTotal olympiadDefaultParams s6 (.register true)
+    let s8 := olyStepTotal olympiadDefaultParams s7 (.register false)
+    s5.period = 2 ∧ s5.a.points = 0 ∧ s5.b.points = 0 ∧
+      olyStep olympiadDefaultParams s5 (.register true) = none ∧
+      s6.a.points = 18 ∧ s6.b.points = 18 ∧
+      s7.a.phase = .registered ∧ s8.b.phase = .registered := by
   decide
 
 theorem sample_hero_selection_unique_and_tie_empty :

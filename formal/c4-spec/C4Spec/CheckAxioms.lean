@@ -5586,7 +5586,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
 #print axioms C4Spec.FlagshipProperties.trade_settlement_conserves
--- Olympiad FSM (40 theorems in C4Spec/Proofs/Olympiad.lean)
+-- Olympiad FSM (42 theorems in C4Spec/Proofs/Olympiad.lean)
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_zero_divisor
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_eq_social
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_le_loser
@@ -5607,6 +5607,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_eq_matchFinish
 #print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_conserves_under_cap
 #print axioms C4Spec.Proofs.Olympiad.olyStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.Olympiad.olyStep_grantPeriodPoints_sets_initial
 #print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_preserves_stats
 #print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_non_finished_none
 #print axioms C4Spec.Proofs.Olympiad.olyStep_matchFinish_requires_active
@@ -5626,6 +5627,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.sample_returnToIdle_non_finished_rejected
 #print axioms C4Spec.Proofs.Olympiad.sample_five_matches_hero_eligible
 #print axioms C4Spec.Proofs.Olympiad.sample_resetPeriod_resets_stats
+#print axioms C4Spec.Proofs.Olympiad.sample_period2_grant_and_register
 #print axioms C4Spec.Proofs.Olympiad.sample_hero_selection_unique_and_tie_empty
 -- Fishing & Dimensional Rift FSMs (25 theorems in C4Spec/Proofs/FishingRift.lean)
 #print axioms C4Spec.Proofs.FishingRift.fishStep_terminal_none

@@ -212,7 +212,7 @@ theorem sample_fish_win_trace :
 theorem sample_fish_wrong_phase_breaks_line_trace :
     let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 50 30)
     let s2 := fishStepTotal sampleFishConfig s1 (.fishBite .resting)
-    -- Reel while resting (wrong #1), pump while pulling (wrong #2), reel while resting (wrong #3 -> fail).
+    -- Reel while resting (wrong 1), pump while pulling (wrong 2), reel while resting (wrong 3 -> fail).
     let s3 := fishStepTotal sampleFishConfig s2 .reel
     let s4 := fishStepTotal sampleFishConfig s3 (.setFishStance .pulling)
     let s5 := fishStepTotal sampleFishConfig s4 .pump

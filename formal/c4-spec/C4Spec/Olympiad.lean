@@ -4,8 +4,8 @@ import C4Spec.Social
 
 Clean-room finite state machine modelling an Olympiad competition cycle
 (`register`, `withdraw`, `matchStart`, `matchFinish`, `returnToIdle`,
-`resetPeriod`) composed directly over `C4Spec.Social`'s `OlympiadParams`,
-`OlympiadEntry`, `olympiadEligible`, `olympiadHeroTop`, and
+`resetPeriod`, `grantPeriodPoints`) composed directly over `C4Spec.Social`'s
+`OlympiadParams`, `OlympiadEntry`, `olympiadEligible`, `olympiadHeroTop`, and
 `olympiadHeroesForClass`:
 
 * **Registration & match guards**: entering the queue or starting a match
@@ -26,7 +26,9 @@ Clean-room finite state machine modelling an Olympiad competition cycle
   contestants to complete multiple matches within a period (including reaching
   `heroMinMatches = 5`). `resetPeriod` delegates to
   `C4Spec.Social.olympiadSeasonReset` (`previousPoints := points`, resetting
-  `points`, `matchCount`, `wins`, and `losses` to `0`).
+  `points`, `matchCount`, `wins`, and `losses` to `0`). `grantPeriodPoints`
+  seeds a freshly reset period's contestants with `min maxPoints initialPoints`
+  so period 2+ registration passes `requirePositivePoints`.
 * **Hero selection uniqueness**: delegated to `C4Spec.Social.olympiadHeroesForClass`,
   yielding at most one unique winner per main class who meets the minimum
   matches and wins thresholds (exact ties on points and matches yield none).
@@ -91,6 +93,7 @@ inductive OlyAction where
   | matchFinish (aWon : Bool)
   | returnToIdle (isA : Bool)
   | resetPeriod
+  | grantPeriodPoints
   deriving DecidableEq, Repr
 
 /-- Total Olympiad stake transfer: `min (winnerPts / divisor) (loserPts / divisor)`,
@@ -245,6 +248,15 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
         matchActive := false,
         a := resetContestant st.a,
         b := resetContestant st.b }
+    else none
+  | .grantPeriodPoints =>
+    if !st.matchActive &&
+        decide (st.a.phase = .idle) && decide (st.b.phase = .idle) &&
+        decide (st.a.points = 0) && decide (st.b.points = 0) then
+      let initPts := min st.maxPoints p.initialPoints
+      some { st with
+        a := { st.a with points := initPts },
+        b := { st.b with points := initPts } }
     else none
 
 /-- Total step helper used for multi-step traces: rejected actions leave the
