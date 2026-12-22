@@ -976,6 +976,10 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
             &store, 13, "crafting", "Giran", (slot1.loc_x, slot1.loc_y, slot1.loc_z),
             "craft_open_p2", r#"{"craftShop":{"open":true,"town":""}}"#, now,
         );
+        let field_merchant = seed_bot_with_stats(
+            &store, 14, "merchant", "Talking Island", (-71_313, 258_271, -3104),
+            "field_merchant", r#"{"merchantTitle":"FieldSell"}"#, now,
+        );
         let mut living = LivingWorld::default();
         living.initialize(&world, &config, &store, now);
 
@@ -1014,5 +1018,11 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
         assert_eq!((stay_m.loc_x, stay_m.loc_y), (slot0.loc_x, slot0.loc_y));
         let stay_c = living.bots.iter().find(|b| b.id == open_crafter).expect("open crafter");
         assert_eq!((stay_c.loc_x, stay_c.loc_y), (slot1.loc_x, slot1.loc_y));
+        let stay_f = living.bots.iter().find(|b| b.id == field_merchant).expect("field merchant");
+        assert_eq!(
+            (stay_f.loc_x, stay_f.loc_y),
+            (-71_313, 258_271),
+            "off-plaza field merchant must keep persisted coordinates"
+        );
     }
 }

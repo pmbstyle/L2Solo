@@ -15,7 +15,7 @@ use l2_bot_economy_core::market_counters::is_valid_town;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
 use l2_bot_ops_core::shop_places::{
-    candidates_for_town, find_plaza, is_stall_area, ShopPlacesRegistry,
+    candidates_for_town, find_plaza, is_on_square, is_stall_area, ShopPlacesRegistry,
 };
 use l2_bot_policy_core::name_gen::{name_for, BotNameBase};
 use l2_bot_travel_core::cold_trip_safety::{
@@ -1823,7 +1823,9 @@ impl LivingWorld {
                         f64::from(bot.loc_x),
                         f64::from(bot.loc_y),
                     );
-                } else {
+                } else if is_on_square(&bot.town, f64::from(bot.loc_x), f64::from(bot.loc_y)) {
+                    // Only relocate synthetic merchants stranded inside the town square
+                    // (e.g. plaza hole, terrace, or margin) so field/spawn merchants stay put.
                     to_relocate.push(idx);
                 }
             }
