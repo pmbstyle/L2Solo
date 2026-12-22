@@ -7,6 +7,8 @@ description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-EC
 [dependencies]
 
 [dev-dependencies]
+bolero = "0.13"
+insta = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [lints.rust]
