@@ -227,12 +227,18 @@ export function resolveFormalSkillDir(env = process.env) {
   const configured = typeof env.FORMAL_VERIFY_SKILL_DIR === 'string'
     ? env.FORMAL_VERIFY_SKILL_DIR.trim()
     : '';
-  return configured.length > 0 ? configured : null;
+  return configured.length > 0 ? path.resolve(configured) : null;
 }
 
 export function resolveDefaultTmpBase(env = process.env) {
   const configured = typeof env.TMPDIR === 'string' ? env.TMPDIR.trim() : '';
-  return configured.length > 0 ? configured : os.tmpdir();
+  return configured.length > 0 ? path.resolve(configured) : os.tmpdir();
+}
+
+export function resolveLakeBin(env = process.env) {
+  const raw = typeof env.LAKE_BIN === 'string' ? env.LAKE_BIN.trim() : '';
+  if (raw.length === 0) return 'lake';
+  return (raw.includes('/') || raw.includes(path.sep)) ? path.resolve(raw) : raw;
 }
 
 function resolveCargoTargetDir(repoRoot, env = process.env) {
@@ -455,10 +461,8 @@ export function parseConformanceReport(reportJson) {
     errors.push('conformance report missing summary.blocking object');
   } else {
     const blockingErrors = [];
-    if (blocking.configured !== undefined && typeof blocking.configured !== 'boolean') {
-      blockingErrors.push('summary.blocking.configured must be a boolean');
-    } else if (blocking.configured === false) {
-      blockingErrors.push('summary.blocking.configured must be true');
+    if (blocking.configured !== true) {
+      blockingErrors.push(`summary.blocking.configured must be true, got ${String(blocking.configured)}`);
     }
     if (typeof blocking.status !== 'string' || blocking.status.length === 0) {
       blockingErrors.push('summary.blocking.status must be a non-empty string');
@@ -838,9 +842,8 @@ function runPillar1({ repoRoot, skipFormal }) {
     lean = evaluateFormalStatus({ name: 'lean-c4-spec', skipFormal: true });
   } else {
     const leanEnv = { ...process.env, PATH: buildAugmentedElanPath(process.env) };
-    const lakeBin = (typeof process.env.LAKE_BIN === 'string' && process.env.LAKE_BIN.trim().length > 0)
-      ? process.env.LAKE_BIN.trim()
-      : 'lake';
+    const lakeBin = resolveLakeBin(process.env);
+    leanEnv.LAKE_BIN = lakeBin;
     const hasLake = commandExists(lakeBin, leanEnv);
     const scriptPath = path.join(repoRoot, 'verification', 'check-proofs.sh');
     if (!hasLake) {
@@ -910,8 +913,9 @@ function runFormalChecks({ repoRoot, skipFormal }) {
 
   const tmpDir = resolveDefaultTmpBase(process.env);
   const runnerEnv = { ...process.env, TMPDIR: tmpDir };
+  const hasPython3 = mutateScriptExists && commandExists('python3', runnerEnv);
   const willSpawn = !skipFormal && skillDirExists
-    && (hasKaniHarness || kaniMutations.length > 0 || tlaMatrices.length > 0 || tlaMutations.length > 0);
+    && (hasKaniHarness || (hasPython3 && kaniMutations.length > 0) || tlaMatrices.length > 0 || (hasPython3 && tlaMutations.length > 0));
   if (willSpawn) {
     try {
       ensureDir(tmpDir);
@@ -979,14 +983,15 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   } else {
     for (const mutFile of kaniMutations) {
       const rel = path.relative(repoRoot, mutFile);
-      if (skipFormal || !skillDirExists || !mutateScriptExists) {
+      if (skipFormal || !skillDirExists || !mutateScriptExists || !hasPython3) {
         kaniMutationResults.push(evaluateFormalStatus({
           name: `kani-mutations:${rel}`,
           skillDirExists,
           missingSkillReason,
           scriptsPresent: mutateScriptExists,
           skipFormal,
-          targetFound: true,
+          targetFound: hasPython3,
+          targetReason: 'python3 not available on PATH for mutate.py',
         }));
       } else {
         const res = runCommandSync('python3', [mutateScript, mutFile], {
@@ -1061,14 +1066,15 @@ function runFormalChecks({ repoRoot, skipFormal }) {
   } else {
     for (const mutFile of tlaMutations) {
       const rel = path.relative(repoRoot, mutFile);
-      if (skipFormal || !skillDirExists || !mutateScriptExists) {
+      if (skipFormal || !skillDirExists || !mutateScriptExists || !hasPython3) {
         tlaMutationResults.push(evaluateFormalStatus({
           name: `tla-mutations:${rel}`,
           skillDirExists,
           missingSkillReason,
           scriptsPresent: mutateScriptExists,
           skipFormal,
-          targetFound: true,
+          targetFound: hasPython3,
+          targetReason: 'python3 not available on PATH for mutate.py',
         }));
       } else {
         const res = runCommandSync('python3', [mutateScript, mutFile], {
@@ -1174,24 +1180,60 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
   let tmpDir = null;
   let child = null;
   let spawnError = null;
-  let interrupted = false;
+  let cleanupPromise = null;
+  let signalReceived = false;
   let logBuf = '';
 
+  const unregisterSignals = () => {
+    process.off('SIGINT', onSigInt);
+    process.off('SIGTERM', onSigTerm);
+  };
+
+  const cleanup = (reason) => {
+    if (cleanupPromise) return cleanupPromise;
+    cleanupPromise = (async () => {
+      if (child && child.exitCode === null && child.signalCode === null) {
+        try {
+          child.stdin?.end();
+        } catch {
+          // Ignore broken pipe on already-exited child.
+        }
+        if (reason === 'signal') {
+          try { child.kill('SIGTERM'); } catch { /* ignore */ }
+        }
+        let exited = await waitForChildExit(child, 5000);
+        if (!exited && reason !== 'signal') {
+          try { child.kill('SIGTERM'); } catch { /* ignore */ }
+          exited = await waitForChildExit(child, 3000);
+        }
+        if (!exited) {
+          try { child.kill('SIGKILL'); } catch { /* ignore */ }
+          await waitForChildExit(child, 2000);
+        }
+      }
+      safeRmDir(tmpDir);
+      unregisterSignals();
+    })();
+    return cleanupPromise;
+  };
+
   const onSignal = (sig) => {
-    interrupted = true;
-    try {
-      child?.kill('SIGTERM');
-    } catch {
-      // Ignore error during signal cleanup.
+    const exitCode = sig === 'SIGINT' ? 130 : 143;
+    if (signalReceived) {
+      try { child?.kill('SIGKILL'); } catch { /* ignore */ }
+      safeRmDir(tmpDir);
+      process.exit(exitCode);
     }
-    safeRmDir(tmpDir);
-    process.exit(sig === 'SIGINT' ? 130 : 143);
+    signalReceived = true;
+    cleanup('signal').finally(() => {
+      process.exit(exitCode);
+    });
   };
   const onSigInt = () => onSignal('SIGINT');
   const onSigTerm = () => onSignal('SIGTERM');
 
-  process.once('SIGINT', onSigInt);
-  process.once('SIGTERM', onSigTerm);
+  process.on('SIGINT', onSigInt);
+  process.on('SIGTERM', onSigTerm);
 
   const appendLog = (chunk) => {
     logBuf += chunk.toString('utf8');
@@ -1238,6 +1280,13 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
     ].join('\n');
     fs.writeFileSync(iniPath, iniContent, 'utf8');
 
+    const childEnv = {
+      ...process.env,
+      L2NODE_CONFIG_FILE: iniPath,
+      L2NODE_SHARED_CONFIG_FILE: '',
+    };
+    delete childEnv.L2NODE_WORLD_TIME_SCALE;
+
     child = spawn(
       binaryPath,
       [
@@ -1253,11 +1302,7 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
       {
         cwd: repoRoot,
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          L2NODE_CONFIG_FILE: iniPath,
-          L2NODE_SHARED_CONFIG_FILE: '',
-        },
+        env: childEnv,
       },
     );
     child.on('error', (err) => {
@@ -1300,25 +1345,7 @@ async function runIsolatedPerfProbe({ repoRoot, binaryPath, observeMs = 3500 }) 
       metrics: null,
     };
   } finally {
-    process.off('SIGINT', onSigInt);
-    process.off('SIGTERM', onSigTerm);
-    if (child && !interrupted) {
-      try {
-        child.stdin?.end();
-      } catch {
-        // Ignore broken pipe on already-exited child.
-      }
-      let exited = await waitForChildExit(child, 5000);
-      if (!exited) {
-        try { child.kill('SIGTERM'); } catch { /* ignore */ }
-        exited = await waitForChildExit(child, 3000);
-      }
-      if (!exited) {
-        try { child.kill('SIGKILL'); } catch { /* ignore */ }
-        await waitForChildExit(child, 2000);
-      }
-    }
-    safeRmDir(tmpDir);
+    await cleanup('finally');
   }
 }
 
@@ -1432,6 +1459,11 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     delete noBlocking.summary.blocking;
     assert.equal(parseConformanceReport(noBlocking).ok, false);
 
+    // Missing summary.blocking.configured
+    const noConfigured = baseValid();
+    delete noConfigured.summary.blocking.configured;
+    assert.equal(parseConformanceReport(noConfigured).ok, false);
+
     // Non-boolean existingTestsPass
     const badExisting = baseValid();
     badExisting.summary.blocking.existingTestsPass = 'true';
@@ -1484,7 +1516,12 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
   // 3. evaluateFormalStatus & env resolvers: never default to plugin paths or false PASS.
   record('evaluateFormalStatus.matrix_and_env', () => {
     assert.equal(resolveFormalSkillDir({}), null);
+    assert.equal(resolveFormalSkillDir({ FORMAL_VERIFY_SKILL_DIR: 'rel/skill' }), path.resolve('rel/skill'));
     assert.equal(resolveDefaultTmpBase({}), os.tmpdir());
+    assert.equal(resolveDefaultTmpBase({ TMPDIR: 'rel/tmp' }), path.resolve('rel/tmp'));
+    assert.equal(resolveLakeBin({}), 'lake');
+    assert.equal(resolveLakeBin({ LAKE_BIN: 'custom-lake' }), 'custom-lake');
+    assert.equal(resolveLakeBin({ LAKE_BIN: 'bin/lake' }), path.resolve('bin/lake'));
 
     const missing = evaluateFormalStatus({
       name: 'kani',
@@ -1688,6 +1725,14 @@ export function formatHumanReport(report) {
     liveParts.push(livePerf.reason || (livePerf.errors || []).join('; '));
   }
 
+  const regVal = report.pillars.pillar3.registryValidation;
+  const regParts = [
+    `${regVal.counts.total} groups (verified=${regVal.counts.verified}, partial=${regVal.counts.partial}, unchecked=${regVal.counts.unchecked})`,
+  ];
+  if (!regVal.ok && Array.isArray(regVal.errors) && regVal.errors.length > 0) {
+    regParts.push(`ERRORS: ${regVal.errors.join('; ')}`);
+  }
+
   const rows = [
     ['Pillar 0 (Build & Deps)', report.pillars.build.status, buildDetails],
     ['Pillar 1 (Conformance)', conf.ok ? 'PASS' : 'FAIL', confParts.join('; ')],
@@ -1697,8 +1742,7 @@ export function formatHumanReport(report) {
       report.pillars.formal.kani.map((c) => `${c.name}=${c.status}`).join(', ')],
     ['Pillar 4 (TLA+ Races)', summarizeFormalGroup(report.pillars.formal.tla),
       report.pillars.formal.tla.map((c) => `${c.name}=${c.status}`).join(', ')],
-    ['Pillar 3 (Registry)', report.pillars.pillar3.registryValidation.ok ? 'PASS' : 'FAIL',
-      `${report.pillars.pillar3.registryValidation.counts.total} groups (verified=${report.pillars.pillar3.registryValidation.counts.verified}, partial=${report.pillars.pillar3.registryValidation.counts.partial}, unchecked=${report.pillars.pillar3.registryValidation.counts.unchecked})`],
+    ['Pillar 3 (Registry)', regVal.ok ? 'PASS' : 'FAIL', regParts.join('; ')],
     ['Pillar 3 (Live Perf)', livePerf.status, liveParts.join('; ')],
   ];
 
