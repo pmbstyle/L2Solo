@@ -3427,10 +3427,12 @@ mod tests {
             !start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, -84_260.0, 242_980.0, -3_730.0, 80, &mut out),
             "NPC walk into Talking Island obelisk must be rejected"
         );
+        assert!(out.is_empty(), "rejected obelisk walk must emit no packets");
         assert!(
             !start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, 1_100.0, 900.0, -200.0, 80, &mut out),
             "NPC walk across closed geodata wall block must be rejected"
         );
+        assert!(out.is_empty(), "rejected wall walk must emit no packets");
         assert!(
             start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, 800.0, 700.0, -200.0, 80, &mut out),
             "positive control: unobstructed NPC walk on loaded region must succeed"

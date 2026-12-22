@@ -328,6 +328,7 @@ pub(super) const MOVE_PROGRESS_DISTANCE: f64 = 8.0;
 pub(super) const MOVE_STALL_SAMPLES: u8 = 3;
 const INITIAL_WAYPOINT_SKIP_DISTANCE: f64 = 24.0;
 const GEODATA_QUEUE_CAP: usize = 256;
+const GEODATA_RETRY_BACKOFF_MS: i64 = 15_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SegmentCheck {
@@ -353,6 +354,7 @@ struct GeodataRequest {
 struct GeodataResult {
     target: GeodataTarget,
     route: Option<Vec<(i32, i32, i32)>>,
+    missing_regions: Vec<(i32, i32)>,
 }
 
 fn scan_available_geo_regions(dir: &std::path::Path) -> HashSet<(i32, i32)> {
@@ -536,8 +538,10 @@ pub(super) struct LivingWorld {
     geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
     available_geo_regions: HashSet<(i32, i32)>,
     pending_geo_bots: HashSet<i64>,
+    geo_failed_until: HashMap<i64, ((i32, i32, i32), i64)>,
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
+    tick_geo_failed: HashSet<(i32, i32)>,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<super::geodata::SharedRegionCache>,
     pub(super) shop_places: ShopPlacesRegistry,
@@ -2127,12 +2131,15 @@ impl LivingWorld {
                             Some(shared) => NativeGeodata::new_with_cache(geodata_dir, shared),
                             None => NativeGeodata::new(geodata_dir),
                         };
+                        let mut reported_missing = HashSet::new();
                         while let Ok(request) = req_rx.recv() {
                             let route = geo.find_path(request.from, request.to);
+                            let missing_regions = geo.drain_new_missing_regions(&mut reported_missing);
                             if res_tx
                                 .send(GeodataResult {
                                     target: request.target,
                                     route,
+                                    missing_regions,
                                 })
                                 .is_err()
                             {
@@ -2161,7 +2168,9 @@ impl LivingWorld {
         let new_regions: Vec<((i32, i32), Arc<l2_geodata_core::RegionData>)> = match cache.lock() {
             Ok(map) => map
                 .iter()
-                .filter(|(k, _)| !self.tick_geo_loaded.contains(k))
+                .filter(|(k, _)| {
+                    !self.tick_geo_loaded.contains(k) && !self.tick_geo_failed.contains(k)
+                })
                 .map(|(k, v)| (*k, Arc::clone(v)))
                 .collect(),
             Err(err) => {
@@ -2172,6 +2181,8 @@ impl LivingWorld {
         for ((rx, ry), region) in new_regions {
             if let Err(err) = world.register_shared_region(rx, ry, region) {
                 eprintln!("[living-world] failed to register region ({rx}_{ry}): {err}");
+                self.tick_geo_failed.insert((rx, ry));
+                self.available_geo_regions.remove(&(rx, ry));
             } else {
                 self.tick_geo_loaded.insert((rx, ry));
             }
@@ -2401,6 +2412,11 @@ impl LivingWorld {
                     bot.target_x = spot.x;
                     bot.target_y = spot.y;
                     bot.target_z = spot.z;
+                    bot.route.clear();
+                    bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                    bot.move_started_ms = now_ms;
+                    bot.move_ends_ms = now_ms;
+                    reset_move_progress(bot, now_ms);
                 }
             }
         }
@@ -2443,9 +2459,17 @@ impl LivingWorld {
                     bot.current_region = floran.key.to_string();
                     continue;
                 }
+                let floran_backoff = self
+                    .geo_failed_until
+                    .get(&bot.id)
+                    .is_some_and(|&(failed_goal, until)| {
+                        failed_goal == floran_coords && now_ms < until
+                    });
                 let already_heading_to_floran = (bot.target_x, bot.target_y)
                     == (floran_coords.0, floran_coords.1)
-                    && bot.move_ends_ms > now_ms;
+                    && (bot.move_ends_ms > now_ms
+                        || self.pending_geo_bots.contains(&bot.id)
+                        || floran_backoff);
                 if already_heading_to_floran {
                     continue;
                 }
@@ -2478,8 +2502,13 @@ impl LivingWorld {
                         bot.target_z = floran_coords.2;
                         bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                         bot.move_started_ms = now_ms;
-                        bot.move_ends_ms = now_ms + fallback.duration_ms.max(1_000.0) as i64;
+                        bot.move_ends_ms = if bot.phase == "hot" {
+                            now_ms
+                        } else {
+                            now_ms + fallback.duration_ms.max(1_000.0) as i64
+                        };
                         bot.route.clear();
+                        reset_move_progress(bot, now_ms);
                     }
                 }
             }
@@ -2497,6 +2526,7 @@ impl LivingWorld {
         let loaded_regions = &self.tick_geo_loaded;
         let geo_tx = &self.geodata_tx;
         let pending_geo = &mut self.pending_geo_bots;
+        let geo_failed = &mut self.geo_failed_until;
         for bot in &mut self.bots {
             if bot.dead || is_seated_bot(bot) || bot.activity == "party_companion" {
                 continue;
@@ -2504,36 +2534,13 @@ impl LivingWorld {
             if bot.phase != "hot" && bot.activity != "siege" {
                 continue;
             }
-            let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
             let tgt = (bot.target_x, bot.target_y, bot.target_z);
-            if now_ms < bot.move_ends_ms {
-                let seg = match geo_world {
-                    Some(gw) => {
-                        check_bot_segment_with_world(gw, avail_regions, loaded_regions, cur, tgt)
-                    }
-                    None => SegmentCheck::Clear,
-                };
-                if seg != SegmentCheck::Clear {
-                    let goal = bot_final_goal(bot);
-                    if let Some(tx) = geo_tx {
-                        bot.move_started_ms = now_ms;
-                        bot.move_ends_ms = now_ms;
-                        if pending_geo.insert(bot.id) {
-                            let req = GeodataRequest {
-                                target: GeodataTarget::Bot {
-                                    bot_id: bot.id,
-                                    goal,
-                                },
-                                from: cur,
-                                to: goal,
-                            };
-                            if tx.try_send(req).is_err() {
-                                pending_geo.remove(&bot.id);
-                            }
-                        }
-                    } else {
-                        stop_bot_movement(bot, now_ms);
-                    }
+            if now_ms < bot.move_ends_ms && now_ms >= bot.move_started_ms {
+                // Approved legs run to completion without re-running Bresenham
+                // `walk_straight` on linearly interpolated un-snapped coords;
+                // only reject if the destination enters a virtual obstacle.
+                if geo_world.is_some_and(|gw| gw.is_in_virtual_obstacle(tgt.0, tgt.1)) {
+                    stop_bot_movement(bot, now_ms);
                     continue;
                 }
                 let pos = trip_position_at(
@@ -2596,6 +2603,13 @@ impl LivingWorld {
                         start_bot_leg(bot, now_ms);
                     } else if let Some(tx) = geo_tx {
                         let goal = bot_final_goal(bot);
+                        if geo_failed
+                            .get(&bot.id)
+                            .is_some_and(|&(fg, until)| fg == goal && now_ms < until)
+                        {
+                            stop_bot_movement(bot, now_ms);
+                            continue;
+                        }
                         if pending_geo.insert(bot.id) {
                             let req = GeodataRequest {
                                 target: GeodataTarget::Bot {
@@ -2605,8 +2619,16 @@ impl LivingWorld {
                                 from: cur,
                                 to: goal,
                             };
-                            if tx.try_send(req).is_err() {
-                                pending_geo.remove(&bot.id);
+                            match tx.try_send(req) {
+                                Ok(()) => {}
+                                Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                                    pending_geo.remove(&bot.id);
+                                }
+                                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                                    pending_geo.remove(&bot.id);
+                                    geo_failed.insert(bot.id, (goal, now_ms + GEODATA_RETRY_BACKOFF_MS));
+                                    stop_bot_movement(bot, now_ms);
+                                }
                             }
                         }
                     } else {
@@ -3186,6 +3208,10 @@ impl LivingWorld {
             }
         }
         for result in results {
+            for missing_key in result.missing_regions {
+                self.available_geo_regions.remove(&missing_key);
+                self.tick_geo_failed.insert(missing_key);
+            }
             match result.target {
                 GeodataTarget::Castle(castle_id) => {
                     let Some(castle) = self.sieges.iter_mut().find(|c| c.id == castle_id) else {
@@ -3229,16 +3255,23 @@ impl LivingWorld {
                     };
                     let now_ms = self.last_tick_ms;
                     let bot = &mut self.bots[idx];
-                    if bot.dead || is_seated_bot(bot) || bot.activity == "party_companion" {
+                    if bot.dead
+                        || is_seated_bot(bot)
+                        || bot.activity == "party_companion"
+                        || (bot.phase != "hot" && bot.activity != "siege")
+                    {
                         continue;
                     }
                     if bot_final_goal(bot) != goal {
                         continue;
                     }
                     let Some(mut pts) = result.route else {
+                        self.geo_failed_until
+                            .insert(bot_id, (goal, now_ms + GEODATA_RETRY_BACKOFF_MS));
                         stop_bot_movement(bot, now_ms);
                         continue;
                     };
+                    self.geo_failed_until.remove(&bot_id);
                     while let Some(&wp) = pts.first() {
                         if flat_dist(
                             f64::from(bot.loc_x),
@@ -3407,14 +3440,8 @@ impl LivingWorld {
                             bot.route.clear();
                             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                             bot.move_started_ms = now_ms;
-                            bot.move_ends_ms = now_ms
-                                + trip_run_ms(
-                                    f64::from(bot.loc_x),
-                                    f64::from(bot.loc_y),
-                                    f64::from(bot.target_x),
-                                    f64::from(bot.target_y),
-                                )
-                                .max(1_000.0) as i64;
+                            bot.move_ends_ms = now_ms;
+                            reset_move_progress(bot, now_ms);
                         }
                         self.push_event(
                             "siege",
@@ -5359,7 +5386,14 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn short_leg_completes_cleanly_and_stall_recovery_stops_after_three_samples() {
+        struct RmGuard(std::path::PathBuf);
+        impl Drop for RmGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
         let world = LoadedWorldData::minimal_builtin();
         let dir = std::env::temp_dir().join(format!(
             "l2_bot_move_stall_{}_{}",
@@ -5369,6 +5403,7 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
+        let _guard = RmGuard(dir.clone());
         let _ = std::fs::create_dir_all(&dir);
         let (store, _) = WorldStore::open(&dir.join("test.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));

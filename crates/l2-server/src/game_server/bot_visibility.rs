@@ -246,6 +246,7 @@ fn bot_wants_move(bot: &BotState) -> bool {
         && bot.activity != "merchant"
         && bot.afk_shop.is_none()
         && bot_store_state(bot).is_none()
+        && bot.move_ends_ms > bot.move_started_ms
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
@@ -4218,6 +4219,8 @@ pub(super) mod tests {
             bot.target_x = far.0;
             bot.target_y = far.1;
             bot.target_z = far.2;
+            bot.move_started_ms = 0;
+            bot.move_ends_ms = 1_000;
         }
         state
             .sim
@@ -6956,6 +6959,8 @@ pub(super) mod tests {
         bot.activity = "crafting".to_string();
         bot.target_x = 82000;
         bot.target_y = 148200;
+        bot.move_started_ms = 0;
+        bot.move_ends_ms = 1_000;
         bot.extra_stats.insert(
             "craftShop".to_string(),
             serde_json::json!({ "town": "Giran", "open": true, "title": "OracleCraft" }),

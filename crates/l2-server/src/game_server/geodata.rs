@@ -189,6 +189,21 @@ impl NativeGeodata {
         self.world.is_in_virtual_obstacle(x, y)
     }
 
+    /// Returns any regions marked missing/unreadable since the previous call
+    /// (recording them in `reported` so each failed file is sent only once).
+    pub(super) fn drain_new_missing_regions(
+        &self,
+        reported: &mut HashSet<(i32, i32)>,
+    ) -> Vec<(i32, i32)> {
+        let mut out = Vec::new();
+        for &key in &self.missing {
+            if reported.insert(key) {
+                out.push(key);
+            }
+        }
+        out
+    }
+
     /// Returns `true` when `(x, y, z)` is a safe walkable stand point:
     /// - Rejects any virtual obstacle registered on `GeodataWorld`.
     /// - When the region is missing (no geodata files) or a cell has zero

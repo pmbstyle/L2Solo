@@ -1035,11 +1035,10 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
 
     // Always write a real disk-backed 20_18.l2j wall region so the server's
     // background NativeGeodata worker loads the exact same wall from disk.
-    let (idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| bx == 10 && by == 10);
+    let (_idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| bx == 10 && by == 10);
     std::fs::write(geo_dir.join("20_18.l2j"), &bytes).expect("write disk 20_18.l2j");
 
     let mut geo = NativeGeodata::new(geo_dir.clone());
-    let _ = idx; // verify bytes on disk parse cleanly through NativeGeodata::has_region_for
     assert!(
         geo.has_region_for(10 * 128 + 64, 10 * 128 + 64),
         "oracle setup failed: disk-backed 20_18.l2j did not load"
@@ -1092,31 +1091,45 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
         b.route.clear();
     }
 
-    // Give the background geodata worker brief time between ticks so async routes can land.
+    // Poll with a bounded deadline so slow CI runners never flake while the
+    // background geodata worker loads 20_18.l2j and computes A* detours.
     let observer = vec![(999_999i64, f64::from(start.0), f64::from(start.1))];
     let mut prev_wall = start;
     let mut crossed_wall = false;
-    for step in 1..=12 {
+    let mut wall_moved = false;
+    let mut open_moved = false;
+    let mut step = 0i64;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < deadline && (step < 12 || !wall_moved || !open_moved) {
+        step += 1;
         living.tick(&world, &config, &store, now + step * 1_000, &observer);
-        std::thread::sleep(std::time::Duration::from_millis(25));
         if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
             let cur = (b.loc_x, b.loc_y, b.loc_z);
-            if cur != prev_wall && !geo.can_walk_straight(prev_wall, cur) {
-                crossed_wall = true;
+            if cur != prev_wall {
+                wall_moved = true;
+                if !geo.can_walk_straight(prev_wall, cur) {
+                    crossed_wall = true;
+                }
             }
             prev_wall = cur;
         }
+        if let Some(b) = living.bots.iter().find(|b| b.id == open_bot_id) {
+            if (b.loc_x, b.loc_y) != (start.0, start.1) {
+                open_moved = true;
+            }
+        }
+        if !wall_moved || !open_moved {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
     }
 
-    let open_end = living
-        .bots
-        .iter()
-        .find(|b| b.id == open_bot_id)
-        .map(|b| (b.loc_x, b.loc_y))
-        .unwrap_or((start.0, start.1));
     assert!(
-        open_end != (start.0, start.1),
+        open_moved,
         "positive control failed: unobstructed hot bot must move toward open goal"
+    );
+    assert!(
+        wall_moved,
+        "blocked hot bot must reroute around disk geodata wall instead of freezing forever"
     );
     assert!(
         !crossed_wall,
