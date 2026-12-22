@@ -16,6 +16,7 @@ use l2_base_c4_verifier::report::{
 };
 use l2_base_c4_verifier::selftest::run_selftest;
 use l2_base_c4_verifier::smokes::{run_smokes, SmokeConfig};
+use l2_base_c4_verifier::strict::{format_strict_human_report, run_strict};
 
 const DEFAULT_OBSERVE_MS: u64 = 3500;
 
@@ -239,6 +240,39 @@ fn main() -> ExitCode {
             println!("{serialized}");
         }
         return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if opts.strict {
+        let report = run_strict(
+            &repo_root,
+            opts.data_dir.as_deref(),
+            opts.timeout_ms,
+            opts.skip_formal,
+            opts.skip_live,
+        );
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize strict report: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            print!("{}", format_strict_human_report(&report));
+        }
+        return if report.exit_code == 0 {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE

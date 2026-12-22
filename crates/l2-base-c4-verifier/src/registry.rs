@@ -74,14 +74,13 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Lobby / Relog / Macros / Shortcuts",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/lobby_relog.rs",
                 "crates/l2-base-c4-verifier/src/smokes/no_bots.rs",
                 "crates/l2-base-c4-verifier/src/smokes/exp.rs",
             ],
             &["TON14/L2Solo#485"],
             &[
-                "Missing dedicated live TCP oracle for macros",
-                "Missing dedicated live TCP oracle for shortcuts",
-                "No full buff/cooldown/quest relogin persistence matrix",
+                "No full DoT/debuff/cooldown relogin persistence matrix (admin buffs persisted in characters.effects)",
                 "Open enter_world/logout persistence race tracked in TON14/L2Solo#485",
             ],
         ),
@@ -90,6 +89,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "NPC Dialogs & Town Services",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/town_npcs.rs",
                 "crates/l2-base-c4-verifier/src/smokes/npc_dialog.rs",
                 "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],
@@ -103,6 +103,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Combat / Skills / SA / Effects",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/combat_ai_pets.rs",
                 "crates/l2-base-c4-verifier/src/smokes/exp.rs",
                 "crates/l2-base-c4-verifier/src/smokes/death_quest.rs",
                 "crates/l2-base-c4-verifier/src/smokes/no_bots.rs",
@@ -125,7 +126,10 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "mob_ai_geodata_doors",
             "Mob AI / Geodata / Doors",
             "partial",
-            &["crates/l2-base-c4-verifier/src/smokes/exp.rs"],
+            &[
+                "crates/l2-base-c4-verifier/src/oracles/combat_ai_pets.rs",
+                "crates/l2-base-c4-verifier/src/smokes/exp.rs",
+            ],
             &[],
             &[
                 "Missing dedicated live TCP oracle for mob aggro/social/return AI, geodata LoS, and doors",
@@ -136,7 +140,10 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "pets_summons_cubics",
             "Pets / Summons / Cubics",
             "partial",
-            &["crates/l2-base-c4-verifier/src/smokes/e2e.rs"],
+            &[
+                "crates/l2-base-c4-verifier/src/oracles/combat_ai_pets.rs",
+                "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
+            ],
             &["TON14/L2Solo#344"],
             &[
                 "Native pet/cubic lifecycle, summon skill actions, and servitor attack mode missing (TON14/L2Solo#344)",
@@ -148,6 +155,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Economy / Shops / Warehouse / CWH / Trade / Private Stores / Craft / Enchant / Manor",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/clans_economy_endgame.rs",
                 "crates/l2-base-c4-verifier/src/smokes/party_trade.rs",
                 "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
                 "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
@@ -166,6 +174,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Clans / Wars / Alliances / Clan Halls / Sieges",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/clans_economy_endgame.rs",
                 "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
                 "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],
@@ -181,6 +190,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
             "Arena / Olympiad / Seven Signs / Rift / Fishing / Epic Bosses",
             "partial",
             &[
+                "crates/l2-base-c4-verifier/src/oracles/clans_economy_endgame.rs",
                 "crates/l2-base-c4-verifier/src/smokes/e2e.rs",
                 "crates/l2-base-c4-verifier/src/smokes/echelon2.rs",
             ],

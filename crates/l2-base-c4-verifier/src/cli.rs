@@ -46,6 +46,9 @@ impl SmokeSuite {
     }
 }
 
+/// Maximum accepted `--timeout-ms` (5 minutes) to prevent absurd waits or overflow.
+pub const MAX_TIMEOUT_MS: u64 = 300_000;
+
 /// Parsed CLI options for `l2-base-c4-verifier`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CliOptions {
@@ -56,6 +59,7 @@ pub struct CliOptions {
     pub clippy_diff: bool,
     pub base_ref: String,
     pub ci_smoke: bool,
+    pub strict: bool,
     pub binary: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
     pub timeout_ms: u64,
@@ -76,6 +80,7 @@ impl Default for CliOptions {
             clippy_diff: false,
             base_ref: "upstream/develop".to_string(),
             ci_smoke: false,
+            strict: false,
             binary: None,
             data_dir: None,
             timeout_ms: 6000,
@@ -124,6 +129,7 @@ where
 {
     let mut opts = CliOptions::default();
     let mut saw_base = false;
+    let mut saw_suite = false;
     let mut iter = args.into_iter();
     while let Some(raw_arg) = iter.next() {
         let arg = raw_arg.as_ref();
@@ -154,6 +160,10 @@ where
                 opts.ci_smoke = true;
                 opts.mode = "ci-smoke".to_string();
             }
+            "--strict" => {
+                opts.strict = true;
+                opts.mode = "strict".to_string();
+            }
             "--binary" => {
                 opts.binary = Some(take_non_empty_path(&mut iter, "--binary", cwd)?);
             }
@@ -169,9 +179,9 @@ where
                     .trim()
                     .parse::<u64>()
                     .map_err(|_| format!("Invalid --timeout-ms: '{}'", raw.as_ref()))?;
-                if parsed < 500 {
+                if !(500..=MAX_TIMEOUT_MS).contains(&parsed) {
                     return Err(format!(
-                        "Invalid --timeout-ms: {parsed} (must be >= 500)"
+                        "Invalid --timeout-ms: {parsed} (must be between 500 and {MAX_TIMEOUT_MS})"
                     ));
                 }
                 opts.timeout_ms = parsed;
@@ -181,6 +191,7 @@ where
                     .next()
                     .ok_or_else(|| "Missing value for --suite".to_string())?;
                 opts.suite = SmokeSuite::parse(raw.as_ref())?;
+                saw_suite = true;
             }
             "--skip-live" => opts.skip_live = true,
             "--skip-formal" => opts.skip_formal = true,
@@ -194,18 +205,33 @@ where
     let active_modes = usize::from(opts.selftest)
         + usize::from(opts.ci_smoke)
         + usize::from(opts.ci_guard)
-        + usize::from(opts.clippy_diff);
-    if active_modes > 1 {
-        return Err(
-            "--selftest, --ci-smoke, --ci-guard, and --clippy-diff are mutually exclusive modes"
-                .to_string(),
-        );
-    }
-    if saw_base && !opts.clippy_diff {
-        return Err("--base requires --clippy-diff".to_string());
-    }
-    if opts.ci_smoke && opts.binary.is_none() && !opts.help {
-        return Err("--ci-smoke requires --binary <path>".to_string());
+        + usize::from(opts.clippy_diff)
+        + usize::from(opts.strict);
+    if !opts.help {
+        if active_modes > 1 {
+            return Err(
+                "--selftest, --ci-smoke, --ci-guard, --clippy-diff, and --strict are mutually exclusive modes"
+                    .to_string(),
+            );
+        }
+        if saw_base && !opts.clippy_diff {
+            return Err("--base requires --clippy-diff".to_string());
+        }
+        if opts.ci_smoke && opts.binary.is_none() {
+            return Err("--ci-smoke requires --binary <path>".to_string());
+        }
+        if opts.strict && opts.binary.is_some() {
+            return Err(
+                "--strict does not accept --binary <path>: it must build l2-server --no-default-features --locked from the workspace to guarantee 0/13 bot crates"
+                    .to_string(),
+            );
+        }
+        if opts.strict && saw_suite {
+            return Err(
+                "--strict always runs all 4 oracle modules and does not accept --suite <name>"
+                    .to_string(),
+            );
+        }
     }
     Ok(opts)
 }
@@ -220,9 +246,10 @@ pub fn help_text() -> &'static str {
      \x20 --clippy-diff           Run diff-scoped cargo clippy regression guard against --base <ref>\n\
      \x20 --base <git-ref>        Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke              Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
-     \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke)\n\
+     \x20 --strict                Run strict 4-pillar Base C4 judge incl. all 4 live TCP oracles (exit 1 on any red/skipped)\n\
+     \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke; disallowed with --strict)\n\
      \x20 --data-dir <path>       Static C4 data directory (default: <repo>/data)\n\
-     \x20 --timeout-ms <ms>       Client packet timeout in ms (default: 6000, min: 500)\n\
+     \x20 --timeout-ms <ms>       Client packet timeout in ms (default: 6000, range: 500..=300000)\n\
      \x20 --suite <name>          Smoke suite: all|exp|party-trade|no-bots|death-quest|echelon2|e2e|npc-dialog\n\
      \x20 --skip-live             Skip isolated --no-default-features live /observer/api/perf probe\n\
      \x20 --skip-formal           Skip Lean, Kani, and TLA+ execution (reported as SKIPPED/UNAVAILABLE)\n\

@@ -283,7 +283,36 @@ pub fn run_isolated_perf_probe(
     binary_path: &Path,
     observe_ms: u64,
 ) -> LivePerfResult {
-    let mut harness = match ServerHarness::spawn(repo_root, binary_path, Duration::from_secs(30)) {
+    let env = crate::checker::current_env_map();
+    run_isolated_perf_probe_with_options(
+        repo_root,
+        binary_path,
+        None,
+        observe_ms,
+        &env,
+    )
+}
+
+/// Spawns an isolated 0-bot server with explicit `data_dir` and `env`, observes for `observe_ms`,
+/// fetches `/observer/api/perf`, and validates it.
+pub fn run_isolated_perf_probe_with_options(
+    repo_root: &Path,
+    binary_path: &Path,
+    data_dir: Option<&Path>,
+    observe_ms: u64,
+    env: &std::collections::HashMap<String, String>,
+) -> LivePerfResult {
+    let opts = crate::server_harness::HarnessOptions {
+        data_dir: data_dir.map(Path::to_path_buf),
+        ..crate::server_harness::HarnessOptions::default()
+    };
+    let mut harness = match ServerHarness::spawn_custom(
+        repo_root,
+        binary_path,
+        opts,
+        Duration::from_secs(30),
+        env,
+    ) {
         Ok(h) => h,
         Err(err) => {
             return LivePerfResult {

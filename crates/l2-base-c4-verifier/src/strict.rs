@@ -1,0 +1,664 @@
+//! Strict Layer 1 Base C4 judge (`--strict`).
+//!
+//! Enforces zero bot crates, Lean/Kani/TLA+ (treating `SKIPPED`/`UNAVAILABLE` as failure),
+//! conformance report `fail == 0` + exhaustive 63-rule coverage matrix, `l2-c4-rules-core`
+//! runtime wiring scan, all 4 live TCP & catalog oracle modules, and `/observer/api/perf`
+//! (`bots.count == 0`, `botsEnabled == false`, `tick_total.count > 0`, `p95_ms <= 25.0`).
+//! Never short-circuits; emits a clean `redBugs` inventory and exits `1` whenever any check
+//! fails or any bug/gap is red.
+
+use std::path::Path;
+use std::time::Duration;
+
+use serde::Serialize;
+
+use crate::checker::{
+    run_build_and_tree, run_formal_checks, run_pillar1, BuildCheckResult, FormalChecksResult,
+    Pillar1Result, BOT_CRATES,
+};
+use crate::oracles::{
+    check_rule_coverage_with_root, oracle_env, run_all_oracles, scan_unwired_rules_core,
+    OracleConfig, OracleStatus, OracleSuiteResult, RedBugEntry, RuleCoverageAuditResult,
+    UnwiredRulesScanResult,
+};
+use crate::perf::{run_isolated_perf_probe_with_options, LivePerfResult};
+use crate::registry::{
+    base_c4_subsystems, validate_subsystem_registry, RegistryValidation, SubsystemEntry,
+};
+use crate::report::{fmt_ms, iso_timestamp_now, summarize_formal_group};
+
+/// Maximum acceptable p95 tick latency (ms) in a 0-bot Base C4 server.
+pub const STRICT_MAX_P95_MS: f64 = 25.0;
+
+/// Options captured in a `--strict` report.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrictOptions {
+    pub skip_formal: bool,
+    pub skip_live: bool,
+    pub binary_override: Option<String>,
+    pub binary_provenance: String,
+    pub timeout_ms: u64,
+}
+
+/// Top-level JSON output for `--strict`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrictReport {
+    pub schema_version: u32,
+    pub generated_at: String,
+    pub strict: bool,
+    pub overall_status: String,
+    pub exit_code: i32,
+    pub options: StrictOptions,
+    pub build: BuildCheckResult,
+    pub pillar1: Pillar1Result,
+    pub rule_coverage: RuleCoverageAuditResult,
+    pub unwired_rules_core: UnwiredRulesScanResult,
+    pub formal: FormalChecksResult,
+    pub oracles: Option<OracleSuiteResult>,
+    pub live_perf: LivePerfResult,
+    pub registry_validation: RegistryValidation,
+    pub subsystems: Vec<SubsystemEntry>,
+    pub red_bugs: Vec<RedBugEntry>,
+}
+
+/// Evaluates `/observer/api/perf` against strict thresholds (adds `p95_ms <= 25.0`).
+pub fn check_strict_perf_budget(live_perf: &LivePerfResult) -> Vec<RedBugEntry> {
+    let mut bugs = Vec::new();
+    if live_perf.status != "PASS" {
+        bugs.push(RedBugEntry {
+            id: "perf::observer_api_perf".to_string(),
+            group: "runtime_perf".to_string(),
+            pillar: "pillar3_perf".to_string(),
+            severity: "high".to_string(),
+            status: live_perf.status.to_ascii_lowercase(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "Strict /observer/api/perf probe did not pass (status={})",
+                live_perf.status
+            ),
+            evidence: live_perf
+                .reason
+                .clone()
+                .or_else(|| (!live_perf.errors.is_empty()).then(|| live_perf.errors.join("; "))),
+        });
+        return bugs;
+    }
+
+    let Some(m) = &live_perf.metrics else {
+        bugs.push(RedBugEntry {
+            id: "perf::metrics_missing".to_string(),
+            group: "runtime_perf".to_string(),
+            pillar: "pillar3_perf".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Base C4 /observer/api/perf reported PASS without metrics payload".to_string(),
+            evidence: None,
+        });
+        return bugs;
+    };
+    if let Some(p95) = m.p95_ms {
+        if !p95.is_finite() || p95 > STRICT_MAX_P95_MS {
+            bugs.push(RedBugEntry {
+                id: "perf::p95_budget_exceeded".to_string(),
+                group: "runtime_perf".to_string(),
+                pillar: "pillar3_perf".to_string(),
+                severity: "high".to_string(),
+                status: "fail".to_string(),
+                issue_ref: None,
+                rule_id: None,
+                message: format!(
+                    "Base C4 tick_total p95_ms ({p95:.3}) exceeded strict budget ({STRICT_MAX_P95_MS:.1} ms)"
+                ),
+                evidence: Some(format!(
+                    "avg={}ms p95={}ms max={}ms",
+                    fmt_ms(m.avg_ms),
+                    fmt_ms(m.p95_ms),
+                    fmt_ms(m.max_ms)
+                )),
+            });
+        }
+    } else {
+        bugs.push(RedBugEntry {
+            id: "perf::p95_missing".to_string(),
+            group: "runtime_perf".to_string(),
+            pillar: "pillar3_perf".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Base C4 /observer/api/perf missing finite p95_ms".to_string(),
+            evidence: None,
+        });
+    }
+    bugs
+}
+
+/// Pure strict aggregator: collects every failure, gap, and `SKIPPED/UNAVAILABLE` formal check
+/// into `redBugs` without short-circuiting. Returns `(overall_status, exit_code, red_bugs)`.
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_strict_outcome(
+    build: &BuildCheckResult,
+    pillar1: &Pillar1Result,
+    rule_coverage: &RuleCoverageAuditResult,
+    unwired_rules_core: &UnwiredRulesScanResult,
+    formal: &FormalChecksResult,
+    oracles: Option<&OracleSuiteResult>,
+    live_perf: &LivePerfResult,
+    registry_validation: &RegistryValidation,
+) -> (&'static str, i32, Vec<RedBugEntry>) {
+    let mut red_bugs = Vec::new();
+
+    // Pillar 0: Build + bot-crate exclusion for BOTH l2-server --no-default-features and l2-base-c4-verifier
+    if build.status != "PASS" {
+        red_bugs.push(RedBugEntry {
+            id: "pillar0::build_or_bot_crate_leak".to_string(),
+            group: "build_deps".to_string(),
+            pillar: "pillar0".to_string(),
+            severity: "critical".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Base-game build or 0/13 bot-crate exclusion failed".to_string(),
+            evidence: build.error.clone(),
+        });
+    }
+
+    // Pillar 1: Conformance report (fail == 0)
+    if !pillar1.conformance.ok || pillar1.conformance.fail > 0 {
+        red_bugs.push(RedBugEntry {
+            id: "pillar1::conformance".to_string(),
+            group: "conformance".to_string(),
+            pillar: "pillar1_conformance".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "Conformance report validation failed (ok={}, fail={})",
+                pillar1.conformance.ok, pillar1.conformance.fail
+            ),
+            evidence: if !pillar1.conformance.failed_rules.is_empty() {
+                Some(pillar1.conformance.failed_rules.join(", "))
+            } else if !pillar1.conformance.errors.is_empty() {
+                Some(pillar1.conformance.errors.join("; "))
+            } else {
+                None
+            },
+        });
+    }
+
+    // Pillar 1: Exhaustive 63-rule coverage matrix
+    if !rule_coverage.ok {
+        red_bugs.push(RedBugEntry {
+            id: "pillar1::rule_coverage_matrix".to_string(),
+            group: "conformance".to_string(),
+            pillar: "pillar1_coverage".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: Some("TON14/L2Solo#288".to_string()),
+            rule_id: None,
+            message: format!(
+                "Rule coverage matrix incomplete ({}/{} covered, {} uncovered, {} duplicates, {} stale, {} missing Lean targets)",
+                rule_coverage.covered,
+                rule_coverage.total_non_pass,
+                rule_coverage.uncovered_rules.len(),
+                rule_coverage.duplicate_matrix_entries.len(),
+                rule_coverage.stale_matrix_entries.len(),
+                rule_coverage.missing_lean_targets.len(),
+            ),
+            evidence: {
+                let mut parts = Vec::new();
+                if !rule_coverage.uncovered_rules.is_empty() {
+                    parts.push(format!("uncovered: {}", rule_coverage.uncovered_rules.join(", ")));
+                }
+                if !rule_coverage.duplicate_matrix_entries.is_empty() {
+                    parts.push(format!("duplicates: {}", rule_coverage.duplicate_matrix_entries.join(", ")));
+                }
+                if !rule_coverage.stale_matrix_entries.is_empty() {
+                    parts.push(format!("stale: {}", rule_coverage.stale_matrix_entries.join(", ")));
+                }
+                if !rule_coverage.missing_lean_targets.is_empty() {
+                    parts.push(format!("missingLean: {}", rule_coverage.missing_lean_targets.join(", ")));
+                }
+                (!parts.is_empty()).then(|| parts.join("; "))
+            },
+        });
+    }
+
+    // Static wiring check: crates/l2-c4-rules-core/src/ pub fn referenced in non-test crates/l2-server/src/
+    if let Some(err) = &unwired_rules_core.error {
+        red_bugs.push(RedBugEntry {
+            id: "wiring::scan_error".to_string(),
+            group: "rules_core_wiring".to_string(),
+            pillar: "pillar1_wiring".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: Some("TON14/L2Solo#288".to_string()),
+            rule_id: None,
+            message: "Failed scanning l2-c4-rules-core runtime wiring".to_string(),
+            evidence: Some(err.clone()),
+        });
+    }
+    for u in &unwired_rules_core.unwired {
+        let note = if u.called_internally {
+            " (called internally in l2-c4-rules-core)"
+        } else {
+            " (unreferenced outside tests)"
+        };
+        red_bugs.push(RedBugEntry {
+            id: format!("wiring::l2-c4-rules-core::{}", u.name),
+            group: "rules_core_wiring".to_string(),
+            pillar: "pillar1_wiring".to_string(),
+            severity: if u.called_internally { "low" } else { "medium" }.to_string(),
+            status: "gap".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "pub fn `{}` at {}:{} is not referenced in non-test crates/l2-server/src/{note}",
+                u.name, u.file, u.line
+            ),
+            evidence: Some(format!("{}:{}", u.file, u.line)),
+        });
+    }
+
+    // Pillar 1 Lean + Pillar 2 Kani + Pillar 4 TLA+: in --strict, SKIPPED/UNAVAILABLE == FAILURE!
+    if pillar1.lean.status != "PASS" {
+        red_bugs.push(RedBugEntry {
+            id: format!("formal::{}", pillar1.lean.name),
+            group: "formal_lean".to_string(),
+            pillar: "pillar1_lean".to_string(),
+            severity: "high".to_string(),
+            status: pillar1.lean.status.to_ascii_lowercase(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "Strict mode requires Lean `{}` PASS, got {}",
+                pillar1.lean.name, pillar1.lean.status
+            ),
+            evidence: Some(pillar1.lean.reason.clone()),
+        });
+    }
+    if formal.kani.is_empty() {
+        red_bugs.push(RedBugEntry {
+            id: "formal::kani_empty".to_string(),
+            group: "formal_kani".to_string(),
+            pillar: "pillar2_kani".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Strict mode requires at least one Kani check result".to_string(),
+            evidence: None,
+        });
+    }
+    for item in &formal.kani {
+        if item.status != "PASS" {
+            red_bugs.push(RedBugEntry {
+                id: format!("formal::{}", item.name),
+                group: "formal_kani".to_string(),
+                pillar: "pillar2_kani".to_string(),
+                severity: "high".to_string(),
+                status: item.status.to_ascii_lowercase(),
+                issue_ref: None,
+                rule_id: None,
+                message: format!(
+                    "Strict mode requires Kani `{}` PASS, got {}",
+                    item.name, item.status
+                ),
+                evidence: Some(item.reason.clone()),
+            });
+        }
+    }
+    if formal.tla.is_empty() {
+        red_bugs.push(RedBugEntry {
+            id: "formal::tla_empty".to_string(),
+            group: "formal_tla".to_string(),
+            pillar: "pillar4_tla".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Strict mode requires at least one TLA+ check result".to_string(),
+            evidence: None,
+        });
+    }
+    for item in &formal.tla {
+        if item.status != "PASS" {
+            red_bugs.push(RedBugEntry {
+                id: format!("formal::{}", item.name),
+                group: "formal_tla".to_string(),
+                pillar: "pillar4_tla".to_string(),
+                severity: "high".to_string(),
+                status: item.status.to_ascii_lowercase(),
+                issue_ref: None,
+                rule_id: None,
+                message: format!(
+                    "Strict mode requires TLA+ `{}` PASS, got {}",
+                    item.name, item.status
+                ),
+                evidence: Some(item.reason.clone()),
+            });
+        }
+    }
+    if formal.status != "PASS"
+        && formal.kani.iter().all(|c| c.status == "PASS")
+        && formal.tla.iter().all(|c| c.status == "PASS")
+        && !formal.kani.is_empty()
+        && !formal.tla.is_empty()
+    {
+        red_bugs.push(RedBugEntry {
+            id: "formal::aggregate_not_pass".to_string(),
+            group: "formal_aggregate".to_string(),
+            pillar: "pillar2_kani".to_string(),
+            severity: "high".to_string(),
+            status: formal.status.to_ascii_lowercase(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!("Strict mode requires formal.status PASS, got {}", formal.status),
+            evidence: None,
+        });
+    }
+
+    // Pillar 3: Registry validation
+    if !registry_validation.ok {
+        red_bugs.push(RedBugEntry {
+            id: "pillar3::registry_validation".to_string(),
+            group: "registry".to_string(),
+            pillar: "pillar3_registry".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Base C4 subsystem registry validation failed".to_string(),
+            evidence: Some(registry_validation.errors.join("; ")),
+        });
+    }
+
+    // Pillar 3: Live TCP & catalog oracle modules
+    match oracles {
+        None => {
+            red_bugs.push(RedBugEntry {
+                id: "pillar3::oracles_skipped".to_string(),
+                group: "live_oracles".to_string(),
+                pillar: "pillar3_oracles".to_string(),
+                severity: "high".to_string(),
+                status: "skipped/unavailable".to_string(),
+                issue_ref: None,
+                rule_id: None,
+                message: "Live TCP oracle modules did not execute".to_string(),
+                evidence: None,
+            });
+        }
+        Some(suite) => {
+            if suite.modules.is_empty() {
+                red_bugs.push(RedBugEntry {
+                    id: "pillar3::oracles_empty".to_string(),
+                    group: "live_oracles".to_string(),
+                    pillar: "pillar3_oracles".to_string(),
+                    severity: "high".to_string(),
+                    status: "fail".to_string(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: "Strict mode requires non-empty live oracle module results".to_string(),
+                    evidence: None,
+                });
+            }
+            let mut saw_non_pass = false;
+            for m in &suite.modules {
+                for chk in &m.checks {
+                    if chk.status == OracleStatus::Pass {
+                        continue;
+                    }
+                    saw_non_pass = true;
+                    let severity = match chk.status {
+                        OracleStatus::Fail => "high",
+                        OracleStatus::Gap => "medium",
+                        OracleStatus::Pass => continue,
+                    };
+                    red_bugs.push(RedBugEntry {
+                        id: chk.id.clone(),
+                        group: chk.group.clone(),
+                        pillar: "pillar3_oracles".to_string(),
+                        severity: severity.to_string(),
+                        status: chk.status.as_str().to_string(),
+                        issue_ref: chk.issue_ref.clone(),
+                        rule_id: chk.rule_id.clone(),
+                        message: chk.message.clone(),
+                        evidence: chk.evidence.clone(),
+                    });
+                }
+            }
+            if !suite.ok && !saw_non_pass && !suite.modules.is_empty() {
+                red_bugs.push(RedBugEntry {
+                    id: "pillar3::oracles_ok_false".to_string(),
+                    group: "live_oracles".to_string(),
+                    pillar: "pillar3_oracles".to_string(),
+                    severity: "high".to_string(),
+                    status: "fail".to_string(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: "Live oracle suite reported ok=false without a failing check entry".to_string(),
+                    evidence: None,
+                });
+            }
+        }
+    }
+
+    // Pillar 3: Strict `/observer/api/perf` check
+    red_bugs.extend(check_strict_perf_budget(live_perf));
+
+    red_bugs.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.id.cmp(&b.id)));
+
+    if red_bugs.is_empty() {
+        ("PASS", 0, red_bugs)
+    } else {
+        ("FAIL", 1, red_bugs)
+    }
+}
+
+/// Runs the complete `--strict` Layer 1 judge without short-circuiting.
+///
+/// Always builds `l2-server --no-default-features --locked` directly from the workspace
+/// so Pillar 0 genuinely proves `0/13` bot crates in the tested binary.
+pub fn run_strict(
+    repo_root: &Path,
+    data_dir_override: Option<&Path>,
+    timeout_ms: u64,
+    skip_formal: bool,
+    skip_live: bool,
+) -> StrictReport {
+    let build = run_build_and_tree(repo_root, true);
+    let pillar1 = run_pillar1(repo_root, skip_formal);
+    let rule_coverage = check_rule_coverage_with_root(&pillar1.conformance, repo_root);
+    let unwired_rules_core = scan_unwired_rules_core(repo_root);
+    let formal = run_formal_checks(repo_root, skip_formal);
+    let subsystems = base_c4_subsystems();
+    let registry_validation = validate_subsystem_registry(&subsystems, repo_root);
+
+    let data_dir = data_dir_override
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| repo_root.join("data"));
+    let bin_path = Path::new(&build.binary_path);
+
+    let (oracles, live_perf) =
+        if skip_live || !build.build_ok || build.status != "PASS" || !bin_path.is_file() {
+            let reason = if skip_live {
+                "Skipped via --skip-live"
+            } else if !build.build_ok || build.status != "PASS" {
+                "Skipped because --no-default-features build or bot-crate exclusion failed (refusing stale binary)"
+            } else {
+                "Skipped because built base-game binary was missing on disk"
+            };
+            (
+                None,
+                LivePerfResult {
+                    status: "SKIPPED/UNAVAILABLE".to_string(),
+                    reason: Some(reason.to_string()),
+                    errors: Vec::new(),
+                    metrics: None,
+                    observe_ms: None,
+                },
+            )
+        } else {
+        let cfg = OracleConfig {
+            repo_root: repo_root.to_path_buf(),
+            binary_path: bin_path.to_path_buf(),
+            data_dir: data_dir.clone(),
+            timeout: Duration::from_millis(timeout_ms),
+        };
+        let oracle_suite = run_all_oracles(&cfg);
+        let perf_env = oracle_env();
+        let perf = run_isolated_perf_probe_with_options(
+            repo_root,
+            bin_path,
+            Some(&data_dir),
+            3500,
+            &perf_env,
+        );
+        (Some(oracle_suite), perf)
+    };
+
+    let (overall_status, exit_code, red_bugs) = evaluate_strict_outcome(
+        &build,
+        &pillar1,
+        &rule_coverage,
+        &unwired_rules_core,
+        &formal,
+        oracles.as_ref(),
+        &live_perf,
+        &registry_validation,
+    );
+
+    StrictReport {
+        schema_version: 1,
+        generated_at: iso_timestamp_now(),
+        strict: true,
+        overall_status: overall_status.to_string(),
+        exit_code,
+        options: StrictOptions {
+            skip_formal,
+            skip_live,
+            binary_override: None,
+            binary_provenance: "built-from-workspace".to_string(),
+            timeout_ms,
+        },
+        build,
+        pillar1,
+        rule_coverage,
+        unwired_rules_core,
+        formal,
+        oracles,
+        live_perf,
+        registry_validation,
+        subsystems,
+        red_bugs,
+    }
+}
+
+/// Formats a concise human-readable `--strict` summary and red-bug inventory.
+pub fn format_strict_human_report(report: &StrictReport) -> String {
+    let mut lines = vec![
+        "Layer 1 — Base C4 STRICT Verification Report (0 bots)".to_string(),
+        "======================================================".to_string(),
+        format!(
+            "Overall: {} (exit={}, redBugs={})",
+            report.overall_status,
+            report.exit_code,
+            report.red_bugs.len()
+        ),
+        String::new(),
+        format!(
+            "Pillar 0 (Build & Deps): {} (0/{} bot crates, binary={})",
+            report.build.status,
+            BOT_CRATES.len(),
+            report.options.binary_provenance,
+        ),
+        format!(
+            "Pillar 1 (Conformance):  {} ({} pass / {} fail / {} unsupported / {} not-executed)",
+            if report.pillar1.conformance.ok { "PASS" } else { "FAIL" },
+            report.pillar1.conformance.pass,
+            report.pillar1.conformance.fail,
+            report.pillar1.conformance.unsupported_count,
+            report.pillar1.conformance.not_executed_count,
+        ),
+        format!(
+            "Pillar 1 (Rule Matrix):  {} ({}/{} covered, {} uncovered)",
+            if report.rule_coverage.ok { "PASS" } else { "FAIL" },
+            report.rule_coverage.covered,
+            report.rule_coverage.total_non_pass,
+            report.rule_coverage.uncovered_rules.len(),
+        ),
+        format!(
+            "Pillar 1 (Rules Wiring): {} ({}/{} wired, {} unwired)",
+            if report.unwired_rules_core.ok { "PASS" } else { "FAIL" },
+            report.unwired_rules_core.wired_count,
+            report.unwired_rules_core.total_pub_fns,
+            report.unwired_rules_core.unwired.len(),
+        ),
+        format!(
+            "Pillar 1 (Lean c4-spec): {}",
+            report.pillar1.lean.status
+        ),
+        format!(
+            "Pillar 2 (Kani):         {}",
+            summarize_formal_group(&report.formal.kani)
+        ),
+        format!(
+            "Pillar 4 (TLA+):         {}",
+            summarize_formal_group(&report.formal.tla)
+        ),
+    ];
+
+    if let Some(oracles) = &report.oracles {
+        lines.push(format!(
+            "Pillar 3 (Live Oracles): {} ({} pass / {} fail / {} gap, {} ms)",
+            if oracles.ok { "PASS" } else { "FAIL" },
+            oracles.pass_count,
+            oracles.fail_count,
+            oracles.gap_count,
+            oracles.total_elapsed_ms
+        ));
+    } else {
+        lines.push("Pillar 3 (Live Oracles): SKIPPED/UNAVAILABLE".to_string());
+    }
+
+    if let Some(m) = &report.live_perf.metrics {
+        lines.push(format!(
+            "Pillar 3 (Live Perf):    {} (bots={:?}, botsEnabled={:?}, ticks={:?}, p95={}ms, budget<={:.1}ms)",
+            report.live_perf.status,
+            m.bots_count,
+            m.bots_enabled,
+            m.tick_count,
+            fmt_ms(m.p95_ms),
+            STRICT_MAX_P95_MS
+        ));
+    } else {
+        lines.push(format!("Pillar 3 (Live Perf):    {}", report.live_perf.status));
+    }
+
+    if !report.red_bugs.is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Red Bugs / Gaps ({}):", report.red_bugs.len()));
+        for bug in &report.red_bugs {
+            let refs = match (&bug.issue_ref, &bug.rule_id) {
+                (Some(i), Some(r)) => format!(" [{i}, {r}]"),
+                (Some(i), None) => format!(" [{i}]"),
+                (None, Some(r)) => format!(" [{r}]"),
+                (None, None) => String::new(),
+            };
+            lines.push(format!(
+                "  - [{}|{}|{}] {}{}: {}",
+                bug.severity, bug.status, bug.group, bug.id, refs, bug.message
+            ));
+        }
+    }
+
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
