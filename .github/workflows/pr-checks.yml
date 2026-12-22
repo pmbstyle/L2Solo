@@ -64,22 +64,23 @@ jobs:
           fi
           cargo run --locked -p l2-base-c4-verifier -- --selftest
 
-      - name: Build native server binary
-        run: cargo build --release -p l2-server --locked
+      - name: Build native server and verifier binaries
+        run: cargo build --release -p l2-server -p l2-base-c4-verifier --locked
 
       - name: Verify native server binary
         run: |
           test -x target/release/l2-server
+          test -x target/release/l2-base-c4-verifier
           ./target/release/l2-server --help >/dev/null
 
       - name: Live TCP EXP smoke
-        run: node scripts/live-exp-smoke.js --binary target/release/l2-server
+        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite exp
 
       - name: Live TCP party and trade smoke
-        run: node scripts/live-party-trade-smoke.js --binary target/release/l2-server
+        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite party-trade
 
       - name: Live TCP no-bots player-core smoke
-        run: node scripts/live-no-bots-smoke.js --binary target/release/l2-server
+        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots
 
       - name: Check server scripts and bot tables
         run: |

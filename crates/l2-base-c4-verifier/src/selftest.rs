@@ -14,7 +14,7 @@ use crate::checker::{
     FormalChecksResult, FormalDiscovered, FormalStatusInput, Pillar1Result, RuntimeWiring,
     BOT_CRATES,
 };
-use crate::cli::parse_args;
+use crate::cli::{parse_args, SmokeSuite};
 use crate::perf::{validate_perf_snapshot, LivePerfResult, PerfMetrics};
 use crate::registry::{base_c4_subsystems, validate_subsystem_registry, RegistryCounts, RegistryValidation};
 use crate::report::{format_human_report, FullReport, Pillar3, Pillars, ReportOptions};
@@ -388,6 +388,23 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         if parse_args(["--out", "   "], &cwd).is_ok() {
             return Err("whitespace --out must fail".to_string());
         }
+        if parse_args(["--ci-smoke"], &cwd).is_ok() {
+            return Err("--ci-smoke without --binary must fail".to_string());
+        }
+        if parse_args(["--ci-smoke", "--binary", "srv", "--suite", "invalid"], &cwd).is_ok() {
+            return Err("invalid --suite must fail".to_string());
+        }
+        if parse_args(["--ci-smoke", "--binary", "srv", "--timeout-ms", "100"], &cwd).is_ok() {
+            return Err("--timeout-ms < 500 must fail".to_string());
+        }
+        let smoke_opts = parse_args(
+            ["--ci-smoke", "--binary", "target/release/l2-server", "--suite", "party-trade", "--timeout-ms", "7500", "--json"],
+            &cwd,
+        )
+        .map_err(|e| format!("valid --ci-smoke args failed: {e}"))?;
+        if !smoke_opts.ci_smoke || smoke_opts.suite != SmokeSuite::PartyTrade || smoke_opts.timeout_ms != 7500 || !smoke_opts.json {
+            return Err(format!("unexpected --ci-smoke parse result: {smoke_opts:?}"));
+        }
         Ok(())
     })?;
 
@@ -653,6 +670,22 @@ mod tests {
         assert!(opts.skip_live);
         assert!(opts.skip_formal);
         assert_eq!(opts.out, Some(cwd.join("r.json")));
+
+        assert!(parse_args(["--ci-smoke"], cwd).is_err());
+        assert!(parse_args(["--ci-smoke", "--binary", ""], cwd).is_err());
+        assert!(parse_args(["--ci-smoke", "--binary", "bin", "--suite", "bogus"], cwd).is_err());
+        assert!(parse_args(["--ci-smoke", "--binary", "bin", "--timeout-ms", "499"], cwd).is_err());
+        let s = parse_args(
+            ["--ci-smoke", "--binary", "l2-server", "--data-dir", "data", "--suite", "npc-dialog", "--timeout-ms", "9000", "--json"],
+            cwd,
+        )
+        .unwrap();
+        assert!(s.ci_smoke);
+        assert_eq!(s.suite, SmokeSuite::NpcDialog);
+        assert_eq!(s.binary, Some(cwd.join("l2-server")));
+        assert_eq!(s.data_dir, Some(cwd.join("data")));
+        assert_eq!(s.timeout_ms, 9000);
+        assert!(s.json);
     }
 
     #[test]

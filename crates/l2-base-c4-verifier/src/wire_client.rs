@@ -572,6 +572,9 @@ pub struct C4WireClient {
     packet_log: Vec<LoggedPacket>,
     poll_cursor: usize,
     next_seq: u64,
+    actor_id: Option<i32>,
+    actor_name: Option<String>,
+    actor_loc: (i32, i32, i32),
 }
 
 impl C4WireClient {
@@ -596,6 +599,21 @@ impl C4WireClient {
         let mut client = Self::connect_game_server(host, game_port, timeout)?;
         client.game_auth_login(username, ticket.key1, ticket.key2)?;
         Ok(client)
+    }
+
+    /// Connects directly to a GameServer configured with `allowDirectZeroAuth = true`,
+    /// completing `ProtocolVersion` + `CipherInit` + `AuthLogin(username, 0, 0)` and returning `CharSelectInfo`.
+    pub fn connect_direct_zero_auth(
+        host: &str,
+        game_port: u16,
+        username: &str,
+        timeout: Duration,
+    ) -> Result<(Self, CharSelectInfo), String> {
+        let mut client = Self::connect_game_server(host, game_port, timeout)?;
+        let since = client.next_seq();
+        client.game_auth_login(username, 0, 0)?;
+        let info = client.wait_char_select(since, timeout)?;
+        Ok((client, info))
     }
 
     /// Connects to a GameServer and performs `ProtocolVersion (0x00)` + `CipherInit (0x00)`.
@@ -652,7 +670,22 @@ impl C4WireClient {
             packet_log: Vec::new(),
             poll_cursor: 0,
             next_seq: 0,
+            actor_id: None,
+            actor_name: None,
+            actor_loc: (0, 0, 0),
         })
+    }
+
+    pub fn actor_id(&self) -> Option<i32> {
+        self.actor_id
+    }
+
+    pub fn actor_name(&self) -> Option<&str> {
+        self.actor_name.as_deref()
+    }
+
+    pub fn actor_loc(&self) -> (i32, i32, i32) {
+        self.actor_loc
     }
 
     /// Sends GameServer `AuthLogin (0x08)` (note C4 wire order: username, key2, key1).
@@ -757,6 +790,7 @@ impl C4WireClient {
                 opcode: body.first().copied(),
                 body,
             };
+            self.track_actor_state(&logged);
             self.next_seq += 1;
             self.packet_log.push(logged);
         }
@@ -859,18 +893,254 @@ impl C4WireClient {
         self.wait_char_select(resp.seq + 1, timeout)
     }
 
+    fn track_actor_state(&mut self, pkt: &LoggedPacket) {
+        match pkt.opcode {
+            Some(0x04) => {
+                if let Ok(ui) = decode_user_info_header(&pkt.body) {
+                    if self.actor_id.is_none() || self.actor_id == ui.object_id {
+                        self.actor_loc = (ui.x, ui.y, ui.z);
+                        if ui.object_id.is_some() {
+                            self.actor_id = ui.object_id;
+                        }
+                        if ui.name.is_some() {
+                            self.actor_name = ui.name;
+                        }
+                    }
+                }
+            }
+            Some(0x28) => {
+                if let Ok(tp) = decode_teleport_to_location(&pkt.body) {
+                    if self.actor_id == Some(tp.target_id) {
+                        self.actor_loc = (tp.x, tp.y, tp.z);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Returns all packets received with `seq >= since_seq`.
+    pub fn packets_from(&self, since_seq: u64) -> impl Iterator<Item = &LoggedPacket> {
+        self.packet_log.iter().filter(move |p| p.seq >= since_seq)
+    }
+
+    /// Drains any already-queued incoming packets until `duration` elapses (ignoring timeouts).
+    pub fn pump(&mut self, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let remaining = deadline - now;
+            match self.poll_packet(remaining) {
+                Ok(Some(_)) => continue,
+                Ok(None) | Err(_) => break,
+            }
+        }
+    }
+
     /// Sends `CharSelected (0x0d)`, awaits `0x15`, then sends `EnterWorld (0x03)` and awaits `UserInfo (0x04)`.
     pub fn enter_world(&mut self, slot: i32, timeout: Duration) -> Result<UserInfoPacket, String> {
+        self.enter_world_wait_items(slot, false, timeout)
+    }
+
+    /// Same as `enter_world`, optionally also waiting for `ItemsList (0x1b)`.
+    pub fn enter_world_wait_items(
+        &mut self,
+        slot: i32,
+        wait_items: bool,
+        timeout: Duration,
+    ) -> Result<UserInfoPacket, String> {
         let since = self.next_seq();
         let mut sel = PacketWriter::new(0x0d);
         sel.write_d(slot);
         self.send_packet(sel)?;
         let _ = self.wait_packet(since, timeout, |p| p.opcode == Some(0x15))?;
 
+        self.actor_id = None;
+        self.actor_name = None;
+        self.actor_loc = (0, 0, 0);
         let ew_since = self.next_seq();
         self.send_packet(PacketWriter::new(0x03))?;
         let ui_pkt = self.wait_packet(ew_since, timeout, |p| p.opcode == Some(0x04))?;
+        if wait_items {
+            let _ = self.wait_packet(ew_since, timeout, |p| p.opcode == Some(0x1b))?;
+        }
         decode_user_info(&ui_pkt.body).map_err(|e| format!("Decode UserInfo failed: {e}"))
+    }
+
+    /// Sends `Say2 (0x38)` chat message.
+    pub fn say(&mut self, text: &str, kind: i32, target: Option<&str>) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x38);
+        w.write_s(text).write_d(kind);
+        if kind == 2 {
+            w.write_s(target.unwrap_or(""));
+        }
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestBypassToServer (0x21)`.
+    pub fn bypass(&mut self, command: &str) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x21);
+        w.write_s(command);
+        self.send_packet(w)
+    }
+
+    /// Sends `UseItem (0x14)`.
+    pub fn use_item(&mut self, object_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x14);
+        w.write_d(object_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestEnchantItem (0x58)`.
+    pub fn enchant_item(&mut self, target_object_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x58);
+        w.write_d(target_object_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestMagicSkillUse (0x2f)`.
+    pub fn skill_use(&mut self, skill_id: i32, ctrl: bool, shift: bool) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x2f);
+        w.write_d(skill_id)
+            .write_d(i32::from(ctrl))
+            .write_c(u8::from(shift));
+        self.send_packet(w)
+    }
+
+    /// Sends `MoveBackwardToLocation (0x01)`.
+    pub fn walk(
+        &mut self,
+        to_x: i32,
+        to_y: i32,
+        to_z: i32,
+        from_x: i32,
+        from_y: i32,
+        from_z: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x01);
+        w.write_d(to_x)
+            .write_d(to_y)
+            .write_d(to_z)
+            .write_d(from_x)
+            .write_d(from_y)
+            .write_d(from_z);
+        self.send_packet(w)
+    }
+
+    /// Sends `Action (0x04)`.
+    pub fn action(
+        &mut self,
+        object_id: i32,
+        x: i32,
+        y: i32,
+        z: i32,
+        shift: bool,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x04);
+        w.write_d(object_id)
+            .write_d(x)
+            .write_d(y)
+            .write_d(z)
+            .write_c(u8::from(shift));
+        self.send_packet(w)
+    }
+
+    /// Sends `AttackRequest (0x0a)`.
+    pub fn attack(
+        &mut self,
+        object_id: i32,
+        x: i32,
+        y: i32,
+        z: i32,
+        shift: bool,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x0a);
+        w.write_d(object_id)
+            .write_d(x)
+            .write_d(y)
+            .write_d(z)
+            .write_c(u8::from(shift));
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRestartPoint (0x6d)`.
+    pub fn restart_point(&mut self, point_type: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x6d);
+        w.write_d(point_type);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestJoinParty (0x29)`.
+    pub fn ask_for_team_up(&mut self, name: &str, distribution: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x29);
+        w.write_s(name).write_d(distribution);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestAnswerJoinParty (0x2a)`.
+    pub fn answer_for_team_up(&mut self, answer: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x2a);
+        w.write_d(answer);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestWithDrawalParty (0x2b)`.
+    pub fn dismiss_party(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x2b))
+    }
+
+    /// Sends `RequestOustPartyMember (0x2c)`.
+    pub fn oust_party_member(&mut self, name: &str) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x2c);
+        w.write_s(name);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestDismissParty (0x2d)`.
+    pub fn request_dismiss_party(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x2d))
+    }
+
+    /// Sends `TradeRequest (0x15)`.
+    pub fn trade_request(&mut self, target_object_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x15);
+        w.write_d(target_object_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `AnswerTradeRequest (0x44)`.
+    pub fn answer_trade_request(&mut self, response: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x44);
+        w.write_d(response);
+        self.send_packet(w)
+    }
+
+    /// Sends `AddTradeItem (0x16)`.
+    pub fn add_trade_item(&mut self, object_id: i32, count: i32, trade_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x16);
+        w.write_d(trade_id).write_d(object_id).write_d(count);
+        self.send_packet(w)
+    }
+
+    /// Sends `TradeDone (0x17)`.
+    pub fn trade_done(&mut self, response: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x17);
+        w.write_d(response);
+        self.send_packet(w)
+    }
+
+    /// Best-effort graceful `Logout (0x09)` and socket close.
+    pub fn logout_graceful(&mut self, timeout: Duration) {
+        if self.actor_id.is_some() {
+            let since = self.next_seq();
+            if self.send_packet(PacketWriter::new(0x09)).is_ok() {
+                let _ = self.wait_packet(since, timeout, |p| p.opcode == Some(0x7e));
+            }
+        }
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 
     /// Sends `Logout (0x09)` and closes the TCP connection gracefully.
@@ -880,6 +1150,11 @@ impl C4WireClient {
         let _ = self.wait_packet(since, timeout, |p| p.opcode == Some(0x7e));
         let _ = self.stream.shutdown(std::net::Shutdown::Both);
         Ok(())
+    }
+
+    /// Shuts down the TCP socket immediately without sending `Logout`.
+    pub fn close_now(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 }
 
@@ -1191,6 +1466,7 @@ pub enum SysMsgParam {
     Text(String),
     Int { kind: i32, value: i32 },
     Skill { id: i32, level: i32 },
+    Zone { x: i32, y: i32, z: i32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1202,6 +1478,12 @@ pub struct SystemMessagePacket {
 pub fn decode_system_message(buf: &[u8]) -> Result<SystemMessagePacket, DecodeError> {
     let mut r = begin_decode(buf, 0x64)?;
     let message_id = r.read_d()?;
+    if r.remaining() < 4 {
+        return Ok(SystemMessagePacket {
+            message_id,
+            params: Vec::new(),
+        });
+    }
     let count = checked_count(r.read_d()?, "system_message.params", r.remaining(), 6)?;
     let mut params = Vec::with_capacity(count);
     for _ in 0..count {
@@ -1211,6 +1493,11 @@ pub fn decode_system_message(buf: &[u8]) -> Result<SystemMessagePacket, DecodeEr
             4 => params.push(SysMsgParam::Skill {
                 id: r.read_d()?,
                 level: r.read_d()?,
+            }),
+            7 => params.push(SysMsgParam::Zone {
+                x: r.read_d()?,
+                y: r.read_d()?,
+                z: r.read_d()?,
             }),
             _ => params.push(SysMsgParam::Int {
                 kind,
@@ -1481,4 +1768,574 @@ pub fn decode_macro_list(buf: &[u8]) -> Result<MacroListPacket, DecodeError> {
         count,
         entry,
     })
+}
+
+// --- Additional typed decoders for live TCP base-game smoke suites ---
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UserInfoHeader {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub object_id: Option<i32>,
+    pub name: Option<String>,
+    pub race: Option<i32>,
+    pub sex: Option<i32>,
+    pub class_id: Option<i32>,
+    pub level: Option<i32>,
+    pub exp: Option<i32>,
+    pub max_hp: Option<i32>,
+    pub hp: Option<i32>,
+    pub max_mp: Option<i32>,
+    pub mp: Option<i32>,
+    pub sp: Option<i32>,
+    pub max_cp: Option<i32>,
+    pub cp: Option<i32>,
+}
+
+pub fn decode_user_info_header(buf: &[u8]) -> Result<UserInfoHeader, DecodeError> {
+    let mut r = begin_decode(buf, 0x04)?;
+    let x = r.read_d()?;
+    let y = r.read_d()?;
+    let z = r.read_d()?;
+    let _boat = if r.remaining() >= 4 { r.read_d()? } else { 0 };
+    let object_id = if r.remaining() >= 4 {
+        Some(r.read_d()?)
+    } else {
+        None
+    };
+    let name = if r.remaining() >= 2 {
+        Some(r.read_s()?)
+    } else {
+        None
+    };
+    if r.remaining() < 64 {
+        return Ok(UserInfoHeader {
+            x,
+            y,
+            z,
+            object_id,
+            name,
+            race: None,
+            sex: None,
+            class_id: None,
+            level: None,
+            exp: None,
+            max_hp: None,
+            hp: None,
+            max_mp: None,
+            mp: None,
+            sp: None,
+            max_cp: None,
+            cp: None,
+        });
+    }
+    let race = r.read_d()?;
+    let sex = r.read_d()?;
+    let class_id = r.read_d()?;
+    let level = r.read_d()?;
+    let exp = r.read_d()?;
+    for _ in 0..6 {
+        let _ = r.read_d()?;
+    }
+    let max_hp = r.read_d()?;
+    let hp = r.read_d()?;
+    let max_mp = r.read_d()?;
+    let mp = r.read_d()?;
+    let sp = r.read_d()?;
+    // Locate trailing nameColor sentinel (0xff, 0xff, 0xff, 0x00) to read max_cp/cp
+    // matching live-exp-smoke.js.
+    let sentinel = [0xffu8, 0xff, 0xff, 0x00];
+    let (max_cp, cp) = buf
+        .windows(4)
+        .rposition(|w| w == sentinel)
+        .filter(|&idx| idx >= 29 && idx <= buf.len())
+        .map(|idx| {
+            let max_cp_bytes: [u8; 4] = [buf[idx - 29], buf[idx - 28], buf[idx - 27], buf[idx - 26]];
+            let cp_bytes: [u8; 4] = [buf[idx - 25], buf[idx - 24], buf[idx - 23], buf[idx - 22]];
+            (
+                Some(i32::from_le_bytes(max_cp_bytes)),
+                Some(i32::from_le_bytes(cp_bytes)),
+            )
+        })
+        .unwrap_or((None, None));
+    Ok(UserInfoHeader {
+        x,
+        y,
+        z,
+        object_id,
+        name,
+        race: Some(race),
+        sex: Some(sex),
+        class_id: Some(class_id),
+        level: Some(level),
+        exp: Some(exp),
+        max_hp: Some(max_hp),
+        hp: Some(hp),
+        max_mp: Some(max_mp),
+        mp: Some(mp),
+        sp: Some(sp),
+        max_cp,
+        cp,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TeleportToLocationPacket {
+    pub target_id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+pub fn decode_teleport_to_location(buf: &[u8]) -> Result<TeleportToLocationPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x28)?;
+    Ok(TeleportToLocationPacket {
+        target_id: r.read_d()?,
+        x: r.read_d()?,
+        y: r.read_d()?,
+        z: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NpcInfoHeader {
+    pub object_id: i32,
+    pub disp_self_id: u32,
+    pub template_id: i32,
+    pub attackable: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+pub fn decode_npc_info_header(buf: &[u8]) -> Result<NpcInfoHeader, DecodeError> {
+    let mut r = begin_decode(buf, 0x16)?;
+    let object_id = r.read_d()?;
+    let disp_self_id = r.read_d()? as u32;
+    let template_id = if disp_self_id >= 1_000_000 {
+        (disp_self_id - 1_000_000) as i32
+    } else {
+        disp_self_id as i32
+    };
+    let attackable = r.read_d()?;
+    let x = r.read_d()?;
+    let y = r.read_d()?;
+    let z = r.read_d()?;
+    Ok(NpcInfoHeader {
+        object_id,
+        disp_self_id,
+        template_id,
+        attackable,
+        x,
+        y,
+        z,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SocialActionPacket {
+    pub object_id: i32,
+    pub action_id: i32,
+}
+
+pub fn decode_social_action(buf: &[u8]) -> Result<SocialActionPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x2d)?;
+    Ok(SocialActionPacket {
+        object_id: r.read_d()?,
+        action_id: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpeakPacket {
+    pub speaker_id: i32,
+    pub kind: i32,
+    pub speaker: String,
+    pub text: String,
+}
+
+pub fn decode_speak(buf: &[u8]) -> Result<SpeakPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x4a)?;
+    Ok(SpeakPacket {
+        speaker_id: r.read_d()?,
+        kind: r.read_d()?,
+        speaker: r.read_s()?,
+        text: r.read_s()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskForTeamUpPacket {
+    pub requestor_name: String,
+    pub distribution: i32,
+}
+
+pub fn decode_ask_for_team_up(buf: &[u8]) -> Result<AskForTeamUpPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x39)?;
+    Ok(AskForTeamUpPacket {
+        requestor_name: r.read_s()?,
+        distribution: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinPartyPacket {
+    pub response: i32,
+}
+
+pub fn decode_join_party(buf: &[u8]) -> Result<JoinPartyPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x3a)?;
+    Ok(JoinPartyPacket {
+        response: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartyMemberEntry {
+    pub id: i32,
+    pub name: String,
+    pub cp: i32,
+    pub max_cp: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub level: i32,
+    pub class_id: i32,
+    pub pet_flag: i32,
+    pub pet_object_id: i32,
+}
+
+fn read_party_member(r: &mut PacketReader<'_>) -> Result<PartyMemberEntry, DecodeError> {
+    Ok(PartyMemberEntry {
+        id: r.read_d()?,
+        name: r.read_s()?,
+        cp: r.read_d()?,
+        max_cp: r.read_d()?,
+        hp: r.read_d()?,
+        max_hp: r.read_d()?,
+        mp: r.read_d()?,
+        max_mp: r.read_d()?,
+        level: r.read_d()?,
+        class_id: r.read_d()?,
+        pet_flag: r.read_d()?,
+        pet_object_id: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartySmallWindowAllPacket {
+    pub leader_id: i32,
+    pub distribution: i32,
+    pub count: i32,
+    pub members: Vec<PartyMemberEntry>,
+}
+
+pub fn decode_party_small_window_all(
+    buf: &[u8],
+) -> Result<PartySmallWindowAllPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x4e)?;
+    let leader_id = r.read_d()?;
+    let distribution = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "party_window_all.members", r.remaining(), 46)?;
+    let mut members = Vec::with_capacity(count);
+    for _ in 0..count {
+        members.push(read_party_member(&mut r)?);
+    }
+    Ok(PartySmallWindowAllPacket {
+        leader_id,
+        distribution,
+        count: raw_count,
+        members,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartySmallWindowAddPacket {
+    pub leader_id: i32,
+    pub distribution: i32,
+    pub member: PartyMemberEntry,
+}
+
+pub fn decode_party_small_window_add(
+    buf: &[u8],
+) -> Result<PartySmallWindowAddPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x4f)?;
+    Ok(PartySmallWindowAddPacket {
+        leader_id: r.read_d()?,
+        distribution: r.read_d()?,
+        member: read_party_member(&mut r)?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartySmallWindowUpdatePacket {
+    pub id: i32,
+    pub name: String,
+    pub cp: i32,
+    pub max_cp: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub level: i32,
+    pub class_id: i32,
+}
+
+pub fn decode_party_small_window_update(
+    buf: &[u8],
+) -> Result<PartySmallWindowUpdatePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x52)?;
+    Ok(PartySmallWindowUpdatePacket {
+        id: r.read_d()?,
+        name: r.read_s()?,
+        cp: r.read_d()?,
+        max_cp: r.read_d()?,
+        hp: r.read_d()?,
+        max_hp: r.read_d()?,
+        mp: r.read_d()?,
+        max_mp: r.read_d()?,
+        level: r.read_d()?,
+        class_id: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartySmallWindowDeletePacket {
+    pub id: i32,
+    pub name: String,
+}
+
+pub fn decode_party_small_window_delete(
+    buf: &[u8],
+) -> Result<PartySmallWindowDeletePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x51)?;
+    Ok(PartySmallWindowDeletePacket {
+        id: r.read_d()?,
+        name: r.read_s()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartyMemberPositionEntry {
+    pub id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartyMemberPositionPacket {
+    pub count: i32,
+    pub members: Vec<PartyMemberPositionEntry>,
+}
+
+pub fn decode_party_member_position(
+    buf: &[u8],
+) -> Result<PartyMemberPositionPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xa7)?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "party_member_pos.members", r.remaining(), 16)?;
+    let mut members = Vec::with_capacity(count);
+    for _ in 0..count {
+        members.push(PartyMemberPositionEntry {
+            id: r.read_d()?,
+            x: r.read_d()?,
+            y: r.read_d()?,
+            z: r.read_d()?,
+        });
+    }
+    Ok(PartyMemberPositionPacket {
+        count: raw_count,
+        members,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SendTradeRequestPacket {
+    pub sender_id: i32,
+}
+
+pub fn decode_send_trade_request(buf: &[u8]) -> Result<SendTradeRequestPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x5e)?;
+    Ok(SendTradeRequestPacket {
+        sender_id: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeItemLine {
+    pub type1: i16,
+    pub object_id: i32,
+    pub item_id: i32,
+    pub amount: i32,
+    pub type2: i16,
+    pub body_part: i32,
+    pub enchant: i16,
+}
+
+fn read_trade_item_line(r: &mut PacketReader<'_>) -> Result<TradeItemLine, DecodeError> {
+    let type1 = r.read_h()?;
+    let object_id = r.read_d()?;
+    let item_id = r.read_d()?;
+    let amount = r.read_d()?;
+    let type2 = r.read_h()?;
+    let _ = r.read_h()?;
+    let body_part = r.read_d()?;
+    let enchant = r.read_h()?;
+    let _ = r.read_d()?;
+    Ok(TradeItemLine {
+        type1,
+        object_id,
+        item_id,
+        amount,
+        type2,
+        body_part,
+        enchant,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeStartPacket {
+    pub partner_id: i32,
+    pub items: Vec<TradeItemLine>,
+}
+
+pub fn decode_trade_start(buf: &[u8]) -> Result<TradeStartPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x1e)?;
+    let partner_id = r.read_d()?;
+    let count = checked_count(i32::from(r.read_h()?), "trade_start.items", r.remaining(), 28)?;
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        items.push(read_trade_item_line(&mut r)?);
+    }
+    Ok(TradeStartPacket { partner_id, items })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeAddPacket {
+    pub count: i16,
+    pub item: TradeItemLine,
+}
+
+pub fn decode_trade_add(buf: &[u8], expected_opcode: u8) -> Result<TradeAddPacket, DecodeError> {
+    let mut r = begin_decode(buf, expected_opcode)?;
+    Ok(TradeAddPacket {
+        count: r.read_h()?,
+        item: read_trade_item_line(&mut r)?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeDonePacket {
+    pub result: i32,
+}
+
+pub fn decode_trade_done(buf: &[u8]) -> Result<TradeDonePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x22)?;
+    Ok(TradeDonePacket {
+        result: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillEntry {
+    pub passive: i32,
+    pub level: i32,
+    pub id: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillsListPacket {
+    pub skills: Vec<SkillEntry>,
+}
+
+pub fn decode_skills_list(buf: &[u8]) -> Result<SkillsListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x58)?;
+    let count = checked_count(r.read_d()?, "skills_list.skills", r.remaining(), 12)?;
+    let mut skills = Vec::with_capacity(count);
+    for _ in 0..count {
+        skills.push(SkillEntry {
+            passive: r.read_d()?,
+            level: r.read_d()?,
+            id: r.read_d()?,
+        });
+    }
+    Ok(SkillsListPacket { skills })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestListEntry {
+    pub quest_id: i32,
+    pub state: i32,
+}
+
+pub fn decode_quest_list(buf: &[u8]) -> Result<Vec<QuestListEntry>, DecodeError> {
+    let mut r = begin_decode(buf, 0x80)?;
+    let count = checked_count(i32::from(r.read_h()?), "quest_list.entries", r.remaining(), 8)?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push(QuestListEntry {
+            quest_id: r.read_d()?,
+            state: r.read_d()?,
+        });
+    }
+    Ok(entries)
+}
+
+/// Checks if a packet is `ExStorageMaxCount` (`0xfe 0x2e`).
+pub fn is_ex_storage_max_count(pkt: &LoggedPacket) -> bool {
+    pkt.body.len() >= 3 && pkt.body[0] == 0xfe && u16::from_le_bytes([pkt.body[1], pkt.body[2]]) == 0x2e
+}
+
+/// Returns human-readable packet name for diagnostics.
+pub fn server_packet_name(pkt: &LoggedPacket) -> String {
+    match pkt.opcode {
+        Some(0x01) => "MoveToLocation".to_string(),
+        Some(0x03) => "CharInfo".to_string(),
+        Some(0x04) => "UserInfo".to_string(),
+        Some(0x05) => "Attack".to_string(),
+        Some(0x06) => "Die".to_string(),
+        Some(0x07) => "Revive".to_string(),
+        Some(0x0e) => "StatusUpdate".to_string(),
+        Some(0x0f) => "NpcHtml".to_string(),
+        Some(0x10) => "SellList".to_string(),
+        Some(0x11) => "PurchaseList".to_string(),
+        Some(0x16) => "NpcInfo".to_string(),
+        Some(0x1b) => "ItemsList".to_string(),
+        Some(0x1e) => "TradeStart".to_string(),
+        Some(0x20) => "TradeOwnAdd".to_string(),
+        Some(0x21) => "TradeOtherAdd".to_string(),
+        Some(0x22) => "TradeDone".to_string(),
+        Some(0x25) => "ActionFailed".to_string(),
+        Some(0x28) => "TeleportToLocation".to_string(),
+        Some(0x2d) => "SocialAction".to_string(),
+        Some(0x39) => "AskForTeamUp".to_string(),
+        Some(0x3a) => "JoinParty".to_string(),
+        Some(0x41) => "WareHouseDepositList".to_string(),
+        Some(0x4a) => "Speak".to_string(),
+        Some(0x4e) => "PartySmallWindowAll".to_string(),
+        Some(0x4f) => "PartySmallWindowAdd".to_string(),
+        Some(0x50) => "PartySmallWindowDeleteAll".to_string(),
+        Some(0x51) => "PartySmallWindowDelete".to_string(),
+        Some(0x52) => "PartySmallWindowUpdate".to_string(),
+        Some(0x58) => "SkillsList".to_string(),
+        Some(0x5e) => "TradeRequest".to_string(),
+        Some(0x64) => "SystemMessage".to_string(),
+        Some(0x74) => "TradeUpdate".to_string(),
+        Some(0x7e) => "LogoutSuccess".to_string(),
+        Some(0x80) => "QuestList".to_string(),
+        Some(0x81) => "EnchantResult".to_string(),
+        Some(0x98) => "PlaySound".to_string(),
+        Some(0xa6) => "DestSelected".to_string(),
+        Some(0xa7) => "PartyMemberPosition".to_string(),
+        Some(0xb1) => "PetInfo".to_string(),
+        Some(0xd0) => "MultiSellList".to_string(),
+        Some(0xf5) => "SSQStatus".to_string(),
+        Some(0xfe) if is_ex_storage_max_count(pkt) => "ExStorageMaxCount".to_string(),
+        Some(op) => format!("0x{op:02x}"),
+        None => "empty".to_string(),
+    }
 }

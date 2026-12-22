@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use std::time::Duration;
+
 use l2_base_c4_verifier::checker::{run_build_and_tree, run_formal_checks, run_pillar1};
 use l2_base_c4_verifier::cli::{help_text, parse_args};
 use l2_base_c4_verifier::perf::{run_isolated_perf_probe, LivePerfResult};
@@ -12,6 +14,7 @@ use l2_base_c4_verifier::report::{
     format_human_report, iso_timestamp_now, FullReport, Pillar3, Pillars, ReportOptions,
 };
 use l2_base_c4_verifier::selftest::run_selftest;
+use l2_base_c4_verifier::smokes::{run_smokes, SmokeConfig};
 
 const DEFAULT_OBSERVE_MS: u64 = 3500;
 
@@ -106,6 +109,41 @@ fn main() -> ExitCode {
             }
         }
         return ExitCode::SUCCESS;
+    }
+
+    if opts.ci_smoke {
+        let Some(binary_path) = opts.binary else {
+            eprintln!("Error: --ci-smoke requires --binary <path>");
+            return ExitCode::from(2);
+        };
+        let smoke_cfg = SmokeConfig {
+            repo_root: repo_root.clone(),
+            binary_path,
+            data_dir: opts.data_dir,
+            timeout: Duration::from_millis(opts.timeout_ms),
+        };
+        let report = run_smokes(&smoke_cfg, opts.suite, opts.json);
+        let serialized = match serde_json::to_string_pretty(&report) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize smoke report: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        }
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
 
     let build = run_build_and_tree(&repo_root, !opts.skip_live);

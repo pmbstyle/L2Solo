@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,8 +14,8 @@ use serde::Deserialize;
 
 use crate::checker::{current_env_map, resolve_default_tmp_base_from};
 
-const MAX_LOG_TAIL_BYTES: usize = 8192;
-const LOG_ERROR_TAIL_BYTES: usize = 1200;
+const MAX_LOG_TAIL_BYTES: usize = 128 * 1024;
+const LOG_ERROR_TAIL_BYTES: usize = 2000;
 static TMP_DIR_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Readiness payload emitted by `l2-server --ready-file <path>`.
@@ -163,6 +163,36 @@ fn send_sigterm(pid: u32) {
 #[cfg(not(unix))]
 fn send_sigterm(_pid: u32) {}
 
+/// Configuration for spawning an isolated `l2-server` harness instance.
+#[derive(Clone, Debug)]
+pub struct HarnessOptions {
+    pub data_dir: Option<PathBuf>,
+    pub ini_content: Option<String>,
+    pub config_path: Option<PathBuf>,
+    pub require_observer: bool,
+    pub temp_prefix: &'static str,
+}
+
+impl Default for HarnessOptions {
+    fn default() -> Self {
+        Self {
+            data_dir: None,
+            ini_content: None,
+            config_path: None,
+            require_observer: true,
+            temp_prefix: "l2-verify-base-c4-",
+        }
+    }
+}
+
+/// Exit outcome returned by `stop_strict` / `stop_with_status`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServerExitStatus {
+    pub exit_code: Option<i32>,
+    pub clean: bool,
+    pub log_full: String,
+}
+
 /// Managed isolated `l2-server` child process with ephemeral ports and fresh SQLite DB.
 ///
 /// Keeps `l2-server` in the caller's foreground process group and passes `--exit-on-stdin-eof`
@@ -177,6 +207,13 @@ pub struct ServerHarness {
     stderr_done: Option<mpsc::Receiver<()>>,
     temp_dir: Option<PathBuf>,
     db_path: PathBuf,
+    ini_path: PathBuf,
+    ready_file: PathBuf,
+    data_dir: PathBuf,
+    binary_path: PathBuf,
+    repo_root: PathBuf,
+    require_observer: bool,
+    env: HashMap<String, String>,
     auth_port: u16,
     game_port: u16,
     observer_port: u16,
@@ -201,6 +238,23 @@ impl ServerHarness {
         startup_timeout: Duration,
         env: &HashMap<String, String>,
     ) -> Result<Self, String> {
+        Self::spawn_custom(
+            repo_root,
+            binary_path,
+            HarnessOptions::default(),
+            startup_timeout,
+            env,
+        )
+    }
+
+    /// Spawns an isolated `l2-server` instance with custom INI content, config path, or data dir.
+    pub fn spawn_custom(
+        repo_root: &Path,
+        binary_path: &Path,
+        opts: HarnessOptions,
+        startup_timeout: Duration,
+        env: &HashMap<String, String>,
+    ) -> Result<Self, String> {
         if !binary_path.is_file() {
             return Err(format!(
                 "l2-server binary not found at {}",
@@ -210,120 +264,223 @@ impl ServerHarness {
 
         let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
         let tmp_base = resolve_default_tmp_base_from(env, &cwd);
-        let temp_dir = create_unique_temp_dir(&tmp_base, "l2-verify-base-c4-")?;
+        let temp_dir = create_unique_temp_dir(&tmp_base, opts.temp_prefix)?;
 
-        let ini_path = temp_dir.join("base-c4.ini");
         let db_path = temp_dir.join("world.sqlite");
         let ready_file = temp_dir.join("ready.json");
+        let ini_path = match opts.config_path {
+            Some(path) => path,
+            None => {
+                let p = temp_dir.join("base-c4.ini");
+                let body = opts
+                    .ini_content
+                    .unwrap_or_else(|| base_game_ini_content().to_string());
+                if let Err(err) = fs::write(&p, body) {
+                    let _ = fs::remove_dir_all(&temp_dir);
+                    return Err(format!("Failed to write temp INI {}: {err}", p.display()));
+                }
+                p
+            }
+        };
+        let data_dir = opts.data_dir.unwrap_or_else(|| repo_root.join("data"));
 
-        if let Err(err) = fs::write(&ini_path, base_game_ini_content()) {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(format!("Failed to write temp INI {}: {err}", ini_path.display()));
-        }
+        let mut harness = Self {
+            child: None,
+            stdin: None,
+            log_buf: Arc::new(Mutex::new(String::new())),
+            stdout_done: None,
+            stderr_done: None,
+            temp_dir: Some(temp_dir),
+            db_path,
+            ini_path,
+            ready_file,
+            data_dir,
+            binary_path: binary_path.to_path_buf(),
+            repo_root: repo_root.to_path_buf(),
+            require_observer: opts.require_observer,
+            env: env.clone(),
+            auth_port: 0,
+            game_port: 0,
+            observer_port: 0,
+            server_pid: None,
+        };
+        harness.start_process(startup_timeout)?;
+        Ok(harness)
+    }
 
-        let data_dir = repo_root.join("data");
-        let mut cmd = Command::new(binary_path);
-        cmd.current_dir(repo_root)
+    fn start_process(&mut self, startup_timeout: Duration) -> Result<(), String> {
+        let _ = fs::remove_file(&self.ready_file);
+        self.auth_port = 0;
+        self.game_port = 0;
+        self.observer_port = 0;
+        self.server_pid = None;
+
+        let mut cmd = Command::new(&self.binary_path);
+        cmd.current_dir(&self.repo_root)
             .args(["--config"])
-            .arg(&ini_path)
+            .arg(&self.ini_path)
             .args(["--data-dir"])
-            .arg(&data_dir)
+            .arg(&self.data_dir)
             .args(["--db-path"])
-            .arg(&db_path)
-            .args([
-                "--auth-port",
-                "0",
-                "--game-port",
-                "0",
-                "--observer-port",
-                "0",
-                "--ready-file",
-            ])
-            .arg(&ready_file)
+            .arg(&self.db_path)
+            .args(["--auth-host", "127.0.0.1", "--game-host", "127.0.0.1"])
+            .args(["--auth-port", "0", "--game-port", "0"]);
+        if self.require_observer {
+            cmd.args(["--observer-port", "0"]);
+        }
+        cmd.arg("--ready-file")
+            .arg(&self.ready_file)
             .arg("--exit-on-stdin-eof")
             .env_clear()
-            .envs(env)
-            .env("L2NODE_CONFIG_FILE", &ini_path)
+            .envs(&self.env)
+            .env("L2NODE_CONFIG_FILE", &self.ini_path)
             .env("L2NODE_SHARED_CONFIG_FILE", "")
             .env_remove("L2NODE_WORLD_TIME_SCALE")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(err) => {
-                let _ = fs::remove_dir_all(&temp_dir);
-                return Err(format!("Failed to spawn l2-server: {err}"));
-            }
-        };
+        let mut child = cmd
+            .spawn()
+            .map_err(|err| format!("Failed to spawn l2-server: {err}"))?;
 
-        let stdin = child.stdin.take();
-        let log_buf = Arc::new(Mutex::new(String::new()));
-        let stdout_done = child
+        self.stdin = child.stdin.take();
+        self.stdout_done = child
             .stdout
             .take()
-            .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
-        let stderr_done = child
+            .map(|r| spawn_log_drainer(r, Arc::clone(&self.log_buf)));
+        self.stderr_done = child
             .stderr
             .take()
-            .map(|r| spawn_log_drainer(r, Arc::clone(&log_buf)));
-
-        let mut harness = Self {
-            child: Some(child),
-            stdin,
-            log_buf,
-            stdout_done,
-            stderr_done,
-            temp_dir: Some(temp_dir),
-            db_path,
-            auth_port: 0,
-            game_port: 0,
-            observer_port: 0,
-            server_pid: None,
-        };
+            .map(|r| spawn_log_drainer(r, Arc::clone(&self.log_buf)));
+        self.child = Some(child);
 
         let deadline = Instant::now() + startup_timeout;
         loop {
-            if let Some(child_ref) = harness.child.as_mut() {
+            if let Some(child_ref) = self.child.as_mut() {
                 if let Ok(Some(status)) = child_ref.try_wait() {
-                    let tail = harness.log_tail();
+                    let tail = self.log_tail();
                     return Err(format!("l2-server exited early ({status}): {tail}"));
                 }
             }
-            if let Ok(raw) = fs::read_to_string(&ready_file) {
+            if let Ok(raw) = fs::read_to_string(&self.ready_file) {
                 if let Ok(json_val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    if let Some(obj) = json_val.as_object() {
-                        if obj.contains_key("observerPort") && obj["observerPort"].is_null() {
-                            let tail = harness.log_tail();
-                            return Err(format!(
-                                "ready.json reported observerPort=null (observer disabled or bind failed): {tail}"
-                            ));
+                    if self.require_observer {
+                        if let Some(obj) = json_val.as_object() {
+                            if obj.contains_key("observerPort") && obj["observerPort"].is_null() {
+                                let tail = self.log_tail();
+                                return Err(format!(
+                                    "ready.json reported observerPort=null (observer disabled or bind failed): {tail}"
+                                ));
+                            }
                         }
                     }
                     if let Ok(payload) = serde_json::from_value::<ReadyFilePayload>(json_val) {
-                        if let (Some(auth_port), Some(game_port), Some(observer_port)) =
-                            (payload.auth_port, payload.game_port, payload.observer_port)
+                        if let (Some(auth_port), Some(game_port)) =
+                            (payload.auth_port, payload.game_port)
                         {
-                            if auth_port > 0 && game_port > 0 && observer_port > 0 {
-                                harness.auth_port = auth_port;
-                                harness.game_port = game_port;
-                                harness.observer_port = observer_port;
-                                harness.server_pid = payload.pid;
-                                return Ok(harness);
+                            let obs_ok = !self.require_observer
+                                || payload.observer_port.is_some_and(|p| p > 0);
+                            if auth_port > 0 && game_port > 0 && obs_ok {
+                                self.auth_port = auth_port;
+                                self.game_port = game_port;
+                                self.observer_port = payload.observer_port.unwrap_or(0);
+                                self.server_pid = payload.pid;
+                                return Ok(());
                             }
                         }
                     }
                 }
             }
             if Instant::now() >= deadline {
-                let tail = harness.log_tail();
+                let tail = self.log_tail();
                 return Err(format!(
                     "Timed out waiting for ready.json after {}ms: {tail}",
                     startup_timeout.as_millis()
                 ));
             }
             thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Gracefully stops the server process without deleting `temp_dir` or `db_path`.
+    /// Returns strict exit status (`clean == true` iff exited via stdin quit/EOF with code 0).
+    pub fn stop_keep_db(&mut self) -> ServerExitStatus {
+        if let Some(mut stdin) = self.stdin.take() {
+            let _ = stdin.write_all(b"quit\n");
+            let _ = stdin.flush();
+            drop(stdin);
+        }
+        let mut exit_code = None;
+        let mut clean = false;
+        if let Some(mut child) = self.child.take() {
+            if wait_for_exit(&mut child, Duration::from_secs(15)) {
+                if let Ok(Some(status)) = child.try_wait() {
+                    exit_code = status.code();
+                    clean = status.success();
+                }
+            } else {
+                send_sigterm(child.id());
+                if !wait_for_exit(&mut child, Duration::from_secs(3)) {
+                    let _ = child.kill();
+                    let _ = wait_for_exit(&mut child, Duration::from_secs(2));
+                }
+                if let Ok(Some(status)) = child.try_wait() {
+                    exit_code = status.code();
+                }
+            }
+        }
+        let drain_deadline = Instant::now().checked_add(Duration::from_secs(2));
+        for done in [self.stdout_done.take(), self.stderr_done.take()]
+            .into_iter()
+            .flatten()
+        {
+            let remaining = match drain_deadline {
+                Some(d) => d.saturating_duration_since(Instant::now()),
+                None => Duration::from_secs(2),
+            };
+            let _ = done.recv_timeout(remaining);
+        }
+        ServerExitStatus {
+            exit_code,
+            clean,
+            log_full: self.log_full(),
+        }
+    }
+
+    /// Stops the server process while preserving `temp_dir`/`db_path`, failing if exit was not clean code 0.
+    pub fn stop_strict(&mut self, label: &str) -> Result<ServerExitStatus, String> {
+        let status = self.stop_keep_db();
+        if !status.clean {
+            let tail = self.log_tail();
+            return Err(format!(
+                "{label}: expected clean exit code 0, got {:?}; log tail: {tail}",
+                status.exit_code
+            ));
+        }
+        Ok(status)
+    }
+
+    /// Restarts `l2-server` over the same temp database after `stop_keep_db`/`stop_strict`.
+    pub fn restart(&mut self, startup_timeout: Duration) -> Result<(), String> {
+        if self.child.is_some() {
+            let _ = self.stop_keep_db();
+        }
+        self.start_process(startup_timeout)
+    }
+
+    /// Full buffered stdout+stderr captured so far (capped at 128 KiB).
+    pub fn log_full(&self) -> String {
+        self.log_buf
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    /// Clears captured logs.
+    pub fn clear_logs(&self) {
+        if let Ok(mut guard) = self.log_buf.lock() {
+            guard.clear();
         }
     }
 
@@ -357,27 +514,7 @@ impl ServerHarness {
 
     /// Gracefully stops the server via stdin EOF, escalating to SIGTERM then SIGKILL, and cleans temp dir.
     pub fn shutdown(&mut self) {
-        drop(self.stdin.take());
-        if let Some(mut child) = self.child.take() {
-            if !wait_for_exit(&mut child, Duration::from_secs(5)) {
-                send_sigterm(child.id());
-                if !wait_for_exit(&mut child, Duration::from_secs(3)) {
-                    let _ = child.kill();
-                    let _ = wait_for_exit(&mut child, Duration::from_secs(2));
-                }
-            }
-        }
-        let drain_deadline = Instant::now().checked_add(Duration::from_secs(2));
-        for done in [self.stdout_done.take(), self.stderr_done.take()]
-            .into_iter()
-            .flatten()
-        {
-            let remaining = match drain_deadline {
-                Some(d) => d.saturating_duration_since(Instant::now()),
-                None => Duration::from_secs(2),
-            };
-            let _ = done.recv_timeout(remaining);
-        }
+        let _ = self.stop_keep_db();
         if let Some(dir) = self.temp_dir.take() {
             let _ = fs::remove_dir_all(&dir);
         }

@@ -570,6 +570,7 @@ name = "l2-base-c4-verifier"
 version = "0.1.0"
 dependencies = [
  "l2-c4-protocol",
+ "rusqlite",
  "serde",
  "serde_json",
 ]
