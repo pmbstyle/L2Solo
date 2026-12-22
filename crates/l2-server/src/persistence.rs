@@ -9545,6 +9545,10 @@ impl WorldStore {
             }
             let line_iter = line_stmt
                 .query_map(params![shop.id], |r| {
+                    let line_id: i64 = r.get(0)?;
+                    if !(1..=i64::from(i32::MAX)).contains(&line_id) {
+                        return Err(rusqlite::Error::IntegralValueOutOfRange(0, line_id));
+                    }
                     let self_id_i64: i64 = r.get(3)?;
                     let self_id = u32::try_from(self_id_i64)
                         .ok()
@@ -9552,8 +9556,12 @@ impl WorldStore {
                         .ok_or_else(|| {
                             rusqlite::Error::IntegralValueOutOfRange(3, self_id_i64)
                         })?;
+                    let count_i64: i64 = r.get(5)?;
+                    if !(0..=i64::from(i32::MAX)).contains(&count_i64) {
+                        return Err(rusqlite::Error::IntegralValueOutOfRange(5, count_i64));
+                    }
                     let price_i64: i64 = r.get(7)?;
-                    if price_i64 <= 0 {
+                    if !(1..=i64::from(i32::MAX)).contains(&price_i64) {
                         return Err(rusqlite::Error::IntegralValueOutOfRange(7, price_i64));
                     }
                     let enchant_i64: i64 = r.get(8)?;
@@ -9569,12 +9577,12 @@ impl WorldStore {
                     })?;
                     let stackable_i64: i64 = r.get(10)?;
                     Ok(AfkTradeLineRow {
-                        id: r.get(0)?,
+                        id: line_id,
                         shop_id: r.get(1)?,
                         source_object_id: r.get(2)?,
                         self_id,
                         name: r.get(4)?,
-                        count: r.get::<_, i64>(5)?.max(0),
+                        count: count_i64,
                         initial_count: r.get::<_, i64>(6)?.max(1),
                         price: price_i64,
                         enchant,

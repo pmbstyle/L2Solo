@@ -2573,7 +2573,7 @@ fn open_bot_store(
                 }
             });
             let ref_price = wire.map_or(0.0, |w| w.price);
-            let object_id = line.source_object_id.unwrap_or(line.id);
+            let object_id = line.id;
             rows.push(f64::from(class2));
             rows.push(object_id as f64);
             rows.push(f64::from(line.self_id));
@@ -2756,7 +2756,7 @@ pub(super) fn on_bot_private_store_buy(
                 return;
             }
             let Some((li, line)) = afk_shop.lines.iter().enumerate().find(|(i, l)| {
-                l.source_object_id.unwrap_or(l.id) == object_id
+                l.id == object_id
                     && l.price == unit_price
                     && used_lines[*i] >= amount
             }) else {
@@ -2877,6 +2877,7 @@ pub(super) fn on_bot_private_store_buy(
                 bot_state.afk_shop = None;
                 bot_state.merchant_title = None;
                 bot_state.activity = "resting".to_string();
+                bot_state.activity_started_ms = now_ms;
                 super::living_world::reset_bot_resolve_window(bot_state, now_ms);
             }
         }
@@ -3353,6 +3354,7 @@ pub(super) fn on_bot_private_store_sell(
             bot_state.afk_shop = None;
             bot_state.merchant_title = None;
             bot_state.activity = "resting".to_string();
+            bot_state.activity_started_ms = now_ms;
             super::living_world::reset_bot_resolve_window(bot_state, now_ms);
         }
     }
@@ -7102,7 +7104,7 @@ pub(super) mod tests {
                     crate::persistence::AfkTradeLineRow {
                         id: sell_line1_id,
                         shop_id: sell_shop_id,
-                        source_object_id: Some(9001),
+                        source_object_id: None,
                         self_id: 1865,
                         name: "Varnish".to_string(),
                         count: 5,
@@ -7115,7 +7117,8 @@ pub(super) mod tests {
                     crate::persistence::AfkTradeLineRow {
                         id: sell_line2_id,
                         shop_id: sell_shop_id,
-                        source_object_id: Some(9002),
+                        // Intentionally equals sell_line1_id to verify wire object_id uses unique line.id.
+                        source_object_id: Some(sell_line1_id),
                         self_id: 1866,
                         name: "Suede".to_string(),
                         count: 4,
@@ -7137,16 +7140,18 @@ pub(super) mod tests {
         let trade = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
 
         // Negative controls on type-1 sell store: duplicate object_id & wrong price.
+        let s1 = sell_line1_id as i32;
+        let s2 = sell_line2_id as i32;
         let mut bad_dup = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[9001, 1, 200, 9001, 1, 200], &mut bad_dup,
+            &[s1, 1, 200, s1, 1, 200], &mut bad_dup,
         );
         assert!(extract_opcodes(&bad_dup).contains(&0x25), "duplicate object_id must be rejected");
         let mut bad_price = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[9001, 1, 199], &mut bad_price,
+            &[s1, 1, 199], &mut bad_price,
         );
         assert!(extract_opcodes(&bad_price).contains(&0x25), "wrong price must be rejected");
 
@@ -7157,7 +7162,7 @@ pub(super) mod tests {
         let mut buy_out = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade,
-            &[9001, 2, 200, 9002, 3, 100], &mut buy_out,
+            &[s1, 2, 200, s2, 3, 100], &mut buy_out,
         );
         assert!(!extract_opcodes(&buy_out).contains(&0x25), "valid buy must not emit ActionFailed");
         let shop_after_buy = state.sim.living.bots[0].afk_shop.as_ref().unwrap();
@@ -7202,7 +7207,7 @@ pub(super) mod tests {
         let mut bad_pkg = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg,
-            &[9001, 1, 200], &mut bad_pkg,
+            &[s1, 1, 200], &mut bad_pkg,
         );
         assert!(extract_opcodes(&bad_pkg).contains(&0x25), "partial package_sale buy must fail");
         let mut out_pkg_ok = Vec::new();
@@ -7214,7 +7219,7 @@ pub(super) mod tests {
         let mut good_pkg = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg_ok,
-            &[9001, 3, 200, 9002, 1, 100], &mut good_pkg,
+            &[s1, 3, 200, s2, 1, 100], &mut good_pkg,
         );
         assert!(!extract_opcodes(&good_pkg).contains(&0x25), "full package_sale buy must succeed");
         assert_eq!(state.sim.living.shop_places.free_count("Giran"), 1, "filled type-1 shop must release plaza slot");
