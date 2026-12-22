@@ -1,5 +1,8 @@
 import C4Spec.Proofs.Timing
 import C4Spec.Proofs.Modifiers
+import C4Spec.Proofs.Olympiad
+import C4Spec.Proofs.FishingRift
+import C4Spec.Proofs.RelogSession
 import C4Spec.Proofs.Aggro
 import C4Spec.Proofs.BridgeKernels
 import C4Spec.Proofs.Clan
@@ -5583,3 +5586,88 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
 #print axioms C4Spec.FlagshipProperties.trade_settlement_conserves
+-- Olympiad FSM (42 theorems in C4Spec/Proofs/Olympiad.lean)
+#print axioms C4Spec.Proofs.Olympiad.stakeTransfer_zero_divisor
+#print axioms C4Spec.Proofs.Olympiad.stakeTransfer_eq_social
+#print axioms C4Spec.Proofs.Olympiad.stakeTransfer_le_loser
+#print axioms C4Spec.Proofs.Olympiad.stakeTransfer_le_winner
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_winner_le_cap
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_loser_eq_sub
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_loser_le_before
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_conserves
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_no_creation
+#print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_matches_social
+#print axioms C4Spec.Proofs.Olympiad.canRegister_iff
+#print axioms C4Spec.Proofs.Olympiad.canRegister_non_noblesse_false
+#print axioms C4Spec.Proofs.Olympiad.canRegister_window_closed_false
+#print axioms C4Spec.Proofs.Olympiad.canStartMatch_iff
+#print axioms C4Spec.Proofs.Olympiad.canStartMatch_non_noblesse_a_false
+#print axioms C4Spec.Proofs.Olympiad.canStartMatch_non_noblesse_b_false
+#print axioms C4Spec.Proofs.Olympiad.settleMatch_preserves_wellFormed
+#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_eq_matchFinish
+#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_conserves
+#print axioms C4Spec.Proofs.Olympiad.olyStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.Olympiad.olyStep_grantPeriodPoints_sets_initial
+#print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_preserves_stats
+#print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_non_finished_none
+#print axioms C4Spec.Proofs.Olympiad.olyStep_matchFinish_requires_active
+#print axioms C4Spec.Proofs.Olympiad.olyStep_resetPeriod_increments
+#print axioms C4Spec.Proofs.Olympiad.selectClassHero_length_le_one
+#print axioms C4Spec.Proofs.Olympiad.selectClassHero_unique_winner
+#print axioms C4Spec.Proofs.Olympiad.selectClassHero_mem_satisfies_thresholds
+#print axioms C4Spec.Proofs.Olympiad.heroTop_false_on_exact_tie
+#print axioms C4Spec.Proofs.Olympiad.sample_full_match_trace_positive
+#print axioms C4Spec.Proofs.Olympiad.sample_register_non_noblesse_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_register_double_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_register_window_closed_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_matchStart_single_registered_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_withdraw_registered_zero_penalty
+#print axioms C4Spec.Proofs.Olympiad.sample_withdraw_inMatch_settles_forfeit
+#print axioms C4Spec.Proofs.Olympiad.canRegister_non_noblesse_allowed_when_disabled
+#print axioms C4Spec.Proofs.Olympiad.sample_returnToIdle_non_finished_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_five_matches_hero_eligible
+#print axioms C4Spec.Proofs.Olympiad.sample_resetPeriod_resets_stats
+#print axioms C4Spec.Proofs.Olympiad.sample_period2_grant_and_register
+#print axioms C4Spec.Proofs.Olympiad.sample_hero_selection_unique_and_tie_empty
+-- Fishing & Dimensional Rift FSMs (25 theorems in C4Spec/Proofs/FishingRift.lean)
+#print axioms C4Spec.Proofs.FishingRift.fishStep_terminal_none
+#print axioms C4Spec.Proofs.FishingRift.fishStepTotal_terminal_id
+#print axioms C4Spec.Proofs.FishingRift.applyFishAction_preserves_wellFormed
+#print axioms C4Spec.Proofs.FishingRift.fishStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.FishingRift.fishStep_finish_won_iff
+#print axioms C4Spec.Proofs.FishingRift.fishStep_timeout_fails
+#print axioms C4Spec.Proofs.FishingRift.fishStep_wrong_phase_breaks_line
+#print axioms C4Spec.Proofs.FishingRift.fishStep_startCast_requires_castAllowed
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_win_trace
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_wrong_phase_breaks_line_trace
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_timeout_trace
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_cancel_and_absorbing
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_finish_before_zero_hp_rejected
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_cast_disallowed_rejected
+#print axioms C4Spec.Proofs.FishingRift.riftStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.FishingRift.riftStep_enter_consumes_fragments
+#print axioms C4Spec.Proofs.FishingRift.riftStep_fragments_nonincreasing
+#print axioms C4Spec.Proofs.FishingRift.riftStep_jump_blocked_at_maxHops
+#print axioms C4Spec.Proofs.FishingRift.riftStep_exit_clears_active
+#print axioms C4Spec.Proofs.FishingRift.riftStep_timeout_clears_active
+#print axioms C4Spec.Proofs.FishingRift.sample_rift_enter_jump_boss_exit
+#print axioms C4Spec.Proofs.FishingRift.sample_rift_hop_limit_rejected
+#print axioms C4Spec.Proofs.FishingRift.sample_rift_small_party_rejected
+#print axioms C4Spec.Proofs.FishingRift.sample_rift_insufficient_fragments_rejected
+#print axioms C4Spec.Proofs.FishingRift.sample_rift_missing_q635_rejected
+-- Clan Hall Lease & Relogin Persistence FSMs (15 theorems in C4Spec/Proofs/RelogSession.lean)
+#print axioms C4Spec.Proofs.RelogSession.hallLeaseStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.RelogSession.hallLeaseStep_renew_deducts_fee
+#print axioms C4Spec.Proofs.RelogSession.hallLeaseStep_expire_deactivates_all
+#print axioms C4Spec.Proofs.RelogSession.hallLeaseStep_activate_requires_paid_unexpired
+#print axioms C4Spec.Proofs.RelogSession.sample_hall_renew_activate_expire
+#print axioms C4Spec.Proofs.RelogSession.sample_hall_activate_unpaid_rejected
+#print axioms C4Spec.Proofs.RelogSession.sample_hall_activate_bad_tier_rejected
+#print axioms C4Spec.Proofs.RelogSession.sample_hall_renew_insufficient_treasury_rejected
+#print axioms C4Spec.Proofs.RelogSession.clampSnapshotVitals_bounded
+#print axioms C4Spec.Proofs.RelogSession.relogStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.RelogSession.cleanLogout_reEnter_roundtrip
+#print axioms C4Spec.Proofs.RelogSession.cleanLogout_reEnter_preserves_fields
+#print axioms C4Spec.Proofs.RelogSession.dirtyDisconnect_reEnter_loses_unflushed
+#print axioms C4Spec.Proofs.RelogSession.sample_clean_relog_roundtrip_exact
+#print axioms C4Spec.Proofs.RelogSession.sample_dirty_disconnect_negative_control

@@ -120,4 +120,10 @@ import C4Spec.Modifiers
 import C4Spec.Timing
 import C4Spec.Proofs.Modifiers
 import C4Spec.Proofs.Timing
+import C4Spec.Olympiad
+import C4Spec.Proofs.Olympiad
+import C4Spec.FishingRift
+import C4Spec.Proofs.FishingRift
+import C4Spec.RelogSession
+import C4Spec.Proofs.RelogSession
 import C4Spec.FlagshipProperties
