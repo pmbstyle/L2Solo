@@ -1026,3 +1026,100 @@ fn plaza_reservation_protects_open_craft_shop_and_synthetic_merchants() {
         );
     }
 }
+
+#[test]
+fn oracle_hot_bot_never_walks_straight_through_wall() {
+    let (guard, store, world) = temp_oracle_env("hot-wall");
+    let geo_dir = guard.0.join("geodata");
+    std::fs::create_dir_all(&geo_dir).expect("create geodata dir");
+
+    // Always write a real disk-backed 20_18.l2j wall region so the server's
+    // background NativeGeodata worker loads the exact same wall from disk.
+    let (idx, bytes) = build_l2j_region_bytes(-200, 200, |bx, by| bx == 10 && by == 10);
+    std::fs::write(geo_dir.join("20_18.l2j"), &bytes).expect("write disk 20_18.l2j");
+
+    let mut geo = NativeGeodata::new(geo_dir.clone());
+    let _ = idx; // verify bytes on disk parse cleanly through NativeGeodata::has_region_for
+    assert!(
+        geo.has_region_for(10 * 128 + 64, 10 * 128 + 64),
+        "oracle setup failed: disk-backed 20_18.l2j did not load"
+    );
+
+    let start = (8 * 128 + 64, 10 * 128 + 64, -200);
+    let blocked_goal = (12 * 128 + 64, 10 * 128 + 64, -200);
+    let open_goal = (8 * 128 + 64, 13 * 128 + 64, -200);
+
+    assert!(
+        !geo.can_walk_straight(start, blocked_goal),
+        "oracle setup failed: start->blocked_goal must be blocked by disk geodata"
+    );
+    assert!(
+        geo.can_walk_straight(start, open_goal),
+        "oracle setup failed: start->open_goal must be clear"
+    );
+
+    let mut config = oracle_config();
+    config.geodata_dir = geo_dir;
+    config.bot_population.starter_bots_per_race = 0;
+    config.bot_population.max_playing_population = 2;
+    config.bot_population.max_bots = 2;
+    let now = 10_000_000i64;
+
+    let wall_bot_id = seed_bot_with_stats(&store, 201, "hunting", "Giran", start, "wall_test", "{}", now);
+    let open_bot_id = seed_bot_with_stats(&store, 202, "hunting", "Giran", start, "open_test", "{}", now);
+
+    let mut living = LivingWorld::default();
+    living.initialize(&world, &config, &store, now);
+    living.next_wave_ms = now + 1_000_000;
+    living.next_persist_ms = now + 1_000_000;
+
+    if let Some(b) = living.bots.iter_mut().find(|b| b.id == wall_bot_id) {
+        b.target_x = blocked_goal.0;
+        b.target_y = blocked_goal.1;
+        b.target_z = blocked_goal.2;
+        b.move_from = start;
+        b.move_started_ms = now;
+        b.move_ends_ms = now;
+        b.route.clear();
+    }
+    if let Some(b) = living.bots.iter_mut().find(|b| b.id == open_bot_id) {
+        b.target_x = open_goal.0;
+        b.target_y = open_goal.1;
+        b.target_z = open_goal.2;
+        b.move_from = start;
+        b.move_started_ms = now;
+        b.move_ends_ms = now;
+        b.route.clear();
+    }
+
+    // Give the background geodata worker brief time between ticks so async routes can land.
+    let observer = vec![(999_999i64, f64::from(start.0), f64::from(start.1))];
+    let mut prev_wall = start;
+    let mut crossed_wall = false;
+    for step in 1..=12 {
+        living.tick(&world, &config, &store, now + step * 1_000, &observer);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
+            let cur = (b.loc_x, b.loc_y, b.loc_z);
+            if cur != prev_wall && !geo.can_walk_straight(prev_wall, cur) {
+                crossed_wall = true;
+            }
+            prev_wall = cur;
+        }
+    }
+
+    let open_end = living
+        .bots
+        .iter()
+        .find(|b| b.id == open_bot_id)
+        .map(|b| (b.loc_x, b.loc_y))
+        .unwrap_or((start.0, start.1));
+    assert!(
+        open_end != (start.0, start.1),
+        "positive control failed: unobstructed hot bot must move toward open goal"
+    );
+    assert!(
+        !crossed_wall,
+        "hot bot walked straight through a blocked disk geodata wall from {start:?} toward {blocked_goal:?}"
+    );
+}

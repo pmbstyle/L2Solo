@@ -2014,6 +2014,22 @@ fn start_npc_walk(
     if dx == ix && dy == iy {
         return false;
     }
+    // Reject NPC wander/return moves into virtual obstacles, closed cells, or
+    // across geodata walls. Missing `.l2j` regions gracefully allow walking.
+    if state.geodata.is_in_virtual_obstacle(dx, dy) {
+        return false;
+    }
+    if state.geodata.has_region_for(dx, dy) && !state.geodata.is_walkable_stand_point(dx, dy, dz) {
+        return false;
+    }
+    if state.geodata.has_region_for(ix, iy)
+        && state.geodata.has_region_for(dx, dy)
+        && !state
+            .geodata
+            .can_walk_straight((ix, iy, iz), (dx, dy, dz))
+    {
+        return false;
+    }
     if !state
         .hot_world
         .set_destination(npc_id, dx as f32, dy as f32, dz as f32, walk_spd as f32)
@@ -3347,5 +3363,77 @@ mod tests {
             assert!(!st.npc_world.npcs.contains_key(&mid));
         }
         assert!(st.npc_world.npcs.contains_key(&survivor_oid));
+    }
+
+    #[test]
+    fn start_npc_walk_blocks_virtual_obstacle_and_geodata_wall() {
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut st = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            npc_world: NpcWorld::new(7),
+            ground_items: GroundItemWorld::new(),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let (idx, bytes) =
+            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+        st.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+        let npc_id = 300_001u32;
+        let _ = st.hot_world.upsert_entity(EntitySpec {
+            entity_id: npc_id,
+            flags: FLAG_ALIVE,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 800.0,
+            y: 900.0,
+            z: -200.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let mut out = Vec::new();
+        assert!(
+            !start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, -84_260.0, 242_980.0, -3_730.0, 80, &mut out),
+            "NPC walk into Talking Island obelisk must be rejected"
+        );
+        assert!(
+            !start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, 1_100.0, 900.0, -200.0, 80, &mut out),
+            "NPC walk across closed geodata wall block must be rejected"
+        );
+        assert!(
+            start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, 800.0, 700.0, -200.0, 80, &mut out),
+            "positive control: unobstructed NPC walk on loaded region must succeed"
+        );
     }
 }
