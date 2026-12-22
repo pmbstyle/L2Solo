@@ -11,11 +11,17 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
+use l2_bot_economy_core::craft_shop_enchant::{
+    craft_station_at, CRAFT_STATION_COUNT, MAX_PUBLIC_RECIPES,
+};
 use l2_bot_economy_core::market_counters::is_valid_town;
-use l2_bot_economy_core::market_town_policy::{target_town_for_bot, town_matches_grade_tier};
+use l2_bot_economy_core::market_town_policy::{
+    is_starter_village, target_town_for_bot, town_matches_grade_tier,
+};
 use l2_bot_economy_core::merchant_stock::SEATS as STATION_TRADER_SEATS;
 use l2_bot_economy_core::price_anchor::npc_buy_price;
 use l2_bot_ops_core::bot_roles::{infer_role, ActorRoleInput};
+use l2_bot_ops_core::leveling_routes::regional_town;
 use l2_bot_ops_core::shop_places::{
     candidates_for_town, find_plaza, is_on_square, is_stall_area, ShopPlacesRegistry,
 };
@@ -41,7 +47,8 @@ use serde_json::{json, Value};
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
-    AddItemSpec, AfkShopPlacement, AfkTradeLineRow, BotLifeRow, EquipStateChange, WorldStore,
+    AddItemSpec, AfkShopPlacement, AfkTradeLineRow, BotLifeRow, ColdAfkSellSettlement,
+    EquipStateChange, NewAfkTradeLineSpec, NewAfkTradeShopSpec, WorldStore,
 };
 
 use super::bot_visibility::BotVisibility;
@@ -222,6 +229,8 @@ pub(super) struct BotState {
     pub extra_stats: serde_json::Map<String, Value>,
     /// Active persisted `afk_trade_shops` projection (sell type 1 / buy type 3).
     pub afk_shop: Option<AfkBotShop>,
+    /// Epoch-ms timestamp before which `ensure_bot_afk_trade_shops` skips retrying this bot.
+    pub afk_shop_backoff_until_ms: i64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -244,6 +253,7 @@ pub(super) struct SimParty {
 #[derive(Clone, Debug)]
 pub(super) struct MarketListing {
     pub id: i64,
+    pub afk_line_id: Option<i64>,
     pub owner_id: i64,
     pub owner_name: String,
     pub self_id: u32,
@@ -970,6 +980,13 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
     spots
 }
 
+fn is_mainland_spot(spot: &BotSpot) -> bool {
+    let town = regional_town(f64::from(spot.x), f64::from(spot.y), f64::from(spot.z))
+        .town
+        .name;
+    !is_starter_village(town)
+}
+
 fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
     if spots.is_empty() {
         return None;
@@ -981,6 +998,17 @@ fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
         .filter(|s| (s.npc_level - level_f).abs() <= band)
         .collect();
     if !candidates.is_empty() {
+        if level >= 20 {
+            let mainland: Vec<&BotSpot> = candidates
+                .iter()
+                .copied()
+                .filter(|s| is_mainland_spot(s))
+                .collect();
+            if !mainland.is_empty() {
+                let idx = usize::try_from(hash64(salt) % (mainland.len() as u64)).unwrap_or(0);
+                return Some(mainland[idx]);
+            }
+        }
         return Some(candidates[(hash64(salt) % candidates.len() as u64) as usize]);
     }
     let near: Vec<&BotSpot> = spots
@@ -988,6 +1016,17 @@ fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
         .filter(|s| s.npc_level <= level_f + 8.0 && s.npc_level >= (level_f - 8.0).max(1.0))
         .collect();
     if !near.is_empty() {
+        if level >= 20 {
+            let mainland: Vec<&BotSpot> = near
+                .iter()
+                .copied()
+                .filter(|s| is_mainland_spot(s))
+                .collect();
+            if !mainland.is_empty() {
+                let idx = usize::try_from(hash64(salt) % (mainland.len() as u64)).unwrap_or(0);
+                return Some(mainland[idx]);
+            }
+        }
         return Some(near[(hash64(salt) % near.len() as u64) as usize]);
     }
     Some(&spots[(hash64(salt) % spots.len() as u64) as usize])
@@ -1440,6 +1479,7 @@ fn make_bot_with_class(
         geo_snap_epoch: 0,
         extra_stats: serde_json::Map::new(),
         afk_shop: None,
+        afk_shop_backoff_until_ms: 0,
     };
     apply_spot(&mut bot, spots, seq ^ 0x9e37, true);
     // Merchants: ~1/3 of dwarves and ~1/12 of non-dwarves run an AFK store in
@@ -1664,8 +1704,31 @@ pub(super) fn market_listing_for_bot(
     world: &LoadedWorldData,
     bot: &BotState,
 ) -> Option<MarketListing> {
-    if bot.afk_shop.is_some() {
-        return None;
+    if let Some(shop) = &bot.afk_shop {
+        if shop.store_type != 1 {
+            return None;
+        }
+        let line = shop.lines.iter().find(|l| l.count > 0 && l.price > 0)?;
+        let town = if is_valid_town(&bot.town) {
+            bot.town.clone()
+        } else {
+            "Giran".to_string()
+        };
+        return Some(MarketListing {
+            id: bot.id,
+            afk_line_id: Some(line.id),
+            owner_id: bot.id,
+            owner_name: bot.name.clone(),
+            self_id: line.self_id,
+            name: line.name.clone(),
+            count: line.count,
+            price: line.price,
+            town,
+            store_type: 1,
+            loc_x: bot.loc_x,
+            loc_y: bot.loc_y,
+            loc_z: bot.loc_z,
+        });
     }
     bot.merchant_title.as_ref()?;
     let stock = market_stock_for_bot(bot);
@@ -1688,6 +1751,7 @@ pub(super) fn market_listing_for_bot(
     };
     Some(MarketListing {
         id: bot.id,
+        afk_line_id: None,
         owner_id: bot.id,
         owner_name: bot.name.clone(),
         self_id,
@@ -2144,6 +2208,7 @@ impl LivingWorld {
                 geo_snap_epoch: 0,
                 extra_stats: restored_extra_stats,
                 afk_shop: None,
+                afk_shop_backoff_until_ms: 0,
             };
             if !is_non_hunting_town_activity(&bot.activity) {
                 apply_spot(&mut bot, spots, row.character_id.unsigned_abs(), false);
@@ -2536,6 +2601,9 @@ impl LivingWorld {
             self.bot_seq = self.bots.len() as u64;
             self.next_wave_ms = now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
         }
+        // Delay the first market tick to match the normal 5s cadence so freshly
+        // restored cold bots near towns are not hijacked before players connect.
+        self.next_market_ms = now_ms.saturating_add(5_000);
         self.start_worker_threads(config, store);
         // Rebuild clan membership from persisted clan rows; player clans stay
         // outside the autonomous bot simulation.
@@ -3185,9 +3253,44 @@ impl LivingWorld {
                     && !l2_world_data::restart::closes_towns(bot.karma)
                     && now_ms >= bot.next_ambient_move_ms
                 {
-                    let cooldown =
-                        6_000 + (hash64(bot.id as u64 ^ (now_ms as u64)) % 6_001) as i64;
-                    bot.next_ambient_move_ms = now_ms.saturating_add(cooldown);
+                    let cur_key = (
+                        l2_geodata_core::region_x_of(bot.loc_x),
+                        l2_geodata_core::region_y_of(bot.loc_y),
+                    );
+                    if geo_world.is_some()
+                        && avail_regions.contains(&cur_key)
+                        && !loaded_regions.contains(&cur_key)
+                    {
+                        // Trigger lazy loading of the bot's geodata region instead of
+                        // spinning forever when no movement A* request has touched it yet.
+                        if let Some(tx) = geo_tx {
+                            if pending_geo.insert(bot.id) {
+                                let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
+                                let req = GeodataRequest {
+                                    target: GeodataTarget::Bot {
+                                        bot_id: bot.id,
+                                        goal: cur,
+                                    },
+                                    from: cur,
+                                    to: cur,
+                                    segmented: false,
+                                    snap_epoch: bot.geo_snap_epoch,
+                                };
+                                match tx.try_send(req) {
+                                    Ok(()) => {}
+                                    Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                                        pending_geo.remove(&bot.id);
+                                    }
+                                    Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                                        pending_geo.remove(&bot.id);
+                                        geo_disconnected = true;
+                                    }
+                                }
+                            }
+                        }
+                        bot.next_ambient_move_ms = now_ms.saturating_add(250);
+                        continue;
+                    }
                     if let Some((tx, ty, tz)) = pick_ambient_town_point(
                         bot,
                         now_ms,
@@ -3195,12 +3298,16 @@ impl LivingWorld {
                         avail_regions,
                         loaded_regions,
                     ) {
+                        let cooldown =
+                            6_000 + (hash64(bot.id.unsigned_abs() ^ now_ms.unsigned_abs()) % 6_001) as i64;
+                        bot.next_ambient_move_ms = now_ms.saturating_add(cooldown);
                         bot.target_x = tx;
                         bot.target_y = ty;
                         bot.target_z = tz;
                         start_bot_leg(bot, now_ms);
                         continue;
                     }
+                    bot.next_ambient_move_ms = now_ms.saturating_add(1_000);
                 }
                 if (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y) {
                     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
@@ -3302,7 +3409,7 @@ impl LivingWorld {
             self.next_raid_review_ms = now_ms + 30_000;
         }
         if now_ms >= self.next_market_ms {
-            self.tick_market(world, now_ms);
+            self.tick_market(world, config, store, now_ms);
             self.next_market_ms = now_ms + 5_000;
         }
         if now_ms >= self.next_persist_ms {
@@ -4481,7 +4588,711 @@ impl LivingWorld {
         }
     }
 
-    fn tick_market(&mut self, world: &LoadedWorldData, now_ms: i64) {
+    fn detach_bot_from_party(&mut self, bot_idx: usize) {
+        let Some(party_id) = self.bots[bot_idx].party_id.take() else {
+            return;
+        };
+        let bot_id = self.bots[bot_idx].id;
+        let mut dissolved_members: Vec<i64> = Vec::new();
+        self.parties.retain_mut(|party| {
+            if party.id != party_id {
+                return true;
+            }
+            party.members.retain(|&id| id != bot_id);
+            if party.members.len() < 2 {
+                dissolved_members.extend(party.members.iter().copied());
+                false
+            } else {
+                true
+            }
+        });
+        for member_id in dissolved_members {
+            if let Some(&idx) = self.by_id.get(&member_id) {
+                let member = &mut self.bots[idx];
+                if member.party_id.as_deref() == Some(party_id.as_str()) {
+                    member.party_id = None;
+                }
+                member.observing_raid = None;
+            }
+        }
+    }
+
+    fn take_verified_town_stall_slot(
+        &mut self,
+        town: &str,
+        owner_key: &str,
+    ) -> Option<l2_bot_ops_core::shop_places::Loc3> {
+        find_plaza(town)?;
+        ensure_town_shop_places(
+            &mut self.shop_places,
+            town,
+            self.geodata_cache.as_ref(),
+        );
+        let mut rejected_keys: Vec<String> = Vec::new();
+        let mut chosen: Option<l2_bot_ops_core::shop_places::Loc3> = None;
+        for attempt in 0..16usize {
+            let tmp_key = format!("__tmp_slot:{owner_key}:{attempt}");
+            let Some(loc) = self.shop_places.take(town, &tmp_key) else {
+                break;
+            };
+            let in_stall = is_stall_area(town, f64::from(loc.loc_x), f64::from(loc.loc_y));
+            let region_ok = regional_town(
+                f64::from(loc.loc_x),
+                f64::from(loc.loc_y),
+                f64::from(loc.loc_z),
+            )
+            .town
+            .name == town;
+            if in_stall && region_ok {
+                self.shop_places.release(&tmp_key);
+                self.shop_places
+                    .occupy(owner_key, town, f64::from(loc.loc_x), f64::from(loc.loc_y));
+                chosen = Some(loc);
+                break;
+            }
+            rejected_keys.push(tmp_key);
+        }
+        for key in rejected_keys {
+            self.shop_places.release(&key);
+        }
+        chosen
+    }
+
+    fn ensure_bot_afk_trade_shops(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        if !config.bot_population.enabled || self.bots.len() < 2 {
+            return;
+        }
+        let target_shops = (self.bots.len() / 4).clamp(8, 48).min(self.bots.len() / 2);
+        let mut active_total = 0usize;
+        let mut active_sell = 0usize;
+        let mut active_buy = 0usize;
+        let mut active_giran = 0usize;
+        let mut giran_buy = 0usize;
+        let mut active_dion_gludio = 0usize;
+        let mut legacy_merchants: Vec<usize> = Vec::new();
+        let mut eligible_c_plus: Vec<usize> = Vec::new();
+        let mut eligible_d: Vec<usize> = Vec::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
+            if let Some(shop) = &bot.afk_shop {
+                if shop.lines.iter().any(|l| l.count > 0) {
+                    active_total += 1;
+                    if shop.store_type == 1 {
+                        active_sell += 1;
+                    } else if shop.store_type == 3 {
+                        active_buy += 1;
+                        if bot.town == "Giran" {
+                            giran_buy += 1;
+                        }
+                    }
+                    if bot.town == "Giran" {
+                        active_giran += 1;
+                    } else if bot.town == "Dion" || bot.town == "Gludio" {
+                        active_dion_gludio += 1;
+                    }
+                    continue;
+                }
+            }
+            if bot.phase != "cold"
+                || bot.dead
+                || bot.afk_shop.is_some()
+                || bot.afk_shop_backoff_until_ms > now_ms
+                || has_open_craft_shop(bot)
+                || bot.activity == "crafting"
+                || bot.activity == "siege"
+                || bot.activity == "party_companion"
+                || bot.observing_raid.is_some()
+                || l2_world_data::restart::closes_towns(bot.karma)
+            {
+                continue;
+            }
+            if bot.activity == "merchant" {
+                // Only convert town-square legacy merchants; keep stationary field/spawn
+                // synthetic merchants at their original coordinates.
+                if is_on_square(&bot.town, f64::from(bot.loc_x), f64::from(bot.loc_y)) {
+                    legacy_merchants.push(idx);
+                }
+            } else if bot.activity == "hunting" && bot.level >= 40 {
+                eligible_c_plus.push(idx);
+            } else if bot.activity == "hunting" && bot.level >= 20 {
+                eligible_d.push(idx);
+            }
+        }
+        // Prefer Dwarves (non-crafters) first when promoting hunters to keep
+        // class identity aligned with L2Solo world rules.
+        let dwarf_first = |a: &usize, b: &usize| {
+            let ba = &self.bots[*a];
+            let bb = &self.bots[*b];
+            let a_pref = u8::from(!(ba.race == 4 && !matches!(ba.class_id, 56 | 57)));
+            let b_pref = u8::from(!(bb.race == 4 && !matches!(bb.class_id, 56 | 57)));
+            a_pref.cmp(&b_pref).then_with(|| ba.id.cmp(&bb.id))
+        };
+        legacy_merchants.sort_by_key(|&i| self.bots[i].id);
+        eligible_c_plus.sort_by(dwarf_first);
+        eligible_d.sort_by(dwarf_first);
+
+        let mut candidates: Vec<(usize, bool, bool)> = Vec::new();
+        for idx in legacy_merchants {
+            candidates.push((idx, true, false));
+        }
+        let mut hunting_count = self
+            .bots
+            .iter()
+            .filter(|b| !b.dead && b.activity == "hunting")
+            .count();
+        // Only promote hunting bots in populated worlds (>= 16 bots) and always
+        // preserve at least 4 active hunters.
+        if self.bots.len() >= 16 && hunting_count > 4 {
+            // Preserve active Lv 40+ hunters: if Giran already has >= 2 active AFK shops,
+            // promote at most `eligible_c_plus.len().saturating_sub(2)` Lv 40+ hunters;
+            // otherwise promote up to `2 - active_giran` so Giran stays active.
+            let c_plus_promote_cap = if active_giran >= 2 {
+                eligible_c_plus.len().saturating_sub(2)
+            } else {
+                2 - active_giran
+            };
+            let c_plus_allowed: Vec<usize> = eligible_c_plus
+                .into_iter()
+                .take(c_plus_promote_cap)
+                .collect();
+            // Ensure Giran has at least one genuinely funded buy shop (from real
+            // earned bot Adena — zero minting). Prefer a funded Lv 40+ allowed
+            // bot first, falling back to the wealthiest eligible Lv 20+ hunter.
+            if giran_buy == 0 && find_plaza("Giran").is_some() {
+                let funded_giran_pick = c_plus_allowed
+                    .iter()
+                    .copied()
+                    .filter(|&i| self.bots[i].adena >= 1_000)
+                    .max_by_key(|&i| (self.bots[i].adena, std::cmp::Reverse(self.bots[i].id)))
+                    .or_else(|| {
+                        eligible_d
+                            .iter()
+                            .copied()
+                            .filter(|&i| self.bots[i].adena >= 1_000)
+                            .max_by_key(|&i| (self.bots[i].adena, std::cmp::Reverse(self.bots[i].id)))
+                    });
+                if let Some(pick) = funded_giran_pick {
+                    candidates.push((pick, false, true));
+                }
+            }
+            if active_giran < 2 {
+                for &idx in &c_plus_allowed {
+                    if !candidates.iter().any(|&(c, _, _)| c == idx) {
+                        candidates.push((idx, false, false));
+                    }
+                }
+            }
+            if active_dion_gludio < 2 {
+                for idx in eligible_d.iter().copied().take(2) {
+                    if !candidates.iter().any(|&(c, _, _)| c == idx) {
+                        candidates.push((idx, false, false));
+                    }
+                }
+            }
+            for idx in c_plus_allowed.into_iter().chain(eligible_d) {
+                if !candidates.iter().any(|&(c, _, _)| c == idx) {
+                    candidates.push((idx, false, false));
+                }
+            }
+        }
+
+        let mut opened = 0usize;
+        let mut attempts = 0usize;
+        let mut flushed_barrier = false;
+        for (idx, is_existing_merchant, force_giran_buy) in candidates {
+            if opened >= 12 || attempts >= 12 {
+                break;
+            }
+            if !is_existing_merchant
+                && (hunting_count <= 4
+                    || (!force_giran_buy
+                        && active_total >= target_shops
+                        && active_giran >= 2
+                        && active_dion_gludio >= 2))
+            {
+                break;
+            }
+            let (bot_id, bot_level, bot_karma, bot_town, bot_x, bot_y, bot_z, held_opt, is_valid_existing_stall) = {
+                let bot = &self.bots[idx];
+                let held = held_store_town(bot).map(str::to_string);
+                let town_ok = town_matches_grade_tier(
+                    &bot.town,
+                    bot.level,
+                    bot.karma,
+                    held.as_deref(),
+                );
+                let stall_crowded = self.bots.iter().any(|other| {
+                    other.id != bot.id
+                        && is_seated_bot(other)
+                        && other.town == bot.town
+                        && flat_dist(
+                            f64::from(bot.loc_x),
+                            f64::from(bot.loc_y),
+                            f64::from(other.loc_x),
+                            f64::from(other.loc_y),
+                        ) < f64::from(l2_bot_ops_core::shop_places::SPACING)
+                });
+                let stall_ok = is_existing_merchant
+                    && town_ok
+                    && !stall_crowded
+                    && find_plaza(&bot.town).is_some()
+                    && is_stall_area(&bot.town, f64::from(bot.loc_x), f64::from(bot.loc_y))
+                    && regional_town(
+                        f64::from(bot.loc_x),
+                        f64::from(bot.loc_y),
+                        f64::from(bot.loc_z),
+                    )
+                    .town
+                    .name == bot.town;
+                (
+                    bot.id,
+                    bot.level,
+                    bot.karma,
+                    bot.town.clone(),
+                    bot.loc_x,
+                    bot.loc_y,
+                    bot.loc_z,
+                    held,
+                    stall_ok,
+                )
+            };
+            let target_town = if force_giran_buy {
+                "Giran".to_string()
+            } else if is_valid_existing_stall {
+                bot_town
+            } else {
+                target_town_for_bot(
+                    bot_id,
+                    bot_level,
+                    bot_karma,
+                    held_opt.as_deref(),
+                    Some((f64::from(bot_x), f64::from(bot_y))),
+                )
+            };
+            if find_plaza(&target_town).is_none() {
+                continue;
+            }
+            let afk_key = format!("afk:{bot_id}");
+            let bot_key = format!("bot:{bot_id}");
+            // Never release `bot:{bot_id}` before `open_bot_afk_trade_shop` succeeds:
+            // newly spawned merchants not yet flushed to `bot_life_state` will fail
+            // that insert, and releasing early would leak their plaza slot.
+            let loc = if is_valid_existing_stall {
+                l2_bot_ops_core::shop_places::Loc3 {
+                    loc_x: bot_x,
+                    loc_y: bot_y,
+                    loc_z: bot_z,
+                }
+            } else {
+                let Some(slot) = self.take_verified_town_stall_slot(&target_town, &afk_key) else {
+                    continue;
+                };
+                slot
+            };
+
+            let want_buy = force_giran_buy
+                || (active_sell > 0
+                    && ((active_buy < 2 && active_total >= 2)
+                        || active_buy.saturating_mul(10)
+                            < active_total.saturating_add(1).saturating_mul(3)));
+            let bot_adena = self.bots[idx].adena.max(0);
+            // Buy shops must be strictly funded from real earned bot Adena (zero minting).
+            let store_type: u8 = if want_buy && bot_adena >= 100 { 3 } else { 1 };
+            let salt = hash64(bot_id.unsigned_abs() ^ now_ms.unsigned_abs() ^ 0xA4F1_5409);
+            let (title, lines, escrow_adena) =
+                build_bot_afk_shop_lines(world, bot_level, store_type, salt, bot_adena);
+            if lines.is_empty() || (store_type == 3 && escrow_adena <= 0) {
+                if !is_valid_existing_stall {
+                    self.shop_places.release(&afk_key);
+                }
+                continue;
+            }
+            if !flushed_barrier {
+                // Fence queued l2-bot-persist upserts before synchronous SQLite writes.
+                self.flush_persist_barrier();
+                flushed_barrier = true;
+            }
+            attempts += 1;
+            let spec = NewAfkTradeShopSpec {
+                owner_id: bot_id,
+                store_type,
+                title,
+                town: target_town.clone(),
+                loc_x: loc.loc_x,
+                loc_y: loc.loc_y,
+                loc_z: loc.loc_z,
+                head: 0,
+                package_sale: false,
+                escrow_adena,
+                owner_adena_snapshot: Some(bot_adena),
+                lines,
+            };
+            let opened_res = match store.lock() {
+                Ok(mut st) => match st.open_bot_afk_trade_shop(&spec, now_ms) {
+                    Ok(res) => Some(res),
+                    Err(err) => {
+                        let backoff_ms = if err.kind() == std::io::ErrorKind::AlreadyExists {
+                            300_000
+                        } else {
+                            eprintln!("[living-world] open_bot_afk_trade_shop failed for bot {bot_id}: {err}");
+                            60_000
+                        };
+                        self.bots[idx].afk_shop_backoff_until_ms =
+                            now_ms.saturating_add(backoff_ms);
+                        None
+                    }
+                },
+                Err(err) => {
+                    eprintln!("[living-world] WorldStore lock poisoned while opening AFK shop for bot {bot_id}: {err}");
+                    self.bots[idx].afk_shop_backoff_until_ms = now_ms.saturating_add(60_000);
+                    None
+                }
+            };
+            let Some(opened_shop) = opened_res else {
+                if !is_valid_existing_stall {
+                    self.shop_places.release(&afk_key);
+                }
+                continue;
+            };
+            let row = opened_shop.shop;
+            self.bots[idx].adena = opened_shop.owner_adena;
+            self.bots[idx].afk_shop_backoff_until_ms = 0;
+            self.detach_bot_from_party(idx);
+            self.shop_places.release(&bot_key);
+            if is_valid_existing_stall {
+                self.shop_places.occupy(
+                    &afk_key,
+                    &target_town,
+                    f64::from(row.loc_x),
+                    f64::from(row.loc_y),
+                );
+            }
+            let was_hunting = self.bots[idx].activity == "hunting";
+            let bot = &mut self.bots[idx];
+            bot.activity = "merchant".to_string();
+            bot.activity_started_ms = now_ms;
+            bot.town = target_town.clone();
+            bot.current_region = target_town.clone();
+            bot.loc_x = row.loc_x;
+            bot.loc_y = row.loc_y;
+            bot.loc_z = row.loc_z;
+            bot.spot_x = row.loc_x;
+            bot.spot_y = row.loc_y;
+            bot.spot_z = row.loc_z;
+            bot.target_x = row.loc_x;
+            bot.target_y = row.loc_y;
+            bot.target_z = row.loc_z;
+            bot.move_from = (row.loc_x, row.loc_y, row.loc_z);
+            bot.move_started_ms = now_ms;
+            bot.move_ends_ms = now_ms;
+            bot.route.clear();
+            reset_move_progress(bot, now_ms);
+            bot.merchant_title = Some(row.title.clone());
+            bot.afk_shop = Some(AfkBotShop {
+                shop_id: row.id,
+                store_type: row.store_type,
+                title: row.title,
+                package_sale: row.package_sale,
+                escrow_adena: row.escrow_adena,
+                revision: row.revision,
+                lines: row.lines,
+            });
+            active_total += 1;
+            if store_type == 1 {
+                active_sell += 1;
+            } else {
+                active_buy += 1;
+            }
+            if target_town == "Giran" {
+                active_giran += 1;
+            } else if target_town == "Dion" || target_town == "Gludio" {
+                active_dion_gludio += 1;
+            }
+            if was_hunting {
+                hunting_count = hunting_count.saturating_sub(1);
+            }
+            opened += 1;
+        }
+    }
+
+    fn ensure_bot_craft_shops(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        now_ms: i64,
+    ) {
+        if !config.bot_population.enabled || self.bots.len() < 16 {
+            return;
+        }
+        const MAX_CRAFT_WORKSHOPS: usize = 12;
+        let mut open_count = 0usize;
+        let mut hunting_count = 0usize;
+        let mut candidates: Vec<usize> = Vec::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
+            if !bot.dead && bot.activity == "hunting" {
+                hunting_count += 1;
+            }
+            if has_open_craft_shop(bot) {
+                open_count += 1;
+                continue;
+            }
+            if bot.phase != "cold"
+                || bot.dead
+                || bot.afk_shop.is_some()
+                || held_store_town(bot).is_some()
+                || bot.activity == "crafting"
+                || bot.activity == "siege"
+                || bot.activity == "party_companion"
+                || bot.observing_raid.is_some()
+                || l2_world_data::restart::closes_towns(bot.karma)
+                || bot.level < 20
+                || bot.race != 4
+                || !matches!(bot.class_id, 56 | 57)
+            {
+                continue;
+            }
+            candidates.push(idx);
+        }
+        if open_count >= MAX_CRAFT_WORKSHOPS || candidates.is_empty() {
+            return;
+        }
+        // Prefer non-merchant crafters first so active trade stalls stay put.
+        candidates.sort_by_key(|&i| {
+            let b = &self.bots[i];
+            (u8::from(b.activity == "merchant"), u8::from(b.class_id != 57), b.id)
+        });
+        let mut opened = 0usize;
+        for idx in candidates {
+            if open_count >= MAX_CRAFT_WORKSHOPS || opened >= 6 {
+                break;
+            }
+            let was_hunting = self.bots[idx].activity == "hunting";
+            if was_hunting && hunting_count <= 4 {
+                continue;
+            }
+            let (bot_id, bot_level) = (self.bots[idx].id, self.bots[idx].level);
+            let entries_and_title = build_craft_shop_entries(world, bot_id, bot_level);
+            let Some((title, entries)) = entries_and_title else {
+                continue;
+            };
+            let state_key = format!("state:{bot_id}");
+            let bot_key = format!("bot:{bot_id}");
+            let Some(loc) = self.take_verified_town_stall_slot("Giran", &state_key) else {
+                break;
+            };
+            self.detach_bot_from_party(idx);
+            self.shop_places.release(&bot_key);
+            let bot = &mut self.bots[idx];
+            bot.activity = "crafting".to_string();
+            bot.activity_started_ms = now_ms;
+            bot.town = "Giran".to_string();
+            bot.current_region = "Giran".to_string();
+            bot.loc_x = loc.loc_x;
+            bot.loc_y = loc.loc_y;
+            bot.loc_z = loc.loc_z;
+            bot.spot_x = loc.loc_x;
+            bot.spot_y = loc.loc_y;
+            bot.spot_z = loc.loc_z;
+            bot.target_x = loc.loc_x;
+            bot.target_y = loc.loc_y;
+            bot.target_z = loc.loc_z;
+            bot.move_from = (loc.loc_x, loc.loc_y, loc.loc_z);
+            bot.move_started_ms = now_ms;
+            bot.move_ends_ms = now_ms;
+            bot.route.clear();
+            reset_move_progress(bot, now_ms);
+            bot.merchant_title = None;
+            bot.afk_shop = None;
+            bot.extra_stats.insert(
+                "craftShop".to_string(),
+                json!({
+                    "open": true,
+                    "town": "Giran",
+                    "title": title,
+                    "loc": {
+                        "locX": loc.loc_x,
+                        "locY": loc.loc_y,
+                        "locZ": loc.loc_z,
+                    },
+                    "entries": entries,
+                }),
+            );
+            if was_hunting {
+                hunting_count = hunting_count.saturating_sub(1);
+            }
+            open_count += 1;
+            opened += 1;
+        }
+    }
+
+    fn ensure_plaza_visitors(&mut self, config: &SimulationConfig, now_ms: i64) {
+        if !config.bot_population.enabled || self.bots.len() < 16 {
+            return;
+        }
+        const TARGET_GIRAN_VISITORS: usize = 5;
+        const VISITOR_DWELL_MS: i64 = 180_000;
+        let mut giran_visitors = 0usize;
+        let mut to_release: Vec<usize> = Vec::new();
+        for (idx, bot) in self.bots.iter().enumerate() {
+            if bot.activity == "shopping" && bot.town == "Giran" {
+                if bot.phase == "cold" && now_ms.saturating_sub(bot.activity_started_ms) >= VISITOR_DWELL_MS {
+                    to_release.push(idx);
+                } else {
+                    giran_visitors += 1;
+                }
+            }
+        }
+        let mut released_indices: HashSet<usize> = HashSet::with_capacity(to_release.len());
+        for idx in to_release {
+            released_indices.insert(idx);
+            let bot_id = self.bots[idx].id;
+            let salt = bot_id.unsigned_abs() ^ now_ms.unsigned_abs();
+            let bot = &mut self.bots[idx];
+            bot.activity = "hunting".to_string();
+            bot.activity_started_ms = now_ms;
+            apply_spot(bot, &self.spots, salt, true);
+            bot.route.clear();
+            bot.move_started_ms = now_ms;
+            bot.move_ends_ms = now_ms;
+            reset_move_progress(bot, now_ms);
+            reset_bot_resolve_window(bot, now_ms);
+        }
+        if giran_visitors >= TARGET_GIRAN_VISITORS {
+            return;
+        }
+        let Some(plaza) = find_plaza("Giran") else {
+            return;
+        };
+        let raw_xy = candidates_for_town("Giran");
+        if raw_xy.len() < 2 {
+            return;
+        }
+        // Reuse the tick-synced GeodataWorld (never lock/clone the global region cache).
+        let geo_floor = self.tick_geo_world.as_ref();
+        let loaded_regions = &self.tick_geo_loaded;
+        let needed = TARGET_GIRAN_VISITORS - giran_visitors;
+        let pair_count = raw_xy.len() / 2;
+        let mut hunting_count = self
+            .bots
+            .iter()
+            .filter(|b| !b.dead && b.activity == "hunting")
+            .count();
+        let bot_len = self.bots.len();
+        let start_idx = usize::try_from(now_ms.max(0) / 5_000).unwrap_or(0) % bot_len;
+        let mut added = 0usize;
+        let mut scanned = 0usize;
+        let mut picked_visitors: Vec<(usize, i32, i32, i32)> = Vec::new();
+        for offset in 0..bot_len {
+            if added >= needed || hunting_count <= 4 || scanned >= 16 {
+                break;
+            }
+            let idx = (start_idx + offset) % bot_len;
+            if released_indices.contains(&idx) {
+                continue;
+            }
+            let eligible = {
+                let b = &self.bots[idx];
+                b.phase == "cold"
+                    && !b.dead
+                    && b.activity == "hunting"
+                    && b.afk_shop.is_none()
+                    && !has_open_craft_shop(b)
+                    && b.observing_raid.is_none()
+                    && b.level >= 20
+                    && !l2_world_data::restart::closes_towns(b.karma)
+            };
+            if !eligible {
+                continue;
+            }
+            scanned += 1;
+            let seed = hash64(self.bots[idx].id.unsigned_abs() ^ now_ms.unsigned_abs() ^ 0x51A2_A110);
+            let mut picked: Option<(i32, i32, i32)> = None;
+            for step in 0..16 {
+                let p_idx = usize::try_from(seed % (pair_count as u64))
+                    .unwrap_or(0)
+                    .wrapping_add(step * 17)
+                    % pair_count;
+                let x = raw_xy[p_idx * 2];
+                let y = raw_xy[p_idx * 2 + 1];
+                if !is_stall_area("Giran", f64::from(x), f64::from(y)) {
+                    continue;
+                }
+                let mut z = plaza.loc_z;
+                if let Some(gw) = geo_floor {
+                    if gw.is_in_virtual_obstacle(x, y) {
+                        continue;
+                    }
+                    let key = (
+                        l2_geodata_core::region_x_of(x),
+                        l2_geodata_core::region_y_of(y),
+                    );
+                    if loaded_regions.contains(&key) {
+                        if gw.stand_point_walkable(x, y, plaza.loc_z, 128) == Some(false) {
+                            continue;
+                        }
+                        if let Some(fz) = gw.floor_z(x, y, plaza.loc_z) {
+                            z = fz;
+                        }
+                    }
+                }
+                if regional_town(f64::from(x), f64::from(y), f64::from(z))
+                    .town
+                    .name
+                    != "Giran"
+                {
+                    continue;
+                }
+                picked = Some((x, y, z));
+                break;
+            }
+            let Some((x, y, z)) = picked else {
+                continue;
+            };
+            picked_visitors.push((idx, x, y, z));
+            hunting_count = hunting_count.saturating_sub(1);
+            added += 1;
+        }
+        for (idx, x, y, z) in picked_visitors {
+            self.detach_bot_from_party(idx);
+            let bot = &mut self.bots[idx];
+            bot.activity = "shopping".to_string();
+            bot.activity_started_ms = now_ms;
+            bot.town = "Giran".to_string();
+            bot.current_region = "Giran".to_string();
+            bot.loc_x = x;
+            bot.loc_y = y;
+            bot.loc_z = z;
+            bot.spot_x = x;
+            bot.spot_y = y;
+            bot.spot_z = z;
+            bot.target_x = x;
+            bot.target_y = y;
+            bot.target_z = z;
+            bot.move_from = (x, y, z);
+            bot.move_started_ms = now_ms;
+            bot.move_ends_ms = now_ms;
+            bot.next_ambient_move_ms = now_ms;
+            bot.route.clear();
+            reset_move_progress(bot, now_ms);
+        }
+    }
+
+    fn tick_market(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+    ) {
+        self.ensure_bot_afk_trade_shops(world, config, store, now_ms);
+        self.ensure_bot_craft_shops(world, config, now_ms);
+        self.ensure_plaza_visitors(config, now_ms);
+
         // Rebuild AFK listings from merchant bots deterministically.
         self.market.clear();
         for bot in &self.bots {
@@ -4538,8 +5349,24 @@ impl LivingWorld {
             let Some(&seller_idx) = self.by_id.get(&seller_id) else {
                 return;
             };
-            let current_stock = market_stock_for_bot(&self.bots[seller_idx]);
-            let count = current_stock.min(5 + (seed % 10) as i64).max(0);
+            let is_afk_shop = self.bots[seller_idx].afk_shop.is_some();
+            if is_afk_shop && self.bots[seller_idx].phase == "hot" {
+                return;
+            }
+            let current_stock = if let Some(shop) = &self.bots[seller_idx].afk_shop {
+                shop.lines
+                    .iter()
+                    .find(|l| Some(l.id) == listing.afk_line_id)
+                    .map_or(0, |l| l.count.max(0))
+            } else {
+                market_stock_for_bot(&self.bots[seller_idx])
+            };
+            let raw_count = current_stock.min(5 + (seed % 10) as i64).max(0);
+            let count = if is_afk_shop {
+                raw_count.min((current_stock / 4).max(1))
+            } else {
+                raw_count
+            };
             if count <= 0 || listing.price <= 0 {
                 return;
             }
@@ -4550,8 +5377,11 @@ impl LivingWorld {
             if seller_adena < 0 {
                 return;
             }
-            let start = (hash64((now_ms as u64) ^ (self.market_trades << 8))
-                % self.bots.len() as u64) as usize;
+            let start = usize::try_from(
+                hash64(now_ms.unsigned_abs() ^ (self.market_trades << 8))
+                    % (self.bots.len() as u64),
+            )
+            .unwrap_or(0);
             let scan = self.bots.len().min(128);
             let buyer_opt = (0..scan).find_map(|offset| {
                 let idx = (start + offset) % self.bots.len();
@@ -4560,24 +5390,85 @@ impl LivingWorld {
                     return None;
                 }
                 let next = l2_economy_verified::transfer_adena(
-                    b.adena as u64,
-                    seller_adena as u64,
-                    adena as u64,
+                    b.adena.unsigned_abs(),
+                    seller_adena.unsigned_abs(),
+                    adena.unsigned_abs(),
                 )?;
                 Some((idx, next))
             });
             let Some((buyer_idx, next)) = buyer_opt else {
                 return;
             };
+            let remaining_stock = current_stock.saturating_sub(count);
+            // Atomically settle real afk_trade_lines + buyer/seller bot_life_state
+            // wallets (and seller hunting transition on fill) BEFORE mutating memory.
+            let buyer_id_for_db = self.bots[buyer_idx].id;
+            let buyer_adena_snapshot = self.bots[buyer_idx].adena;
+            let seller_adena_snapshot = self.bots[seller_idx].adena;
+            let afk_update = if let Some(shop) = self.bots[seller_idx].afk_shop.as_ref() {
+                let Some(afk_line_id) = listing.afk_line_id else {
+                    return;
+                };
+                let (shop_id, expected_rev) = (shop.shop_id, shop.revision);
+                self.flush_persist_barrier();
+                let settlement = ColdAfkSellSettlement {
+                    shop_id,
+                    owner_id: seller_id,
+                    buyer_id: buyer_id_for_db,
+                    line_id: afk_line_id,
+                    new_count: remaining_stock,
+                    adena,
+                    expected_revision: expected_rev,
+                    buyer_adena_snapshot: Some(buyer_adena_snapshot),
+                    seller_adena_snapshot: Some(seller_adena_snapshot),
+                    now_ms,
+                };
+                let res = match store.lock() {
+                    Ok(mut st) => match st.settle_cold_bot_afk_sell_line(&settlement) {
+                        Ok(outcome) => outcome,
+                        Err(err) => {
+                            eprintln!("[living-world] settle_cold_bot_afk_sell_line failed for shop {shop_id}: {err}");
+                            None
+                        }
+                    },
+                    Err(err) => {
+                        eprintln!("[living-world] WorldStore lock poisoned during cold AFK sell for shop {shop_id}: {err}");
+                        None
+                    }
+                };
+                let Some((new_rev, filled)) = res else {
+                    return;
+                };
+                Some((new_rev, filled))
+            } else {
+                None
+            };
             self.bots[buyer_idx].adena = next.from_adena as i64;
             self.bots[seller_idx].adena = next.to_adena as i64;
             let buyer_id = self.bots[buyer_idx].id;
             let buyer_name = self.bots[buyer_idx].name.clone();
-            let remaining_stock = current_stock.saturating_sub(count);
-            self.bots[seller_idx].market_stock = Some(remaining_stock);
-            self.bots[seller_idx].market_revision =
-                self.bots[seller_idx].market_revision.saturating_add(1);
-            if remaining_stock == 0 {
+            let shop_closed = if let Some((new_rev, filled)) = afk_update {
+                if let Some(shop) = self.bots[seller_idx].afk_shop.as_mut() {
+                    shop.revision = new_rev;
+                    if let Some(line) = shop
+                        .lines
+                        .iter_mut()
+                        .find(|l| Some(l.id) == listing.afk_line_id)
+                    {
+                        line.count = remaining_stock;
+                    }
+                }
+                if filled {
+                    self.bots[seller_idx].afk_shop = None;
+                }
+                filled
+            } else {
+                self.bots[seller_idx].market_stock = Some(remaining_stock);
+                self.bots[seller_idx].market_revision =
+                    self.bots[seller_idx].market_revision.saturating_add(1);
+                remaining_stock == 0
+            };
+            if shop_closed {
                 self.bots[seller_idx].merchant_title = None;
                 self.bots[seller_idx].activity = "hunting".to_string();
                 self.bots[seller_idx].activity_started_ms = now_ms;
@@ -4591,7 +5482,12 @@ impl LivingWorld {
                 reset_bot_resolve_window(seller, now_ms);
                 self.market.retain(|l| l.owner_id != seller_id);
                 self.shop_places.release(&format!("bot:{seller_id}"));
-            } else if let Some(l) = self.market.iter_mut().find(|l| l.owner_id == seller_id) {
+                self.shop_places.release(&format!("afk:{seller_id}"));
+            } else if let Some(l) = self
+                .market
+                .iter_mut()
+                .find(|l| l.owner_id == seller_id && l.afk_line_id == listing.afk_line_id)
+            {
                 l.count = remaining_stock;
             }
 
@@ -4603,10 +5499,10 @@ impl LivingWorld {
                 .entry(item_id)
                 .or_insert_with(|| (0, 0, 0, item_name.clone()));
             entry.0 = entry.0.saturating_add(1);
-            entry.1 = entry.1.saturating_add(count as u64);
-            entry.2 = entry.2.saturating_add(adena as u64);
+            entry.1 = entry.1.saturating_add(count.unsigned_abs());
+            entry.2 = entry.2.saturating_add(adena.unsigned_abs());
             self.market_trades = self.market_trades.saturating_add(1);
-            self.market_volume = self.market_volume.saturating_add(count as u64);
+            self.market_volume = self.market_volume.saturating_add(count.unsigned_abs());
             self.market_adena = self.market_adena.saturating_add(adena);
             let trade_id = self.market_trades;
             let seller_name = listing.owner_name;
@@ -4632,6 +5528,201 @@ impl LivingWorld {
             }
         }
     }
+}
+
+fn build_bot_afk_shop_lines(
+    world: &LoadedWorldData,
+    level: i32,
+    store_type: u8,
+    salt: u64,
+    available_adena: i64,
+) -> (String, Vec<NewAfkTradeLineSpec>, i64) {
+    const NO_GRADE_SELL: &[(u32, &str, i64)] = &[
+        (1835, "Soulshot: No Grade", 8),
+        (2509, "Spiritshot: No Grade", 18),
+        (3947, "Blessed Spiritshot: No Grade", 40),
+        (1060, "Lesser Healing Potion", 35),
+    ];
+    const NO_GRADE_BUY: &[(u32, &str, i64)] = &[
+        (1864, "Stem", 80),
+        (1865, "Varnish", 160),
+        (1866, "Suede", 240),
+        (1867, "Animal Skin", 120),
+        (1868, "Thread", 80),
+        (1869, "Iron Ore", 160),
+    ];
+    const D_GRADE_SELL: &[(u32, &str, i64)] = &[
+        (1463, "Soulshot: D-Grade", 12),
+        (2510, "Spiritshot: D-Grade", 28),
+        (3948, "Blessed Spiritshot: D-Grade", 85),
+        (1458, "Crystal: D-Grade", 650),
+        (1061, "Healing Potion", 100),
+    ];
+    const D_GRADE_BUY: &[(u32, &str, i64)] = &[
+        (1870, "Coal", 160),
+        (1871, "Charcoal", 160),
+        (1872, "Animal Bone", 120),
+        (1873, "Silver Nugget", 400),
+        (1878, "Braided Hemp", 400),
+        (1879, "Cokes", 960),
+        (1458, "Crystal: D-Grade", 600),
+    ];
+    const C_PLUS_SELL: &[(u32, &str, i64)] = &[
+        (1464, "Soulshot: C-Grade", 18),
+        (2511, "Spiritshot: C-Grade", 42),
+        (3949, "Blessed Spiritshot: C-Grade", 180),
+        (1459, "Crystal: C-Grade", 3000),
+        (1539, "Greater Healing Potion", 400),
+        (951, "Scroll: Enchant Weapon (C)", 110_000),
+        (952, "Scroll: Enchant Armor (C)", 15_000),
+    ];
+    const C_PLUS_BUY: &[(u32, &str, i64)] = &[
+        (1874, "Oriharukon Ore", 2400),
+        (1875, "Stone of Purity", 2400),
+        (1876, "Mithril Ore", 800),
+        (1877, "Adamantite Nugget", 4000),
+        (1880, "Steel", 1600),
+        (1881, "Coarse Bone Powder", 1200),
+        (1882, "Leather", 720),
+        (1884, "Compound Braid", 2400),
+        (1885, "High Grade Suede", 1920),
+        (1459, "Crystal: C-Grade", 2800),
+    ];
+
+    let (pool, title) = match (level >= 40, level >= 20, store_type) {
+        (true, _, 3) => (C_PLUS_BUY, "WTB C+ Craft Materials"),
+        (true, _, _) => (C_PLUS_SELL, "WTS C-Grade Shots"),
+        (false, true, 3) => (D_GRADE_BUY, "WTB D-Grade Materials"),
+        (false, true, _) => (D_GRADE_SELL, "WTS D-Grade Shots"),
+        (false, false, 3) => (NO_GRADE_BUY, "WTB Starter Materials"),
+        (false, false, _) => (NO_GRADE_SELL, "WTS Shots & Potions"),
+    };
+    let line_count = (2 + usize::from((salt & 1) != 0)).min(pool.len());
+    let start = usize::try_from(salt % (pool.len() as u64)).unwrap_or(0);
+    let max_escrow = available_adena.clamp(0, 2_000_000);
+    let mut lines = Vec::with_capacity(line_count);
+    let mut escrow_adena = 0i64;
+    for slot in 0..line_count {
+        // Step by 1 so even 4-element pools (NO_GRADE_SELL) never emit duplicate self_id lines.
+        let (self_id, fallback_name, fallback_price) = pool[(start + slot) % pool.len()];
+        let wire = world.item_wire.get(&self_id);
+        let name = wire
+            .map(|w| w.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| fallback_name.to_string());
+        let stackable = wire.map_or(true, |w| w.stackable);
+        let base_price = world
+            .static_world
+            .get_item(self_id)
+            .map(|it| it.price)
+            .filter(|&p| p.is_finite() && p >= 1.0)
+            .unwrap_or(fallback_price as f64);
+        let h = hash64(salt.wrapping_add(slot as u64 * 0x9E37));
+        let jitter = 0.92 + ((h % 17) as f64) / 100.0;
+        let price = if store_type == 3 {
+            #[allow(clippy::cast_possible_truncation)]
+            let p = (base_price * 0.7 * jitter).round().clamp(1.0, 500_000.0) as i64;
+            p
+        } else {
+            #[allow(clippy::cast_possible_truncation)]
+            let p = npc_buy_price(base_price * jitter)
+                .round()
+                .clamp(1.0, 1_000_000.0) as i64;
+            p
+        };
+        let mut count = if store_type == 3 {
+            let max_by_budget = (80_000i64 / price.max(1)).max(1);
+            (5 + (h % 20) as i64).min(max_by_budget).max(1)
+        } else if price >= 10_000 {
+            (2 + (h % 5) as i64).max(1)
+        } else {
+            (20 + (h % 80) as i64).max(1)
+        };
+        if store_type == 3 {
+            let remaining_budget = max_escrow.saturating_sub(escrow_adena);
+            if remaining_budget < price {
+                continue;
+            }
+            let max_affordable = remaining_budget / price.max(1);
+            count = count.min(max_affordable);
+            if count <= 0 {
+                continue;
+            }
+            escrow_adena = escrow_adena.saturating_add(count.saturating_mul(price));
+        }
+        lines.push(NewAfkTradeLineSpec {
+            self_id,
+            name,
+            count,
+            price,
+            enchant: 0,
+            slot: i32::try_from(slot).unwrap_or(0),
+            stackable,
+        });
+    }
+    (title.to_string(), lines, escrow_adena)
+}
+
+fn build_craft_shop_entries(
+    world: &LoadedWorldData,
+    bot_id: i64,
+    level: i32,
+) -> Option<(String, Vec<Value>)> {
+    let target_grades: &[&str] = if level >= 40 {
+        &["c", "d", "resource"]
+    } else {
+        &["d", "resource"]
+    };
+    let start = usize::try_from(bot_id.unsigned_abs() % (CRAFT_STATION_COUNT as u64)).unwrap_or(0);
+    let mut chosen_station = None;
+    for offset in 0..CRAFT_STATION_COUNT {
+        let st = craft_station_at((start + offset) % CRAFT_STATION_COUNT);
+        if target_grades.contains(&st.grade) {
+            chosen_station = Some(st);
+            break;
+        }
+    }
+    let station = chosen_station.unwrap_or_else(|| craft_station_at(0));
+    let mut entries = Vec::new();
+    let fee_for = |recipe_level: i32| -> i64 {
+        (500 + i64::from(recipe_level.max(1)) * 100).clamp(500, 50_000)
+    };
+    if let Some(ids) = station.recipe_ids {
+        for &rid in ids {
+            if entries.len() >= MAX_PUBLIC_RECIPES {
+                break;
+            }
+            if let Some(recipe) = world.recipes_by_id.get(&rid) {
+                entries.push(json!({
+                    "recipeId": recipe.recipe_id,
+                    "price": fee_for(recipe.level),
+                }));
+            }
+        }
+    }
+    if entries.is_empty() {
+        let max_craft_lv = if level >= 40 { 6 } else { 4 };
+        let mut rids: Vec<i32> = world
+            .recipes_by_id
+            .values()
+            .filter(|r| r.recipe_id > 0 && r.level <= max_craft_lv)
+            .map(|r| r.recipe_id)
+            .collect();
+        rids.sort_unstable();
+        for rid in rids.into_iter().take(MAX_PUBLIC_RECIPES.min(8)) {
+            if let Some(recipe) = world.recipes_by_id.get(&rid) {
+                entries.push(json!({
+                    "recipeId": recipe.recipe_id,
+                    "price": fee_for(recipe.level),
+                }));
+            }
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    let title = station.title.chars().take(29).collect::<String>();
+    Some((title, entries))
 }
 
 /// Resolves one bot EXP award through the effective cap without ever lowering
@@ -5384,6 +6475,7 @@ mod tests {
             geo_snap_epoch: 0,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
+            afk_shop_backoff_until_ms: 0,
         }
     }
 
@@ -6231,7 +7323,9 @@ mod tests {
         living.add_bot(buyer);
 
         // Negative control: buyer has 0 Adena -> no trade, no phantom Adena minted.
-        living.tick_market(&world, 10_000);
+        let mut market_cfg = SimulationConfig::default();
+        market_cfg.bot_population.enabled = false;
+        living.tick_market(&world, &market_cfg, &store, 10_000);
         assert_eq!(living.market_trades, 0);
         assert_eq!(
             living.bots.iter().map(|b| b.adena).sum::<i64>(),
@@ -6245,7 +7339,7 @@ mod tests {
         let buyer_before = living.bots[living.by_id[&buyer_id]].adena;
         let seller_before = living.bots[living.by_id[&seller_id]].adena;
         let total_before = living.bots.iter().map(|b| b.adena).sum::<i64>();
-        living.tick_market(&world, 20_000);
+        living.tick_market(&world, &market_cfg, &store, 20_000);
         assert_eq!(living.market_trades, 1);
         let traded = living.market_adena;
         assert!(traded > 0);
@@ -8078,5 +9172,447 @@ mod tests {
         assert_eq!((kh.loc_x, kh.loc_y), (spots[2].x, spots[2].y));
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pick_spot_prefers_mainland_for_lv20_plus_and_falls_back() {
+        let starter = BotSpot {
+            key: "starter_25".to_string(),
+            x: -84_108,
+            y: 244_604,
+            z: -3_728,
+            npc_id: 20_001,
+            npc_name: "StarterMob".to_string(),
+            npc_level: 25.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        };
+        let mainland = BotSpot {
+            key: "dion_25".to_string(),
+            x: 15_631,
+            y: 142_885,
+            z: -2_704,
+            npc_id: 20_002,
+            npc_name: "DionMob".to_string(),
+            npc_level: 25.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        };
+        let both = [starter.clone(), mainland.clone()];
+        for salt in 0..32u64 {
+            assert_eq!(pick_spot(&both, 25, salt).unwrap().key, "dion_25");
+        }
+        let starter_40 = BotSpot {
+            key: "starter_40".to_string(),
+            npc_level: 40.0,
+            ..starter.clone()
+        };
+        let mainland_40 = BotSpot {
+            key: "dion_40".to_string(),
+            npc_level: 40.0,
+            ..mainland.clone()
+        };
+        let both_40 = [starter_40, mainland_40];
+        for salt in 0..32u64 {
+            assert_eq!(pick_spot(&both_40, 40, salt + 100).unwrap().key, "dion_40");
+        }
+        // Fallback when only starter-village spots exist in band.
+        assert_eq!(pick_spot(&[starter.clone()], 25, 0).unwrap().key, "starter_25");
+        // Under Lv 20, starter spots remain eligible.
+        let low_starter = BotSpot {
+            npc_level: 5.0,
+            ..starter
+        };
+        let low_mainland = BotSpot {
+            npc_level: 5.0,
+            ..mainland
+        };
+        let saw_starter = (0..32u64).any(|s| pick_spot(&[low_starter.clone(), low_mainland.clone()], 5, s).unwrap().key == "starter_25");
+        assert!(saw_starter, "Lv < 20 bots should remain eligible for starter spots");
+    }
+
+    #[test]
+    fn native_afk_craft_and_visitor_orchestration_controls() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "l2-native-shops-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _guard = DropDir(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let (ws, _) = WorldStore::open(&dir.join("nodel2.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(ws));
+        let mut world = LoadedWorldData::minimal_builtin();
+        world.recipes_by_id.insert(
+            79,
+            l2_items_core::recipe_items::RecipeEntry {
+                recipe_type: "dwarven",
+                recipe_id: 79,
+                recipe_item_id: 2175,
+                level: 2,
+                materials: Vec::new(),
+                product_id: 352,
+                product_count: 1,
+                npc_fee: Vec::new(),
+                mp_cost: 60,
+                success_rate: 100,
+            },
+        );
+        let spots = vec![BotSpot {
+            key: "dion_spot".to_string(),
+            x: 15_631,
+            y: 142_885,
+            z: -2_704,
+            npc_id: 20_040,
+            npc_name: "DionMob".to_string(),
+            npc_level: 25.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        }];
+        let now = 1_700_000_000_000i64;
+        let mut living = LivingWorld::default();
+        living.spots = spots.clone();
+        for seq in 0..20u64 {
+            let class_id = if seq == 0 {
+                56
+            } else if seq % 4 == 0 {
+                53
+            } else {
+                0
+            };
+            let lv = if seq % 3 == 0 { 45 } else { 25 };
+            let mut b = make_bot_with_class(
+                &world,
+                &spots,
+                &store,
+                seq,
+                if seq % 4 == 0 { "dwarf" } else { "human" },
+                seq,
+                Some(lv),
+                now,
+                78,
+                Some(class_id),
+                Some(&mut living.shop_places),
+                None,
+            )
+            .expect("seeded test bot");
+            b.activity = "hunting".to_string();
+            b.merchant_title = None;
+            b.afk_shop = None;
+            b.adena = 500_000;
+            store
+                .lock()
+                .unwrap()
+                .upsert_bot_life_states(&[bot_life_row(&b, now)])
+                .unwrap();
+            living.add_bot(b);
+        }
+
+        // Negative control: disabled bot_population opens nothing.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = false;
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now);
+        living.ensure_bot_craft_shops(&world, &cfg, now);
+        living.ensure_plaza_visitors(&cfg, now);
+        assert!(store.lock().unwrap().load_active_afk_trade_shops().unwrap().is_empty());
+        assert!(!living.bots.iter().any(has_open_craft_shop));
+        assert!(!living.bots.iter().any(|b| b.activity == "shopping"));
+
+        // Positive control: enabled bot_population opens persisted sell+buy shops,
+        // a Giran craftShop workshop for the Artisan, and Giran plaza visitors.
+        cfg.bot_population.enabled = true;
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 1_000);
+        living.ensure_bot_craft_shops(&world, &cfg, now + 1_000);
+        living.ensure_plaza_visitors(&cfg, now + 1_000);
+        let persisted = store.lock().unwrap().load_active_afk_trade_shops().unwrap();
+        assert!(persisted.iter().any(|s| s.store_type == 1), "must open persisted sell shop");
+        assert!(persisted.iter().any(|s| s.store_type == 3), "must open persisted buy shop");
+        assert!(
+            living.bots.iter().any(|b| has_open_craft_shop(b) && b.town == "Giran"),
+            "must open Giran craftShop for Dwarf Artisan"
+        );
+        assert!(
+            living.bots.iter().any(|b| b.activity == "shopping" && b.town == "Giran"),
+            "must maintain Giran shopping visitors"
+        );
+
+        // Regression test: an unpersisted merchant (missing from bot_life_state)
+        // failing open_bot_afk_trade_shop must NOT leak its bot:{id} plaza slot and
+        // must enter backoff so subsequent ticks do not spin on it.
+        let m1 = make_bot_with_class(
+            &world,
+            &spots,
+            &store,
+            120,
+            "human",
+            120,
+            Some(45),
+            now + 2_000,
+            78,
+            Some(0),
+            Some(&mut living.shop_places),
+            None,
+        )
+        .expect("unpersisted merchant 1");
+        assert_eq!(m1.activity, "merchant", "seq=120 human must spawn as merchant");
+        let m1_id = m1.id;
+        let (m1_x, m1_y) = (m1.loc_x, m1.loc_y);
+        let m1_town = m1.town.clone();
+        let m1_snapshot = m1.clone();
+        living.add_bot(m1);
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 2_000);
+        let m1_after_fail = living.bots.iter().find(|b| b.id == m1_id).unwrap();
+        assert!(
+            m1_after_fail.afk_shop.is_none(),
+            "unpersisted merchant must fail open_bot_afk_trade_shop cleanly"
+        );
+        assert!(
+            m1_after_fail.afk_shop_backoff_until_ms > now + 2_000,
+            "failed open_bot_afk_trade_shop must set retry backoff on m1"
+        );
+        // Slot retention assertion: while bot:{m1_id} is held, a new slot stays >= 40 away.
+        let probe = living
+            .shop_places
+            .take(&m1_town, "probe:m1-guard")
+            .expect("free slot in m1 town");
+        let probe_dist = flat_dist(
+            f64::from(m1_x),
+            f64::from(m1_y),
+            f64::from(probe.loc_x),
+            f64::from(probe.loc_y),
+        );
+        assert!(
+            probe_dist >= 40.0,
+            "m1 slot leaked after failed open_bot_afk_trade_shop (probe_dist={probe_dist})"
+        );
+        living.shop_places.release("probe:m1-guard");
+        // Positive control for the slot check: releasing bot:{m1_id} frees the exact cell
+        // (< 40.0), proving the guard above actually depended on bot:{m1_id} remaining held.
+        let m1_held_key = format!("bot:{m1_id}");
+        living.shop_places.release(&m1_held_key);
+        let freed = living
+            .shop_places
+            .take(&m1_town, "probe:after-release")
+            .expect("slot after releasing m1");
+        let freed_dist = flat_dist(
+            f64::from(m1_x),
+            f64::from(m1_y),
+            f64::from(freed.loc_x),
+            f64::from(freed.loc_y),
+        );
+        assert!(
+            freed_dist < 40.0,
+            "releasing bot:{m1_id} must allow reclaiming its stall (freed_dist={freed_dist})"
+        );
+        living.shop_places.release("probe:after-release");
+        living
+            .shop_places
+            .occupy(&m1_held_key, &m1_town, f64::from(m1_x), f64::from(m1_y));
+        // Positive control for retry: persisting m1 and clearing backoff lets it open cleanly.
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&m1_snapshot, now + 2_100)])
+            .unwrap();
+        if let Some(b) = living.bots.iter_mut().find(|b| b.id == m1_id) {
+            b.afk_shop_backoff_until_ms = 0;
+        }
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 2_100);
+        assert!(
+            living.bots.iter().find(|b| b.id == m1_id).unwrap().afk_shop.is_some(),
+            "persisted m1 must open AFK shop once backoff clears"
+        );
+
+        // Regression test: active non-'shop' ('sell_ad') row enters long backoff
+        // without starving another eligible merchant in the same call.
+        let ad_bot = make_bot_with_class(
+            &world,
+            &spots,
+            &store,
+            132,
+            "human",
+            132,
+            Some(45),
+            now + 3_000,
+            78,
+            Some(0),
+            Some(&mut living.shop_places),
+            None,
+        )
+        .expect("sell_ad bot");
+        let ad_bot_id = ad_bot.id;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&ad_bot, now + 3_000)])
+            .unwrap();
+        {
+            let conn = rusqlite::Connection::open(dir.join("nodel2.sqlite")).unwrap();
+            conn.execute(
+                "INSERT INTO afk_trade_shops (ownerId, storeType, status, title, town, locX, locY, locZ, head, appearanceJson, packageSale, escrowAdena, revision, createdAt, updatedAt, kind, expiresAt)
+                 VALUES (?1, 1, 'active', 'AdRow', 'Giran', 81920, 148000, -3466, 0, '{}', 0, 0, 1, ?2, ?2, 'sell_ad', 0)",
+                rusqlite::params![ad_bot_id, now + 3_000],
+            )
+            .unwrap();
+        }
+        living.add_bot(ad_bot);
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 3_000);
+        let ad_after = living.bots.iter().find(|b| b.id == ad_bot_id).unwrap();
+        assert!(ad_after.afk_shop.is_none());
+        assert!(
+            ad_after.afk_shop_backoff_until_ms >= now + 3_000 + 300_000,
+            "active non-'shop' owner must receive 300s backoff"
+        );
+    }
+
+    #[test]
+    fn tick_market_settles_persisted_afk_sell_shop_and_conserves_adena() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "l2-afk-tick-market-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _dir_guard = DropDir(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let (ws, _) = WorldStore::open(&dir.join("nodel2.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(ws));
+        let world = LoadedWorldData::minimal_builtin();
+        let spots = vec![BotSpot {
+            key: "giran_spot".to_string(),
+            x: 81_920,
+            y: 148_000,
+            z: -3_466,
+            npc_id: 20_040,
+            npc_name: "GiranMob".to_string(),
+            npc_level: 30.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        }];
+        let now = 1_700_000_000_000i64;
+        let mut living = LivingWorld::default();
+        living.spots = spots.clone();
+        let mut seller = make_bot_with_class(
+            &world, &spots, &store, 1, "dwarf", 1, Some(30), now, 78, Some(53), None, None,
+        )
+        .expect("seller");
+        let mut buyer = make_bot_with_class(
+            &world, &spots, &store, 2, "human", 2, Some(30), now, 78, Some(0), None, None,
+        )
+        .expect("buyer");
+        seller.adena = 1_000;
+        buyer.adena = 50_000;
+        buyer.activity = "hunting".to_string();
+        buyer.merchant_title = None;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&seller, now), bot_life_row(&buyer, now)])
+            .unwrap();
+        let opened = store
+            .lock()
+            .unwrap()
+            .open_bot_afk_trade_shop(
+                &NewAfkTradeShopSpec {
+                    owner_id: seller.id,
+                    store_type: 1,
+                    title: "AFK Shots".to_string(),
+                    town: "Giran".to_string(),
+                    loc_x: 81_920,
+                    loc_y: 148_000,
+                    loc_z: -3_466,
+                    head: 0,
+                    package_sale: false,
+                    escrow_adena: 0,
+                    owner_adena_snapshot: None,
+                    lines: vec![NewAfkTradeLineSpec {
+                        self_id: 1463,
+                        name: "Soulshot: D-Grade".to_string(),
+                        count: 2,
+                        price: 100,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    }],
+                },
+                now,
+            )
+            .unwrap();
+        let line_id = opened.shop.lines[0].id;
+        seller.activity = "merchant".to_string();
+        seller.town = "Giran".to_string();
+        seller.merchant_title = Some(opened.shop.title.clone());
+        seller.afk_shop = Some(AfkBotShop {
+            shop_id: opened.shop.id,
+            store_type: 1,
+            title: opened.shop.title.clone(),
+            package_sale: false,
+            escrow_adena: 0,
+            revision: opened.shop.revision,
+            lines: opened.shop.lines,
+        });
+        // Negative control: MarketListing.id stays bot.id (not afk_line_id) to avoid collisions.
+        let listing = market_listing_for_bot(&world, &seller).expect("afk listing");
+        assert_eq!(listing.id, seller.id);
+        assert_eq!(listing.afk_line_id, Some(line_id));
+
+        // Simulate unsaved in-memory Adena gain on buyer since last 15s persist flush.
+        buyer.adena = 60_000;
+        let seller_id = seller.id;
+        let buyer_id = buyer.id;
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = false;
+        living.add_bot(seller);
+        living.add_bot(buyer);
+
+        // Negative control: hot seller is skipped by cold tick_market.
+        living.bots[0].phase = "hot".to_string();
+        living.tick_market(&world, &cfg, &store, now + 100);
+        assert_eq!(living.market_trades, 0);
+        assert_eq!(living.bots[0].afk_shop.as_ref().unwrap().lines[0].count, 2);
+
+        // Positive control 1: partial cold trade (count 2 -> 1, capped to max(1, 2/4)).
+        living.bots[0].phase = "cold".to_string();
+        living.tick_market(&world, &cfg, &store, now + 200);
+        assert_eq!(living.market_trades, 1);
+        assert_eq!(living.bots[0].adena, 1_100);
+        assert_eq!(living.bots[1].adena, 59_900);
+        assert_eq!(living.bots[0].afk_shop.as_ref().unwrap().lines[0].count, 1);
+        let life_mid = store.lock().unwrap().load_bot_life_states();
+        assert_eq!(life_mid.iter().find(|r| r.character_id == seller_id).unwrap().adena, 1_100);
+        assert_eq!(life_mid.iter().find(|r| r.character_id == buyer_id).unwrap().adena, 59_900);
+
+        // Positive control 2: final trade fills the shop and returns seller to hunting in both memory & SQLite.
+        living.tick_market(&world, &cfg, &store, now + 300);
+        assert_eq!(living.market_trades, 2);
+        assert_eq!(living.bots[0].adena, 1_200);
+        assert_eq!(living.bots[1].adena, 59_800);
+        assert!(living.bots[0].afk_shop.is_none());
+        assert_eq!(living.bots[0].activity, "hunting");
+        assert!(store.lock().unwrap().load_active_afk_trade_shops().unwrap().is_empty());
+        let life_end = store.lock().unwrap().load_bot_life_states();
+        let seller_db = life_end.iter().find(|r| r.character_id == seller_id).unwrap();
+        assert_eq!(seller_db.activity, "hunting");
+        assert_eq!(seller_db.adena, 1_200);
+        assert_eq!(life_end.iter().find(|r| r.character_id == buyer_id).unwrap().adena, 59_800);
     }
 }

@@ -2248,13 +2248,13 @@ pub(super) fn sync_visible_bots(
         }
         // Private store title/type changes.
         let store_state = bot_store_state(bot);
+        let mut pending_store_msg: Option<Vec<u8>> = None;
         if last_store != store_state {
-            if let Some((store_type, title)) = &store_state {
-                let pkt = encode_store_msg(bot_id as i32, *store_type, title);
-                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
-            } else if last_store.is_some() {
-                // Shop closed (e.g. cold market sell-out): close open buyer windows
-                // and broadcast refreshed CharInfo so viewers see the bot stand up.
+            let store_type_changed =
+                last_store.as_ref().map(|(t, _)| *t) != store_state.as_ref().map(|(t, _)| *t);
+            if last_store.is_some() && store_type_changed {
+                // Shop closed or switched type (e.g. sell -> buy/craft): close open
+                // buyer windows so stale trade requests are rejected cleanly.
                 for session in sessions.values_mut() {
                     if session
                         .active_merchant_trade
@@ -2263,9 +2263,16 @@ pub(super) fn sync_visible_bots(
                         session.active_merchant_trade = None;
                     }
                 }
+            }
+            if let Some((store_type, title)) = &store_state {
+                // Defer PrivateStoreMsg until after CharInfo (0x03) so the client
+                // updates privateStoreType before applying the store title.
+                pending_store_msg = Some(encode_store_msg(bot_id as i32, *store_type, title));
                 if !updated_views.contains(&bot_id) {
                     updated_views.push(bot_id);
                 }
+            } else if last_store.is_some() && !updated_views.contains(&bot_id) {
+                updated_views.push(bot_id);
             }
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_store = store_state;
@@ -2304,6 +2311,9 @@ pub(super) fn sync_visible_bots(
                 }
             }
             changed = true;
+        }
+        if let Some(pkt) = pending_store_msg {
+            broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
         }
         if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
             track.last_pos = Some(pos);
@@ -3916,6 +3926,7 @@ pub(super) mod tests {
             geo_snap_epoch: 0,
             extra_stats: serde_json::Map::new(),
             afk_shop: None,
+            afk_shop_backoff_until_ms: 0,
         }
     }
 
@@ -6988,6 +6999,197 @@ pub(super) mod tests {
         assert!(!bot_wants_move(&bot), "unapproved leg (move_ends_ms == move_started_ms) must not broadcast");
         bot.activity = "party_companion".to_string();
         assert!(bot_wants_move(&bot), "party_companion stays eligible even without move_ends_ms > move_started_ms");
+    }
+
+    #[test]
+    fn visible_bot_store_open_refreshes_char_info_and_unchanged_store_does_not() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        fn extract_opcodes(cmds: &[OutboundCmd]) -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(_, pkt) => {
+                        super::super::unframe_body(pkt).ok().and_then(|b| b.first().copied())
+                    }
+                    _ => None,
+                })
+                .collect()
+        }
+
+        fn decode_char_info_store_type(cmds: &[OutboundCmd]) -> Option<u8> {
+            cmds.iter().find_map(|cmd| match cmd {
+                OutboundCmd::Send(9, pkt) => {
+                    let body = super::super::unframe_body(pkt).ok()?;
+                    if body.first().copied() != Some(0x03) {
+                        return None;
+                    }
+                    // CharInfo layout: opcode (1) + x,y,z,heading,actor_id (20) -> name at 21.
+                    let mut pos = 21usize;
+                    while pos + 1 < body.len() && !(body[pos] == 0 && body[pos + 1] == 0) {
+                        pos += 2;
+                    }
+                    let after_name = pos + 2;
+                    let mut tpos = after_name + 156;
+                    while tpos + 1 < body.len() && !(body[tpos] == 0 && body[tpos + 1] == 0) {
+                        tpos += 2;
+                    }
+                    let p_off = tpos + 2 + 26;
+                    body.get(p_off).copied()
+                }
+                _ => None,
+            })
+        }
+
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("store-open-charinfo");
+        let _dir_guard = DropDir(dir.clone());
+        let db_path = dir.join("world.sqlite");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("INSERT OR IGNORE INTO accounts (username, password) VALUES ('headless-account-vis-open', 'pw')", []).unwrap();
+            conn.execute(
+                "INSERT INTO characters (id, username, name, level, classId, race, sex, face, hair, hairColor, locX, locY, locZ, hp, maxHp, mp, maxMp, exp, sp)
+                 VALUES (?1, 'headless-account-vis-open', 'headless-char-vis-open', 40, 56, 4, 0, 0, 0, 0, 81820, 148080, -3466, 900, 900, 400, 400, 15422851, 0)",
+                [BOT_ID],
+            )
+            .unwrap();
+        }
+        let player_id = {
+            let mut guard = store.lock().unwrap();
+            guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+            guard.ensure_account("headless_1", "pw").unwrap();
+            guard
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "Observer".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 500.0,
+                    max_hp: 500.0,
+                    mp: 200.0,
+                    max_mp: 200.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    loc_x: 81800,
+                    loc_y: 148080,
+                    loc_z: -3466,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap()
+        };
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, 81820, 148080, -3466, None);
+        state.sim.living.bots[0].activity = "idle".to_string();
+        state.sim.living.bots[0].merchant_title = None;
+        state.sim.living.bots[0].afk_shop = None;
+        let _viewer = add_live_player(
+            &mut state, &world, player_id.id, 9, "Observer", 81800, 148080, -3466,
+        );
+        state.sessions.get_mut(&9).unwrap().known_bots.insert(BOT_ID);
+
+        // Initial sync seeds last_store = None.
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 1_000, 2_000.0, &mut out);
+        out.clear();
+
+        // Negative control (None -> None): emits neither CharInfo nor PrivateStoreMsg.
+        sync_visible_bots(&world, &store, &mut state, 2_000, 2_000.0, &mut out);
+        let unchanged_ops = extract_opcodes(&out);
+        assert!(
+            !unchanged_ops.contains(&0x03) && !unchanged_ops.contains(&0x9c),
+            "unchanged store (None -> None) must not emit CharInfo or PrivateStoreMsg, got {unchanged_ops:?}"
+        );
+
+        // Positive control (None -> Some(1)): CharInfo (0x03) with privateStoreType=1
+        // MUST precede PrivateStoreMsg (0x9c).
+        state.sim.living.bots[0].activity = "merchant".to_string();
+        state.sim.living.bots[0].merchant_title = Some("LiveOpen".to_string());
+        state.sim.living.bots[0].afk_shop = Some(super::super::living_world::AfkBotShop {
+            shop_id: 77,
+            store_type: 1,
+            title: "LiveOpen".to_string(),
+            package_sale: false,
+            escrow_adena: 0,
+            revision: 1,
+            lines: vec![crate::persistence::AfkTradeLineRow {
+                id: 1,
+                shop_id: 77,
+                source_object_id: None,
+                self_id: 1463,
+                name: "Soulshot: D-Grade".to_string(),
+                count: 10,
+                initial_count: 10,
+                price: 15,
+                enchant: 0,
+                slot: 0,
+                stackable: true,
+            }],
+        });
+        sync_visible_bots(&world, &store, &mut state, 3_000, 2_000.0, &mut out);
+        let open_ops = extract_opcodes(&out);
+        let ci_pos = open_ops.iter().position(|&op| op == 0x03);
+        let msg_pos = open_ops.iter().position(|&op| op == 0x9c);
+        assert!(
+            matches!((ci_pos, msg_pos), (Some(c), Some(m)) if c < m),
+            "CharInfo (0x03) must precede PrivateStoreMsg (0x9c), got ops={open_ops:?}"
+        );
+        assert_eq!(
+            decode_char_info_store_type(&out),
+            Some(1),
+            "opening sell store must refresh CharInfo (0x03) with privateStoreType=1 (ops={open_ops:?})"
+        );
+        out.clear();
+
+        // Negative control (Some(1) -> Some(1)): unchanged open store emits neither 0x03 nor 0x9c.
+        sync_visible_bots(&world, &store, &mut state, 3_500, 2_000.0, &mut out);
+        let steady_ops = extract_opcodes(&out);
+        assert!(
+            !steady_ops.contains(&0x03) && !steady_ops.contains(&0x9c),
+            "unchanged open store (Some -> Some) must not re-emit CharInfo or PrivateStoreMsg, got {steady_ops:?}"
+        );
+        out.clear();
+
+        // Positive control (Some(1) -> Some(3)): clears active_merchant_trade, sends
+        // CharInfo (0x03, privateStoreType=3) before PrivateStoreBuyMsg (0xb9).
+        state.sessions.get_mut(&9).unwrap().active_merchant_trade =
+            Some(super::super::private_store::ActiveMerchantTrade {
+                merchant_char_id: BOT_ID,
+                revision: 1,
+                package_sale: false,
+            });
+        state.sim.living.bots[0].merchant_title = Some("LiveBuy".to_string());
+        if let Some(shop) = state.sim.living.bots[0].afk_shop.as_mut() {
+            shop.store_type = 3;
+            shop.title = "LiveBuy".to_string();
+        }
+        sync_visible_bots(&world, &store, &mut state, 4_000, 2_000.0, &mut out);
+        assert!(
+            state.sessions.get(&9).unwrap().active_merchant_trade.is_none(),
+            "store-type switch (1 -> 3) must clear open active_merchant_trade"
+        );
+        let switch_ops = extract_opcodes(&out);
+        let switch_ci = switch_ops.iter().position(|&op| op == 0x03);
+        let switch_buy = switch_ops.iter().position(|&op| op == 0xb9);
+        assert!(
+            matches!((switch_ci, switch_buy), (Some(c), Some(b)) if c < b),
+            "CharInfo (0x03) must precede PrivateStoreBuyMsg (0xb9), got ops={switch_ops:?}"
+        );
+        assert_eq!(
+            decode_char_info_store_type(&out),
+            Some(3),
+            "switching to buy store must refresh CharInfo (0x03) with privateStoreType=3 (ops={switch_ops:?})"
+        );
     }
 
     #[test]
