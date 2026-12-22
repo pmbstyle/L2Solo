@@ -56,16 +56,16 @@ fn wait_for_live_observer(port: u16, timeout: Duration) -> Result<(), String> {
     ))
 }
 
-fn wait_for_log_contains(harness: &ServerHarness, needle: &str, timeout: Duration) -> Result<(), String> {
+fn wait_for_log_contains(harness: &ServerHarness, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if harness.log_full().contains(needle) {
+        if harness.saw_bots_disabled_ready() {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(50));
     }
     Err(format!(
-        "Server log did not contain '{needle}'; tail: {}",
+        "Server log did not contain 'l2-server ready: ... bots=disabled'; tail: {}",
         harness.log_tail()
     ))
 }
@@ -192,23 +192,6 @@ fn check_zero_population(status: &Value, label: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn has_log_error(log_text: &str) -> bool {
-    for needle in [
-        "l2-server: failed",
-        "l2-server: shutdown failed",
-        "l2-server: world observer failed",
-        "l2-server: observer server failed",
-        "panicked",
-    ] {
-        if log_text.contains(needle) {
-            return true;
-        }
-    }
-    log_text
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .any(|tok| tok == "ERROR" || tok == "FATAL")
-}
-
 pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let profile = config.repo_root.join("config/profiles/c4-player.ini");
     if !profile.is_file() {
@@ -242,7 +225,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         Some(format!("auth={} game={game_port} obs={obs_port}", harness.auth_port())),
     );
 
-    wait_for_log_contains(&harness, "bots=disabled", Duration::from_secs(5))
+    wait_for_log_contains(&harness, Duration::from_secs(5))
         .map_err(|e| with_tail(e, &harness))?;
     ctx.pass("startup log advertises bots=disabled", None);
 
@@ -405,15 +388,25 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let f_status = http_json(obs_port, "/observer/api/world/status").map_err(|e| with_tail(e, &harness))?;
     check_zero_population(&f_status, "final status").map_err(|e| with_tail(e, &harness))?;
     let f_snap = http_json(obs_port, "/observer/api/snapshot").map_err(|e| with_tail(e, &harness))?;
+    let f_market = http_json(obs_port, "/observer/api/market").map_err(|e| with_tail(e, &harness))?;
     if f_snap.get("bots").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
         || f_snap.get("players").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
+        || f_market.get("stores").and_then(Value::as_array).is_none_or(|a| !a.is_empty())
     {
-        return Err(with_tail("Final observer snapshot must have 0 bots and 0 players", &harness));
+        return Err(with_tail("Final observer snapshot/market must have 0 bots, 0 players, and 0 AFK stores", &harness));
     }
     ctx.pass("no bot rows, merchants, or observer population appeared after player activity", None);
 
     // 6. Legacy DB fixture: old bot rows preserved but excluded; genuine player clan reported.
-    harness.stop_strict("first shutdown").map_err(err_msg)?;
+    let stop1 = harness.stop_strict("first shutdown").map_err(err_msg)?;
+    if !stop1.saw_bots_disabled_ready {
+        return Err(err_msg("First boot startup log missing 'l2-server ready: ... bots=disabled'"));
+    }
+    if let Some(err_line) = stop1.first_error_line {
+        return Err(err_msg(format!(
+            "First boot server log contained error/panic: {err_line}"
+        )));
+    }
     seed_legacy_clan_fixture(&db_path, char_id).map_err(err_msg)?;
     harness.restart(Duration::from_secs(30)).map_err(err_msg)?;
     let leg_obs = harness.observer_port();
@@ -452,15 +445,14 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     check_zero_population(&leg_status, "legacy status").map_err(|e| with_tail(e, &harness))?;
     ctx.pass("legacy bot clan/bot_life_state rows preserved but excluded; player clan reported", None);
 
-    // 7. Clean shutdown + log error scan.
+    // 7. Clean shutdown + sticky full-session log check across the entire boot.
     let stop2 = harness.stop_strict("final shutdown").map_err(err_msg)?;
-    if !stop2.log_full.contains("bots=disabled") {
-        return Err(err_msg("Startup log missing bots=disabled"));
+    if !stop2.saw_bots_disabled_ready {
+        return Err(err_msg("Restarted boot startup log missing 'l2-server ready: ... bots=disabled'"));
     }
-    if has_log_error(&stop2.log_full) {
+    if let Some(err_line) = stop2.first_error_line {
         return Err(err_msg(format!(
-            "Server log contains error/panic: {}",
-            harness.log_tail()
+            "Restarted boot server log contained error/panic: {err_line}"
         )));
     }
     ctx.pass("clean shutdown with no server log errors", Some(format!("exit={:?}", stop2.exit_code)));

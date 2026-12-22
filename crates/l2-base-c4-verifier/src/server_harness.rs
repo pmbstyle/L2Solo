@@ -61,24 +61,85 @@ botSieges = false\n\
 botParticipation = false\n"
 }
 
-fn append_capped_log(buf: &Arc<Mutex<String>>, bytes: &[u8]) {
+#[derive(Default)]
+struct LogState {
+    tail: String,
+    line_buf: String,
+    saw_bots_disabled_ready: bool,
+    first_error_line: Option<String>,
+}
+
+fn line_has_log_error(line: &str) -> bool {
+    for needle in [
+        "l2-server: failed",
+        "l2-server: shutdown failed",
+        "l2-server: world observer failed",
+        "l2-server: observer server failed",
+        "panicked",
+    ] {
+        if line.contains(needle) {
+            return true;
+        }
+    }
+    line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|tok| tok == "ERROR" || tok == "FATAL")
+}
+
+fn inspect_log_line(state: &mut LogState, line: &str) {
+    if line.contains("l2-server ready: ") && line.contains("bots=disabled") {
+        state.saw_bots_disabled_ready = true;
+    }
+    if state.first_error_line.is_none() && line_has_log_error(line) {
+        let truncated = if line.len() > 400 {
+            let mut end = 400;
+            while end > 0 && !line.is_char_boundary(end) {
+                end -= 1;
+            }
+            &line[..end]
+        } else {
+            line
+        };
+        state.first_error_line = Some(truncated.to_string());
+    }
+}
+
+fn append_capped_log(buf: &Arc<Mutex<LogState>>, bytes: &[u8]) {
     let text = String::from_utf8_lossy(bytes);
     let Ok(mut guard) = buf.lock() else {
         return;
     };
-    guard.push_str(&text);
-    if guard.len() > MAX_LOG_TAIL_BYTES {
-        let mut cut = guard.len() - MAX_LOG_TAIL_BYTES;
-        while cut < guard.len() && !guard.is_char_boundary(cut) {
+    guard.tail.push_str(&text);
+    if guard.tail.len() > MAX_LOG_TAIL_BYTES {
+        let mut cut = guard.tail.len() - MAX_LOG_TAIL_BYTES;
+        while cut < guard.tail.len() && !guard.tail.is_char_boundary(cut) {
             cut += 1;
         }
-        guard.drain(..cut);
+        guard.tail.drain(..cut);
+    }
+    guard.line_buf.push_str(&text);
+    while let Some(pos) = guard.line_buf.find('\n') {
+        let line: String = guard.line_buf.drain(..=pos).collect();
+        inspect_log_line(&mut guard, line.trim_end_matches(&['\r', '\n'][..]));
+    }
+    if guard.line_buf.len() > 8192 {
+        let overflow = std::mem::take(&mut guard.line_buf);
+        inspect_log_line(&mut guard, &overflow);
+    }
+}
+
+fn flush_log_line_buf(buf: &Arc<Mutex<LogState>>) {
+    let Ok(mut guard) = buf.lock() else {
+        return;
+    };
+    if !guard.line_buf.is_empty() {
+        let rem = std::mem::take(&mut guard.line_buf);
+        inspect_log_line(&mut guard, rem.trim_end_matches(&['\r', '\n'][..]));
     }
 }
 
 fn spawn_log_drainer<R: Read + Send + 'static>(
     mut reader: R,
-    sink: Arc<Mutex<String>>,
+    sink: Arc<Mutex<LogState>>,
 ) -> mpsc::Receiver<()> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -89,6 +150,7 @@ fn spawn_log_drainer<R: Read + Send + 'static>(
                 Ok(n) => append_capped_log(&sink, &chunk[..n]),
             }
         }
+        flush_log_line_buf(&sink);
         let _ = tx.send(());
     });
     rx
@@ -122,18 +184,18 @@ fn create_unique_temp_dir(base: &Path, prefix: &str) -> Result<PathBuf, String> 
     ))
 }
 
-fn tail_slice(log: &Arc<Mutex<String>>) -> String {
+fn tail_slice(log: &Arc<Mutex<LogState>>) -> String {
     let Ok(guard) = log.lock() else {
         return String::new();
     };
-    if guard.len() <= LOG_ERROR_TAIL_BYTES {
-        return guard.clone();
+    if guard.tail.len() <= LOG_ERROR_TAIL_BYTES {
+        return guard.tail.clone();
     }
-    let mut start = guard.len() - LOG_ERROR_TAIL_BYTES;
-    while start < guard.len() && !guard.is_char_boundary(start) {
+    let mut start = guard.tail.len() - LOG_ERROR_TAIL_BYTES;
+    while start < guard.tail.len() && !guard.tail.is_char_boundary(start) {
         start += 1;
     }
-    guard[start..].to_string()
+    guard.tail[start..].to_string()
 }
 
 fn wait_for_exit(child: &mut Child, timeout: Duration) -> bool {
@@ -191,6 +253,8 @@ pub struct ServerExitStatus {
     pub exit_code: Option<i32>,
     pub clean: bool,
     pub log_full: String,
+    pub saw_bots_disabled_ready: bool,
+    pub first_error_line: Option<String>,
 }
 
 /// Managed isolated `l2-server` child process with ephemeral ports and fresh SQLite DB.
@@ -202,7 +266,7 @@ pub struct ServerExitStatus {
 pub struct ServerHarness {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
-    log_buf: Arc<Mutex<String>>,
+    log_buf: Arc<Mutex<LogState>>,
     stdout_done: Option<mpsc::Receiver<()>>,
     stderr_done: Option<mpsc::Receiver<()>>,
     temp_dir: Option<PathBuf>,
@@ -287,7 +351,7 @@ impl ServerHarness {
         let mut harness = Self {
             child: None,
             stdin: None,
-            log_buf: Arc::new(Mutex::new(String::new())),
+            log_buf: Arc::new(Mutex::new(LogState::default())),
             stdout_done: None,
             stderr_done: None,
             temp_dir: Some(temp_dir),
@@ -314,6 +378,7 @@ impl ServerHarness {
         self.game_port = 0;
         self.observer_port = 0;
         self.server_pid = None;
+        self.log_buf = Arc::new(Mutex::new(LogState::default()));
 
         let mut cmd = Command::new(&self.binary_path);
         cmd.current_dir(&self.repo_root)
@@ -441,10 +506,18 @@ impl ServerHarness {
             };
             let _ = done.recv_timeout(remaining);
         }
+        flush_log_line_buf(&self.log_buf);
+        let (saw_bots_disabled_ready, first_error_line) = self
+            .log_buf
+            .lock()
+            .map(|g| (g.saw_bots_disabled_ready, g.first_error_line.clone()))
+            .unwrap_or((false, None));
         ServerExitStatus {
             exit_code,
             clean,
             log_full: self.log_full(),
+            saw_bots_disabled_ready,
+            first_error_line,
         }
     }
 
@@ -473,14 +546,29 @@ impl ServerHarness {
     pub fn log_full(&self) -> String {
         self.log_buf
             .lock()
-            .map(|g| g.clone())
+            .map(|g| g.tail.clone())
             .unwrap_or_default()
     }
 
-    /// Clears captured logs.
+    /// Sticky full-session check across all lines of the current boot (even past 128 KiB).
+    pub fn saw_bots_disabled_ready(&self) -> bool {
+        self.log_buf
+            .lock()
+            .is_ok_and(|g| g.saw_bots_disabled_ready)
+    }
+
+    /// Sticky first error/panic line seen across all lines of the current boot (even past 128 KiB).
+    pub fn first_error_line(&self) -> Option<String> {
+        self.log_buf
+            .lock()
+            .ok()
+            .and_then(|g| g.first_error_line.clone())
+    }
+
+    /// Clears captured logs and sticky flags for the current boot.
     pub fn clear_logs(&self) {
         if let Ok(mut guard) = self.log_buf.lock() {
-            guard.clear();
+            *guard = LogState::default();
         }
     }
 

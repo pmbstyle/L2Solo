@@ -551,48 +551,57 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         if notes.is_empty() {
             if let Some(expect_q) = chk.quest_link_opens {
                 let s = client.next_seq();
-                let _ = client.bypass(&format!("html {}-quest", chk.id));
+                if let Err(e) = client.bypass(&format!("html {}-quest", chk.id)) {
+                    notes.push(e);
+                } else {
+                    match client.wait_packet(s, timeout, |p| p.opcode == Some(0x0f)) {
+                        Ok(pkt) => {
+                            let qhtml = decode_npc_html_message(&pkt.body)
+                                .map(|m| m.html.to_ascii_lowercase())
+                                .unwrap_or_default();
+                            if !qhtml.contains(&expect_q.to_ascii_lowercase()) {
+                                notes.push(format!("positive control failed: QuestLink missing \"{expect_q}\""));
+                            }
+                        }
+                        Err(e) => notes.push(e),
+                    }
+                }
+            }
+        }
+        if notes.is_empty() && chk.test_noquest_control {
+            let s = client.next_seq();
+            if let Err(e) = client.bypass(&format!("html {}-quest", chk.id)) {
+                notes.push(e);
+            } else {
                 match client.wait_packet(s, timeout, |p| p.opcode == Some(0x0f)) {
                     Ok(pkt) => {
                         let qhtml = decode_npc_html_message(&pkt.body)
                             .map(|m| m.html.to_ascii_lowercase())
                             .unwrap_or_default();
-                        if !qhtml.contains(&expect_q.to_ascii_lowercase()) {
-                            notes.push(format!("positive control failed: QuestLink missing \"{expect_q}\""));
+                        if !NOQUEST_MARKERS.iter().any(|m| qhtml.contains(m)) {
+                            notes.push("positive control failed: explicit QuestLink did not emit noquest".to_string());
                         }
                     }
                     Err(e) => notes.push(e),
                 }
             }
         }
-        if notes.is_empty() && chk.test_noquest_control {
-            let s = client.next_seq();
-            let _ = client.bypass(&format!("html {}-quest", chk.id));
-            match client.wait_packet(s, timeout, |p| p.opcode == Some(0x0f)) {
-                Ok(pkt) => {
-                    let qhtml = decode_npc_html_message(&pkt.body)
-                        .map(|m| m.html.to_ascii_lowercase())
-                        .unwrap_or_default();
-                    if !NOQUEST_MARKERS.iter().any(|m| qhtml.contains(m)) {
-                        notes.push("positive control failed: explicit QuestLink did not emit noquest".to_string());
-                    }
-                }
-                Err(e) => notes.push(e),
-            }
-        }
         if notes.is_empty() && chk.test_refusal_control {
             let s = client.next_seq();
-            let _ = client.bypass(&format!("html {}-quest", chk.id));
-            match client.wait_packet(s, timeout, |p| p.opcode == Some(0x0f)) {
-                Ok(pkt) => {
-                    let qhtml = decode_npc_html_message(&pkt.body)
-                        .map(|m| m.html.to_ascii_lowercase())
-                        .unwrap_or_default();
-                    if !QUEST_REFUSAL_MARKERS.iter().any(|m| qhtml.contains(m)) {
-                        notes.push("positive control failed: explicit QuestLink did not emit refusal".to_string());
+            if let Err(e) = client.bypass(&format!("html {}-quest", chk.id)) {
+                notes.push(e);
+            } else {
+                match client.wait_packet(s, timeout, |p| p.opcode == Some(0x0f)) {
+                    Ok(pkt) => {
+                        let qhtml = decode_npc_html_message(&pkt.body)
+                            .map(|m| m.html.to_ascii_lowercase())
+                            .unwrap_or_default();
+                        if !QUEST_REFUSAL_MARKERS.iter().any(|m| qhtml.contains(m)) {
+                            notes.push("positive control failed: explicit QuestLink did not emit refusal".to_string());
+                        }
                     }
+                    Err(e) => notes.push(e),
                 }
-                Err(e) => notes.push(e),
             }
         }
         client.logout_graceful(Duration::from_millis(800));
@@ -603,6 +612,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         }
     }
 
+    harness.stop_strict("final shutdown").map_err(err_msg)?;
     harness.shutdown();
     if !failures.is_empty() {
         return Err(err_msg(format!(

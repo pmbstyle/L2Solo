@@ -226,7 +226,15 @@ pub struct CharProgress {
 }
 
 fn read_real_as_i64(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<i64> {
-    row.get::<_, f64>(idx).map(|v| v.round() as i64)
+    let v: f64 = row.get(idx)?;
+    if !v.is_finite() {
+        return Err(rusqlite::Error::FromSqlConversionFailure(
+            idx,
+            rusqlite::types::Type::Real,
+            format!("non-finite float in column {idx}: {v}").into(),
+        ));
+    }
+    Ok(v.round() as i64)
 }
 
 pub fn get_char_id(db_path: &Path, name: &str) -> Result<i64, String> {
@@ -542,7 +550,7 @@ pub fn wait_for_mob(
     max_dist: f64,
     timeout: Duration,
 ) -> Result<NpcInfoHeader, String> {
-    let deadline = Instant::now() + timeout;
+    let deadline = Instant::now().checked_add(timeout);
     loop {
         let mut dead = exclude_ids.clone();
         for pkt in client.packet_log() {
@@ -575,11 +583,11 @@ pub fn wait_for_mob(
         }
         if let Some((best, _)) = seen
             .into_values()
-            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.object_id.cmp(&b.0.object_id)))
         {
             return Ok(best);
         }
-        if Instant::now() >= deadline {
+        if deadline.is_some_and(|d| Instant::now() >= d) {
             return Err(format!(
                 "No live template {template_id} within {max_dist:.0} units of {:?}",
                 client.actor_loc()

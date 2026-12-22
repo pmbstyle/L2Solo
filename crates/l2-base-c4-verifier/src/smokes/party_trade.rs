@@ -196,12 +196,18 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     insert_item(&db_path, id_t2, LESSER_HEALING_POTION_ID, "Lesser Healing Potion", 5, false, 0).map_err(|e| with_tail(e, &harness))?;
 
     // --- 1. Party lifecycle ---
-    let (mut a, _) = login_and_read(port, "headless_1", true, 700, timeout).map_err(|e| with_tail(e, &harness))?;
+    let (mut a, a_ui) = login_and_read(port, "headless_1", true, 700, timeout).map_err(|e| with_tail(e, &harness))?;
     let (mut b, _) = login_and_read(port, "headless_2", true, 700, timeout).map_err(|e| with_tail(e, &harness))?;
     let (mut c, _) = login_and_read(port, "headless_3", true, 700, timeout).map_err(|e| with_tail(e, &harness))?;
     let a_id = id_p1 as i32;
     let b_id = id_p2 as i32;
     let c_id = id_p3 as i32;
+    if a_ui.object_id != Some(a_id) {
+        return Err(with_tail(
+            format!("PartyOne actor_id mismatch: expected {a_id}, got {:?}", a_ui.object_id),
+            &harness,
+        ));
+    }
     a.pump(Duration::from_millis(600));
     b.pump(Duration::from_millis(300));
     c.pump(Duration::from_millis(300));
@@ -470,7 +476,34 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         .map_err(|e| with_tail(e, &harness))?;
     let _ = wait_for_char_progress(&db_path, "PartyTwo", Duration::from_secs(8), |r| r.exp == 18 && r.sp == 1)
         .map_err(|e| with_tail(e, &harness))?;
-    ctx.pass("party of 2 (level 1) kills Gremlin: each gets 18 EXP / 1 SP (C4 v2.1 floor)", None);
+    let a_post: Vec<_> = a.packets_from(seq_ka1).cloned().collect();
+    let b_post: Vec<_> = b_back.packets_from(seq_kb1).cloned().collect();
+    let a_ui_post = crate::smokes::latest_user_info(&a_post)
+        .ok_or_else(|| with_tail("PartyOne missing refreshed UserInfo after party kill", &harness))?.1;
+    let b_ui_post = crate::smokes::latest_user_info(&b_post)
+        .ok_or_else(|| with_tail("PartyTwo missing refreshed UserInfo after party kill", &harness))?.1;
+    if (a_ui_post.level, a_ui_post.exp, a_ui_post.sp) != (Some(1), Some(18), Some(1))
+        || (b_ui_post.level, b_ui_post.exp, b_ui_post.sp) != (Some(1), Some(18), Some(1))
+    {
+        return Err(with_tail(
+            format!(
+                "Party kill UserInfo mismatch: A={:?} B={:?}",
+                (a_ui_post.level, a_ui_post.exp, a_ui_post.sp),
+                (b_ui_post.level, b_ui_post.exp, b_ui_post.sp)
+            ),
+            &harness,
+        ));
+    }
+    let has_su_for = |pkts: &[crate::wire_client::LoggedPacket], obj_id: i32| {
+        pkts.iter().any(|p| {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body).is_ok_and(|su| su.object_id == obj_id)
+        })
+    };
+    if !has_su_for(&a_post, a_id) || !has_su_for(&b_post, b_id) {
+        return Err(with_tail("Party kill missing StatusUpdate(0x0e) for PartyOne or PartyTwo", &harness));
+    }
+    ctx.pass("party of 2 (level 1) kills Gremlin: each gets 18 EXP / 1 SP (C4 v2.1 floor), UserInfo+StatusUpdate, DB rows", None);
 
     // Out-of-range negative control -> solo 29/2.
     teleport(&mut b_back, HUNT_SPOT.0 + FAR_OFFSET, HUNT_SPOT.1, HUNT_SPOT.2)
@@ -489,7 +522,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     }
     let _ = wait_for_char_progress(&db_path, "PartyOne", Duration::from_secs(8), |r| r.exp == 47 && r.sp == 3)
         .map_err(|e| with_tail(e, &harness))?;
-    let b_stay = get_char_progress_by_name(&db_path, "PartyTwo").map_err(|e| with_tail(e, &harness))?.unwrap();
+    let b_stay = get_char_progress_by_name(&db_path, "PartyTwo")
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("PartyTwo DB row missing after out-of-range kill", &harness))?;
     if (b_stay.exp, b_stay.sp) != (18, 1) {
         return Err(with_tail("Out-of-range member DB EXP changed", &harness));
     }
@@ -498,7 +533,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     // Level gap check: level-20 B vs level-1 A.
     teleport(&mut b_back, HUNT_SPOT.0 + 350, HUNT_SPOT.1, HUNT_SPOT.2).map_err(|e| with_tail(e, &harness))?;
     set_level(&mut b_back, 20).map_err(|e| with_tail(e, &harness))?;
-    let b_before_gap = get_char_progress_by_name(&db_path, "PartyTwo").map_err(|e| with_tail(e, &harness))?.unwrap();
+    let b_before_gap = get_char_progress_by_name(&db_path, "PartyTwo")
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("PartyTwo DB row missing before level-gap kill", &harness))?;
     let g3 = wait_for_mob(&mut a, GREMLIN_TEMPLATE_ID, true, &dead_gremlins, 700.0, Duration::from_secs(10))
         .map_err(|e| with_tail(e, &harness))?;
     let seq_ga = a.next_seq();
@@ -512,7 +549,16 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     }
     let _ = wait_for_char_progress(&db_path, "PartyTwo", Duration::from_secs(8), |r| r.exp == b_before_gap.exp + 2)
         .map_err(|e| with_tail(e, &harness))?;
-    ctx.pass("level gap (C4 v2.1): level-1 killer 0/0, level-20 member 2/0", None);
+    let a_after_gap = get_char_progress_by_name(&db_path, "PartyOne")
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("PartyOne DB row missing after level-gap kill", &harness))?;
+    if (a_after_gap.exp, a_after_gap.sp) != (47, 3) {
+        return Err(with_tail(
+            format!("Level-1 killer DB progress drifted during level-gap kill: expected 47/3, got {}/{}", a_after_gap.exp, a_after_gap.sp),
+            &harness,
+        ));
+    }
+    ctx.pass("level gap (C4 v2.1): level-1 killer 0/0 (DB 47/3), level-20 member 2/0", None);
 
     a.logout_graceful(Duration::from_millis(1500));
     b_back.logout_graceful(Duration::from_millis(1500));

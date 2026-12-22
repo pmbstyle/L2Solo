@@ -457,16 +457,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
             let s = decode_social_action(&p.body).ok()?;
             (s.action_id == 15 && s.object_id == killer_id as i32).then_some(p.seq)
         })
-        .or_else(|| {
-            win2.iter().find_map(|p| {
-                if p.opcode != Some(0x2d) {
-                    return None;
-                }
-                let s = decode_social_action(&p.body).ok()?;
-                (s.action_id == 15).then_some(p.seq)
-            })
-        })
-        .ok_or_else(|| with_tail("Level-up kill must emit SocialAction(15)", &harness))?;
+        .ok_or_else(|| {
+            with_tail(
+                format!("Level-up kill must emit SocialAction(15) for killer_id={killer_id}"),
+                &harness,
+            )
+        })?;
     if !(die2.seq < l95[0].0 && l95[0].0 < social_seq && social_seq < l96[0].0) {
         return Err(with_tail("Expected order Die -> 95 -> SocialAction(15) -> 96", &harness));
     }

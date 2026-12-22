@@ -239,7 +239,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         })
         .map_err(|e| with_tail(e, &harness))?;
     let _ = die_to_gremlin(&mut victim, ids.victim as i32, "resurrection victim").map_err(|e| with_tail(e, &harness))?;
-    let db_row = get_char_progress_by_id(&db_path, ids.victim).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let db_row = get_char_progress_by_id(&db_path, ids.victim)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing victim DB row after death", &harness))?;
     let dr = death_row(&db_path, ids.victim).map_err(|e| with_tail(e, &harness))?.ok_or_else(|| with_tail("Missing pending death row", &harness))?;
     if (db_row.level, db_row.exp) != (10, VICTIM_AFTER_DEATH_EXP)
         || !dr.pending
@@ -263,8 +265,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         .map_err(|e| with_tail(e, &harness))?;
     victim.pump(Duration::from_millis(700));
     oracle.pump(Duration::from_millis(700));
-    let db_row = get_char_progress_by_id(&db_path, ids.victim).map_err(|e| with_tail(e, &harness))?.unwrap();
-    let dr = death_row(&db_path, ids.victim).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let db_row = get_char_progress_by_id(&db_path, ids.victim)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing victim DB row after resurrection", &harness))?;
+    let dr = death_row(&db_path, ids.victim)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing death row after resurrection", &harness))?;
     let expected_hp = (db_row.max_hp as f64 * 0.7 + 0.5).floor() as i64;
     let has_social9 = oracle.packets_from(cast_seq).any(|p| {
         p.opcode == Some(0x2d)
@@ -297,8 +303,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         })
         .map_err(|e| with_tail(e, &harness))?;
     victim2.pump(Duration::from_millis(700));
-    let db_row = get_char_progress_by_id(&db_path, ids.victim2).map_err(|e| with_tail(e, &harness))?.unwrap();
-    let dr = death_row(&db_path, ids.victim2).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let db_row = get_char_progress_by_id(&db_path, ids.victim2)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing victim2 DB row after RestartPoint", &harness))?;
+    let dr = death_row(&db_path, ids.victim2)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing victim2 death row after RestartPoint", &harness))?;
     if (db_row.level, db_row.exp) != (10, VICTIM_AFTER_DEATH_EXP)
         || dr.pending
         || dr.resolution_reason.as_deref() != Some("restart_to_town")
@@ -330,7 +340,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     fighter.pump(Duration::from_millis(600));
     let has_361 = !console_messages(fighter.packet_log(), cast_seq, Some(361)).is_empty();
     let msg95 = decode_system_message(&msg95_pkt.body).map_err(|e| with_tail(e.to_string(), &harness))?;
-    let db_row = get_char_progress_by_id(&db_path, ids.overhit).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let db_row = get_char_progress_by_id(&db_path, ids.overhit)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing overhit fighter DB row", &harness))?;
     if !has_361 || msg_int_args(&msg95) != vec![36, 2] || (db_row.level, db_row.exp, db_row.sp) != (1, 36, 2) {
         return Err(with_tail(format!("Overhit kill mismatch: has_361={has_361} msg95={msg95:?} db={db_row:?}"), &harness));
     }
@@ -385,7 +397,17 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
             return Err(with_tail(format!("Level 15 skill {id} expected {lv}"), &harness));
         }
     }
-    let hero_db = get_char_progress_by_id(&db_path, ids.quest).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let hero_db = get_char_progress_by_id(&db_path, ids.quest)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing Q303 hero DB row", &harness))?;
+    let hero_ui_post = latest_user_info(hero.packet_log())
+        .ok_or_else(|| with_tail("Missing Q303 hero UserInfo after turn-in", &harness))?.1;
+    if (hero_ui_post.level, hero_ui_post.exp) != (Some(15), Some(313_500)) {
+        return Err(with_tail(
+            format!("Q303 hero UserInfo mismatch: expected 15/313500, got {:?}/{:?}", hero_ui_post.level, hero_ui_post.exp),
+            &harness,
+        ));
+    }
     if (hero_db.level, hero_db.exp) != (15, 313_500)
         || hero_db.hp != hero_db.max_hp
         || hero_db.mp != hero_db.max_mp
@@ -399,7 +421,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
 
     // 6. Scripted quest Q003 over real TCP.
     let (mut de, _) = login_and_read(port, "dq_scripted_1", true, 900, timeout).map_err(|e| with_tail(e, &harness))?;
-    let de_before = get_char_progress_by_id(&db_path, ids.scripted).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let de_before = get_char_progress_by_id(&db_path, ids.scripted)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing scripted Q003 DB row before accept", &harness))?;
     let adena_before = query_item_amount(&db_path, ids.scripted, ADENA).map_err(|e| with_tail(e, &harness))?;
     let talloth = wait_for_mob(&mut de, TALLOTH, false, &HashSet::new(), 900.0, Duration::from_secs(9))
         .map_err(|e| with_tail(e, &harness))?;
@@ -427,10 +451,11 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
                 |r| r.get(0),
             )
             .map_err(|e| with_tail(e.to_string(), &harness))?;
-        let mut v: Value = serde_json::from_str(&raw).unwrap_or_else(|_| Value::Object(Default::default()));
-        if let Some(obj) = v.as_object_mut() {
-            obj.insert("cond".to_string(), Value::String("2".to_string()));
-        }
+        let mut v: Value = serde_json::from_str(&raw)
+            .map_err(|e| with_tail(format!("Malformed Q003 variables JSON '{raw}': {e}"), &harness))?;
+        let obj = v.as_object_mut()
+            .ok_or_else(|| with_tail(format!("Q003 variables JSON is not an object: '{raw}'"), &harness))?;
+        obj.insert("cond".to_string(), Value::String("2".to_string()));
         conn.execute(
             "UPDATE character_quests SET variables = ?1 WHERE characterId = ?2 AND questId = 3",
             params![v.to_string(), ids.scripted],
@@ -451,7 +476,9 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
         return Err(with_tail(format!("Q003 completion HTML mismatch: {dhtml}"), &harness));
     }
     de2.pump(Duration::from_millis(500));
-    let de_after = get_char_progress_by_id(&db_path, ids.scripted).map_err(|e| with_tail(e, &harness))?.unwrap();
+    let de_after = get_char_progress_by_id(&db_path, ids.scripted)
+        .map_err(|e| with_tail(e, &harness))?
+        .ok_or_else(|| with_tail("Missing scripted Q003 DB row after completion", &harness))?;
     let adena_after = query_item_amount(&db_path, ids.scripted, ADENA).map_err(|e| with_tail(e, &harness))?;
     let scroll_amt = query_item_amount(&db_path, ids.scripted, ENCHANT_ARMOR_D).map_err(|e| with_tail(e, &harness))?;
     let q3_state: Option<String> = open_db(&db_path)
@@ -473,6 +500,7 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     de2.logout_graceful(Duration::from_millis(1500));
     ctx.pass("scripted Q003 live TCP: accept -> QuestList -> relogin -> complete -> item 956, 0 Adena / 0 EXP", None);
 
+    let _ = harness.stop_strict("final shutdown").map_err(err_msg)?;
     harness.shutdown();
     Ok(())
 }

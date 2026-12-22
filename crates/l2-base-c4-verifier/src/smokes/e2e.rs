@@ -81,7 +81,11 @@ fn talk_and_bypass(
     client.action(npc.object_id, spot.0, spot.1, spot.2, false)?;
     client.pump(Duration::from_millis(80));
     client.action(npc.object_id, spot.0, spot.1, spot.2, false)?;
-    let _ = client.wait_packet(hseq, timeout, |p| p.opcode == Some(0x0f));
+    if let Err(err) = client.wait_packet(hseq, timeout, |p| p.opcode == Some(0x0f)) {
+        if !err.starts_with("Timed out waiting for matching packet") {
+            return Err(err);
+        }
+    }
     let seq = client.next_seq();
     client.bypass(cmd)?;
     let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
@@ -107,10 +111,18 @@ fn siege_registrations_len(db_path: &Path) -> Result<usize, String> {
     let Some(s) = raw else {
         return Ok(0);
     };
-    let v: Value = serde_json::from_str(&s).unwrap_or(Value::Null);
-    Ok(v.get("registrations")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len))
+    let v: Value = serde_json::from_str(&s)
+        .map_err(|e| format!("Malformed castle_sieges.state JSON: {e}"))?;
+    let obj = v
+        .as_object()
+        .ok_or_else(|| "castle_sieges.state JSON must be an object".to_string())?;
+    let regs = obj
+        .get("registrations")
+        .ok_or_else(|| "castle_sieges.state JSON missing 'registrations' key".to_string())?;
+    let arr = regs
+        .as_array()
+        .ok_or_else(|| "castle_sieges.state.registrations must be an array".to_string())?;
+    Ok(arr.len())
 }
 
 pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
@@ -293,7 +305,11 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     c1.use_item(a_scroll).map_err(|e| with_tail(e, &harness))?;
     c1.pump(Duration::from_millis(100));
     c1.enchant_item(hero_weapon_oid).map_err(|e| with_tail(e, &harness))?;
-    let _ = c1.wait_packet(eseq, timeout, |p| matches!(p.opcode, Some(0x81 | 0x25 | 0x64)));
+    if let Err(err) = c1.wait_packet(eseq, timeout, |p| matches!(p.opcode, Some(0x81 | 0x25 | 0x64))) {
+        if !err.starts_with("Timed out waiting for matching packet") {
+            return Err(with_tail(err, &harness));
+        }
+    }
     let hw_enc: i64 = open_db(&db_path)
         .map_err(|e| with_tail(e, &harness))?
         .query_row("SELECT enchant FROM items WHERE id = ?1", params![hero_weapon_oid], |r| r.get(0))
@@ -383,7 +399,12 @@ pub fn run(config: &SmokeConfig, ctx: &mut SuiteCtx) -> SmokeResult {
     let (mut c1, _) = login_and_read(port, "headless_1", true, 300, timeout).map_err(|e| with_tail(e, &harness))?;
     let herald = wait_for_mob(&mut c1, GLUDIO_HERALD_ID, false, &HashSet::new(), 5000.0, timeout).map_err(|e| with_tail(e, &harness))?;
     let st = talk_and_bypass(&mut c1, &herald, HERALD_SPOT, "castle-siege status", timeout).map_err(|e| with_tail(e, &harness))?;
-    if !contains_any_ci(&st, &["headlessclane2e"]) || !contains_any_ci(&st, &["your registration"]) {
+    let st_lower = st.to_ascii_lowercase();
+    let has_attack_reg = st_lower
+        .split("your registration:")
+        .nth(1)
+        .is_some_and(|rest| rest.trim_start().starts_with("attack"));
+    if !st_lower.contains("headlessclane2e") || !has_attack_reg {
         return Err(with_tail("Siege registration did not persist across restart", &harness));
     }
     c1.logout_graceful(Duration::from_millis(1200));
