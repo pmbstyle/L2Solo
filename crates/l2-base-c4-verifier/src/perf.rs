@@ -142,6 +142,8 @@ pub fn validate_perf_snapshot(snapshot: &Value) -> PerfValidation {
     }
 }
 
+const MAX_HTTP_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
 fn find_header_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n")
 }
@@ -156,10 +158,19 @@ fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, String> {
         let size_line = std::str::from_utf8(&raw[pos..pos + rel_crlf])
             .map_err(|e| format!("Invalid UTF-8 chunk size: {e}"))?;
         let size_hex = size_line.split(';').next().unwrap_or("").trim();
+        if size_hex.is_empty() || size_hex.starts_with('+') || !size_hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("Invalid chunk size '{size_hex}'"));
+        }
         let size = usize::from_str_radix(size_hex, 16)
             .map_err(|e| format!("Invalid chunk size '{size_hex}': {e}"))?;
-        pos += rel_crlf + 2;
+        pos = pos
+            .checked_add(rel_crlf)
+            .and_then(|p| p.checked_add(2))
+            .ok_or_else(|| "Chunk offset overflow".to_string())?;
         if size == 0 {
+            if raw.get(pos..pos.saturating_add(2)) != Some(b"\r\n") {
+                return Err("Malformed chunked response: missing final CRLF terminator".to_string());
+            }
             break;
         }
         let end = pos
@@ -170,10 +181,13 @@ fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, String> {
         }
         out.extend_from_slice(&raw[pos..end]);
         pos = end;
-        if raw.get(pos..pos + 2) != Some(b"\r\n") {
+        let next_pos = pos
+            .checked_add(2)
+            .ok_or_else(|| "Chunk offset overflow".to_string())?;
+        if raw.get(pos..next_pos) != Some(b"\r\n") {
             return Err("Malformed chunked response: missing trailing CRLF".to_string());
         }
-        pos += 2;
+        pos = next_pos;
     }
     Ok(out)
 }
@@ -251,9 +265,15 @@ pub fn http_get_local(port: u16, path: &str, timeout: Duration) -> Result<(u16, 
     let _ = stream.flush();
 
     let mut raw = Vec::new();
-    stream
+    let mut limited = stream.take((MAX_HTTP_RESPONSE_BYTES as u64) + 1);
+    limited
         .read_to_end(&mut raw)
         .map_err(|e| format!("Failed to read HTTP response for {path}: {e}"))?;
+    if raw.len() > MAX_HTTP_RESPONSE_BYTES {
+        return Err(format!(
+            "HTTP response for {path} exceeded {MAX_HTTP_RESPONSE_BYTES} bytes"
+        ));
+    }
     parse_http_response(&raw)
 }
 
@@ -279,15 +299,21 @@ pub fn run_isolated_perf_probe(
     thread::sleep(Duration::from_millis(observe_ms));
     let observer_port = harness.observer_port();
     let fetch_res = http_get_local(observer_port, "/observer/api/perf", Duration::from_secs(5));
+    let log_tail = harness.log_tail();
     harness.shutdown();
 
     let (status_code, body) = match fetch_res {
         Ok(pair) => pair,
         Err(err) => {
+            let msg = if log_tail.is_empty() {
+                err
+            } else {
+                format!("{err} (server log tail: {log_tail})")
+            };
             return LivePerfResult {
                 status: "FAIL".to_string(),
                 reason: None,
-                errors: vec![err],
+                errors: vec![msg],
                 metrics: None,
                 observe_ms: Some(observe_ms),
             };

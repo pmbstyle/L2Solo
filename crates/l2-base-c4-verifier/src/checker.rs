@@ -162,9 +162,16 @@ pub struct FormalChecksResult {
     pub tla: Vec<FormalCheckResult>,
 }
 
-/// Captures the current process environment as a `HashMap`.
+/// Captures the current process environment as a `HashMap` (lossy for non-UTF-8 entries).
 pub fn current_env_map() -> HashMap<String, String> {
-    std::env::vars().collect()
+    std::env::vars_os()
+        .map(|(k, v)| {
+            (
+                k.to_string_lossy().into_owned(),
+                v.to_string_lossy().into_owned(),
+            )
+        })
+        .collect()
 }
 
 fn resolve_against(cwd: &Path, raw: &str) -> PathBuf {
@@ -720,15 +727,78 @@ pub fn evaluate_formal_status(input: &FormalStatusInput<'_>) -> FormalCheckResul
     }
 }
 
-fn read_all_string<R: Read + Send + 'static>(mut reader: R) -> thread::JoinHandle<String> {
+const MAX_BUFFER_BYTES: usize = 32 * 1024 * 1024;
+
+fn read_capped_string<R: Read + Send + 'static>(
+    mut reader: R,
+) -> thread::JoinHandle<(String, Option<String>)> {
     thread::spawn(move || {
         let mut buf = Vec::new();
-        let _ = reader.read_to_end(&mut buf);
-        String::from_utf8_lossy(&buf).into_owned()
+        let mut chunk = [0u8; 8192];
+        let mut truncated = false;
+        let mut read_err = None;
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let remaining = MAX_BUFFER_BYTES.saturating_sub(buf.len());
+                    if remaining > 0 {
+                        let take = n.min(remaining);
+                        buf.extend_from_slice(&chunk[..take]);
+                        if take < n {
+                            truncated = true;
+                        }
+                    } else {
+                        truncated = true;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    read_err = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        let mut text = String::from_utf8_lossy(&buf).into_owned();
+        if truncated {
+            text.push_str("\n[output truncated at 32 MiB]");
+        }
+        (text, read_err)
     })
 }
 
-/// Runs a subprocess synchronously with captured stdout/stderr and a hard timeout.
+#[cfg(unix)]
+fn kill_process_group(pid: u32, force: bool) {
+    let sig = if force { "-KILL" } else { "-TERM" };
+    let target = format!("-{pid}");
+    let _ = Command::new("kill")
+        .args([sig, &target])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(unix))]
+fn kill_process_group(_pid: u32, _force: bool) {}
+
+fn terminate_child_and_group(child: &mut std::process::Child) -> Option<std::process::ExitStatus> {
+    let pid = child.id();
+    kill_process_group(pid, false);
+    let term_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < term_deadline {
+        match child.try_wait() {
+            Ok(Some(st)) => return Some(st),
+            Ok(None) => thread::sleep(Duration::from_millis(25)),
+            Err(_) => break,
+        }
+    }
+    kill_process_group(pid, true);
+    let _ = child.kill();
+    child.wait().ok()
+}
+
+/// Runs a subprocess synchronously with captured stdout/stderr (capped at 32 MiB) and a hard timeout.
 pub fn run_command_sync(
     cmd: &str,
     args: &[String],
@@ -740,10 +810,16 @@ pub fn run_command_sync(
     command
         .args(args)
         .current_dir(cwd)
+        .env_clear()
         .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
 
     let mut child = match command.spawn() {
         Ok(c) => c,
@@ -761,32 +837,41 @@ pub fn run_command_sync(
         }
     };
 
-    let stdout_thread = child.stdout.take().map(read_all_string);
-    let stderr_thread = child.stderr.take().map(read_all_string);
+    let stdout_thread = child.stdout.take().map(read_capped_string);
+    let stderr_thread = child.stderr.take().map(read_capped_string);
 
     let deadline = Instant::now() + timeout;
     let mut timed_out = false;
+    let mut wait_err: Option<String> = None;
     let status = loop {
         match child.try_wait() {
             Ok(Some(st)) => break Some(st),
             Ok(None) => {
                 if Instant::now() >= deadline {
                     timed_out = true;
-                    let _ = child.kill();
-                    break child.wait().ok();
+                    break terminate_child_and_group(&mut child);
                 }
                 thread::sleep(Duration::from_millis(50));
             }
-            Err(_) => break None,
+            Err(err) => {
+                wait_err = Some(format!("Failed waiting on child process: {err}"));
+                break terminate_child_and_group(&mut child);
+            }
         }
     };
 
-    let stdout = stdout_thread
+    let (stdout, stdout_err) = stdout_thread
         .and_then(|h| h.join().ok())
         .unwrap_or_default();
-    let mut stderr = stderr_thread
+    let (mut stderr, stderr_err) = stderr_thread
         .and_then(|h| h.join().ok())
         .unwrap_or_default();
+    for extra in [wait_err, stdout_err.map(|e| format!("stdout read error: {e}")), stderr_err.map(|e| format!("stderr read error: {e}"))].into_iter().flatten() {
+        if !stderr.is_empty() {
+            stderr.push('\n');
+        }
+        stderr.push_str(&extra);
+    }
     if timed_out {
         if !stderr.is_empty() {
             stderr.push('\n');
@@ -1122,11 +1207,18 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
 
     let proto_src_dir = repo_root.join("crates").join("l2-c4-protocol").join("src");
     let proto_rs_files = list_files_recursive(&proto_src_dir, &|_, name| name.ends_with(".rs"));
-    let has_kani_harness = proto_rs_files.iter().any(|p| {
-        fs::read_to_string(p)
-            .map(|c| c.contains("#[cfg(kani)]") || c.contains("kani::proof"))
-            .unwrap_or(false)
-    });
+    let mut unreadable_rs = Vec::new();
+    let mut has_kani_harness = false;
+    for p in &proto_rs_files {
+        match fs::read_to_string(p) {
+            Ok(c) => {
+                if c.contains("#[cfg(kani)]") || c.contains("kani::proof") {
+                    has_kani_harness = true;
+                }
+            }
+            Err(err) => unreadable_rs.push(format!("{}: {err}", rel_path_string(repo_root, p))),
+        }
+    }
     let kani_mutations =
         list_files_recursive(&proto_src_dir, &|_, name| name.ends_with(".mutations"));
 
@@ -1182,24 +1274,22 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
         }
     }
 
-    let kani_check = if skip_formal || !skill_dir_exists || !kani_script_exists || !has_kani_harness
+    let kani_check = if !unreadable_rs.is_empty() {
+        FormalCheckResult {
+            name: "kani:crates/l2-c4-protocol".to_string(),
+            status: "FAIL".to_string(),
+            reason: format!(
+                "Failed to read protocol source file(s): {}",
+                unreadable_rs.join("; ")
+            ),
+            summary: None,
+            exit_code: None,
+        }
+    } else if let Some(script_path) = kani_script
+        .as_ref()
+        .filter(|_| !skip_formal && skill_dir_exists && kani_script_exists && has_kani_harness)
     {
-        evaluate_formal_status(&FormalStatusInput {
-            name: "kani:crates/l2-c4-protocol",
-            skill_dir_exists,
-            missing_skill_reason: &missing_skill_reason,
-            scripts_present: kani_script_exists,
-            skip_formal,
-            target_found: has_kani_harness,
-            target_reason: Some("No #[cfg(kani)] harnesses found in crates/l2-c4-protocol/src"),
-            run_result: None,
-        })
-    } else {
-        let script = kani_script
-            .as_ref()
-            .expect("checked kani_script_exists")
-            .to_string_lossy()
-            .into_owned();
+        let script = script_path.to_string_lossy().into_owned();
         let args = vec![script, "crates/l2-c4-protocol".to_string()];
         let res = run_command_sync("bash", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
         evaluate_formal_status(&FormalStatusInput {
@@ -1211,6 +1301,17 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
             target_found: true,
             target_reason: None,
             run_result: Some(&res),
+        })
+    } else {
+        evaluate_formal_status(&FormalStatusInput {
+            name: "kani:crates/l2-c4-protocol",
+            skill_dir_exists,
+            missing_skill_reason: &missing_skill_reason,
+            scripts_present: kani_script_exists,
+            skip_formal,
+            target_found: has_kani_harness,
+            target_reason: Some("No #[cfg(kani)] harnesses found in crates/l2-c4-protocol/src"),
+            run_result: None,
         })
     };
 
@@ -1229,23 +1330,11 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
     } else {
         for mut_file in &kani_mutations {
             let name = format!("kani-mutations:{}", rel_path_string(repo_root, mut_file));
-            if skip_formal || !skill_dir_exists || !mutate_script_exists || !has_python3 {
-                kani_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: mutate_script_exists,
-                    skip_formal,
-                    target_found: has_python3,
-                    target_reason: Some("python3 not available on PATH for mutate.py"),
-                    run_result: None,
-                }));
-            } else {
-                let script = mutate_script
-                    .as_ref()
-                    .expect("checked mutate_script_exists")
-                    .to_string_lossy()
-                    .into_owned();
+            if let Some(script_path) = mutate_script
+                .as_ref()
+                .filter(|_| !skip_formal && skill_dir_exists && mutate_script_exists && has_python3)
+            {
+                let script = script_path.to_string_lossy().into_owned();
                 let args = vec![script, mut_file.to_string_lossy().into_owned()];
                 let res =
                     run_command_sync("python3", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
@@ -1258,6 +1347,17 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                     target_found: true,
                     target_reason: None,
                     run_result: Some(&res),
+                }));
+            } else {
+                kani_results.push(evaluate_formal_status(&FormalStatusInput {
+                    name: &name,
+                    skill_dir_exists,
+                    missing_skill_reason: &missing_skill_reason,
+                    scripts_present: mutate_script_exists,
+                    skip_formal,
+                    target_found: has_python3,
+                    target_reason: Some("python3 not available on PATH for mutate.py"),
+                    run_result: None,
                 }));
             }
         }
@@ -1278,23 +1378,11 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
     } else {
         for matrix_file in &tla_matrices {
             let name = format!("tla:{}", rel_path_string(repo_root, matrix_file));
-            if skip_formal || !skill_dir_exists || !tlc_script_exists {
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: tlc_script_exists,
-                    skip_formal,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: None,
-                }));
-            } else {
-                let script = tlc_script
-                    .as_ref()
-                    .expect("checked tlc_script_exists")
-                    .to_string_lossy()
-                    .into_owned();
+            if let Some(script_path) = tlc_script
+                .as_ref()
+                .filter(|_| !skip_formal && skill_dir_exists && tlc_script_exists)
+            {
+                let script = script_path.to_string_lossy().into_owned();
                 let args = vec![script, matrix_file.to_string_lossy().into_owned()];
                 let res =
                     run_command_sync("bash", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
@@ -1307,6 +1395,17 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                     target_found: true,
                     target_reason: None,
                     run_result: Some(&res),
+                }));
+            } else {
+                tla_results.push(evaluate_formal_status(&FormalStatusInput {
+                    name: &name,
+                    skill_dir_exists,
+                    missing_skill_reason: &missing_skill_reason,
+                    scripts_present: tlc_script_exists,
+                    skip_formal,
+                    target_found: true,
+                    target_reason: None,
+                    run_result: None,
                 }));
             }
         }
@@ -1326,23 +1425,11 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
     } else {
         for mut_file in &tla_mutations {
             let name = format!("tla-mutations:{}", rel_path_string(repo_root, mut_file));
-            if skip_formal || !skill_dir_exists || !mutate_script_exists || !has_python3 {
-                tla_results.push(evaluate_formal_status(&FormalStatusInput {
-                    name: &name,
-                    skill_dir_exists,
-                    missing_skill_reason: &missing_skill_reason,
-                    scripts_present: mutate_script_exists,
-                    skip_formal,
-                    target_found: has_python3,
-                    target_reason: Some("python3 not available on PATH for mutate.py"),
-                    run_result: None,
-                }));
-            } else {
-                let script = mutate_script
-                    .as_ref()
-                    .expect("checked mutate_script_exists")
-                    .to_string_lossy()
-                    .into_owned();
+            if let Some(script_path) = mutate_script
+                .as_ref()
+                .filter(|_| !skip_formal && skill_dir_exists && mutate_script_exists && has_python3)
+            {
+                let script = script_path.to_string_lossy().into_owned();
                 let args = vec![script, mut_file.to_string_lossy().into_owned()];
                 let res =
                     run_command_sync("python3", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
@@ -1355,6 +1442,17 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                     target_found: true,
                     target_reason: None,
                     run_result: Some(&res),
+                }));
+            } else {
+                tla_results.push(evaluate_formal_status(&FormalStatusInput {
+                    name: &name,
+                    skill_dir_exists,
+                    missing_skill_reason: &missing_skill_reason,
+                    scripts_present: mutate_script_exists,
+                    skip_formal,
+                    target_found: has_python3,
+                    target_reason: Some("python3 not available on PATH for mutate.py"),
+                    run_result: None,
                 }));
             }
         }

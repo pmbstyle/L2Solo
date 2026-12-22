@@ -50,7 +50,7 @@ fn resolve_repo_root(cwd: &Path) -> PathBuf {
 }
 
 fn write_json_file(path: &Path, json: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create directory {}: {e}", parent.display()))?;
     }
@@ -123,9 +123,14 @@ fn main() -> ExitCode {
             observe_ms: None,
         }
     } else if build.status != "PASS" {
+        let reason = if !build.build_ok {
+            "Skipped because --no-default-features build failed"
+        } else {
+            "Skipped because bot-crate exclusion check failed"
+        };
         LivePerfResult {
             status: "SKIPPED/UNAVAILABLE".to_string(),
-            reason: Some("Skipped because --no-default-features build failed".to_string()),
+            reason: Some(reason.to_string()),
             errors: Vec::new(),
             metrics: None,
             observe_ms: None,

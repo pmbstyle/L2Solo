@@ -136,7 +136,10 @@ fn wait_for_exit(child: &mut Child, timeout: Duration) -> bool {
         match child.try_wait() {
             Ok(Some(_)) => return true,
             Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(_) => return true,
+            Err(_) => {
+                let _ = child.kill();
+                return false;
+            }
         }
     }
     matches!(child.try_wait(), Ok(Some(_)))
@@ -229,6 +232,8 @@ impl ServerHarness {
             ])
             .arg(&ready_file)
             .arg("--exit-on-stdin-eof")
+            .env_clear()
+            .envs(env)
             .env("L2NODE_CONFIG_FILE", &ini_path)
             .env("L2NODE_SHARED_CONFIG_FILE", "")
             .env_remove("L2NODE_WORLD_TIME_SCALE")
@@ -368,5 +373,58 @@ impl ServerHarness {
 impl Drop for ServerHarness {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn spawn_with_env_applies_custom_env_and_sanitizes_overrides() {
+        let base = std::env::temp_dir().join(format!(
+            "l2-harness-env-test-{}-{}",
+            std::process::id(),
+            TMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&base).unwrap();
+        let script = base.join("fake-server.sh");
+        let capture = base.join("captured.env");
+        let script_body = format!(
+            "#!/bin/sh\n\
+             ready=\"\"\n\
+             while [ $# -gt 0 ]; do\n\
+               if [ \"$1\" = \"--ready-file\" ]; then ready=\"$2\"; shift 2; else shift; fi\n\
+             done\n\
+             env > \"{}\"\n\
+             printf '{{\"authPort\":10001,\"gamePort\":10002,\"observerPort\":10003,\"pid\":%s}}\\n' \"$$\" > \"$ready\"\n\
+             cat >/dev/null\n",
+            capture.display()
+        );
+        fs::write(&script, script_body).unwrap();
+        let mut perms = fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script, perms).unwrap();
+
+        let mut env = HashMap::new();
+        env.insert("PATH".to_string(), "/usr/bin:/bin".to_string());
+        env.insert("CUSTOM_HARNESS_MARKER".to_string(), "present_123".to_string());
+        env.insert("L2NODE_WORLD_TIME_SCALE".to_string(), "999".to_string());
+        env.insert("L2NODE_SHARED_CONFIG_FILE".to_string(), "/bad/path".to_string());
+
+        let mut harness =
+            ServerHarness::spawn_with_env(&base, &script, Duration::from_secs(5), &env).unwrap();
+        assert_eq!(harness.auth_port(), 10001);
+        assert_eq!(harness.game_port(), 10002);
+        assert_eq!(harness.observer_port(), 10003);
+        let captured = fs::read_to_string(&capture).unwrap();
+        harness.shutdown();
+
+        assert!(captured.contains("CUSTOM_HARNESS_MARKER=present_123"));
+        assert!(!captured.contains("L2NODE_WORLD_TIME_SCALE="));
+        assert!(captured.contains("L2NODE_SHARED_CONFIG_FILE=\n"));
+        assert!(captured.contains("L2NODE_CONFIG_FILE="));
+        let _ = fs::remove_dir_all(&base);
     }
 }

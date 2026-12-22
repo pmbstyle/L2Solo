@@ -600,26 +600,36 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::checker::check_bot_crate_exclusion_for;
     use crate::perf::parse_http_response;
+    use crate::server_harness::ServerHarness;
     use crate::wire_client::{
         decode_char_info, decode_char_select_info, decode_die, decode_items_list,
         decode_macro_list, decode_npc_html_message, decode_npc_info, decode_revive,
         decode_shortcut_init, decode_status_update, decode_system_message, decode_user_info,
         rsa_encrypt_login_block, rsa_mod_pow_raw, scramble_rsa_modulus, unscramble_rsa_modulus,
-        RSA_MODULUS_BYTES, SysMsgParam,
+        C4WireClient, DecodeError, SysMsgParam, GAME_PROTOCOL_VERSION, LOGIN_PROTOCOL_VERSION,
+        RSA_MODULUS_BYTES,
     };
     use l2_c4_protocol::economy_responses::encode_items_list;
     use l2_c4_protocol::entity_responses::{
         encode_char_info, encode_char_select_info, encode_npc_info, encode_user_info,
         CHAR_INFO_INTS_LEN, CHAR_SELECT_INT_STRIDE, NPC_INFO_INTS_LEN, USER_INFO_INTS_LEN,
     };
+    use l2_c4_protocol::framing::frame_packet;
     use l2_c4_protocol::game_responses::{
-        encode_console_text, encode_die, encode_revive, encode_status_update, ConsoleParam,
+        encode_cipher_init, encode_console_text, encode_die, encode_revive, encode_status_update,
+        ConsoleParam,
     };
     use l2_c4_protocol::social_responses::{
         encode_macro_list, encode_npc_html, encode_shortcut_init, MacroCommandEntry,
         MacroPacketEntry,
     };
+    use l2_c4_protocol::wire::PacketReader;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Duration;
 
     #[test]
     fn selftest_passes_against_workspace_root() {
@@ -663,6 +673,35 @@ mod tests {
         assert_eq!(body, b"missing");
 
         assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nNoHeaderEnd").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel").is_err());
+        assert!(parse_http_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n").is_err());
+    }
+
+    #[test]
+    fn verifier_bot_exclusion_and_extra_negative_controls() {
+        let ok_tree = "l2-base-c4-verifier v0.1.0 (/work/l2-wish-core/x)\n└── l2-c4-protocol v0.1.0\n";
+        assert!(check_bot_crate_exclusion_for(ok_tree, "l2-base-c4-verifier").ok);
+        let dirty_tree = "l2-base-c4-verifier v0.1.0\n└── l2-wish-verified v0.1.0\n";
+        assert!(!check_bot_crate_exclusion_for(dirty_tree, "l2-base-c4-verifier").ok);
+
+        let mut bad_violations = base_valid_conformance();
+        bad_violations["summary"]["blocking"]["violations"] = json!(2);
+        assert!(!parse_conformance_report(&bad_violations, false).ok);
+
+        let mut bad_existing = base_valid_conformance();
+        bad_existing["summary"]["blocking"]["existingTestsPass"] = json!(false);
+        assert!(!parse_conformance_report(&bad_existing, false).ok);
+
+        let neg_lat = json!({
+            "botsEnabled": false,
+            "subsystems": {
+                "bots": { "count": 0 },
+                "tick_total": { "count": 5, "avg_ms": -0.1, "p95_ms": 0.1, "max_ms": "bad" }
+            }
+        });
+        assert!(!validate_perf_snapshot(&neg_lat).ok);
     }
 
     #[test]
@@ -695,6 +734,20 @@ mod tests {
         let scrambled = scramble_rsa_modulus(&modulus);
         assert_ne!(scrambled, modulus);
         assert_eq!(unscramble_rsa_modulus(&scrambled), modulus);
+
+        // Pinned byte-vector control for unscramble_rsa_modulus on sequential bytes.
+        let mut seq = [0u8; RSA_MODULUS_BYTES];
+        for (i, b) in seq.iter_mut().enumerate() {
+            *b = i as u8;
+        }
+        let unscrambled_seq = unscramble_rsa_modulus(&seq);
+        assert_eq!(unscrambled_seq[0..4], [0x40, 0x40, 0x40, 0x40]);
+        assert_eq!(unscrambled_seq[0x0d..0x11], [0x79, 0x7b, 0x79, 0x67]);
+        assert_eq!(unscrambled_seq[0x4d..0x51], [0x40, 0x41, 0x42, 0x43]);
+        assert_eq!(scramble_rsa_modulus(&unscrambled_seq), seq);
+
+        assert_eq!(LOGIN_PROTOCOL_VERSION, 0x0000_C621);
+        assert_eq!(GAME_PROTOCOL_VERSION, 656);
 
         let ct = rsa_encrypt_login_block(&modulus, "headless_1", "secret_pw").unwrap();
         let pt = rsa_mod_pow_raw(&ct, &priv_exp, &modulus).unwrap();
@@ -855,5 +908,109 @@ mod tests {
         let me = ml.entry.unwrap();
         assert_eq!(me.id, 1000);
         assert_eq!(me.commands[0].command, "/useskill Heal");
+
+        // Negative controls: wrong opcode, empty frame, negative count, oversized count, truncated packet.
+        assert_eq!(decode_die(&[]), Err(DecodeError::EmptyFrame));
+        assert!(matches!(
+            decode_die(&encode_revive(1)),
+            Err(DecodeError::UnexpectedOpcode {
+                expected: 0x06,
+                actual: Some(0x07)
+            })
+        ));
+        assert!(matches!(
+            decode_items_list(&[0x1b, 0, 0, 0xff, 0xff]),
+            Err(DecodeError::InvalidCount { count: -1, .. })
+        ));
+        assert!(matches!(
+            decode_status_update(&[0x0e, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0x7f]),
+            Err(DecodeError::InvalidCount { count: 2_147_483_647, .. })
+        ));
+        assert!(matches!(
+            decode_char_select_info(&[0x13, 0xff, 0xff, 0xff, 0x7f]),
+            Err(DecodeError::InvalidCount { count: 2_147_483_647, .. })
+        ));
+        assert!(decode_revive(&[0x07, 1, 2]).is_err());
+    }
+
+    #[test]
+    fn wire_client_sends_game_protocol_656_and_preserves_coalesced_frames() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut len_buf = [0u8; 2];
+            sock.read_exact(&mut len_buf).unwrap();
+            let total = u16::from_le_bytes(len_buf) as usize;
+            let mut body = vec![0u8; total - 2];
+            sock.read_exact(&mut body).unwrap();
+            let mut r = PacketReader::new(&body);
+            assert_eq!(r.opcode(), Some(0x00));
+            assert_eq!(r.read_d().unwrap(), GAME_PROTOCOL_VERSION);
+
+            // Plaintext CipherInit (zero xor key).
+            sock.write_all(&frame_packet(&encode_cipher_init([0u8; 8])).unwrap())
+                .unwrap();
+
+            // Send 3 coalesced packets in one TCP write.
+            let mut batch = Vec::new();
+            batch.extend_from_slice(&frame_packet(&encode_revive(101)).unwrap());
+            batch.extend_from_slice(&frame_packet(&encode_revive(202)).unwrap());
+            batch.extend_from_slice(&frame_packet(&[]).unwrap()); // empty 2-byte frame -> opcode: None
+            sock.write_all(&batch).unwrap();
+            sock.flush().unwrap();
+        });
+
+        let mut client =
+            C4WireClient::connect_game_server("127.0.0.1", port, Duration::from_secs(3)).unwrap();
+        let p1 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        let p2 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        let p3 = client.poll_packet(Duration::from_secs(2)).unwrap().unwrap();
+        assert_eq!(p1.seq, 0);
+        assert_eq!(decode_revive(&p1.body).unwrap().object_id, 101);
+        assert_eq!(p2.seq, 1);
+        assert_eq!(decode_revive(&p2.body).unwrap().object_id, 202);
+        assert_eq!(p3.seq, 2);
+        assert_eq!(p3.opcode, None);
+        server.join().unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires built l2-server release binary (run with -- --ignored)"]
+    fn live_base_server_full_handshake_and_enter_world() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .unwrap();
+        let target_dir = std::env::var("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| root.join("target"));
+        let bin = target_dir.join("release").join("l2-server");
+        let mut harness = ServerHarness::spawn(root, &bin, Duration::from_secs(30)).unwrap();
+        let timeout = Duration::from_secs(10);
+
+        let mut client = C4WireClient::authenticate(
+            "127.0.0.1",
+            harness.auth_port(),
+            Some(harness.game_port()),
+            "headless_1",
+            "testpass123",
+            timeout,
+        )
+        .unwrap();
+        let _lobby = client.wait_char_select(0, timeout).unwrap();
+        let updated = client
+            .create_char("HeadlessOne", 0, 0, 0, 0, 0, 0, timeout)
+            .unwrap();
+        assert_eq!(updated.chars.len(), 1);
+        assert_eq!(updated.chars[0].name, "HeadlessOne");
+
+        let ui = client.enter_world(0, timeout).unwrap();
+        assert_eq!(ui.name, "HeadlessOne");
+        assert!(ui.actor_id > 0);
+        assert!(ui.max_hp > 0);
+
+        client.logout_and_close(timeout).unwrap();
+        harness.shutdown();
     }
 }

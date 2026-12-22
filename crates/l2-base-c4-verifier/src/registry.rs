@@ -17,7 +17,7 @@ pub const REQUIRED_SUBSYSTEM_GROUP_IDS: [&str; 8] = [
     "arena_olympiad_ssq_rift_fishing_epics",
 ];
 
-const VALID_STATUSES: [&str; 3] = ["verified", "partial", "unchecked"];
+const VALID_STATUSES: &str = "verified|partial|unchecked";
 
 /// One subsystem group entry in the Base C4 verification registry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -219,12 +219,10 @@ pub fn validate_subsystem_registry(
             "partial" => counts.partial += 1,
             "unchecked" => counts.unchecked += 1,
             other => {
-                if !VALID_STATUSES.contains(&other) {
-                    errors.push(format!(
-                        "subsystem {} has invalid status: {other}",
-                        item.id
-                    ));
-                }
+                errors.push(format!(
+                    "subsystem {} has invalid status: {other} (expected {VALID_STATUSES})",
+                    item.id
+                ));
             }
         }
         for oracle_path in &item.live_oracles {

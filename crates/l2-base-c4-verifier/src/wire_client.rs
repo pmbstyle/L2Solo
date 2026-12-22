@@ -2,6 +2,7 @@
 //! and `l2-c4-protocol` (`#![forbid(unsafe_code)]`, zero extra crypto crates).
 
 use std::cmp::Ordering;
+use std::fmt;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
@@ -10,18 +11,89 @@ use l2_c4_protocol::crypto::{BlowfishCipher, C4XorCipher};
 use l2_c4_protocol::framing::{frame_packet, unframe_body, TcpStreamFramer};
 use l2_c4_protocol::wire::{PacketReader, PacketWriter, WireError};
 
-/// Standard Lineage 2 Chronicle 4 client protocol version.
-pub const C4_PROTOCOL_VERSION: i32 = 0x0000_C621;
+/// Standard Lineage 2 Chronicle 4 LoginServer (`InitLS`) protocol version.
+pub const LOGIN_PROTOCOL_VERSION: i32 = 0x0000_C621;
+/// Standard Lineage 2 Chronicle 4 GameServer (`ProtocolVersion`) protocol version.
+pub const GAME_PROTOCOL_VERSION: i32 = 656;
 /// Default LoginServer Blowfish key (without trailing NUL).
 pub const DEFAULT_BLOWFISH_KEY: &str = "_;5.]94-31==-%xT!^[$";
 /// Fixed 1024-bit RSA modulus byte length.
 pub const RSA_MODULUS_BYTES: usize = 128;
 /// Standard RSA public exponent (`65537`).
 pub const RSA_PUBLIC_EXPONENT: u32 = 65_537;
+
 const LOGIN_USERNAME_OFFSET: usize = 0x62;
 const LOGIN_PASSWORD_OFFSET: usize = 0x70;
 const MAX_LOGIN_USERNAME_LEN: usize = 14;
 const MAX_LOGIN_PASSWORD_LEN: usize = 16;
+
+/// Error returned by typed C4 server packet decoders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DecodeError {
+    Wire(WireError),
+    EmptyFrame,
+    UnexpectedOpcode { expected: u8, actual: Option<u8> },
+    InvalidCount { field: &'static str, count: i64 },
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Wire(err) => write!(f, "{err}"),
+            Self::EmptyFrame => write!(f, "empty packet frame (missing opcode byte)"),
+            Self::UnexpectedOpcode { expected, actual } => {
+                write!(f, "expected opcode 0x{expected:02x}, got {actual:?}")
+            }
+            Self::InvalidCount { field, count } => {
+                write!(f, "invalid count {count} for field '{field}'")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DecodeError {}
+
+impl From<WireError> for DecodeError {
+    fn from(value: WireError) -> Self {
+        Self::Wire(value)
+    }
+}
+
+fn begin_decode(buf: &[u8], expected_opcode: u8) -> Result<PacketReader<'_>, DecodeError> {
+    let Some(&actual) = buf.first() else {
+        return Err(DecodeError::EmptyFrame);
+    };
+    if actual != expected_opcode {
+        return Err(DecodeError::UnexpectedOpcode {
+            expected: expected_opcode,
+            actual: Some(actual),
+        });
+    }
+    Ok(PacketReader::new(buf))
+}
+
+fn checked_count(
+    raw: i32,
+    field: &'static str,
+    remaining_bytes: usize,
+    min_entry_bytes: usize,
+) -> Result<usize, DecodeError> {
+    if raw < 0 {
+        return Err(DecodeError::InvalidCount {
+            field,
+            count: i64::from(raw),
+        });
+    }
+    let count = raw as usize;
+    let max_possible = remaining_bytes.checked_div(min_entry_bytes).unwrap_or(0);
+    if count > max_possible {
+        return Err(DecodeError::InvalidCount {
+            field,
+            count: i64::from(raw),
+        });
+    }
+    Ok(count)
+}
 
 /// Minimal little-endian `u32`-limb unsigned bigint for raw 1024-bit RSA public-key encryption.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -260,7 +332,8 @@ pub fn rsa_mod_pow_raw(
     let m = BigUint::from_be_bytes(block);
     let e = BigUint::from_be_bytes(exp);
     let n = BigUint::from_be_bytes(modulus);
-    let res = BigUint::mod_pow(&m, &e, &n).ok_or_else(|| "RSA modulus must be non-zero".to_string())?;
+    let res =
+        BigUint::mod_pow(&m, &e, &n).ok_or_else(|| "RSA modulus must be non-zero".to_string())?;
     let bytes = res.to_be_bytes_padded(RSA_MODULUS_BYTES);
     let mut out = [0u8; RSA_MODULUS_BYTES];
     out.copy_from_slice(&bytes[..RSA_MODULUS_BYTES]);
@@ -327,11 +400,14 @@ fn blowfish_send(
     cipher
         .encipher_l2_in_place(&mut body)
         .map_err(|e| format!("Blowfish encrypt failed: {e}"))?;
-    let framed = frame_packet(&body).ok_or_else(|| "Auth packet exceeded frame limit".to_string())?;
+    let framed =
+        frame_packet(&body).ok_or_else(|| "Auth packet exceeded frame limit".to_string())?;
     stream
         .write_all(&framed)
         .map_err(|e| format!("Auth socket write failed: {e}"))?;
-    stream.flush().map_err(|e| format!("Auth socket flush failed: {e}"))
+    stream
+        .flush()
+        .map_err(|e| format!("Auth socket flush failed: {e}"))
 }
 
 fn blowfish_recv(stream: &mut TcpStream, cipher: &BlowfishCipher) -> Result<Vec<u8>, String> {
@@ -356,22 +432,36 @@ pub fn authenticate_login_server(
         .map_err(|e| format!("Invalid auth address {host}:{auth_port}: {e}"))?;
     let mut stream = TcpStream::connect_timeout(&addr, timeout)
         .map_err(|e| format!("Failed connecting to AuthServer {addr}: {e}"))?;
-    let _ = stream.set_nodelay(true);
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
+    stream
+        .set_nodelay(true)
+        .map_err(|e| format!("Failed setting TCP_NODELAY on AuthServer socket: {e}"))?;
+    stream
+        .set_read_timeout(Some(timeout))
+        .map_err(|e| format!("Failed setting read timeout on AuthServer socket: {e}"))?;
+    stream
+        .set_write_timeout(Some(timeout))
+        .map_err(|e| format!("Failed setting write timeout on AuthServer socket: {e}"))?;
 
     let raw_key = format!("{blowfish_key}\0");
-    let cipher = BlowfishCipher::new(raw_key.as_bytes())
-        .map_err(|e| format!("Invalid Blowfish key: {e}"))?;
+    let cipher =
+        BlowfishCipher::new(raw_key.as_bytes()).map_err(|e| format!("Invalid Blowfish key: {e}"))?;
 
     // 1. Plaintext InitLS (0x00)
     let init_ls = read_frame_exact(&mut stream)?;
     if init_ls.first().copied() != Some(0x00) {
-        return Err(format!("Expected InitLS (0x00), got {:?}", init_ls.first()));
+        return Err(format!(
+            "Expected InitLS (0x00), got {:?}",
+            init_ls.first()
+        ));
     }
     let mut r = PacketReader::new(&init_ls);
     let session_id = r.read_d().map_err(|e| format!("InitLS session_id: {e}"))?;
-    let _protocol = r.read_d().map_err(|e| format!("InitLS protocol: {e}"))?;
+    let protocol = r.read_d().map_err(|e| format!("InitLS protocol: {e}"))?;
+    if protocol != LOGIN_PROTOCOL_VERSION {
+        return Err(format!(
+            "Unexpected LoginServer protocol version: expected 0x{LOGIN_PROTOCOL_VERSION:08x}, got 0x{protocol:08x}"
+        ));
+    }
     let scrambled_slice = r
         .read_b(RSA_MODULUS_BYTES)
         .map_err(|e| format!("InitLS modulus: {e}"))?;
@@ -389,7 +479,10 @@ pub fn authenticate_login_server(
     blowfish_send(&mut stream, &cipher, gg.finish(true))?;
     let gg_resp = blowfish_recv(&mut stream, &cipher)?;
     if gg_resp.first().copied() != Some(0x0b) {
-        return Err(format!("Expected AuthGG reply (0x0b), got {:?}", gg_resp.first()));
+        return Err(format!(
+            "Expected AuthGG reply (0x0b), got {:?}",
+            gg_resp.first()
+        ));
     }
 
     // 3. AuthLogin (0x00 -> 0x03 LoginOk / 0x01 LoginFail)
@@ -402,7 +495,9 @@ pub fn authenticate_login_server(
         Some(0x03) => {}
         Some(0x01) => {
             let code = PacketReader::new(&login_resp).read_d().unwrap_or(-1);
-            return Err(format!("LoginServer rejected AuthLogin with LoginFail code {code}"));
+            return Err(format!(
+                "LoginServer rejected AuthLogin with LoginFail code {code}"
+            ));
         }
         other => return Err(format!("Unexpected AuthLogin response opcode: {other:?}")),
     }
@@ -416,7 +511,10 @@ pub fn authenticate_login_server(
     blowfish_send(&mut stream, &cipher, sl_req.finish(true))?;
     let sl_resp = blowfish_recv(&mut stream, &cipher)?;
     if sl_resp.first().copied() != Some(0x04) {
-        return Err(format!("Expected ServerList (0x04), got {:?}", sl_resp.first()));
+        return Err(format!(
+            "Expected ServerList (0x04), got {:?}",
+            sl_resp.first()
+        ));
     }
     let mut sr = PacketReader::new(&sl_resp);
     let count = sr.read_c().map_err(|e| format!("ServerList count: {e}"))?;
@@ -424,7 +522,9 @@ pub fn authenticate_login_server(
     if count == 0 {
         return Err("LoginServer returned empty ServerList".to_string());
     }
-    let server_id = sr.read_c().map_err(|e| format!("ServerList server_id: {e}"))?;
+    let server_id = sr
+        .read_c()
+        .map_err(|e| format!("ServerList server_id: {e}"))?;
     let ip_slice = sr.read_b(4).map_err(|e| format!("ServerList ip: {e}"))?;
     let game_ip = [ip_slice[0], ip_slice[1], ip_slice[2], ip_slice[3]];
     let game_port_i32 = sr.read_d().map_err(|e| format!("ServerList port: {e}"))?;
@@ -446,9 +546,13 @@ pub fn authenticate_login_server(
         }),
         Some(0x06) => {
             let code = PacketReader::new(&gl_resp).read_d().unwrap_or(-1);
-            Err(format!("LoginServer rejected GameLogin with PlayFail code {code}"))
+            Err(format!(
+                "LoginServer rejected GameLogin with PlayFail code {code}"
+            ))
         }
-        other => Err(format!("Unexpected GameLogin response opcode: {other:?}")),
+        other => Err(format!(
+            "Unexpected GameLogin response opcode: {other:?}"
+        )),
     }
 }
 
@@ -456,7 +560,7 @@ pub fn authenticate_login_server(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoggedPacket {
     pub seq: u64,
-    pub opcode: u8,
+    pub opcode: Option<u8>,
     pub body: Vec<u8>,
 }
 
@@ -466,6 +570,7 @@ pub struct C4WireClient {
     framer: TcpStreamFramer,
     cipher: C4XorCipher,
     packet_log: Vec<LoggedPacket>,
+    poll_cursor: usize,
     next_seq: u64,
 }
 
@@ -494,18 +599,28 @@ impl C4WireClient {
     }
 
     /// Connects to a GameServer and performs `ProtocolVersion (0x00)` + `CipherInit (0x00)`.
-    pub fn connect_game_server(host: &str, game_port: u16, timeout: Duration) -> Result<Self, String> {
+    pub fn connect_game_server(
+        host: &str,
+        game_port: u16,
+        timeout: Duration,
+    ) -> Result<Self, String> {
         let addr: SocketAddr = format!("{host}:{game_port}")
             .parse()
             .map_err(|e| format!("Invalid game address {host}:{game_port}: {e}"))?;
         let mut stream = TcpStream::connect_timeout(&addr, timeout)
             .map_err(|e| format!("Failed connecting to GameServer {addr}: {e}"))?;
-        let _ = stream.set_nodelay(true);
-        let _ = stream.set_read_timeout(Some(timeout));
-        let _ = stream.set_write_timeout(Some(timeout));
+        stream
+            .set_nodelay(true)
+            .map_err(|e| format!("Failed setting TCP_NODELAY on GameServer socket: {e}"))?;
+        stream
+            .set_read_timeout(Some(timeout))
+            .map_err(|e| format!("Failed setting read timeout on GameServer socket: {e}"))?;
+        stream
+            .set_write_timeout(Some(timeout))
+            .map_err(|e| format!("Failed setting write timeout on GameServer socket: {e}"))?;
 
         let mut pv = PacketWriter::new(0x00);
-        pv.write_d(C4_PROTOCOL_VERSION);
+        pv.write_d(GAME_PROTOCOL_VERSION);
         let pv_framed = frame_packet(&pv.finish(true))
             .ok_or_else(|| "ProtocolVersion exceeded frame limit".to_string())?;
         stream
@@ -517,7 +632,11 @@ impl C4WireClient {
 
         let init_body = read_frame_exact(&mut stream)?;
         if init_body.first().copied() != Some(0x00) || init_body.len() < 10 {
-            return Err(format!("Expected CipherInit (0x00, >=10B), got len={}", init_body.len()));
+            return Err(format!(
+                "Expected CipherInit (0x00, >=10B), got opcode={:?} len={}",
+                init_body.first(),
+                init_body.len()
+            ));
         }
         let mut xor_key = [0u8; 8];
         xor_key.copy_from_slice(&init_body[2..10]);
@@ -531,6 +650,7 @@ impl C4WireClient {
             framer: TcpStreamFramer::new(),
             cipher,
             packet_log: Vec::new(),
+            poll_cursor: 0,
             next_seq: 0,
         })
     }
@@ -573,8 +693,14 @@ impl C4WireClient {
         &self.packet_log
     }
 
-    /// Reads at most one packet arriving within `timeout`, appending it to the packet log.
+    /// Returns the next buffered or incoming packet within `timeout`, preserving coalesced frames in order.
     pub fn poll_packet(&mut self, timeout: Duration) -> Result<Option<LoggedPacket>, String> {
+        if self.poll_cursor < self.packet_log.len() {
+            let pkt = self.packet_log[self.poll_cursor].clone();
+            self.poll_cursor += 1;
+            return Ok(Some(pkt));
+        }
+
         let deadline = Instant::now() + timeout;
         let mut frames = Vec::new();
         let mut buf = [0u8; 4096];
@@ -592,7 +718,9 @@ impl C4WireClient {
             if remaining.is_zero() {
                 return Ok(None);
             }
-            let _ = self.stream.set_read_timeout(Some(remaining));
+            self.stream
+                .set_read_timeout(Some(remaining))
+                .map_err(|e| format!("Failed setting read timeout: {e}"))?;
             match self.stream.read(&mut buf) {
                 Ok(0) => return Err("GameServer closed TCP connection (EOF)".to_string()),
                 Ok(n) => {
@@ -603,6 +731,7 @@ impl C4WireClient {
                         break;
                     }
                 }
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                 Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
                     return Ok(None);
                 }
@@ -610,26 +739,28 @@ impl C4WireClient {
             }
         }
 
-        let mut first_pkt = None;
         for frame in frames {
             let raw_body = unframe_body(&frame).map_err(|e| format!("Unframe error: {e}"))?;
             let mut body = raw_body.to_vec();
             if self.cipher.is_enabled() {
                 self.cipher.decrypt_in_place(&mut body);
             }
-            let opcode = body.first().copied().unwrap_or(0);
             let logged = LoggedPacket {
                 seq: self.next_seq,
-                opcode,
+                opcode: body.first().copied(),
                 body,
             };
             self.next_seq += 1;
-            if first_pkt.is_none() {
-                first_pkt = Some(logged.clone());
-            }
             self.packet_log.push(logged);
         }
-        Ok(first_pkt)
+
+        if self.poll_cursor < self.packet_log.len() {
+            let pkt = self.packet_log[self.poll_cursor].clone();
+            self.poll_cursor += 1;
+            Ok(Some(pkt))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Waits until a packet with `seq >= since_seq` satisfies `predicate`, or times out.
@@ -652,7 +783,6 @@ impl C4WireClient {
         }
 
         let deadline = Instant::now() + timeout;
-        let mut cursor = self.packet_log.len();
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -661,23 +791,24 @@ impl C4WireClient {
                     self.packet_log.len()
                 ));
             }
-            if self.poll_packet(remaining)?.is_none() {
+            let Some(pkt) = self.poll_packet(remaining)? else {
                 continue;
-            }
-            while cursor < self.packet_log.len() {
-                let pkt = &self.packet_log[cursor];
-                cursor += 1;
-                if pkt.seq >= since_seq && predicate(pkt) {
-                    return Ok(pkt.clone());
-                }
+            };
+            if pkt.seq >= since_seq && predicate(&pkt) {
+                return Ok(pkt);
             }
         }
     }
 
     /// Waits for `CharSelectInfo (0x13)` from the lobby and decodes it.
-    pub fn wait_char_select(&mut self, since_seq: u64, timeout: Duration) -> Result<CharSelectInfo, String> {
-        let pkt = self.wait_packet(since_seq, timeout, |p| p.opcode == 0x13)?;
-        decode_char_select_info(&pkt.body).map_err(|e| format!("Decode CharSelectInfo failed: {e}"))
+    pub fn wait_char_select(
+        &mut self,
+        since_seq: u64,
+        timeout: Duration,
+    ) -> Result<CharSelectInfo, String> {
+        let pkt = self.wait_packet(since_seq, timeout, |p| p.opcode == Some(0x13))?;
+        decode_char_select_info(&pkt.body)
+            .map_err(|e| format!("Decode CharSelectInfo failed: {e}"))
     }
 
     /// Sends `CreateNewChar (0x0b)` and awaits `CharCreateOk (0x19)` + refreshed `CharSelectInfo (0x13)`.
@@ -709,8 +840,9 @@ impl C4WireClient {
             .write_d(hair_color)
             .write_d(face);
         self.send_packet(w)?;
-        let resp = self.wait_packet(since, timeout, |p| p.opcode == 0x19 || p.opcode == 0x1a)?;
-        if resp.opcode == 0x1a {
+        let resp =
+            self.wait_packet(since, timeout, |p| matches!(p.opcode, Some(0x19 | 0x1a)))?;
+        if resp.opcode == Some(0x1a) {
             let code = PacketReader::new(&resp.body).read_d().unwrap_or(-1);
             return Err(format!("CharCreateFail returned code {code}"));
         }
@@ -723,25 +855,25 @@ impl C4WireClient {
         let mut sel = PacketWriter::new(0x0d);
         sel.write_d(slot);
         self.send_packet(sel)?;
-        let _ = self.wait_packet(since, timeout, |p| p.opcode == 0x15)?;
+        let _ = self.wait_packet(since, timeout, |p| p.opcode == Some(0x15))?;
 
         let ew_since = self.next_seq();
         self.send_packet(PacketWriter::new(0x03))?;
-        let ui_pkt = self.wait_packet(ew_since, timeout, |p| p.opcode == 0x04)?;
+        let ui_pkt = self.wait_packet(ew_since, timeout, |p| p.opcode == Some(0x04))?;
         decode_user_info(&ui_pkt.body).map_err(|e| format!("Decode UserInfo failed: {e}"))
     }
 
     /// Sends `Logout (0x09)` and closes the TCP connection gracefully.
     pub fn logout_and_close(mut self, timeout: Duration) -> Result<(), String> {
         let since = self.next_seq();
-        let _ = self.send_packet(PacketWriter::new(0x09));
-        let _ = self.wait_packet(since, timeout, |p| p.opcode == 0x7e);
+        self.send_packet(PacketWriter::new(0x09))?;
+        let _ = self.wait_packet(since, timeout, |p| p.opcode == Some(0x7e));
         let _ = self.stream.shutdown(std::net::Shutdown::Both);
         Ok(())
     }
 }
 
-// --- Typed C4 Server Packet Decoders ---
+// --- Typed C4 Server Packet Decoders (all validate opcode & wire counts) ---
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CharSelectEntry {
@@ -769,9 +901,9 @@ pub struct CharSelectInfo {
     pub chars: Vec<CharSelectEntry>,
 }
 
-pub fn decode_char_select_info(buf: &[u8]) -> Result<CharSelectInfo, WireError> {
-    let mut r = PacketReader::new(buf);
-    let count = r.read_d()?.max(0) as usize;
+pub fn decode_char_select_info(buf: &[u8]) -> Result<CharSelectInfo, DecodeError> {
+    let mut r = begin_decode(buf, 0x13)?;
+    let count = checked_count(r.read_d()?, "char_select.count", r.remaining(), 209)?;
     let mut chars = Vec::with_capacity(count);
     for _ in 0..count {
         let name = r.read_s()?;
@@ -867,8 +999,8 @@ pub struct UserInfoPacket {
     pub cp: i32,
 }
 
-pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x04)?;
     let x = r.read_d()?;
     let y = r.read_d()?;
     let z = r.read_d()?;
@@ -881,7 +1013,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, WireError> {
     let level = r.read_d()?;
     let exp = r.read_d()?;
     for _ in 0..6 {
-        let _ = r.read_d()?; // STR..MEN
+        let _ = r.read_d()?;
     }
     let max_hp = r.read_d()?;
     let hp = r.read_d()?;
@@ -890,9 +1022,9 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, WireError> {
     let sp = r.read_d()?;
     let _load = r.read_d()?;
     let _max_load = r.read_d()?;
-    let _ = r.read_d()?; // 0x28
+    let _ = r.read_d()?;
     for _ in 0..32 {
-        let _ = r.read_d()?; // 16 paperdoll obj ids + 16 self ids
+        let _ = r.read_d()?;
     }
     let p_atk = r.read_d()?;
     let atk_spd = r.read_d()?;
@@ -909,13 +1041,13 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, WireError> {
     let run_spd = r.read_d()?;
     let walk_spd = r.read_d()?;
     for _ in 0..6 {
-        let _ = r.read_d()?; // swim/float/fly speeds
+        let _ = r.read_d()?;
     }
     for _ in 0..4 {
-        let _ = r.read_f()?; // move_mult, atk_spd_mult, radius, size
+        let _ = r.read_f()?;
     }
     for _ in 0..4 {
-        let _ = r.read_d()?; // hair, hair_color, face, is_gm
+        let _ = r.read_d()?;
     }
     let title = r.read_s()?;
     let clan_id = r.read_d()?;
@@ -928,7 +1060,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, WireError> {
     let _is_crafter = r.read_c()?;
     let _pk = r.read_d()?;
     let _pvp = r.read_d()?;
-    let cubics_len = r.read_h()?.max(0) as usize;
+    let cubics_len = checked_count(i32::from(r.read_h()?), "user_info.cubics", r.remaining(), 2)?;
     for _ in 0..cubics_len {
         let _ = r.read_h()?;
     }
@@ -998,10 +1130,10 @@ pub struct ItemsListPacket {
     pub items: Vec<ItemListEntry>,
 }
 
-pub fn decode_items_list(buf: &[u8]) -> Result<ItemsListPacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_items_list(buf: &[u8]) -> Result<ItemsListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x1b)?;
     let popup = r.read_h()? != 0;
-    let count = r.read_h()?.max(0) as usize;
+    let count = checked_count(i32::from(r.read_h()?), "items_list.count", r.remaining(), 28)?;
     let mut items = Vec::with_capacity(count);
     for _ in 0..count {
         let class1 = r.read_h()?;
@@ -1034,8 +1166,8 @@ pub struct NpcHtmlMessagePacket {
     pub html: String,
 }
 
-pub fn decode_npc_html_message(buf: &[u8]) -> Result<NpcHtmlMessagePacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_npc_html_message(buf: &[u8]) -> Result<NpcHtmlMessagePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x0f)?;
     let npc_object_id = r.read_d()?;
     let html = r.read_s()?;
     Ok(NpcHtmlMessagePacket {
@@ -1057,10 +1189,10 @@ pub struct SystemMessagePacket {
     pub params: Vec<SysMsgParam>,
 }
 
-pub fn decode_system_message(buf: &[u8]) -> Result<SystemMessagePacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_system_message(buf: &[u8]) -> Result<SystemMessagePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x64)?;
     let message_id = r.read_d()?;
-    let count = r.read_d()?.max(0) as usize;
+    let count = checked_count(r.read_d()?, "system_message.params", r.remaining(), 6)?;
     let mut params = Vec::with_capacity(count);
     for _ in 0..count {
         let kind = r.read_d()?;
@@ -1085,10 +1217,10 @@ pub struct StatusUpdatePacket {
     pub attrs: Vec<(i32, u32)>,
 }
 
-pub fn decode_status_update(buf: &[u8]) -> Result<StatusUpdatePacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_status_update(buf: &[u8]) -> Result<StatusUpdatePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x0e)?;
     let object_id = r.read_d()?;
-    let count = r.read_d()?.max(0) as usize;
+    let count = checked_count(r.read_d()?, "status_update.attrs", r.remaining(), 8)?;
     let mut attrs = Vec::with_capacity(count);
     for _ in 0..count {
         let id = r.read_d()?;
@@ -1112,8 +1244,8 @@ pub struct CharInfoPacket {
     pub clan_id: i32,
 }
 
-pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x03)?;
     let x = r.read_d()?;
     let y = r.read_d()?;
     let z = r.read_d()?;
@@ -1124,13 +1256,13 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, WireError> {
     let sex = r.read_d()?;
     let class_id = r.read_d()?;
     for _ in 0..25 {
-        let _ = r.read_d()?; // paperdoll/pvp/karma/speeds
+        let _ = r.read_d()?;
     }
     for _ in 0..4 {
         let _ = r.read_f()?;
     }
     for _ in 0..3 {
-        let _ = r.read_d()?; // hair/hair_color/face
+        let _ = r.read_d()?;
     }
     let title = r.read_s()?;
     let clan_id = r.read_d()?;
@@ -1161,8 +1293,8 @@ pub struct NpcInfoPacket {
     pub title: String,
 }
 
-pub fn decode_npc_info(buf: &[u8]) -> Result<NpcInfoPacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_npc_info(buf: &[u8]) -> Result<NpcInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x16)?;
     let object_id = r.read_d()?;
     let npc_id = r.read_d()?;
     let attackable = r.read_d()? != 0;
@@ -1172,13 +1304,13 @@ pub fn decode_npc_info(buf: &[u8]) -> Result<NpcInfoPacket, WireError> {
     let _head = r.read_d()?;
     let _ = r.read_d()?;
     for _ in 0..10 {
-        let _ = r.read_d()?; // cast/atk/run/walk x4
+        let _ = r.read_d()?;
     }
     for _ in 0..4 {
-        let _ = r.read_f()?; // move_mult, atk_spd_mult, radius, size
+        let _ = r.read_f()?;
     }
     for _ in 0..3 {
-        let _ = r.read_d()?; // weapon, armor, shield
+        let _ = r.read_d()?;
     }
     let _name_above = r.read_c()?;
     let _run = r.read_c()?;
@@ -1210,8 +1342,8 @@ pub struct DiePacket {
     pub sweepable: bool,
 }
 
-pub fn decode_die(buf: &[u8]) -> Result<DiePacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_die(buf: &[u8]) -> Result<DiePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x06)?;
     Ok(DiePacket {
         object_id: r.read_d()?,
         to_village: r.read_d()? != 0,
@@ -1227,8 +1359,8 @@ pub struct RevivePacket {
     pub object_id: i32,
 }
 
-pub fn decode_revive(buf: &[u8]) -> Result<RevivePacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_revive(buf: &[u8]) -> Result<RevivePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x07)?;
     Ok(RevivePacket {
         object_id: r.read_d()?,
     })
@@ -1248,9 +1380,9 @@ pub struct ShortCutInitPacket {
     pub shortcuts: Vec<ShortCutEntry>,
 }
 
-pub fn decode_shortcut_init(buf: &[u8]) -> Result<ShortCutInitPacket, WireError> {
-    let mut r = PacketReader::new(buf);
-    let count = r.read_d()?.max(0) as usize;
+pub fn decode_shortcut_init(buf: &[u8]) -> Result<ShortCutInitPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x45)?;
+    let count = checked_count(r.read_d()?, "shortcut_init.count", r.remaining(), 16)?;
     let mut shortcuts = Vec::with_capacity(count);
     for _ in 0..count {
         let kind = r.read_d()?;
@@ -1295,8 +1427,8 @@ pub struct MacroListPacket {
     pub entry: Option<MacroListEntry>,
 }
 
-pub fn decode_macro_list(buf: &[u8]) -> Result<MacroListPacket, WireError> {
-    let mut r = PacketReader::new(buf);
+pub fn decode_macro_list(buf: &[u8]) -> Result<MacroListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xe7)?;
     let revision = r.read_d()?;
     let _ = r.read_c()?;
     let count = r.read_c()?;
@@ -1307,7 +1439,12 @@ pub fn decode_macro_list(buf: &[u8]) -> Result<MacroListPacket, WireError> {
         let descr = r.read_s()?;
         let acronym = r.read_s()?;
         let icon = r.read_c()?;
-        let cmd_count = r.read_c()? as usize;
+        let cmd_count = checked_count(
+            i32::from(r.read_c()?),
+            "macro_list.commands",
+            r.remaining(),
+            9,
+        )?;
         let mut commands = Vec::with_capacity(cmd_count);
         for _ in 0..cmd_count {
             commands.push(MacroCommand {
