@@ -5589,7 +5589,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
 #print axioms C4Spec.FlagshipProperties.trade_settlement_conserves
--- Olympiad FSM (35 theorems in C4Spec/Proofs/Olympiad.lean)
+-- Olympiad FSM (43 theorems in C4Spec/Proofs/Olympiad.lean)
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_zero_divisor
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_eq_social
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_le_loser
@@ -5609,7 +5609,12 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.canStartMatch_iff
 #print axioms C4Spec.Proofs.Olympiad.canStartMatch_non_noblesse_a_false
 #print axioms C4Spec.Proofs.Olympiad.canStartMatch_non_noblesse_b_false
+#print axioms C4Spec.Proofs.Olympiad.settleMatch_preserves_wellFormed
+#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_eq_matchFinish
+#print axioms C4Spec.Proofs.Olympiad.olyStep_forfeit_conserves_under_cap
 #print axioms C4Spec.Proofs.Olympiad.olyStep_preserves_wellFormed
+#print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_preserves_stats
+#print axioms C4Spec.Proofs.Olympiad.olyStep_returnToIdle_non_finished_none
 #print axioms C4Spec.Proofs.Olympiad.olyStep_matchFinish_requires_active
 #print axioms C4Spec.Proofs.Olympiad.olyStep_resetPeriod_increments
 #print axioms C4Spec.Proofs.Olympiad.selectClassHero_length_le_one
@@ -5622,7 +5627,10 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.sample_register_window_closed_rejected
 #print axioms C4Spec.Proofs.Olympiad.sample_matchStart_single_registered_rejected
 #print axioms C4Spec.Proofs.Olympiad.sample_withdraw_registered_zero_penalty
-#print axioms C4Spec.Proofs.Olympiad.sample_withdraw_inMatch_floored_penalty
+#print axioms C4Spec.Proofs.Olympiad.sample_withdraw_inMatch_settles_forfeit
+#print axioms C4Spec.Proofs.Olympiad.canRegister_non_noblesse_allowed_when_disabled
+#print axioms C4Spec.Proofs.Olympiad.sample_returnToIdle_non_finished_rejected
+#print axioms C4Spec.Proofs.Olympiad.sample_five_matches_hero_eligible
 #print axioms C4Spec.Proofs.Olympiad.sample_resetPeriod_resets_stats
 #print axioms C4Spec.Proofs.Olympiad.sample_hero_selection_unique_and_tie_empty
 -- Fishing & Dimensional Rift FSMs (22 theorems in C4Spec/Proofs/FishingRift.lean)

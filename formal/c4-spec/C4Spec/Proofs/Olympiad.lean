@@ -98,16 +98,16 @@ theorem penaltyDeduct_exact (pts penalty : Nat) (h : penalty ≤ pts) :
 
 theorem canRegister_iff (p : OlympiadParams) (windowOpen : Bool) (c : OlyContestant) :
     canRegister p windowOpen c = true ↔
-      windowOpen = true ∧ c.phase = .idle ∧ c.noblesse = true ∧
+      windowOpen = true ∧ c.phase = .idle ∧
         olympiadEligible p c.toEntry = true := by
   unfold canRegister
   simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 theorem canRegister_non_noblesse_false (p : OlympiadParams) (windowOpen : Bool)
-    (c : OlyContestant) (hNob : c.noblesse = false) :
+    (c : OlyContestant) (hReq : p.requiresNoblesse = true) (hNob : c.noblesse = false) :
     canRegister p windowOpen c = false := by
-  unfold canRegister
-  simp [hNob]
+  unfold canRegister olympiadEligible OlyContestant.toEntry
+  simp [hReq, hNob]
 
 theorem canRegister_window_closed_false (p : OlympiadParams) (c : OlyContestant) :
     canRegister p false c = false := by
@@ -119,30 +119,109 @@ theorem canStartMatch_iff (p : OlympiadParams) (windowOpen : Bool)
     canStartMatch p windowOpen a b = true ↔
       windowOpen = true ∧ a.charId ≠ b.charId ∧
         a.phase = .registered ∧ b.phase = .registered ∧
-        a.noblesse = true ∧ b.noblesse = true ∧
         olympiadEligible p a.toEntry = true ∧
         olympiadEligible p b.toEntry = true := by
   unfold canStartMatch
   simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 theorem canStartMatch_non_noblesse_a_false (p : OlympiadParams) (windowOpen : Bool)
-    (a b : OlyContestant) (hNob : a.noblesse = false) :
+    (a b : OlyContestant) (hReq : p.requiresNoblesse = true) (hNob : a.noblesse = false) :
     canStartMatch p windowOpen a b = false := by
-  unfold canStartMatch
-  simp [hNob]
+  unfold canStartMatch olympiadEligible OlyContestant.toEntry
+  simp [hReq, hNob]
 
 theorem canStartMatch_non_noblesse_b_false (p : OlympiadParams) (windowOpen : Bool)
-    (a b : OlyContestant) (hNob : b.noblesse = false) :
+    (a b : OlyContestant) (hReq : p.requiresNoblesse = true) (hNob : b.noblesse = false) :
     canStartMatch p windowOpen a b = false := by
-  unfold canStartMatch
-  simp [hNob]
+  unfold canStartMatch olympiadEligible OlyContestant.toEntry
+  simp [hReq, hNob]
 
 /-! ### FSM well-formedness preservation -/
+
+theorem settleMatch_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
+    (aWon : Bool) (hWf : st.wellFormed)
+    (hSettle : settleMatch p st aWon = some st') :
+    st'.wellFormed := by
+  rcases hWf with ⟨hAp, hBp, _⟩
+  unfold settleMatch at hSettle
+  split at hSettle
+  · cases aWon with
+    | true =>
+      simp only [↓reduceIte] at hSettle
+      injection hSettle with hEq
+      subst hEq
+      refine ⟨applyStakeUpdate_winner_le_cap _ _ _ _,
+        Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.a.points st.b.points st.maxPoints) hBp, ?_⟩
+      simp
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hSettle
+      injection hSettle with hEq
+      subst hEq
+      refine ⟨Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.b.points st.a.points st.maxPoints) hAp,
+        applyStakeUpdate_winner_le_cap _ _ _ _, ?_⟩
+      simp
+  · cases hSettle
+
+theorem olyStep_forfeit_eq_matchFinish (p : OlympiadParams) (st : OlyState)
+    (isA : Bool) (penalty : Nat)
+    (hPhase : if isA then st.a.phase = .inMatch else st.b.phase = .inMatch) :
+    olyStep p st (.withdraw isA penalty) = olyStep p st (.matchFinish (!isA)) := by
+  cases isA with
+  | true =>
+    simp only [↓reduceIte] at hPhase
+    simp [olyStep, hPhase]
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hPhase
+    simp [olyStep, hPhase]
+
+theorem olyStep_forfeit_conserves_under_cap (p : OlympiadParams) (st st' : OlyState)
+    (isA : Bool) (penalty : Nat)
+    (hPhase : if isA then st.a.phase = .inMatch else st.b.phase = .inMatch)
+    (hCap : if isA then
+        st.b.points + stakeTransfer p.winTransferDivisor st.b.points st.a.points ≤ st.maxPoints
+      else
+        st.a.points + stakeTransfer p.winTransferDivisor st.a.points st.b.points ≤ st.maxPoints)
+    (hStep : olyStep p st (.withdraw isA penalty) = some st') :
+    st'.a.points + st'.b.points = st.a.points + st.b.points ∧
+      st'.a.matchCount = st.a.matchCount + 1 ∧
+      st'.b.matchCount = st.b.matchCount + 1 ∧
+      (if isA then st'.b.wins = st.b.wins + 1 ∧ st'.a.losses = st.a.losses + 1
+       else st'.a.wins = st.a.wins + 1 ∧ st'.b.losses = st.b.losses + 1) ∧
+      st'.matchActive = false ∧
+      st'.a.phase = .finished ∧
+      st'.b.phase = .finished := by
+  rw [olyStep_forfeit_eq_matchFinish p st isA penalty hPhase] at hStep
+  cases isA with
+  | true =>
+    simp only [Bool.not_true] at hStep
+    simp only [↓reduceIte] at hCap ⊢
+    dsimp only [olyStep] at hStep
+    unfold settleMatch at hStep
+    split at hStep
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hStep
+      injection hStep with hEq
+      subst hEq
+      have hCons := applyStakeUpdate_conserves_under_cap p.winTransferDivisor st.b.points st.a.points st.maxPoints hCap
+      refine ⟨by dsimp only; omega, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    · cases hStep
+  | false =>
+    simp only [Bool.not_false] at hStep
+    simp only [Bool.false_eq_true, ↓reduceIte] at hCap ⊢
+    dsimp only [olyStep] at hStep
+    unfold settleMatch at hStep
+    split at hStep
+    · simp only [↓reduceIte] at hStep
+      injection hStep with hEq
+      subst hEq
+      have hCons := applyStakeUpdate_conserves_under_cap p.winTransferDivisor st.a.points st.b.points st.maxPoints hCap
+      refine ⟨by dsimp only; omega, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+    · cases hStep
 
 theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     (act : OlyAction) (hWf : st.wellFormed)
     (hStep : olyStep p st act = some st') :
     st'.wellFormed := by
+  have hWfCopy := hWf
   rcases hWf with ⟨hAp, hBp, hAct⟩
   cases act with
   | register isA =>
@@ -194,10 +273,7 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
           cases hM.1
       | inMatch =>
         simp [hPa] at hStep
-        rcases hStep with ⟨_, hEq⟩
-        subst hEq
-        refine ⟨Nat.le_trans (penaltyDeduct_le_points _ _) hAp, hBp, ?_⟩
-        simp
+        exact settleMatch_preserves_wellFormed p st st' false hWfCopy hStep
       | idle => simp [hPa] at hStep
       | finished => simp [hPa] at hStep
     | false =>
@@ -217,10 +293,7 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
           cases hM.2
       | inMatch =>
         simp [hPb] at hStep
-        rcases hStep with ⟨_, hEq⟩
-        subst hEq
-        refine ⟨hAp, Nat.le_trans (penaltyDeduct_le_points _ _) hBp, ?_⟩
-        simp
+        exact settleMatch_preserves_wellFormed p st st' true hWfCopy hStep
       | idle => simp [hPb] at hStep
       | finished => simp [hPb] at hStep
   | matchStart =>
@@ -233,24 +306,21 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     · cases hStep
   | matchFinish aWon =>
     unfold olyStep at hStep
-    dsimp only at hStep
-    split at hStep
-    · cases aWon with
-      | true =>
-        simp only [↓reduceIte] at hStep
-        injection hStep with hEq
-        subst hEq
-        refine ⟨applyStakeUpdate_winner_le_cap _ _ _ _,
-          Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.a.points st.b.points st.maxPoints) hBp, ?_⟩
-        simp
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hStep
-        injection hStep with hEq
-        subst hEq
-        refine ⟨Nat.le_trans (applyStakeUpdate_loser_le_before p.winTransferDivisor st.b.points st.a.points st.maxPoints) hAp,
-          applyStakeUpdate_winner_le_cap _ _ _ _, ?_⟩
-        simp
-    · cases hStep
+    exact settleMatch_preserves_wellFormed p st st' aWon hWfCopy hStep
+  | returnToIdle isA =>
+    cases isA with
+    | true =>
+      simp [olyStep] at hStep
+      rcases hStep with ⟨hNotAct, _, hEq⟩
+      subst hEq
+      refine ⟨hAp, hBp, ?_⟩
+      simp [hNotAct]
+    | false =>
+      simp [olyStep] at hStep
+      rcases hStep with ⟨hNotAct, _, hEq⟩
+      subst hEq
+      refine ⟨hAp, hBp, ?_⟩
+      simp [hNotAct]
   | resetPeriod =>
     simp [olyStep] at hStep
     rcases hStep with ⟨_, hEq⟩
@@ -258,10 +328,46 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     refine ⟨Nat.min_le_left _ _, Nat.min_le_left _ _, ?_⟩
     simp [resetContestant]
 
+theorem olyStep_returnToIdle_preserves_stats (p : OlympiadParams) (st st' : OlyState)
+    (isA : Bool) (hStep : olyStep p st (.returnToIdle isA) = some st') :
+    st'.period = st.period ∧
+      st'.matchActive = st.matchActive ∧
+      st'.a.points = st.a.points ∧ st'.b.points = st.b.points ∧
+      st'.a.previousPoints = st.a.previousPoints ∧ st'.b.previousPoints = st.b.previousPoints ∧
+      st'.a.matchCount = st.a.matchCount ∧ st'.b.matchCount = st.b.matchCount ∧
+      st'.a.wins = st.a.wins ∧ st'.b.wins = st.b.wins ∧
+      st'.a.losses = st.a.losses ∧ st'.b.losses = st.b.losses ∧
+      st'.a.classId = st.a.classId ∧ st'.b.classId = st.b.classId ∧
+      st'.a.noblesse = st.a.noblesse ∧ st'.b.noblesse = st.b.noblesse ∧
+      (if isA then st'.a.phase = .idle ∧ st'.b.phase = st.b.phase
+       else st'.b.phase = .idle ∧ st'.a.phase = st.a.phase) := by
+  cases isA with
+  | true =>
+    simp [olyStep] at hStep
+    rcases hStep with ⟨_, _, hEq⟩
+    subst hEq
+    simp
+  | false =>
+    simp [olyStep] at hStep
+    rcases hStep with ⟨_, _, hEq⟩
+    subst hEq
+    simp
+
+theorem olyStep_returnToIdle_non_finished_none (p : OlympiadParams) (st : OlyState)
+    (isA : Bool) (hNotFin : if isA then st.a.phase ≠ .finished else st.b.phase ≠ .finished) :
+    olyStep p st (.returnToIdle isA) = none := by
+  cases isA with
+  | true =>
+    simp only [↓reduceIte] at hNotFin
+    simp [olyStep, hNotFin]
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hNotFin
+    simp [olyStep, hNotFin]
+
 theorem olyStep_matchFinish_requires_active (p : OlympiadParams) (st : OlyState)
     (aWon : Bool) (hIdle : st.matchActive = false) :
     olyStep p st (.matchFinish aWon) = none := by
-  unfold olyStep
+  unfold olyStep settleMatch
   simp [hIdle]
 
 theorem olyStep_resetPeriod_increments (p : OlympiadParams) (st st' : OlyState)
@@ -416,12 +522,77 @@ theorem sample_withdraw_registered_zero_penalty :
     s2.a.phase = .idle ∧ s2.a.points = 18 := by
   decide
 
-theorem sample_withdraw_inMatch_floored_penalty :
+theorem sample_withdraw_inMatch_settles_forfeit :
     let s1 := olyStepTotal olympiadDefaultParams sampleInitState (.register true)
     let s2 := olyStepTotal olympiadDefaultParams s1 (.register false)
     let s3 := olyStepTotal olympiadDefaultParams s2 .matchStart
     let s4 := olyStepTotal olympiadDefaultParams s3 (.withdraw true 999)
-    s4.matchActive = false ∧ s4.a.points = 0 ∧ s4.a.losses = 1 := by
+    -- `a` starts at 18, `b` at 15: stakeTransfer 3 15 18 = min 5 6 = 5.
+    -- In-match forfeit ignores arbitrary penalty 999 and credits `b` with win + transfer.
+    s4.matchActive = false ∧
+      s4.a.phase = .finished ∧ s4.b.phase = .finished ∧
+      s4.a.points = 13 ∧ s4.b.points = 20 ∧
+      s4.a.matchCount = 1 ∧ s4.b.matchCount = 1 ∧
+      s4.a.losses = 1 ∧ s4.b.wins = 1 := by
+  decide
+
+theorem canRegister_non_noblesse_allowed_when_disabled :
+    let pNoNob : OlympiadParams := { olympiadDefaultParams with requiresNoblesse := false }
+    canRegister pNoNob true sampleNonNoblesse = true := by
+  decide
+
+theorem sample_returnToIdle_non_finished_rejected :
+    olyStep olympiadDefaultParams sampleInitState (.returnToIdle true) = none := by
+  decide
+
+def runMatchRound (p : OlympiadParams) (st : OlyState) (aWon : Bool) : OlyState :=
+  let s1 := olyStepTotal p st (.register true)
+  let s2 := olyStepTotal p s1 (.register false)
+  let s3 := olyStepTotal p s2 .matchStart
+  let s4 := olyStepTotal p s3 (.matchFinish aWon)
+  let s5 := olyStepTotal p s4 (.returnToIdle true)
+  olyStepTotal p s5 (.returnToIdle false)
+
+theorem sample_five_matches_hero_eligible :
+    let s1 := runMatchRound olympiadDefaultParams sampleInitState true
+    let s2 := runMatchRound olympiadDefaultParams s1 false
+    let s3 := runMatchRound olympiadDefaultParams s2 true
+    let s4 := runMatchRound olympiadDefaultParams s3 false
+    let s5 := runMatchRound olympiadDefaultParams s4 true
+    s5.period = 1 ∧
+      s5.a.phase = .idle ∧ s5.b.phase = .idle ∧
+      s5.a.matchCount = olympiadDefaultParams.heroMinMatches ∧
+      s5.b.matchCount = olympiadDefaultParams.heroMinMatches ∧
+      s5.a.wins = 3 ∧ s5.b.wins = 2 ∧
+      olympiadHeroCandidate olympiadDefaultParams s5.a.toEntry = true ∧
+      olympiadHeroCandidate olympiadDefaultParams s5.b.toEntry = true ∧
+      selectClassHero olympiadDefaultParams [s5.a.toEntry, s5.b.toEntry] 88 = [s5.a.toEntry] := by
+  intro s1 s2 s3 s4 s5
+  have h1 : s1 = { sampleInitState with
+      a := { sampleContestantA with points := 23, matchCount := 1, wins := 1, losses := 0 },
+      b := { sampleContestantB with points := 10, matchCount := 1, wins := 0, losses := 1 } } := by
+    decide
+  have h2 : s2 = { sampleInitState with
+      a := { sampleContestantA with points := 20, matchCount := 2, wins := 1, losses := 1 },
+      b := { sampleContestantB with points := 13, matchCount := 2, wins := 1, losses := 1 } } := by
+    show runMatchRound olympiadDefaultParams s1 false = _
+    rw [h1]; decide
+  have h3 : s3 = { sampleInitState with
+      a := { sampleContestantA with points := 24, matchCount := 3, wins := 2, losses := 1 },
+      b := { sampleContestantB with points := 9, matchCount := 3, wins := 1, losses := 2 } } := by
+    show runMatchRound olympiadDefaultParams s2 true = _
+    rw [h2]; decide
+  have h4 : s4 = { sampleInitState with
+      a := { sampleContestantA with points := 21, matchCount := 4, wins := 2, losses := 2 },
+      b := { sampleContestantB with points := 12, matchCount := 4, wins := 2, losses := 2 } } := by
+    show runMatchRound olympiadDefaultParams s3 false = _
+    rw [h3]; decide
+  have h5 : s5 = { sampleInitState with
+      a := { sampleContestantA with points := 25, matchCount := 5, wins := 3, losses := 2 },
+      b := { sampleContestantB with points := 8, matchCount := 5, wins := 2, losses := 3 } } := by
+    show runMatchRound olympiadDefaultParams s4 true = _
+    rw [h4]; decide
+  rw [h5]
   decide
 
 theorem sample_resetPeriod_resets_stats :

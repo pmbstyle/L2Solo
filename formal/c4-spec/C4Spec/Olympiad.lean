@@ -3,19 +3,28 @@ import C4Spec.Social
 /-! # Chronicle 4 Olympiad arena state machine specification
 
 Clean-room finite state machine modelling an Olympiad competition cycle
-(`register`, `withdraw`, `matchStart`, `matchFinish`, `resetPeriod`) composed
-directly over `C4Spec.Social`'s `OlympiadParams`, `OlympiadEntry`,
-`olympiadEligible`, `olympiadHeroTop`, and `olympiadHeroesForClass`:
+(`register`, `withdraw`, `matchStart`, `matchFinish`, `returnToIdle`,
+`resetPeriod`) composed directly over `C4Spec.Social`'s `OlympiadParams`,
+`OlympiadEntry`, `olympiadEligible`, `olympiadHeroTop`, and
+`olympiadHeroesForClass`:
 
 * **Registration & match guards**: entering the queue or starting a match
-  requires an open competition window, Noblesse status, third-class/main-class
-  and minimum-level eligibility (`olympiadEligible`), and valid phase
-  transitions.
+  requires an open competition window, eligibility under
+  `C4Spec.Social.olympiadEligible` (respecting `p.requiresNoblesse`,
+  third-class, main-class, positive-point, and minimum-level parameters), and
+  valid phase transitions.
 * **Points floor, stake cap & overflow safety**: point transfers reuse
   `min (winner / divisor) (loser / divisor)` (total when `divisor = 0`),
   clamp the loser at zero (`Nat` subtraction), cap the loser's loss at their
   own stake, cap the winner's balance at `maxPoints`, and never create points
-  above the pre-match sum. Withdraw penalties are likewise floored at zero.
+  above the pre-match sum. In-match `withdraw` (forfeit/disconnect) settles via
+  the exact same `settleMatch` helper as `matchFinish`, crediting the opponent
+  with a win, `matchCount + 1`, and stake transfer while recording the
+  forfeiter's loss and `matchCount + 1`.
+* **Multi-match cycle**: `returnToIdle` returns a `.finished` contestant to
+  `.idle` without altering points or match statistics, allowing contestants to
+  complete multiple matches within a period (including reaching
+  `heroMinMatches = 5`).
 * **Hero selection uniqueness**: delegated to `C4Spec.Social.olympiadHeroesForClass`,
   yielding at most one unique winner per main class who meets the minimum
   matches and wins thresholds (exact ties on points and matches yield none).
@@ -78,6 +87,7 @@ inductive OlyAction where
   | withdraw (isA : Bool) (penalty : Nat)
   | matchStart
   | matchFinish (aWon : Bool)
+  | returnToIdle (isA : Bool)
   | resetPeriod
   deriving DecidableEq, Repr
 
@@ -98,20 +108,19 @@ def applyStakeUpdate (divisor winnerPts loserPts maxPoints : Nat) : Nat × Nat :
 def penaltyDeduct (points penalty : Nat) : Nat :=
   points - min points penalty
 
-/-- Registration guard: competition window open, contestant idle, explicit
-Noblesse check, and `C4Spec.Social.olympiadEligible`. -/
+/-- Registration guard: competition window open, contestant idle, and
+`C4Spec.Social.olympiadEligible` (honors `p.requiresNoblesse`). -/
 def canRegister (p : OlympiadParams) (windowOpen : Bool) (c : OlyContestant) : Bool :=
-  windowOpen && decide (c.phase = .idle) && c.noblesse && olympiadEligible p c.toEntry
+  windowOpen && decide (c.phase = .idle) && olympiadEligible p c.toEntry
 
 /-- Match-start guard: competition window open, distinct contestants, both
-registered, both Noblesse, and both `olympiadEligible`. -/
+registered, and both `olympiadEligible` (honors `p.requiresNoblesse`). -/
 def canStartMatch (p : OlympiadParams) (windowOpen : Bool)
     (a b : OlyContestant) : Bool :=
   windowOpen &&
     decide (a.charId ≠ b.charId) &&
     decide (a.phase = .registered) &&
     decide (b.phase = .registered) &&
-    a.noblesse && b.noblesse &&
     olympiadEligible p a.toEntry &&
     olympiadEligible p b.toEntry
 
@@ -133,6 +142,44 @@ def OlyState.wellFormed (st : OlyState) : Prop :=
     st.b.points ≤ st.maxPoints ∧
     (st.matchActive = true ↔ st.a.phase = .inMatch ∧ st.b.phase = .inMatch)
 
+/-- Shared match settlement helper used by both `matchFinish` and in-match
+`withdraw` (forfeit/disconnect). Requires an active match with both contestants
+in `.inMatch`; settles via `applyStakeUpdate`, increments both `matchCount`
+values, records the winner/loser, clears `matchActive`, and moves both
+contestants to `.finished`. -/
+def settleMatch (p : OlympiadParams) (st : OlyState) (aWon : Bool) : Option OlyState :=
+  if st.matchActive &&
+      decide (st.a.phase = .inMatch) && decide (st.b.phase = .inMatch) then
+    if aWon then
+      let (wa, lb) := applyStakeUpdate p.winTransferDivisor st.a.points st.b.points st.maxPoints
+      some { st with
+        matchActive := false,
+        a := { st.a with
+          points := wa,
+          matchCount := st.a.matchCount + 1,
+          wins := st.a.wins + 1,
+          phase := .finished },
+        b := { st.b with
+          points := lb,
+          matchCount := st.b.matchCount + 1,
+          losses := st.b.losses + 1,
+          phase := .finished } }
+    else
+      let (wb, la) := applyStakeUpdate p.winTransferDivisor st.b.points st.a.points st.maxPoints
+      some { st with
+        matchActive := false,
+        a := { st.a with
+          points := la,
+          matchCount := st.a.matchCount + 1,
+          losses := st.a.losses + 1,
+          phase := .finished },
+        b := { st.b with
+          points := wb,
+          matchCount := st.b.matchCount + 1,
+          wins := st.b.wins + 1,
+          phase := .finished } }
+  else none
+
 /-- Single transition step for the Olympiad arena FSM. Returns `none` when an
 action violates a state or eligibility guard. -/
 def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyState :=
@@ -146,40 +193,22 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
       if canRegister p st.windowOpen st.b then
         some { st with b := { st.b with phase := .registered } }
       else none
-  | .withdraw isA penalty =>
+  | .withdraw isA _penalty =>
     if isA then
       match st.a.phase with
       | .registered =>
         some { st with a := { st.a with phase := .idle } }
       | .inMatch =>
-        if st.matchActive then
-          some { st with
-            matchActive := false,
-            a := { st.a with
-              points := penaltyDeduct st.a.points penalty,
-              losses := st.a.losses + 1,
-              matchCount := st.a.matchCount + 1,
-              phase := .finished },
-            b := { st.b with
-              phase := .finished } }
-        else none
+        -- In-match forfeit settles identically to the opponent winning.
+        settleMatch p st false
       | _ => none
     else
       match st.b.phase with
       | .registered =>
         some { st with b := { st.b with phase := .idle } }
       | .inMatch =>
-        if st.matchActive then
-          some { st with
-            matchActive := false,
-            b := { st.b with
-              points := penaltyDeduct st.b.points penalty,
-              losses := st.b.losses + 1,
-              matchCount := st.b.matchCount + 1,
-              phase := .finished },
-            a := { st.a with
-              phase := .finished } }
-        else none
+        -- In-match forfeit settles identically to the opponent winning.
+        settleMatch p st true
       | _ => none
   | .matchStart =>
     if !st.matchActive && canStartMatch p st.windowOpen st.a st.b then
@@ -189,36 +218,17 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
         b := { st.b with phase := .inMatch } }
     else none
   | .matchFinish aWon =>
-    if st.matchActive &&
-        decide (st.a.phase = .inMatch) && decide (st.b.phase = .inMatch) then
-      if aWon then
-        let (wa, lb) := applyStakeUpdate p.winTransferDivisor st.a.points st.b.points st.maxPoints
-        some { st with
-          matchActive := false,
-          a := { st.a with
-            points := wa,
-            matchCount := st.a.matchCount + 1,
-            wins := st.a.wins + 1,
-            phase := .finished },
-          b := { st.b with
-            points := lb,
-            matchCount := st.b.matchCount + 1,
-            losses := st.b.losses + 1,
-            phase := .finished } }
+    settleMatch p st aWon
+  | .returnToIdle isA =>
+    if !st.matchActive then
+      if isA then
+        if st.a.phase = .finished then
+          some { st with a := { st.a with phase := .idle } }
+        else none
       else
-        let (wb, la) := applyStakeUpdate p.winTransferDivisor st.b.points st.a.points st.maxPoints
-        some { st with
-          matchActive := false,
-          a := { st.a with
-            points := la,
-            matchCount := st.a.matchCount + 1,
-            losses := st.a.losses + 1,
-            phase := .finished },
-          b := { st.b with
-            points := wb,
-            matchCount := st.b.matchCount + 1,
-            wins := st.b.wins + 1,
-            phase := .finished } }
+        if st.b.phase = .finished then
+          some { st with b := { st.b with phase := .idle } }
+        else none
     else none
   | .resetPeriod =>
     if !st.matchActive then
