@@ -92,3 +92,6 @@ jobs:
 
       - name: Lint workflow pins, concurrency, path filters and C4/issue guards
         run: node scripts/check-ci-workflows.mjs
+
+      - name: Self-test base C4 verifier CLI
+        run: node scripts/verify-base-c4.mjs --selftest
