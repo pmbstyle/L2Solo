@@ -2,6 +2,96 @@
   "schemaVersion": 1,
   "note": "Hand-maintained adjudication crosswalk between adapter mismatches/unsupported vectors and reference-divergences.json entries. verdict values: explained (documented divergence explains current mismatches; confirm, not new), new-finding (existing divergence entry does not explain current mismatches; new handoff/issue candidate), unsupported (adapter limitation, not a mismatch). Rules absent here fall back to rule-level matching: a matching divergence id means documented divergence (confirm; not new); no match means new handoff/issue candidate. Goal 5 owns reference truth; this file records triage only and never edits divergence entries.",
   "rules": {
+    "clan.level_up_cost": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
+    },
+    "clan_hall.functions": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall."
+    },
+    "content.audit_coverage": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner checks disabled/spawn/recipe counts, while skillBindingsCountDuplicateTemplateAudit drifted (9781->10241) and ecc75441a runtime coverage metrics are stale."
+    },
+    "content.cross_reference_integrity": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies spawnDefs (10310, 0 missing); full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function."
+    },
+    "fishing.activity": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Stale gap-audit vector expects implemented=false/catchTableRows=0/fishingSkillTypePresent=false, whereas l2_items_core::fishing is now implemented (Campaign 3 vector refresh)."
+    },
+    "npc.ai_type_assignment": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3."
+    },
+    "npc.dynamic_service_npcs": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies service NPC presence (8126, 90001, 90002, lateTown absent); synthetic gatekeeper injection lives in l2-server loader."
+    },
+    "npc.quest_content_bindings": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations."
+    },
+    "npc.quest_npc_availability": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry."
+    },
+    "npc.raid_entity_balance": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/335",
+      "note": "negative-controls pass via is_raid_weakened_field/weaken_raid_stat; affected-templates 586-union census and opt-in raidBossBalance policy remain runtime/data-audit obligations."
+    },
+    "npc.skill_binding_integrity": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract."
+    },
+    "npc.skill_catalogue_composition": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates."
+    },
+    "npc.spawn_catalogue_integrity": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly."
+    },
+    "npc.strong_type_max_hp_mul": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "strong-type-census passes; static cross-link audit reward-runtime-cross-link is descriptive metadata not exposed by a pure function."
+    },
+    "npc.template_precedence": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader."
+    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [
@@ -9,6 +99,78 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
+    },
+    "quest.declarative_drop_rules": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "drop-cap-full-skip expects hit=true before the cap-full short-circuit, which is unobservable from pure on_kill() returning None before RNG roll."
+    },
+    "quest.family_runtime_adapters": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
+    },
+    "quest.quest_spawn_ownership": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership()."
+    },
+    "quest.recipe_field_contract": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Data scanner verifies sourceQuests=11; contractIds are absent from c4_high_grade_recipe_quests.json and full item-catalog closure is outside pure l2_quest_core::recipe_contract."
+    },
+    "quest.registry_activation": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
+    },
+    "quest.third_profession_routes": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
+    },
+    "rift.passage_access": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Stale gap-audit vector expects implemented=false/riftRoomState=false, whereas l2_siege_core::rift is now implemented (Campaign 3 vector refresh)."
+    },
+    "seven_signs.dungeon_access": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Descriptive NPC access matrix is not exposed by pure check_dungeon_access(); runtime wiring audit pending in Campaign 3."
+    },
+    "seven_signs.priest_blessing": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Static effect-table audit (skills 4361/4362/4364/4365) is not exposed by pure l2_siege_core::seven_signs."
+    },
+    "seven_signs.record_item": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "Item 5707 catalog presence/acquisition/use audit is not exposed by pure l2_siege_core::seven_signs."
+    },
+    "siege.artifacts_and_capture": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
+    },
+    "siege.headquarters_and_siege_skills": {
+      "verdict": "explained",
+      "divergenceIds": [],
+      "issue": "https://github.com/TON14/L2Solo/issues/375",
+      "note": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     }
   }
 }

@@ -3006,51 +3006,374 @@ fn d7_data_audit_fail(rule: &str, vector: &Value, reason: &str) -> Outcome {
     Outcome::Fail(format!("{rule} ({vid}): {reason}"))
 }
 
+struct SpawnCatalogueStats {
+    files: i64,
+    areas: i64,
+    definitions: i64,
+    instances: i64,
+    quest_content_defs: i64,
+    npc_ids: std::collections::BTreeSet<i64>,
+}
+
+fn spawn_catalogue_stats() -> Option<&'static SpawnCatalogueStats> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<SpawnCatalogueStats>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let root = d7_repo_root()?;
+            let sp_dir = d7_resolve_repo_file(&root, "data/Npcs/Spawns")?;
+            let entries = std::fs::read_dir(sp_dir).ok()?;
+            let mut stats = SpawnCatalogueStats {
+                files: 0,
+                areas: 0,
+                definitions: 0,
+                instances: 0,
+                quest_content_defs: 0,
+                npc_ids: std::collections::BTreeSet::new(),
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let is_qc = path.file_name().and_then(|n| n.to_str()) == Some("c4_quest_content.json");
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let Ok(Value::Array(areas)) = serde_json::from_str::<Value>(&text) else {
+                    continue;
+                };
+                stats.files += 1;
+                for area in areas {
+                    stats.areas += 1;
+                    if let Some(spawns) = area.get("spawns").and_then(Value::as_array) {
+                        for sp in spawns {
+                            stats.definitions += 1;
+                            if is_qc {
+                                stats.quest_content_defs += 1;
+                            }
+                            stats.instances += i(sp, "total").unwrap_or(1);
+                            if let Some(nid) = i(sp, "selfId").or_else(|| i(sp, "npcId")) {
+                                stats.npc_ids.insert(nid);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(stats)
+        })
+        .as_ref()
+}
+
+fn npc_top_level_ids() -> Option<&'static std::collections::BTreeSet<i64>> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<std::collections::BTreeSet<i64>>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let root = d7_repo_root()?;
+            let npc_dir = d7_resolve_repo_file(&root, "data/Npcs")?;
+            let entries = std::fs::read_dir(npc_dir).ok()?;
+            let mut ids = std::collections::BTreeSet::new();
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name == "ai.json" || name.starts_with("c4_") && name.contains("shops") || name == "c4_goddard_rune_source.json" {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let Ok(val) = serde_json::from_str::<Value>(&text) else {
+                    continue;
+                };
+                let rows = val.as_array().or_else(|| val.get("npcs").and_then(Value::as_array));
+                if let Some(arr) = rows {
+                    for r in arr {
+                        if let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) {
+                            ids.insert(nid);
+                        }
+                    }
+                }
+            }
+            if let Some(pet_doc) = crate::read_repo_json("data/Pets/c4-quest-npcs.json") {
+                if let Some(arr) = pet_doc.get("npcs").and_then(Value::as_array) {
+                    for r in arr {
+                        if let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) {
+                            ids.insert(nid);
+                        }
+                    }
+                }
+            }
+            Some(ids)
+        })
+        .as_ref()
+}
+
+fn npc_skill_binding_stats() -> Option<(i64, i64, i64, i64, i64, i64)> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Option<(i64, i64, i64, i64, i64, i64)>> = OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let root = d7_repo_root()?;
+        let skills_dir = d7_resolve_repo_file(&root, "data/Npcs/Skills")?;
+        let mut files = 0i64;
+        let mut rows = 0i64;
+        let mut triples = std::collections::BTreeSet::new();
+        let mut npcs = std::collections::BTreeSet::new();
+        let mut skills = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(skills_dir).ok()?.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            let Some(arr) = val.as_array().or_else(|| val.get("rows").and_then(Value::as_array)) else {
+                continue;
+            };
+            files += 1;
+            for r in arr {
+                rows += 1;
+                let nid = i(r, "npcId").unwrap_or(-1);
+                let sid = i(r, "skillId").unwrap_or(-1);
+                let lvl = i(r, "level").unwrap_or(1);
+                triples.insert((nid, sid, lvl));
+                npcs.insert(nid);
+                skills.insert(sid);
+            }
+        }
+        let distinct = triples.len() as i64;
+        Some((files, rows, distinct, rows - distinct, npcs.len() as i64, skills.len() as i64))
+    })
+}
+
 fn content_audit_coverage(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "content.audit_coverage",
-        vector,
-        "coverage metrics snapshot (ecc75441a) and uncheckedLedger are not computed by pure Rust crates",
-    )
+    let Some((_inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("content.audit_coverage", vector, "missing inputs/expected");
+    };
+    let mut diffs = Vec::new();
+    if let Some(exp_dis) = i(expected, "disabledReasonsAudited") {
+        cmp_i("disabledReasonsAudited", exp_dis, l2_quest_core::registry::DISABLED_QUEST_REASONS.len() as i64, &mut diffs);
+    }
+    if let Some(sp) = spawn_catalogue_stats() {
+        if let Some(exp_sp) = i(expected, "spawnDefsReferentialAudit") {
+            cmp_i("spawnDefsReferentialAudit", exp_sp, sp.definitions, &mut diffs);
+        }
+    }
+    if let Some((_files, rows, ..)) = npc_skill_binding_stats() {
+        if let Some(exp_sb) = i(expected, "skillBindingsCountDuplicateTemplateAudit") {
+            cmp_i("skillBindingsCountDuplicateTemplateAudit", exp_sb, rows, &mut diffs);
+        }
+    }
+    if let Some(rec) = crate::read_repo_json("data/Recipes/c4_high_grade_recipe_quests.json").and_then(|v| v.as_array().map(|a| a.len() as i64)) {
+        if let Some(exp_r) = i(expected, "recipeSourceQuestsItemAudited") {
+            cmp_i("recipeSourceQuestsItemAudited", exp_r, rec, &mut diffs);
+        }
+    }
+    diffs.push(
+        "ecc75441a runtime coverage metrics (liveDeclarativeQuestsRuntimeCovered/activeQuestsTotal/uncheckedLedger) are stale and not computed by pure Rust crates".into(),
+    );
+    finish(diffs)
 }
 
 fn content_cross_reference_integrity(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "content.cross_reference_integrity",
-        vector,
-        "cross-reference audit summary (quests, spawns, items, NPC skills, recipes) is not exposed by a single pure Rust function",
-    )
+    let Some((_inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("content.cross_reference_integrity", vector, "missing inputs/expected");
+    };
+    let mut diffs = Vec::new();
+    if let (Some(sp), Some(exp_sp)) = (spawn_catalogue_stats(), expected.get("spawnDefs")) {
+        if let Some(t) = i(exp_sp, "total") {
+            cmp_i("spawnDefs.total", t, sp.definitions, &mut diffs);
+        }
+        if let Some(npc_ids) = npc_top_level_ids() {
+            let missing = sp.npc_ids.iter().filter(|id| !npc_ids.contains(id)).count() as i64;
+            if let Some(em) = i(exp_sp, "missing") {
+                cmp_i("spawnDefs.missing", em, missing, &mut diffs);
+            }
+        }
+    }
+    diffs.push(
+        "liveQuestNpcRefs/strongType/questNpcRewardRefs/recipeSourceRefs/disabledReasonMismatches: full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function".into(),
+    );
+    finish(diffs)
 }
 
 fn npc_ai_type_assignment(vector: &Value) -> Outcome {
+    let Some((_inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.ai_type_assignment", vector, "missing inputs/expected");
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "ai-census" {
+        let Some(Value::Object(map)) = crate::read_repo_json("data/Npcs/ai.json") else {
+            return d7_data_audit_fail("npc.ai_type_assignment", vector, "cannot read data/Npcs/ai.json");
+        };
+        let mut dist: BTreeMap<String, i64> = BTreeMap::new();
+        for v in map.values() {
+            let key = v
+                .as_str()
+                .or_else(|| v.get("aiType").and_then(Value::as_str))
+                .or_else(|| v.get("type").and_then(Value::as_str))
+                .unwrap_or("?")
+                .to_string();
+            *dist.entry(key).or_insert(0) += 1;
+        }
+        let mut diffs = Vec::new();
+        if let Some(exp_n) = i(expected, "entries") {
+            cmp_i("entries", exp_n, map.len() as i64, &mut diffs);
+        }
+        if let Some(exp_dist) = expected.get("distribution").and_then(Value::as_object) {
+            for (k, ev) in exp_dist {
+                if let Some(en) = as_i64(ev) {
+                    let act = dist.get(k).copied().unwrap_or(0);
+                    cmp_i(&format!("distribution.{k}"), en, act, &mut diffs);
+                }
+            }
+        }
+        diffs.push(
+            "loadedRowsWithTemplateAi/coveredRows/uniqueRows/uncovered/nativeReadsAiJson: requires full l2-server NPC loader coverage audit".into(),
+        );
+        return finish(diffs);
+    }
     d7_data_audit_fail(
         "npc.ai_type_assignment",
         vector,
-        "NPC AI-type census (explicit vs derived) is not exposed by pure Rust crates",
+        "explicit-vs-derived records an unresolved canonical policy decision not exposed by pure Rust crates",
     )
 }
 
 fn npc_dynamic_service_npcs(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "npc.dynamic_service_npcs",
-        vector,
-        "dynamic service overlay census (l2-server loader overlays) is not exposed by pure Rust crates",
-    )
+    let Some((inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.dynamic_service_npcs", vector, "missing inputs/expected");
+    };
+    let Some(ids) = npc_top_level_ids() else {
+        return d7_data_audit_fail("npc.dynamic_service_npcs", vector, "cannot scan data/Npcs");
+    };
+    let mut diffs = Vec::new();
+    let pre = inputs.get("preCutoverSynthetic");
+    if let Some(m) = pre.and_then(|p| i(p, "giranMammon")) {
+        if let Some(exp) = b(expected, "mammon8126Present") {
+            cmp_b("mammon8126Present", exp, ids.contains(&m), &mut diffs);
+        }
+    }
+    if let Some(c) = pre.and_then(|p| i(p, "crystallizationStation")) {
+        if let Some(exp) = b(expected, "crystal90001Present") {
+            cmp_b("crystal90001Present", exp, ids.contains(&c), &mut diffs);
+        }
+    }
+    if let Some(s) = pre.and_then(|p| i(p, "giantsSurveyor")) {
+        if let Some(exp) = b(expected, "mara90002Present") {
+            cmp_b("mara90002Present", exp, ids.contains(&s), &mut diffs);
+        }
+    }
+    if let Some(late) = pre.and_then(|p| p.get("lateTown")).and_then(Value::as_array) {
+        let any_present = late.iter().filter_map(as_i64).any(|nid| ids.contains(&nid));
+        if let Some(exp) = b(expected, "lateTownPresent") {
+            cmp_b("lateTownPresent", exp, any_present, &mut diffs);
+        }
+    }
+    diffs.push(
+        "zigguratSynthetic/nativeTotal/preCutoverTotal: synthetic gatekeeper injection lives in l2-server loader (not pure Rust data/)".into(),
+    );
+    finish(diffs)
 }
 
 fn npc_quest_content_bindings(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "npc.quest_content_bindings",
-        vector,
-        "quest-content NPC binding census (incl. quest-spawn-only chest 7989) is not exposed by pure Rust crates",
-    )
+    let Some((_inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.quest_content_bindings", vector, "missing inputs/expected");
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    let mut diffs = Vec::new();
+    if vid == "quest-content-census" {
+        let qc_npcs = crate::read_repo_json("data/Npcs/c4_quest_content.json")
+            .and_then(|v| v.as_array().map(|a| a.len() as i64))
+            .unwrap_or(0);
+        if let Some(v) = i(expected, "questContentNpcs") { cmp_i("questContentNpcs", v, qc_npcs, &mut diffs); }
+        if let Some(sp) = spawn_catalogue_stats() {
+            if let Some(v) = i(expected, "questContentSpawns") { cmp_i("questContentSpawns", v, sp.quest_content_defs, &mut diffs); }
+            if let Some(v) = b(expected, "chest7989StaticSpawn") { cmp_b("chest7989StaticSpawn", v, sp.npc_ids.contains(&7989), &mut diffs); }
+        }
+        if let Some(pet) = crate::read_repo_json("data/Pets/c4-quest-npcs.json") {
+            let npcs = pet.get("npcs").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
+            let skills = pet.get("skills").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
+            let rewards = pet.get("rewards").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
+            if let Some(v) = i(expected, "questNpcTemplates") { cmp_i("questNpcTemplates", v, npcs, &mut diffs); }
+            if let Some(v) = i(expected, "questNpcSkillRows") { cmp_i("questNpcSkillRows", v, skills, &mut diffs); }
+            if let Some(v) = i(expected, "questNpcRewards") { cmp_i("questNpcRewards", v, rewards, &mut diffs); }
+        }
+        if let Some(quiz) = crate::read_repo_json("data/Pets/c4-wolf-quiz.json") {
+            let qs = quiz.get("questions").and_then(Value::as_array).map(|a| a.len() as i64).unwrap_or(0);
+            let tuts = quiz.get("tutorials").and_then(Value::as_object).map(|m| m.len() as i64).unwrap_or(0);
+            if let Some(v) = i(expected, "wolfQuizQuestions") { cmp_i("wolfQuizQuestions", v, qs, &mut diffs); }
+            if let Some(v) = i(expected, "wolfQuizTutorials") { cmp_i("wolfQuizTutorials", v, tuts, &mut diffs); }
+        }
+        if let Some(rec) = crate::read_repo_json("data/Recipes/c4_high_grade_recipe_quests.json").and_then(|v| v.as_array().map(|a| a.len() as i64)) {
+            if let Some(v) = i(expected, "recipeSourceQuests") { cmp_i("recipeSourceQuests", v, rec, &mut diffs); }
+        }
+        diffs.push(
+            "questNpcRewardItemsResolve/recipeSourceRefs/recipeMissingRefs: full item-catalog cross-join audit is not performed by pure Rust conformance harness".into(),
+        );
+        return finish(diffs);
+    }
+    if vid == "chest-7989-quest-spawn-only" {
+        if let Some(ids) = npc_top_level_ids() {
+            if let Some(v) = b(expected, "templatePresent") { cmp_b("templatePresent", v, ids.contains(&7989), &mut diffs); }
+        }
+        if let Some(sp) = spawn_catalogue_stats() {
+            if let Some(v) = b(expected, "staticSpawn") { cmp_b("staticSpawn", v, sp.npc_ids.contains(&7989), &mut diffs); }
+        }
+        diffs.push(
+            "questExclusive/crossLink: quest-spawn-only runtime policy metadata is not exposed by pure Rust crates".into(),
+        );
+        return finish(diffs);
+    }
+    d7_data_audit_fail("npc.quest_content_bindings", vector, "unrecognized vector id")
 }
 
 fn npc_quest_npc_availability(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.quest_npc_availability", vector, "missing inputs/expected");
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "disabled-reason-closure" {
+        let mut diffs = Vec::new();
+        if let Some(ids) = npc_top_level_ids() {
+            if let Some(present_now) = inputs.get("presentNow").and_then(Value::as_object) {
+                for (k, ev) in present_now {
+                    if let (Ok(nid), Some(exp_b)) = (k.parse::<i64>(), ev.as_bool()) {
+                        cmp_b(&format!("presentNow.{nid}"), exp_b, ids.contains(&nid), &mut diffs);
+                    }
+                }
+            }
+            if let Some(exp_dis) = i(inputs, "disabled") {
+                cmp_i("disabled", exp_dis, l2_quest_core::registry::DISABLED_QUEST_REASONS.len() as i64, &mut diffs);
+            }
+            if let Some(qex) = expected.get("questExclusive").and_then(Value::as_array) {
+                if let Some(sp) = spawn_catalogue_stats() {
+                    for id_v in qex {
+                        if let Some(nid) = as_i64(id_v) {
+                            if sp.npc_ids.contains(&nid) {
+                                diffs.push(format!("questExclusive.{nid}: unexpectedly present in static spawns"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        diffs.push(
+            "staleDisabled/partlyStale/stillMissing: full disabled-quest spawn closure audit requires l2-server runtime registry".into(),
+        );
+        return finish(diffs);
+    }
     d7_data_audit_fail(
         "npc.quest_npc_availability",
         vector,
-        "live quest NPC closure and disabled-reason closure require runtime loader + spawn tables not exposed by pure Rust crates",
+        "live quest NPC closure requires runtime loader + quest registry not exposed by pure Rust crates",
     )
 }
 
@@ -3060,53 +3383,16 @@ fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "binding-census" {
-        let Some(root) = d7_repo_root() else {
-            return d7_data_audit_fail("npc.skill_binding_integrity", vector, "repo root not found");
+        let Some((files, rows, distinct, dupes, npcs, skills)) = npc_skill_binding_stats() else {
+            return d7_data_audit_fail("npc.skill_binding_integrity", vector, "cannot scan data/Npcs/Skills");
         };
-        let Some(skills_dir) = d7_resolve_repo_file(&root, "data/Npcs/Skills") else {
-            return d7_data_audit_fail("npc.skill_binding_integrity", vector, "data/Npcs/Skills missing");
-        };
-        let mut files = 0i64;
-        let mut rows = 0i64;
-        let mut triples = std::collections::BTreeSet::new();
-        let mut npcs = std::collections::BTreeSet::new();
-        let mut skills = std::collections::BTreeSet::new();
-        if let Ok(entries) = std::fs::read_dir(skills_dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                    continue;
-                }
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    continue;
-                };
-                let Ok(val) = serde_json::from_str::<Value>(&text) else {
-                    continue;
-                };
-                let Some(arr) = val.as_array().or_else(|| val.get("rows").and_then(Value::as_array)) else {
-                    continue;
-                };
-                files += 1;
-                for r in arr {
-                    rows += 1;
-                    let nid = i(r, "npcId").unwrap_or(-1);
-                    let sid = i(r, "skillId").unwrap_or(-1);
-                    let lvl = i(r, "level").unwrap_or(1);
-                    triples.insert((nid, sid, lvl));
-                    npcs.insert(nid);
-                    skills.insert(sid);
-                }
-            }
-        }
-        let distinct = triples.len() as i64;
-        let dupes = rows - distinct;
         let mut diffs = Vec::new();
         if let Some(v) = i(expected, "files") { cmp_i("files", v, files, &mut diffs); }
         if let Some(v) = i(expected, "rows") { cmp_i("rows", v, rows, &mut diffs); }
         if let Some(v) = i(expected, "distinctTriples") { cmp_i("distinctTriples", v, distinct, &mut diffs); }
         if let Some(v) = i(expected, "duplicateTriples") { cmp_i("duplicateTriples", v, dupes, &mut diffs); }
-        if let Some(v) = i(expected, "npcs") { cmp_i("npcs", v, npcs.len() as i64, &mut diffs); }
-        if let Some(v) = i(expected, "skills") { cmp_i("skills", v, skills.len() as i64, &mut diffs); }
+        if let Some(v) = i(expected, "npcs") { cmp_i("npcs", v, npcs, &mut diffs); }
+        if let Some(v) = i(expected, "skills") { cmp_i("skills", v, skills, &mut diffs); }
         diffs.push(
             "npcTemplateLessSkillIds/petOnlyNpcIds: full template cross-join is not performed by pure conformance harness".into(),
         );
@@ -3128,19 +3414,84 @@ fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
 }
 
 fn npc_spawn_catalogue_integrity(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "npc.spawn_catalogue_integrity",
-        vector,
-        "spawn catalogue census and synthetic/quest spawn contract are not exposed by pure Rust crates",
-    )
+    let Some((_inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "missing inputs/expected");
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    let Some(sp) = spawn_catalogue_stats() else {
+        return d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "cannot scan data/Npcs/Spawns");
+    };
+    let mut diffs = Vec::new();
+    if vid == "spawn-census" {
+        if let Some(v) = i(expected, "files") { cmp_i("files", v, sp.files, &mut diffs); }
+        if let Some(v) = i(expected, "areas") { cmp_i("areas", v, sp.areas, &mut diffs); }
+        if let Some(v) = i(expected, "definitions") { cmp_i("definitions", v, sp.definitions, &mut diffs); }
+        if let Some(v) = i(expected, "instances") { cmp_i("instances", v, sp.instances, &mut diffs); }
+        if let Some(npc_ids) = npc_top_level_ids() {
+            let missing = sp.npc_ids.iter().filter(|id| !npc_ids.contains(id)).count() as i64;
+            if let Some(v) = i(expected, "missingTemplates") {
+                cmp_i("missingTemplates", v, missing, &mut diffs);
+            }
+        }
+        diffs.push(
+            "discoveryExpected.{noRespawnDefinitions,day,night}: schedule flags not uniformly exposed by pure Rust spawn census".into(),
+        );
+        return finish(diffs);
+    }
+    if vid == "synthetic-and-quest-spawns" {
+        if let Some(v) = i(expected, "questContentDefinitions") {
+            cmp_i("questContentDefinitions", v, sp.quest_content_defs, &mut diffs);
+        }
+        diffs.push(
+            "syntheticGatekeepers/lateTown/ziggurat: runtime gatekeeper injection lives in l2-server loader (not pure data/)".into(),
+        );
+        return finish(diffs);
+    }
+    d7_data_audit_fail("npc.spawn_catalogue_integrity", vector, "unrecognized vector id")
 }
 
 fn npc_template_precedence(vector: &Value) -> Outcome {
-    d7_data_audit_fail(
-        "npc.template_precedence",
-        vector,
-        "NPC template precedence census (synthetic gatekeepers + overlays) is not exposed by pure Rust crates",
-    )
+    let Some((inputs, expected)) = parts(vector) else {
+        return d7_data_audit_fail("npc.template_precedence", vector, "missing inputs/expected");
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    let Some(ids) = npc_top_level_ids() else {
+        return d7_data_audit_fail("npc.template_precedence", vector, "cannot scan data/Npcs");
+    };
+    let mut diffs = Vec::new();
+    if vid == "precedence-census" {
+        if let Some(v) = i(expected, "dataUniqueIds") {
+            cmp_i("dataUniqueIds", v, ids.len() as i64, &mut diffs);
+        }
+        if let Some(svc) = expected.get("serviceNpcs").and_then(Value::as_array) {
+            for entry in svc {
+                if let (Some(sid), Some(exp_p)) = (i(entry, "id"), b(entry, "present")) {
+                    cmp_b(&format!("serviceNpcs.{sid}"), exp_p, ids.contains(&sid), &mut diffs);
+                }
+            }
+        }
+        diffs.push(
+            "nativeSynthetic/nativeTotal/preCutoverTotal/winnerDiffs: synthetic gatekeeper overlay precedence lives in l2-server loader".into(),
+        );
+        return finish(diffs);
+    }
+    if vid == "service-npc-presence" {
+        if let Some(check_ids) = inputs.get("ids").and_then(Value::as_array) {
+            let missing: Vec<i64> = check_ids
+                .iter()
+                .filter_map(as_i64)
+                .filter(|nid| !ids.contains(nid))
+                .collect();
+            if !missing.is_empty() {
+                diffs.push(format!("missingFromNative: {missing:?}"));
+            }
+        }
+        diffs.push(
+            "syntheticGatekeepersPresent: synthetic gatekeeper count lives in l2-server loader (not pure data/)".into(),
+        );
+        return finish(diffs);
+    }
+    d7_data_audit_fail("npc.template_precedence", vector, "unrecognized vector id")
 }
 
 fn quest_authored_reward_data(vector: &Value) -> Outcome {

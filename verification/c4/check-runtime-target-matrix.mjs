@@ -67,8 +67,8 @@ const SIGN_OFF_IDS = ['policy-boundary', 'A7', 'A10'];
 const LEAN_COMPLETENESS_STATUSES = ['lean-complete', 'lean-maximal'];
 const LEAN_CLASSIFICATIONS = ['lean-model-complete', 'bridgeable-now', 'runtime-dependent-bridge', 'policy'];
 const RTO_GROUP_COUNT = 10;
-const RTO_RULE_ID_COUNT = 273;
-const RTO_RUNTIME_HANDOFF_COUNT = 265;
+const RTO_RULE_ID_COUNT = 278;
+const RTO_RUNTIME_HANDOFF_COUNT = 270;
 const RTO_RESOLVED_RESIDUAL_COUNT = 8;
 
 const LABEL_MAPPING_NOTE = 'Public-safe label mapping: the internal working labels that used the private-source acronym are published here as C4-internal-canonical (authority) / C4-canonical-internal (target class); 1:1 mapping, no semantic change; internal working notes retain the acronym.';
@@ -995,7 +995,7 @@ function validateHandoffPack(handoff, s, decisions, rtoCoverage, errors) {
   if (handoff.readyForGoalV14 !== undefined && handoff.readyForGoalV14 !== true) errors.push(w + ': readyForGoalV14 must be true when present');
   const expectedIds = rtoCoverage.ruleIdSet;
   if (rtoCoverage.rtoGroups !== RTO_GROUP_COUNT) errors.push('decisions.runtimeEquivalenceObligations must contain 10 RTO groups for readyForGoalV15; found ' + rtoCoverage.rtoGroups);
-  if (expectedIds.size !== RTO_RULE_ID_COUNT) errors.push('decisions.runtimeEquivalenceObligations must cover 273 unique rule ids for readyForGoalV15; found ' + expectedIds.size);
+  if (expectedIds.size !== RTO_RULE_ID_COUNT) errors.push('decisions.runtimeEquivalenceObligations must cover ' + RTO_RULE_ID_COUNT + ' unique rule ids for readyForGoalV15; found ' + expectedIds.size);
   const rtoGroups = handoff.rtoGroups;
   if (!Array.isArray(rtoGroups) || rtoGroups.length !== RTO_GROUP_COUNT) errors.push(w + ': rtoGroups must contain ' + RTO_GROUP_COUNT + ' RTO groups; got ' + (Array.isArray(rtoGroups) ? rtoGroups.length : 'non-array'));
   const groupIds = new Set();

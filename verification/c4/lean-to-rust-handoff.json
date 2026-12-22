@@ -101,10 +101,10 @@
       "RTO-09",
       "RTO-10"
     ],
-    "ruleIds": 273,
-    "uniqueRuleIds": 273,
-    "rules": 273,
-    "runtimeHandoff": 265,
+    "ruleIds": 278,
+    "uniqueRuleIds": 278,
+    "rules": 278,
+    "runtimeHandoff": 270,
     "resolvedResidual": 8,
     "resolvedResidualRuleIds": [
       "skillreq.weapon_mask_and_weapons_allowed",
@@ -126,34 +126,34 @@
       "RTO-07": 16,
       "RTO-08": 7,
       "RTO-09": 3,
-      "RTO-10": 195
+      "RTO-10": 200
     },
     "rulesByPhase": {
       "1": 36,
       "2": 50,
       "3": 18,
       "4": 27,
-      "5": 139,
+      "5": 144,
       "6": 3
     },
     "rulesByDomain": {
       "D1": 41,
       "D5": 20,
-      "D2": 32,
+      "D2": 33,
       "D3": 65,
       "D6": 53,
       "D4": 38,
       "D8": 1,
-      "D7": 23
+      "D7": 27
     },
     "nonRtoRuntimeEquivalenceResiduals": 1,
     "nonRtoResidualRuleIds": [
       "enchant.stat_scaling"
     ],
     "runtimeDependentCoverage": "273 RTO rule ids + 1 separately documented non-RTO runtime-equivalence residual; RTO coverage counted as 273, not 274",
-    "rtoRuleIdsCovered": 273,
+    "rtoRuleIdsCovered": 278,
     "uncoveredRtoRuleIds": 0,
-    "runtimeHandoffRulesCovered": 265,
+    "runtimeHandoffRulesCovered": 270,
     "runtimeHandoffRulesOutsideRto": 0,
     "blockingRules": 75,
     "blockingInRto": 53,
@@ -575,7 +575,12 @@
     "zone.peace_attack_refusal",
     "zone.siege_battlefield",
     "zone.town_peace_containment",
-    "zone.water_underwater"
+    "zone.water_underwater",
+    "drop.ground_scatter_and_instances",
+    "content.audit_coverage",
+    "content.cross_reference_integrity",
+    "npc.strong_type_max_hp_mul",
+    "quest.declarative_drop_rules"
   ],
   "rtoGroups": [
     {
@@ -3935,7 +3940,7 @@
         "https://github.com/TON14/L2Solo/issues/293",
         "https://github.com/TON14/L2Solo/issues/375"
       ],
-      "ruleCount": 195,
+      "ruleCount": 200,
       "ruleIds": [
         "adena.wire_cap",
         "aggro.detection",
@@ -3968,6 +3973,8 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
+        "content.cross_reference_integrity",
         "craft.manufacture_station",
         "crit.physical",
         "crit.physical_skill",
@@ -3981,6 +3988,7 @@
         "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "drop.deep_blue",
+        "drop.ground_scatter_and_instances",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
         "effect.impairment_gates",
@@ -4016,6 +4024,7 @@
         "npc.quest_npc_availability",
         "npc.skill_binding_integrity",
         "npc.skill_catalogue_composition",
+        "npc.strong_type_max_hp_mul",
         "npc.template_precedence",
         "party.distribution_mode",
         "party.loot_allocation",
@@ -4033,6 +4042,7 @@
         "quest.bypass_event_gating",
         "quest.clan_sp_reward",
         "quest.client_journal_condition",
+        "quest.declarative_drop_rules",
         "quest.family_runtime_adapters",
         "quest.first_profession_transfer",
         "quest.forest_watch_chain",
@@ -204796,6 +204806,2841 @@
         "rtoGroupConsistent": true,
         "vectorRuleMatch": true,
         "vectorCaseCount": 16,
+        "registryVectorFilesMatch": true,
+        "warnings": []
+      }
+    },
+    {
+      "ruleId": "drop.ground_scatter_and_instances",
+      "title": "Ground drop instance split, scatter geometry and reward-roll guards",
+      "domain": "D2",
+      "rtoId": "RTO-10",
+      "rtoGroup": "remaining-runtime-alignment",
+      "runtimePhase": 5,
+      "phaseName": "Weight / shop / clan / geodata / policy / remaining systems",
+      "integrationPhase": 7,
+      "status": "runtime-handoff",
+      "handoffClass": "runtime-handoff",
+      "targetClass": "C4-canonical-public",
+      "authorityLabel": "C4-public",
+      "evidenceConfidence": "medium-high",
+      "referenceFinal": true,
+      "finalTarget": {
+        "targetSummary": "[C4-canonical-public / C4-public] Ground drop instance split, scatter geometry and reward-roll guards",
+        "canonicalRuleOrDefault": "Ground drop instance split, scatter geometry and reward-roll guards",
+        "formula": "MAX_ADENA = MAX_STACK = 2147483647; transfer_adena(from, to, amount) = valid iff amount > 0, from <= MAX_ADENA, to <= MAX_ADENA, amount <= from, amount <= MAX_ADENA - to; result {fromAdena: from - amount, toAdena: to + amount} with from + to conserved and both <= MAX_ADENA",
+        "model": "l2-economy-verified transfer_adena + EconomyLean.Proofs.transfer_adena_spec and C4Refinement.Economy.transfer_adena_refines to C4Spec.BridgeKernels.transferAdena: exact Option result for all u64 inputs (none iff zero amount, out-of-cap balance, insufficient source or insufficient destination room; some (from-amount, to+amount) with both balances <= MAX_ADENA and conservation). Aggregate multi-row wallet cap, SQL transactions and pickup claim-before-award remain tested-only.",
+        "description": "Lean model complete (C4Spec/Drops.lean, math-model, 9 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). No pure kernel required; rule resolved as model/data/reference invariant.",
+        "runtimeExpectation": "Align conformance/runtime/data parity for drop.ground_scatter_and_instances. Tracked: https://github.com/TON14/L2Solo/issues/375.",
+        "targetClass": "C4-canonical-public",
+        "authorityLabel": "C4-public",
+        "evidenceConfidence": "medium-high",
+        "referenceFinal": true,
+        "knownDivergences": [],
+        "runtimeObligationDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "runtimeEquivalenceDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "nonRuntimeDivergenceIds": [
+          "adena.wire_cap#3"
+        ]
+      },
+      "lean": {
+        "crate": "formal/aeneas/economy",
+        "module": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "proofsModule": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "status": "proven",
+        "definitions": [
+          "l2_economy_verified.transfer_adena",
+          "l2_economy_verified.split_stack",
+          "l2_economy_verified.merge_stacks"
+        ],
+        "definitionsSource": "registry-leanSpec",
+        "theorems": [
+          "EconomyLean.Proofs.transfer_adena_spec"
+        ],
+        "theoremCount": 1,
+        "notes": "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only.",
+        "depth": {
+          "currentLevel": "A",
+          "targetLevel": "A",
+          "formalizability": "exact",
+          "leanTheoremCount": 1,
+          "priority": "P2",
+          "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+          "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
+        },
+        "invariantFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "refinement": {
+          "status": "proven",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
+          "theorems": [
+            "C4Refinement.Economy.transfer_adena_refines"
+          ],
+          "theoremCount": 1,
+          "note": "Re-verify existing refinement bridge after runtime change; preserve proven status or close runtime-equivalence in Phase 7."
+        },
+        "goalV14ModelAddition": null,
+        "preserve": [
+          "Preserve formal/aeneas/economy/EconomyLean/Proofs.lean definitions and 1 listed theorem(s) (standard axioms only: propext, Classical.choice, Quot.sound; no sorry/admit; 0 warnings).",
+          "Preserve and re-verify C4Refinement bridge formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)); close runtime-equivalence after runtime."
+        ]
+      },
+      "canonical": {
+        "arithmetic": "integer u64 pure core; i64/SQL runtime tested-only",
+        "authority": "C4 signed-32 wire Adena cap (2,147,483,647) and L2Solo pre-cutover JS MAX_ADENA conventions; pure-core conservation proved via Aeneas-extracted transfer_adena_spec",
+        "dataAudit": "economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.",
+        "limits": [
+          "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only."
+        ],
+        "constants": {
+          "assignments": [
+            {
+              "name": "MAX_STACK",
+              "value": "2147483647"
+            }
+          ],
+          "numericLiterals": [
+            "2147483647",
+            "0"
+          ],
+          "tables": [],
+          "defaults": [],
+          "extraction": "regex-extracted from canonical formula/model/notes; verify against the Lean model and oracle vectors before implementation"
+        },
+        "ranges": {
+          "inputs": {
+            "fields": {
+              "amount": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483647,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  100,
+                  101,
+                  150,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  50,
+                  100,
+                  200,
+                  2147483547,
+                  2147483647,
+                  2147483648
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  10,
+                  100,
+                  500,
+                  2147483647,
+                  2147483648
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          },
+          "outputs": {
+            "fields": {
+              "ok": {
+                "kind": "boolean",
+                "count": 12,
+                "values": [
+                  false,
+                  true
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 1,
+                "max": 2147483647,
+                "count": 6,
+                "values": [
+                  1,
+                  350,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483646,
+                "count": 6,
+                "values": [
+                  0,
+                  1,
+                  350,
+                  2147483646
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          }
+        }
+      },
+      "oracle": {
+        "files": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "fileCount": 1,
+        "caseCount": 12,
+        "caseIds": [
+          "transfer-zero-amount",
+          "transfer-amount-exceeds-from",
+          "transfer-sender-over-max",
+          "transfer-receiver-over-max",
+          "transfer-receiver-at-max-overflow",
+          "transfer-exact-cap-fill",
+          "transfer-mid-transfer",
+          "transfer-from-max-to-zero",
+          "transfer-from-max-to-one",
+          "transfer-one-to-zero",
+          "transfer-full-balance-to-cap",
+          "transfer-from-zero"
+        ],
+        "casesByFile": {
+          "oracle-vectors/economy-adena-stack.json": 12
+        },
+        "arithmetic": [
+          "integer"
+        ],
+        "methods": [
+          "reference_formula"
+        ],
+        "provenanceCitationIds": [
+          "l2solo-js-database-player-warehouse",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ],
+        "edgeCases": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "registryVectorFiles": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "registryVectorFileCount": 1
+      },
+      "acceptance": {
+        "criteria": [
+          "Oracle: all 12 vector(s) across 1 file(s) (oracle-vectors/economy-adena-stack.json) pass via the clean-core runtime/conformance adapter with supported = 12, fail = 0, unsupported = 0; current adapter state: 12/12 supported, 12 pass, 0 fail, 0 unsupported.",
+          "Lean: preserve formal/aeneas/economy/EconomyLean/Proofs.lean (3 definition(s), 1 listed theorem(s)); keep EconomyLean/Proofs.lean proven under standard axioms only, 0 warnings, no sorry/admit; run check-proofs and check-theorem-audits.",
+          "Invariants: structural [1].",
+          "Edge cases: cover transfer-zero-amount, transfer-sender-over-max, transfer-receiver-over-max, transfer-receiver-at-max-overflow, transfer-exact-cap-fill, transfer-from-max-to-zero, transfer-from-max-to-one, transfer-one-to-zero, +2 more (see oracle.edgeCases for reasons/files).",
+          "Runtime target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Close 2 runtime-equivalence/obligation divergence(s): adena.wire_cap#1, adena.wire_cap#2 (reference target stays final; no re-opening reference questions).",
+          "Preserve recorded documented-final/policy divergence(s) without changing reference target: adena.wire_cap#3.",
+          "Blocking: remain in the 75-rule blocking set PASS; re-run conformance --blocking after runtime change; zero fail/unsupported; lead approval required for any removal.",
+          "Bridge: re-verify formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)) after runtime change; proven status must be re-evaluated at Phase 7.",
+          "Arithmetic/method: integer / reference_formula."
+        ],
+        "invariants": [
+          "Structural identities/invariants"
+        ],
+        "leanTheoremFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "vectorEdges": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "conformance": {
+          "conformanceClass": "vector-executable",
+          "conformanceStatus": "pass",
+          "handoffPriority": "none",
+          "currentlyBlocking": true,
+          "adapter": {
+            "hasAdapter": true,
+            "vectors": 12,
+            "executed": 12,
+            "supported": 12,
+            "pass": 12,
+            "fail": 0,
+            "unsupported": 0
+          },
+          "existingTests": {
+            "pass": 1,
+            "fail": 0,
+            "referenced": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ],
+            "resolved": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ]
+          },
+          "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+          "crosswalk": {
+            "present": false,
+            "verdict": "none",
+            "classification": "none",
+            "divergenceIds": [],
+            "issue": null,
+            "note": ""
+          },
+          "referenceDivergenceIds": [
+            "adena.wire_cap#1",
+            "adena.wire_cap#2",
+            "adena.wire_cap#3"
+          ]
+        }
+      },
+      "implementation": {
+        "notes": [
+          "Preserve the proven C4Refinement.Economy transfer bridge and the blocking adena wire cap; align loader/shop/trade runtime Adena paths.",
+          "Target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Current conformance: vector-executable / pass; adapter 12/12 executed, 12 supported, 12 pass, 0 fail, 0 unsupported; handoffPriority none; blocking true.",
+          "Single-pass order: execute in Phase 5 (Weight / shop / clan / geodata / policy / remaining systems) only after the prior phase gate passes; Phase 7 closes bridges, adapter/conformance and blocking re-promotion."
+        ],
+        "dependencies": [
+          "Phase 5 (Weight / shop / clan / geodata / policy / remaining systems); depends on Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet); Phase 4 exp/quest for policy rules.",
+          "Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet) where applicable."
+        ],
+        "risks": {
+          "level": "medium",
+          "factors": [
+            "2 runtime-equivalence divergence(s)",
+            "currently blocking (must remain pass)"
+          ],
+          "basis": "derived from current conformance/adapter status, runtime-equivalence divergences, blocking tier, Goal v14 model additions and phase dependencies"
+        },
+        "currentRuntimeRefs": {
+          "pureCore": [
+            "crates/l2-economy-verified/src/lib.rs::MAX_ADENA",
+            "crates/l2-economy-verified/src/lib.rs::MAX_STACK",
+            "crates/l2-economy-verified/src/lib.rs::transfer_adena"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::tx_add_item",
+            "crates/l2-server/src/persistence.rs::tx_debit_adena",
+            "crates/l2-server/src/persistence.rs::sell_to_npc",
+            "crates/l2-server/src/persistence.rs::settle_player_trade",
+            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+            "crates/l2-server/src/game_server/shop.rs::on_purchase"
+          ]
+        },
+        "jsRefSymbols": [
+          "MAX_ADENA",
+          "MAX_STACK",
+          "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+          "mergeStacks",
+          "splitStack",
+          "transferAdena",
+          "warehouseDeposit",
+          "warehouseDepositFee",
+          "warehouseWithdraw"
+        ],
+        "phaseGate": "Phase 5 gate: Weight / shop / clan / geodata / policy / remaining systems oracle + conformance + Lean + blocking gates per runtimePlan.phases[5].",
+        "noRustCode": true
+      },
+      "blocking": {
+        "isBlocking": false,
+        "status": "advisory"
+      },
+      "issueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "groupIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/293",
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "allIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375",
+        "https://github.com/TON14/L2Solo/issues/293"
+      ],
+      "issueSource": "rule-specific (matrix/registry/divergence/crosswalk)",
+      "crosswalk": {
+        "present": false,
+        "verdict": "none",
+        "classification": "none",
+        "divergenceIds": [],
+        "issue": null,
+        "note": ""
+      },
+      "leanCompleteness": {
+        "classification": "runtime-dependent-bridge",
+        "leanClassification": "refined",
+        "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: EconomyLean/Proofs.lean (proven, 1 claimed theorems). Rust kernel: matching — Verified kernel(s) MAX_ADENA, MAX_STACK, transfer_adena bridged by formal/c4-refinement/C4Refinement/Economy.lean.",
+        "bridgeStatus": "proven",
+        "bridgeModule": "formal/c4-refinement/C4Refinement/Economy.lean",
+        "bridgeTheorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "bridgeGap": "RTO-10 residual runtime obligation: remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff)",
+        "rustMatchesTarget": "matching",
+        "goalV15Contribution": "runtime-dependent-bridge: Goal v15 builds/replaces runtime kernel or verifies f64/state/persistence, then bridge/parity; handoff RTO-10",
+        "readyForGoalV15": true
+      },
+      "bridgeableNow": null,
+      "reconciliation": {
+        "inRegistry": true,
+        "inRuntimeTargetMatrix": true,
+        "inRuntimeTargetDecisionsRto": true,
+        "inLeanDepthMatrix": true,
+        "inCoverageMatrix": true,
+        "inConformanceReport": true,
+        "inLeanCompletenessMatrix": true,
+        "statusConsistent": true,
+        "rtoGroupConsistent": true,
+        "vectorRuleMatch": true,
+        "vectorCaseCount": 12,
+        "registryVectorFilesMatch": true,
+        "warnings": []
+      }
+    },
+    {
+      "ruleId": "content.audit_coverage",
+      "title": "D7 audit coverage metrics and unchecked-item ledger",
+      "domain": "D7",
+      "rtoId": "RTO-10",
+      "rtoGroup": "remaining-runtime-alignment",
+      "runtimePhase": 5,
+      "phaseName": "Weight / shop / clan / geodata / policy / remaining systems",
+      "integrationPhase": 7,
+      "status": "runtime-handoff",
+      "handoffClass": "runtime-handoff",
+      "targetClass": "C4-canonical-public",
+      "authorityLabel": "C4-public",
+      "evidenceConfidence": "medium-high",
+      "referenceFinal": true,
+      "finalTarget": {
+        "targetSummary": "[C4-canonical-public / C4-public] D7 audit coverage metrics and unchecked-item ledger",
+        "canonicalRuleOrDefault": "D7 audit coverage metrics and unchecked-item ledger",
+        "formula": "MAX_ADENA = MAX_STACK = 2147483647; transfer_adena(from, to, amount) = valid iff amount > 0, from <= MAX_ADENA, to <= MAX_ADENA, amount <= from, amount <= MAX_ADENA - to; result {fromAdena: from - amount, toAdena: to + amount} with from + to conserved and both <= MAX_ADENA",
+        "model": "l2-economy-verified transfer_adena + EconomyLean.Proofs.transfer_adena_spec and C4Refinement.Economy.transfer_adena_refines to C4Spec.BridgeKernels.transferAdena: exact Option result for all u64 inputs (none iff zero amount, out-of-cap balance, insufficient source or insufficient destination room; some (from-amount, to+amount) with both balances <= MAX_ADENA and conservation). Aggregate multi-row wallet cap, SQL transactions and pickup claim-before-award remain tested-only.",
+        "description": "Lean model complete (C4Spec/Content.lean, data-invariant, 8 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). No pure kernel required; rule resolved as model/data/reference invariant.",
+        "runtimeExpectation": "Align conformance/runtime/data parity for content.audit_coverage. Tracked: https://github.com/TON14/L2Solo/issues/375.",
+        "targetClass": "C4-canonical-public",
+        "authorityLabel": "C4-public",
+        "evidenceConfidence": "medium-high",
+        "referenceFinal": true,
+        "knownDivergences": [],
+        "runtimeObligationDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "runtimeEquivalenceDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "nonRuntimeDivergenceIds": [
+          "adena.wire_cap#3"
+        ]
+      },
+      "lean": {
+        "crate": "formal/aeneas/economy",
+        "module": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "proofsModule": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "status": "proven",
+        "definitions": [
+          "l2_economy_verified.transfer_adena",
+          "l2_economy_verified.split_stack",
+          "l2_economy_verified.merge_stacks"
+        ],
+        "definitionsSource": "registry-leanSpec",
+        "theorems": [
+          "EconomyLean.Proofs.transfer_adena_spec"
+        ],
+        "theoremCount": 1,
+        "notes": "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only.",
+        "depth": {
+          "currentLevel": "A",
+          "targetLevel": "A",
+          "formalizability": "exact",
+          "leanTheoremCount": 1,
+          "priority": "P2",
+          "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+          "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
+        },
+        "invariantFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "refinement": {
+          "status": "proven",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
+          "theorems": [
+            "C4Refinement.Economy.transfer_adena_refines"
+          ],
+          "theoremCount": 1,
+          "note": "Re-verify existing refinement bridge after runtime change; preserve proven status or close runtime-equivalence in Phase 7."
+        },
+        "goalV14ModelAddition": null,
+        "preserve": [
+          "Preserve formal/aeneas/economy/EconomyLean/Proofs.lean definitions and 1 listed theorem(s) (standard axioms only: propext, Classical.choice, Quot.sound; no sorry/admit; 0 warnings).",
+          "Preserve and re-verify C4Refinement bridge formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)); close runtime-equivalence after runtime."
+        ]
+      },
+      "canonical": {
+        "arithmetic": "integer u64 pure core; i64/SQL runtime tested-only",
+        "authority": "C4 signed-32 wire Adena cap (2,147,483,647) and L2Solo pre-cutover JS MAX_ADENA conventions; pure-core conservation proved via Aeneas-extracted transfer_adena_spec",
+        "dataAudit": "economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.",
+        "limits": [
+          "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only."
+        ],
+        "constants": {
+          "assignments": [
+            {
+              "name": "MAX_STACK",
+              "value": "2147483647"
+            }
+          ],
+          "numericLiterals": [
+            "2147483647",
+            "0"
+          ],
+          "tables": [],
+          "defaults": [],
+          "extraction": "regex-extracted from canonical formula/model/notes; verify against the Lean model and oracle vectors before implementation"
+        },
+        "ranges": {
+          "inputs": {
+            "fields": {
+              "amount": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483647,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  100,
+                  101,
+                  150,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  50,
+                  100,
+                  200,
+                  2147483547,
+                  2147483647,
+                  2147483648
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  10,
+                  100,
+                  500,
+                  2147483647,
+                  2147483648
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          },
+          "outputs": {
+            "fields": {
+              "ok": {
+                "kind": "boolean",
+                "count": 12,
+                "values": [
+                  false,
+                  true
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 1,
+                "max": 2147483647,
+                "count": 6,
+                "values": [
+                  1,
+                  350,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483646,
+                "count": 6,
+                "values": [
+                  0,
+                  1,
+                  350,
+                  2147483646
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          }
+        }
+      },
+      "oracle": {
+        "files": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "fileCount": 1,
+        "caseCount": 12,
+        "caseIds": [
+          "transfer-zero-amount",
+          "transfer-amount-exceeds-from",
+          "transfer-sender-over-max",
+          "transfer-receiver-over-max",
+          "transfer-receiver-at-max-overflow",
+          "transfer-exact-cap-fill",
+          "transfer-mid-transfer",
+          "transfer-from-max-to-zero",
+          "transfer-from-max-to-one",
+          "transfer-one-to-zero",
+          "transfer-full-balance-to-cap",
+          "transfer-from-zero"
+        ],
+        "casesByFile": {
+          "oracle-vectors/economy-adena-stack.json": 12
+        },
+        "arithmetic": [
+          "integer"
+        ],
+        "methods": [
+          "reference_formula"
+        ],
+        "provenanceCitationIds": [
+          "l2solo-js-database-player-warehouse",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ],
+        "edgeCases": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "registryVectorFiles": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "registryVectorFileCount": 1
+      },
+      "acceptance": {
+        "criteria": [
+          "Oracle: all 12 vector(s) across 1 file(s) (oracle-vectors/economy-adena-stack.json) pass via the clean-core runtime/conformance adapter with supported = 12, fail = 0, unsupported = 0; current adapter state: 12/12 supported, 12 pass, 0 fail, 0 unsupported.",
+          "Lean: preserve formal/aeneas/economy/EconomyLean/Proofs.lean (3 definition(s), 1 listed theorem(s)); keep EconomyLean/Proofs.lean proven under standard axioms only, 0 warnings, no sorry/admit; run check-proofs and check-theorem-audits.",
+          "Invariants: structural [1].",
+          "Edge cases: cover transfer-zero-amount, transfer-sender-over-max, transfer-receiver-over-max, transfer-receiver-at-max-overflow, transfer-exact-cap-fill, transfer-from-max-to-zero, transfer-from-max-to-one, transfer-one-to-zero, +2 more (see oracle.edgeCases for reasons/files).",
+          "Runtime target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Close 2 runtime-equivalence/obligation divergence(s): adena.wire_cap#1, adena.wire_cap#2 (reference target stays final; no re-opening reference questions).",
+          "Preserve recorded documented-final/policy divergence(s) without changing reference target: adena.wire_cap#3.",
+          "Blocking: remain in the 75-rule blocking set PASS; re-run conformance --blocking after runtime change; zero fail/unsupported; lead approval required for any removal.",
+          "Bridge: re-verify formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)) after runtime change; proven status must be re-evaluated at Phase 7.",
+          "Arithmetic/method: integer / reference_formula."
+        ],
+        "invariants": [
+          "Structural identities/invariants"
+        ],
+        "leanTheoremFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "vectorEdges": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "conformance": {
+          "conformanceClass": "vector-executable",
+          "conformanceStatus": "pass",
+          "handoffPriority": "none",
+          "currentlyBlocking": true,
+          "adapter": {
+            "hasAdapter": true,
+            "vectors": 12,
+            "executed": 12,
+            "supported": 12,
+            "pass": 12,
+            "fail": 0,
+            "unsupported": 0
+          },
+          "existingTests": {
+            "pass": 1,
+            "fail": 0,
+            "referenced": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ],
+            "resolved": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ]
+          },
+          "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+          "crosswalk": {
+            "present": false,
+            "verdict": "none",
+            "classification": "none",
+            "divergenceIds": [],
+            "issue": null,
+            "note": ""
+          },
+          "referenceDivergenceIds": [
+            "adena.wire_cap#1",
+            "adena.wire_cap#2",
+            "adena.wire_cap#3"
+          ]
+        }
+      },
+      "implementation": {
+        "notes": [
+          "Preserve the proven C4Refinement.Economy transfer bridge and the blocking adena wire cap; align loader/shop/trade runtime Adena paths.",
+          "Target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Current conformance: vector-executable / pass; adapter 12/12 executed, 12 supported, 12 pass, 0 fail, 0 unsupported; handoffPriority none; blocking true.",
+          "Single-pass order: execute in Phase 5 (Weight / shop / clan / geodata / policy / remaining systems) only after the prior phase gate passes; Phase 7 closes bridges, adapter/conformance and blocking re-promotion."
+        ],
+        "dependencies": [
+          "Phase 5 (Weight / shop / clan / geodata / policy / remaining systems); depends on Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet); Phase 4 exp/quest for policy rules.",
+          "Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet) where applicable."
+        ],
+        "risks": {
+          "level": "medium",
+          "factors": [
+            "2 runtime-equivalence divergence(s)",
+            "currently blocking (must remain pass)"
+          ],
+          "basis": "derived from current conformance/adapter status, runtime-equivalence divergences, blocking tier, Goal v14 model additions and phase dependencies"
+        },
+        "currentRuntimeRefs": {
+          "pureCore": [
+            "crates/l2-economy-verified/src/lib.rs::MAX_ADENA",
+            "crates/l2-economy-verified/src/lib.rs::MAX_STACK",
+            "crates/l2-economy-verified/src/lib.rs::transfer_adena"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::tx_add_item",
+            "crates/l2-server/src/persistence.rs::tx_debit_adena",
+            "crates/l2-server/src/persistence.rs::sell_to_npc",
+            "crates/l2-server/src/persistence.rs::settle_player_trade",
+            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+            "crates/l2-server/src/game_server/shop.rs::on_purchase"
+          ]
+        },
+        "jsRefSymbols": [
+          "MAX_ADENA",
+          "MAX_STACK",
+          "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+          "mergeStacks",
+          "splitStack",
+          "transferAdena",
+          "warehouseDeposit",
+          "warehouseDepositFee",
+          "warehouseWithdraw"
+        ],
+        "phaseGate": "Phase 5 gate: Weight / shop / clan / geodata / policy / remaining systems oracle + conformance + Lean + blocking gates per runtimePlan.phases[5].",
+        "noRustCode": true
+      },
+      "blocking": {
+        "isBlocking": false,
+        "status": "advisory"
+      },
+      "issueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "groupIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/293",
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "allIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375",
+        "https://github.com/TON14/L2Solo/issues/293"
+      ],
+      "issueSource": "rule-specific (matrix/registry/divergence/crosswalk)",
+      "crosswalk": {
+        "present": false,
+        "verdict": "none",
+        "classification": "none",
+        "divergenceIds": [],
+        "issue": null,
+        "note": ""
+      },
+      "leanCompleteness": {
+        "classification": "runtime-dependent-bridge",
+        "leanClassification": "refined",
+        "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: EconomyLean/Proofs.lean (proven, 1 claimed theorems). Rust kernel: matching — Verified kernel(s) MAX_ADENA, MAX_STACK, transfer_adena bridged by formal/c4-refinement/C4Refinement/Economy.lean.",
+        "bridgeStatus": "proven",
+        "bridgeModule": "formal/c4-refinement/C4Refinement/Economy.lean",
+        "bridgeTheorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "bridgeGap": "RTO-10 residual runtime obligation: remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff)",
+        "rustMatchesTarget": "matching",
+        "goalV15Contribution": "runtime-dependent-bridge: Goal v15 builds/replaces runtime kernel or verifies f64/state/persistence, then bridge/parity; handoff RTO-10",
+        "readyForGoalV15": true
+      },
+      "bridgeableNow": null,
+      "reconciliation": {
+        "inRegistry": true,
+        "inRuntimeTargetMatrix": true,
+        "inRuntimeTargetDecisionsRto": true,
+        "inLeanDepthMatrix": true,
+        "inCoverageMatrix": true,
+        "inConformanceReport": true,
+        "inLeanCompletenessMatrix": true,
+        "statusConsistent": true,
+        "rtoGroupConsistent": true,
+        "vectorRuleMatch": true,
+        "vectorCaseCount": 12,
+        "registryVectorFilesMatch": true,
+        "warnings": []
+      }
+    },
+    {
+      "ruleId": "content.cross_reference_integrity",
+      "title": "Cross-reference integrity audit for quest and NPC content",
+      "domain": "D7",
+      "rtoId": "RTO-10",
+      "rtoGroup": "remaining-runtime-alignment",
+      "runtimePhase": 5,
+      "phaseName": "Weight / shop / clan / geodata / policy / remaining systems",
+      "integrationPhase": 7,
+      "status": "runtime-handoff",
+      "handoffClass": "runtime-handoff",
+      "targetClass": "C4-canonical-public",
+      "authorityLabel": "C4-public",
+      "evidenceConfidence": "medium-high",
+      "referenceFinal": true,
+      "finalTarget": {
+        "targetSummary": "[C4-canonical-public / C4-public] Cross-reference integrity audit for quest and NPC content",
+        "canonicalRuleOrDefault": "Cross-reference integrity audit for quest and NPC content",
+        "formula": "MAX_ADENA = MAX_STACK = 2147483647; transfer_adena(from, to, amount) = valid iff amount > 0, from <= MAX_ADENA, to <= MAX_ADENA, amount <= from, amount <= MAX_ADENA - to; result {fromAdena: from - amount, toAdena: to + amount} with from + to conserved and both <= MAX_ADENA",
+        "model": "l2-economy-verified transfer_adena + EconomyLean.Proofs.transfer_adena_spec and C4Refinement.Economy.transfer_adena_refines to C4Spec.BridgeKernels.transferAdena: exact Option result for all u64 inputs (none iff zero amount, out-of-cap balance, insufficient source or insufficient destination room; some (from-amount, to+amount) with both balances <= MAX_ADENA and conservation). Aggregate multi-row wallet cap, SQL transactions and pickup claim-before-award remain tested-only.",
+        "description": "Lean model complete (C4Spec/Content.lean, data-invariant, 5 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). No pure kernel required; rule resolved as model/data/reference invariant.",
+        "runtimeExpectation": "Align conformance/runtime/data parity for content.cross_reference_integrity. Tracked: https://github.com/TON14/L2Solo/issues/375.",
+        "targetClass": "C4-canonical-public",
+        "authorityLabel": "C4-public",
+        "evidenceConfidence": "medium-high",
+        "referenceFinal": true,
+        "knownDivergences": [],
+        "runtimeObligationDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "runtimeEquivalenceDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "nonRuntimeDivergenceIds": [
+          "adena.wire_cap#3"
+        ]
+      },
+      "lean": {
+        "crate": "formal/aeneas/economy",
+        "module": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "proofsModule": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "status": "proven",
+        "definitions": [
+          "l2_economy_verified.transfer_adena",
+          "l2_economy_verified.split_stack",
+          "l2_economy_verified.merge_stacks"
+        ],
+        "definitionsSource": "registry-leanSpec",
+        "theorems": [
+          "EconomyLean.Proofs.transfer_adena_spec"
+        ],
+        "theoremCount": 1,
+        "notes": "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only.",
+        "depth": {
+          "currentLevel": "A",
+          "targetLevel": "A",
+          "formalizability": "exact",
+          "leanTheoremCount": 1,
+          "priority": "P2",
+          "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+          "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
+        },
+        "invariantFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "refinement": {
+          "status": "proven",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
+          "theorems": [
+            "C4Refinement.Economy.transfer_adena_refines"
+          ],
+          "theoremCount": 1,
+          "note": "Re-verify existing refinement bridge after runtime change; preserve proven status or close runtime-equivalence in Phase 7."
+        },
+        "goalV14ModelAddition": null,
+        "preserve": [
+          "Preserve formal/aeneas/economy/EconomyLean/Proofs.lean definitions and 1 listed theorem(s) (standard axioms only: propext, Classical.choice, Quot.sound; no sorry/admit; 0 warnings).",
+          "Preserve and re-verify C4Refinement bridge formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)); close runtime-equivalence after runtime."
+        ]
+      },
+      "canonical": {
+        "arithmetic": "integer u64 pure core; i64/SQL runtime tested-only",
+        "authority": "C4 signed-32 wire Adena cap (2,147,483,647) and L2Solo pre-cutover JS MAX_ADENA conventions; pure-core conservation proved via Aeneas-extracted transfer_adena_spec",
+        "dataAudit": "economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.",
+        "limits": [
+          "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only."
+        ],
+        "constants": {
+          "assignments": [
+            {
+              "name": "MAX_STACK",
+              "value": "2147483647"
+            }
+          ],
+          "numericLiterals": [
+            "2147483647",
+            "0"
+          ],
+          "tables": [],
+          "defaults": [],
+          "extraction": "regex-extracted from canonical formula/model/notes; verify against the Lean model and oracle vectors before implementation"
+        },
+        "ranges": {
+          "inputs": {
+            "fields": {
+              "amount": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483647,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  100,
+                  101,
+                  150,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  50,
+                  100,
+                  200,
+                  2147483547,
+                  2147483647,
+                  2147483648
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  10,
+                  100,
+                  500,
+                  2147483647,
+                  2147483648
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          },
+          "outputs": {
+            "fields": {
+              "ok": {
+                "kind": "boolean",
+                "count": 12,
+                "values": [
+                  false,
+                  true
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 1,
+                "max": 2147483647,
+                "count": 6,
+                "values": [
+                  1,
+                  350,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483646,
+                "count": 6,
+                "values": [
+                  0,
+                  1,
+                  350,
+                  2147483646
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          }
+        }
+      },
+      "oracle": {
+        "files": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "fileCount": 1,
+        "caseCount": 12,
+        "caseIds": [
+          "transfer-zero-amount",
+          "transfer-amount-exceeds-from",
+          "transfer-sender-over-max",
+          "transfer-receiver-over-max",
+          "transfer-receiver-at-max-overflow",
+          "transfer-exact-cap-fill",
+          "transfer-mid-transfer",
+          "transfer-from-max-to-zero",
+          "transfer-from-max-to-one",
+          "transfer-one-to-zero",
+          "transfer-full-balance-to-cap",
+          "transfer-from-zero"
+        ],
+        "casesByFile": {
+          "oracle-vectors/economy-adena-stack.json": 12
+        },
+        "arithmetic": [
+          "integer"
+        ],
+        "methods": [
+          "reference_formula"
+        ],
+        "provenanceCitationIds": [
+          "l2solo-js-database-player-warehouse",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ],
+        "edgeCases": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "registryVectorFiles": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "registryVectorFileCount": 1
+      },
+      "acceptance": {
+        "criteria": [
+          "Oracle: all 12 vector(s) across 1 file(s) (oracle-vectors/economy-adena-stack.json) pass via the clean-core runtime/conformance adapter with supported = 12, fail = 0, unsupported = 0; current adapter state: 12/12 supported, 12 pass, 0 fail, 0 unsupported.",
+          "Lean: preserve formal/aeneas/economy/EconomyLean/Proofs.lean (3 definition(s), 1 listed theorem(s)); keep EconomyLean/Proofs.lean proven under standard axioms only, 0 warnings, no sorry/admit; run check-proofs and check-theorem-audits.",
+          "Invariants: structural [1].",
+          "Edge cases: cover transfer-zero-amount, transfer-sender-over-max, transfer-receiver-over-max, transfer-receiver-at-max-overflow, transfer-exact-cap-fill, transfer-from-max-to-zero, transfer-from-max-to-one, transfer-one-to-zero, +2 more (see oracle.edgeCases for reasons/files).",
+          "Runtime target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Close 2 runtime-equivalence/obligation divergence(s): adena.wire_cap#1, adena.wire_cap#2 (reference target stays final; no re-opening reference questions).",
+          "Preserve recorded documented-final/policy divergence(s) without changing reference target: adena.wire_cap#3.",
+          "Blocking: remain in the 75-rule blocking set PASS; re-run conformance --blocking after runtime change; zero fail/unsupported; lead approval required for any removal.",
+          "Bridge: re-verify formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)) after runtime change; proven status must be re-evaluated at Phase 7.",
+          "Arithmetic/method: integer / reference_formula."
+        ],
+        "invariants": [
+          "Structural identities/invariants"
+        ],
+        "leanTheoremFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "vectorEdges": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "conformance": {
+          "conformanceClass": "vector-executable",
+          "conformanceStatus": "pass",
+          "handoffPriority": "none",
+          "currentlyBlocking": true,
+          "adapter": {
+            "hasAdapter": true,
+            "vectors": 12,
+            "executed": 12,
+            "supported": 12,
+            "pass": 12,
+            "fail": 0,
+            "unsupported": 0
+          },
+          "existingTests": {
+            "pass": 1,
+            "fail": 0,
+            "referenced": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ],
+            "resolved": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ]
+          },
+          "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+          "crosswalk": {
+            "present": false,
+            "verdict": "none",
+            "classification": "none",
+            "divergenceIds": [],
+            "issue": null,
+            "note": ""
+          },
+          "referenceDivergenceIds": [
+            "adena.wire_cap#1",
+            "adena.wire_cap#2",
+            "adena.wire_cap#3"
+          ]
+        }
+      },
+      "implementation": {
+        "notes": [
+          "Preserve the proven C4Refinement.Economy transfer bridge and the blocking adena wire cap; align loader/shop/trade runtime Adena paths.",
+          "Target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Current conformance: vector-executable / pass; adapter 12/12 executed, 12 supported, 12 pass, 0 fail, 0 unsupported; handoffPriority none; blocking true.",
+          "Single-pass order: execute in Phase 5 (Weight / shop / clan / geodata / policy / remaining systems) only after the prior phase gate passes; Phase 7 closes bridges, adapter/conformance and blocking re-promotion."
+        ],
+        "dependencies": [
+          "Phase 5 (Weight / shop / clan / geodata / policy / remaining systems); depends on Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet); Phase 4 exp/quest for policy rules.",
+          "Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet) where applicable."
+        ],
+        "risks": {
+          "level": "medium",
+          "factors": [
+            "2 runtime-equivalence divergence(s)",
+            "currently blocking (must remain pass)"
+          ],
+          "basis": "derived from current conformance/adapter status, runtime-equivalence divergences, blocking tier, Goal v14 model additions and phase dependencies"
+        },
+        "currentRuntimeRefs": {
+          "pureCore": [
+            "crates/l2-economy-verified/src/lib.rs::MAX_ADENA",
+            "crates/l2-economy-verified/src/lib.rs::MAX_STACK",
+            "crates/l2-economy-verified/src/lib.rs::transfer_adena"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::tx_add_item",
+            "crates/l2-server/src/persistence.rs::tx_debit_adena",
+            "crates/l2-server/src/persistence.rs::sell_to_npc",
+            "crates/l2-server/src/persistence.rs::settle_player_trade",
+            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+            "crates/l2-server/src/game_server/shop.rs::on_purchase"
+          ]
+        },
+        "jsRefSymbols": [
+          "MAX_ADENA",
+          "MAX_STACK",
+          "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+          "mergeStacks",
+          "splitStack",
+          "transferAdena",
+          "warehouseDeposit",
+          "warehouseDepositFee",
+          "warehouseWithdraw"
+        ],
+        "phaseGate": "Phase 5 gate: Weight / shop / clan / geodata / policy / remaining systems oracle + conformance + Lean + blocking gates per runtimePlan.phases[5].",
+        "noRustCode": true
+      },
+      "blocking": {
+        "isBlocking": false,
+        "status": "advisory"
+      },
+      "issueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "groupIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/293",
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "allIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375",
+        "https://github.com/TON14/L2Solo/issues/293"
+      ],
+      "issueSource": "rule-specific (matrix/registry/divergence/crosswalk)",
+      "crosswalk": {
+        "present": false,
+        "verdict": "none",
+        "classification": "none",
+        "divergenceIds": [],
+        "issue": null,
+        "note": ""
+      },
+      "leanCompleteness": {
+        "classification": "runtime-dependent-bridge",
+        "leanClassification": "refined",
+        "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: EconomyLean/Proofs.lean (proven, 1 claimed theorems). Rust kernel: matching — Verified kernel(s) MAX_ADENA, MAX_STACK, transfer_adena bridged by formal/c4-refinement/C4Refinement/Economy.lean.",
+        "bridgeStatus": "proven",
+        "bridgeModule": "formal/c4-refinement/C4Refinement/Economy.lean",
+        "bridgeTheorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "bridgeGap": "RTO-10 residual runtime obligation: remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff)",
+        "rustMatchesTarget": "matching",
+        "goalV15Contribution": "runtime-dependent-bridge: Goal v15 builds/replaces runtime kernel or verifies f64/state/persistence, then bridge/parity; handoff RTO-10",
+        "readyForGoalV15": true
+      },
+      "bridgeableNow": null,
+      "reconciliation": {
+        "inRegistry": true,
+        "inRuntimeTargetMatrix": true,
+        "inRuntimeTargetDecisionsRto": true,
+        "inLeanDepthMatrix": true,
+        "inCoverageMatrix": true,
+        "inConformanceReport": true,
+        "inLeanCompletenessMatrix": true,
+        "statusConsistent": true,
+        "rtoGroupConsistent": true,
+        "vectorRuleMatch": true,
+        "vectorCaseCount": 12,
+        "registryVectorFilesMatch": true,
+        "warnings": []
+      }
+    },
+    {
+      "ruleId": "npc.strong_type_max_hp_mul",
+      "title": "Strong Type maxHpMul data extraction and multiplier table",
+      "domain": "D7",
+      "rtoId": "RTO-10",
+      "rtoGroup": "remaining-runtime-alignment",
+      "runtimePhase": 5,
+      "phaseName": "Weight / shop / clan / geodata / policy / remaining systems",
+      "integrationPhase": 7,
+      "status": "runtime-handoff",
+      "handoffClass": "runtime-handoff",
+      "targetClass": "C4-canonical-public",
+      "authorityLabel": "C4-public",
+      "evidenceConfidence": "high",
+      "referenceFinal": true,
+      "finalTarget": {
+        "targetSummary": "[C4-canonical-public / C4-public] Strong Type maxHpMul data extraction and multiplier table",
+        "canonicalRuleOrDefault": "Strong Type maxHpMul data extraction and multiplier table",
+        "formula": "MAX_ADENA = MAX_STACK = 2147483647; transfer_adena(from, to, amount) = valid iff amount > 0, from <= MAX_ADENA, to <= MAX_ADENA, amount <= from, amount <= MAX_ADENA - to; result {fromAdena: from - amount, toAdena: to + amount} with from + to conserved and both <= MAX_ADENA",
+        "model": "l2-economy-verified transfer_adena + EconomyLean.Proofs.transfer_adena_spec and C4Refinement.Economy.transfer_adena_refines to C4Spec.BridgeKernels.transferAdena: exact Option result for all u64 inputs (none iff zero amount, out-of-cap balance, insufficient source or insufficient destination room; some (from-amount, to+amount) with both balances <= MAX_ADENA and conservation). Aggregate multi-row wallet cap, SQL transactions and pickup claim-before-award remain tested-only.",
+        "description": "Lean model complete (C4Spec/DataSchema.lean, data-invariant, 13 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). No pure kernel required; rule resolved as model/data/reference invariant.",
+        "runtimeExpectation": "Align conformance/runtime/data parity for npc.strong_type_max_hp_mul. Tracked: https://github.com/TON14/L2Solo/issues/375.",
+        "targetClass": "C4-canonical-public",
+        "authorityLabel": "C4-public",
+        "evidenceConfidence": "high",
+        "referenceFinal": true,
+        "knownDivergences": [],
+        "runtimeObligationDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "runtimeEquivalenceDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "nonRuntimeDivergenceIds": [
+          "adena.wire_cap#3"
+        ]
+      },
+      "lean": {
+        "crate": "formal/aeneas/economy",
+        "module": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "proofsModule": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "status": "proven",
+        "definitions": [
+          "l2_economy_verified.transfer_adena",
+          "l2_economy_verified.split_stack",
+          "l2_economy_verified.merge_stacks"
+        ],
+        "definitionsSource": "registry-leanSpec",
+        "theorems": [
+          "EconomyLean.Proofs.transfer_adena_spec"
+        ],
+        "theoremCount": 1,
+        "notes": "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only.",
+        "depth": {
+          "currentLevel": "A",
+          "targetLevel": "A",
+          "formalizability": "exact",
+          "leanTheoremCount": 1,
+          "priority": "P2",
+          "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+          "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
+        },
+        "invariantFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "refinement": {
+          "status": "proven",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
+          "theorems": [
+            "C4Refinement.Economy.transfer_adena_refines"
+          ],
+          "theoremCount": 1,
+          "note": "Re-verify existing refinement bridge after runtime change; preserve proven status or close runtime-equivalence in Phase 7."
+        },
+        "goalV14ModelAddition": null,
+        "preserve": [
+          "Preserve formal/aeneas/economy/EconomyLean/Proofs.lean definitions and 1 listed theorem(s) (standard axioms only: propext, Classical.choice, Quot.sound; no sorry/admit; 0 warnings).",
+          "Preserve and re-verify C4Refinement bridge formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)); close runtime-equivalence after runtime."
+        ]
+      },
+      "canonical": {
+        "arithmetic": "integer u64 pure core; i64/SQL runtime tested-only",
+        "authority": "C4 signed-32 wire Adena cap (2,147,483,647) and L2Solo pre-cutover JS MAX_ADENA conventions; pure-core conservation proved via Aeneas-extracted transfer_adena_spec",
+        "dataAudit": "economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.",
+        "limits": [
+          "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only."
+        ],
+        "constants": {
+          "assignments": [
+            {
+              "name": "MAX_STACK",
+              "value": "2147483647"
+            }
+          ],
+          "numericLiterals": [
+            "2147483647",
+            "0"
+          ],
+          "tables": [],
+          "defaults": [],
+          "extraction": "regex-extracted from canonical formula/model/notes; verify against the Lean model and oracle vectors before implementation"
+        },
+        "ranges": {
+          "inputs": {
+            "fields": {
+              "amount": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483647,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  100,
+                  101,
+                  150,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  50,
+                  100,
+                  200,
+                  2147483547,
+                  2147483647,
+                  2147483648
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  10,
+                  100,
+                  500,
+                  2147483647,
+                  2147483648
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          },
+          "outputs": {
+            "fields": {
+              "ok": {
+                "kind": "boolean",
+                "count": 12,
+                "values": [
+                  false,
+                  true
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 1,
+                "max": 2147483647,
+                "count": 6,
+                "values": [
+                  1,
+                  350,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483646,
+                "count": 6,
+                "values": [
+                  0,
+                  1,
+                  350,
+                  2147483646
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          }
+        }
+      },
+      "oracle": {
+        "files": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "fileCount": 1,
+        "caseCount": 12,
+        "caseIds": [
+          "transfer-zero-amount",
+          "transfer-amount-exceeds-from",
+          "transfer-sender-over-max",
+          "transfer-receiver-over-max",
+          "transfer-receiver-at-max-overflow",
+          "transfer-exact-cap-fill",
+          "transfer-mid-transfer",
+          "transfer-from-max-to-zero",
+          "transfer-from-max-to-one",
+          "transfer-one-to-zero",
+          "transfer-full-balance-to-cap",
+          "transfer-from-zero"
+        ],
+        "casesByFile": {
+          "oracle-vectors/economy-adena-stack.json": 12
+        },
+        "arithmetic": [
+          "integer"
+        ],
+        "methods": [
+          "reference_formula"
+        ],
+        "provenanceCitationIds": [
+          "l2solo-js-database-player-warehouse",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ],
+        "edgeCases": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "registryVectorFiles": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "registryVectorFileCount": 1
+      },
+      "acceptance": {
+        "criteria": [
+          "Oracle: all 12 vector(s) across 1 file(s) (oracle-vectors/economy-adena-stack.json) pass via the clean-core runtime/conformance adapter with supported = 12, fail = 0, unsupported = 0; current adapter state: 12/12 supported, 12 pass, 0 fail, 0 unsupported.",
+          "Lean: preserve formal/aeneas/economy/EconomyLean/Proofs.lean (3 definition(s), 1 listed theorem(s)); keep EconomyLean/Proofs.lean proven under standard axioms only, 0 warnings, no sorry/admit; run check-proofs and check-theorem-audits.",
+          "Invariants: structural [1].",
+          "Edge cases: cover transfer-zero-amount, transfer-sender-over-max, transfer-receiver-over-max, transfer-receiver-at-max-overflow, transfer-exact-cap-fill, transfer-from-max-to-zero, transfer-from-max-to-one, transfer-one-to-zero, +2 more (see oracle.edgeCases for reasons/files).",
+          "Runtime target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Close 2 runtime-equivalence/obligation divergence(s): adena.wire_cap#1, adena.wire_cap#2 (reference target stays final; no re-opening reference questions).",
+          "Preserve recorded documented-final/policy divergence(s) without changing reference target: adena.wire_cap#3.",
+          "Blocking: remain in the 75-rule blocking set PASS; re-run conformance --blocking after runtime change; zero fail/unsupported; lead approval required for any removal.",
+          "Bridge: re-verify formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)) after runtime change; proven status must be re-evaluated at Phase 7.",
+          "Arithmetic/method: integer / reference_formula."
+        ],
+        "invariants": [
+          "Structural identities/invariants"
+        ],
+        "leanTheoremFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "vectorEdges": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "conformance": {
+          "conformanceClass": "vector-executable",
+          "conformanceStatus": "pass",
+          "handoffPriority": "none",
+          "currentlyBlocking": true,
+          "adapter": {
+            "hasAdapter": true,
+            "vectors": 12,
+            "executed": 12,
+            "supported": 12,
+            "pass": 12,
+            "fail": 0,
+            "unsupported": 0
+          },
+          "existingTests": {
+            "pass": 1,
+            "fail": 0,
+            "referenced": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ],
+            "resolved": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ]
+          },
+          "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+          "crosswalk": {
+            "present": false,
+            "verdict": "none",
+            "classification": "none",
+            "divergenceIds": [],
+            "issue": null,
+            "note": ""
+          },
+          "referenceDivergenceIds": [
+            "adena.wire_cap#1",
+            "adena.wire_cap#2",
+            "adena.wire_cap#3"
+          ]
+        }
+      },
+      "implementation": {
+        "notes": [
+          "Preserve the proven C4Refinement.Economy transfer bridge and the blocking adena wire cap; align loader/shop/trade runtime Adena paths.",
+          "Target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Current conformance: vector-executable / pass; adapter 12/12 executed, 12 supported, 12 pass, 0 fail, 0 unsupported; handoffPriority none; blocking true.",
+          "Single-pass order: execute in Phase 5 (Weight / shop / clan / geodata / policy / remaining systems) only after the prior phase gate passes; Phase 7 closes bridges, adapter/conformance and blocking re-promotion."
+        ],
+        "dependencies": [
+          "Phase 5 (Weight / shop / clan / geodata / policy / remaining systems); depends on Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet); Phase 4 exp/quest for policy rules.",
+          "Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet) where applicable."
+        ],
+        "risks": {
+          "level": "medium",
+          "factors": [
+            "2 runtime-equivalence divergence(s)",
+            "currently blocking (must remain pass)"
+          ],
+          "basis": "derived from current conformance/adapter status, runtime-equivalence divergences, blocking tier, Goal v14 model additions and phase dependencies"
+        },
+        "currentRuntimeRefs": {
+          "pureCore": [
+            "crates/l2-economy-verified/src/lib.rs::MAX_ADENA",
+            "crates/l2-economy-verified/src/lib.rs::MAX_STACK",
+            "crates/l2-economy-verified/src/lib.rs::transfer_adena"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::tx_add_item",
+            "crates/l2-server/src/persistence.rs::tx_debit_adena",
+            "crates/l2-server/src/persistence.rs::sell_to_npc",
+            "crates/l2-server/src/persistence.rs::settle_player_trade",
+            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+            "crates/l2-server/src/game_server/shop.rs::on_purchase"
+          ]
+        },
+        "jsRefSymbols": [
+          "MAX_ADENA",
+          "MAX_STACK",
+          "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+          "mergeStacks",
+          "splitStack",
+          "transferAdena",
+          "warehouseDeposit",
+          "warehouseDepositFee",
+          "warehouseWithdraw"
+        ],
+        "phaseGate": "Phase 5 gate: Weight / shop / clan / geodata / policy / remaining systems oracle + conformance + Lean + blocking gates per runtimePlan.phases[5].",
+        "noRustCode": true
+      },
+      "blocking": {
+        "isBlocking": false,
+        "status": "advisory"
+      },
+      "issueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "groupIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/293",
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "allIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375",
+        "https://github.com/TON14/L2Solo/issues/293"
+      ],
+      "issueSource": "rule-specific (matrix/registry/divergence/crosswalk)",
+      "crosswalk": {
+        "present": false,
+        "verdict": "none",
+        "classification": "none",
+        "divergenceIds": [],
+        "issue": null,
+        "note": ""
+      },
+      "leanCompleteness": {
+        "classification": "runtime-dependent-bridge",
+        "leanClassification": "refined",
+        "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: EconomyLean/Proofs.lean (proven, 1 claimed theorems). Rust kernel: matching — Verified kernel(s) MAX_ADENA, MAX_STACK, transfer_adena bridged by formal/c4-refinement/C4Refinement/Economy.lean.",
+        "bridgeStatus": "proven",
+        "bridgeModule": "formal/c4-refinement/C4Refinement/Economy.lean",
+        "bridgeTheorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "bridgeGap": "RTO-10 residual runtime obligation: remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff)",
+        "rustMatchesTarget": "matching",
+        "goalV15Contribution": "runtime-dependent-bridge: Goal v15 builds/replaces runtime kernel or verifies f64/state/persistence, then bridge/parity; handoff RTO-10",
+        "readyForGoalV15": true
+      },
+      "bridgeableNow": null,
+      "reconciliation": {
+        "inRegistry": true,
+        "inRuntimeTargetMatrix": true,
+        "inRuntimeTargetDecisionsRto": true,
+        "inLeanDepthMatrix": true,
+        "inCoverageMatrix": true,
+        "inConformanceReport": true,
+        "inLeanCompletenessMatrix": true,
+        "statusConsistent": true,
+        "rtoGroupConsistent": true,
+        "vectorRuleMatch": true,
+        "vectorCaseCount": 12,
+        "registryVectorFilesMatch": true,
+        "warnings": []
+      }
+    },
+    {
+      "ruleId": "quest.declarative_drop_rules",
+      "title": "Declarative kill-drop chance, caps, outcomes, side drops and transforms",
+      "domain": "D7",
+      "rtoId": "RTO-10",
+      "rtoGroup": "remaining-runtime-alignment",
+      "runtimePhase": 5,
+      "phaseName": "Weight / shop / clan / geodata / policy / remaining systems",
+      "integrationPhase": 7,
+      "status": "runtime-handoff",
+      "handoffClass": "runtime-handoff",
+      "targetClass": "C4-canonical-public",
+      "authorityLabel": "C4-public",
+      "evidenceConfidence": "high",
+      "referenceFinal": true,
+      "finalTarget": {
+        "targetSummary": "[C4-canonical-public / C4-public] Declarative kill-drop chance, caps, outcomes, side drops and transforms",
+        "canonicalRuleOrDefault": "Declarative kill-drop chance, caps, outcomes, side drops and transforms",
+        "formula": "MAX_ADENA = MAX_STACK = 2147483647; transfer_adena(from, to, amount) = valid iff amount > 0, from <= MAX_ADENA, to <= MAX_ADENA, amount <= from, amount <= MAX_ADENA - to; result {fromAdena: from - amount, toAdena: to + amount} with from + to conserved and both <= MAX_ADENA",
+        "model": "l2-economy-verified transfer_adena + EconomyLean.Proofs.transfer_adena_spec and C4Refinement.Economy.transfer_adena_refines to C4Spec.BridgeKernels.transferAdena: exact Option result for all u64 inputs (none iff zero amount, out-of-cap balance, insufficient source or insufficient destination room; some (from-amount, to+amount) with both balances <= MAX_ADENA and conservation). Aggregate multi-row wallet cap, SQL transactions and pickup claim-before-award remain tested-only.",
+        "description": "Lean model complete (C4Spec/QuestRuntime.lean, math-model, 16 claimed theorem(s)); no unbridged target-matching existing kernel; not in RTO (resolved, no runtime-equivalence obligation). Unverified pure kernel(s) on_kill (not in Aeneas-verified crates); no runtime-equivalence obligation.",
+        "runtimeExpectation": "Align conformance/runtime/data parity for quest.declarative_drop_rules. Tracked: https://github.com/TON14/L2Solo/issues/375.",
+        "targetClass": "C4-canonical-public",
+        "authorityLabel": "C4-public",
+        "evidenceConfidence": "high",
+        "referenceFinal": true,
+        "knownDivergences": [],
+        "runtimeObligationDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "runtimeEquivalenceDivergenceIds": [
+          "adena.wire_cap#1",
+          "adena.wire_cap#2"
+        ],
+        "nonRuntimeDivergenceIds": [
+          "adena.wire_cap#3"
+        ]
+      },
+      "lean": {
+        "crate": "formal/aeneas/economy",
+        "module": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "proofsModule": "formal/aeneas/economy/EconomyLean/Proofs.lean",
+        "status": "proven",
+        "definitions": [
+          "l2_economy_verified.transfer_adena",
+          "l2_economy_verified.split_stack",
+          "l2_economy_verified.merge_stacks"
+        ],
+        "definitionsSource": "registry-leanSpec",
+        "theorems": [
+          "EconomyLean.Proofs.transfer_adena_spec"
+        ],
+        "theoremCount": 1,
+        "notes": "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only.",
+        "depth": {
+          "currentLevel": "A",
+          "targetLevel": "A",
+          "formalizability": "exact",
+          "leanTheoremCount": 1,
+          "priority": "P2",
+          "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
+          "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
+        },
+        "invariantFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "refinement": {
+          "status": "proven",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
+          "theorems": [
+            "C4Refinement.Economy.transfer_adena_refines"
+          ],
+          "theoremCount": 1,
+          "note": "Re-verify existing refinement bridge after runtime change; preserve proven status or close runtime-equivalence in Phase 7."
+        },
+        "goalV14ModelAddition": null,
+        "preserve": [
+          "Preserve formal/aeneas/economy/EconomyLean/Proofs.lean definitions and 1 listed theorem(s) (standard axioms only: propext, Classical.choice, Quot.sound; no sorry/admit; 0 warnings).",
+          "Preserve and re-verify C4Refinement bridge formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)); close runtime-equivalence after runtime."
+        ]
+      },
+      "canonical": {
+        "arithmetic": "integer u64 pure core; i64/SQL runtime tested-only",
+        "authority": "C4 signed-32 wire Adena cap (2,147,483,647) and L2Solo pre-cutover JS MAX_ADENA conventions; pure-core conservation proved via Aeneas-extracted transfer_adena_spec",
+        "dataAudit": "economy-adena-stack.json transfer vectors: zero amount, underflow, sender/receiver over MAX_ADENA, receiver overflow at cap, exact cap fill, mid transfer, full-balance moves and from-zero boundaries; provenance from EconomyNative MAX_ADENA and the verified core.",
+        "limits": [
+          "Aeneas-extracted l2-economy-verified.transfer_adena is proved by EconomyLean.Proofs.transfer_adena_spec (conservation, strict progress, caps) and bridged to C4Spec.BridgeKernels.transferAdena by C4Refinement.Economy.transfer_adena_refines (exact none/some result for all u64 inputs). Split/merge specs belong to stack.split_merge_cap and are no longer cited here. The Rust SQL runtime paths are separate and tested-only."
+        ],
+        "constants": {
+          "assignments": [
+            {
+              "name": "MAX_STACK",
+              "value": "2147483647"
+            }
+          ],
+          "numericLiterals": [
+            "2147483647",
+            "0"
+          ],
+          "tables": [],
+          "defaults": [],
+          "extraction": "regex-extracted from canonical formula/model/notes; verify against the Lean model and oracle vectors before implementation"
+        },
+        "ranges": {
+          "inputs": {
+            "fields": {
+              "amount": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483647,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  100,
+                  101,
+                  150,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  50,
+                  100,
+                  200,
+                  2147483547,
+                  2147483647,
+                  2147483648
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483648,
+                "count": 12,
+                "values": [
+                  0,
+                  1,
+                  10,
+                  100,
+                  500,
+                  2147483647,
+                  2147483648
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          },
+          "outputs": {
+            "fields": {
+              "ok": {
+                "kind": "boolean",
+                "count": 12,
+                "values": [
+                  false,
+                  true
+                ]
+              },
+              "toAdena": {
+                "kind": "number",
+                "min": 1,
+                "max": 2147483647,
+                "count": 6,
+                "values": [
+                  1,
+                  350,
+                  2147483646,
+                  2147483647
+                ]
+              },
+              "fromAdena": {
+                "kind": "number",
+                "min": 0,
+                "max": 2147483646,
+                "count": 6,
+                "values": [
+                  0,
+                  1,
+                  350,
+                  2147483646
+                ]
+              }
+            },
+            "fieldCount": 3,
+            "truncatedFields": 0
+          }
+        }
+      },
+      "oracle": {
+        "files": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "fileCount": 1,
+        "caseCount": 12,
+        "caseIds": [
+          "transfer-zero-amount",
+          "transfer-amount-exceeds-from",
+          "transfer-sender-over-max",
+          "transfer-receiver-over-max",
+          "transfer-receiver-at-max-overflow",
+          "transfer-exact-cap-fill",
+          "transfer-mid-transfer",
+          "transfer-from-max-to-zero",
+          "transfer-from-max-to-one",
+          "transfer-one-to-zero",
+          "transfer-full-balance-to-cap",
+          "transfer-from-zero"
+        ],
+        "casesByFile": {
+          "oracle-vectors/economy-adena-stack.json": 12
+        },
+        "arithmetic": [
+          "integer"
+        ],
+        "methods": [
+          "reference_formula"
+        ],
+        "provenanceCitationIds": [
+          "l2solo-js-database-player-warehouse",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ],
+        "edgeCases": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "registryVectorFiles": [
+          "oracle-vectors/economy-adena-stack.json"
+        ],
+        "registryVectorFileCount": 1
+      },
+      "acceptance": {
+        "criteria": [
+          "Oracle: all 12 vector(s) across 1 file(s) (oracle-vectors/economy-adena-stack.json) pass via the clean-core runtime/conformance adapter with supported = 12, fail = 0, unsupported = 0; current adapter state: 12/12 supported, 12 pass, 0 fail, 0 unsupported.",
+          "Lean: preserve formal/aeneas/economy/EconomyLean/Proofs.lean (3 definition(s), 1 listed theorem(s)); keep EconomyLean/Proofs.lean proven under standard axioms only, 0 warnings, no sorry/admit; run check-proofs and check-theorem-audits.",
+          "Invariants: structural [1].",
+          "Edge cases: cover transfer-zero-amount, transfer-sender-over-max, transfer-receiver-over-max, transfer-receiver-at-max-overflow, transfer-exact-cap-fill, transfer-from-max-to-zero, transfer-from-max-to-one, transfer-one-to-zero, +2 more (see oracle.edgeCases for reasons/files).",
+          "Runtime target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Close 2 runtime-equivalence/obligation divergence(s): adena.wire_cap#1, adena.wire_cap#2 (reference target stays final; no re-opening reference questions).",
+          "Preserve recorded documented-final/policy divergence(s) without changing reference target: adena.wire_cap#3.",
+          "Blocking: remain in the 75-rule blocking set PASS; re-run conformance --blocking after runtime change; zero fail/unsupported; lead approval required for any removal.",
+          "Bridge: re-verify formal/c4-refinement/C4Refinement/Economy.lean (1 theorem(s)) after runtime change; proven status must be re-evaluated at Phase 7.",
+          "Arithmetic/method: integer / reference_formula."
+        ],
+        "invariants": [
+          "Structural identities/invariants"
+        ],
+        "leanTheoremFamilies": [
+          {
+            "family": "structural",
+            "statement": "Structural identities/invariants",
+            "count": 1,
+            "examples": [
+              "transfer_adena_spec"
+            ]
+          }
+        ],
+        "vectorEdges": [
+          {
+            "caseId": "transfer-zero-amount",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          },
+          {
+            "caseId": "transfer-sender-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-over-max",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-receiver-at-max-overflow",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-exact-cap-fill",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "min/max"
+            ]
+          },
+          {
+            "caseId": "transfer-from-max-to-one",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "min/max",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-one-to-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow",
+              "on/off state"
+            ]
+          },
+          {
+            "caseId": "transfer-full-balance-to-cap",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "clamp/cap",
+              "exact/partial/full"
+            ]
+          },
+          {
+            "caseId": "transfer-from-zero",
+            "file": "oracle-vectors/economy-adena-stack.json",
+            "reasons": [
+              "zero/negative/overflow"
+            ]
+          }
+        ],
+        "conformance": {
+          "conformanceClass": "vector-executable",
+          "conformanceStatus": "pass",
+          "handoffPriority": "none",
+          "currentlyBlocking": true,
+          "adapter": {
+            "hasAdapter": true,
+            "vectors": 12,
+            "executed": 12,
+            "supported": 12,
+            "pass": 12,
+            "fail": 0,
+            "unsupported": 0
+          },
+          "existingTests": {
+            "pass": 1,
+            "fail": 0,
+            "referenced": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ],
+            "resolved": [
+              "economy_inventory_and_enchant_vectors_match_c4_reference"
+            ]
+          },
+          "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+          "crosswalk": {
+            "present": false,
+            "verdict": "none",
+            "classification": "none",
+            "divergenceIds": [],
+            "issue": null,
+            "note": ""
+          },
+          "referenceDivergenceIds": [
+            "adena.wire_cap#1",
+            "adena.wire_cap#2",
+            "adena.wire_cap#3"
+          ]
+        }
+      },
+      "implementation": {
+        "notes": [
+          "Preserve the proven C4Refinement.Economy transfer bridge and the blocking adena wire cap; align loader/shop/trade runtime Adena paths.",
+          "Target: precheck stack overflow or restore ground item on award failure; deterministic MAX_STACK pickup conservation test; add_item failure/restore test; full-bag spoil conservation; keep normal refusal/console messages. Handoff #338.",
+          "Current conformance: vector-executable / pass; adapter 12/12 executed, 12 supported, 12 pass, 0 fail, 0 unsupported; handoffPriority none; blocking true.",
+          "Single-pass order: execute in Phase 5 (Weight / shop / clan / geodata / policy / remaining systems) only after the prior phase gate passes; Phase 7 closes bridges, adapter/conformance and blocking re-promotion."
+        ],
+        "dependencies": [
+          "Phase 5 (Weight / shop / clan / geodata / policy / remaining systems); depends on Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet); Phase 4 exp/quest for policy rules.",
+          "Phase 1 loaded tables; Phase 2 stat/combat binding; Phase 3/4 shared state (effects, party, death, pet) where applicable."
+        ],
+        "risks": {
+          "level": "medium",
+          "factors": [
+            "2 runtime-equivalence divergence(s)",
+            "currently blocking (must remain pass)"
+          ],
+          "basis": "derived from current conformance/adapter status, runtime-equivalence divergences, blocking tier, Goal v14 model additions and phase dependencies"
+        },
+        "currentRuntimeRefs": {
+          "pureCore": [
+            "crates/l2-economy-verified/src/lib.rs::MAX_ADENA",
+            "crates/l2-economy-verified/src/lib.rs::MAX_STACK",
+            "crates/l2-economy-verified/src/lib.rs::transfer_adena"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::tx_add_item",
+            "crates/l2-server/src/persistence.rs::tx_debit_adena",
+            "crates/l2-server/src/persistence.rs::sell_to_npc",
+            "crates/l2-server/src/persistence.rs::settle_player_trade",
+            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
+            "crates/l2-server/src/game_server/shop.rs::on_purchase"
+          ]
+        },
+        "jsRefSymbols": [
+          "MAX_ADENA",
+          "MAX_STACK",
+          "WAREHOUSE_DEPOSIT_FEE_PER_SLOT",
+          "mergeStacks",
+          "splitStack",
+          "transferAdena",
+          "warehouseDeposit",
+          "warehouseDepositFee",
+          "warehouseWithdraw"
+        ],
+        "phaseGate": "Phase 5 gate: Weight / shop / clan / geodata / policy / remaining systems oracle + conformance + Lean + blocking gates per runtimePlan.phases[5].",
+        "noRustCode": true
+      },
+      "blocking": {
+        "isBlocking": false,
+        "status": "advisory"
+      },
+      "issueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "groupIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/293",
+        "https://github.com/TON14/L2Solo/issues/375"
+      ],
+      "allIssueLinks": [
+        "https://github.com/TON14/L2Solo/issues/375",
+        "https://github.com/TON14/L2Solo/issues/293"
+      ],
+      "issueSource": "rule-specific (matrix/registry/divergence/crosswalk)",
+      "crosswalk": {
+        "present": false,
+        "verdict": "none",
+        "classification": "none",
+        "divergenceIds": [],
+        "issue": null,
+        "note": ""
+      },
+      "leanCompleteness": {
+        "classification": "runtime-dependent-bridge",
+        "leanClassification": "refined",
+        "reason": "RTO-10 (remaining-runtime-alignment): remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff). Lean model: EconomyLean/Proofs.lean (proven, 1 claimed theorems). Rust kernel: matching — Verified kernel(s) MAX_ADENA, MAX_STACK, transfer_adena bridged by formal/c4-refinement/C4Refinement/Economy.lean.",
+        "bridgeStatus": "proven",
+        "bridgeModule": "formal/c4-refinement/C4Refinement/Economy.lean",
+        "bridgeTheorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "bridgeGap": "RTO-10 residual runtime obligation: remaining runtime target/alignment not verified (target kernel missing or unverified; runtime f64/state/persistence handoff)",
+        "rustMatchesTarget": "matching",
+        "goalV15Contribution": "runtime-dependent-bridge: Goal v15 builds/replaces runtime kernel or verifies f64/state/persistence, then bridge/parity; handoff RTO-10",
+        "readyForGoalV15": true
+      },
+      "bridgeableNow": null,
+      "reconciliation": {
+        "inRegistry": true,
+        "inRuntimeTargetMatrix": true,
+        "inRuntimeTargetDecisionsRto": true,
+        "inLeanDepthMatrix": true,
+        "inCoverageMatrix": true,
+        "inConformanceReport": true,
+        "inLeanCompletenessMatrix": true,
+        "statusConsistent": true,
+        "rtoGroupConsistent": true,
+        "vectorRuleMatch": true,
+        "vectorCaseCount": 12,
         "registryVectorFilesMatch": true,
         "warnings": []
       }

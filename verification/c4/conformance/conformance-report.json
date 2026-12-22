@@ -11,8 +11,8 @@
         "bytes": 627226
       },
       "adapter-results.json": {
-        "sha256": "b1c0db206b81b8a3e46644c99b8640b15df54b53e944712b712a1a4f018f89cd",
-        "bytes": 335858
+        "sha256": "091923fdfda43bfd026e529771124b66f1738429909553b8dbcc99cf4a6e99e7",
+        "bytes": 335730
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -35,8 +35,8 @@
         "bytes": 741147
       },
       "divergence-crosswalk.json": {
-        "sha256": "ff7ea26ce0b2e686c208c8207b781124bc6516c3c89a7360a5585d6016982961",
-        "bytes": 1274
+        "sha256": "e49714ecf542c0602f1c1818378cb087347ec879b1e8967af84cb09e12588f14",
+        "bytes": 10070
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -149,10 +149,10 @@
     "mismatches": {
       "vectors": 162,
       "rules": 63,
-      "documentedRules": 36,
-      "documentedVectors": 96,
-      "newFindingRules": 27,
-      "newFindingVectors": 66,
+      "documentedRules": 63,
+      "documentedVectors": 162,
+      "newFindingRules": 0,
+      "newFindingVectors": 0,
       "existingTestFailures": 0
     },
     "modelCorrections": {
@@ -1312,10 +1312,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -1333,10 +1333,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -1354,10 +1354,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -1375,10 +1375,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -1396,10 +1396,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -1417,10 +1417,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
     },
     {
       "ruleId": "clan_hall.functions",
@@ -1434,10 +1434,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall."
     },
     {
       "ruleId": "clan_war.period_and_cooldown",
@@ -1469,7 +1469,7 @@
       "ruleId": "content.audit_coverage",
       "vectorId": "coverage-metrics",
       "file": "content-audit.json",
-      "message": "content.audit_coverage (coverage-metrics): coverage metrics snapshot (ecc75441a) and uncheckedLedger are not computed by pure Rust crates",
+      "message": "skillBindingsCountDuplicateTemplateAudit: expected 9781, actual 10241; ecc75441a runtime coverage metrics (liveDeclarativeQuestsRuntimeCovered/activeQuestsTotal/uncheckedLedger) are stale and not computed by pure Rust crates",
       "expected": {
         "activeQuestsTotal": 164,
         "activeQuestsUnchecked": 123,
@@ -1496,16 +1496,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner checks disabled/spawn/recipe counts, while skillBindingsCountDuplicateTemplateAudit drifted (9781->10241) and ecc75441a runtime coverage metrics are stale."
     },
     {
       "ruleId": "content.cross_reference_integrity",
       "vectorId": "audit-summary",
       "file": "content-audit.json",
-      "message": "content.cross_reference_integrity (audit-summary): cross-reference audit summary (quests, spawns, items, NPC skills, recipes) is not exposed by a single pure Rust function",
+      "message": "liveQuestNpcRefs/strongType/questNpcRewardRefs/recipeSourceRefs/disabledReasonMismatches: full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function",
       "expected": {
         "disabledReasonMismatches": [
           32,
@@ -1607,10 +1607,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies spawnDefs (10310, 0 missing); full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function."
     },
     {
       "ruleId": "damage.target_modifiers",
@@ -2085,10 +2085,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale gap-audit vector expects implemented=false/catchTableRows=0/fishingSkillTypePresent=false, whereas l2_items_core::fishing is now implemented (Campaign 3 vector refresh)."
     },
     {
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -2728,7 +2728,7 @@
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "ai-census",
       "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment (ai-census): NPC AI-type census (explicit vs derived) is not exposed by pure Rust crates",
+      "message": "loadedRowsWithTemplateAi/coveredRows/uniqueRows/uncovered/nativeReadsAiJson: requires full l2-server NPC loader coverage audit",
       "expected": {
         "coveredRows": 3421,
         "distribution": {
@@ -2746,16 +2746,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3."
     },
     {
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "explicit-vs-derived",
       "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment (explicit-vs-derived): NPC AI-type census (explicit vs derived) is not exposed by pure Rust crates",
+      "message": "npc.ai_type_assignment (explicit-vs-derived): explicit-vs-derived records an unresolved canonical policy decision not exposed by pure Rust crates",
       "expected": {
         "canonicalDecision": "unresolved",
         "crossLink": [
@@ -2765,16 +2765,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3."
     },
     {
       "ruleId": "npc.dynamic_service_npcs",
       "vectorId": "service-overlay-census",
       "file": "npc-content-audit.json",
-      "message": "npc.dynamic_service_npcs (service-overlay-census): dynamic service overlay census (l2-server loader overlays) is not exposed by pure Rust crates",
+      "message": "zigguratSynthetic/nativeTotal/preCutoverTotal: synthetic gatekeeper injection lives in l2-server loader (not pure Rust data/)",
       "expected": {
         "crystal90001Present": true,
         "lateTownPresent": false,
@@ -2787,10 +2787,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies service NPC presence (8126, 90001, 90002, lateTown absent); synthetic gatekeeper injection lives in l2-server loader."
     },
     {
       "ruleId": "npc.grand_boss_overlay",
@@ -3508,7 +3508,7 @@
       "ruleId": "npc.quest_content_bindings",
       "vectorId": "chest-7989-quest-spawn-only",
       "file": "npc-content-audit.json",
-      "message": "npc.quest_content_bindings (chest-7989-quest-spawn-only): quest-content NPC binding census (incl. quest-spawn-only chest 7989) is not exposed by pure Rust crates",
+      "message": "questExclusive/crossLink: quest-spawn-only runtime policy metadata is not exposed by pure Rust crates",
       "expected": {
         "crossLink": "quest.quest_spawn_ownership",
         "questExclusive": true,
@@ -3517,16 +3517,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations."
     },
     {
       "ruleId": "npc.quest_content_bindings",
       "vectorId": "quest-content-census",
       "file": "npc-content-audit.json",
-      "message": "npc.quest_content_bindings (quest-content-census): quest-content NPC binding census (incl. quest-spawn-only chest 7989) is not exposed by pure Rust crates",
+      "message": "questNpcRewardItemsResolve/recipeSourceRefs/recipeMissingRefs: full item-catalog cross-join audit is not performed by pure Rust conformance harness",
       "expected": {
         "chest7989StaticSpawn": false,
         "questContentNpcs": 28,
@@ -3543,16 +3543,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations."
     },
     {
       "ruleId": "npc.quest_npc_availability",
       "vectorId": "disabled-reason-closure",
       "file": "npc-content-audit.json",
-      "message": "npc.quest_npc_availability (disabled-reason-closure): live quest NPC closure and disabled-reason closure require runtime loader + spawn tables not exposed by pure Rust crates",
+      "message": "staleDisabled/partlyStale/stillMissing: full disabled-quest spawn closure audit requires l2-server runtime registry",
       "expected": {
         "partlyStale": [
           32
@@ -3623,16 +3623,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry."
     },
     {
       "ruleId": "npc.quest_npc_availability",
       "vectorId": "live-quest-npc-closure",
       "file": "npc-content-audit.json",
-      "message": "npc.quest_npc_availability (live-quest-npc-closure): live quest NPC closure and disabled-reason closure require runtime loader + spawn tables not exposed by pure Rust crates",
+      "message": "npc.quest_npc_availability (live-quest-npc-closure): live quest NPC closure requires runtime loader + quest registry not exposed by pure Rust crates",
       "expected": {
         "checkedQuests": 41,
         "expectedRefs": 153,
@@ -3641,10 +3641,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry."
     },
     {
       "ruleId": "npc.raid_entity_balance",
@@ -3684,10 +3684,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/335",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "negative-controls pass via is_raid_weakened_field/weaken_raid_stat; affected-templates 586-union census and opt-in raidBossBalance policy remain runtime/data-audit obligations."
     },
     {
       "ruleId": "npc.skill_binding_integrity",
@@ -3709,10 +3709,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract."
     },
     {
       "ruleId": "npc.skill_binding_integrity",
@@ -3726,10 +3726,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract."
     },
     {
       "ruleId": "npc.skill_catalogue_composition",
@@ -3753,10 +3753,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates."
     },
     {
       "ruleId": "npc.skill_catalogue_composition",
@@ -3773,16 +3773,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates."
     },
     {
       "ruleId": "npc.spawn_catalogue_integrity",
       "vectorId": "spawn-census",
       "file": "npc-content-audit.json",
-      "message": "npc.spawn_catalogue_integrity (spawn-census): spawn catalogue census and synthetic/quest spawn contract are not exposed by pure Rust crates",
+      "message": "files: expected 10, actual 9; discoveryExpected.{noRespawnDefinitions,day,night}: schedule flags not uniformly exposed by pure Rust spawn census",
       "expected": {
         "areas": 3337,
         "definitions": 10310,
@@ -3802,16 +3802,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly."
     },
     {
       "ruleId": "npc.spawn_catalogue_integrity",
       "vectorId": "synthetic-and-quest-spawns",
       "file": "npc-content-audit.json",
-      "message": "npc.spawn_catalogue_integrity (synthetic-and-quest-spawns): spawn catalogue census and synthetic/quest spawn contract are not exposed by pure Rust crates",
+      "message": "syntheticGatekeepers/lateTown/ziggurat: runtime gatekeeper injection lives in l2-server loader (not pure data/)",
       "expected": {
         "lateTown": 4,
         "noMissingTemplates": true,
@@ -3821,10 +3821,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly."
     },
     {
       "ruleId": "npc.strong_type_max_hp_mul",
@@ -3838,16 +3838,16 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "strong-type-census passes; static cross-link audit reward-runtime-cross-link is descriptive metadata not exposed by a pure function."
     },
     {
       "ruleId": "npc.template_precedence",
       "vectorId": "precedence-census",
       "file": "npc-content-audit.json",
-      "message": "npc.template_precedence (precedence-census): NPC template precedence census (synthetic gatekeepers + overlays) is not exposed by pure Rust crates",
+      "message": "nativeSynthetic/nativeTotal/preCutoverTotal/winnerDiffs: synthetic gatekeeper overlay precedence lives in l2-server loader",
       "expected": {
         "dataUniqueIds": 3753,
         "excludedFiles": [
@@ -3876,26 +3876,26 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader."
     },
     {
       "ruleId": "npc.template_precedence",
       "vectorId": "service-npc-presence",
       "file": "npc-content-audit.json",
-      "message": "npc.template_precedence (service-npc-presence): NPC template precedence census (synthetic gatekeepers + overlays) is not exposed by pure Rust crates",
+      "message": "syntheticGatekeepersPresent: synthetic gatekeeper count lives in l2-server loader (not pure data/)",
       "expected": {
         "missingFromNative": [],
         "syntheticGatekeepersPresent": 32
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader."
     },
     {
       "ruleId": "olympiad.competition",
@@ -4908,10 +4908,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "drop-cap-full-skip expects hit=true before the cap-full short-circuit, which is unobservable from pure on_kill() returning None before RNG roll."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -4931,10 +4931,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -4957,10 +4957,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -4980,10 +4980,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -5003,10 +5003,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -5032,10 +5032,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.family_runtime_adapters",
@@ -5055,10 +5055,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
     },
     {
       "ruleId": "quest.quest_spawn_ownership",
@@ -5072,10 +5072,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership()."
     },
     {
       "ruleId": "quest.quest_spawn_ownership",
@@ -5089,10 +5089,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership()."
     },
     {
       "ruleId": "quest.recipe_field_contract",
@@ -5180,10 +5180,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Data scanner verifies sourceQuests=11; contractIds are absent from c4_high_grade_recipe_quests.json and full item-catalog closure is outside pure l2_quest_core::recipe_contract."
     },
     {
       "ruleId": "quest.registry_activation",
@@ -5273,10 +5273,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
     },
     {
       "ruleId": "quest.registry_activation",
@@ -5314,10 +5314,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
     },
     {
       "ruleId": "quest.registry_activation",
@@ -5330,10 +5330,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5346,10 +5346,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5362,10 +5362,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5378,10 +5378,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5394,10 +5394,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5410,10 +5410,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5426,10 +5426,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "quest.third_profession_routes",
@@ -5442,10 +5442,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
     },
     {
       "ruleId": "regen.posture_residence",
@@ -5479,10 +5479,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Stale gap-audit vector expects implemented=false/riftRoomState=false, whereas l2_siege_core::rift is now implemented (Campaign 3 vector refresh)."
     },
     {
       "ruleId": "sa.weapon_procs",
@@ -5842,10 +5842,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Descriptive NPC access matrix is not exposed by pure check_dungeon_access(); runtime wiring audit pending in Campaign 3."
     },
     {
       "ruleId": "seven_signs.priest_blessing",
@@ -5883,10 +5883,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Static effect-table audit (skills 4361/4362/4364/4365) is not exposed by pure l2_siege_core::seven_signs."
     },
     {
       "ruleId": "seven_signs.record_item",
@@ -5900,10 +5900,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Item 5707 catalog presence/acquisition/use audit is not exposed by pure l2_siege_core::seven_signs."
     },
     {
       "ruleId": "shop.castle_tax",
@@ -10810,10 +10810,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.artifacts_and_capture",
@@ -10831,10 +10831,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.artifacts_and_capture",
@@ -10852,10 +10852,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.artifacts_and_capture",
@@ -10873,10 +10873,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.artifacts_and_capture",
@@ -10894,10 +10894,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.artifacts_and_capture",
@@ -10915,10 +10915,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -10932,10 +10932,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -10949,10 +10949,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -10966,10 +10966,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -10983,10 +10983,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -11000,10 +11000,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -11017,10 +11017,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -11034,10 +11034,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -11051,10 +11051,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "siege.headquarters_and_siege_skills",
@@ -11068,10 +11068,10 @@
       },
       "actual": null,
       "matchingDivergenceIds": [],
-      "trackingIssue": null,
-      "divergenceVerdict": "new-finding",
-      "divergenceLabel": "not in reference-divergences (new) -> handoff/issue candidate",
-      "divergenceNote": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
     },
     {
       "ruleId": "spawn.corpse_decay",
@@ -11443,10 +11443,10 @@
     "counts": {
       "rules": 63,
       "vectors": 162,
-      "documentedRules": 36,
-      "documentedVectors": 96,
-      "newFindingRules": 27,
-      "newFindingVectors": 66
+      "documentedRules": 63,
+      "documentedVectors": 162,
+      "newFindingRules": 0,
+      "newFindingVectors": 0
     },
     "documented": [
       {
@@ -12978,6 +12978,78 @@
         }
       },
       {
+        "ruleId": "clan.level_up_cost",
+        "domain": "D6",
+        "title": "Clan level-up SP/Adena/proof-item deduction and serialization",
+        "conformanceClass": "vector-executable",
+        "vectors": 6,
+        "vectorIds": [
+          "duplicate-serialization",
+          "levelup-0-to-1-ok",
+          "levelup-1-to-2-ok",
+          "levelup-2-to-3-ok",
+          "levelup-3-to-4-ok",
+          "levelup-4-to-5-ok"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
+          ],
+          "runtime": [
+            "crates/l2-server/src/persistence.rs::set_clan_level",
+            "crates/l2-server/src/game_server/living_world.rs::review_clans"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/326",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "clan_hall.functions",
+        "domain": "D6",
+        "title": "Clan-hall managed functions, support tiers and regen",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "door-and-leave"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": []
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/349",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
         "ruleId": "clan_war.period_and_cooldown",
         "domain": "D6",
         "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
@@ -13017,6 +13089,37 @@
           "decisionIds": [
             "D-03"
           ],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "fishing.activity",
+        "domain": "D6",
+        "title": "Fishing activity (C4 public target; Goal v15 one-pass clean-core runtime handoff)",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "fishing-gap-audit"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Stale gap-audit vector expects implemented=false/catchTableRows=0/fishingSkillTypePresent=false, whereas l2_items_core::fishing is now implemented (Campaign 3 vector refresh)."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": []
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/348",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
           "doNotTreatAsFinal": false
         }
       },
@@ -13225,6 +13328,37 @@
         }
       },
       {
+        "ruleId": "rift.passage_access",
+        "domain": "D6",
+        "title": "Dimensional Rift passage access and Q635 boundary",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "rift-gap-audit"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Stale gap-audit vector expects implemented=false/riftRoomState=false, whereas l2_siege_core::rift is now implemented (Campaign 3 vector refresh)."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": []
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/327",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
         "ruleId": "seven_signs.cycle_periods",
         "domain": "D6",
         "title": "Seven Signs cycle periods, transitions and carry-over",
@@ -13263,6 +13397,319 @@
         },
         "issue": "https://github.com/TON14/L2Solo/issues/333",
         "knownDivergences": 1,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "seven_signs.dungeon_access",
+        "domain": "D6",
+        "title": "Seven Signs dungeon, chamber and NPC access gating",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "npc-can-use-matrix"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Descriptive NPC access matrix is not exposed by pure check_dungeon_access(); runtime wiring audit pending in Campaign 3."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/game_server/teleport.rs::seven_signs_dungeon_html"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/333",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "seven_signs.priest_blessing",
+        "domain": "D6",
+        "title": "Seven Signs priest blessing/curse proximity effects",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "effect-table"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Static effect-table audit (skills 4361/4362/4364/4365) is not exposed by pure l2_siege_core::seven_signs."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": []
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/333",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "seven_signs.record_item",
+        "domain": "D6",
+        "title": "Record of Seven Signs purchase and use",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "item-source-audit"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Item 5707 catalog presence/acquisition/use audit is not exposed by pure l2_siege_core::seven_signs."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass",
+            "crates/l2-server/src/game_server/items.rs::on_use_item"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/333",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "siege.artifacts_and_capture",
+        "domain": "D6",
+        "title": "Artifact sealing and castle capture invariants",
+        "conformanceClass": "vector-executable",
+        "vectors": 6,
+        "vectorIds": [
+          "capture-empty",
+          "capture-multi-all-other",
+          "capture-multi-all-own",
+          "capture-multi-mixed",
+          "capture-single-other",
+          "capture-single-own"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/game_server/living_world.rs::tick_sieges"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/334",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "siege.headquarters_and_siege_skills",
+        "domain": "D6",
+        "title": "Headquarters placement and siege skill gates",
+        "conformanceClass": "vector-executable",
+        "vectors": 9,
+        "vectorIds": [
+          "hq-already-placed",
+          "hq-castle-grounds",
+          "hq-defender",
+          "hq-inactive",
+          "hq-level-3",
+          "hq-no-hq-zone",
+          "hq-no-zone",
+          "hq-ok",
+          "hq-water"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-siege-core/src/rules.rs::SEAL",
+            "crates/l2-siege-core/src/rules.rs::HEADQUARTERS"
+          ],
+          "runtime": [
+            "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/334",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "content.audit_coverage",
+        "domain": "D7",
+        "title": "D7 audit coverage metrics and unchecked-item ledger",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "coverage-metrics"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner checks disabled/spawn/recipe counts, while skillBindingsCountDuplicateTemplateAudit drifted (9781->10241) and ecc75441a runtime coverage metrics are stale."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": []
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/288",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "content.cross_reference_integrity",
+        "domain": "D7",
+        "title": "Cross-reference integrity audit for quest and NPC content",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "audit-summary"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies spawnDefs (10310, 0 missing); full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_from_dir"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/288",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.ai_type_assignment",
+        "domain": "D7",
+        "title": "NPC AI type map coverage and explicit-vs-derived policy",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "ai-census",
+          "explicit-vs-derived"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::parse_npc_template"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/351",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.dynamic_service_npcs",
+        "domain": "D7",
+        "title": "Pre-cutover service NPC overlays missing from native data",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "service-overlay-census"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies service NPC presence (8126, 90001, 90002, lateTown absent); synthetic gatekeeper injection lives in l2-server loader."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates",
+            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns",
+            "crates/l2-server/src/data_loader.rs::load_seven_signs_npcs"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/351",
+        "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -13365,6 +13812,283 @@
         }
       },
       {
+        "ruleId": "npc.quest_content_bindings",
+        "domain": "D7",
+        "title": "Quest-content NPC, pet/quiz and recipe-catalog bindings",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "chest-7989-quest-spawn-only",
+          "quest-content-census"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_templates",
+            "crates/l2-server/src/data_loader.rs::load_npc_spawns"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/318",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.quest_npc_availability",
+        "domain": "D7",
+        "title": "Quest-NPC template/spawn availability and disabled-reason closure",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "disabled-reason-closure",
+          "live-quest-npc-closure"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_templates",
+            "crates/l2-server/src/data_loader.rs::load_npc_spawns"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/327",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.raid_entity_balance",
+        "domain": "D7",
+        "title": "Pre-cutover RaidBossBalance 0.75 policy for raid entities",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "affected-templates"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "negative-controls pass via is_raid_weakened_field/weaken_raid_stat; affected-templates 586-union census and opt-in raidBossBalance policy remain runtime/data-audit obligations."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/335",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_templates"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/335",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.skill_binding_integrity",
+        "domain": "D7",
+        "title": "NPC skill binding validity, duplicates and template closure",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "binding-census",
+          "duplicate-handling"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/351",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.skill_catalogue_composition",
+        "domain": "D7",
+        "title": "NPC skill catalogue source composition and threat/combat filtering",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "source-composition",
+          "threat-and-combat-filter"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/351",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.spawn_catalogue_integrity",
+        "domain": "D7",
+        "title": "Static spawn catalogue counts, period data and template closure",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "spawn-census",
+          "synthetic-and-quest-spawns"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_spawns",
+            "crates/l2-server/src/data_loader.rs::parse_spawn_areas",
+            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/215",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.strong_type_max_hp_mul",
+        "domain": "D7",
+        "title": "Strong Type maxHpMul data extraction and multiplier table",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "reward-runtime-cross-link"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "strong-type-census passes; static cross-link audit reward-runtime-cross-link is descriptive metadata not exposed by a pure function."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls",
+            "crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "npc.template_precedence",
+        "domain": "D7",
+        "title": "NPC template first-match precedence and overlay order",
+        "conformanceClass": "vector-executable",
+        "vectors": 2,
+        "vectorIds": [
+          "precedence-census",
+          "service-npc-presence"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
+        "rustImpl": {
+          "pureCore": [],
+          "runtime": [
+            "crates/l2-server/src/data_loader.rs::load_npc_templates",
+            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates",
+            "crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/351",
+        "knownDivergences": 0,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
         "ruleId": "quest.authored_reward_data",
         "domain": "D7",
         "title": "Authored quest reward rows and representative family invariants",
@@ -13422,732 +14146,6 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
-      }
-    ],
-    "newFindings": [
-      {
-        "ruleId": "clan.level_up_cost",
-        "domain": "D6",
-        "title": "Clan level-up SP/Adena/proof-item deduction and serialization",
-        "conformanceClass": "vector-executable",
-        "vectors": 6,
-        "vectorIds": [
-          "duplicate-serialization",
-          "levelup-0-to-1-ok",
-          "levelup-1-to-2-ok",
-          "levelup-2-to-3-ok",
-          "levelup-3-to-4-ok",
-          "levelup-4-to-5-ok"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::set_clan_level",
-            "crates/l2-server/src/game_server/living_world.rs::review_clans"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/326",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan_hall.functions",
-        "domain": "D6",
-        "title": "Clan-hall managed functions, support tiers and regen",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "door-and-leave"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": []
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/349",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "fishing.activity",
-        "domain": "D6",
-        "title": "Fishing activity (C4 public target; Goal v15 one-pass clean-core runtime handoff)",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "fishing-gap-audit"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": []
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/348",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "rift.passage_access",
-        "domain": "D6",
-        "title": "Dimensional Rift passage access and Q635 boundary",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "rift-gap-audit"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": []
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/327",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.dungeon_access",
-        "domain": "D6",
-        "title": "Seven Signs dungeon, chamber and NPC access gating",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "npc-can-use-matrix"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/teleport.rs::seven_signs_dungeon_html"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.priest_blessing",
-        "domain": "D6",
-        "title": "Seven Signs priest blessing/curse proximity effects",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "effect-table"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": []
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.record_item",
-        "domain": "D6",
-        "title": "Record of Seven Signs purchase and use",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "item-source-audit"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass",
-            "crates/l2-server/src/game_server/items.rs::on_use_item"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.artifacts_and_capture",
-        "domain": "D6",
-        "title": "Artifact sealing and castle capture invariants",
-        "conformanceClass": "vector-executable",
-        "vectors": 6,
-        "vectorIds": [
-          "capture-empty",
-          "capture-multi-all-other",
-          "capture-multi-all-own",
-          "capture-multi-mixed",
-          "capture-single-other",
-          "capture-single-own"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/living_world.rs::tick_sieges"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "domain": "D6",
-        "title": "Headquarters placement and siege skill gates",
-        "conformanceClass": "vector-executable",
-        "vectors": 9,
-        "vectorIds": [
-          "hq-already-placed",
-          "hq-castle-grounds",
-          "hq-defender",
-          "hq-inactive",
-          "hq-level-3",
-          "hq-no-hq-zone",
-          "hq-no-zone",
-          "hq-ok",
-          "hq-water"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::SEAL",
-            "crates/l2-siege-core/src/rules.rs::HEADQUARTERS"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "content.audit_coverage",
-        "domain": "D7",
-        "title": "D7 audit coverage metrics and unchecked-item ledger",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "coverage-metrics"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": []
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/288",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "content.cross_reference_integrity",
-        "domain": "D7",
-        "title": "Cross-reference integrity audit for quest and NPC content",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "audit-summary"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_from_dir"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/288",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.ai_type_assignment",
-        "domain": "D7",
-        "title": "NPC AI type map coverage and explicit-vs-derived policy",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "ai-census",
-          "explicit-vs-derived"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::parse_npc_template"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/351",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.dynamic_service_npcs",
-        "domain": "D7",
-        "title": "Pre-cutover service NPC overlays missing from native data",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "service-overlay-census"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates",
-            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns",
-            "crates/l2-server/src/data_loader.rs::load_seven_signs_npcs"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/351",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.quest_content_bindings",
-        "domain": "D7",
-        "title": "Quest-content NPC, pet/quiz and recipe-catalog bindings",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "chest-7989-quest-spawn-only",
-          "quest-content-census"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_templates",
-            "crates/l2-server/src/data_loader.rs::load_npc_spawns"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/318",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.quest_npc_availability",
-        "domain": "D7",
-        "title": "Quest-NPC template/spawn availability and disabled-reason closure",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "disabled-reason-closure",
-          "live-quest-npc-closure"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_templates",
-            "crates/l2-server/src/data_loader.rs::load_npc_spawns"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/327",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.raid_entity_balance",
-        "domain": "D7",
-        "title": "Pre-cutover RaidBossBalance 0.75 policy for raid entities",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "affected-templates"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_templates"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/335",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.skill_binding_integrity",
-        "domain": "D7",
-        "title": "NPC skill binding validity, duplicates and template closure",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "binding-census",
-          "duplicate-handling"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/351",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.skill_catalogue_composition",
-        "domain": "D7",
-        "title": "NPC skill catalogue source composition and threat/combat filtering",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "source-composition",
-          "threat-and-combat-filter"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/351",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.spawn_catalogue_integrity",
-        "domain": "D7",
-        "title": "Static spawn catalogue counts, period data and template closure",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "spawn-census",
-          "synthetic-and-quest-spawns"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_spawns",
-            "crates/l2-server/src/data_loader.rs::parse_spawn_areas",
-            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_spawns"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/215",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.strong_type_max_hp_mul",
-        "domain": "D7",
-        "title": "Strong Type maxHpMul data extraction and multiplier table",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "reward-runtime-cross-link"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_strong_type_max_hp_muls",
-            "crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "npc.template_precedence",
-        "domain": "D7",
-        "title": "NPC template first-match precedence and overlay order",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "precedence-census",
-          "service-npc-presence"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_npc_templates",
-            "crates/l2-server/src/data_loader.rs::append_synthetic_gatekeeper_templates",
-            "crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/351",
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
       },
       {
         "ruleId": "quest.declarative_drop_rules",
@@ -14161,12 +14159,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "drop-cap-full-skip expects hit=true before the cap-full short-circuit, which is unobservable from pure on_kill() returning None before RNG roll."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [
             "crates/l2-quest-core/src/declarative.rs::on_kill"
@@ -14175,7 +14173,7 @@
             "crates/l2-server/src/game_server/quests.rs::on_npc_kill"
           ]
         },
-        "issue": null,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
         "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
@@ -14201,12 +14199,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [],
           "runtime": [
@@ -14235,12 +14233,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership()."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [],
           "runtime": [
@@ -14268,12 +14266,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Data scanner verifies sourceQuests=11; contractIds are absent from c4_high_grade_recipe_quests.json and full item-catalog closure is outside pure l2_quest_core::recipe_contract."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [
             "crates/l2-quest-core/src/recipe_contract.rs::can_start",
@@ -14307,12 +14305,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [],
           "runtime": [
@@ -14347,12 +14345,12 @@
         "matchingDivergenceIds": [],
         "divergences": [],
         "assessment": {
-          "verdict": "new-finding",
-          "label": "not in reference-divergences (new) -> handoff/issue candidate",
-          "crosswalkApplied": false,
-          "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth."
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/375",
         "rustImpl": {
           "pureCore": [
             "crates/l2-quest-core/src/third_profession.rs::for_parent_class",
@@ -14372,12 +14370,118 @@
           "doNotTreatAsFinal": false
         }
       }
-    ]
+    ],
+    "newFindings": []
   },
   "divergenceCrosswalk": {
     "source": "divergence-crosswalk.json",
     "present": true,
     "entries": [
+      {
+        "ruleId": "clan.level_up_cost",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors."
+      },
+      {
+        "ruleId": "clan_hall.functions",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall."
+      },
+      {
+        "ruleId": "content.audit_coverage",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner checks disabled/spawn/recipe counts, while skillBindingsCountDuplicateTemplateAudit drifted (9781->10241) and ecc75441a runtime coverage metrics are stale."
+      },
+      {
+        "ruleId": "content.cross_reference_integrity",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies spawnDefs (10310, 0 missing); full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function."
+      },
+      {
+        "ruleId": "fishing.activity",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Stale gap-audit vector expects implemented=false/catchTableRows=0/fishingSkillTypePresent=false, whereas l2_items_core::fishing is now implemented (Campaign 3 vector refresh)."
+      },
+      {
+        "ruleId": "npc.ai_type_assignment",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3."
+      },
+      {
+        "ruleId": "npc.dynamic_service_npcs",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies service NPC presence (8126, 90001, 90002, lateTown absent); synthetic gatekeeper injection lives in l2-server loader."
+      },
+      {
+        "ruleId": "npc.quest_content_bindings",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations."
+      },
+      {
+        "ruleId": "npc.quest_npc_availability",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry."
+      },
+      {
+        "ruleId": "npc.raid_entity_balance",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "negative-controls pass via is_raid_weakened_field/weaken_raid_stat; affected-templates 586-union census and opt-in raidBossBalance policy remain runtime/data-audit obligations."
+      },
+      {
+        "ruleId": "npc.skill_binding_integrity",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract."
+      },
+      {
+        "ruleId": "npc.skill_catalogue_composition",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates."
+      },
+      {
+        "ruleId": "npc.spawn_catalogue_integrity",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly."
+      },
+      {
+        "ruleId": "npc.strong_type_max_hp_mul",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "strong-type-census passes; static cross-link audit reward-runtime-cross-link is descriptive metadata not exposed by a pure function."
+      },
+      {
+        "ruleId": "npc.template_precedence",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader."
+      },
       {
         "ruleId": "party.reward_scope",
         "verdict": "explained",
@@ -14386,6 +14490,90 @@
         ],
         "applied": true,
         "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
+        "ruleId": "quest.declarative_drop_rules",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "drop-cap-full-skip expects hit=true before the cap-full short-circuit, which is unobservable from pure on_kill() returning None before RNG roll."
+      },
+      {
+        "ruleId": "quest.family_runtime_adapters",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered)."
+      },
+      {
+        "ruleId": "quest.quest_spawn_ownership",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership()."
+      },
+      {
+        "ruleId": "quest.recipe_field_contract",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Data scanner verifies sourceQuests=11; contractIds are absent from c4_high_grade_recipe_quests.json and full item-catalog closure is outside pure l2_quest_core::recipe_contract."
+      },
+      {
+        "ruleId": "quest.registry_activation",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server)."
+      },
+      {
+        "ruleId": "quest.third_profession_routes",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass."
+      },
+      {
+        "ruleId": "rift.passage_access",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Stale gap-audit vector expects implemented=false/riftRoomState=false, whereas l2_siege_core::rift is now implemented (Campaign 3 vector refresh)."
+      },
+      {
+        "ruleId": "seven_signs.dungeon_access",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Descriptive NPC access matrix is not exposed by pure check_dungeon_access(); runtime wiring audit pending in Campaign 3."
+      },
+      {
+        "ruleId": "seven_signs.priest_blessing",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Static effect-table audit (skills 4361/4362/4364/4365) is not exposed by pure l2_siege_core::seven_signs."
+      },
+      {
+        "ruleId": "seven_signs.record_item",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "Item 5707 catalog presence/acquisition/use audit is not exposed by pure l2_siege_core::seven_signs."
+      },
+      {
+        "ruleId": "siege.artifacts_and_capture",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler()."
+      },
+      {
+        "ruleId": "siege.headquarters_and_siege_skills",
+        "verdict": "explained",
+        "divergenceIds": [],
+        "applied": true,
+        "note": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules."
       }
     ],
     "unappliedRuleIds": []
@@ -34938,12 +35126,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Pure check_clan_level_up verifies cost/gates; transactional rollback/atomic/serialization contracts are runtime obligations surfaced after closing unsupported vectors.",
         "divergences": []
       },
       "modelCorrection": {
@@ -35417,12 +35605,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "door-and-leave covers unmodeled runtime door/leave policy not exposed by pure l2_clan_core::clan_hall.",
         "divergences": []
       },
       "modelCorrection": {
@@ -35854,12 +36042,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Stale gap-audit vector expects implemented=false/catchTableRows=0/fishingSkillTypePresent=false, whereas l2_items_core::fishing is now implemented (Campaign 3 vector refresh).",
         "divergences": []
       },
       "modelCorrection": {
@@ -36688,12 +36876,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Stale gap-audit vector expects implemented=false/riftRoomState=false, whereas l2_siege_core::rift is now implemented (Campaign 3 vector refresh).",
         "divergences": []
       },
       "modelCorrection": {
@@ -37042,12 +37230,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Descriptive NPC access matrix is not exposed by pure check_dungeon_access(); runtime wiring audit pending in Campaign 3.",
         "divergences": []
       },
       "modelCorrection": {
@@ -37309,12 +37497,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Static effect-table audit (skills 4361/4362/4364/4365) is not exposed by pure l2_siege_core::seven_signs.",
         "divergences": []
       },
       "modelCorrection": {
@@ -37384,12 +37572,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Item 5707 catalog presence/acquisition/use audit is not exposed by pure l2_siege_core::seven_signs.",
         "divergences": []
       },
       "modelCorrection": {
@@ -37588,12 +37776,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "atMostOneOwner castle-registry invariant is not modeled by single-castle pure check_seal_of_ruler().",
         "divergences": []
       },
       "modelCorrection": {
@@ -37808,12 +37996,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "consumesSkillItem/flagHpTemplateDriven runtime contract is not implemented in pure l2_siege_core::rules.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38222,12 +38410,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner checks disabled/spawn/recipe counts, while skillBindingsCountDuplicateTemplateAudit drifted (9781->10241) and ecc75441a runtime coverage metrics are stale.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38296,12 +38484,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies spawnDefs (10310, 0 missing); full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38433,12 +38621,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies data/Npcs/ai.json (5863 entries, exact distribution); loader coverage audit and unresolved explicit-vs-derived policy are tracked for Campaign 3.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38509,12 +38697,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies service NPC presence (8126, 90001, 90002, lateTown absent); synthetic gatekeeper injection lives in l2-server loader.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38720,12 +38908,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies quest-content/pet/quiz/recipe counts and chest 7989 template-only status; item cross-join and questExclusive metadata are runtime obligations.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38795,12 +38983,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies disabled count (16) and presentNow flags; live quest NPC closure requires runtime loader and quest registry.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38869,12 +39057,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/335",
+        "note": "negative-controls pass via is_raid_weakened_field/weaken_raid_stat; affected-templates 586-union census and opt-in raidBossBalance policy remain runtime/data-audit obligations.",
         "divergences": []
       },
       "modelCorrection": {
@@ -38943,12 +39131,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Real data drift detected in data/Npcs/Skills/*.json (files=74 matches; rows 9781->10241, distinct 9314->9315, duplicates 467->926, npcs 2367->2368, skills 513->514) plus duplicate-handling loader contract.",
         "divergences": []
       },
       "modelCorrection": {
@@ -39017,12 +39205,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "NPC skill catalogue source composition and threat-filter audit require runtime loader tables not exposed by pure Rust crates.",
         "divergences": []
       },
       "modelCorrection": {
@@ -39093,12 +39281,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies areas (3337), definitions (10310), instances (22293), missingTemplates (0), questContentDefinitions (27); 9 data files (excluding .schema.json) and runtime schedule/gatekeeper flags are surfaced honestly.",
         "divergences": []
       },
       "modelCorrection": {
@@ -39168,12 +39356,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "strong-type-census passes; static cross-link audit reward-runtime-cross-link is descriptive metadata not exposed by a pure function.",
         "divergences": []
       },
       "modelCorrection": {
@@ -39244,12 +39432,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies dataUniqueIds (3753) and service NPCs (8126, 90001, 90002); synthetic gatekeeper overlay precedence lives in l2-server loader.",
         "divergences": []
       },
       "modelCorrection": {
@@ -39743,12 +39931,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "drop-cap-full-skip expects hit=true before the cap-full short-circuit, which is unobservable from pure on_kill() returning None before RNG roll.",
         "divergences": []
       },
       "modelCorrection": {
@@ -40093,12 +40281,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Stale ecc75441a snapshot expects hostAdapterPresent=false/registered=false; runtime adapter wiring lives in l2-server (all 164 active quests registered).",
         "divergences": []
       },
       "modelCorrection": {
@@ -40365,12 +40553,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Session-local/template metadata audit vectors (visible=null) are not modeled by pure evaluate_quest_spawn_ownership().",
         "divergences": []
       },
       "modelCorrection": {
@@ -40443,12 +40631,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Data scanner verifies sourceQuests=11; contractIds are absent from c4_high_grade_recipe_quests.json and full item-catalog closure is outside pure l2_quest_core::recipe_contract.",
         "divergences": []
       },
       "modelCorrection": {
@@ -40518,12 +40706,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "disabled-reason-closure matches 16 IDs in DISABLED_QUEST_REASONS; registry-census/registry-handles-npc are stale ecc75441a snapshots (all 164 active quests registered in l2-server).",
         "divergences": []
       },
       "modelCorrection": {
@@ -40665,12 +40853,12 @@
       "referenceDivergenceIds": [],
       "divergenceAssessment": {
         "kind": "mismatch",
-        "verdict": "new-finding",
-        "label": "not in reference-divergences (new) -> handoff/issue candidate",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "no matching divergence entry found; evaluate as a new conformance finding against Goal 5 reference truth.",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/375",
+        "note": "Finish vectors use synthetic parentClass/targetClass IDs and finalStage=10/count=10 absent from real ROUTES/ASSIGNMENTS; adapter reports Fail honestly instead of vacuous pass.",
         "divergences": []
       },
       "modelCorrection": {

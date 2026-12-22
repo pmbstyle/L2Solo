@@ -171,7 +171,7 @@ function sameSorted(a, b) {
 const ZERO_FIELDS = ['semanticUnresolved', 'referenceLimitations', 'dataGaps', 'openUnresolvedDivergences', 'referenceProofDebt', 'explicitCeiling', 'C4OutOfScope', 'mediumConfidenceOpen', 'modelSyncDebt'];
 const LEAN_CLASSIFICATIONS = ['lean-model-complete', 'bridgeable-now', 'runtime-dependent-bridge', 'policy'];
 const RTO_GROUP_COUNT = 10;
-const RTO_RULE_ID_COUNT = 273;
+const RTO_RULE_ID_COUNT = 278;
 
 function leanMatrixCounts(lc, errors) {
   const rows = lc && (Array.isArray(lc.rules) ? lc.rules : (Array.isArray(lc.rows) ? lc.rows : null));
@@ -294,7 +294,7 @@ function validateLeanCompletenessAndHandoff(root, errors) {
       if (dlc.p3Closed !== 3) errors.push(decisionsRel + ': leanCompleteness.p3Closed must be 3');
       if (dlc.fakeBridges !== 0) errors.push(decisionsRel + ': leanCompleteness.fakeBridges must be 0');
       if (dlc.rtoGroups !== 10) errors.push(decisionsRel + ': leanCompleteness.rtoGroups must be 10');
-      if (dlc.rtoRuleIds !== 273) errors.push(decisionsRel + ': leanCompleteness.rtoRuleIds must be 273');
+      if (dlc.rtoRuleIds !== RTO_RULE_ID_COUNT) errors.push(decisionsRel + ': leanCompleteness.rtoRuleIds must be ' + RTO_RULE_ID_COUNT);
       if (dlc.unbridgedBridgeableNow !== 0) errors.push(decisionsRel + ': leanCompleteness.unbridgedBridgeableNow must be 0');
       if (lcInfo && dlc.classification && typeof dlc.classification === 'object') {
         for (const k of LEAN_CLASSIFICATIONS) if (dlc.classification[k] !== lcInfo.counts[k]) errors.push(decisionsRel + ': leanCompleteness.classification.' + k + '=' + JSON.stringify(dlc.classification[k]) + ' disagrees with lean-completeness-matrix derived ' + lcInfo.counts[k]);
@@ -887,12 +887,12 @@ function buildFixture(dir, opts = {}) {
     '',
     '- fixture notes'
   ].join('\n'));
-  // Goal v14 Lean completeness + Goal v15 handoff fixture (316 classified rules, 10 RTO groups / 273 ids).
-  const rtoRuleIds = Array.from({ length: 273 }, (_, i) => 'rule.' + String(i).padStart(3, '0'));
+  // Goal v14 Lean completeness + Goal v15 handoff fixture (316 classified rules, 10 RTO groups / 278 ids).
+  const rtoRuleIds = Array.from({ length: 278 }, (_, i) => 'rule.' + String(i).padStart(3, '0'));
   const rtoGroups = [];
   let rtoPos = 0;
   for (let g = 0; g < 10; g += 1) {
-    const count = g === 9 ? 273 - rtoPos : 27;
+    const count = g === 9 ? 278 - rtoPos : 27;
     const ids = rtoRuleIds.slice(rtoPos, rtoPos + count);
     rtoPos += count;
     rtoGroups.push({ id: 'RTO-' + String(g + 1).padStart(2, '0'), title: 'RTO ' + (g + 1), group: 'group-' + (g + 1), scope: 'runtime-equivalence', goal: 'Goal v15 one-pass clean-core runtime', obligation: 'selftest obligation', closure: 'selftest closure', ruleIds: ids, ruleCount: ids.length });
@@ -912,12 +912,12 @@ function buildFixture(dir, opts = {}) {
     lcRows.push(row);
   }
   const lcCounts = { 'lean-model-complete': 290, 'bridgeable-now': 5, 'runtime-dependent-bridge': 20, policy: 1 };
-  const lcMatrix = { schemaVersion: 1, schema: 'lean-completeness-matrix/v1', status: 'reference-perfect', counts: lcCounts, classification: lcCounts, rules: lcRows, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoCoverage: { rtoGroups: 10, ruleIds: 273 } };
-  const handoff = { schemaVersion: 1, schema: 'c4-lean-to-rust-handoff/v1', readyForGoalV15: true, readyForRuntime: true, publicSafe: true, counts: { rtoGroups: 10, ruleIds: 273, uniqueRuleIds: 273, runtimeHandoff: 265, resolvedResidual: 8 }, ruleIds: rtoRuleIds, rtoGroups, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, rtoId: 'RTO-' + String(1 + Math.floor(i / 27)).padStart(2, '0') })) };
-  const lcMeta = { status: 'lean-complete', totalRules: 316, classification: lcCounts, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoGroups: 10, rtoRuleIds: 273, unbridgedBridgeableNow: 0, readyForGoalV15: true };
+  const lcMatrix = { schemaVersion: 1, schema: 'lean-completeness-matrix/v1', status: 'reference-perfect', counts: lcCounts, classification: lcCounts, rules: lcRows, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoCoverage: { rtoGroups: 10, ruleIds: 278 } };
+  const handoff = { schemaVersion: 1, schema: 'c4-lean-to-rust-handoff/v1', readyForGoalV15: true, readyForRuntime: true, publicSafe: true, counts: { rtoGroups: 10, ruleIds: 278, uniqueRuleIds: 278, runtimeHandoff: 270, resolvedResidual: 8 }, ruleIds: rtoRuleIds, rtoGroups, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, rtoId: 'RTO-' + String(1 + Math.floor(i / 27)).padStart(2, '0') })) };
+  const lcMeta = { status: 'lean-complete', totalRules: 316, classification: lcCounts, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoGroups: 10, rtoRuleIds: 278, unbridgedBridgeableNow: 0, readyForGoalV15: true };
   const zero = Object.fromEntries(ZERO_FIELDS.map((f) => [f, 0]));
   const decisionsFixture = { schemaVersion: 1, status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true, readyForGoalV15: true, leanCompleteness: lcMeta, ...zero, runtimeEquivalenceObligations: rtoObligations };
-  const matrixFixture = { schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true, readyForGoalV15: true, leanCompleteness: lcMeta, ...zero, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, status: i < 265 ? 'runtime-handoff' : 'resolved' })) };
+  const matrixFixture = { schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true, readyForGoalV15: true, leanCompleteness: lcMeta, ...zero, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, status: i < 270 ? 'runtime-handoff' : 'resolved' })) };
   write('verification/c4/lean-completeness-matrix.json', opts.lcMatrix || lcMatrix);
   write('verification/c4/lean-to-rust-handoff.json', opts.handoff || handoff);
   write('verification/c4/runtime-target-decisions.json', opts.decisionsFixture || decisionsFixture);

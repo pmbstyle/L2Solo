@@ -365,7 +365,7 @@
       "inputs": {
         "scope": "quest definitions, data/Npcs/Spawns, item catalog, NPC skill bindings, recipe contract source rows"
       },
-      "message": "content.cross_reference_integrity (audit-summary): cross-reference audit summary (quests, spawns, items, NPC skills, recipes) is not exposed by a single pure Rust function",
+      "message": "liveQuestNpcRefs/strongType/questNpcRewardRefs/recipeSourceRefs/disabledReasonMismatches: full multi-table cross-join audit requires runtime loader tables not exposed by a single pure Rust function",
       "ruleId": "content.cross_reference_integrity",
       "vectorId": "audit-summary"
     },
@@ -398,7 +398,7 @@
       "inputs": {
         "scope": "D7 quest/NPC/content audit at develop ecc75441a"
       },
-      "message": "content.audit_coverage (coverage-metrics): coverage metrics snapshot (ecc75441a) and uncheckedLedger are not computed by pure Rust crates",
+      "message": "skillBindingsCountDuplicateTemplateAudit: expected 9781, actual 10241; ecc75441a runtime coverage metrics (liveDeclarativeQuestsRuntimeCovered/activeQuestsTotal/uncheckedLedger) are stale and not computed by pure Rust crates",
       "ruleId": "content.audit_coverage",
       "vectorId": "coverage-metrics"
     },
@@ -5814,7 +5814,7 @@
       "inputs": {
         "source": "data/Npcs top-level templates and c4-quest-npcs overlay"
       },
-      "message": "npc.template_precedence (precedence-census): NPC template precedence census (synthetic gatekeepers + overlays) is not exposed by pure Rust crates",
+      "message": "nativeSynthetic/nativeTotal/preCutoverTotal/winnerDiffs: synthetic gatekeeper overlay precedence lives in l2-server loader",
       "ruleId": "npc.template_precedence",
       "vectorId": "precedence-census"
     },
@@ -5841,7 +5841,7 @@
           90002
         ]
       },
-      "message": "npc.template_precedence (service-npc-presence): NPC template precedence census (synthetic gatekeepers + overlays) is not exposed by pure Rust crates",
+      "message": "syntheticGatekeepersPresent: synthetic gatekeeper count lives in l2-server loader (not pure data/)",
       "ruleId": "npc.template_precedence",
       "vectorId": "service-npc-presence"
     },
@@ -6026,7 +6026,7 @@
       "inputs": {
         "source": "data/Npcs/ai.json"
       },
-      "message": "npc.ai_type_assignment (ai-census): NPC AI-type census (explicit vs derived) is not exposed by pure Rust crates",
+      "message": "loadedRowsWithTemplateAi/coveredRows/uniqueRows/uncovered/nativeReadsAiJson: requires full l2-server NPC loader coverage audit",
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "ai-census"
     },
@@ -6049,7 +6049,7 @@
           "CORPSE"
         ]
       },
-      "message": "npc.ai_type_assignment (explicit-vs-derived): NPC AI-type census (explicit vs derived) is not exposed by pure Rust crates",
+      "message": "npc.ai_type_assignment (explicit-vs-derived): explicit-vs-derived records an unresolved canonical policy decision not exposed by pure Rust crates",
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "explicit-vs-derived"
     },
@@ -6065,7 +6065,7 @@
         "distinctReferencedNpcs": 153,
         "liveDeclarativeQuests": 41
       },
-      "message": "npc.quest_npc_availability (live-quest-npc-closure): live quest NPC closure and disabled-reason closure require runtime loader + spawn tables not exposed by pure Rust crates",
+      "message": "npc.quest_npc_availability (live-quest-npc-closure): live quest NPC closure requires runtime loader + quest registry not exposed by pure Rust crates",
       "ruleId": "npc.quest_npc_availability",
       "vectorId": "live-quest-npc-closure"
     },
@@ -6149,7 +6149,7 @@
           "925": true
         }
       },
-      "message": "npc.quest_npc_availability (disabled-reason-closure): live quest NPC closure and disabled-reason closure require runtime loader + spawn tables not exposed by pure Rust crates",
+      "message": "staleDisabled/partlyStale/stillMissing: full disabled-quest spawn closure audit requires l2-server runtime registry",
       "ruleId": "npc.quest_npc_availability",
       "vectorId": "disabled-reason-closure"
     },
@@ -6175,7 +6175,7 @@
       "inputs": {
         "source": "data/Npcs/Spawns/*.json"
       },
-      "message": "npc.spawn_catalogue_integrity (spawn-census): spawn catalogue census and synthetic/quest spawn contract are not exposed by pure Rust crates",
+      "message": "files: expected 10, actual 9; discoveryExpected.{noRespawnDefinitions,day,night}: schedule flags not uniformly exposed by pure Rust spawn census",
       "ruleId": "npc.spawn_catalogue_integrity",
       "vectorId": "spawn-census"
     },
@@ -6192,7 +6192,7 @@
         "questContentArea": 27,
         "syntheticGatekeepers": 32
       },
-      "message": "npc.spawn_catalogue_integrity (synthetic-and-quest-spawns): spawn catalogue census and synthetic/quest spawn contract are not exposed by pure Rust crates",
+      "message": "syntheticGatekeepers/lateTown/ziggurat: runtime gatekeeper injection lives in l2-server loader (not pure data/)",
       "ruleId": "npc.spawn_catalogue_integrity",
       "vectorId": "synthetic-and-quest-spawns"
     },
@@ -6221,7 +6221,7 @@
           "data/Recipes/c4_high_grade_recipe_quests.json"
         ]
       },
-      "message": "npc.quest_content_bindings (quest-content-census): quest-content NPC binding census (incl. quest-spawn-only chest 7989) is not exposed by pure Rust crates",
+      "message": "questNpcRewardItemsResolve/recipeSourceRefs/recipeMissingRefs: full item-catalog cross-join audit is not performed by pure Rust conformance harness",
       "ruleId": "npc.quest_content_bindings",
       "vectorId": "quest-content-census"
     },
@@ -6239,7 +6239,7 @@
         "staticSpawn": false,
         "templatePresent": true
       },
-      "message": "npc.quest_content_bindings (chest-7989-quest-spawn-only): quest-content NPC binding census (incl. quest-spawn-only chest 7989) is not exposed by pure Rust crates",
+      "message": "questExclusive/crossLink: quest-spawn-only runtime policy metadata is not exposed by pure Rust crates",
       "ruleId": "npc.quest_content_bindings",
       "vectorId": "chest-7989-quest-spawn-only"
     },
@@ -6269,7 +6269,7 @@
           "zigguratCount": 28
         }
       },
-      "message": "npc.dynamic_service_npcs (service-overlay-census): dynamic service overlay census (l2-server loader overlays) is not exposed by pure Rust crates",
+      "message": "zigguratSynthetic/nativeTotal/preCutoverTotal: synthetic gatekeeper injection lives in l2-server loader (not pure Rust data/)",
       "ruleId": "npc.dynamic_service_npcs",
       "vectorId": "service-overlay-census"
     },
