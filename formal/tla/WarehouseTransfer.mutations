@@ -48,13 +48,13 @@ detects EventuallyTerminates
 only live=cwh
 -     /\ opKind' = [opKind EXCEPT ![p] = "none"]
 -     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
--     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
-+     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+-     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
++     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
 
-mutation disable fee prevents personal deposit reach witness
+mutation block opening personal warehouse deposit prevents ReachedPersonalDepositAndWithdraw
 detects reach:ReachedPersonalDepositAndWithdraw
--     /\ feePaid' = feePaid + Fee
-+     /\ feePaid' = feePaid
+-     /\ m \in {"pwh_dep", "pwh_wd", "cwh_dep", "cwh_wd"}
++     /\ m \in {"pwh_wd", "cwh_dep", "cwh_wd"}
 
 mutation block cwh deposit into non-empty stack prevents ReachedCwhStackMerge
 detects reach:ReachedCwhStackMerge
@@ -86,6 +86,9 @@ detects reach:ReachedInsufficientFeeRollback
 +     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
 +     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
 
+# adena[p] >= Fee is required alongside pwh < MaxStack because in reach=stackcap
+# underfunded M (adena=0) can withdraw to pwh=1, queue pwh_dep, let L refill
+# pwh=2, and then hit RollbackDeposit on both fee and MaxStack.
 mutation queue deposit enforces fee and pwh MaxStack blocking ReachedStackCapRollback
 detects reach:ReachedStackCapRollback
 -     /\ inv[p] > 0

@@ -80,6 +80,8 @@ VARIABLES
     feePaid,
     cwhTxnCount,
     lastCommitValid,
+    pwhDepSeen,
+    pwhWdSeen,
     cwhMergeSeen,
     rolledBackReserved,
     rolledBackPriv,
@@ -89,7 +91,7 @@ VARIABLES
 
 sessionVars == <<connected, hasPriv, activeWh, opKind, opAmt>>
 storageVars == <<inv, adena, pwh, cwh, feePaid>>
-txnVars == <<cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+txnVars == <<cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 vars == <<sessionVars, storageVars, txnVars>>
 
 CanDeposit(p, kind, amt) ==
@@ -126,6 +128,8 @@ Init ==
     /\ feePaid = 0
     /\ cwhTxnCount = 0
     /\ lastCommitValid = TRUE
+    /\ pwhDepSeen = FALSE
+    /\ pwhWdSeen = FALSE
     /\ cwhMergeSeen = FALSE
     /\ rolledBackReserved = FALSE
     /\ rolledBackPriv = FALSE
@@ -174,10 +178,12 @@ CommitDeposit(p) ==
     /\ IF opKind[p] = "pwh_dep"
        THEN /\ pwh' = pwh + opAmt[p]
             /\ cwh' = cwh
+            /\ pwhDepSeen' = TRUE
             /\ cwhMergeSeen' = cwhMergeSeen
             /\ cwhTxnCount' = cwhTxnCount
        ELSE /\ cwh' = cwh + opAmt[p]
             /\ pwh' = pwh
+            /\ pwhDepSeen' = pwhDepSeen
             /\ cwhMergeSeen' = (cwhMergeSeen \/ cwh > 0)
             /\ cwhTxnCount' = IF cwhTxnCount < 2 THEN cwhTxnCount + 1 ELSE cwhTxnCount
     /\ lastCommitValid' = (
@@ -188,7 +194,7 @@ CommitDeposit(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, pwhWdSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* RollbackDeposit(p): IMMEDIATE tx aborts cleanly with zero state mutation. *)
 RollbackDeposit(p) ==
@@ -203,7 +209,7 @@ RollbackDeposit(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
 
 (* CommitWithdraw(p): mirrors warehouse_withdraw_batch / clan_warehouse_withdraw_batch. *)
 CommitWithdraw(p) ==
@@ -213,9 +219,11 @@ CommitWithdraw(p) ==
     /\ IF opKind[p] = "pwh_wd"
        THEN /\ pwh' = pwh - opAmt[p]
             /\ cwh' = cwh
+            /\ pwhWdSeen' = TRUE
             /\ cwhTxnCount' = cwhTxnCount
        ELSE /\ cwh' = cwh - opAmt[p]
             /\ pwh' = pwh
+            /\ pwhWdSeen' = pwhWdSeen
             /\ cwhTxnCount' = IF cwhTxnCount < 2 THEN cwhTxnCount + 1 ELSE cwhTxnCount
     /\ lastCommitValid' = (
             /\ inv[p] + opAmt[p] <= CapInv
@@ -225,17 +233,17 @@ CommitWithdraw(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, adena, feePaid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, adena, feePaid, pwhDepSeen, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* RollbackWithdraw(p): IMMEDIATE tx aborts on reserved/priv/cap/stock failure. *)
 RollbackWithdraw(p) ==
     /\ opKind[p] \in {"pwh_wd", "cwh_wd"}
     /\ ~CanWithdraw(p, opKind[p], opAmt[p])
     /\ rolledBackReserved' = (rolledBackReserved \/ (opKind[p] = "cwh_wd" /\ cwh - opAmt[p] < Reserved))
-    /\ rolledBackPriv' = (rolledBackPriv \/ (opKind[p] = "cwh_wd" /\ (~hasPriv[p] \/ p # "L")))
+    /\ rolledBackPriv' = (rolledBackPriv \/ (opKind[p] = "cwh_wd" /\ ~hasPriv[p]))
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* CloseWh(p): player closes window when no op is pending. *)
 CloseWh(p) ==
@@ -252,7 +260,7 @@ Disconnect(p) ==
     /\ discWithOpenOp' = (discWithOpenOp \/ opKind[p] # "none")
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<hasPriv, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack>>
+    /\ UNCHANGED <<hasPriv, storageVars, cwhTxnCount, lastCommitValid, pwhDepSeen, pwhWdSeen, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack>>
 
 (* RevokePriv(p): models clan privilege change or clan leave before tx commit. *)
 RevokePriv(p) ==
@@ -306,6 +314,8 @@ TypeOK ==
     /\ feePaid \in 0..InitAdena
     /\ cwhTxnCount \in 0..2
     /\ lastCommitValid \in BOOLEAN
+    /\ pwhDepSeen \in BOOLEAN
+    /\ pwhWdSeen \in BOOLEAN
     /\ cwhMergeSeen \in BOOLEAN
     /\ rolledBackReserved \in BOOLEAN
     /\ rolledBackPriv \in BOOLEAN
@@ -338,7 +348,7 @@ EventuallyTerminates ==
 (* ---- Reach witnesses ---- *)
 
 ReachedPersonalDepositAndWithdraw ==
-    pwh = InitPwh /\ feePaid >= Fee /\ inv["L"] = InitInvL
+    pwhDepSeen /\ pwhWdSeen /\ feePaid >= Fee
 
 ReachedCwhStackMerge ==
     cwhMergeSeen /\ cwhTxnCount >= 2
