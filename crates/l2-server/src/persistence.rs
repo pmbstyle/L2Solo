@@ -4733,6 +4733,7 @@ pub struct AfkTradeShopRow {
     pub revision: u64,
     pub kind: String,
     pub lines: Vec<AfkTradeLineRow>,
+    pub corrupt: bool,
 }
 
 /// One planned relocation for a bot-owned `afk_trade_shops` row.
@@ -9514,6 +9515,7 @@ impl WorldStore {
                     revision: rev_i64.max(1) as u64,
                     kind: r.get(14)?,
                     lines: Vec::new(),
+                    corrupt: false,
                 })
             })
             .map_err(sql_err)?;
@@ -9532,8 +9534,7 @@ impl WorldStore {
                  ORDER BY id",
             )
             .map_err(sql_err)?;
-        let mut valid_shops = Vec::with_capacity(shops.len());
-        for mut shop in shops {
+        for shop in &mut shops {
             let line_iter = line_stmt
                 .query_map(params![shop.id], |r| {
                     let self_id_i64: i64 = r.get(3)?;
@@ -9563,12 +9564,12 @@ impl WorldStore {
                     })
                 })
                 .map_err(sql_err)?;
-            let mut corrupt = false;
             for line in line_iter {
                 match line {
                     Ok(row) => shop.lines.push(row),
                     Err(err) => {
-                        corrupt = true;
+                        shop.corrupt = true;
+                        shop.lines.clear();
                         eprintln!(
                             "[afk-trade] quarantining shop {} due to invalid line: {err}",
                             shop.id
@@ -9577,11 +9578,8 @@ impl WorldStore {
                     }
                 }
             }
-            if !corrupt {
-                valid_shops.push(shop);
-            }
         }
-        Ok(valid_shops)
+        Ok(shops)
     }
 
     /// Atomically relocates bot-owned `afk_trade_shops` for `town` and records
@@ -18355,6 +18353,12 @@ mod native_persistence_tests {
             )
             .unwrap();
             let psid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO afk_trade_lines (shopId, selfId, name, count, initialCount, price, enchant, slot, stackable, createdAt, updatedAt)
+                 VALUES (?1, 1864, 'PlayerStem', 2, 2, 100, 0, 0, 1, ?2, ?2)",
+                params![psid, now],
+            )
+            .unwrap();
             let bot2_id = store
                 .create_bot_character(
                     "bot_persist_2",
@@ -18647,8 +18651,10 @@ mod native_persistence_tests {
             .unwrap();
         }
         let reloaded = store.load_active_afk_trade_shops().unwrap();
-        assert!(!reloaded.iter().any(|s| s.title == "CorruptShop"), "corrupt shop must be quarantined whole");
-        assert!(reloaded.iter().any(|s| s.id == player_shop_id), "valid sibling shop must still load");
+        let corrupt_row = reloaded.iter().find(|s| s.title == "CorruptShop").expect("quarantined row retained");
+        assert!(corrupt_row.corrupt && corrupt_row.lines.is_empty(), "corrupt shop must be quarantined whole");
+        let sibling_row = reloaded.iter().find(|s| s.id == player_shop_id).expect("valid sibling shop must still load");
+        assert!(!sibling_row.corrupt && sibling_row.lines.len() == 1, "sibling shop lines must still decode cleanly");
     }
 
 }

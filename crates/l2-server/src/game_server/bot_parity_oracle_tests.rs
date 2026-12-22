@@ -832,6 +832,11 @@ fn giran_shop_distribution_relocates_invalid_bot_shops_idempotently() {
         let empty_bot = living.bots.iter().find(|b| b.id == empty_bot_id).expect("empty shop bot");
         assert!(empty_bot.merchant_title.is_none(), "empty-line DB shop must clear synthetic merchant_title");
         assert!(empty_bot.afk_shop.is_none(), "empty-line DB shop must not attach afk_shop");
+        assert_eq!(empty_bot.activity, "resting", "empty-line DB shop must not stay wedged as merchant");
+        let (e_rev, e_x): (i64, i32) = conn
+            .query_row("SELECT revision, locX FROM afk_trade_shops WHERE ownerId = ?1", [empty_bot_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((e_rev, e_x), (1, 81920), "empty-line DB shop must not be relocated by giranShopDistributionV1");
         let null_bot = living.bots.iter().find(|b| b.id == null_town_bot_id).expect("null town bot");
         let nfx = f64::from(null_bot.loc_x);
         let nfy = f64::from(null_bot.loc_y);

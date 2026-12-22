@@ -7204,12 +7204,16 @@ pub(super) mod tests {
         let mut out_pkg_ok = Vec::new();
         assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_pkg_ok));
         let trade_pkg_ok = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
+        state.sim.living.shop_places.init_town("Giran", &[81220, 147900, -3466]).unwrap();
+        state.sim.living.shop_places.occupy(&format!("afk:{BOT_ID}"), "Giran", 81220.0, 147900.0);
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 0);
         let mut good_pkg = Vec::new();
         on_bot_private_store_buy(
             &world, &store, &mut state, 9, player_id, 100_000.0, BOT_ID, &trade_pkg_ok,
             &[9001, 3, 200, 9002, 1, 100], &mut good_pkg,
         );
         assert!(!extract_opcodes(&good_pkg).contains(&0x25), "full package_sale buy must succeed");
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 1, "filled type-1 shop must release plaza slot");
         assert!(state.sim.living.bots[0].afk_shop.is_none(), "sold-out package shop must clear afk_shop");
         assert_eq!(state.sim.living.bots[0].activity, "resting", "sold-out package shop must transition to resting");
         assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "sold-out package shop must close");
@@ -7301,12 +7305,14 @@ pub(super) mod tests {
         assert!(open_bot_store(&world, &store, &mut state, 9, BOT_ID, &mut out_buy2));
         let trade_buy2 = state.sessions.get(&9).unwrap().active_merchant_trade.unwrap();
         state.sim.living.shop_places.occupy(&format!("afk:{BOT_ID}"), "Giran", 81220.0, 147900.0);
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 0);
         let mut sell_out = Vec::new();
         on_bot_private_store_sell(
             &world, &store, &mut state, 9, player_id, BOT_ID, &trade_buy2,
             &[stem_obj_id as i32, 1864, 4, 150], &mut sell_out,
         );
         assert!(!extract_opcodes(&sell_out).contains(&0x25), "valid sell must not emit ActionFailed");
+        assert_eq!(state.sim.living.shop_places.free_count("Giran"), 1, "filled shop must release plaza slot");
         assert!(state.sim.living.bots[0].afk_shop.is_none(), "filled shop must clear afk_shop");
         assert_eq!(state.sim.living.bots[0].activity, "resting", "filled shop must transition out of merchant");
         assert_eq!(bot_store_state(&state.sim.living.bots[0]), None, "filled shop must close");

@@ -1534,7 +1534,7 @@ impl LivingWorld {
                 ensure_town_shop_places(&mut self.shop_places, "Giran", self.geodata_cache.as_ref());
                 let active_owners: HashSet<i64> = active_shops.iter().map(|s| s.owner_id).collect();
                 for shop in &active_shops {
-                    if shop.lines.is_empty() {
+                    if shop.lines.is_empty() && !shop.corrupt {
                         continue;
                     }
                     let shop_town = shop
@@ -1573,7 +1573,8 @@ impl LivingWorld {
                             .as_deref()
                             .filter(|t| !t.is_empty())
                             .unwrap_or("Giran");
-                        !s.lines.is_empty()
+                        !s.corrupt
+                            && !s.lines.is_empty()
                             && norm_town == "Giran"
                             && s.owner_account.starts_with("bot_")
                     })
@@ -1675,10 +1676,27 @@ impl LivingWorld {
                 if !seen_owners.insert(shop.owner_id) {
                     continue;
                 }
-                if shop.lines.is_empty() {
+                if shop.corrupt || shop.lines.is_empty() {
+                    if shop.corrupt {
+                        let shop_town = shop
+                            .town
+                            .as_deref()
+                            .filter(|t| !t.is_empty())
+                            .unwrap_or("Giran");
+                        self.shop_places.occupy(
+                            &format!("afk:{}", shop.owner_id),
+                            shop_town,
+                            f64::from(shop.loc_x),
+                            f64::from(shop.loc_y),
+                        );
+                    }
                     if let Some(&idx) = self.by_id.get(&shop.owner_id) {
                         let bot = &mut self.bots[idx];
                         bot.merchant_title = None;
+                        bot.afk_shop = None;
+                        if bot.activity == "merchant" {
+                            bot.activity = "resting".to_string();
+                        }
                         bot.loc_x = shop.loc_x;
                         bot.loc_y = shop.loc_y;
                         bot.loc_z = shop.loc_z;
