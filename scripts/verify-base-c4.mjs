@@ -357,8 +357,12 @@ export function checkBotCrateExclusion(treeOutput) {
 
 /**
  * Pure helper: parses and strictly validates `verification/c4/conformance/conformance-report.json`.
+ *
+ * By default `ok` reflects structural integrity and the blocking conformance gate
+ * (`summary.blocking`), matching `c4-conformance.yml` (advisory failures never fail CI).
+ * Pass `{ failOnAdvisoryFailure: true }` to treat any `fail > 0` as `ok: false`.
  */
-export function parseConformanceReport(reportJson) {
+export function parseConformanceReport(reportJson, { failOnAdvisoryFailure = false } = {}) {
   const errors = [];
   if (!reportJson || typeof reportJson !== 'object' || Array.isArray(reportJson)) {
     return { ok: false, errors: ['conformance report must be an object'], blockingPass: false };
@@ -382,6 +386,7 @@ export function parseConformanceReport(reportJson) {
   const total = summaryRules.total;
   const seenRuleIds = new Set();
   const duplicateRuleIds = [];
+  const failedRules = [];
   const unsupportedRules = [];
   const notExecutedRules = [];
   let pass = 0;
@@ -413,6 +418,7 @@ export function parseConformanceReport(reportJson) {
         break;
       case 'fail':
         fail += 1;
+        failedRules.push(id);
         break;
       case 'unsupported':
         unsupportedCount += 1;
@@ -432,6 +438,7 @@ export function parseConformanceReport(reportJson) {
     errors.push(`duplicate ruleId(s): ${[...new Set(duplicateRuleIds)].sort().join(', ')}`);
   }
 
+  failedRules.sort();
   unsupportedRules.sort();
   notExecutedRules.sort();
 
@@ -466,7 +473,7 @@ export function parseConformanceReport(reportJson) {
     }
   }
 
-  if (fail > 0) {
+  if (failOnAdvisoryFailure && fail > 0) {
     errors.push(`conformance report has ${fail} failing rule(s)`);
   }
 
@@ -515,6 +522,9 @@ export function parseConformanceReport(reportJson) {
     total,
     pass,
     fail,
+    advisoryOk: fail === 0,
+    advisoryFailures: fail,
+    failedRules,
     unsupportedCount,
     notExecutedCount,
     unsupportedRules,
@@ -1528,14 +1538,25 @@ export function runSelfTest(repoRoot = DEFAULT_REPO_ROOT) {
     zeroTotal.summary.rules.byStatus.pass = 0;
     assert.equal(parseConformanceReport(zeroTotal).ok, false);
 
-    // Failing rule
-    const failing = baseValid();
-    failing.rules[1].status = 'fail';
-    failing.summary.rules.byStatus.pass = 1;
-    failing.summary.rules.byStatus.fail = 1;
-    const resFail = parseConformanceReport(failing);
-    assert.equal(resFail.ok, false);
-    assert.equal(resFail.fail, 1);
+    // Advisory failing rule with passing blocking gate stays ok=true (matches c4-conformance.yml).
+    const advisoryFail = baseValid();
+    advisoryFail.rules[1].status = 'fail';
+    advisoryFail.summary.rules.byStatus.pass = 1;
+    advisoryFail.summary.rules.byStatus.fail = 1;
+    const resAdvFail = parseConformanceReport(advisoryFail);
+    assert.equal(resAdvFail.ok, true);
+    assert.equal(resAdvFail.fail, 1);
+    assert.equal(resAdvFail.advisoryFailures, 1);
+    assert.equal(resAdvFail.advisoryOk, false);
+    assert.deepEqual(resAdvFail.failedRules, ['b.ok']);
+    assert.equal(parseConformanceReport(advisoryFail, { failOnAdvisoryFailure: true }).ok, false);
+
+    // Blocking gate failure must fail ok=false.
+    const blockingFail = baseValid();
+    blockingFail.summary.blocking.status = 'fail';
+    const resBlockingFail = parseConformanceReport(blockingFail);
+    assert.equal(resBlockingFail.ok, false);
+    assert.equal(resBlockingFail.blockingPass, false);
 
     // Missing rules array
     assert.equal(parseConformanceReport({ summary: {} }).ok, false);
@@ -1820,6 +1841,9 @@ export function formatHumanReport(report) {
   lines.push(`Conformance Blocking: ${conf.blockingPass ? 'PASS' : 'FAIL'} (${conf.blockingRules ?? 0} rules; runtimeWired=${rw.runtimeWired}, coreOnly=${rw.coreOnly}, dataOnly=${rw.dataOnly})`);
   if (conf.unionCoveragePct != null) {
     lines.push(`Oracle Vector Union Coverage: ${conf.unionCoveragePct}%`);
+  }
+  if (Array.isArray(conf.failedRules) && conf.failedRules.length > 0) {
+    lines.push(`Advisory failed (${conf.fail}): ${conf.failedRules.join(', ')}`);
   }
   if (Array.isArray(conf.unsupportedRules)) {
     lines.push(`Remaining unsupported (${conf.unsupportedCount}): ${conf.unsupportedRules.join(', ')}`);
