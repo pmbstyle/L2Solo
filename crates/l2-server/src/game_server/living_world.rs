@@ -559,6 +559,7 @@ pub(super) struct LivingWorld {
     pending_geo_bots: HashSet<i64>,
     geo_failed_until: HashMap<i64, ((i32, i32, i32), i64)>,
     castle_route_retry_after: HashMap<u32, i64>,
+    castle_route_attempts: HashMap<u32, usize>,
     tick_geo_world: Option<l2_geodata_core::GeodataWorld>,
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
@@ -2565,8 +2566,15 @@ impl LivingWorld {
 
         // Refresh cached geodata view and drain completed async routes before
         // advancing hot-bot movement so newly computed detours apply this tick.
+        // Refresh cached geodata view, drain completed async routes, and dispatch
+        // due shared castle route requests BEFORE the per-bot hot loop so siege
+        // routing is never starved by 256+ blocked hot bots.
         self.sync_tick_geo_world();
         self.drain_geodata_results();
+        if now_ms >= self.next_siege_tick_ms {
+            self.tick_sieges(config, now_ms);
+            self.next_siege_tick_ms = now_ms + 1_000;
+        }
 
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing, geodata wall checks, and JS MoveTo.js stuck recovery.
@@ -2603,7 +2611,7 @@ impl LivingWorld {
                 // `walk_straight` on linearly interpolated un-snapped coords;
                 // only reject if the destination enters a virtual obstacle.
                 if geo_world.is_some_and(|gw| gw.is_in_virtual_obstacle(tgt.0, tgt.1)) {
-                    stop_bot_movement(bot, now_ms);
+                    hold_or_stop_bot(bot, now_ms);
                     continue;
                 }
                 let pos = trip_position_at(
@@ -2743,10 +2751,6 @@ impl LivingWorld {
         if now_ms >= self.next_raid_review_ms {
             self.review_raids(world, config, now_ms);
             self.next_raid_review_ms = now_ms + 30_000;
-        }
-        if now_ms >= self.next_siege_tick_ms {
-            self.tick_sieges(config, now_ms);
-            self.next_siege_tick_ms = now_ms + 1_000;
         }
         if now_ms >= self.next_market_ms {
             self.tick_market(world, now_ms);
@@ -3326,6 +3330,8 @@ impl LivingWorld {
                     let Some(route) = result.route else {
                         self.castle_route_retry_after
                             .insert(castle_id, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS));
+                        let attempts = self.castle_route_attempts.entry(castle_id).or_insert(0);
+                        *attempts = attempts.saturating_add(1);
                         let gw = self.tick_geo_world.as_ref();
                         let avail = &self.available_geo_regions;
                         let loaded = &self.tick_geo_loaded;
@@ -3354,6 +3360,7 @@ impl LivingWorld {
                         continue;
                     };
                     self.castle_route_retry_after.remove(&castle_id);
+                    self.castle_route_attempts.remove(&castle_id);
                     castle.route = Some(route.clone());
                     let mut pathed = 0usize;
                     let gw = self.tick_geo_world.as_ref();
@@ -3525,6 +3532,36 @@ impl LivingWorld {
         }
     }
 
+    fn pick_castle_seed_loc(
+        &self,
+        castle_id: u32,
+        clan_id: i64,
+        hx: i32,
+        hy: i32,
+    ) -> Option<(i32, i32, i32)> {
+        let mut eligible: Vec<(i64, (i32, i32, i32))> = self
+            .bots
+            .iter()
+            .filter(|b| {
+                b.clan_id == clan_id
+                    && !b.dead
+                    && !is_seated_bot(b)
+                    && b.activity != "party_companion"
+            })
+            .map(|b| {
+                let dx = i64::from(b.loc_x) - i64::from(hx);
+                let dy = i64::from(b.loc_y) - i64::from(hy);
+                (dx * dx + dy * dy, (b.loc_x, b.loc_y, b.loc_z))
+            })
+            .collect();
+        if eligible.is_empty() {
+            return None;
+        }
+        eligible.sort_by_key(|&(d2, _)| d2);
+        let attempt = *self.castle_route_attempts.get(&castle_id).unwrap_or(&0);
+        Some(eligible[attempt % eligible.len()].1)
+    }
+
     fn tick_sieges(&mut self, config: &SimulationConfig, now_ms: i64) {
         if !config.sieges.enabled {
             return;
@@ -3565,6 +3602,7 @@ impl LivingWorld {
                 c.registrations.clear();
                 let cleared_id = c.id;
                 self.castle_route_retry_after.remove(&cleared_id);
+                self.castle_route_attempts.remove(&cleared_id);
                 self.cleared_siege_registrations.push(cleared_id);
                 continue;
             }
@@ -3603,22 +3641,12 @@ impl LivingWorld {
                                 .registrations
                                 .push((clan_id, "attacker".to_string()));
                         }
-                        let (hx, hy, hz) = {
+                        let (hx, hy, hz, castle_id) = {
                             let c = &self.sieges[index];
-                            (c.herald_x, c.herald_y, c.herald_z)
+                            (c.herald_x, c.herald_y, c.herald_z, c.id)
                         };
-                        let first_loc = self
-                            .bots
-                            .iter()
-                            .find(|b| {
-                                b.clan_id == clan_id
-                                    && !b.dead
-                                    && !is_seated_bot(b)
-                                    && b.activity != "party_companion"
-                            })
-                            .map(|b| (b.loc_x, b.loc_y, b.loc_z));
+                        let first_loc = self.pick_castle_seed_loc(castle_id, clan_id, hx, hy);
                         if let (Some(tx), Some(from)) = (&self.geodata_tx, first_loc) {
-                            let castle_id = self.sieges[index].id;
                             if !self.sieges[index].route_requested {
                                 match tx.try_send(GeodataRequest {
                                     target: GeodataTarget::Castle(castle_id),
@@ -3681,17 +3709,7 @@ impl LivingWorld {
                             let c = &self.sieges[index];
                             (c.herald_x, c.herald_y, c.herald_z, c.id)
                         };
-                        if let Some(from) = self
-                            .bots
-                            .iter()
-                            .find(|b| {
-                                b.clan_id == clan_id
-                                    && !b.dead
-                                    && !is_seated_bot(b)
-                                    && b.activity != "party_companion"
-                            })
-                            .map(|b| (b.loc_x, b.loc_y, b.loc_z))
-                        {
+                        if let Some(from) = self.pick_castle_seed_loc(castle_id, clan_id, hx, hy) {
                             match tx.try_send(GeodataRequest {
                                 target: GeodataTarget::Castle(castle_id),
                                 from,
@@ -3760,6 +3778,7 @@ impl LivingWorld {
                 c.registrations.clear();
                 let cleared_id = c.id;
                 self.castle_route_retry_after.remove(&cleared_id);
+                self.castle_route_attempts.remove(&cleared_id);
                 self.cleared_siege_registrations.push(cleared_id);
                 c.starts_at = next;
                 c.ends_at = next + duration;
@@ -6238,7 +6257,14 @@ mod tests {
         living.available_geo_regions.remove(&(21, 18));
 
         // 3. LivingWorld::tick at castle_route_retry_after expiry suppresses duplicate
-        //    per-bot herald requests and retries the single shared Castle request.
+        //    per-bot herald requests, prioritizes the shared Castle retry before the
+        //    hot-bot loop, and rotates seed bot away from the failed origin.
+        struct RmGuard(std::path::PathBuf);
+        impl Drop for RmGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
         let world = LoadedWorldData::minimal_builtin();
         let dir = std::env::temp_dir().join(format!(
             "l2_siege_retry_{}_{}",
@@ -6248,12 +6274,14 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
+        let _rm_guard = RmGuard(dir.clone());
         let _ = std::fs::create_dir_all(&dir);
         let (store, _) = WorldStore::open(&dir.join("test.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         living.sieges[0].route = None;
         living.sieges[0].route_requested = false;
         living.castle_route_retry_after.insert(7, 1_000 + GEODATA_RETRY_BACKOFF_MS);
+        living.castle_route_attempts.insert(7, 1); // rotate away from closest bot onto second member
         living.bots[1].target_x = 1_100;
         living.bots[1].target_y = 900;
         living.bots[1].move_started_ms = 1_000;
@@ -6270,31 +6298,45 @@ mod tests {
         living.tick(&world, &cfg, &store, 1_000 + GEODATA_RETRY_BACKOFF_MS, &obs);
         let retried = req_rx.try_recv().expect("shared Castle retry must fire on expiry");
         assert!(matches!(retried.target, GeodataTarget::Castle(7)), "first queued request must be Castle(7), not per-bot flood");
+        assert_eq!(retried.from.0, 700, "retry attempt=1 must rotate from closest bot (1050) to second member (700)");
         assert!(req_rx.try_recv().is_err(), "no duplicate per-bot herald requests allowed while Castle route is absent");
-        let _ = std::fs::remove_dir_all(&dir);
 
-        // 4. floran_backoff 64u guard skips redirect even when bot.target != floran.
-        if let Some(floran) = l2_world_data::restart::town("floran_village") {
-            let far_x = floran.loc_x - 8_000;
-            living.bots[1].activity = "hunting".to_string();
-            living.bots[1].karma = 100;
-            living.bots[1].town = "Giran".to_string();
-            living.bots[1].loc_x = far_x;
-            living.bots[1].loc_y = floran.loc_y;
-            living.bots[1].target_x = far_x;
-            living.bots[1].target_y = floran.loc_y;
-            living.bots[1].next_resolve_ms = i64::MAX;
-            living.geo_failed_until.insert(
-                2,
-                ((floran.loc_x + 30, floran.loc_y, floran.loc_z), 1_000 + GEODATA_RETRY_BACKOFF_MS + 10_000),
-            );
-            living.tick(&world, &cfg, &store, 1_000 + GEODATA_RETRY_BACKOFF_MS + 1_000, &obs);
-            assert_eq!(
-                (living.bots[1].target_x, living.bots[1].target_y),
-                (far_x, floran.loc_y),
-                "floran_backoff within 64u must skip karma redirect"
-            );
-        }
+        // 4. floran_backoff 64u guard skips redirect even when bot.target == bot.loc,
+        //    paired with a sibling control whose failed_goal is >64u from Floran.
+        let floran = l2_world_data::restart::town("floran_village").expect("Floran Village town");
+        let far_x = floran.loc_x - 8_000;
+        living.bots[1].activity = "hunting".to_string();
+        living.bots[1].karma = 100;
+        living.bots[1].town = "Giran".to_string();
+        living.bots[1].loc_x = far_x;
+        living.bots[1].loc_y = floran.loc_y;
+        living.bots[1].target_x = far_x;
+        living.bots[1].target_y = floran.loc_y;
+        living.bots[1].next_resolve_ms = i64::MAX;
+        living.geo_failed_until.insert(
+            2,
+            ((floran.loc_x + 30, floran.loc_y, floran.loc_z), 1_000 + GEODATA_RETRY_BACKOFF_MS + 10_000),
+        );
+        let mut control = living.bots[1].clone();
+        control.id = 99;
+        living.bots.push(control);
+        living.by_id.insert(99, living.bots.len() - 1);
+        living.geo_failed_until.insert(
+            99,
+            ((floran.loc_x + 200, floran.loc_y, floran.loc_z), 1_000 + GEODATA_RETRY_BACKOFF_MS + 10_000),
+        );
+        living.tick(&world, &cfg, &store, 1_000 + GEODATA_RETRY_BACKOFF_MS + 1_000, &obs);
+        assert_eq!(
+            (living.bots[1].target_x, living.bots[1].target_y),
+            (far_x, floran.loc_y),
+            "floran_backoff within 64u must skip karma redirect"
+        );
+        let ctrl_idx = living.by_id[&99];
+        assert_eq!(
+            (living.bots[ctrl_idx].target_x, living.bots[ctrl_idx].target_y),
+            (floran.loc_x, floran.loc_y),
+            "positive control: failed_goal >64u from Floran must redirect to Floran"
+        );
 
         // 5. TrySendError::Disconnected on tick_sieges retry clears worker state.
         living.sieges[0].route = None;
@@ -6303,6 +6345,9 @@ mod tests {
         drop(req_rx);
         living.tick_sieges(&cfg, 2_000);
         assert!(living.geodata_tx.is_none(), "TrySendError::Disconnected must clear geodata_tx");
+        assert!(living.geodata_rx.is_none());
         assert!(living.available_geo_regions.is_empty());
+        assert!(living.pending_geo_bots.is_empty());
+        assert!(!living.sieges[0].route_requested);
     }
 }
