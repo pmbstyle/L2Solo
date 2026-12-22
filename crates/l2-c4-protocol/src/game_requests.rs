@@ -1346,3 +1346,568 @@ mod tests {
         );
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn decode_game_request_empty_and_unknown() {
+        let choice: u8 = kani::any();
+        match choice % 6 {
+            0 => {
+                match decode_game_request(&[]) {
+                    Err(RequestDecodeError::Wire(WireError::UnexpectedEof { offset, needed })) => {
+                        assert_eq!(offset, 0);
+                        assert_eq!(needed, 1);
+                    }
+                    _ => panic!("empty buffer must return UnexpectedEof(0, 1)"),
+                }
+                kani::cover!(true, "empty buffer rejected");
+            }
+            1 => {
+                assert!(matches!(decode_game_request(&[0x03]), Ok(GameRequest::EnterWorld)));
+                kani::cover!(true, "EnterWorld decoded");
+            }
+            2 => {
+                assert!(matches!(decode_game_request(&[0x2d]), Ok(GameRequest::RequestDismissParty)));
+            }
+            3 => {
+                assert!(matches!(
+                    decode_game_request(&[0x04]),
+                    Err(RequestDecodeError::Wire(_))
+                ));
+                kani::cover!(true, "truncated Action rejected");
+            }
+            4 => {
+                match decode_game_request(&[0x40]) {
+                    Err(RequestDecodeError::UnknownOpcode(got)) => assert_eq!(got, 0x40),
+                    _ => panic!("0x40 must be UnknownOpcode"),
+                }
+                kani::cover!(true, "unassigned opcode 0x40 rejected");
+            }
+            _ => {
+                match decode_game_request(&[0xff]) {
+                    Err(RequestDecodeError::UnknownOpcode(got)) => assert_eq!(got, 0xff),
+                    _ => panic!("0xff must be UnknownOpcode"),
+                }
+                kani::cover!(true, "unknown opcode 0xff rejected");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn decode_fields_primitives_and_invalid_spec() {
+        let buf: [u8; 8] = kani::any();
+        let spec_choice: u8 = kani::any();
+        match spec_choice % 4 {
+            0 => {
+                let f = decode_fields(&buf[..2], "c").expect("valid c field");
+                assert_eq!(f.ints, vec![i32::from(buf[1])]);
+                assert_eq!(f.end_offset, 2);
+                assert!(matches!(
+                    decode_fields(&buf[..1], "c"),
+                    Err(RequestDecodeError::Wire(_))
+                ));
+                kani::cover!(true, "spec c decoded");
+            }
+            1 => {
+                let f = decode_fields(&buf[..3], "h").expect("valid h field");
+                assert_eq!(
+                    f.ints,
+                    vec![i32::from(i16::from_le_bytes([buf[1], buf[2]]))]
+                );
+                assert_eq!(f.end_offset, 3);
+                assert!(matches!(
+                    decode_fields(&buf[..2], "h"),
+                    Err(RequestDecodeError::Wire(_))
+                ));
+                kani::cover!(true, "spec h decoded");
+            }
+            2 => {
+                let f = decode_fields(&buf[..5], "d").expect("valid d field");
+                assert_eq!(
+                    f.ints,
+                    vec![i32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]])]
+                );
+                assert_eq!(f.end_offset, 5);
+                assert!(matches!(
+                    decode_fields(&buf[..4], "d"),
+                    Err(RequestDecodeError::Wire(_))
+                ));
+                kani::cover!(true, "spec d decoded");
+            }
+            _ => {
+                assert_eq!(
+                    decode_fields(&buf[..1], "x"),
+                    Err(RequestDecodeError::InvalidSpec(b'x'))
+                );
+                kani::cover!(true, "invalid spec rejected");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_ext_opcode_contract() {
+        let mut buf: [u8; 11] = [0xd0; 11];
+        let tail: [u8; 10] = kani::any();
+        buf[1..].copy_from_slice(&tail);
+        let sub = i16::from_le_bytes([buf[1], buf[2]]);
+
+        let case_choice: u8 = kani::any();
+        match case_choice % 3 {
+            0 => {
+                let res = decode_game_request(&buf[..2]);
+                assert!(matches!(res, Err(RequestDecodeError::Wire(_))));
+                kani::cover!(true, "ext header truncated");
+            }
+            1 => {
+                let res = decode_game_request(&buf[..3]);
+                if sub == 5 {
+                    assert!(matches!(res, Err(RequestDecodeError::Wire(_))));
+                    kani::cover!(true, "ext sub=5 truncated");
+                } else {
+                    match res {
+                        Ok(GameRequest::ExtendedOther { sub_opcode }) => {
+                            assert_eq!(sub_opcode, sub);
+                        }
+                        _ => panic!("ext sub!=5 must decode ExtendedOther"),
+                    }
+                    kani::cover!(true, "ext other decoded");
+                }
+            }
+            _ => {
+                let res = decode_game_request(&buf[..11]);
+                if sub == 5 {
+                    let exp_item = i32::from_le_bytes([buf[3], buf[4], buf[5], buf[6]]);
+                    let exp_enabled = i32::from_le_bytes([buf[7], buf[8], buf[9], buf[10]]);
+                    match res {
+                        Ok(GameRequest::ExtendedAutoSoulShot { item_id, enabled }) => {
+                            assert_eq!(item_id, exp_item);
+                            assert_eq!(enabled, exp_enabled);
+                        }
+                        _ => panic!("ext sub=5 must decode ExtendedAutoSoulShot"),
+                    }
+                    kani::cover!(true, "ext sub=5 decoded");
+                } else {
+                    match res {
+                        Ok(GameRequest::ExtendedOther { sub_opcode }) => {
+                            assert_eq!(sub_opcode, sub);
+                        }
+                        _ => panic!("ext sub!=5 must decode ExtendedOther"),
+                    }
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_purchase_exact_bounds() {
+        let buf: [u8; 18] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let max_count: usize = 2;
+        let pur = decode_purchase(slice, max_count);
+        if len < 9 {
+            assert_eq!(pur, Ok(None));
+        } else {
+            let count_raw = i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]]);
+            if count_raw < 1 || (count_raw as usize) > max_count {
+                assert_eq!(pur, Ok(None));
+                kani::cover!(count_raw == 0, "purchase count=0 rejected");
+                kani::cover!(count_raw < 0, "purchase negative count rejected");
+            } else {
+                let count = count_raw as usize;
+                let expected = 9 + count * 8;
+                if len != expected {
+                    assert_eq!(pur, Ok(None));
+                    kani::cover!(len > expected, "purchase trailing byte rejected");
+                } else {
+                    let req = pur.unwrap().expect("valid purchase");
+                    assert_eq!(req.items_flat.len(), count * 2);
+                    assert_eq!(
+                        req.list_id,
+                        i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]])
+                    );
+                    kani::cover!(count == 1, "purchase count=1 decoded");
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_sell_exact_bounds() {
+        let buf: [u8; 22] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let max_count: usize = 2;
+        let sell = decode_sell(slice, max_count);
+        if len < 9 {
+            assert_eq!(sell, Ok(None));
+        } else {
+            let count_raw = i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]]);
+            if count_raw < 1 || (count_raw as usize) > max_count {
+                assert_eq!(sell, Ok(None));
+            } else {
+                let count = count_raw as usize;
+                let expected = 9 + count * 12;
+                if len != expected {
+                    assert_eq!(sell, Ok(None));
+                    kani::cover!(len > expected, "sell trailing byte rejected");
+                } else {
+                    let triples = sell.unwrap().expect("valid sell");
+                    assert_eq!(triples.len(), count * 3);
+                    kani::cover!(count == 1, "sell count=1 decoded");
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_warehouse_lines_exact_bounds() {
+        let buf: [u8; 14] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let wh = decode_warehouse_lines(slice);
+        if len < 5 {
+            assert_eq!(wh, None);
+        } else {
+            let count_raw = i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]]);
+            if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
+                assert_eq!(wh, None);
+            } else {
+                let count = count_raw as usize;
+                let expected = 5 + count * 8;
+                if len != expected {
+                    assert_eq!(wh, None);
+                    kani::cover!(len > expected, "warehouse trailing rejected");
+                } else {
+                    assert_eq!(wh.unwrap().len(), count * 2);
+                    kani::cover!(count == 0, "warehouse count=0 decoded");
+                    kani::cover!(count == 1, "warehouse count=1 decoded");
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_recipe_shop_list_set_exact_bounds() {
+        let buf: [u8; 14] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let rs = decode_recipe_shop_list_set(slice);
+        if len < 5 {
+            assert_eq!(rs, None);
+        } else {
+            let count_raw = i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]]);
+            if count_raw < 0 || (count_raw as usize) > MAX_RECIPE_SHOP_ENTRIES {
+                assert_eq!(rs, None);
+            } else {
+                let count = count_raw as usize;
+                let expected = 5 + count * 8;
+                if len != expected {
+                    assert_eq!(rs, None);
+                    kani::cover!(len > expected, "recipe shop trailing rejected");
+                } else {
+                    assert_eq!(rs.unwrap().len(), count * 2);
+                    kani::cover!(count == 1, "recipe shop count=1 decoded");
+                }
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_private_store_buy_rows_bounds() {
+        let buf: [u8; 22] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        let count: usize = kani::any();
+
+        let res = decode_private_store_buy_rows(slice, count);
+        match count.checked_mul(12).and_then(|n| n.checked_add(9)) {
+            None => {
+                assert!(matches!(res, Err(RequestDecodeError::InvalidCount(_))));
+                kani::cover!(true, "ps_buy count overflow");
+            }
+            Some(needed) if len < needed => {
+                assert_eq!(
+                    res,
+                    Err(RequestDecodeError::InvalidLength {
+                        expected: needed,
+                        actual: len,
+                    })
+                );
+            }
+            Some(_) => {
+                assert_eq!(res.unwrap().len(), count * 3);
+                kani::cover!(count == 1, "ps_buy row decoded");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_private_store_sell_rows_bounds() {
+        let buf: [u8; 30] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        let count: usize = kani::any();
+
+        let res = decode_private_store_sell_rows(slice, count);
+        match count.checked_mul(20).and_then(|n| n.checked_add(9)) {
+            None => {
+                assert!(matches!(res, Err(RequestDecodeError::InvalidCount(_))));
+                kani::cover!(true, "ps_sell count overflow");
+            }
+            Some(needed) if len < needed => {
+                assert_eq!(
+                    res,
+                    Err(RequestDecodeError::InvalidLength {
+                        expected: needed,
+                        actual: len,
+                    })
+                );
+            }
+            Some(_) => {
+                assert_eq!(res.unwrap().len(), count * 4);
+                kani::cover!(count == 1, "ps_sell row decoded");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_private_store_list_buy_rows_bounds() {
+        let buf: [u8; 22] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        let count: usize = kani::any();
+
+        let res = decode_private_store_list_buy_rows(slice, count);
+        match count.checked_mul(16).and_then(|n| n.checked_add(5)) {
+            None => {
+                assert!(matches!(res, Err(RequestDecodeError::InvalidCount(_))));
+                kani::cover!(true, "ps_list_buy count overflow");
+            }
+            Some(needed) if len < needed => {
+                assert_eq!(
+                    res,
+                    Err(RequestDecodeError::InvalidLength {
+                        expected: needed,
+                        actual: len,
+                    })
+                );
+            }
+            Some(_) => {
+                assert_eq!(res.unwrap().len(), count * 4);
+                kani::cover!(count == 1, "ps_list_buy row decoded");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_pledge_crest_contract() {
+        let buf: [u8; 10] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let res = decode_pledge_crest(slice);
+        if len < 5 {
+            assert!(matches!(res, Err(RequestDecodeError::Wire(_))));
+        } else if len < 9 {
+            let (crest_id, clan_id) = res.unwrap();
+            assert_eq!(
+                crest_id,
+                i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]])
+            );
+            assert_eq!(clan_id, 0);
+            kani::cover!(true, "pledge crest 5-byte form");
+        } else {
+            let (crest_id, clan_id) = res.unwrap();
+            assert_eq!(
+                crest_id,
+                i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]])
+            );
+            assert_eq!(
+                clan_id,
+                i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]])
+            );
+            kani::cover!(true, "pledge crest 9-byte form");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn decode_set_pledge_crest_contract() {
+        let buf: [u8; 10] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+        let max_bytes: usize = kani::any();
+
+        let out = decode_set_pledge_crest(slice, max_bytes);
+        if len < 5 {
+            assert_eq!(out, SetPledgeCrestOutcome::TruncatedHeader);
+            kani::cover!(true, "crest truncated header");
+        } else {
+            let length = i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]]);
+            if length < 0 || (length as usize) > max_bytes {
+                assert_eq!(out, SetPledgeCrestOutcome::InvalidSize(length));
+                kani::cover!(true, "crest invalid size");
+            } else if len < 5 + (length as usize) {
+                assert_eq!(out, SetPledgeCrestOutcome::TruncatedData(length));
+                kani::cover!(true, "crest truncated data");
+            } else {
+                assert_eq!(
+                    out,
+                    SetPledgeCrestOutcome::Valid {
+                        length,
+                        data: slice[5..5 + (length as usize)].to_vec(),
+                    }
+                );
+                kani::cover!(length > 0, "crest valid non-empty");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn decode_pledge_power_contract() {
+        let buf: [u8; 14] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= buf.len());
+        let slice = &buf[..len];
+
+        let res = decode_pledge_power(slice);
+        if len < 9 {
+            assert_eq!(res, Ok(None));
+        } else {
+            let member_id = i32::from_le_bytes([slice[1], slice[2], slice[3], slice[4]]);
+            let action = i32::from_le_bytes([slice[5], slice[6], slice[7], slice[8]]);
+            if action == 3 {
+                if len < 13 {
+                    assert_eq!(res, Ok(None));
+                    kani::cover!(true, "pledge power action=3 truncated");
+                } else {
+                    let privs = i32::from_le_bytes([slice[9], slice[10], slice[11], slice[12]]);
+                    assert_eq!(res, Ok(Some((member_id, action, privs))));
+                    kani::cover!(true, "pledge power action=3 decoded");
+                }
+            } else {
+                assert_eq!(res, Ok(Some((member_id, action, 0))));
+                kani::cover!(true, "pledge power non-3 decoded");
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn decode_speak_contract() {
+        let mut buf: [u8; 9] = [0u8; 9];
+        let is_tell: bool = kani::any();
+        let kind: i32 = if is_tell { 2 } else { 1 };
+        let include_target: bool = kani::any();
+        buf[0] = 0x38;
+        buf[3] = kind as u8;
+
+        let res = if include_target {
+            decode_speak(&buf)
+        } else {
+            decode_speak(&buf[..7])
+        };
+        if is_tell {
+            if include_target {
+                let sp = res.expect("tell with empty target");
+                assert_eq!(sp.kind, 2);
+                assert!(sp.target.as_ref().is_some_and(String::is_empty));
+                kani::cover!(true, "speak tell with target");
+            } else {
+                assert!(matches!(res, Err(RequestDecodeError::Wire(_))));
+                kani::cover!(true, "speak tell missing target");
+            }
+        } else {
+            let sp = res.expect("non-tell speak");
+            assert_eq!(sp.kind, 1);
+            assert!(sp.target.is_none());
+            kani::cover!(true, "speak non-tell no target");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn decode_clan_war_name_contract() {
+        let mut buf: [u8; 6] = [0u8; 6];
+        buf[0] = 0x4d;
+        buf[1] = b'A';
+        let trailing: bool = kani::any();
+
+        let res = if trailing {
+            decode_clan_war_name(&buf)
+        } else {
+            decode_clan_war_name(&buf[..5])
+        };
+        if trailing {
+            assert_eq!(res, Ok(None));
+            kani::cover!(true, "clan war trailing rejected");
+        } else {
+            let name = res.unwrap().expect("valid clan war name");
+            assert_eq!(name.as_bytes(), b"A");
+            kani::cover!(true, "clan war valid name");
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn decode_macro_make_contract() {
+        let mut buf: [u8; 13] = [0u8; 13];
+        let id: i32 = kani::any();
+        let icon: u8 = kani::any();
+        let count: u8 = kani::any();
+        let short_hdr: bool = kani::any();
+        buf[0] = 0xc1;
+        buf[1..5].copy_from_slice(&id.to_le_bytes());
+        buf[11] = icon;
+        buf[12] = count;
+
+        let res = if short_hdr {
+            decode_macro_make(&buf[..12])
+        } else {
+            decode_macro_make(&buf)
+        };
+        if short_hdr || count > MAX_MACRO_COMMANDS as u8 {
+            assert_eq!(res, Ok(None));
+            kani::cover!(short_hdr, "macro short header rejected");
+            kani::cover!(!short_hdr && count > 12, "macro count > 12 rejected");
+        } else if count == 0 {
+            let req = res.unwrap().expect("valid empty macro");
+            assert_eq!(req.id, id);
+            assert_eq!(req.icon, icon);
+            assert!(req.commands.is_empty());
+            kani::cover!(true, "macro count=0 decoded");
+        } else {
+            assert_eq!(res, Ok(None));
+            kani::cover!(true, "macro truncated command rejected");
+        }
+    }
+}

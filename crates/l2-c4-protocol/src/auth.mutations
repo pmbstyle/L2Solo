@@ -1,0 +1,69 @@
+# Mutations for crates/l2-c4-protocol/src/auth.rs Kani proofs.
+
+mutation decode_auth_gg_request skips fifth dword
+detects auth::proofs::decode_auth_gg_request_bounds_and_exact
+-     let _ = r.read_d()?;
+-     Ok(AuthGgRequest { session_id })
++     Ok(AuthGgRequest { session_id })
+
+mutation decode_auth_login_request reads 127 bytes instead of 128
+detects auth::proofs::decode_auth_login_request_bounds_and_exact
+-     let block = r.read_b(128)?;
+-     let mut rsa_block = [0u8; 128];
+-     rsa_block.copy_from_slice(block);
++     let block = r.read_b(127)?;
++     let mut rsa_block = [0u8; 128];
++     rsa_block[..127].copy_from_slice(block);
+
+mutation decode_server_list_request swaps key1 and key2
+detects auth::proofs::decode_server_list_and_game_login_requests
+-     Ok(ServerListRequest { key1, key2 })
++     Ok(ServerListRequest { key1: key2, key2: key1 })
+
+mutation decode_game_login_request drops server_id read
+detects auth::proofs::decode_server_list_and_game_login_requests
+-     let server_id = r.read_c()?;
++     let server_id = 0u8;
+
+mutation encode_init_ls enables checksum padding
+detects auth::proofs::encode_init_ls_contract
+-     w.finish(false)
++     w.finish(true)
+
+mutation encode_login_fail uses wrong opcode
+detects auth::proofs::encode_login_fail_contract
+-     let mut w = PacketWriter::with_capacity(0x01, 16);
++     let mut w = PacketWriter::with_capacity(0x02, 16);
+
+mutation encode_login_success changes magic constant
+detects auth::proofs::encode_login_success_contract
+-         .write_d(0x0000_03EA)
++         .write_d(0x0000_03EB)
+
+mutation encode_server_list disables checksum alignment
+detects auth::proofs::encode_server_list_contract
+-         .write_c(0x00);
+-     w.finish(true)
+- }
+- 
+- pub fn encode_game_fail
++         .write_c(0x00);
++     w.finish(false)
++ }
++ 
++ pub fn encode_game_fail
+
+mutation encode_game_fail uses wrong opcode
+detects auth::proofs::encode_game_fail_contract
+-     let mut w = PacketWriter::with_capacity(0x06, 16);
++     let mut w = PacketWriter::with_capacity(0x07, 16);
+
+mutation encode_game_success swaps keys
+detects auth::proofs::encode_game_success_contract
+-     w.write_d(key1).write_d(key2);
++     w.write_d(key2).write_d(key1);
+
+mutation encode_auth_gg uses wrong opcode
+detects auth::proofs::encode_auth_gg_contract
+-     let mut w = PacketWriter::with_capacity(0x0b, 16);
++     let mut w = PacketWriter::with_capacity(0x0c, 16);

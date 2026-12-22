@@ -1,0 +1,172 @@
+# Mutations for crates/l2-c4-protocol/src/game_requests.rs Kani proofs.
+
+mutation decode_game_request drops unknown opcode error
+detects game_requests::proofs::decode_game_request_empty_and_unknown
+-         other => Err(RequestDecodeError::UnknownOpcode(other)),
++         other => Err(RequestDecodeError::UnknownOpcode(other.wrapping_add(1))),
+
+mutation decode_fields skips invalid spec error
+detects game_requests::proofs::decode_fields_primitives_and_invalid_spec
+-             other => return Err(RequestDecodeError::InvalidSpec(other)),
++             other => return Err(RequestDecodeError::InvalidSpec(other.wrapping_add(1))),
+
+mutation decode_game_request breaks extended autosoulshot sub_opcode
+detects game_requests::proofs::decode_ext_opcode_contract
+-         0xd0 => {
+-             let sub = r.read_h()?;
+-             if sub == 5 {
++         0xd0 => {
++             let sub = r.read_h()?;
++             if sub == 6 {
+
+mutation decode_purchase accepts zero count
+detects game_requests::proofs::decode_purchase_exact_bounds
+-     if count_raw < 1 || (count_raw as usize) > max_count {
+-         return Ok(None);
+-     }
+-     let count = count_raw as usize;
+-     let expected = match count.checked_mul(8).and_then(|n| n.checked_add(9)) {
++     if count_raw < 0 || (count_raw as usize) > max_count {
++         return Ok(None);
++     }
++     let count = count_raw as usize;
++     let expected = match count.checked_mul(8).and_then(|n| n.checked_add(9)) {
+
+mutation decode_purchase ignores trailing bytes
+detects game_requests::proofs::decode_purchase_exact_bounds
+-     let expected = match count.checked_mul(8).and_then(|n| n.checked_add(9)) {
+-         Some(v) => v,
+-         None => return Ok(None),
+-     };
+-     if buf.len() != expected {
++     let expected = match count.checked_mul(8).and_then(|n| n.checked_add(9)) {
++         Some(v) => v,
++         None => return Ok(None),
++     };
++     if buf.len() < expected {
+
+mutation decode_sell ignores trailing bytes
+detects game_requests::proofs::decode_sell_exact_bounds
+-     let expected = match count.checked_mul(12).and_then(|n| n.checked_add(9)) {
+-         Some(v) => v,
+-         None => return Ok(None),
+-     };
+-     if buf.len() != expected {
++     let expected = match count.checked_mul(12).and_then(|n| n.checked_add(9)) {
++         Some(v) => v,
++         None => return Ok(None),
++     };
++     if buf.len() < expected {
+
+mutation decode_warehouse_lines ignores trailing bytes
+detects game_requests::proofs::decode_warehouse_lines_exact_bounds
+-     if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
+-         return None;
+-     }
+-     let count = count_raw as usize;
+-     let expected = count.checked_mul(8)?.checked_add(5)?;
+-     if buf.len() != expected {
+-         return None;
+-     }
++     if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
++         return None;
++     }
++     let count = count_raw as usize;
++     let expected = count.checked_mul(8)?.checked_add(5)?;
++     if buf.len() < expected {
++         return None;
++     }
+
+mutation decode_recipe_shop_list_set ignores trailing bytes
+detects game_requests::proofs::decode_recipe_shop_list_set_exact_bounds
+- pub fn decode_recipe_shop_list_set(buf: &[u8]) -> Option<Vec<i32>> {
+-     if buf.len() < 5 {
+-         return None;
+-     }
+-     let mut r = PacketReader::new_from_offset(buf, 1);
+-     let count_raw = r.read_d().ok()?;
+-     if count_raw < 0 || (count_raw as usize) > MAX_RECIPE_SHOP_ENTRIES {
+-         return None;
+-     }
+-     let count = count_raw as usize;
+-     let expected = count.checked_mul(8)?.checked_add(5)?;
+-     if buf.len() != expected {
++ pub fn decode_recipe_shop_list_set(buf: &[u8]) -> Option<Vec<i32>> {
++     if buf.len() < 5 {
++         return None;
++     }
++     let mut r = PacketReader::new_from_offset(buf, 1);
++     let count_raw = r.read_d().ok()?;
++     if count_raw < 0 || (count_raw as usize) > MAX_RECIPE_SHOP_ENTRIES {
++         return None;
++     }
++     let count = count_raw as usize;
++     let expected = count.checked_mul(8)?.checked_add(5)?;
++     if buf.len() < expected {
+
+mutation decode_private_store_buy_rows uses wrong stride
+detects game_requests::proofs::decode_private_store_buy_rows_bounds
+-     let needed = count
+-         .checked_mul(12)
+-         .and_then(|n| n.checked_add(9))
++     let needed = count
++         .checked_mul(8)
++         .and_then(|n| n.checked_add(9))
+
+mutation decode_private_store_sell_rows uses wrong stride
+detects game_requests::proofs::decode_private_store_sell_rows_bounds
+-     let needed = count
+-         .checked_mul(20)
+-         .and_then(|n| n.checked_add(9))
++     let needed = count
++         .checked_mul(16)
++         .and_then(|n| n.checked_add(9))
+
+mutation decode_private_store_list_buy_rows uses wrong header offset
+detects game_requests::proofs::decode_private_store_list_buy_rows_bounds
+-     let needed = count
+-         .checked_mul(16)
+-         .and_then(|n| n.checked_add(5))
++     let needed = count
++         .checked_mul(16)
++         .and_then(|n| n.checked_add(9))
+
+mutation decode_speak reads target for wrong chat kind
+detects game_requests::proofs::decode_speak_contract
+-     let target = if kind == 2 { Some(r.read_s()?) } else { None };
++     let target = if kind == 3 { Some(r.read_s()?) } else { None };
+
+mutation decode_pledge_crest skips optional clan_id at 9 bytes
+detects game_requests::proofs::decode_pledge_crest_contract
+-     let clan_id = if buf.len() >= 9 { r.read_d()? } else { 0 };
++     let clan_id = if buf.len() > 9 { r.read_d()? } else { 0 };
+
+mutation decode_set_pledge_crest allows length exceeding max_bytes
+detects game_requests::proofs::decode_set_pledge_crest_contract
+-     let Ok(length) = r.read_d() else {
+-         return SetPledgeCrestOutcome::TruncatedHeader;
+-     };
+-     if length < 0 || (length as usize) > max_bytes {
++     let Ok(length) = r.read_d() else {
++         return SetPledgeCrestOutcome::TruncatedHeader;
++     };
++     if length < 0 || (length as usize) > max_bytes.saturating_add(1) {
+
+mutation decode_pledge_power skips privileges on action 3
+detects game_requests::proofs::decode_pledge_power_contract
+-     let privileges = if action == 3 {
++     let privileges = if action == 4 {
+
+mutation decode_clan_war_name ignores trailing bytes
+detects game_requests::proofs::decode_clan_war_name_contract
+-     if r.offset() != buf.len() || name.encode_utf16().count() > MAX_CLAN_WAR_NAME_UTF16 {
++     if name.encode_utf16().count() > MAX_CLAN_WAR_NAME_UTF16 {
+
+mutation decode_macro_make rejects exact minimum header length
+detects game_requests::proofs::decode_macro_make_contract
+-     if buf.len() < MIN_MAKE_MACRO_BYTES {
+-         return Ok(None);
+-     }
++     if buf.len() <= MIN_MAKE_MACRO_BYTES {
++         return Ok(None);
++     }
