@@ -353,6 +353,7 @@ version = "0.1.0"
 name = "l2-bot-party-core"
 version = "0.1.0"
 dependencies = [
+ "l2-c4-rules-core",
  "l2-c4-rules-verified",
  "l2-party-core",
 ]
@@ -425,6 +426,9 @@ version = "0.1.0"
 [[package]]
 name = "l2-cold-resolver-core"
 version = "0.1.0"
+dependencies = [
+ "l2-clan-core",
+]
 
 [[package]]
 name = "l2-cold-world-core"

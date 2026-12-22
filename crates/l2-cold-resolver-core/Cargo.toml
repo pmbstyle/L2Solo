@@ -5,3 +5,4 @@ edition = "2021"
 description = "Pure-safe Rust domain kernels for L2Solo cold simulation resolution, scheduling, seeding, lifecycle, and clan service rules"
 
 [dependencies]
+l2-clan-core = { path = "../l2-clan-core" }

@@ -8,6 +8,7 @@ pub mod clan_hall;
 pub mod clan_rules_ext;
 pub mod contracts_config;
 pub mod contribution;
+pub mod crest_dds;
 pub mod equipment;
 pub mod goal;
 pub mod lifecycle;
@@ -20,6 +21,8 @@ pub mod simulation;
 pub mod social;
 pub mod strategy_equip;
 pub mod war;
+
+pub use crest_dds::bmp_to_dxt1_dds;
 
 /// JS-compatible `Math.max(a, b)` that propagates `NaN` and preserves `+0.0 > -0.0`.
 #[inline]
