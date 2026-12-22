@@ -1,17 +1,22 @@
 name: Rust & CI checks
 
-# Always-on PR gate (no path filter): Rust workspace tests + native server smoke and the
-# repo-local CI workflow lint. The lightweight PR issue-token guard lives in
-# issue-token-guard.yml (also triggered on PR body edits so Rust tests do not re-run).
+# Always-on PR gate (no path filter) split into 4 parallel jobs so total wall-clock
+# time is bounded by the single longest lane (~5-6m instead of ~16m sequential):
+#   1. rust-workspace-tests: L2Solo domain static & unused-dependency guard (--ci-guard),
+#      full `cargo test --workspace --locked` (incl. live-WorldStore SQLite EXPLAIN guard),
+#      and diff-scoped `cargo clippy` regression guard (--clippy-diff).
+#   2. rust-base-game: fail-fast 13-bot-crate tree exclusion checks, single-pass
+#      `--no-default-features --lib --bins --tests` base-game verification, and
+#      `l2-base-c4-verifier --selftest`.
+#   3. rust-live-smokes: multi-threaded 16-CGU `--release` build of `l2-server` and
+#      `l2-base-c4-verifier` for smoke speed (full thin-LTO / 1-CGU remains enforced
+#      in release.yml) + concurrent execution of all 3 isolated ephemeral-port native
+#      Rust `--ci-smoke` suites (`exp`, `party-trade`, `no-bots`).
+#   4. ci-lint: repo-local CI workflow consistency lint, JS syntax check, and bot-table
+#      strict validation.
 #
-# Notes:
-#   - Toolchain pins live in .github/actions (Node from .node-version 22.23.0,
-#     Rust stable 1.100.1, Python 3.14, Lean 4.36.0, Aeneas/Charon bundles).
-#   - Checkout keeps the default shallow depth: workspace tests, native build and
-#     live TCP smokes use the working tree.
-#   - Upstream pr-checks intentionally omits the full JS test suite and ESLint;
-#     local ./l2dev.sh check runs ESLint on changed JS (see docs and CI audit).
-#   - PR runs are serialized per PR/ref and superseded runs are cancelled.
+# The lightweight PR issue-token guard lives in issue-token-guard.yml (also triggered
+# on PR body edits so Rust tests do not re-run).
 
 on:
   pull_request:
@@ -25,46 +30,93 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rust-server:
-    name: Rust workspace tests and l2-server build
+  rust-workspace-tests:
+    name: Rust workspace tests and static guards
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
+        with:
+          fetch-depth: 0
 
       - name: Setup Rust toolchain and cache
         uses: ./.github/actions/setup-rust
+        with:
+          cache-key: workspace-tests
+
+      - name: Install Clippy component for pinned Rust toolchain
+        if: github.event_name == 'pull_request'
+        run: rustup component add clippy
+
+      - name: Run L2Solo domain static and unused-dependency guard
+        run: cargo run --locked -p l2-base-c4-verifier -- --ci-guard
 
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
 
-      - name: Build and test base game (no bots feature)
+      - name: Run diff-scoped Clippy guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          cargo build -p l2-server --no-default-features --locked
-          cargo test -p l2-server --no-default-features --locked
+          remote_ref="refs/remotes/origin/${BASE_REF}"
+          if ! git rev-parse --verify "${remote_ref}" >/dev/null 2>&1; then
+            git fetch --no-tags origin -- "refs/heads/${BASE_REF}:${remote_ref}"
+          fi
+          cargo run --locked -p l2-base-c4-verifier -- --clippy-diff --base "${remote_ref}"
 
-      - name: Verify base game excludes bot crates
+  rust-base-game:
+    name: Base C4 game (no bots) and verifier
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: base-game
+
+      - name: Verify base game and verifier exclude bot crates
         run: |
-          tree_out="$(cargo tree -p l2-server --no-default-features | sed 's/([^)]*)//g')"
+          tree_out="$(cargo tree -p l2-server --no-default-features --locked | sed 's/([^)]*)//g')"
           if printf '%s\n' "$tree_out" | grep -E '(^|[^A-Za-z0-9_-])(l2-bot-[a-z-]+|l2-cold-resolver-core|l2-population-state-core|l2-spot-eval-core|l2-wish-core|l2-wish-verified)([^A-Za-z0-9_-]|$)'; then
             echo "ERROR: l2-server --no-default-features pulled in bot crate(s)" >&2
             exit 1
           fi
-
-      - name: Verify base C4 verifier excludes bot crates and passes self-test
-        run: |
           verifier_tree="$(cargo tree -p l2-base-c4-verifier --locked | sed 's/([^)]*)//g')"
           if printf '%s\n' "$verifier_tree" | grep -E '(^|[^A-Za-z0-9_-])(l2-bot-[a-z-]+|l2-cold-resolver-core|l2-population-state-core|l2-spot-eval-core|l2-wish-core|l2-wish-verified)([^A-Za-z0-9_-]|$)'; then
             echo "ERROR: l2-base-c4-verifier pulled in bot crate(s)" >&2
             exit 1
           fi
-          cargo run --locked -p l2-base-c4-verifier -- --selftest
+
+      # Default-feature doc-tests run in rust-workspace-tests; --lib --bins --tests compiles and
+      # tests the base-game library, server binary, and integration tests in a single cargo pass.
+      - name: Build and test base game (no bots feature)
+        run: cargo test -p l2-server --no-default-features --lib --bins --tests --locked
+
+      - name: Run base C4 verifier self-test
+        run: cargo run --locked -p l2-base-c4-verifier -- --selftest
+
+  rust-live-smokes:
+    name: Native server build and parallel live TCP smokes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain and cache
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-key: live-smokes
 
       - name: Build native server and verifier binaries
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_LTO: 'off'
         run: cargo build --release -p l2-server -p l2-base-c4-verifier --locked
 
       - name: Verify native server binary
@@ -73,22 +125,49 @@ jobs:
           test -x target/release/l2-base-c4-verifier
           ./target/release/l2-server --help >/dev/null
 
-      - name: Live TCP EXP smoke
-        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite exp
-
-      - name: Live TCP party and trade smoke
-        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite party-trade
-
-      - name: Live TCP no-bots player-core smoke
-        run: ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots
-
-      - name: Check server scripts and bot tables
+      - name: Run parallel live TCP smokes
         run: |
-          node scripts/check-syntax.js
-          node scripts/check-tables.js --strict
+          set -euo pipefail
+          smoke_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/l2-live-smokes.XXXXXX")"
+          pid_exp=""
+          pid_pt=""
+          pid_nb=""
+          cleanup_smokes() {
+            for p in $pid_exp $pid_pt $pid_nb; do
+              if [ -n "$p" ]; then
+                kill "$p" 2>/dev/null || true
+                wait "$p" 2>/dev/null || true
+              fi
+            done
+            rm -rf "$smoke_dir"
+          }
+          trap cleanup_smokes EXIT
+
+          ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite exp >"$smoke_dir/exp.log" 2>&1 &
+          pid_exp=$!
+          ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite party-trade >"$smoke_dir/party-trade.log" 2>&1 &
+          pid_pt=$!
+          ./target/release/l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots >"$smoke_dir/no-bots.log" 2>&1 &
+          pid_nb=$!
+
+          rc_exp=0; wait "$pid_exp" || rc_exp=$?; pid_exp=""
+          rc_pt=0;  wait "$pid_pt"  || rc_pt=$?;  pid_pt=""
+          rc_nb=0;  wait "$pid_nb"  || rc_nb=$?;  pid_nb=""
+
+          echo "=== Live TCP EXP smoke (exit=$rc_exp) ==="
+          cat "$smoke_dir/exp.log"
+          echo "=== Live TCP party and trade smoke (exit=$rc_pt) ==="
+          cat "$smoke_dir/party-trade.log"
+          echo "=== Live TCP no-bots player-core smoke (exit=$rc_nb) ==="
+          cat "$smoke_dir/no-bots.log"
+
+          if [ "$rc_exp" -ne 0 ] || [ "$rc_pt" -ne 0 ] || [ "$rc_nb" -ne 0 ]; then
+            echo "ERROR: one or more live TCP smokes failed (exp=$rc_exp, party-trade=$rc_pt, no-bots=$rc_nb)" >&2
+            exit 1
+          fi
 
   ci-lint:
-    name: CI workflow consistency lint
+    name: CI workflow consistency, JS syntax & table lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -102,3 +181,8 @@ jobs:
 
       - name: Lint workflow pins, concurrency, path filters and C4/issue guards
         run: node scripts/check-ci-workflows.mjs
+
+      - name: Check server scripts and bot tables
+        run: |
+          node scripts/check-syntax.js
+          node scripts/check-tables.js --strict

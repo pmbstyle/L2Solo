@@ -108,16 +108,12 @@ node scripts/live-party-trade-smoke.js --binary target/release/l2-server
 
 ### Tier 1 — PR CI (light, automatic)
 
-`.github/workflows/pr-checks.yml` job `rust-server`:
+`.github/workflows/pr-checks.yml` parallel jobs (`rust-workspace-tests`, `rust-base-game`, `rust-live-smokes`, `ci-lint`):
 
-1. `cargo test --workspace --locked` — unit tests, byte-golden packet tests, protocol
-   and persistence property tests, the C4 parity-vector consumers
-   (`crates/l2-server/tests/c4_parity_vectors.rs`, `crates/l2-server/tests/c4_reference_vectors.rs`),
-   and live subprocess integration tests (`crates/l2-server/tests/integration_e2e.rs`).
-2. `cargo build --release -p l2-server --locked` and binary sanity check.
-3. `node scripts/live-exp-smoke.js --binary target/release/l2-server` — the wire EXP smoke.
-4. `node scripts/live-party-trade-smoke.js --binary target/release/l2-server` — the wire party/trade smoke.
-5. `node scripts/check-syntax.js` and `node scripts/check-tables.js --strict`.
+1. `rust-workspace-tests`: `l2-base-c4-verifier -- --ci-guard` (domain static rules and unused-dependency audit), `cargo test --workspace --locked` (unit tests, byte-golden packet tests, protocol/persistence/DST harnesses, live-`WorldStore` SQLite `EXPLAIN` schema guard, C4 parity-vector consumers `crates/l2-server/tests/c4_parity_vectors.rs` & `crates/l2-server/tests/c4_reference_vectors.rs`, and live subprocess integration tests `crates/l2-server/tests/integration_e2e.rs`), and diff-scoped `l2-base-c4-verifier -- --clippy-diff`.
+2. `rust-base-game`: 13-bot-crate tree exclusion checks, `cargo test -p l2-server --no-default-features --lib --bins --tests --locked`, and `l2-base-c4-verifier -- --selftest`.
+3. `rust-live-smokes`: `cargo build --release -p l2-server -p l2-base-c4-verifier --locked` (16-CGU smoke profile), binary sanity check, and concurrent native Rust `l2-base-c4-verifier --ci-smoke --suite {exp,party-trade,no-bots}` runs.
+4. `ci-lint`: `node scripts/check-ci-workflows.mjs`, `node scripts/check-syntax.js`, and `node scripts/check-tables.js --strict`.
 
 `.github/workflows/c4-verification.yml` `c4-spec` is the reference-model gate: spec/no-sorry/axiom audit, oracle-vector and citation drift, coverage/registry closure, `check-reference-status.mjs --check`/`--selftest`, the runtime target matrix drift guard `check-runtime-target-matrix.mjs --check`/`--selftest` (123 cases), the reference-status guard `check-reference-status.mjs --check`/`--selftest` (52 cases), and the read-only D2 data baseline plus D2-11 reconciliation audit; `c4-refinement` builds and audits the bridge. Runtime/parity work that depends on a frozen target (for example death/party v2.1, pet, SA, manor, R-D3a shield/magic-resist) follows the final target matrix and keeps the documented mismatch/runtime-equivalence obligation state.
 

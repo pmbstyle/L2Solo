@@ -271,10 +271,23 @@ if (Object.keys(workflows).length > 0) {
         fail('pr-checks.yml must not reference deleted legacy smoke ' + deletedSmoke + '; use l2-base-c4-verifier --ci-smoke');
       }
     }
+    for (const job of ['rust-workspace-tests', 'rust-base-game', 'rust-live-smokes', 'ci-lint']) {
+      if (!jobBlock(pr, job)) fail('pr-checks.yml missing required parallel job: ' + job);
+    }
+    const wsBlock = jobBlock(pr, 'rust-workspace-tests') || '';
+    if (!wsBlock.includes('fetch-depth: 0')) {
+      fail('pr-checks.yml rust-workspace-tests must set fetch-depth: 0 for --clippy-diff base ref resolution');
+    }
+    const prNonComment = pr.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
     for (const needle of [
+      'rustup component add clippy',
       'cargo test --workspace --locked',
+      'cargo test -p l2-server --no-default-features --lib --bins --tests --locked',
+      'cargo tree -p l2-server --no-default-features --locked',
       'cargo tree -p l2-base-c4-verifier --locked',
       'l2-base-c4-verifier -- --selftest',
+      'l2-base-c4-verifier -- --ci-guard',
+      'l2-base-c4-verifier -- --clippy-diff',
       'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite exp',
       'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite party-trade',
       'l2-base-c4-verifier --ci-smoke --binary target/release/l2-server --suite no-bots',
@@ -284,9 +297,9 @@ if (Object.keys(workflows).length > 0) {
       'Live TCP party and trade smoke',
       'Live TCP no-bots player-core smoke'
     ]) {
-      if (!pr.includes(needle)) fail('pr-checks.yml missing required test gate: ' + needle);
+      if (!prNonComment.includes(needle)) fail('pr-checks.yml missing required test gate: ' + needle);
     }
-    info('pr-checks.yml: Rust workspace tests/smokes + CI workflow lint wired (issue guard moved to its own workflow)');
+    info('pr-checks.yml: 4 parallel jobs (workspace-tests + base-game + live-smokes + ci-lint) & Rust static/clippy guards wired');
   }
   // Lightweight issue-token guard workflow (also triggered on PR body edits).
   const ig = wf('issue-token-guard.yml');
@@ -387,7 +400,14 @@ if (Object.keys(workflows).length > 0) {
   else {
     if (!launcher.includes('uses: ./.github/actions/setup-node')) fail('launcher.yml must use setup-node composite');
     if (!/cache:\s*'true'/.test(launcher)) fail('launcher.yml should enable npm cache via setup-node composite');
-    info('launcher.yml: Node pin composite + npm cache');
+    const launcherNonComment = launcher.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
+    if (launcherNonComment.includes('crates/')) {
+      fail('launcher.yml does not install Rust or read crates/**; do not trigger 3-OS Electron builds on Rust crate commits');
+    }
+    if (!launcherNonComment.includes('macos-15-intel')) {
+      fail('launcher.yml must target macos-15-intel (x64 pool, matching release.yml) to avoid GitHub hosted macOS arm64 runner acquisition drops');
+    }
+    info('launcher.yml: Node pin composite + npm cache + crates-free triggers + macos-15-intel pool');
   }
   const rel = wf('release.yml');
   if (!rel) fail('missing release.yml');
