@@ -246,7 +246,9 @@ fn bot_wants_move(bot: &BotState) -> bool {
         && bot.activity != "merchant"
         && bot.afk_shop.is_none()
         && bot_store_state(bot).is_none()
-        && (bot.activity == "party_companion" || bot.move_ends_ms > bot.move_started_ms)
+        && (bot.activity == "party_companion"
+            || ((bot.phase == "hot" || bot.activity == "siege")
+                && bot.move_ends_ms > bot.move_started_ms))
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
