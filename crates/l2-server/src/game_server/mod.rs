@@ -3928,7 +3928,7 @@ mod tests {
             max_mp: 44.0,
             rev_hp: 3.16,
             rev_mp: 0.91,
-            corpse_time_ms: 400,
+            corpse_time_ms: 900,
             radius: 10.0,
             size: 15.0,
             weapon: 0,
