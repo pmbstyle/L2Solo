@@ -1,0 +1,76 @@
+# Mutations for crates/l2-c4-protocol/src/framing.rs Kani proofs.
+# Source read at 36ab0e5c8.
+
+mutation fits_frame rejects exact MAX_PAYLOAD
+detects framing::proofs::frame_packet_size_boundary
+-     payload.len() <= MAX_PAYLOAD
++     payload.len() < MAX_PAYLOAD
+
+mutation fits_frame accepts MAX_PAYLOAD + 1
+detects framing::proofs::frame_packet_size_boundary
+-     payload.len() <= MAX_PAYLOAD
++     payload.len() <= MAX_PAYLOAD + 1
+
+# Note: mutating `total > MAX_FRAME` to `total > MAX_FRAME + 1` causes CBMC
+# 6.11.0 to SIGSEGV (status 139) while allocating/copying a 65536-byte Vec;
+# exact +/-1 boundary mutations are tested on `fits_frame` above, and the
+# oversize rejection branch of `frame_packet` is tested below.
+mutation frame_packet returns frame instead of None when exceeding MAX_FRAME
+detects framing::proofs::frame_packet_size_boundary
+-     if total > MAX_FRAME {
+-         return None;
+-     }
++     if total > MAX_FRAME {
++         return Some(Vec::new());
++     }
+
+mutation frame_packet writes big-endian length header
+detects framing::proofs::frame_and_unframe_roundtrip
+-     out.extend_from_slice(&(total as u16).to_le_bytes());
++     out.extend_from_slice(&(total as u16).to_be_bytes());
+
+mutation frame_packet adds wrong header size
+detects framing::proofs::frame_and_unframe_roundtrip
+-     let total = payload.len().checked_add(HEADER_SIZE)?;
++     let total = payload.len().checked_add(HEADER_SIZE + 1)?;
+
+mutation unframe_body rejects exact HEADER_SIZE buffer length
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     if frame.len() < HEADER_SIZE {
++     if frame.len() <= HEADER_SIZE {
+
+mutation unframe_body reports wrong declared length for short buffer
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-         return Err(FrameError::InvalidSize {
+-             declared: 0,
+-             actual: frame.len(),
+-         });
++         return Err(FrameError::InvalidSize {
++             declared: 1,
++             actual: frame.len(),
++         });
+
+mutation unframe_body rejects declared size equal to HEADER_SIZE
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     if size < HEADER_SIZE || size > frame.len() {
++     if size <= HEADER_SIZE || size > frame.len() {
+
+mutation unframe_body rejects declared size equal to frame length
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     if size < HEADER_SIZE || size > frame.len() {
++     if size < HEADER_SIZE || size >= frame.len() {
+
+mutation unframe_body allows declared size past frame length
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     if size < HEADER_SIZE || size > frame.len() {
++     if size < HEADER_SIZE || size > frame.len() + 1 {
+
+mutation unframe_body reads big-endian frame length
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     let size = u16::from_le_bytes([frame[0], frame[1]]) as usize;
++     let size = u16::from_be_bytes([frame[0], frame[1]]) as usize;
+
+mutation unframe_body drops final byte of body slice
+detects framing::proofs::unframe_body_rejects_malformed_and_accepts_valid
+-     Ok(&frame[HEADER_SIZE..size])
++     Ok(&frame[HEADER_SIZE..size.saturating_sub(1)])

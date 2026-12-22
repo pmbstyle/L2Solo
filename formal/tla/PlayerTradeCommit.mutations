@@ -1,0 +1,112 @@
+# Mutations for formal/tla/PlayerTradeCommit.tla.
+# Source read at 36ab0e5c8.
+
+mutation offer can exceed MaxOffer violating TypeOK
+detects TypeOK
+only reach=commit
+-     /\ offer[p] < MaxOffer
+-     /\ offer[p] < balance[p]
++     /\ offer[p] <= MaxOffer
++     /\ offer[p] <= balance[p]
+
+mutation settle credits without debiting violating Conservation
+detects Conservation
+only reach=commit
+-     /\ balance' = [p \in Players |-> balance[p] - offer[p] + offer[Other(p)]]
++     /\ balance' = [p \in Players |-> balance[p] + offer[Other(p)]]
+
+mutation external mutate allows negative balance
+detects NoNegativeBalance
+only reach=itemchg
+-     /\ balance' = [balance EXCEPT ![p] = @ - 1]
++     /\ balance' = [balance EXCEPT ![p] = @ - 2]
+
+mutation settle updates only player A balance (partial commit)
+detects NoPartialCommit
+only reach=commit
+-     /\ balance' = [p \in Players |-> balance[p] - offer[p] + offer[Other(p)]]
++     /\ balance' = [p \in Players |-> IF p = "A" THEN balance[p] - offer[p] + offer[Other(p)] ELSE balance[p]]
+
+mutation settle leaves settling true allowing double commit
+detects NoDoubleCommit
+only reach=commit
+-     /\ active' = [p \in Players |-> FALSE]
+-     /\ outcome' = [p \in Players |-> "committed"]
+-     /\ settling' = FALSE
+-     /\ commitCount' = commitCount + 1
++     /\ active' = active
++     /\ outcome' = outcome
++     /\ settling' = TRUE
++     /\ commitCount' = commitCount + 1
+
+mutation cancel clears only caller side outcome
+detects MutualOutcomeConsistency
+only reach=cancel1
+- Cancel(p) ==
+-     /\ active[p]
+-     /\ connected[p]
+-     /\ ~settling
+-     /\ active' = [q \in Players |-> FALSE]
+-     /\ outcome' = [q \in Players |-> "cancelled"]
++ Cancel(p) ==
++     /\ active[p]
++     /\ connected[p]
++     /\ ~settling
++     /\ active' = [active EXCEPT ![p] = FALSE]
++     /\ outcome' = [outcome EXCEPT ![p] = "cancelled"]
+
+mutation add offer allowed after partner confirmed
+detects OfferLockedAfterConfirm
+only reach=commit
+-     /\ ~confirmed[p]
+-     /\ ~confirmed[Other(p)]
++     /\ ~confirmed[p]
+
+mutation rollback leaves trade unsettled breaking liveness
+detects EventuallyTerminates
+only live=ext
+-     /\ active' = [p \in Players |-> FALSE]
+-     /\ outcome' = [p \in Players |-> "cancelled"]
+-     /\ settling' = FALSE
++     /\ UNCHANGED <<active, outcome, settling>>
+
+mutation tick sweep leaves dead pair open breaking liveness
+detects EventuallyTerminates
+only live=unlive
+- TickSweep ==
+-     /\ ~settling
+-     /\ (active["A"] \/ active["B"])
+-     /\ ~PairLive
+-     /\ active' = [p \in Players |-> FALSE]
+-     /\ outcome' = [p \in Players |-> "cancelled"]
++ TickSweep ==
++     /\ ~settling
++     /\ (active["A"] \/ active["B"])
++     /\ ~PairLive
++     /\ UNCHANGED <<active, outcome>>
+
+mutation reach witness blocks non-empty offers
+detects reach:CommittedBothSides
+-     /\ offer[p] < MaxOffer
++     /\ FALSE
+
+mutation cancel disabled blocks CancelledAfterOneConfirm
+detects reach:CancelledAfterOneConfirm
+- Cancel(p) ==
+-     /\ active[p]
++ Cancel(p) ==
++     /\ FALSE
++     /\ active[p]
+
+mutation disconnect disabled blocks DisconnectedAfterOneConfirm
+detects reach:DisconnectedAfterOneConfirm
+- Disconnect(p) ==
+-     /\ active[p]
++ Disconnect(p) ==
++     /\ FALSE
++     /\ active[p]
+
+mutation external mutate disabled blocks RolledBackOnItemChange
+detects reach:RolledBackOnItemChange
+-     /\ AllowExtMut
++     /\ FALSE

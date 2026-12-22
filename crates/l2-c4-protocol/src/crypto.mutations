@@ -1,0 +1,71 @@
+# Mutations for crates/l2-c4-protocol/src/crypto.rs Kani proofs.
+# Source read at 36ab0e5c8.
+
+mutation decrypt ignores disabled flag
+detects crypto::proofs::c4_xor_disabled_is_noop
+-     pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
+-         if !self.enabled || data.is_empty() {
++     pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
++         if data.is_empty() {
+
+mutation encrypt ignores disabled flag
+detects crypto::proofs::c4_xor_disabled_is_noop
+-     pub fn encrypt_in_place(&mut self, data: &mut [u8]) {
+-         if !self.enabled || data.is_empty() {
++     pub fn encrypt_in_place(&mut self, data: &mut [u8]) {
++         if data.is_empty() {
+
+mutation decrypt skips 1-byte packet
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-     pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
+-         if !self.enabled || data.is_empty() {
++     pub fn decrypt_in_place(&mut self, data: &mut [u8]) {
++         if !self.enabled || data.len() <= 1 {
+
+mutation encrypt skips 1-byte packet
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-     pub fn encrypt_in_place(&mut self, data: &mut [u8]) {
+-         if !self.enabled || data.is_empty() {
++     pub fn encrypt_in_place(&mut self, data: &mut [u8]) {
++         if !self.enabled || data.len() <= 1 {
+
+mutation decrypt wraps key index at 4 bytes instead of 8
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-             *b = cur ^ self.in_key[i & 7] ^ prev;
++             *b = cur ^ self.in_key[i & 3] ^ prev;
+
+mutation encrypt wraps key index at 4 bytes instead of 8
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-             let enc = *b ^ self.out_key[i & 7] ^ prev;
++             let enc = *b ^ self.out_key[i & 3] ^ prev;
+
+mutation decrypt chains plaintext instead of ciphertext
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-             *b = cur ^ self.in_key[i & 7] ^ prev;
+-             prev = cur;
++             *b = cur ^ self.in_key[i & 7] ^ prev;
++             prev = *b;
+
+mutation encrypt chains plaintext instead of ciphertext
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-             let enc = *b ^ self.out_key[i & 7] ^ prev;
+-             *b = enc;
+-             prev = enc;
++             let enc = *b ^ self.out_key[i & 7] ^ prev;
++             prev = *b;
++             *b = enc;
+
+mutation advance_key subtracts instead of adding packet length
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-         let next = old.wrapping_add(len as u32);
++         let next = old.wrapping_sub(len as u32);
+
+mutation advance_key corrupts upper key half instead of lower
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-         key[0..4].copy_from_slice(&next.to_le_bytes());
++         key[4..8].copy_from_slice(&next.to_le_bytes());
+
+mutation advance_key stores big-endian rolling word
+detects crypto::proofs::c4_xor_roundtrip_and_rolling_key
+-         key[0..4].copy_from_slice(&next.to_le_bytes());
++         key[0..4].copy_from_slice(&next.to_be_bytes());
