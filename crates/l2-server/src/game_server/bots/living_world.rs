@@ -3113,7 +3113,10 @@ impl LivingWorld {
         // Drain completed async routes and dispatch due shared castle route requests
         // BEFORE the per-bot hot loop so siege routing is never starved by 256+ blocked hot bots.
         self.drain_geodata_results_with_sieges(sieges);
-        if now_ms >= self.next_siege_tick_ms {
+        let siege_due = now_ms >= self.next_siege_tick_ms
+            || !newly_activated_sieges.is_empty()
+            || sieges.iter().any(|c| c.active && now_ms >= c.ends_at);
+        if siege_due {
             self.tick_sieges_with_castles(config, now_ms, sieges, cleared_siege_registrations, newly_activated_sieges);
             self.next_siege_tick_ms = now_ms + 1_000;
         }
@@ -9593,5 +9596,144 @@ mod tests {
         assert_eq!(seller_db.activity, "hunting");
         assert_eq!(seller_db.adena, 1_200);
         assert_eq!(life_end.iter().find(|r| r.character_id == buyer_id).unwrap().adena, 59_800);
+    }
+
+    #[test]
+    fn boot_tick_activates_bot_siege_attacker_immediately_and_captures_before_finalize() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2-boot-siege-regression-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        struct RmGuard(std::path::PathBuf);
+        impl Drop for RmGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _rm_guard = RmGuard(dir.clone());
+        let _ = std::fs::create_dir_all(&dir);
+        let (mut st, _) = WorldStore::open(&dir.join("test.sqlite")).unwrap();
+        let leader_id = {
+            let id = st
+                .create_bot_character(
+                    "bot_siege_lead",
+                    "SiegeLead",
+                    0,
+                    0,
+                    0,
+                    50,
+                    (1_000, 1_000, -200),
+                    1_000.0,
+                    1_000.0,
+                    500.0,
+                    500.0,
+                )
+                .unwrap();
+            let clan = st.create_clan("BootSiegeClan", id).unwrap();
+            st.set_clan_level(clan.id, 4).unwrap();
+            st.upsert_bot_life_states(&[BotLifeRow {
+                character_id: id,
+                account_name: "bot_siege_lead".to_string(),
+                character_name: "SiegeLead".to_string(),
+                level: 50,
+                class_id: 0,
+                exp: 0,
+                sp: 0,
+                adena: 0,
+                home_region: Some("human".to_string()),
+                current_region: Some("Gludio".to_string()),
+                spot_id: None,
+                activity: "hunting".to_string(),
+                phase: "cold".to_string(),
+                loc_x: 1_000,
+                loc_y: 1_000,
+                loc_z: -200,
+                hp: 1_000.0,
+                max_hp: 1_000.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                party_id: None,
+                stats_json: "{}".to_string(),
+                activity_started_at: None,
+                next_resolve_at: None,
+                last_resolved_at: None,
+                updated_at: 1,
+            }])
+            .unwrap();
+            id
+        };
+        let store = Arc::new(Mutex::new(st));
+        let world = LoadedWorldData::minimal_builtin();
+        let now_ms = 1_700_000_000_000i64;
+        // Boot strictly inside Gludio's active window.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        cfg.bot_population.starter_bots_per_race = 0;
+        cfg.bot_population.max_bots = 0;
+        cfg.bot_population.max_playing_population = 0;
+        cfg.sieges = SiegesConfig {
+            enabled: true,
+            bot_sieges: true,
+            first_start_at: "2023-11-14T22:13:00Z".to_string(),
+            duration_minutes: 120.0,
+            ..SiegesConfig::default()
+        };
+        let mut sim = crate::game_server::simulation::WorldSim::new(cfg, 0);
+        crate::game_server::siege::ensure_castles_initialized(&mut sim, &store, now_ms);
+        // Ensure Gludio (castle id 1) has an active window spanning now_ms.
+        {
+            let gludio = sim.sieges.iter_mut().find(|c| c.id == 1).unwrap();
+            gludio.starts_at = now_ms - 1_000;
+            gludio.ends_at = now_ms + 60_000;
+            gludio.active = false;
+        }
+        let newly_activated =
+            crate::game_server::siege::tick_base_siege_start_and_missed(&mut sim, now_ms);
+        assert!(newly_activated.contains(&1), "Gludio must activate on boot tick 0");
+        crate::game_server::bots::tick_living_world(
+            &world,
+            &store,
+            &mut sim,
+            now_ms,
+            &[],
+            &newly_activated,
+        );
+        let clan_id = sim.living.clans.iter().find(|c| c.leader_id == leader_id).unwrap().id;
+        let gludio = sim.sieges.iter().find(|c| c.id == 1).unwrap();
+        assert_eq!(
+            gludio.attacker_clan_id,
+            Some(clan_id),
+            "boot tick 0 must NOT drop newly_activated siege attacker selection"
+        );
+        assert!(
+            gludio.registrations.iter().any(|(id, side)| *id == clan_id && side == "attacker"),
+            "bot attacker clan must be registered on boot tick 0"
+        );
+
+        // End-of-siege capture must run BEFORE finalize_ended_sieges even when
+        // living.next_siege_tick_ms is still in the future.
+        let end_ms = gludio.ends_at;
+        sim.living.next_siege_tick_ms = end_ms + 60_000;
+        {
+            let gludio = sim.sieges.iter_mut().find(|c| c.id == 1).unwrap();
+            gludio.score = 5.0;
+        }
+        crate::game_server::bots::tick_living_world(&world, &store, &mut sim, end_ms, &[], &[]);
+        let cleared = crate::game_server::siege::finalize_ended_sieges(&mut sim, end_ms);
+        assert!(cleared.contains(&1));
+        let gludio = sim.sieges.iter().find(|c| c.id == 1).unwrap();
+        assert_eq!(gludio.owner_clan_id, Some(clan_id), "attacker must capture castle before finalize resets active");
+        assert!(!gludio.active);
+        assert!(gludio.attacker_clan_id.is_none());
+        assert!(gludio.registrations.is_empty());
+        assert_eq!(
+            sim.living.bots.iter().find(|b| b.id == leader_id).unwrap().activity,
+            "hunting",
+            "bot attacker must exit siege activity on end"
+        );
     }
 }

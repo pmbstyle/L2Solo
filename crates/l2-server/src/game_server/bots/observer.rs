@@ -144,6 +144,11 @@ pub(super) fn collect_observer_overlay(
             }
         }
     }
+    for &(att, def) in &state.sim.player_clan_wars {
+        if att != def {
+            war_map.entry(att).or_default().insert(def);
+        }
+    }
     let mut bot_clans = Vec::with_capacity(living.clans.len());
     let mut bot_clan_ids = HashSet::with_capacity(living.clans.len());
     let mut bot_members = 0usize;

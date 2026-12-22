@@ -35,6 +35,7 @@ pub(in crate::game_server) use observer::BotObserverOverlay;
 pub(super) enum BotClick {
     #[allow(dead_code)]
     Attack,
+    Ignored,
 }
 
 #[cfg(not(feature = "bots"))]
@@ -1054,7 +1055,7 @@ mod imp {
         _prev_target: Option<i32>,
         _outbound: &mut Vec<OutboundCmd>,
     ) -> BotClick {
-        BotClick::Attack
+        BotClick::Ignored
     }
 
     #[inline]

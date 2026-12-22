@@ -1505,7 +1505,7 @@ impl GameRuntime {
                 state.sim.last_status_write_ms = epoch_now_i64;
                 let bots = bots::bot_count(&state.sim.living);
                 let players = state.char_to_conn.len();
-                let capacity = if state.sim.config.bot_population.enabled {
+                let capacity = if cfg!(feature = "bots") && state.sim.config.bot_population.enabled {
                     state.sim.config.bot_population.max_playing_population.max(0) as usize
                 } else {
                     0

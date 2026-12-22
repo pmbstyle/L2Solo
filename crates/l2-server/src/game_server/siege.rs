@@ -4421,4 +4421,85 @@ mod tests {
             .sum();
         assert_eq!(left_after_rejected_hq, 300, "rejected HQ cast landing must not consume reagents");
     }
+
+    #[test]
+    fn base_siege_schedule_advances_missed_activates_and_finalizes() {
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges = SiegesConfig {
+            enabled: true,
+            bot_sieges: false,
+            interval_days: 1.0,
+            registration_lead_minutes: 60.0,
+            duration_minutes: 120.0,
+            ..SiegesConfig::default()
+        };
+        let mut sim = WorldSim::new(cfg, 0);
+        sim.sieges = vec![
+            CastleState {
+                id: 1,
+                name: "Gludio".to_string(),
+                starts_at: 1_000,
+                ends_at: 2_000,
+                active: false,
+                owner_clan_id: None,
+                attacker_clan_id: None,
+                tax_percent: 15,
+                treasury: 0,
+                registrations: vec![(101, "attacker".to_string())],
+                score: 0.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 86_400_000,
+                lead_ms: 3_600_000,
+                duration_ms: 7_200_000,
+                route: Some(vec![(1, 2, 3)]),
+                route_requested: true,
+            },
+            CastleState {
+                id: 2,
+                name: "Dion".to_string(),
+                starts_at: 10_000,
+                ends_at: 20_000,
+                active: false,
+                owner_clan_id: None,
+                attacker_clan_id: None,
+                tax_percent: 15,
+                treasury: 0,
+                registrations: vec![(202, "attacker".to_string())],
+                score: 3.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 86_400_000,
+                lead_ms: 3_600_000,
+                duration_ms: 7_200_000,
+                route: None,
+                route_requested: false,
+            },
+        ];
+
+        // Missed window (Gludio) advances and clears regs; Dion activates cleanly.
+        let activated = tick_base_siege_start_and_missed(&mut sim, 12_000);
+        assert_eq!(activated, vec![2]);
+        assert!(!sim.sieges[0].active);
+        assert!(sim.sieges[0].starts_at > 12_000);
+        assert!(sim.sieges[0].registrations.is_empty());
+        assert!(sim.sieges[0].route.is_none());
+        assert!(!sim.sieges[0].route_requested);
+        assert!(sim.sieges[1].active);
+        assert_eq!(sim.sieges[1].score, 0.0);
+
+        // Finalize drains both missed (1) and ended active (2) registrations.
+        sim.sieges[1].attacker_clan_id = Some(202);
+        sim.sieges[1].score = 7.0;
+        let cleared = finalize_ended_sieges(&mut sim, 20_000);
+        assert_eq!(cleared, vec![1, 2]);
+        assert!(!sim.sieges[1].active);
+        assert!(sim.sieges[1].attacker_clan_id.is_none());
+        assert_eq!(sim.sieges[1].score, 0.0);
+        assert!(sim.sieges[1].registrations.is_empty());
+        assert!(sim.sieges[1].starts_at > 20_000);
+        assert!(sim.cleared_siege_registrations.is_empty());
+    }
 }

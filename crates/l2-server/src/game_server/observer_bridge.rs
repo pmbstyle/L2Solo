@@ -696,6 +696,7 @@ mod tests {
         });
         state.sim.player_clan_wars.insert((player_clan_id, player_clan_id)); // self-war ignored
         state.sim.player_clan_wars.insert((player_clan_id, 102));
+        state.sim.player_clan_wars.insert((103, player_clan_id)); // autonomous bot clan war persisted in player_clan_wars
         state.sim.living.market_trades = 7;
         state.sim.living.market_volume = 15;
         state.sim.living.market_adena = 45_000;
@@ -706,7 +707,7 @@ mod tests {
         let decls = live.clan_wars["declarations"]
             .as_array()
             .expect("declarations array");
-        assert_eq!(decls.len(), 4, "expected 2 mutual + 1 alpha->gamma + 1 player war (self-wars/dups filtered)");
+        assert_eq!(decls.len(), 5, "expected 2 mutual + 1 alpha->gamma + 1 player->beta + 1 gamma->player (self-wars/dups filtered)");
         let mutual_pair = decls
             .iter()
             .find(|d| d["fromClanId"] == 101 && d["toClanId"] == 102)
@@ -737,8 +738,23 @@ mod tests {
             .find(|c| c["id"] == player_clan_id)
             .expect("player clan in /observer/api/clans");
         assert_eq!(player_clan_json["atWarWith"], json!([102]));
+        let gamma_json = live
+            .clans
+            .iter()
+            .find(|c| c["id"] == 103)
+            .expect("GammaClan in /observer/api/clans");
+        assert_eq!(
+            gamma_json["atWarWith"],
+            json!([player_clan_id]),
+            "autonomous bot clan atWarWith must include wars from player_clan_wars"
+        );
         let war_clans = live.clan_wars["clans"].as_array().unwrap();
-        assert_eq!(war_clans.len(), 3);
+        assert_eq!(war_clans.len(), 4);
+        let gamma_war = war_clans
+            .iter()
+            .find(|c| c["id"] == 103)
+            .expect("GammaClan in war_clans");
+        assert_eq!(gamma_war["atWarWith"], json!([player_clan_id]));
         let pwc = war_clans
             .iter()
             .find(|c| c["id"] == player_clan_id)
@@ -765,7 +781,7 @@ mod tests {
             assert_eq!(rt["bots"], 2);
             assert_eq!(rt["players"], 0);
             assert_eq!(rt["clans"], 4, "includes both bot and player-managed clans");
-            assert_eq!(rt["clanWars"], 4);
+            assert_eq!(rt["clanWars"], 5);
             assert_eq!(rt["parties"], 1);
             assert_eq!(rt["activeRaids"], 1);
             assert_eq!(rt["activeSieges"], 1, "only active siege counted");
