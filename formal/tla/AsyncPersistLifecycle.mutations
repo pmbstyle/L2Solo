@@ -72,10 +72,13 @@ only live=flush
 +     /\ dbVer' = pendingVer
 +     /\ pendingDirty' = TRUE
 
-mutation flushedOnLogout cleared blocks ReachedFastRelogAfterLogoutFlush
+mutation begin logout blocks dirty pending preventing ReachedFastRelogAfterLogoutFlush
 detects reach:ReachedFastRelogAfterLogoutFlush
--             /\ flushedOnLogout' = TRUE
-+             /\ flushedOnLogout' = FALSE
+- BeginLogout ==
+-     /\ phase = "in_world"
++ BeginLogout ==
++     /\ phase = "in_world"
++     /\ ~pendingDirty
 
 mutation async flush disabled blocks ReachedMidSessionCheckpointAndRelog
 detects reach:ReachedMidSessionCheckpointAndRelog

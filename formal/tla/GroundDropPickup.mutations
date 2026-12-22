@@ -63,10 +63,15 @@ detects reach:ReachedPickedByB
 +     /\ claiming = p
 +     /\ p = "A"
 
-mutation full bag rollback flag cleared blocks ReachedFullBagRollback
+mutation request pickup blocks full bag preventing ReachedFullBagRollback
 detects reach:ReachedFullBagRollback
--     /\ rolledBackFull' = (rolledBackFull \/ (itemState = "present" /\ bagFull[p]))
-+     /\ rolledBackFull' = rolledBackFull
+-     /\ connected[p]
+-     /\ itemState = "present"
+-     /\ ~approaching[p]
++     /\ connected[p]
++     /\ itemState = "present"
++     /\ ~bagFull[p]
++     /\ ~approaching[p]
 
 mutation decay disabled blocks ReachedDecayAndStaleCleared
 detects reach:ReachedDecayAndStaleCleared
@@ -75,7 +80,10 @@ detects reach:ReachedDecayAndStaleCleared
 + DecayItem ==
 +     /\ FALSE
 
-mutation disconnect while approaching flag cleared blocks ReachedDisconnectWhileApproaching
+mutation disconnect blocked while approaching prevents ReachedDisconnectWhileApproaching
 detects reach:ReachedDisconnectWhileApproaching
--     /\ discWhileApproaching' = (discWhileApproaching \/ approaching[p])
-+     /\ discWhileApproaching' = discWhileApproaching
+-     /\ connected[p]
+-     /\ claiming # p
++     /\ connected[p]
++     /\ claiming # p
++     /\ ~approaching[p]

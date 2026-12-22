@@ -5,7 +5,7 @@
  *
  * Source read at ae3cc1245:
  * - crates/l2-server/src/persistence.rs:
- *     PendingHot (551-563), overlay_pending (1340-1363),
+ *     PendingHot (551-563), apply_pending (1336-1363),
  *     after_record (3937-3943), record_location (4088-4102),
  *     record_vitals (4105-4132), record_experience (4134-4145),
  *     record_item_amount (4147-4182), write_pending_entry (4184-4214),
@@ -34,8 +34,8 @@
  *   amount = ?1 without deleting zero-amount rows.
  * - persistence.rs:4147-4182: record_item_amount stores an absolute amount
  *   in pending.item_amounts without a transactional delta guard (safe today
- *   because store.lock() serializes callers and rift.rs:1231 is the only
- *   non-test caller).
+ *   because store.lock() serializes callers and rift.rs:1231 is inside
+ *   #[cfg(test)] — there are currently zero non-test callers).
  *
  * Model scope and assumptions:
  * - Models one character transferring homogeneous inventory units between
@@ -44,6 +44,7 @@
  *   async checkpoint/flush, rapid logout, and immediate re-EnterWorld.
  * - Explicitly out of scope:
  *     * power-loss durability under SQLite synchronous=NORMAL
+ *     * Rust fixed integer widths / f64 precision vs unbounded integers
  *     * multi-character party/trade transactions (modeled separately)
  *     * skill cooldown and effect JSON serialization details
  * - Canonical safe relog contract modeled here:

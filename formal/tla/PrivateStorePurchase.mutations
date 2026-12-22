@@ -55,10 +55,10 @@ only live=all
 +     /\ pendingTx' = pendingTx
 +     /\ UNCHANGED <<merchantVars, balanceVars, viewerMode, viewerRev, badPurchase, switchedStore, autoClosed, discCleared>>
 
-mutation autoClosed flag cleared blocks ReachedSellStoreFulfilled
+mutation prevent store auto-close when stock exhausted blocks ReachedSellStoreFulfilled
 detects reach:ReachedSellStoreFulfilled
--             /\ autoClosed' = TRUE
-+             /\ autoClosed' = FALSE
+-     /\ IF storeQty - 1 = 0
++     /\ IF FALSE
 
 mutation switch disabled blocks ReachedSwitchToBuyAndSold
 detects reach:ReachedSwitchToBuyAndSold
@@ -74,12 +74,10 @@ detects reach:ReachedDisconnectClearedViewer
 + MerchantDisconnect ==
 +     /\ FALSE
 
-mutation stale rollback flag cleared blocks ReachedStaleRevisionRollback
+mutation request trade rejects stale revision blocking ReachedStaleRevisionRollback
 detects reach:ReachedStaleRevisionRollback
--     /\ rolledBackStale' = (
--             rolledBackStale
--             \/ storeType # viewerMode[c]
--             \/ viewerRev[c] # storeRev
--             \/ ~mConnected
--        )
-+     /\ rolledBackStale' = rolledBackStale
+-     /\ viewerMode[c] \in {"sell", "buy"}
+-     /\ pendingTx = "none"
++     /\ viewerMode[c] \in {"sell", "buy"}
++     /\ viewerRev[c] = storeRev
++     /\ pendingTx = "none"

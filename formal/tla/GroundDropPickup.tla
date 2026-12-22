@@ -35,7 +35,8 @@
  *     * approach pathfinding geometry and AOI packet delivery order
  *     * Rust fixed integer widths / stack overflow vs mathematical integers
  * - Weak fairness holds on server settlement/cleanup steps (CommitPickup,
- *   RollbackPickup, ClearStaleApproach) and DecayItem when AllowDecay=TRUE.
+ *   RollbackPickup, ClearStaleApproach). DecayItem is intentionally left
+ *   unfair so liveness does not depend on decay firing.
  *)
 EXTENDS Integers
 
@@ -130,10 +131,10 @@ CommitPickup(p) ==
     /\ claiming' = "none"
     /\ UNCHANGED <<connected, bagFull, approaching, decayedAmt, staleCleared, rolledBackFull, discWhileApproaching>>
 
-(* RollbackPickup(p): mirrors execute_pickup_now refusal on full bag / gone / dead / disconnected. *)
+(* RollbackPickup(p): mirrors execute_pickup_now refusal on full bag or vanished item. *)
 RollbackPickup(p) ==
     /\ claiming = p
-    /\ (itemState # "present" \/ bagFull[p] \/ ~connected[p])
+    /\ (itemState # "present" \/ bagFull[p])
     /\ staleCleared' = (staleCleared \/ itemState = "decayed")
     /\ rolledBackFull' = (rolledBackFull \/ (itemState = "present" /\ bagFull[p]))
     /\ claiming' = "none"

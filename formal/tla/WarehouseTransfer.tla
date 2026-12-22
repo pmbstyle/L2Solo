@@ -38,11 +38,12 @@
  * - GameRuntime serializes handlers on WorldState and persistence.rs wraps
  *   every deposit/withdraw batch in store.lock() + SQLite
  *   TransactionBehavior::Immediate, flushing pending hot rows before reading
- *   balances and committing/rolling back atomically.
- * - Request queues (op != "none") model two players ("L" and "M") issuing
- *   overlapping CWH operations before the IMMEDIATE lock serializes them;
- *   cwhLockHeld ensures at most one transaction executes against cwh/pwh at
- *   a time and reads live DB amounts (not stale open-window snapshots).
+ *   balances and committing/rolling back atomically. TLA+ atomic actions
+ *   therefore serialize each transaction directly without an extra lock
+ *   variable.
+ * - Request queues (opKind # "none") model two players ("L" and "M") issuing
+ *   overlapping CWH operations before the IMMEDIATE transaction serializes
+ *   them against live DB amounts (not stale open-window snapshots).
  * - Weak fairness holds on server commit/rollback/close steps; players are
  *   not forced to initiate transfers or disconnect.
  *)
@@ -77,7 +78,6 @@ VARIABLES
     pwh,
     cwh,
     feePaid,
-    cwhLockHeld,
     cwhTxnCount,
     lastCommitValid,
     cwhMergeSeen,
@@ -89,7 +89,7 @@ VARIABLES
 
 sessionVars == <<connected, hasPriv, activeWh, opKind, opAmt>>
 storageVars == <<inv, adena, pwh, cwh, feePaid>>
-txnVars == <<cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+txnVars == <<cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 vars == <<sessionVars, storageVars, txnVars>>
 
 CanDeposit(p, kind, amt) ==
@@ -124,7 +124,6 @@ Init ==
     /\ pwh = InitPwh
     /\ cwh = InitCwh
     /\ feePaid = 0
-    /\ cwhLockHeld = FALSE
     /\ cwhTxnCount = 0
     /\ lastCommitValid = TRUE
     /\ cwhMergeSeen = FALSE
@@ -165,10 +164,8 @@ QueueWithdraw(p) ==
     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, txnVars>>
 
-(* AcquireLock: models acquiring store.lock() + IMMEDIATE tx. *)
 (* CommitDeposit(p): mirrors warehouse_deposit_batch / clan_warehouse_deposit_batch. *)
 CommitDeposit(p) ==
-    /\ ~cwhLockHeld
     /\ opKind[p] \in {"pwh_dep", "cwh_dep"}
     /\ CanDeposit(p, opKind[p], opAmt[p])
     /\ inv' = [inv EXCEPT ![p] = @ - opAmt[p]]
@@ -191,11 +188,10 @@ CommitDeposit(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, cwhLockHeld, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* RollbackDeposit(p): IMMEDIATE tx aborts cleanly with zero state mutation. *)
 RollbackDeposit(p) ==
-    /\ ~cwhLockHeld
     /\ opKind[p] \in {"pwh_dep", "cwh_dep"}
     /\ ~CanDeposit(p, opKind[p], opAmt[p])
     /\ rolledBackPriv' = (rolledBackPriv \/ (opKind[p] = "cwh_dep" /\ ~hasPriv[p]))
@@ -207,11 +203,10 @@ RollbackDeposit(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
 
 (* CommitWithdraw(p): mirrors warehouse_withdraw_batch / clan_warehouse_withdraw_batch. *)
 CommitWithdraw(p) ==
-    /\ ~cwhLockHeld
     /\ opKind[p] \in {"pwh_wd", "cwh_wd"}
     /\ CanWithdraw(p, opKind[p], opAmt[p])
     /\ inv' = [inv EXCEPT ![p] = @ + opAmt[p]]
@@ -230,18 +225,17 @@ CommitWithdraw(p) ==
        )
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, adena, feePaid, cwhLockHeld, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, adena, feePaid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* RollbackWithdraw(p): IMMEDIATE tx aborts on reserved/priv/cap/stock failure. *)
 RollbackWithdraw(p) ==
-    /\ ~cwhLockHeld
     /\ opKind[p] \in {"pwh_wd", "cwh_wd"}
     /\ ~CanWithdraw(p, opKind[p], opAmt[p])
     /\ rolledBackReserved' = (rolledBackReserved \/ (opKind[p] = "cwh_wd" /\ cwh - opAmt[p] < Reserved))
     /\ rolledBackPriv' = (rolledBackPriv \/ (opKind[p] = "cwh_wd" /\ (~hasPriv[p] \/ p # "L")))
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackFee, rolledBackStack, discWithOpenOp>>
+    /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackFee, rolledBackStack, discWithOpenOp>>
 
 (* CloseWh(p): player closes window when no op is pending. *)
 CloseWh(p) ==
@@ -253,13 +247,12 @@ CloseWh(p) ==
 (* Disconnect(p): mirrors despawn_session_actor (session.rs:71, 170). *)
 Disconnect(p) ==
     /\ connected[p]
-    /\ ~cwhLockHeld
     /\ connected' = [connected EXCEPT ![p] = FALSE]
     /\ activeWh' = [activeWh EXCEPT ![p] = "none"]
     /\ discWithOpenOp' = (discWithOpenOp \/ opKind[p] # "none")
     /\ opKind' = [opKind EXCEPT ![p] = "none"]
     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
-    /\ UNCHANGED <<hasPriv, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack>>
+    /\ UNCHANGED <<hasPriv, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, rolledBackPriv, rolledBackFee, rolledBackStack>>
 
 (* RevokePriv(p): models clan privilege change or clan leave before tx commit. *)
 RevokePriv(p) ==
@@ -311,8 +304,7 @@ TypeOK ==
     /\ pwh \in 0..InitItems
     /\ cwh \in 0..InitItems
     /\ feePaid \in 0..InitAdena
-    /\ cwhLockHeld \in BOOLEAN
-    /\ cwhTxnCount \in 0..InitItems + 2
+    /\ cwhTxnCount \in 0..2
     /\ lastCommitValid \in BOOLEAN
     /\ cwhMergeSeen \in BOOLEAN
     /\ rolledBackReserved \in BOOLEAN
@@ -336,7 +328,6 @@ NoNegativeCount ==
 
 NoDupeOnConcurrentCwh ==
     /\ lastCommitValid
-    /\ ~cwhLockHeld
     /\ (\A p \in Players : ~connected[p] => (activeWh[p] = "none" /\ opKind[p] = "none"))
 
 (* ---- Liveness ---- *)

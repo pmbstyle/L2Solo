@@ -26,7 +26,7 @@ only reach=reserved
 -             /\ cwh - amt >= Reserved
 +             /\ p = "L"
 
-mutation deposit skips leader/priv check violating NoDupeOnConcurrentCwh
+mutation deposit skips priv check violating NoDupeOnConcurrentCwh
 detects NoDupeOnConcurrentCwh
 only reach=priv
 -        ELSE /\ kind = "cwh_dep"
@@ -48,23 +48,26 @@ detects EventuallyTerminates
 only live=cwh
 -     /\ opKind' = [opKind EXCEPT ![p] = "none"]
 -     /\ opAmt' = [opAmt EXCEPT ![p] = 0]
--     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
-+     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhLockHeld, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
+-     /\ UNCHANGED <<connected, hasPriv, activeWh, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
++     /\ UNCHANGED <<connected, hasPriv, activeWh, opKind, opAmt, storageVars, cwhTxnCount, lastCommitValid, cwhMergeSeen, rolledBackReserved, discWithOpenOp>>
 
 mutation disable fee prevents personal deposit reach witness
 detects reach:ReachedPersonalDepositAndWithdraw
 -     /\ feePaid' = feePaid + Fee
 +     /\ feePaid' = feePaid
 
-mutation disable cwh merge flag blocks ReachedCwhStackMerge
+mutation block cwh deposit into non-empty stack prevents ReachedCwhStackMerge
 detects reach:ReachedCwhStackMerge
--             /\ cwhMergeSeen' = (cwhMergeSeen \/ cwh > 0)
-+             /\ cwhMergeSeen' = cwhMergeSeen
+-     /\ IF opKind[p] = "pwh_dep"
+-        THEN /\ pwh' = pwh + opAmt[p]
++     /\ (opKind[p] = "cwh_dep" => cwh = 0)
++     /\ IF opKind[p] = "pwh_dep"
++        THEN /\ pwh' = pwh + opAmt[p]
 
-mutation disable reserved rollback flag blocks ReachedReservedRollback
+mutation queue withdraw enforces Reserved floor blocking ReachedReservedRollback
 detects reach:ReachedReservedRollback
--     /\ rolledBackReserved' = (rolledBackReserved \/ (opKind[p] = "cwh_wd" /\ cwh - opAmt[p] < Reserved))
-+     /\ rolledBackReserved' = rolledBackReserved
+-     /\ (IF activeWh[p] = "pwh_wd" THEN pwh > 0 ELSE cwh > 0)
++     /\ (IF activeWh[p] = "pwh_wd" THEN pwh > 0 ELSE cwh > Reserved)
 
 mutation disable RevokePriv blocks ReachedPrivRevokedRollback
 detects reach:ReachedPrivRevokedRollback
@@ -73,19 +76,24 @@ detects reach:ReachedPrivRevokedRollback
 + RevokePriv(p) ==
 +     /\ FALSE
 
-mutation disable fee rollback flag blocks ReachedInsufficientFeeRollback
+mutation queue deposit checks fee blocking ReachedInsufficientFeeRollback
 detects reach:ReachedInsufficientFeeRollback
--     /\ rolledBackFee' = (rolledBackFee \/ adena[p] < Fee)
-+     /\ rolledBackFee' = rolledBackFee
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
+-     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
++     /\ inv[p] > 0
++     /\ adena[p] >= Fee
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ opAmt' = [opAmt EXCEPT ![p] = 1]
 
-mutation disable stack rollback flag blocks ReachedStackCapRollback
+mutation queue deposit enforces fee and pwh MaxStack blocking ReachedStackCapRollback
 detects reach:ReachedStackCapRollback
--     /\ rolledBackStack' = (
--             rolledBackStack
--             \/ (opKind[p] = "pwh_dep" /\ pwh + opAmt[p] > MaxStack)
--             \/ (opKind[p] = "cwh_dep" /\ cwh + opAmt[p] > MaxStack)
--        )
-+     /\ rolledBackStack' = rolledBackStack
+-     /\ inv[p] > 0
+-     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
++     /\ inv[p] > 0
++     /\ adena[p] >= Fee
++     /\ (activeWh[p] = "pwh_dep" => pwh < MaxStack)
++     /\ opKind' = [opKind EXCEPT ![p] = activeWh[p]]
 
 mutation disable Disconnect blocks ReachedDisconnectWithOpenOp
 detects reach:ReachedDisconnectWithOpenOp

@@ -39,7 +39,11 @@
  *
  * Model scope and assumptions:
  * - Models Merchant "M" and Customers = {"C1", "C2"} trading one stackable
- *   item at unit Price = 1 per unit.
+ *   item at unit Price (CONSTANT).
+ * - Single-threaded WorldState prevents CloseStore, SwitchToBuyStore, and
+ *   MerchantDisconnect from interleaving while pendingTx # "none", so
+ *   viewerRev[c] # storeRev (along with insufficient funds/stock) is the
+ *   reachable rollback trigger inside RollbackTrade.
  * - Explicitly out of scope:
  *     * bot private stores (private_store.rs:1214-1229, 1491-1507)
  *     * package_sale all-or-nothing multi-line bundles
@@ -66,7 +70,7 @@ Customers == {"C1", "C2"}
 Participants == {"M", "C1", "C2"}
 InitItems == InitItemM + InitItemC1 + InitItemC2
 InitAdena == InitAdenaM + InitAdenaC1 + InitAdenaC2
-StoreTypes == {"none", "sell", "sell_manage", "buy", "buy_manage"}
+StoreTypes == {"none", "sell", "buy"}
 
 VARIABLES
     mConnected,
@@ -146,13 +150,7 @@ RequestTrade(c) ==
 CommitTrade(c) ==
     /\ pendingTx = c
     /\ CanSettle(c)
-    /\ badPurchase' = (
-            badPurchase
-            \/ ~mConnected
-            \/ storeType # viewerMode[c]
-            \/ viewerRev[c] # storeRev
-            \/ storeQty < 1
-       )
+    /\ badPurchase' = (badPurchase \/ viewerRev[c] # storeRev)
     /\ IF viewerMode[c] = "sell"
        THEN /\ adena' = [adena EXCEPT ![c] = @ - Price, !["M"] = @ + Price]
             /\ item' = [item EXCEPT !["M"] = @ - 1, ![c] = @ + 1]
@@ -176,12 +174,7 @@ CommitTrade(c) ==
 RollbackTrade(c) ==
     /\ pendingTx = c
     /\ ~CanSettle(c)
-    /\ rolledBackStale' = (
-            rolledBackStale
-            \/ storeType # viewerMode[c]
-            \/ viewerRev[c] # storeRev
-            \/ ~mConnected
-       )
+    /\ rolledBackStale' = (rolledBackStale \/ viewerRev[c] # storeRev)
     /\ pendingTx' = "none"
     /\ UNCHANGED <<merchantVars, balanceVars, viewerMode, viewerRev, badPurchase, switchedStore, autoClosed, discCleared>>
 
