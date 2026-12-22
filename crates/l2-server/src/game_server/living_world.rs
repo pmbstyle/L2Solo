@@ -363,7 +363,8 @@ fn scan_available_geo_regions(dir: &std::path::Path) -> HashSet<(i32, i32)> {
         return regions;
     };
     for entry in entries.flatten() {
-        if !entry.file_type().is_ok_and(|t| t.is_file()) {
+        // Use `path().is_file()` (follows symlinks) to match `fs::read` in NativeGeodata.
+        if !entry.path().is_file() {
             continue;
         }
         let name = entry.file_name();
@@ -2553,7 +2554,7 @@ impl LivingWorld {
             .sieges
             .iter()
             .filter_map(|c| {
-                if c.route_requested {
+                if c.active && c.route.is_none() && (c.route_requested || self.geodata_tx.is_some()) {
                     Some((c.attacker_clan_id?, c.herald_x, c.herald_y))
                 } else {
                     None
@@ -2687,11 +2688,7 @@ impl LivingWorld {
             }
         }
         if geo_disconnected {
-            eprintln!("[living-world] l2-geodata worker disconnected; disabling async pathfinding");
-            self.geodata_tx = None;
-            self.geodata_rx = None;
-            self.available_geo_regions.clear();
-            self.pending_geo_bots.clear();
+            self.disable_geodata_worker();
         }
 
         // Slain bots revive in place once the respawn delay elapses; the
@@ -3256,12 +3253,34 @@ impl LivingWorld {
         });
     }
 
+    fn disable_geodata_worker(&mut self) {
+        eprintln!("[living-world] l2-geodata worker disconnected; disabling async pathfinding");
+        self.geodata_tx = None;
+        self.geodata_rx = None;
+        self.available_geo_regions.clear();
+        self.pending_geo_bots.clear();
+        for castle in &mut self.sieges {
+            castle.route_requested = false;
+        }
+    }
+
     fn drain_geodata_results(&mut self) {
         let mut results = Vec::new();
+        let mut disconnected = false;
         if let Some(rx) = &self.geodata_rx {
-            while let Ok(result) = rx.try_recv() {
-                results.push(result);
+            loop {
+                match rx.try_recv() {
+                    Ok(result) => results.push(result),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
             }
+        }
+        if disconnected {
+            self.disable_geodata_worker();
         }
         if !results.is_empty() {
             // Pull any regions inserted into geodata_cache right before the worker
@@ -3535,15 +3554,18 @@ impl LivingWorld {
                         if let (Some(tx), Some(from)) = (&self.geodata_tx, first_loc) {
                             let castle_id = self.sieges[index].id;
                             if !self.sieges[index].route_requested {
-                                if tx
-                                    .try_send(GeodataRequest {
-                                        target: GeodataTarget::Castle(castle_id),
-                                        from,
-                                        to: (hx, hy, hz),
-                                    })
-                                    .is_ok()
-                                {
-                                    self.sieges[index].route_requested = true;
+                                match tx.try_send(GeodataRequest {
+                                    target: GeodataTarget::Castle(castle_id),
+                                    from,
+                                    to: (hx, hy, hz),
+                                }) {
+                                    Ok(()) => {
+                                        self.sieges[index].route_requested = true;
+                                    }
+                                    Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+                                    Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                                        self.disable_geodata_worker();
+                                    }
                                 }
                             }
                         }
@@ -3577,6 +3599,43 @@ impl LivingWorld {
                             now_ms,
                             5,
                         );
+                    }
+                }
+            } else if active && now_ms < ends {
+                // Retry shared castle route request if an earlier try_send hit a full queue.
+                if self.sieges[index].route.is_none() && !self.sieges[index].route_requested {
+                    if let (Some(clan_id), Some(tx)) =
+                        (self.sieges[index].attacker_clan_id, &self.geodata_tx)
+                    {
+                        let (hx, hy, hz, castle_id) = {
+                            let c = &self.sieges[index];
+                            (c.herald_x, c.herald_y, c.herald_z, c.id)
+                        };
+                        if let Some(from) = self
+                            .bots
+                            .iter()
+                            .find(|b| {
+                                b.clan_id == clan_id
+                                    && !b.dead
+                                    && !is_seated_bot(b)
+                                    && b.activity != "party_companion"
+                            })
+                            .map(|b| (b.loc_x, b.loc_y, b.loc_z))
+                        {
+                            match tx.try_send(GeodataRequest {
+                                target: GeodataTarget::Castle(castle_id),
+                                from,
+                                to: (hx, hy, hz),
+                            }) {
+                                Ok(()) => {
+                                    self.sieges[index].route_requested = true;
+                                }
+                                Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+                                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                                    self.disable_geodata_worker();
+                                }
+                            }
+                        }
                     }
                 }
             } else if active && now_ms >= ends {
@@ -5571,40 +5630,216 @@ mod tests {
         let leg2_end = living.bots[0].move_ends_ms;
         living.tick(&world, &cfg, &store, leg2_end, &observer);
         assert_eq!((living.bots[0].loc_x, living.bots[0].loc_y), (170, 100));
+        assert_eq!((living.bots[0].target_x, living.bots[0].target_y), (170, 100));
+        assert!(living.bots[0].route.is_empty());
         assert_eq!(living.bots[0].move_ends_ms, leg2_end);
 
-        // Stall recovery: 3 consecutive stalled samples stop movement; progressing control stays active.
+        // Tick-level stall recovery: a hot bot moving < 8u across 3 samples via
+        // LivingWorld::tick stops moving via stop_bot_movement; progressing control stays active.
         let mut stalled = cold_progress_bot(40, 40.0, 100.0, 10.0);
         stalled.id = 2;
         stalled.phase = "hot".to_string();
         stalled.loc_x = 100;
         stalled.loc_y = 100;
         stalled.loc_z = -200;
-        stalled.target_x = 500;
+        stalled.target_x = 105; // total distance 5u < MOVE_PROGRESS_DISTANCE (8u)
         stalled.target_y = 100;
         stalled.target_z = -200;
+        stalled.route = vec![(300, 100, -200)];
         stalled.move_from = (100, 100, -200);
+        stalled.move_started_ms = 0;
+        stalled.move_ends_ms = 10_000;
         stalled.move_progress_loc = (100, 100, -200);
         stalled.move_progress_sample_ms = 0;
-        assert!(!sample_move_progress_stalled(&mut stalled, 750));
-        assert_eq!(stalled.move_stalled_samples, 1);
-        assert!(!sample_move_progress_stalled(&mut stalled, 1_500));
-        assert_eq!(stalled.move_stalled_samples, 2);
-        assert!(sample_move_progress_stalled(&mut stalled, 2_250));
-        assert_eq!(stalled.move_stalled_samples, MOVE_STALL_SAMPLES);
+        stalled.next_resolve_ms = i64::MAX;
 
         let mut moving = cold_progress_bot(40, 40.0, 100.0, 10.0);
         moving.id = 3;
         moving.phase = "hot".to_string();
-        moving.loc_x = 120;
+        moving.loc_x = 100;
         moving.loc_y = 100;
         moving.loc_z = -200;
+        moving.target_x = 1_000; // moves 90u/s >> 8u
+        moving.target_y = 100;
+        moving.target_z = -200;
+        moving.move_from = (100, 100, -200);
+        moving.move_started_ms = 0;
+        moving.move_ends_ms = 10_000;
         moving.move_progress_loc = (100, 100, -200);
         moving.move_progress_sample_ms = 0;
-        moving.move_stalled_samples = 2;
-        assert!(!sample_move_progress_stalled(&mut moving, 750));
-        assert_eq!(moving.move_stalled_samples, 0, "positive control: moving >= 8u must reset stall counter");
+        moving.next_resolve_ms = i64::MAX;
 
-        let _ = std::fs::remove_dir_all(&dir);
+        let mut stall_world = LivingWorld::default();
+        stall_world.initialized = true;
+        stall_world.next_wave_ms = i64::MAX;
+        stall_world.next_persist_ms = i64::MAX;
+        stall_world.next_party_ms = i64::MAX;
+        stall_world.next_clan_review_ms = i64::MAX;
+        stall_world.next_raid_review_ms = i64::MAX;
+        stall_world.next_siege_tick_ms = i64::MAX;
+        stall_world.next_market_ms = i64::MAX;
+        stall_world.bots.push(stalled);
+        stall_world.by_id.insert(2, 0);
+        stall_world.bots.push(moving);
+        stall_world.by_id.insert(3, 1);
+
+        stall_world.tick(&world, &cfg, &store, 750, &observer);
+        assert_eq!(stall_world.bots[0].move_stalled_samples, 1);
+        assert_eq!(stall_world.bots[1].move_stalled_samples, 0);
+        stall_world.tick(&world, &cfg, &store, 1_500, &observer);
+        assert_eq!(stall_world.bots[0].move_stalled_samples, 2);
+        stall_world.tick(&world, &cfg, &store, 2_250, &observer);
+        assert_eq!(
+            (stall_world.bots[0].target_x, stall_world.bots[0].target_y),
+            (stall_world.bots[0].loc_x, stall_world.bots[0].loc_y),
+            "tick-level stall recovery must call stop_bot_movement after 3 samples"
+        );
+        assert!(stall_world.bots[0].route.is_empty());
+        assert_eq!(stall_world.bots[0].move_ends_ms, 2_250);
+        assert_eq!(
+            stall_world.bots[1].move_ends_ms, 10_000,
+            "positive control: progressing bot must keep walking"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn geodata_guard_branches_and_disconnect_cleanup_work() {
+        struct RmGuard(std::path::PathBuf);
+        impl Drop for RmGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "l2_geo_guards_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _guard = RmGuard(dir.clone());
+        let geo_dir = dir.join("geo");
+        let _ = std::fs::create_dir_all(&geo_dir);
+
+        // 1. scan_available_geo_regions follows symlinks and filters out-of-range/invalid names.
+        let target_l2j = dir.join("real_21_18.l2j");
+        std::fs::write(&target_l2j, b"x").unwrap();
+        std::fs::write(geo_dir.join("20_18.l2j"), b"x").unwrap();
+        std::fs::write(geo_dir.join("99_99.l2j"), b"x").unwrap();
+        std::fs::write(geo_dir.join("bad.l2j"), b"x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target_l2j, geo_dir.join("21_18.l2j")).unwrap();
+        let scanned = scan_available_geo_regions(&geo_dir);
+        assert!(scanned.contains(&(20, 18)));
+        #[cfg(unix)]
+        assert!(scanned.contains(&(21, 18)), "symlinked .l2j files must be discovered");
+        assert!(!scanned.contains(&(99, 99)));
+
+        // 2. drain_new_missing_regions reports each missing region once.
+        let mut geo = NativeGeodata::new(geo_dir.clone());
+        assert!(!geo.has_region_for(18 * 32_768 + 10, 18 * 32_768 + 10)); // triggers missing insert if absent
+        let mut seen = HashSet::new();
+        let first = geo.drain_new_missing_regions(&mut seen);
+        let second = geo.drain_new_missing_regions(&mut seen);
+        assert!(second.is_empty(), "drain_new_missing_regions must deduplicate");
+        let _ = first;
+
+        // 3. Disconnected geodata worker clears channels, regions, pending bots, and castle flags.
+        let world = LoadedWorldData::minimal_builtin();
+        let (store, _) = WorldStore::open(&dir.join("test.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let cfg = profession_config();
+        let (req_tx, req_rx) = std::sync::mpsc::sync_channel::<GeodataRequest>(4);
+        let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+        drop(req_rx);
+        drop(res_tx);
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.geodata_tx = Some(req_tx);
+        living.geodata_rx = Some(res_rx);
+        living.available_geo_regions.insert((20, 18));
+        living.pending_geo_bots.insert(7);
+        living.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            starts_at: 0,
+            ends_at: 100_000,
+            interval_ms: 100_000,
+            lead_ms: 0,
+            duration_ms: 100_000,
+            active: true,
+            score: 0.0,
+            owner_clan_id: None,
+            attacker_clan_id: Some(1),
+            registrations: Vec::new(),
+            route: None,
+            route_requested: true,
+            tax_percent: 0,
+            treasury: 0,
+        });
+        living.drain_geodata_results();
+        assert!(living.geodata_tx.is_none());
+        assert!(living.geodata_rx.is_none());
+        assert!(living.available_geo_regions.is_empty());
+        assert!(living.pending_geo_bots.is_empty());
+        assert!(!living.sieges[0].route_requested);
+
+        // 4. Cold -> hot promotion clears unvalidated cold leg timer while keeping already-hot bots moving.
+        let mut cold_b = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        cold_b.id = 10;
+        cold_b.phase = "cold".to_string();
+        cold_b.loc_x = 100;
+        cold_b.loc_y = 100;
+        cold_b.target_x = 500;
+        cold_b.target_y = 100;
+        cold_b.move_started_ms = 0;
+        cold_b.move_ends_ms = 10_000;
+        cold_b.next_resolve_ms = i64::MAX;
+        living.bots.push(cold_b);
+        living.by_id.insert(10, 0);
+        living.next_wave_ms = i64::MAX;
+        living.next_persist_ms = i64::MAX;
+        living.next_party_ms = i64::MAX;
+        living.next_clan_review_ms = i64::MAX;
+        living.next_raid_review_ms = i64::MAX;
+        living.next_siege_tick_ms = i64::MAX;
+        living.next_market_ms = i64::MAX;
+        let obs = vec![(999_999i64, 100.0, 100.0)];
+        living.tick(&world, &cfg, &store, 500, &obs);
+        assert_eq!(living.bots[0].phase, "hot");
+        assert!(
+            living.bots[0].move_ends_ms > 500 && living.bots[0].move_started_ms == 500,
+            "newly promoted hot bot must re-start leg cleanly at promotion tick (no unvalidated cold timer)"
+        );
+
+        // 5. Floran detour goal within 64u is preserved on subsequent tick (no route wipe).
+        if let Some(floran) = l2_world_data::restart::town("floran_village") {
+            let mut kbot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+            kbot.id = 11;
+            kbot.phase = "hot".to_string();
+            kbot.karma = 100;
+            kbot.town = "Giran".to_string();
+            kbot.loc_x = floran.loc_x - 500;
+            kbot.loc_y = floran.loc_y;
+            kbot.target_x = floran.loc_x - 300;
+            kbot.target_y = floran.loc_y + 100;
+            kbot.route = vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)];
+            kbot.move_started_ms = 500;
+            kbot.move_ends_ms = 5_000;
+            kbot.next_resolve_ms = i64::MAX;
+            living.bots.push(kbot);
+            living.by_id.insert(11, 1);
+            living.tick(&world, &cfg, &store, 1_000, &obs);
+            assert_eq!(
+                living.bots[1].route,
+                vec![(floran.loc_x + 32, floran.loc_y, floran.loc_z)],
+                "karma detour route ending within 64u of Floran must not be wiped"
+            );
+        }
     }
 }
