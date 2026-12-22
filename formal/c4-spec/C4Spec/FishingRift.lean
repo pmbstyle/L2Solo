@@ -4,14 +4,22 @@ import C4Spec.Events
 
 Clean-room finite state machines modelling:
 
-1. **Fishing FSM** (`startCast`, `fishBite`, `pump`, `reel`, `tickTimer`,
-   `cancel`, `finish`):
-   * bounded fish HP (`fishHp ≤ maxHp`), line tension (`tension ≤ maxTension`),
-     and rod timer (`timer ≤ maxTimer`) preserved by every transition;
-   * winning via `finish` from `.fighting` holds iff fish HP has reached `0`
-     while the timer is strictly positive;
-   * timeout and broken line (tension exceeding `maxTension` on `pump`) move
-     to `.failed`;
+1. **Fishing FSM** (`startCast`, `fishBite`, `setFishStance`, `pump`, `reel`,
+   `tickTimer`, `cancel`, `finish`):
+   * reuses `C4Spec.Events.FishingActivityParams`, `fishingCastAllowed` (in
+     `startCast`), and `fishingCatchAllowed` (in `finish`);
+   * models Chronicle 4's resting/pulling phase-matching mechanic: `pump` deals
+     damage while `.resting` and penalizes while `.pulling`; `reel` deals
+     damage while `.pulling` and penalizes while `.resting`; wrong-phase
+     actions heal the fish (capped at `maxHp`) and increment `wrongActions`,
+     breaking the line (`.failed`) once `wrongActions ≥ maxWrongActions`
+     (default `3`);
+   * bounded fish HP (`fishHp ≤ maxHp`), wrong-action count
+     (`wrongActions ≤ maxWrongActions`), and rod timer (`timer ≤ maxTimer`)
+     preserved by every transition;
+   * winning via `finish` from `.fighting` holds iff `fishHp = 0`,
+     `0 < timer`, and `fishingCatchAllowed` holds;
+   * timeout and broken line move to `.failed`;
    * terminal states (`.won`, `.failed`, `.cancelled`) reject further actions
      and are absorbing under the total transition function.
 
@@ -50,32 +58,47 @@ def FishPhase.isTerminal : FishPhase → Bool
   | .cancelled => true
   | _ => false
 
-/-- Bounded configuration for a fishing attempt. -/
+/-- Fish movement stance during `.fighting`: `pump` is effective on `.resting`,
+`reel` is effective on `.pulling`. -/
+inductive FishStance where
+  | resting
+  | pulling
+  deriving DecidableEq, Repr
+
+/-- Default C4 wrong-phase penalty limit before the fishing line snaps. -/
+def defaultMaxWrongActions : Nat := 3
+
+/-- Bounded configuration for a fishing attempt, reusing
+`C4Spec.Events.FishingActivityParams`. -/
 structure FishConfig where
+  activity : C4Spec.Events.FishingActivityParams
   maxHp : Nat
-  maxTension : Nat
   maxTimer : Nat
+  maxWrongActions : Nat
   pumpDmg : Nat
-  pumpTension : Nat
   reelDmg : Nat
-  reelTensionRelief : Nat
+  wrongRegen : Nat
   deriving DecidableEq, Repr
 
 /-- Runtime state of a fishing attempt. -/
 structure FishState where
   phase : FishPhase
+  stance : FishStance
   fishHp : Nat
-  tension : Nat
+  wrongActions : Nat
   timer : Nat
+  skillLevel : Nat
   hasRod : Bool
   inWater : Bool
   hasLure : Bool
+  chargedShot : Bool
   deriving DecidableEq, Repr
 
 /-- Actions accepted by the fishing FSM. -/
 inductive FishAction where
   | startCast (initialHp initialTimer : Nat)
-  | fishBite
+  | fishBite (initialStance : FishStance)
+  | setFishStance (stance : FishStance)
   | pump
   | reel
   | tickTimer (dt : Nat)
@@ -86,8 +109,33 @@ inductive FishAction where
 /-- Bound invariant for fishing state. -/
 def FishState.wellFormed (cfg : FishConfig) (st : FishState) : Prop :=
   st.fishHp ≤ cfg.maxHp ∧
-    st.tension ≤ cfg.maxTension ∧
+    st.wrongActions ≤ cfg.maxWrongActions ∧
     st.timer ≤ cfg.maxTimer
+
+/-- Shared resting/pulling action handler used by `pump` (expected `.resting`)
+and `reel` (expected `.pulling`). Matching stance reduces fish HP and eases
+`wrongActions`; wrong stance heals fish HP (capped at `maxHp`) and increments
+`wrongActions`, breaking the line (`.failed`) at `cfg.maxWrongActions`. -/
+def applyFishAction (cfg : FishConfig) (st : FishState)
+    (expected : FishStance) (dmg : Nat) : Option FishState :=
+  if st.phase = .fighting && decide (0 < st.timer ∧ 0 < st.fishHp) then
+    if st.stance = expected then
+      some { st with
+        fishHp := st.fishHp - dmg,
+        wrongActions := st.wrongActions - 1 }
+    else
+      let newHp := min cfg.maxHp (st.fishHp + cfg.wrongRegen)
+      let nextWrong := st.wrongActions + 1
+      if cfg.maxWrongActions ≤ nextWrong then
+        some { st with
+          phase := .failed,
+          fishHp := newHp,
+          wrongActions := cfg.maxWrongActions }
+      else
+        some { st with
+          fishHp := newHp,
+          wrongActions := nextWrong }
+  else none
 
 /-- Single fishing FSM step. Returns `none` when an action is invalid or when
 the session is already in a terminal phase. -/
@@ -96,39 +144,29 @@ def fishStep (cfg : FishConfig) (st : FishState) (act : FishAction) : Option Fis
   else
     match act with
     | .startCast initialHp initialTimer =>
-      if st.phase = .idle && st.hasRod && st.inWater && st.hasLure &&
+      if st.phase = .idle && st.hasLure &&
+          C4Spec.Events.fishingCastAllowed cfg.activity st.skillLevel
+            st.inWater st.hasRod st.chargedShot &&
           decide (0 < initialHp ∧ initialHp ≤ cfg.maxHp ∧
             0 < initialTimer ∧ initialTimer ≤ cfg.maxTimer) then
         some { st with
           phase := .casting,
           fishHp := initialHp,
-          tension := 0,
+          wrongActions := 0,
           timer := initialTimer }
       else none
-    | .fishBite =>
+    | .fishBite initialStance =>
       if st.phase = .casting && decide (0 < st.timer) then
-        some { st with phase := .fighting }
+        some { st with phase := .fighting, stance := initialStance }
+      else none
+    | .setFishStance stance =>
+      if st.phase = .fighting && decide (0 < st.timer) then
+        some { st with stance := stance }
       else none
     | .pump =>
-      if st.phase = .fighting && decide (0 < st.timer ∧ 0 < st.fishHp) then
-        let newHp := st.fishHp - cfg.pumpDmg
-        if cfg.maxTension < st.tension + cfg.pumpTension then
-          -- Line broke: clamp tension to maxTension and fail.
-          some { st with
-            phase := .failed,
-            fishHp := newHp,
-            tension := cfg.maxTension }
-        else
-          some { st with
-            fishHp := newHp,
-            tension := st.tension + cfg.pumpTension }
-      else none
+      applyFishAction cfg st .resting cfg.pumpDmg
     | .reel =>
-      if st.phase = .fighting && decide (0 < st.timer ∧ 0 < st.fishHp) then
-        some { st with
-          fishHp := st.fishHp - cfg.reelDmg,
-          tension := st.tension - cfg.reelTensionRelief }
-      else none
+      applyFishAction cfg st .pulling cfg.reelDmg
     | .tickTimer dt =>
       match st.phase with
       | .casting =>
@@ -144,14 +182,15 @@ def fishStep (cfg : FishConfig) (st : FishState) (act : FishAction) : Option Fis
       | _ => none
     | .cancel =>
       if st.phase = .casting || st.phase = .fighting then
-        some { st with phase := .cancelled, tension := 0, timer := 0 }
+        some { st with phase := .cancelled, timer := 0 }
       else none
     | .finish =>
       if st.phase = .fighting then
-        if st.fishHp = 0 && decide (0 < st.timer) then
-          some { st with phase := .won, tension := 0 }
+        if st.fishHp = 0 && decide (0 < st.timer) &&
+            C4Spec.Events.fishingCatchAllowed cfg.activity true st.inWater then
+          some { st with phase := .won }
         else if st.timer = 0 then
-          some { st with phase := .failed, tension := 0 }
+          some { st with phase := .failed }
         else none
       else none
 

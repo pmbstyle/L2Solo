@@ -21,10 +21,12 @@ Clean-room finite state machine modelling an Olympiad competition cycle
   the exact same `settleMatch` helper as `matchFinish`, crediting the opponent
   with a win, `matchCount + 1`, and stake transfer while recording the
   forfeiter's loss and `matchCount + 1`.
-* **Multi-match cycle**: `returnToIdle` returns a `.finished` contestant to
-  `.idle` without altering points or match statistics, allowing contestants to
-  complete multiple matches within a period (including reaching
-  `heroMinMatches = 5`).
+* **Multi-match & season reset cycle**: `returnToIdle` returns a `.finished`
+  contestant to `.idle` without altering points or match statistics, allowing
+  contestants to complete multiple matches within a period (including reaching
+  `heroMinMatches = 5`). `resetPeriod` delegates to
+  `C4Spec.Social.olympiadSeasonReset` (`previousPoints := points`, resetting
+  `points`, `matchCount`, `wins`, and `losses` to `0`).
 * **Hero selection uniqueness**: delegated to `C4Spec.Social.olympiadHeroesForClass`,
   yielding at most one unique winner per main class who meets the minimum
   matches and wins thresholds (exact ties on points and matches yield none).
@@ -84,7 +86,7 @@ structure OlyState where
 /-- Arena FSM actions. `isA = true` selects contestant `a`, `false` selects `b`. -/
 inductive OlyAction where
   | register (isA : Bool)
-  | withdraw (isA : Bool) (penalty : Nat)
+  | withdraw (isA : Bool)
   | matchStart
   | matchFinish (aWon : Bool)
   | returnToIdle (isA : Bool)
@@ -93,7 +95,7 @@ inductive OlyAction where
 
 /-- Total Olympiad stake transfer: `min (winnerPts / divisor) (loserPts / divisor)`,
 returning `0` when `divisor = 0`. Matches `C4Spec.Social.olympiadPointTransfer`
-for positive divisors. -/
+for all divisors. -/
 def stakeTransfer (divisor winnerPts loserPts : Nat) : Nat :=
   if divisor = 0 then 0
   else min (winnerPts / divisor) (loserPts / divisor)
@@ -103,10 +105,6 @@ zero floor for the loser. -/
 def applyStakeUpdate (divisor winnerPts loserPts maxPoints : Nat) : Nat × Nat :=
   let d := stakeTransfer divisor winnerPts loserPts
   (min maxPoints (winnerPts + d), loserPts - d)
-
-/-- Deduct a withdrawal/disconnect penalty floored at zero. -/
-def penaltyDeduct (points penalty : Nat) : Nat :=
-  points - min points penalty
 
 /-- Registration guard: competition window open, contestant idle, and
 `C4Spec.Social.olympiadEligible` (honors `p.requiresNoblesse`). -/
@@ -124,15 +122,25 @@ def canStartMatch (p : OlympiadParams) (windowOpen : Bool)
     olympiadEligible p a.toEntry &&
     olympiadEligible p b.toEntry
 
-/-- Reset a single contestant for a new Olympiad period while recording
-`previousPoints`. -/
-def resetContestant (initialPoints : Nat) (c : OlyContestant) : OlyContestant :=
+/-- Reset a single contestant for a new Olympiad period via
+`C4Spec.Social.olympiadSeasonReset`: copies `previousPoints := c.points` and
+resets `points`, `matchCount`, `wins`, and `losses` to `0`. -/
+def resetContestant (c : OlyContestant) : OlyContestant :=
+  let row : OlympiadSeasonRow :=
+    { heroType := 0,
+      heroWinCount := 0,
+      previousPoint := c.previousPoints,
+      olympiadPoint := c.points,
+      matchCount := c.matchCount,
+      olympiadWinCount := c.wins,
+      olympiadLoseCount := c.losses }
+  let r := olympiadSeasonReset false row
   { c with
-    previousPoints := c.points,
-    points := initialPoints,
-    matchCount := 0,
-    wins := 0,
-    losses := 0,
+    previousPoints := r.previousPoint,
+    points := r.olympiadPoint,
+    matchCount := r.matchCount,
+    wins := r.olympiadWinCount,
+    losses := r.olympiadLoseCount,
     phase := .idle }
 
 /-- Arena well-formedness invariant: both balances respect `maxPoints`, and
@@ -193,7 +201,7 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
       if canRegister p st.windowOpen st.b then
         some { st with b := { st.b with phase := .registered } }
       else none
-  | .withdraw isA _penalty =>
+  | .withdraw isA =>
     if isA then
       match st.a.phase with
       | .registered =>
@@ -235,8 +243,8 @@ def olyStep (p : OlympiadParams) (st : OlyState) (act : OlyAction) : Option OlyS
       some { st with
         period := st.period + 1,
         matchActive := false,
-        a := resetContestant (min st.maxPoints p.initialPoints) st.a,
-        b := resetContestant (min st.maxPoints p.initialPoints) st.b }
+        a := resetContestant st.a,
+        b := resetContestant st.b }
     else none
 
 /-- Total step helper used for multi-step traces: rejected actions leave the

@@ -1,11 +1,12 @@
 import C4Spec.FishingRift
 
-/-! Clean-room proofs for the Fishing and Dimensional Rift finite state
-    machines. Every theorem is audited in `C4Spec/CheckAxioms.lean`. -/
+/-! Clean-room proofs for the Fishing (resting/pulling phase matching) and
+    Dimensional Rift finite state machines. Every theorem is audited in
+    `C4Spec/CheckAxioms.lean`. -/
 
 namespace C4Spec.Proofs.FishingRift
 
-open C4Spec.FishingRift
+open C4Spec.FishingRift C4Spec.Events
 
 /-! ### Fishing FSM invariants -/
 
@@ -22,11 +23,35 @@ theorem fishStepTotal_terminal_id (cfg : FishConfig) (st : FishState) (act : Fis
   rw [fishStep_terminal_none cfg st act hTerm]
   rfl
 
+theorem applyFishAction_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
+    (expected : FishStance) (dmg : Nat) (hWf : st.wellFormed cfg)
+    (hAct : applyFishAction cfg st expected dmg = some st') :
+    st'.wellFormed cfg := by
+  rcases hWf with ⟨hHp, hWrong, hTim⟩
+  unfold applyFishAction at hAct
+  split at hAct
+  · split at hAct
+    · injection hAct with hEq
+      subst hEq
+      exact ⟨Nat.le_trans (Nat.sub_le _ _) hHp,
+        Nat.le_trans (Nat.sub_le _ _) hWrong, hTim⟩
+    · dsimp only at hAct
+      split at hAct
+      · injection hAct with hEq
+        subst hEq
+        exact ⟨Nat.min_le_left _ _, Nat.le_refl _, hTim⟩
+      · injection hAct with hEq
+        subst hEq
+        rename_i hNotMax
+        exact ⟨Nat.min_le_left _ _, Nat.le_of_lt (Nat.lt_of_not_ge hNotMax), hTim⟩
+  · cases hAct
+
 theorem fishStep_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
     (act : FishAction) (hWf : st.wellFormed cfg)
     (hStep : fishStep cfg st act = some st') :
     st'.wellFormed cfg := by
-  rcases hWf with ⟨hHp, hTen, hTim⟩
+  have hWfCopy := hWf
+  rcases hWf with ⟨hHp, hWrong, hTim⟩
   unfold fishStep at hStep
   by_cases hTerm : st.phase.isTerminal = true
   · simp [hTerm] at hStep
@@ -38,35 +63,27 @@ theorem fishStep_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
       · injection hStep with hEq
         subst hEq
         rename_i hCond
-        rcases hCond with ⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _, hHpMax, _, hTimMax⟩
+        rcases hCond with ⟨_, _, hHpMax, _, hTimMax⟩
         exact ⟨hHpMax, Nat.zero_le _, hTimMax⟩
       · cases hStep
-    | fishBite =>
+    | fishBite initialStance =>
       dsimp only at hStep
       split at hStep
       · injection hStep with hEq
         subst hEq
-        exact ⟨hHp, hTen, hTim⟩
+        exact ⟨hHp, hWrong, hTim⟩
+      · cases hStep
+    | setFishStance stance =>
+      dsimp only at hStep
+      split at hStep
+      · injection hStep with hEq
+        subst hEq
+        exact ⟨hHp, hWrong, hTim⟩
       · cases hStep
     | pump =>
-      dsimp only at hStep
-      split at hStep
-      · split at hStep
-        · injection hStep with hEq
-          subst hEq
-          exact ⟨Nat.le_trans (Nat.sub_le _ _) hHp, Nat.le_refl _, hTim⟩
-        · injection hStep with hEq
-          subst hEq
-          rename_i hNoBreak
-          exact ⟨Nat.le_trans (Nat.sub_le _ _) hHp, Nat.le_of_not_lt hNoBreak, hTim⟩
-      · cases hStep
+      exact applyFishAction_preserves_wellFormed cfg st st' .resting cfg.pumpDmg hWfCopy hStep
     | reel =>
-      dsimp only at hStep
-      split at hStep
-      · injection hStep with hEq
-        subst hEq
-        exact ⟨Nat.le_trans (Nat.sub_le _ _) hHp, Nat.le_trans (Nat.sub_le _ _) hTen, hTim⟩
-      · cases hStep
+      exact applyFishAction_preserves_wellFormed cfg st st' .pulling cfg.reelDmg hWfCopy hStep
     | tickTimer dt =>
       dsimp only at hStep
       cases hPh : st.phase with
@@ -75,19 +92,19 @@ theorem fishStep_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
         split at hStep
         · injection hStep with hEq
           subst hEq
-          exact ⟨hHp, hTen, Nat.zero_le _⟩
+          exact ⟨hHp, hWrong, Nat.zero_le _⟩
         · injection hStep with hEq
           subst hEq
-          exact ⟨hHp, hTen, Nat.le_trans (Nat.sub_le _ _) hTim⟩
+          exact ⟨hHp, hWrong, Nat.le_trans (Nat.sub_le _ _) hTim⟩
       | fighting =>
         simp only [hPh] at hStep
         split at hStep
         · injection hStep with hEq
           subst hEq
-          exact ⟨hHp, hTen, Nat.zero_le _⟩
+          exact ⟨hHp, hWrong, Nat.zero_le _⟩
         · injection hStep with hEq
           subst hEq
-          exact ⟨hHp, hTen, Nat.le_trans (Nat.sub_le _ _) hTim⟩
+          exact ⟨hHp, hWrong, Nat.le_trans (Nat.sub_le _ _) hTim⟩
       | idle => simp only [hPh] at hStep; cases hStep
       | won => simp only [hPh] at hStep; cases hStep
       | failed => simp only [hPh] at hStep; cases hStep
@@ -97,7 +114,7 @@ theorem fishStep_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
       split at hStep
       · injection hStep with hEq
         subst hEq
-        exact ⟨hHp, Nat.zero_le _, Nat.zero_le _⟩
+        exact ⟨hHp, hWrong, Nat.zero_le _⟩
       · cases hStep
     | finish =>
       dsimp only at hStep
@@ -105,25 +122,27 @@ theorem fishStep_preserves_wellFormed (cfg : FishConfig) (st st' : FishState)
       · split at hStep
         · injection hStep with hEq
           subst hEq
-          exact ⟨hHp, Nat.zero_le _, hTim⟩
+          exact ⟨hHp, hWrong, hTim⟩
         · split at hStep
           · injection hStep with hEq
             subst hEq
-            exact ⟨hHp, Nat.zero_le _, hTim⟩
+            exact ⟨hHp, hWrong, hTim⟩
           · cases hStep
       · cases hStep
 
 theorem fishStep_finish_won_iff (cfg : FishConfig) (st : FishState)
     (hFight : st.phase = .fighting) :
     (∃ st', fishStep cfg st .finish = some st' ∧ st'.phase = .won) ↔
-      st.fishHp = 0 ∧ 0 < st.timer := by
+      st.fishHp = 0 ∧ 0 < st.timer ∧
+        fishingCatchAllowed cfg.activity true st.inWater = true := by
   unfold fishStep
   simp only [hFight, FishPhase.isTerminal, Bool.false_eq_true, ↓reduceIte,
     Bool.and_eq_true, decide_eq_true_eq]
   constructor
   · intro ⟨st', hEq, hWon⟩
-    by_cases h1 : st.fishHp = 0 ∧ 0 < st.timer
-    · exact h1
+    by_cases h1 : (st.fishHp = 0 ∧ 0 < st.timer) ∧
+        fishingCatchAllowed cfg.activity true st.inWater = true
+    · exact ⟨h1.1.1, h1.1.2, h1.2⟩
     · simp only [h1, ↓reduceIte] at hEq
       by_cases h2 : st.timer = 0
       · simp only [h2, ↓reduceIte] at hEq
@@ -132,8 +151,8 @@ theorem fishStep_finish_won_iff (cfg : FishConfig) (st : FishState)
         cases hWon
       · simp only [h2, ↓reduceIte] at hEq
         cases hEq
-  · intro ⟨hHp0, hTimPos⟩
-    exact ⟨{ st with phase := .won, tension := 0 }, by simp [hHp0, hTimPos], rfl⟩
+  · intro ⟨hHp0, hTimPos, hCatch⟩
+    exact ⟨{ st with phase := .won }, by simp [hHp0, hTimPos, hCatch], rfl⟩
 
 theorem fishStep_timeout_fails (cfg : FishConfig) (st : FishState) (dt : Nat)
     (hFight : st.phase = .fighting) (hExp : st.timer ≤ dt) :
@@ -142,46 +161,71 @@ theorem fishStep_timeout_fails (cfg : FishConfig) (st : FishState) (dt : Nat)
   unfold fishStep
   simp [hFight, FishPhase.isTerminal, hExp]
 
-theorem fishStep_broken_line_fails (cfg : FishConfig) (st : FishState)
+theorem fishStep_wrong_phase_breaks_line (cfg : FishConfig) (st : FishState)
+    (expected : FishStance) (dmg : Nat)
     (hFight : st.phase = .fighting) (hTim : 0 < st.timer) (hHp : 0 < st.fishHp)
-    (hBreak : cfg.maxTension < st.tension + cfg.pumpTension) :
-    ∃ st', fishStep cfg st .pump = some st' ∧
-      st'.phase = .failed ∧ st'.tension = cfg.maxTension := by
+    (hWrongStance : st.stance ≠ expected)
+    (hLimit : cfg.maxWrongActions ≤ st.wrongActions + 1) :
+    ∃ st', applyFishAction cfg st expected dmg = some st' ∧
+      st'.phase = .failed ∧ st'.wrongActions = cfg.maxWrongActions := by
+  unfold applyFishAction
+  simp [hFight, hTim, hHp, hWrongStance, hLimit]
+
+theorem fishStep_startCast_requires_castAllowed (cfg : FishConfig) (st : FishState)
+    (initHp initTimer : Nat)
+    (hDisallowed : fishingCastAllowed cfg.activity st.skillLevel
+      st.inWater st.hasRod st.chargedShot = false) :
+    fishStep cfg st (.startCast initHp initTimer) = none := by
   unfold fishStep
-  simp [hFight, FishPhase.isTerminal, hTim, hHp, hBreak]
+  by_cases hTerm : st.phase.isTerminal = true
+  · simp [hTerm]
+  · simp [hTerm, hDisallowed]
 
 /-! ### Fishing concrete transition lemmas -/
 
 def sampleFishConfig : FishConfig :=
-  { maxHp := 100, maxTension := 50, maxTimer := 60,
-    pumpDmg := 40, pumpTension := 30, reelDmg := 30, reelTensionRelief := 20 }
+  { activity := {
+      minSkillLevel := 1,
+      requiresWater := true,
+      requiresRod := true,
+      requiresNoChargedShot := false,
+      hasCatchTable := true },
+    maxHp := 100, maxTimer := 60, maxWrongActions := defaultMaxWrongActions,
+    pumpDmg := 40, reelDmg := 30, wrongRegen := 10 }
 
 def sampleFishIdle : FishState :=
-  { phase := .idle, fishHp := 0, tension := 0, timer := 0,
-    hasRod := true, inWater := true, hasLure := true }
+  { phase := .idle, stance := .resting, fishHp := 0, wrongActions := 0, timer := 0,
+    skillLevel := 1, hasRod := true, inWater := true, hasLure := true, chargedShot := false }
 
 theorem sample_fish_win_trace :
     let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 60 30)
-    let s2 := fishStepTotal sampleFishConfig s1 .fishBite
+    let s2 := fishStepTotal sampleFishConfig s1 (.fishBite .resting)
     let s3 := fishStepTotal sampleFishConfig s2 .pump
-    let s4 := fishStepTotal sampleFishConfig s3 .reel
-    let s5 := fishStepTotal sampleFishConfig s4 .finish
-    s3.fishHp = 20 ∧ s3.tension = 30 ∧
-      s4.fishHp = 0 ∧ s4.tension = 10 ∧
-      s5.phase = .won := by
+    let s4 := fishStepTotal sampleFishConfig s3 (.setFishStance .pulling)
+    let s5 := fishStepTotal sampleFishConfig s4 .reel
+    let s6 := fishStepTotal sampleFishConfig s5 .finish
+    s3.fishHp = 20 ∧ s3.wrongActions = 0 ∧
+      s5.fishHp = 0 ∧ s5.wrongActions = 0 ∧
+      s6.phase = .won := by
   decide
 
-theorem sample_fish_broken_line_trace :
-    let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 100 30)
-    let s2 := fishStepTotal sampleFishConfig s1 .fishBite
-    let s3 := fishStepTotal sampleFishConfig s2 .pump
-    let s4 := fishStepTotal sampleFishConfig s3 .pump
-    s4.phase = .failed ∧ s4.tension = 50 := by
+theorem sample_fish_wrong_phase_breaks_line_trace :
+    let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 50 30)
+    let s2 := fishStepTotal sampleFishConfig s1 (.fishBite .resting)
+    -- Reel while resting (wrong #1), pump while pulling (wrong #2), reel while resting (wrong #3 -> fail).
+    let s3 := fishStepTotal sampleFishConfig s2 .reel
+    let s4 := fishStepTotal sampleFishConfig s3 (.setFishStance .pulling)
+    let s5 := fishStepTotal sampleFishConfig s4 .pump
+    let s6 := fishStepTotal sampleFishConfig s5 (.setFishStance .resting)
+    let s7 := fishStepTotal sampleFishConfig s6 .reel
+    s3.fishHp = 60 ∧ s3.wrongActions = 1 ∧
+      s5.fishHp = 70 ∧ s5.wrongActions = 2 ∧
+      s7.phase = .failed ∧ s7.wrongActions = 3 ∧ s7.fishHp = 80 := by
   decide
 
 theorem sample_fish_timeout_trace :
     let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 100 10)
-    let s2 := fishStepTotal sampleFishConfig s1 .fishBite
+    let s2 := fishStepTotal sampleFishConfig s1 (.fishBite .resting)
     let s3 := fishStepTotal sampleFishConfig s2 (.tickTimer 10)
     s3.phase = .failed ∧ s3.timer = 0 := by
   decide
@@ -190,14 +234,19 @@ theorem sample_fish_cancel_and_absorbing :
     let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 100 20)
     let s2 := fishStepTotal sampleFishConfig s1 .cancel
     s2.phase = .cancelled ∧
-      fishStep sampleFishConfig s2 .fishBite = none ∧
-      fishStepTotal sampleFishConfig s2 .fishBite = s2 := by
+      fishStep sampleFishConfig s2 (.fishBite .resting) = none ∧
+      fishStepTotal sampleFishConfig s2 (.fishBite .resting) = s2 := by
   decide
 
 theorem sample_fish_finish_before_zero_hp_rejected :
     let s1 := fishStepTotal sampleFishConfig sampleFishIdle (.startCast 100 20)
-    let s2 := fishStepTotal sampleFishConfig s1 .fishBite
+    let s2 := fishStepTotal sampleFishConfig s1 (.fishBite .resting)
     fishStep sampleFishConfig s2 .finish = none := by
+  decide
+
+theorem sample_fish_cast_disallowed_rejected :
+    fishStep sampleFishConfig { sampleFishIdle with inWater := false }
+      (.startCast 60 30) = none := by
   decide
 
 /-! ### Dimensional Rift FSM invariants -/

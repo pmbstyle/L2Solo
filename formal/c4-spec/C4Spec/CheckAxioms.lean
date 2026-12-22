@@ -3,9 +3,6 @@ import C4Spec.Proofs.Modifiers
 import C4Spec.Proofs.Olympiad
 import C4Spec.Proofs.FishingRift
 import C4Spec.Proofs.RelogSession
-import C4Spec.Olympiad
-import C4Spec.FishingRift
-import C4Spec.RelogSession
 import C4Spec.Proofs.Aggro
 import C4Spec.Proofs.BridgeKernels
 import C4Spec.Proofs.Clan
@@ -5589,7 +5586,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_no_arbitrage
 #print axioms C4Spec.FlagshipProperties.npc_roundtrip_strict_sink
 #print axioms C4Spec.FlagshipProperties.trade_settlement_conserves
--- Olympiad FSM (43 theorems in C4Spec/Proofs/Olympiad.lean)
+-- Olympiad FSM (40 theorems in C4Spec/Proofs/Olympiad.lean)
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_zero_divisor
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_eq_social
 #print axioms C4Spec.Proofs.Olympiad.stakeTransfer_le_loser
@@ -5600,9 +5597,6 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_conserves_under_cap
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_no_creation
 #print axioms C4Spec.Proofs.Olympiad.applyStakeUpdate_matches_social
-#print axioms C4Spec.Proofs.Olympiad.penaltyDeduct_le_points
-#print axioms C4Spec.Proofs.Olympiad.penaltyDeduct_floor_zero
-#print axioms C4Spec.Proofs.Olympiad.penaltyDeduct_exact
 #print axioms C4Spec.Proofs.Olympiad.canRegister_iff
 #print axioms C4Spec.Proofs.Olympiad.canRegister_non_noblesse_false
 #print axioms C4Spec.Proofs.Olympiad.canRegister_window_closed_false
@@ -5633,18 +5627,21 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Olympiad.sample_five_matches_hero_eligible
 #print axioms C4Spec.Proofs.Olympiad.sample_resetPeriod_resets_stats
 #print axioms C4Spec.Proofs.Olympiad.sample_hero_selection_unique_and_tie_empty
--- Fishing & Dimensional Rift FSMs (22 theorems in C4Spec/Proofs/FishingRift.lean)
+-- Fishing & Dimensional Rift FSMs (25 theorems in C4Spec/Proofs/FishingRift.lean)
 #print axioms C4Spec.Proofs.FishingRift.fishStep_terminal_none
 #print axioms C4Spec.Proofs.FishingRift.fishStepTotal_terminal_id
+#print axioms C4Spec.Proofs.FishingRift.applyFishAction_preserves_wellFormed
 #print axioms C4Spec.Proofs.FishingRift.fishStep_preserves_wellFormed
 #print axioms C4Spec.Proofs.FishingRift.fishStep_finish_won_iff
 #print axioms C4Spec.Proofs.FishingRift.fishStep_timeout_fails
-#print axioms C4Spec.Proofs.FishingRift.fishStep_broken_line_fails
+#print axioms C4Spec.Proofs.FishingRift.fishStep_wrong_phase_breaks_line
+#print axioms C4Spec.Proofs.FishingRift.fishStep_startCast_requires_castAllowed
 #print axioms C4Spec.Proofs.FishingRift.sample_fish_win_trace
-#print axioms C4Spec.Proofs.FishingRift.sample_fish_broken_line_trace
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_wrong_phase_breaks_line_trace
 #print axioms C4Spec.Proofs.FishingRift.sample_fish_timeout_trace
 #print axioms C4Spec.Proofs.FishingRift.sample_fish_cancel_and_absorbing
 #print axioms C4Spec.Proofs.FishingRift.sample_fish_finish_before_zero_hp_rejected
+#print axioms C4Spec.Proofs.FishingRift.sample_fish_cast_disallowed_rejected
 #print axioms C4Spec.Proofs.FishingRift.riftStep_preserves_wellFormed
 #print axioms C4Spec.Proofs.FishingRift.riftStep_enter_consumes_fragments
 #print axioms C4Spec.Proofs.FishingRift.riftStep_fragments_nonincreasing

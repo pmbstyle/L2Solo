@@ -16,11 +16,12 @@ theorem stakeTransfer_zero_divisor (w l : Nat) :
   unfold stakeTransfer
   simp
 
-theorem stakeTransfer_eq_social (p : OlympiadParams) (hDiv : 0 < p.winTransferDivisor)
-    (w l : Nat) :
+theorem stakeTransfer_eq_social (p : OlympiadParams) (w l : Nat) :
     stakeTransfer p.winTransferDivisor w l = olympiadPointTransfer p w l := by
   unfold stakeTransfer olympiadPointTransfer
-  simp [Nat.ne_of_gt hDiv]
+  by_cases h : p.winTransferDivisor = 0
+  · simp [h]
+  · simp [h]
 
 theorem stakeTransfer_le_loser (divisor w l : Nat) :
     stakeTransfer divisor w l ≤ l := by
@@ -69,30 +70,13 @@ theorem applyStakeUpdate_no_creation (divisor w l cap : Nat) :
     Nat.min_le_right _ _
   omega
 
-theorem applyStakeUpdate_matches_social (p : OlympiadParams) (hDiv : 0 < p.winTransferDivisor)
+theorem applyStakeUpdate_matches_social (p : OlympiadParams)
     (w l cap : Nat) (hCap : w + olympiadPointTransfer p w l ≤ cap) :
     applyStakeUpdate p.winTransferDivisor w l cap = olympiadApplyPointTransfer p w l := by
   unfold applyStakeUpdate olympiadApplyPointTransfer
   dsimp only
-  rw [stakeTransfer_eq_social p hDiv w l]
+  rw [stakeTransfer_eq_social p w l]
   rw [Nat.min_eq_right hCap]
-
-theorem penaltyDeduct_le_points (pts penalty : Nat) :
-    penaltyDeduct pts penalty ≤ pts := by
-  unfold penaltyDeduct
-  exact Nat.sub_le pts _
-
-theorem penaltyDeduct_floor_zero (pts penalty : Nat) (h : pts ≤ penalty) :
-    penaltyDeduct pts penalty = 0 := by
-  unfold penaltyDeduct
-  rw [Nat.min_eq_left h]
-  omega
-
-theorem penaltyDeduct_exact (pts penalty : Nat) (h : penalty ≤ pts) :
-    penaltyDeduct pts penalty + penalty = pts := by
-  unfold penaltyDeduct
-  rw [Nat.min_eq_right h]
-  omega
 
 /-! ### Noblesse and eligibility guards -/
 
@@ -163,9 +147,9 @@ theorem settleMatch_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState
   · cases hSettle
 
 theorem olyStep_forfeit_eq_matchFinish (p : OlympiadParams) (st : OlyState)
-    (isA : Bool) (penalty : Nat)
+    (isA : Bool)
     (hPhase : if isA then st.a.phase = .inMatch else st.b.phase = .inMatch) :
-    olyStep p st (.withdraw isA penalty) = olyStep p st (.matchFinish (!isA)) := by
+    olyStep p st (.withdraw isA) = olyStep p st (.matchFinish (!isA)) := by
   cases isA with
   | true =>
     simp only [↓reduceIte] at hPhase
@@ -175,13 +159,13 @@ theorem olyStep_forfeit_eq_matchFinish (p : OlympiadParams) (st : OlyState)
     simp [olyStep, hPhase]
 
 theorem olyStep_forfeit_conserves_under_cap (p : OlympiadParams) (st st' : OlyState)
-    (isA : Bool) (penalty : Nat)
+    (isA : Bool)
     (hPhase : if isA then st.a.phase = .inMatch else st.b.phase = .inMatch)
     (hCap : if isA then
         st.b.points + stakeTransfer p.winTransferDivisor st.b.points st.a.points ≤ st.maxPoints
       else
         st.a.points + stakeTransfer p.winTransferDivisor st.a.points st.b.points ≤ st.maxPoints)
-    (hStep : olyStep p st (.withdraw isA penalty) = some st') :
+    (hStep : olyStep p st (.withdraw isA) = some st') :
     st'.a.points + st'.b.points = st.a.points + st.b.points ∧
       st'.a.matchCount = st.a.matchCount + 1 ∧
       st'.b.matchCount = st.b.matchCount + 1 ∧
@@ -190,7 +174,7 @@ theorem olyStep_forfeit_conserves_under_cap (p : OlympiadParams) (st st' : OlySt
       st'.matchActive = false ∧
       st'.a.phase = .finished ∧
       st'.b.phase = .finished := by
-  rw [olyStep_forfeit_eq_matchFinish p st isA penalty hPhase] at hStep
+  rw [olyStep_forfeit_eq_matchFinish p st isA hPhase] at hStep
   cases isA with
   | true =>
     simp only [Bool.not_true] at hStep
@@ -254,7 +238,7 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
         cases this.2
       · intro hM
         cases hM.2
-  | withdraw isA penalty =>
+  | withdraw isA =>
     cases isA with
     | true =>
       unfold olyStep at hStep
@@ -325,8 +309,8 @@ theorem olyStep_preserves_wellFormed (p : OlympiadParams) (st st' : OlyState)
     simp [olyStep] at hStep
     rcases hStep with ⟨_, hEq⟩
     subst hEq
-    refine ⟨Nat.min_le_left _ _, Nat.min_le_left _ _, ?_⟩
-    simp [resetContestant]
+    refine ⟨Nat.zero_le _, Nat.zero_le _, ?_⟩
+    simp [resetContestant, olympiadSeasonReset]
 
 theorem olyStep_returnToIdle_preserves_stats (p : OlympiadParams) (st st' : OlyState)
     (isA : Bool) (hStep : olyStep p st (.returnToIdle isA) = some st') :
@@ -374,13 +358,16 @@ theorem olyStep_resetPeriod_increments (p : OlympiadParams) (st st' : OlyState)
     (hStep : olyStep p st .resetPeriod = some st') :
     st'.period = st.period + 1 ∧
       st'.matchActive = false ∧
+      st'.a.points = 0 ∧ st'.b.points = 0 ∧
       st'.a.matchCount = 0 ∧ st'.b.matchCount = 0 ∧
+      st'.a.wins = 0 ∧ st'.b.wins = 0 ∧
+      st'.a.losses = 0 ∧ st'.b.losses = 0 ∧
       st'.a.previousPoints = st.a.points ∧
       st'.b.previousPoints = st.b.points := by
   simp [olyStep] at hStep
   rcases hStep with ⟨_, hEq⟩
   subst hEq
-  simp [resetContestant]
+  simp [resetContestant, olympiadSeasonReset]
 
 /-! ### Hero status selection invariants -/
 
@@ -518,7 +505,7 @@ theorem sample_matchStart_single_registered_rejected :
 
 theorem sample_withdraw_registered_zero_penalty :
     let s1 := olyStepTotal olympiadDefaultParams sampleInitState (.register true)
-    let s2 := olyStepTotal olympiadDefaultParams s1 (.withdraw true 50)
+    let s2 := olyStepTotal olympiadDefaultParams s1 (.withdraw true)
     s2.a.phase = .idle ∧ s2.a.points = 18 := by
   decide
 
@@ -526,9 +513,9 @@ theorem sample_withdraw_inMatch_settles_forfeit :
     let s1 := olyStepTotal olympiadDefaultParams sampleInitState (.register true)
     let s2 := olyStepTotal olympiadDefaultParams s1 (.register false)
     let s3 := olyStepTotal olympiadDefaultParams s2 .matchStart
-    let s4 := olyStepTotal olympiadDefaultParams s3 (.withdraw true 999)
+    let s4 := olyStepTotal olympiadDefaultParams s3 (.withdraw true)
     -- `a` starts at 18, `b` at 15: stakeTransfer 3 15 18 = min 5 6 = 5.
-    -- In-match forfeit ignores arbitrary penalty 999 and credits `b` with win + transfer.
+    -- In-match forfeit credits `b` with win + transfer and `a` with loss.
     s4.matchActive = false ∧
       s4.a.phase = .finished ∧ s4.b.phase = .finished ∧
       s4.a.points = 13 ∧ s4.b.points = 20 ∧
@@ -601,8 +588,10 @@ theorem sample_resetPeriod_resets_stats :
     let s3 := olyStepTotal olympiadDefaultParams s2 .matchStart
     let s4 := olyStepTotal olympiadDefaultParams s3 (.matchFinish true)
     let s5 := olyStepTotal olympiadDefaultParams s4 .resetPeriod
-    s5.period = 2 ∧ s5.a.previousPoints = 23 ∧ s5.a.points = 18 ∧
-      s5.a.matchCount = 0 ∧ s5.b.previousPoints = 10 ∧ s5.b.points = 18 := by
+    s5.period = 2 ∧ s5.a.previousPoints = 23 ∧ s5.a.points = 0 ∧
+      s5.a.matchCount = 0 ∧ s5.a.wins = 0 ∧ s5.a.losses = 0 ∧
+      s5.b.previousPoints = 10 ∧ s5.b.points = 0 ∧
+      s5.b.matchCount = 0 ∧ s5.b.wins = 0 ∧ s5.b.losses = 0 := by
   decide
 
 theorem sample_hero_selection_unique_and_tie_empty :
