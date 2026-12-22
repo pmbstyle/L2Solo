@@ -273,7 +273,7 @@ impl NativeGeodata {
         if !origin_loaded && !in_virtual {
             return Some((x, y, z));
         }
-        if origin_loaded && !in_virtual && self.is_walkable_stand_point(x, y, z) {
+        if origin_loaded && !in_virtual && self.world.stand_point_walkable(x, y, z, 128) == Some(true) {
             let fz = self.world.floor_z(x, y, z).unwrap_or(z);
             return Some((x, y, fz));
         }

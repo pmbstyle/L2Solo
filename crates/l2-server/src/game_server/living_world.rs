@@ -677,6 +677,63 @@ fn next_geodata_segment_target(from: (i32, i32, i32), goal: (i32, i32, i32)) -> 
     )
 }
 
+/// Advances one gate step when a bot is already standing at a snapped gate
+/// waypoint (within `nearest_walkable_point` diagonal radius + A* `goal_radius`
+/// = `229u`, bounded at `240u`) so snapped gate waypoints never stall behind
+/// `town_nav`'s tighter unsnapped gate-advancement radii (`80u` / `140u`).
+fn next_gate_step_after_snapped(cur: (i32, i32, i32), goal: (i32, i32, i32)) -> Option<(i32, i32, i32)> {
+    use l2_bot_ops_core::town_nav::{self, FastRouteStep, Loc};
+    use l2_bot_travel_core::travel_ways;
+
+    const SNAP_ADVANCE_RADIUS: f64 = 240.0;
+    let from_loc = Loc::new(f64::from(cur.0), f64::from(cur.1), f64::from(cur.2));
+    let goal_loc = Loc::new(f64::from(goal.0), f64::from(goal.1), f64::from(goal.2));
+    let (town_idx, entering) = match town_nav::route_step_fast(from_loc, goal_loc) {
+        FastRouteStep::NeedExitGate(fi) => (fi, false),
+        FastRouteStep::NeedEntryGate(ti) => (ti, true),
+        _ => return None,
+    };
+    let town_name = town_nav::TOWNS.get(town_idx)?.name;
+    let gate_idx = travel_ways::best_gate_idx(
+        town_name,
+        from_loc.loc_x,
+        from_loc.loc_y,
+        goal_loc.loc_x,
+        goal_loc.loc_y,
+        entering,
+    );
+    if gate_idx < 0 {
+        return None;
+    }
+    let spec = travel_ways::gates_for(town_name).get(gate_idx as usize)?;
+    let ordered = if entering {
+        [spec.outside, spec.passage, spec.inside]
+    } else {
+        [spec.inside, spec.passage, spec.outside]
+    };
+    // Match the closest gate waypoint within SNAP_ADVANCE_RADIUS and return the
+    // strictly following step (or `goal` after the final step of the gate).
+    let mut matched: Option<(usize, f64)> = None;
+    for (i, pt) in ordered.iter().enumerate() {
+        let d = flat_dist(from_loc.loc_x, from_loc.loc_y, pt[0], pt[1]);
+        if d <= SNAP_ADVANCE_RADIUS && matched.is_none_or(|(_, best)| d < best) {
+            matched = Some((i, d));
+        }
+    }
+    let (step_idx, _) = matched?;
+    let next = if step_idx + 1 < ordered.len() {
+        let p = ordered[step_idx + 1];
+        (p[0].round() as i32, p[1].round() as i32, p[2].round() as i32)
+    } else {
+        goal
+    };
+    if flat_dist(f64::from(cur.0), f64::from(cur.1), f64::from(next.0), f64::from(next.1)) > 48.0 {
+        Some(next)
+    } else {
+        None
+    }
+}
+
 fn check_bot_segment_with_world(
     geo_world: &l2_geodata_core::GeodataWorld,
     available_regions: &HashSet<(i32, i32)>,
@@ -2624,7 +2681,7 @@ impl LivingWorld {
                             bot.move_ends_ms = now_ms;
                             reset_move_progress(bot, now_ms);
                         }
-                        if region_loaded {
+                        if region_loaded || !self.available_geo_regions.contains(&key) {
                             bot.needs_geo_snap = false;
                         }
                     }
@@ -3772,6 +3829,24 @@ impl LivingWorld {
                                 f64::from(pts[0].1),
                             ) <= 48.0;
                         if non_progressing {
+                            if let Some(next_gate) = next_gate_step_after_snapped(cur, goal) {
+                                let clear = gw.is_none_or(|w| {
+                                    check_bot_segment_with_world(w, avail, loaded, cur, next_gate)
+                                        == SegmentCheck::Clear
+                                });
+                                if clear {
+                                    self.geo_failed_until.remove(&bot_id);
+                                    bot.target_x = next_gate.0;
+                                    bot.target_y = next_gate.1;
+                                    bot.target_z = next_gate.2;
+                                    bot.route.clear();
+                                    if next_gate != goal {
+                                        bot.route.push(goal);
+                                    }
+                                    start_bot_leg(bot, now_ms);
+                                    continue;
+                                }
+                            }
                             self.geo_failed_until.insert(
                                 bot_id,
                                 (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)),
@@ -3821,6 +3896,22 @@ impl LivingWorld {
                                 f64::from(leg_target.1),
                             ) <= 48.0;
                         if non_progressing {
+                            if let Some(next_gate) = next_gate_step_after_snapped(cur, goal) {
+                                if check_bot_segment_with_world(w, avail, loaded, cur, next_gate)
+                                    == SegmentCheck::Clear
+                                {
+                                    self.geo_failed_until.remove(&bot_id);
+                                    bot.target_x = next_gate.0;
+                                    bot.target_y = next_gate.1;
+                                    bot.target_z = next_gate.2;
+                                    bot.route.clear();
+                                    if next_gate != goal {
+                                        bot.route.push(goal);
+                                    }
+                                    start_bot_leg(bot, now_ms);
+                                    continue;
+                                }
+                            }
                             self.geo_failed_until.insert(
                                 bot_id,
                                 (goal, now_ms.saturating_add(GEODATA_RETRY_BACKOFF_MS)),
@@ -7215,5 +7306,44 @@ mod tests {
             "non-progressing empty segmented route must apply backoff"
         );
         assert_eq!(living.bots[0].move_ends_ms, 10_000);
+
+        // 5. Snapped gate.passage outside unsnapped GATE_PASSAGE_REACHED (80u)
+        //    advances strictly to gate.outside on non_progressing instead of stranding.
+        let mut gate_bot = cold_progress_bot(40, 40.0, 100.0, 10.0);
+        gate_bot.id = 2;
+        gate_bot.phase = "hot".to_string();
+        gate_bot.activity = "hunting".to_string();
+        // Giran NW gate: inside=(81599, 152634), passage=(81599, 152826), outside=(81599, 153018).
+        // Place bot 93u south of gate.passage (81599, 152733) — outside 80u unsnapped radius,
+        // inside 240u snap-advance radius.
+        gate_bot.loc_x = 81_599;
+        gate_bot.loc_y = 152_733;
+        gate_bot.loc_z = -3_528;
+        let far_nw = (81_599, 165_000, -3_528);
+        gate_bot.target_x = far_nw.0;
+        gate_bot.target_y = far_nw.1;
+        gate_bot.target_z = far_nw.2;
+        living.bots.push(gate_bot);
+        living.by_id.insert(2, 1);
+        res_tx
+            .send(GeodataResult {
+                target: GeodataTarget::Bot { bot_id: 2, goal: far_nw },
+                route: Some(vec![]),
+                missing_regions: Vec::new(),
+                segment_to: Some((81_599, 152_745, -3_528)), // <=48u from cur -> non_progressing
+            })
+            .unwrap();
+        living.drain_geodata_results();
+        assert!(
+            !living.geo_failed_until.contains_key(&2),
+            "snapped gate.passage must advance to gate.outside instead of backing off"
+        );
+        assert_eq!(
+            (living.bots[1].target_x, living.bots[1].target_y),
+            (81_599, 153_018),
+            "must advance strictly to Giran NW gate.outside"
+        );
+        assert_eq!(living.bots[1].route, vec![far_nw]);
+        assert!(living.bots[1].move_ends_ms > 10_000);
     }
 }
