@@ -63,7 +63,7 @@ pub(super) fn reflect_dam_for_entity(state: &WorldState, entity_id: u32, now_ms:
             return base.max(active).max(0.0);
         }
     }
-    if let Some(pct) = super::bot_visibility::bot_reflect_dam(state, entity_id) {
+    if let Some(pct) = super::bots::bot_reflect_dam(state, entity_id) {
         return pct;
     }
     state
@@ -251,8 +251,8 @@ fn apply_damage_inner(
     if super::siege::is_castle_door_id(state, target_id) {
         return super::siege::apply_damage_to_door(state, attacker_id, target_id, damage, outbound);
     }
-    if super::bot_visibility::is_bot_id(state, target_id) {
-        return super::bot_visibility::apply_damage_to_bot(
+    if super::bots::is_bot_id(state, target_id) {
+        return super::bots::apply_damage_to_bot(
             state, attacker_id, target_id, damage, now_ms, outbound, refresh,
         );
     }
@@ -1270,7 +1270,7 @@ impl GameRuntime {
                 .sessions
                 .get(&conn_id)
                 .is_some_and(|s| s.known_bots.contains(&i64::from(target_id)))
-            && super::bot_visibility::is_bot_id(state, target_u32);
+            && super::bots::is_bot_id(state, target_u32);
         // Validate target exists as a visible, living, attackable NPC, door, bot, or arena opponent.
         let target_info = if target_is_arena_opp {
             super::arena::opponent_attack_target(state, target_u32)
@@ -1303,12 +1303,12 @@ impl GameRuntime {
             }
         } else if target_is_bot {
             let attackable = ctrl
-                || super::bot_visibility::bot_relation_attackable(
+                || super::bots::bot_relation_attackable(
                     state,
                     viewer_clan,
                     i64::from(target_id),
                 );
-            super::bot_visibility::bot_attack_target(state, target_u32)
+            super::bots::bot_attack_target(state, target_u32)
                 .map(|(dead, radius, x, y, z)| (attackable, dead, radius, x, y, z))
         } else {
             (|| {
@@ -1495,7 +1495,7 @@ fn begin_player_approach(
         return;
     };
     let (tx, ty, tz, target_radius) = if let Some(tsnap) = state.hot_world.get_entity(target_id) {
-        let Some(r) = super::bot_visibility::approach_target_radius(state, target_id) else {
+        let Some(r) = super::bots::approach_target_radius(state, target_id) else {
             return;
         };
         (f64::from(tsnap.x), f64::from(tsnap.y), f64::from(tsnap.z), r)
@@ -1704,7 +1704,7 @@ pub(super) fn start_player_melee_swing(
                 reflect_pct: 0.0,
             },
         )
-    } else if let Some(bot) = super::bot_visibility::bot_melee_target(state, target_id) {
+    } else if let Some(bot) = super::bots::bot_melee_target(state, target_id) {
         (
             bot.dead,
             bot.head,
@@ -1874,10 +1874,10 @@ pub(super) fn start_player_melee_swing(
                 let cy = f64::from(csnap.y);
                 let cz = f64::from(csnap.z);
                 let cand_radius = if let Some(bot) =
-                    super::bot_visibility::bot_melee_target(state, cand_id)
+                    super::bots::bot_melee_target(state, cand_id)
                 {
                     if bot.dead
-                        || !super::bot_visibility::bot_relation_attackable(
+                        || !super::bots::bot_relation_attackable(
                             state,
                             viewer_clan,
                             i64::from(cand_id),
@@ -1890,7 +1890,7 @@ pub(super) fn start_player_melee_swing(
                     {
                         continue;
                     }
-                    super::bot_visibility::bot_skill_target(state, cand_id)
+                    super::bots::bot_skill_target(state, cand_id)
                         .map(|(_, _, _, r)| r)
                         .unwrap_or(10.0)
                 } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
@@ -1934,7 +1934,7 @@ pub(super) fn start_player_melee_swing(
                     continue;
                 };
                 let (cand_head, cand_defender) = if let Some(bot) =
-                    super::bot_visibility::bot_melee_target(state, cand_id)
+                    super::bots::bot_melee_target(state, cand_id)
                 {
                     (
                         bot.head,
@@ -2046,7 +2046,7 @@ pub(super) fn start_player_melee_swing(
     let extra_bot_targets: Vec<u32> = extra_pending
         .iter()
         .map(|h| h.target_id)
-        .filter(|&id| super::bot_visibility::is_bot_id(state, id))
+        .filter(|&id| super::bots::is_bot_id(state, id))
         .collect();
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.auto_target_id = Some(target_id);
@@ -2522,7 +2522,7 @@ fn tick_player_combat(
             }
         } else if let Some((tx, ty, t_dead, t_radius)) =
             super::arena::opponent_approach_info(state, approach.target_id)
-                .or_else(|| super::bot_visibility::approach_target_info(state, approach.target_id))
+                .or_else(|| super::bots::approach_target_info(state, approach.target_id))
                 .or_else(|| {
                     state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
                         Some((
@@ -2656,7 +2656,7 @@ fn tick_player_combat(
                 }
                 let target_is_arena_opp_hit = super::arena::is_arena_opponent(state, hit.target_id);
                 let target_is_door_hit = super::siege::is_castle_door_id(state, hit.target_id);
-                let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
+                let target_is_bot_hit = super::bots::is_bot_id(state, hit.target_id);
                 let target_ok = if target_is_door_hit {
                     let viewer_clan = state
                         .sessions
@@ -2687,7 +2687,7 @@ fn tick_player_combat(
                             && if target_is_arena_opp_hit {
                                 super::arena::opponent_alive(state, hit.target_id)
                             } else if target_is_bot_hit {
-                                super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
+                                super::bots::bot_alive_for_combat(state, hit.target_id)
                             } else {
                                 state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
                             }
@@ -2839,7 +2839,7 @@ fn tick_player_combat(
                     }
                 } else if target_is_bot_hit {
                     // A missed/0-dmg swing still pulls the bot into retaliation.
-                    super::bot_visibility::notify_bot_attacked(state, hit.target_id, player_id);
+                    super::bots::notify_bot_attacked(state, hit.target_id, player_id);
                 } else if state
                     .npc_world
                     .npcs
@@ -2912,8 +2912,8 @@ fn tick_player_combat(
                 let next_target_info = if super::arena::is_arena_opponent(state, next_target_id) {
                     super::arena::opponent_approach_info(state, next_target_id)
                         .map(|(s, d, r)| (f64::from(s.x), f64::from(s.y), d, r))
-                } else if super::bot_visibility::is_bot_id(state, next_target_id) {
-                    super::bot_visibility::approach_target_info(state, next_target_id)
+                } else if super::bots::is_bot_id(state, next_target_id) {
+                    super::bots::approach_target_info(state, next_target_id)
                         .map(|(s, d, r)| (f64::from(s.x), f64::from(s.y), d, r))
                 } else if super::siege::is_castle_door_id(state, next_target_id) {
                     let viewer_clan = state

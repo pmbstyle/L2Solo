@@ -91,13 +91,14 @@ fn entity_in_giran_arena(state: &WorldState, entity_id: u32) -> bool {
     })
 }
 
+#[cfg(all(test, feature = "bots"))]
 fn bot_clan_at_war_from(
-    clans: &[super::living_world::SimClan],
+    clans: &[super::bots::living_world::SimClan],
     player_clan_wars: &std::collections::HashSet<(i64, i64)>,
     viewer_clan: i64,
     bot_clan_id: i64,
 ) -> bool {
-    let (out_war, in_war) = super::bot_visibility::bot_clan_war_directions(
+    let (out_war, in_war) = super::bots::bot_visibility::bot_clan_war_directions(
         clans,
         player_clan_wars,
         viewer_clan,
@@ -106,13 +107,11 @@ fn bot_clan_at_war_from(
     out_war && in_war
 }
 
+#[cfg_attr(not(feature = "bots"), allow(dead_code))]
 fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
-    bot_clan_at_war_from(
-        &state.sim.living.clans,
-        &state.sim.player_clan_wars,
-        viewer_clan,
-        bot_clan_id,
-    )
+    let (out_war, in_war) =
+        super::bots::bot_clan_war_directions(state, viewer_clan, bot_clan_id);
+    out_war && in_war
 }
 
 /// Returns `true` when both actors share a command channel (non-hostile).
@@ -160,7 +159,7 @@ pub(super) fn refuse_same_cc_attack(
 /// targets; native has no hot-bot siege-enemy classification, so declarations
 /// of clan war do not suppress the flag.
 fn bot_attack_flags_attacker(state: &WorldState, _viewer_clan: i64, bot_id: i64) -> bool {
-    flags_attacker(super::bot_visibility::bot_view_karma(state, bot_id))
+    flags_attacker(super::bots::bot_view_karma(state, bot_id))
 }
 
 /// Rebuilds and broadcasts the actor's `UserInfo` (self), `CharInfo` (viewers)
@@ -224,7 +223,7 @@ pub(super) fn mark_attack_on_bot(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let target_i64 = i64::from(target_id);
-    if !super::bot_visibility::is_bot_id(state, target_id) {
+    if !super::bots::is_bot_id(state, target_id) {
         return;
     }
     let (can_interact, suppress) = super::arena::check_arena_interaction(state, player_id, target_id);
@@ -318,6 +317,7 @@ pub(super) fn clear_pvp_flag_on_death(
 
 /// Applies `PvpRules.killOutcome` / `tallyAfterKill` when a player kills a
 /// bot: PvP/PK count and karma are persisted and broadcast to viewers.
+#[cfg_attr(not(feature = "bots"), allow(dead_code))]
 pub(super) fn on_bot_killed(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -355,12 +355,12 @@ pub(super) fn on_bot_killed(
     if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {
         return;
     }
-    let Some(&idx) = state.sim.living.by_id.get(&bot_i64) else {
+    let Some((bot_level, bot_clan_id)) =
+        super::bots::bot_level_and_clan(&state.sim.living, bot_i64)
+    else {
         return;
     };
-    let bot_level = state.sim.living.bots[idx].level;
-    let bot_clan_id = state.sim.living.bots[idx].clan_id;
-    let bot_karma = super::bot_visibility::bot_view_karma(state, bot_i64);
+    let bot_karma = super::bots::bot_view_karma(state, bot_i64);
     let mutual_war = bot_clan_at_war(state, viewer_clan, bot_clan_id);
     let outcome = kill_outcome(actor_karma, bot_karma, false, mutual_war, true);
     if outcome == KillOutcome::None {
@@ -422,9 +422,10 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "bots")]
     #[test]
     fn bot_clan_at_war_requires_mutual_war_including_player_clan_wars() {
-        let mut clans = vec![super::living_world::SimClan {
+        let mut clans = vec![super::bots::living_world::SimClan {
             id: 20,
             name: "headless-clan-bot".to_string(),
             level: 3,

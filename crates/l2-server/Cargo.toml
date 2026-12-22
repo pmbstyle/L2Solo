@@ -12,25 +12,41 @@ path = "src/lib.rs"
 name = "l2-server"
 path = "src/main.rs"
 
+[features]
+default = ["bots"]
+bots = [
+    "dep:l2-bot-ai-core",
+    "dep:l2-bot-economy-core",
+    "dep:l2-bot-ops-core",
+    "dep:l2-bot-party-core",
+    "dep:l2-bot-policy-core",
+    "dep:l2-bot-population-core",
+    "dep:l2-bot-travel-core",
+    "dep:l2-cold-resolver-core",
+    "dep:l2-population-state-core",
+    "dep:l2-spot-eval-core",
+    "dep:l2-wish-core",
+]
+
 [dependencies]
 l2-c4-protocol = { path = "../l2-c4-protocol" }
-l2-bot-ai-core = { path = "../l2-bot-ai-core" }
-l2-bot-economy-core = { path = "../l2-bot-economy-core" }
-l2-bot-ops-core = { path = "../l2-bot-ops-core" }
-l2-bot-party-core = { path = "../l2-bot-party-core" }
-l2-bot-population-core = { path = "../l2-bot-population-core" }
+l2-bot-ai-core = { path = "../l2-bot-ai-core", optional = true }
+l2-bot-economy-core = { path = "../l2-bot-economy-core", optional = true }
+l2-bot-ops-core = { path = "../l2-bot-ops-core", optional = true }
+l2-bot-party-core = { path = "../l2-bot-party-core", optional = true }
+l2-bot-population-core = { path = "../l2-bot-population-core", optional = true }
 l2-party-core = { path = "../l2-party-core" }
-l2-bot-policy-core = { path = "../l2-bot-policy-core" }
-l2-bot-travel-core = { path = "../l2-bot-travel-core" }
+l2-bot-policy-core = { path = "../l2-bot-policy-core", optional = true }
+l2-bot-travel-core = { path = "../l2-bot-travel-core", optional = true }
 l2-clan-core = { path = "../l2-clan-core" }
-l2-cold-resolver-core = { path = "../l2-cold-resolver-core" }
+l2-cold-resolver-core = { path = "../l2-cold-resolver-core", optional = true }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
 l2-geodata-core = { path = "../l2-geodata-core" }
-l2-population-state-core = { path = "../l2-population-state-core" }
+l2-population-state-core = { path = "../l2-population-state-core", optional = true }
 l2-siege-core = { path = "../l2-siege-core" }
-l2-spot-eval-core = { path = "../l2-spot-eval-core" }
+l2-spot-eval-core = { path = "../l2-spot-eval-core", optional = true }
 l2-trade-core = { path = "../l2-trade-core" }
-l2-wish-core = { path = "../l2-wish-core" }
+l2-wish-core = { path = "../l2-wish-core", optional = true }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
 l2-progression-verified = { path = "../l2-progression-verified" }

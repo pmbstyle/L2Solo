@@ -30,7 +30,7 @@ use crate::data_loader::LoadedWorldData;
 use crate::persistence::{AddItemSpec, CharacterRecord, ItemRecord, WorldStore};
 
 use super::living_world::{BotState, LivingWorld, SimClan};
-use super::*;
+use crate::game_server::*;
 
 /// Extra distance beyond the AoI radius where a bot is kept hot, so a player
 /// walking toward a bot receives its CharInfo the moment it enters the view.
@@ -51,7 +51,7 @@ const SYSMSG_S1_S2: i32 = 614;
 
 /// What a player `Action` click on a visible bot should do next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BotClick {
+pub(in crate::game_server) enum BotClick {
     Selected,
     Attack,
     StoreOpened,
@@ -61,7 +61,7 @@ pub(super) enum BotClick {
 /// Visibility state owned by `LivingWorld` so no existing `WorldState`
 /// construction sites (tests included) need new fields.
 #[derive(Default)]
-pub(super) struct BotVisibility {
+pub(in crate::game_server) struct BotVisibility {
     /// Bots currently registered in `hot_world` + `aoi_grid` because a player
     /// is near them. This map is the authoritative tracked-bot set.
     tracked: HashMap<i64, BotTrack>,
@@ -180,7 +180,7 @@ struct BotRetaliation {
 
 /// Melee defender view of a bot target for the player combat path.
 #[derive(Clone, Copy)]
-pub(super) struct BotMeleeTarget {
+pub(in crate::game_server) struct BotMeleeTarget {
     pub dead: bool,
     pub p_def: f64,
     pub evasion: f64,
@@ -583,7 +583,7 @@ pub(super) fn broadcast_bot_packet(
 }
 
 #[cfg(test)]
-pub(super) fn seed_bot_with_tracked_cp_for_test(
+pub(in crate::game_server) fn seed_bot_with_tracked_cp_for_test(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     bot_id: u32,
@@ -637,7 +637,7 @@ pub(super) fn seed_bot_with_tracked_cp_for_test(
     );
 }
 
-pub(super) fn bot_tracked_cp(state: &WorldState, bot_id: i64) -> Option<f64> {
+pub(in crate::game_server) fn bot_tracked_cp(state: &WorldState, bot_id: i64) -> Option<f64> {
     state
         .sim
         .living
@@ -711,7 +711,7 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
 
 /// Returns `(out_war, in_war)` between `viewer_clan_id` and `bot_clan_id`
 /// across both bot `SimClan::at_war_with` and `WorldSim::player_clan_wars`.
-pub(super) fn bot_clan_war_directions(
+pub(in crate::game_server) fn bot_clan_war_directions(
     clans: &[SimClan],
     player_clan_wars: &HashSet<(i64, i64)>,
     viewer_clan_id: i64,
@@ -1094,8 +1094,8 @@ pub(super) fn bot_attack_target(
 
 /// Target radius for approach logic (bot first, then NPC).
 pub(super) fn approach_target_radius(state: &WorldState, target_id: u32) -> Option<f64> {
-    if super::arena::is_arena_opponent(state, target_id) {
-        return Some(super::arena::ARENA_OPPONENT_RADIUS);
+    if crate::game_server::arena::is_arena_opponent(state, target_id) {
+        return Some(crate::game_server::arena::ARENA_OPPONENT_RADIUS);
     }
     let target_i64 = i64::from(target_id);
     if is_bot_id(state, target_id) {
@@ -1304,7 +1304,7 @@ pub(super) fn apply_damage_to_bot(
         }
         if let Some((world_data, store)) = refresh {
             if attacker_playable {
-                super::pvp::on_bot_killed(
+                crate::game_server::pvp::on_bot_killed(
                     world_data, store, state, attacker_id, bot_id, outbound,
                 );
             }
@@ -1323,7 +1323,7 @@ pub(super) fn apply_damage_to_bot(
 pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
     let bot_i64 = i64::from(bot_id);
     let attacker_i64 = i64::from(attacker_player_id);
-    if !super::arena::check_arena_interaction(state, attacker_player_id, bot_id).0 {
+    if !crate::game_server::arena::check_arena_interaction(state, attacker_player_id, bot_id).0 {
         return;
     }
     if attacker_i64 == bot_i64
@@ -1420,7 +1420,7 @@ fn apply_bot_damage(
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
     if let Some((world_data, store)) = refresh {
-        super::combat::apply_damage_with_stats(
+        crate::game_server::combat::apply_damage_with_stats(
             world_data,
             store,
             state,
@@ -1431,7 +1431,7 @@ fn apply_bot_damage(
             outbound,
         )
     } else {
-        super::combat::apply_damage(state, attacker_id, target_id, damage, now_ms, outbound)
+        crate::game_server::combat::apply_damage(state, attacker_id, target_id, damage, now_ms, outbound)
     }
 }
 
@@ -1527,12 +1527,12 @@ fn tick_single_bot_retaliation(
         // Attack.prepareSkillDamage(bot, target, magic): hitModifier (target
         // elemental weakness) * C4WeaponSA.pvpMultiplier(bot, target, 'magic').
         let Some(target_terms) =
-            super::damage_modifiers::target_hit_terms(state, pending.target_id, wall_now)
+            crate::game_server::damage_modifiers::target_hit_terms(state, pending.target_id, wall_now)
         else {
             drop_retaliation(state, bot_id);
             return;
         };
-        let modifier = super::damage_modifiers::combined_damage_modifier(
+        let modifier = crate::game_server::damage_modifiers::combined_damage_modifier(
             true,
             true,
             pending.trait_kind,
@@ -1756,7 +1756,7 @@ fn tick_single_bot_retaliation(
         ax,
         ay,
         attacker_head,
-        super::stat_sources::is_game_night_now(),
+        crate::game_server::stat_sources::is_game_night_now(),
     );
     let facing = is_facing(
         ax,
@@ -1769,14 +1769,14 @@ fn tick_single_bot_retaliation(
     // Attack.prepareMeleeHit(bot, player): hitModifier(weapon/undead/race) *
     // pvpPhysDmg, since both the bot and the hot player are playable actors.
     let Some(target_terms) =
-        super::damage_modifiers::target_hit_terms(state, attacker_id, wall_now)
+        crate::game_server::damage_modifiers::target_hit_terms(state, attacker_id, wall_now)
     else {
         if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
             entry.next_action_ms = epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS);
         }
         return;
     };
-    let modifier = super::damage_modifiers::combined_damage_modifier(
+    let modifier = crate::game_server::damage_modifiers::combined_damage_modifier(
         false,
         false,
         DamageTrait::None,
@@ -1812,7 +1812,7 @@ fn tick_single_bot_retaliation(
         shield_rate: attacker_shield_rate,
         dex: attacker_dex,
         max_hp: attacker_max_hp,
-        reflect_pct: super::combat::reflect_dam_for_entity(state, attacker_id, wall_now),
+        reflect_pct: crate::game_server::combat::reflect_dam_for_entity(state, attacker_id, wall_now),
     };
     let outcome = resolve_melee_hit(
         &attacker,
@@ -1880,7 +1880,7 @@ fn tick_single_bot_retaliation(
                     .get_entity(entity)
                     .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
                 {
-                    super::combat::apply_damage_with_stats(
+                    crate::game_server::combat::apply_damage_with_stats(
                         world_data,
                         store,
                         state,
@@ -2446,7 +2446,7 @@ fn open_bot_store(
     }) else {
         return false;
     };
-    if buyer_store_type != super::private_store::PRIVATE_STORE_NONE {
+    if buyer_store_type != crate::game_server::private_store::PRIVATE_STORE_NONE {
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return true;
     }
@@ -2499,7 +2499,7 @@ fn open_bot_store(
                         .items
                         .iter()
                         .filter(|it| {
-                            super::summon::is_pet_control_item_locked(state, &st, buyer_id, it.id)
+                            crate::game_server::summon::is_pet_control_item_locked(state, &st, buyer_id, it.id)
                         })
                         .map(|it| it.id)
                         .collect();
@@ -2528,7 +2528,7 @@ fn open_bot_store(
                             kind,
                             locked.contains(&it.id),
                         )
-                        && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
+                        && !crate::game_server::olympiad::is_hero_weapon_untradeable(it.self_id)
                 });
                 let obj_id = matched.map_or(0i64, |it| it.id);
                 let wire = world_data.item_wire.get(&wanted.self_id);
@@ -2557,7 +2557,7 @@ fn open_bot_store(
             if let Some(session) = state.sessions.get_mut(&conn_id) {
                 session.active_npc_shop = None;
                 session.active_npc_sell_shop = None;
-                session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+                session.active_merchant_trade = Some(crate::game_server::private_store::ActiveMerchantTrade {
                     merchant_char_id: bot_id,
                     revision,
                     package_sale: false,
@@ -2608,7 +2608,7 @@ fn open_bot_store(
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.active_npc_shop = None;
             session.active_npc_sell_shop = None;
-            session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+            session.active_merchant_trade = Some(crate::game_server::private_store::ActiveMerchantTrade {
                 merchant_char_id: bot_id,
                 revision,
                 package_sale: afk_shop.package_sale,
@@ -2655,7 +2655,7 @@ fn open_bot_store(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.active_npc_shop = None;
         session.active_npc_sell_shop = None;
-        session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+        session.active_merchant_trade = Some(crate::game_server::private_store::ActiveMerchantTrade {
             merchant_char_id: bot_id,
             revision,
             package_sale: false,
@@ -2680,7 +2680,7 @@ pub(super) fn on_bot_private_store_buy(
     buyer_id: i64,
     buyer_max_load: f64,
     seller_id: i64,
-    trade: &super::private_store::ActiveMerchantTrade,
+    trade: &crate::game_server::private_store::ActiveMerchantTrade,
     rows_flat: &[i32],
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -2901,7 +2901,7 @@ pub(super) fn on_bot_private_store_buy(
         if all_empty {
             state.sim.living.shop_places.release(&format!("afk:{seller_id}"));
         }
-        super::items::refresh_actor_equipment_and_stats(
+        crate::game_server::items::refresh_actor_equipment_and_stats(
             world_data, store, state, conn_id, true, false, true, outbound,
         );
         let summary = if line_debits.len() == 1 {
@@ -2917,7 +2917,7 @@ pub(super) fn on_bot_private_store_buy(
         let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
         if all_empty {
-            super::private_store::clear_viewer_windows(state, seller_id);
+            crate::game_server::private_store::clear_viewer_windows(state, seller_id);
             broadcast_bot_refresh(state, seller_id, outbound);
         }
         return;
@@ -3116,7 +3116,7 @@ pub(super) fn on_bot_private_store_buy(
             bot_state.market_revision = bot_state.market_revision.saturating_add(1);
         }
     }
-    super::items::refresh_actor_equipment_and_stats(
+    crate::game_server::items::refresh_actor_equipment_and_stats(
         world_data, store, state, conn_id, true, false, true, outbound,
     );
     let text = format!(
@@ -3129,7 +3129,7 @@ pub(super) fn on_bot_private_store_buy(
         // Release the synthetic merchant's plaza slot, clear every viewer's stale
         // window, and refresh visible actor state (store closed, standing up).
         state.sim.living.shop_places.release(&format!("bot:{seller_id}"));
-        super::private_store::clear_viewer_windows(state, seller_id);
+        crate::game_server::private_store::clear_viewer_windows(state, seller_id);
         broadcast_bot_refresh(state, seller_id, outbound);
     }
 }
@@ -3145,7 +3145,7 @@ pub(super) fn on_bot_private_store_sell(
     conn_id: u64,
     seller_id: i64,
     buyer_id: i64,
-    trade: &super::private_store::ActiveMerchantTrade,
+    trade: &crate::game_server::private_store::ActiveMerchantTrade,
     rows_flat: &[i32],
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -3230,7 +3230,7 @@ pub(super) fn on_bot_private_store_sell(
         let locked: std::collections::HashSet<i64> = ch
             .items
             .iter()
-            .filter(|it| super::summon::is_pet_control_item_locked(state, &st, seller_id, it.id))
+            .filter(|it| crate::game_server::summon::is_pet_control_item_locked(state, &st, seller_id, it.id))
             .map(|it| it.id)
             .collect();
         (ch.items, locked)
@@ -3269,7 +3269,7 @@ pub(super) fn on_bot_private_store_sell(
                     kind,
                     locked_ids.contains(&it.id),
                 )
-                && !super::olympiad::is_hero_weapon_untradeable(it.self_id)
+                && !crate::game_server::olympiad::is_hero_weapon_untradeable(it.self_id)
         }) else {
             reject(state, outbound);
             return;
@@ -3382,7 +3382,7 @@ pub(super) fn on_bot_private_store_sell(
     if all_empty {
         state.sim.living.shop_places.release(&format!("afk:{buyer_id}"));
     }
-    super::items::refresh_actor_equipment_and_stats(
+    crate::game_server::items::refresh_actor_equipment_and_stats(
         world_data, store, state, conn_id, true, false, true, outbound,
     );
     let summary = if sales.len() == 1 {
@@ -3401,7 +3401,7 @@ pub(super) fn on_bot_private_store_sell(
     let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&summary)]);
     queue_send(&mut state.sessions, conn_id, &msg, outbound);
     if all_empty {
-        super::private_store::clear_viewer_windows(state, buyer_id);
+        crate::game_server::private_store::clear_viewer_windows(state, buyer_id);
         broadcast_bot_refresh(state, buyer_id, outbound);
     }
 }
@@ -3561,7 +3561,7 @@ pub(super) fn on_bot_ask_for_team_up(
 
     #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn insert_test_bot_with_cp(
+    pub(in crate::game_server) fn insert_test_bot_with_cp(
         state: &mut WorldState,
         world: &LoadedWorldData,
         bot_id: i64,
@@ -3623,7 +3623,7 @@ pub(super) fn on_bot_ask_for_team_up(
     }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(in crate::game_server) mod tests {
     use super::*;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
@@ -4036,7 +4036,7 @@ pub(super) mod tests {
 
         // Player lands the killing blow: StatusUpdate + Die (0x06) to bot viewers.
         let mut out2 = Vec::new();
-        let dealt = super::super::combat::apply_damage(
+        let dealt = crate::game_server::combat::apply_damage(
             &mut state,
             PLAYER_ID as u32,
             BOT_ID as u32,
@@ -4180,7 +4180,7 @@ pub(super) mod tests {
         add_tracked_bot(&mut state, &world, -71338 + 100, 258271, -3104, None);
         state.sessions.get_mut(&1).unwrap().known_bots.clear();
         let mut out = Vec::new();
-        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out);
         let pkts = packets(&out);
         let ci = pkts
             .iter()
@@ -4204,7 +4204,7 @@ pub(super) mod tests {
         state.sim.living.bots[0].loc_x = far_x;
         state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
         let mut out2 = Vec::new();
-        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
         let pkts2 = packets(&out2);
         assert!(pkts2.iter().any(|p| {
             p.first().copied() == Some(0x12) && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)
@@ -4787,7 +4787,7 @@ pub(super) mod tests {
 
         // AoI refresh drops stale bot bookkeeping without DeleteOb or target clear.
         let mut out2 = Vec::new();
-        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
+        crate::game_server::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
         let pkts2 = packets(&out2);
         assert!(
             pkts2.iter().all(|p| !(p.first().copied() == Some(0x12)
@@ -4802,7 +4802,7 @@ pub(super) mod tests {
         // Combat damage routes to the live player, not the dormant bot body.
         let bot_hp_before = state.sim.living.bots[0].hp;
         let mut out3 = Vec::new();
-        let dealt = super::super::combat::apply_damage(
+        let dealt = crate::game_server::combat::apply_damage(
             &mut state,
             PLAYER_ID as u32,
             BOT_ID as u32,
@@ -4831,7 +4831,7 @@ pub(super) mod tests {
             bot.merchant_title = Some("WTS".to_string());
             bot.activity = "merchant".to_string();
         }
-        let make_trade = || super::super::private_store::ActiveMerchantTrade {
+        let make_trade = || crate::game_server::private_store::ActiveMerchantTrade {
             merchant_char_id: BOT_ID,
             revision: 1,
             package_sale: false,
@@ -4871,7 +4871,7 @@ pub(super) mod tests {
             .set_position(BOT_ID as u32, -71318.0, 258271.0, -3104.0);
         state.sim.living.bots[0].loc_x = -71318;
         state.sessions.get_mut(&1).unwrap().active_merchant_trade =
-            Some(super::super::private_store::ActiveMerchantTrade {
+            Some(crate::game_server::private_store::ActiveMerchantTrade {
                 merchant_char_id: BOT_ID,
                 revision: 2,
                 package_sale: false,
@@ -4913,7 +4913,7 @@ pub(super) mod tests {
         {
             let session = state.sessions.get_mut(&1).unwrap();
             session.known_skills.insert(1177, (1, false));
-            session.player_approach = Some(super::super::combat::PlayerApproachState {
+            session.player_approach = Some(crate::game_server::combat::PlayerApproachState {
                 target_id: BOT_ID as u32,
                 attack_range: 40.0,
                 talk: false,
@@ -4922,7 +4922,7 @@ pub(super) mod tests {
             session.target_id = Some(999_999);
         }
         let mut out = Vec::new();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &world, &store, &mut state, 1, 1177, false, &mut out,
         );
         assert!(
@@ -4946,7 +4946,7 @@ pub(super) mod tests {
             session.player_approach = None;
         }
         let mut denied = Vec::new();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &world, &store, &mut state, 1, 1177, false, &mut denied,
         );
         assert!(
@@ -4964,7 +4964,7 @@ pub(super) mod tests {
 
         // Ctrl-targeted bot starts the cast (0x48).
         let mut out2 = Vec::new();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &world, &store, &mut state, 1, 1177, true, &mut out2,
         );
         assert!(
@@ -4987,7 +4987,7 @@ pub(super) mod tests {
         );
         {
             let session = state.sessions.get_mut(&1).unwrap();
-            session.combat.active_cast = Some(super::super::skills::PlayerActiveCast {
+            session.combat.active_cast = Some(crate::game_server::skills::PlayerActiveCast {
                 skill_id: 1177,
                 skill_level: 1,
                 target_id: BOT_ID as u32,
@@ -5011,13 +5011,13 @@ pub(super) mod tests {
                 is_drain_skill: false,
                 is_cleanse_skill: false,
                 is_create_item_skill: false,
-                landing_kind: super::super::skills::CastLandingKind::None,
+                landing_kind: crate::game_server::skills::CastLandingKind::None,
                 area_radius: 0.0,
                 target_is_party: false,
                 target_is_ally: false,
                 cp_damage_percent: 0.0,
                 mana_heal_percent: 0.0,
-                recall_where: super::super::skills::RecallWhere::Town,
+                recall_where: crate::game_server::skills::RecallWhere::Town,
                 over_hit: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
@@ -5041,7 +5041,7 @@ pub(super) mod tests {
         }
         let now_ms = state.wall_clock.now_ms() + 10;
         let mut out3 = Vec::new();
-        super::super::skills::tick_player_skill_cast(
+        crate::game_server::skills::tick_player_skill_cast(
             &world,
             &store,
             &mut state,
@@ -5128,7 +5128,7 @@ pub(super) mod tests {
             .known_bots
             .insert(BOT_ID);
         state.sessions.get_mut(&9).unwrap().active_merchant_trade =
-            Some(super::super::private_store::ActiveMerchantTrade {
+            Some(crate::game_server::private_store::ActiveMerchantTrade {
                 merchant_char_id: BOT_ID,
                 revision: 1,
                 package_sale: false,
@@ -5286,8 +5286,8 @@ pub(super) mod tests {
     fn empty_runtime(
         world_data: Arc<LoadedWorldData>,
         store: Arc<Mutex<WorldStore>>,
-    ) -> super::super::GameRuntime {
-        super::super::GameRuntime {
+    ) -> crate::game_server::GameRuntime {
+        crate::game_server::GameRuntime {
             opts: GameServerOptions::default(),
             world_data: Arc::clone(&world_data),
             store,
@@ -5709,7 +5709,7 @@ pub(super) mod tests {
 
         // Enemy skill inside a peace zone: Speak only, no SkillStarted/cast.
         out.clear();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &rt.world_data,
             &rt.store,
             &mut state,
@@ -5761,7 +5761,7 @@ pub(super) mod tests {
             s.combat.reset();
         }
         out.clear();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &rt.world_data,
             &rt.store,
             &mut state,
@@ -6382,11 +6382,11 @@ pub(super) mod tests {
             (landed, damage)
         };
 
-        let day_guard = super::super::stat_sources::force_game_night_for_test(false);
+        let day_guard = crate::game_server::stat_sources::force_game_night_for_test(false);
         let (day_landed, day_damage) = run(false);
         drop(day_guard);
         let (night_landed, night_damage) = {
-            let _night_guard = super::super::stat_sources::force_game_night_for_test(true);
+            let _night_guard = crate::game_server::stat_sources::force_game_night_for_test(true);
             run(true)
         };
         assert!(day_landed && day_damage > 0, "day bot melee lands ({day_landed}, {day_damage})");
@@ -6665,7 +6665,7 @@ pub(super) mod tests {
             session.target_id = Some(BOT_ID as i32);
         }
         let mut out = Vec::new();
-        super::super::skills::handle_skill_use_request(
+        crate::game_server::skills::handle_skill_use_request(
             &world_data,
             &store,
             &mut state,
@@ -6705,7 +6705,7 @@ pub(super) mod tests {
         state.npc_world.rng = CombatRng::new(seed);
         let now = state.wall_clock.now_ms();
         let mut out = Vec::new();
-        super::super::combat::tick_combat(
+        crate::game_server::combat::tick_combat(
             &world_data,
             &store,
             &mut state,
@@ -7013,7 +7013,7 @@ pub(super) mod tests {
             cmds.iter()
                 .filter_map(|cmd| match cmd {
                     OutboundCmd::Send(_, pkt) => {
-                        super::super::unframe_body(pkt).ok().and_then(|b| b.first().copied())
+                        crate::game_server::unframe_body(pkt).ok().and_then(|b| b.first().copied())
                     }
                     _ => None,
                 })
@@ -7023,7 +7023,7 @@ pub(super) mod tests {
         fn decode_char_info_store_type(cmds: &[OutboundCmd]) -> Option<u8> {
             cmds.iter().find_map(|cmd| match cmd {
                 OutboundCmd::Send(9, pkt) => {
-                    let body = super::super::unframe_body(pkt).ok()?;
+                    let body = crate::game_server::unframe_body(pkt).ok()?;
                     if body.first().copied() != Some(0x03) {
                         return None;
                     }
@@ -7163,7 +7163,7 @@ pub(super) mod tests {
         // Positive control (Some(1) -> Some(3)): clears active_merchant_trade, sends
         // CharInfo (0x03, privateStoreType=3) before PrivateStoreBuyMsg (0xb9).
         state.sessions.get_mut(&9).unwrap().active_merchant_trade =
-            Some(super::super::private_store::ActiveMerchantTrade {
+            Some(crate::game_server::private_store::ActiveMerchantTrade {
                 merchant_char_id: BOT_ID,
                 revision: 1,
                 package_sale: false,
@@ -7204,7 +7204,7 @@ pub(super) mod tests {
             cmds.iter()
                 .filter_map(|cmd| match cmd {
                     OutboundCmd::Send(_, packet) => {
-                        super::super::unframe_body(packet).ok().and_then(|b| b.first().copied())
+                        crate::game_server::unframe_body(packet).ok().and_then(|b| b.first().copied())
                     }
                     _ => None,
                 })
@@ -7369,7 +7369,7 @@ pub(super) mod tests {
             .iter()
             .find_map(|cmd| match cmd {
                 OutboundCmd::Send(_, packet) => {
-                    let body = super::super::unframe_body(packet).ok()?;
+                    let body = crate::game_server::unframe_body(packet).ok()?;
                     if body.first().copied() != Some(0x9b) || body.len() < 17 {
                         return None;
                     }

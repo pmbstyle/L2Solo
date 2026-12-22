@@ -39,8 +39,6 @@ use l2_wish_core::admit::{admit_gear, AdmitParams};
 use l2_cold_world_core::rewards::{calc_acquired_exp, mob_experience_rewards};
 use l2_cold_world_core::rng::{ColdRng, FastRng};
 use l2_progression_verified::resolve_exp_progression;
-use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
-use l2_siege_core::rules::{first_window, next_start_at};
 use l2_trade_core::board_index::{compare_lines, BoardLine};
 use rayon::prelude::*;
 use serde_json::{json, Value};
@@ -52,8 +50,9 @@ use crate::persistence::{
 };
 
 use super::bot_visibility::BotVisibility;
-use super::geodata::NativeGeodata;
-use super::SimulationConfig;
+use crate::game_server::geodata::NativeGeodata;
+use crate::game_server::siege::CastleState;
+use crate::game_server::SimulationConfig;
 
 const REGIONS: [&str; 5] = ["human", "elf", "dark_elf", "orc", "dwarf"];
 const DEFAULT_CLASS_MIX: &str = "humanFighter:18,humanMystic:4,elfFighter:16,elfMystic:6,darkFighter:17,darkMystic:6,orcFighter:16,orcMystic:5,dwarf:12";
@@ -124,7 +123,7 @@ const MARKET_ITEMS: [(u32, &str); 4] = [
 ];
 
 #[derive(Clone, Debug)]
-pub(super) struct BotSpot {
+pub(in crate::game_server) struct BotSpot {
     pub key: String,
     pub x: i32,
     pub y: i32,
@@ -139,7 +138,7 @@ pub(super) struct BotSpot {
 
 /// Active persisted `afk_trade_shops` projection attached to a bot merchant.
 #[derive(Clone, Debug)]
-pub(super) struct AfkBotShop {
+pub(in crate::game_server) struct AfkBotShop {
     pub shop_id: i64,
     pub store_type: u8,
     pub title: String,
@@ -150,7 +149,7 @@ pub(super) struct AfkBotShop {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct BotState {
+pub(in crate::game_server) struct BotState {
     pub id: i64,
     pub account: String,
     pub name: String,
@@ -234,7 +233,7 @@ pub(super) struct BotState {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct SimClan {
+pub(in crate::game_server) struct SimClan {
     pub id: i64,
     pub name: String,
     pub level: i32,
@@ -245,13 +244,13 @@ pub(super) struct SimClan {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct SimParty {
+pub(in crate::game_server) struct SimParty {
     pub id: String,
     pub members: Vec<i64>,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct MarketListing {
+pub(in crate::game_server) struct MarketListing {
     pub id: i64,
     pub afk_line_id: Option<i64>,
     pub owner_id: i64,
@@ -268,34 +267,7 @@ pub(super) struct MarketListing {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct CastleState {
-    pub id: u32,
-    pub name: String,
-    pub starts_at: i64,
-    pub ends_at: i64,
-    pub active: bool,
-    pub owner_clan_id: Option<i64>,
-    pub attacker_clan_id: Option<i64>,
-    /// Residence tax percentage (C4 `castle.taxPercent`); the shop applies
-    /// `min(tax_percent, SevenSigns.taxLimit())` when the castle is owned.
-    pub tax_percent: i64,
-    /// Castle treasury Adena, capped at `MAX_ADENA`; taxed NPC purchases credit it.
-    pub treasury: i64,
-    pub registrations: Vec<(i64, String)>,
-    pub score: f64,
-    pub herald_x: i32,
-    pub herald_y: i32,
-    pub herald_z: i32,
-    pub interval_ms: i64,
-    pub lead_ms: i64,
-    pub duration_ms: i64,
-    /// Geodata route computed off-thread for attacking clans.
-    pub route: Option<Vec<(i32, i32, i32)>>,
-    pub route_requested: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct RaidBossSim {
+pub(in crate::game_server) struct RaidBossSim {
     pub npc_id: u32,
     pub name: String,
     pub level: i32,
@@ -310,7 +282,7 @@ pub(super) struct RaidBossSim {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct RaidFight {
+pub(in crate::game_server) struct RaidFight {
     pub boss_idx: usize,
     pub party_id: String,
     pub finish_at_ms: i64,
@@ -874,7 +846,7 @@ enum PersistCmd {
 }
 
 #[derive(Default)]
-pub(super) struct LivingWorld {
+pub(in crate::game_server) struct LivingWorld {
     pub initialized: bool,
     pub started_ms: i64,
     pub bots: Vec<BotState>,
@@ -890,6 +862,7 @@ pub(super) struct LivingWorld {
     pub market_volume: u64,
     pub market_recent: Vec<Value>,
     pub market_by_item: HashMap<u32, (u64, u64, u64, String)>,
+    #[cfg(test)]
     pub sieges: Vec<CastleState>,
     pub raid_bosses: Vec<RaidBossSim>,
     pub raid_fights: Vec<RaidFight>,
@@ -898,6 +871,7 @@ pub(super) struct LivingWorld {
     pub next_persist_ms: i64,
     pub next_clan_review_ms: i64,
     pub next_siege_tick_ms: i64,
+    #[cfg(test)]
     pub cleared_siege_registrations: Vec<u32>,
     pub next_raid_review_ms: i64,
     pub next_market_ms: i64,
@@ -918,7 +892,7 @@ pub(super) struct LivingWorld {
     tick_geo_loaded: HashSet<(i32, i32)>,
     tick_geo_failed: HashSet<(i32, i32)>,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
-    pub(super) geodata_cache: Option<super::geodata::SharedRegionCache>,
+    pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
     pub(super) shop_places: ShopPlacesRegistry,
 }
 
@@ -1255,7 +1229,7 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64, relocate_cold: b
 pub(super) fn ensure_town_shop_places(
     shop_places: &mut ShopPlacesRegistry,
     town: &str,
-    geodata_cache: Option<&super::geodata::SharedRegionCache>,
+    geodata_cache: Option<&crate::game_server::geodata::SharedRegionCache>,
 ) {
     if shop_places.is_town_built(town) {
         return;
@@ -1267,7 +1241,7 @@ pub(super) fn ensure_town_shop_places(
     // Always construct a GeodataWorld with static virtual obstacles, then attach
     // any cached .l2j regions covering this plaza.
     let mut tmp_geo = l2_geodata_core::GeodataWorld::new();
-    super::geodata::register_default_virtual_obstacles(&mut tmp_geo);
+    crate::game_server::geodata::register_default_virtual_obstacles(&mut tmp_geo);
     if let Some(cache) = geodata_cache {
         let mut needed: HashSet<(i32, i32)> = HashSet::new();
         for pair in raw_xy.chunks_exact(2) {
@@ -1354,7 +1328,7 @@ fn make_bot_with_class(
     max_level: u32,
     class_id_override: Option<u32>,
     shop_places: Option<&mut ShopPlacesRegistry>,
-    geodata_cache: Option<&super::geodata::SharedRegionCache>,
+    geodata_cache: Option<&crate::game_server::geodata::SharedRegionCache>,
 ) -> Option<BotState> {
     let base = base_for_index(local_index as f64, &format!("bot_{seq}"), Some(region))?;
     let base_class_id = class_id_override.unwrap_or(base.class_id.max(0) as u32);
@@ -1766,64 +1740,6 @@ pub(super) fn market_listing_for_bot(
     })
 }
 
-fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
-    let mut out = Vec::new();
-    let gludio = &GLUDIO_DEF;
-    let gs = super::siege::settings_for_castle(&config.sieges, gludio.name, 0.0);
-    let g_start = first_window(now_ms as f64, &gs) as i64;
-    out.push(CastleState {
-        id: gludio.id,
-        name: gludio.name.to_string(),
-        starts_at: g_start,
-        ends_at: g_start + gs.duration as i64,
-        active: false,
-        owner_clan_id: None,
-        attacker_clan_id: None,
-        tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
-        treasury: 0,
-        registrations: Vec::new(),
-        score: 0.0,
-        herald_x: gludio.herald.position.loc_x as i32,
-        herald_y: gludio.herald.position.loc_y as i32,
-        herald_z: gludio.herald.position.loc_z as i32,
-        interval_ms: gs.interval as i64,
-        lead_ms: gs.application_lead as i64,
-        duration_ms: gs.duration as i64,
-        route: None,
-        route_requested: false,
-    });
-    for def in CASTLE_DEFS {
-        let s = super::siege::settings_for_castle(
-            &config.sieges,
-            def.name,
-            f64::from(def.schedule_offset_hours),
-        );
-        let start = first_window(now_ms as f64, &s) as i64;
-        out.push(CastleState {
-            id: def.id,
-            name: def.name.to_string(),
-            starts_at: start,
-            ends_at: start + s.duration as i64,
-            active: false,
-            owner_clan_id: None,
-            attacker_clan_id: None,
-            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
-            treasury: 0,
-            registrations: Vec::new(),
-            score: 0.0,
-            herald_x: def.herald.position.loc_x as i32,
-            herald_y: def.herald.position.loc_y as i32,
-            herald_z: def.herald.position.loc_z as i32,
-            interval_ms: s.interval as i64,
-            lead_ms: s.application_lead as i64,
-            duration_ms: s.duration as i64,
-            route: None,
-            route_requested: false,
-        });
-    }
-    out
-}
-
 fn build_raid_bosses(world: &LoadedWorldData, now_ms: i64) -> Vec<RaidBossSim> {
     let mut spawn_locs: HashMap<u32, (i32, i32, i32)> = HashMap::new();
     for area in &world.npc_spawns {
@@ -1941,7 +1857,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
 }
 
 impl LivingWorld {
-    pub(super) fn add_bot(&mut self, bot: BotState) {
+    pub(in crate::game_server) fn add_bot(&mut self, bot: BotState) {
         self.by_id.insert(bot.id, self.bots.len());
         self.bots.push(bot);
     }
@@ -1996,34 +1912,6 @@ impl LivingWorld {
             },
         )
         .is_ok();
-        self.sieges = build_castles(config, now_ms);
-        if let Ok(st) = store.lock() {
-            if let Ok(rows) = st.load_castle_finance() {
-                for row in rows {
-                    if let Some(castle) = self
-                        .sieges
-                        .iter_mut()
-                        .find(|c| i64::from(c.id) == row.castle_id)
-                    {
-                        castle.tax_percent = row.tax_percent;
-                        castle.treasury = row.treasury;
-                    }
-                }
-            }
-            if let Ok(owners) = st.load_castle_ownership() {
-                for row in owners {
-                    if row.owner_clan_id > 0 {
-                        if let Some(castle) = self
-                            .sieges
-                            .iter_mut()
-                            .find(|c| i64::from(c.id) == row.castle_id)
-                        {
-                            castle.owner_clan_id = Some(row.owner_clan_id);
-                        }
-                    }
-                }
-            }
-        }
         self.raid_bosses = build_raid_bosses(world, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
         self.next_party_ms = now_ms + 10_000;
@@ -2736,7 +2624,7 @@ impl LivingWorld {
     fn sync_tick_geo_world(&mut self) {
         let world = self.tick_geo_world.get_or_insert_with(|| {
             let mut w = l2_geodata_core::GeodataWorld::new();
-            super::geodata::register_default_virtual_obstacles(&mut w);
+            crate::game_server::geodata::register_default_virtual_obstacles(&mut w);
             w
         });
         let Some(cache) = &self.geodata_cache else {
@@ -2851,6 +2739,14 @@ impl LivingWorld {
         }
     }
 
+    pub(super) fn clear_castle_route_state(&mut self, cleared_ids: &[u32]) {
+        for &id in cleared_ids {
+            self.castle_route_retry_after.remove(&id);
+            self.castle_route_attempts.remove(&id);
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn tick(
         &mut self,
         world: &LoadedWorldData,
@@ -2858,6 +2754,63 @@ impl LivingWorld {
         store: &Arc<Mutex<WorldStore>>,
         now_ms: i64,
         players: &[(i64, f64, f64)],
+    ) {
+        let mut sieges = std::mem::take(&mut self.sieges);
+        let mut cleared = std::mem::take(&mut self.cleared_siege_registrations);
+        let newly_activated = if config.sieges.enabled {
+            let mut act = Vec::new();
+            for castle in &mut sieges {
+                if !castle.active && now_ms >= castle.ends_at {
+                    let interval = castle.interval_ms.max(1);
+                    let lead = castle.lead_ms;
+                    let duration = castle.duration_ms.max(1);
+                    let next = l2_siege_core::rules::next_start_at(
+                        castle.starts_at as f64,
+                        now_ms as f64,
+                        interval as f64,
+                        lead as f64,
+                    ) as i64;
+                    castle.starts_at = next;
+                    castle.ends_at = next + duration;
+                    castle.route = None;
+                    castle.route_requested = false;
+                    castle.registrations.clear();
+                    cleared.push(castle.id);
+                } else if !castle.active && now_ms >= castle.starts_at && now_ms < castle.ends_at {
+                    castle.active = true;
+                    castle.score = 0.0;
+                    act.push(castle.id);
+                }
+            }
+            act
+        } else {
+            Vec::new()
+        };
+        self.tick_with_sieges(
+            world,
+            config,
+            store,
+            now_ms,
+            players,
+            &mut sieges,
+            &mut cleared,
+            &newly_activated,
+        );
+        self.sieges = sieges;
+        self.cleared_siege_registrations = cleared;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::game_server) fn tick_with_sieges(
+        &mut self,
+        world: &LoadedWorldData,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+        now_ms: i64,
+        players: &[(i64, f64, f64)],
+        sieges: &mut [CastleState],
+        cleared_siege_registrations: &mut Vec<u32>,
+        newly_activated_sieges: &[u32],
     ) {
         if !self.initialized {
             self.initialize(world, config, store, now_ms);
@@ -3159,16 +3112,15 @@ impl LivingWorld {
 
         // Drain completed async routes and dispatch due shared castle route requests
         // BEFORE the per-bot hot loop so siege routing is never starved by 256+ blocked hot bots.
-        self.drain_geodata_results();
+        self.drain_geodata_results_with_sieges(sieges);
         if now_ms >= self.next_siege_tick_ms {
-            self.tick_sieges(config, now_ms);
+            self.tick_sieges_with_castles(config, now_ms, sieges, cleared_siege_registrations, newly_activated_sieges);
             self.next_siege_tick_ms = now_ms + 1_000;
         }
 
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing, geodata wall checks, and JS MoveTo.js stuck recovery.
-        let in_flight_castle_goals: Vec<(i64, i32, i32)> = self
-            .sieges
+        let in_flight_castle_goals: Vec<(i64, i32, i32)> = sieges
             .iter()
             .filter_map(|c| {
                 // Suppress per-bot herald requests whenever an active castle has no
@@ -3374,7 +3326,7 @@ impl LivingWorld {
             }
         }
         if geo_disconnected {
-            self.disable_geodata_worker();
+            self.disable_geodata_worker_with_sieges(sieges);
         }
 
         // Slain bots revive in place once the respawn delay elapses; the
@@ -3935,18 +3887,25 @@ impl LivingWorld {
         });
     }
 
-    fn disable_geodata_worker(&mut self) {
+    fn disable_geodata_worker_with_sieges(&mut self, sieges: &mut [CastleState]) {
         eprintln!("[living-world] l2-geodata worker disconnected; disabling async pathfinding");
         self.geodata_tx = None;
         self.geodata_rx = None;
         self.available_geo_regions.clear();
         self.pending_geo_bots.clear();
-        for castle in &mut self.sieges {
+        for castle in sieges {
             castle.route_requested = false;
         }
     }
 
+    #[cfg(test)]
     fn drain_geodata_results(&mut self) {
+        let mut sieges = std::mem::take(&mut self.sieges);
+        self.drain_geodata_results_with_sieges(&mut sieges);
+        self.sieges = sieges;
+    }
+
+    fn drain_geodata_results_with_sieges(&mut self, sieges: &mut [CastleState]) {
         let mut results = Vec::new();
         let mut disconnected = false;
         if let Some(rx) = &self.geodata_rx {
@@ -3974,7 +3933,7 @@ impl LivingWorld {
             }
             match result.target {
                 GeodataTarget::Castle(castle_id) => {
-                    let Some(castle) = self.sieges.iter_mut().find(|c| c.id == castle_id) else {
+                    let Some(castle) = sieges.iter_mut().find(|c| c.id == castle_id) else {
                         continue;
                     };
                     castle.route_requested = false;
@@ -4239,7 +4198,7 @@ impl LivingWorld {
             }
         }
         if disconnected {
-            self.disable_geodata_worker();
+            self.disable_geodata_worker_with_sieges(sieges);
         }
     }
 
@@ -4273,7 +4232,77 @@ impl LivingWorld {
         Some(eligible[attempt % eligible.len()].1)
     }
 
+    #[cfg(test)]
     fn tick_sieges(&mut self, config: &SimulationConfig, now_ms: i64) {
+        let mut sieges = std::mem::take(&mut self.sieges);
+        let mut cleared = std::mem::take(&mut self.cleared_siege_registrations);
+        let mut newly_activated = Vec::new();
+        if config.sieges.enabled {
+            for castle in &mut sieges {
+                if !castle.active && now_ms >= castle.ends_at {
+                    let interval = castle.interval_ms.max(1);
+                    let lead = castle.lead_ms;
+                    let duration = castle.duration_ms.max(1);
+                    let next = l2_siege_core::rules::next_start_at(
+                        castle.starts_at as f64,
+                        now_ms as f64,
+                        interval as f64,
+                        lead as f64,
+                    ) as i64;
+                    castle.starts_at = next;
+                    castle.ends_at = next + duration;
+                    castle.route = None;
+                    castle.route_requested = false;
+                    castle.registrations.clear();
+                    self.castle_route_retry_after.remove(&castle.id);
+                    self.castle_route_attempts.remove(&castle.id);
+                    cleared.push(castle.id);
+                } else if !castle.active && now_ms >= castle.starts_at && now_ms < castle.ends_at {
+                    castle.active = true;
+                    castle.score = 0.0;
+                    newly_activated.push(castle.id);
+                }
+            }
+        }
+        self.tick_sieges_with_castles(config, now_ms, &mut sieges, &mut cleared, &newly_activated);
+        if config.sieges.enabled {
+            for castle in &mut sieges {
+                if castle.active && now_ms >= castle.ends_at {
+                    let interval = castle.interval_ms.max(1);
+                    let lead = castle.lead_ms;
+                    let duration = castle.duration_ms.max(1);
+                    let next = l2_siege_core::rules::next_start_at(
+                        castle.starts_at as f64,
+                        now_ms as f64,
+                        interval as f64,
+                        lead as f64,
+                    ) as i64;
+                    castle.active = false;
+                    castle.attacker_clan_id = None;
+                    castle.score = 0.0;
+                    castle.registrations.clear();
+                    self.castle_route_retry_after.remove(&castle.id);
+                    self.castle_route_attempts.remove(&castle.id);
+                    cleared.push(castle.id);
+                    castle.starts_at = next;
+                    castle.ends_at = next + duration;
+                    castle.route = None;
+                    castle.route_requested = false;
+                }
+            }
+        }
+        self.sieges = sieges;
+        self.cleared_siege_registrations = cleared;
+    }
+
+    fn tick_sieges_with_castles(
+        &mut self,
+        config: &SimulationConfig,
+        now_ms: i64,
+        sieges: &mut [CastleState],
+        _cleared_siege_registrations: &mut Vec<u32>,
+        newly_activated_sieges: &[u32],
+    ) {
         if !config.sieges.enabled {
             return;
         }
@@ -4281,48 +4310,23 @@ impl LivingWorld {
         // Clans already assaulting (or holding) another castle are not picked
         // again, so concurrent sieges get distinct attackers like the JS
         // BotSiege selector; if too few clans are eligible we fall back.
-        let mut engaged: Vec<i64> = self
-            .sieges
+        let mut engaged: Vec<i64> = sieges
             .iter()
             .filter(|c| c.active)
             .filter_map(|c| c.attacker_clan_id)
             .collect();
-        let mut owners: Vec<i64> = self
-            .sieges
+        let mut owners: Vec<i64> = sieges
             .iter()
             .filter_map(|c| c.owner_clan_id)
             .collect();
-        for index in 0..self.sieges.len() {
-            let (active, starts, ends, id) = {
-                let c = &self.sieges[index];
-                (c.active, c.starts_at, c.ends_at, c.id)
+        for index in 0..sieges.len() {
+            let (active, ends, id) = {
+                let c = &sieges[index];
+                (c.active, c.ends_at, c.id)
             };
-            if !active && now_ms >= ends {
-                // The window was missed or passed without a tick; advance the
-                // schedule so observer/herald never show stale past dates.
-                let interval = self.sieges[index].interval_ms.max(1);
-                let lead = self.sieges[index].lead_ms;
-                let duration = self.sieges[index].duration_ms.max(1);
-                let next = next_start_at(starts as f64, now_ms as f64, interval as f64, lead as f64)
-                    as i64;
-                let c = &mut self.sieges[index];
-                c.starts_at = next;
-                c.ends_at = next + duration;
-                c.route = None;
-                c.route_requested = false;
-                c.registrations.clear();
-                let cleared_id = c.id;
-                self.castle_route_retry_after.remove(&cleared_id);
-                self.castle_route_attempts.remove(&cleared_id);
-                self.cleared_siege_registrations.push(cleared_id);
-                continue;
-            }
-            if !active && now_ms >= starts && now_ms < ends {
-                // Enter the siege window; bot clans assault only when enabled.
-                self.sieges[index].active = true;
-                self.sieges[index].score = 0.0;
+            if active && newly_activated_sieges.contains(&id) {
                 if config.sieges.bot_sieges {
-                    let owner = self.sieges[index].owner_clan_id;
+                    let owner = sieges[index].owner_clan_id;
                     let pick = |skip: &[i64]| -> Option<i64> {
                         self.clans
                             .iter()
@@ -4341,24 +4345,24 @@ impl LivingWorld {
                             owners.push(clan_id);
                         }
                     }
-                    self.sieges[index].attacker_clan_id = attacker;
+                    sieges[index].attacker_clan_id = attacker;
                     if let Some(clan_id) = attacker {
-                        if !self.sieges[index]
+                        if !sieges[index]
                             .registrations
                             .iter()
                             .any(|(id, _)| *id == clan_id)
                         {
-                            self.sieges[index]
+                            sieges[index]
                                 .registrations
                                 .push((clan_id, "attacker".to_string()));
                         }
                         let (hx, hy, hz, castle_id) = {
-                            let c = &self.sieges[index];
+                            let c = &sieges[index];
                             (c.herald_x, c.herald_y, c.herald_z, c.id)
                         };
                         let first_loc = self.pick_castle_seed_loc(castle_id, clan_id, hx, hy);
                         if let (Some(tx), Some(from)) = (&self.geodata_tx, first_loc) {
-                            if !self.sieges[index].route_requested {
+                            if !sieges[index].route_requested {
                                 match tx.try_send(GeodataRequest {
                                     target: GeodataTarget::Castle(castle_id),
                                     from,
@@ -4367,11 +4371,11 @@ impl LivingWorld {
                                     snap_epoch: 0,
                                 }) {
                                     Ok(()) => {
-                                        self.sieges[index].route_requested = true;
+                                        sieges[index].route_requested = true;
                                     }
                                     Err(std::sync::mpsc::TrySendError::Full(_)) => {}
                                     Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
-                                        self.disable_geodata_worker();
+                                        self.disable_geodata_worker_with_sieges(sieges);
                                     }
                                 }
                             }
@@ -4401,7 +4405,7 @@ impl LivingWorld {
                             format!(
                                 "Clan {} attacks castle {}",
                                 self.clan_name(clan_id),
-                                self.sieges[index].name
+                                sieges[index].name
                             ),
                             now_ms,
                             5,
@@ -4411,15 +4415,15 @@ impl LivingWorld {
             } else if active && now_ms < ends {
                 // Retry shared castle route request after queue-full or backoff expiry.
                 let retry_at = *self.castle_route_retry_after.get(&id).unwrap_or(&0);
-                if self.sieges[index].route.is_none()
-                    && !self.sieges[index].route_requested
+                if sieges[index].route.is_none()
+                    && !sieges[index].route_requested
                     && now_ms >= retry_at
                 {
                     if let (Some(clan_id), Some(tx)) =
-                        (self.sieges[index].attacker_clan_id, &self.geodata_tx)
+                        (sieges[index].attacker_clan_id, &self.geodata_tx)
                     {
                         let (hx, hy, hz, castle_id) = {
-                            let c = &self.sieges[index];
+                            let c = &sieges[index];
                             (c.herald_x, c.herald_y, c.herald_z, c.id)
                         };
                         if let Some(from) = self.pick_castle_seed_loc(castle_id, clan_id, hx, hy) {
@@ -4431,18 +4435,18 @@ impl LivingWorld {
                                 snap_epoch: 0,
                             }) {
                                 Ok(()) => {
-                                    self.sieges[index].route_requested = true;
+                                    sieges[index].route_requested = true;
                                 }
                                 Err(std::sync::mpsc::TrySendError::Full(_)) => {}
                                 Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
-                                    self.disable_geodata_worker();
+                                    self.disable_geodata_worker_with_sieges(sieges);
                                 }
                             }
                         }
                     }
                 }
                 // Each tick attackers press the castle; larger clans score faster.
-                let attacker = self.sieges[index].attacker_clan_id;
+                let attacker = sieges[index].attacker_clan_id;
                 if let Some(clan_id) = attacker {
                     let fighters = self
                         .bots
@@ -4450,21 +4454,21 @@ impl LivingWorld {
                         .filter(|b| b.clan_id == clan_id && b.activity == "siege")
                         .count();
                     let _ = fighters;
-                    self.sieges[index].score += 1.0;
+                    sieges[index].score += 1.0;
                 }
             } else if active && now_ms >= ends {
                 // Finish siege: attackers capture when they out-score the garrison.
-                let attacker = self.sieges[index].attacker_clan_id;
-                let score = self.sieges[index].score;
+                let attacker = sieges[index].attacker_clan_id;
+                let score = sieges[index].score;
                 if let Some(clan_id) = attacker {
                     if score > 0.0 {
-                        self.sieges[index].owner_clan_id = Some(clan_id);
+                        sieges[index].owner_clan_id = Some(clan_id);
                         self.push_event(
                             "siege",
                             format!(
                                 "Clan {} captured castle {}",
                                 self.clan_name(clan_id),
-                                self.sieges[index].name
+                                sieges[index].name
                             ),
                             now_ms,
                             6,
@@ -4475,37 +4479,12 @@ impl LivingWorld {
                             bot.activity = "hunting".to_string();
                             bot.activity_started_ms = now_ms;
                         }
-                    }
-                }
-                let interval = self.sieges[index].interval_ms.max(1);
-                let lead = self.sieges[index].lead_ms;
-                let duration = self.sieges[index].duration_ms.max(1);
-                let next = next_start_at(
-                    starts as f64,
-                    now_ms as f64,
-                    interval as f64,
-                    lead as f64,
-                ) as i64;
-                let c = &mut self.sieges[index];
-                c.active = false;
-                c.attacker_clan_id = None;
-                c.score = 0.0;
-                c.registrations.clear();
-                let cleared_id = c.id;
-                self.castle_route_retry_after.remove(&cleared_id);
-                self.castle_route_attempts.remove(&cleared_id);
-                self.cleared_siege_registrations.push(cleared_id);
-                c.starts_at = next;
-                c.ends_at = next + duration;
-                c.route = None;
-                c.route_requested = false;
-                for bot in &mut self.bots {
-                    if bot.clan_id == attacker.unwrap_or(-1) {
-                        bot.route.clear();
+                        if bot.clan_id == clan_id {
+                            bot.route.clear();
+                        }
                     }
                 }
             }
-            let _ = id;
         }
     }
 
@@ -5955,7 +5934,7 @@ mod tests {
         let mut living = LivingWorld::default();
         let now = 1_000_000i64;
         living.initialize(&world, &config, &store, now);
-        assert!(!living.sieges.is_empty());
+        assert!(living.initialized);
         living.tick(&world, &config, &store, now + 100, &[]);
         assert_eq!(living.bots.len(), 5, "one starter bot per race");
 
@@ -7800,7 +7779,7 @@ mod tests {
 
         // Build a minimal region (20, 18) with a wall block at (900, 900).
         let (idx, bytes) =
-            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+            crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
         let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
         let mut gw = l2_geodata_core::GeodataWorld::new();
         gw.register_shared_region(20, 18, region).unwrap();
@@ -8210,10 +8189,10 @@ mod tests {
     #[allow(clippy::field_reassign_with_default)]
     fn cold_to_hot_activation_snaps_floor_and_nudges_out_of_obstacles() {
         let (idx, bytes) =
-            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+            crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
         let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
         let mut gw = l2_geodata_core::GeodataWorld::new();
-        super::super::geodata::register_default_virtual_obstacles(&mut gw);
+        crate::game_server::geodata::register_default_virtual_obstacles(&mut gw);
         gw.register_shared_region(20, 18, region).unwrap();
         let mut loaded = HashSet::new();
         loaded.insert((20, 18));
@@ -8378,12 +8357,12 @@ mod tests {
         // Load a real geodata region (22, 22) covering Giran plaza with floor
         // z=-3450 (distinct from plaza.loc_z=-3466) so assertions prove
         // pick_ambient_town_point actually snapped Z from geodata.
-        let (idx, bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+        let (idx, bytes) = crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
             -3_450, -2_000, 81_350, 148_000,
         );
         let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
         let mut gw = l2_geodata_core::GeodataWorld::new();
-        super::super::geodata::register_default_virtual_obstacles(&mut gw);
+        crate::game_server::geodata::register_default_virtual_obstacles(&mut gw);
         gw.register_shared_region(22, 22, region).unwrap();
         living.tick_geo_world = Some(gw);
         living.tick_geo_loaded.insert((22, 22));
@@ -8623,7 +8602,7 @@ mod tests {
         let mut living = LivingWorld::default();
         living.last_tick_ms = 10_000;
         let (idx, bytes) =
-            super::super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
+            crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 900, 900);
         let region = Arc::new(l2_geodata_core::RegionData::new(idx, bytes).unwrap());
         let mut gw = l2_geodata_core::GeodataWorld::new();
         gw.register_shared_region(20, 18, region).unwrap();
@@ -8723,7 +8702,7 @@ mod tests {
         // 5. Snapped gate.passage outside unsnapped GATE_PASSAGE_REACHED (80u)
         //    with synthetic loaded Giran region (22, 22) advances strictly to gate.outside
         //    on non_progressing instead of stranding.
-        let (g_idx, g_bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+        let (g_idx, g_bytes) = crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
             -3_528, -2_000, 82_500, 148_000,
         );
         let g_region = Arc::new(l2_geodata_core::RegionData::new(g_idx, g_bytes).unwrap());
@@ -8795,7 +8774,7 @@ mod tests {
         assert_eq!(living.bots[1].move_ends_ms, 10_000);
 
         // 5c. Blocked negative control: wall at gate.outside (81599, 153018) triggers backoff.
-        let (bw_idx, bw_bytes) = super::super::geodata::NativeGeodata::test_region_with_wall_block(
+        let (bw_idx, bw_bytes) = crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
             -3_528, -2_000, 81_599, 153_018,
         );
         let bw_region = Arc::new(l2_geodata_core::RegionData::new(bw_idx, bw_bytes).unwrap());
@@ -8832,11 +8811,11 @@ mod tests {
                 22,
                 22,
                 Arc::new(l2_geodata_core::RegionData::new(
-                    super::super::geodata::NativeGeodata::test_region_with_wall_block(
+                    crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
                         -3_528, -2_000, 82_500, 148_000,
                     )
                     .0,
-                    super::super::geodata::NativeGeodata::test_region_with_wall_block(
+                    crate::game_server::geodata::NativeGeodata::test_region_with_wall_block(
                         -3_528, -2_000, 82_500, 148_000,
                     )
                     .1,

@@ -2117,7 +2117,7 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let mut lr = PacketReader::new(&legacy_pkt);
     assert_eq!(lr.read_d().unwrap(), legacy_id);
     let legacy_len = lr.read_d().unwrap() as usize;
-    let expected_dds = l2_cold_resolver_core::clan_core_services::bmp_to_dxt1_dds(&legacy_bmp)
+    let expected_dds = l2_clan_core::bmp_to_dxt1_dds(&legacy_bmp)
         .expect("legacy BMP fixture converts");
     assert!(expected_dds.starts_with(b"DDS "));
     assert_eq!(legacy_len, expected_dds.len());
@@ -2925,6 +2925,7 @@ fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
     let _ = c.recv_until_opcode(0x7e);
 }
 
+#[cfg(feature = "bots")]
 #[test]
 fn live_bot_peace_zone_refusal_and_pvp_flag_karma_over_tcp() {
     use crate::config::BotPopulationConfig;

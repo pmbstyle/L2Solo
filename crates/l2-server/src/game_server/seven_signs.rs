@@ -1662,7 +1662,6 @@ pub(super) fn seven_signs_bypass(
                 .map_or(0, |a| a.clan_id);
             let castle_opt = state
                 .sim
-                .living
                 .sieges
                 .iter()
                 .find(|c| c.id == castle_id)
@@ -3862,8 +3861,8 @@ mod tests {
         assert_eq!(item_count(&rt, char_id, ssq_core::RECORD_OF_SEVEN_SIGNS), 1);
     }
 
-    fn make_castle(id: u32, name: &str, owner_clan_id: Option<i64>, active: bool) -> super::living_world::CastleState {
-        super::living_world::CastleState {
+    fn make_castle(id: u32, name: &str, owner_clan_id: Option<i64>, active: bool) -> super::siege::CastleState {
+        super::siege::CastleState {
             id,
             name: name.to_string(),
             starts_at: 0,
@@ -3894,7 +3893,7 @@ mod tests {
         let mut state = rt.state.lock().unwrap();
         let mut out = Vec::new();
         state.sim.config.seven_signs.castle_rules = true;
-        state.sim.living.sieges.push(make_castle(1, "Gludio", Some(42), false));
+        state.sim.sieges.push(make_castle(1, "Gludio", Some(42), false));
 
         // Negative: non-owner clan refused.
         state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_id = 99;
@@ -3915,14 +3914,14 @@ mod tests {
 
         // Negative: active siege refused.
         state.sim.seven_signs.period = SSQ_COMPETE;
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "certificate"], &mut out);
         assert!(html_of(&out).contains("active siege"));
         assert_eq!(item_count(&rt, char_id, ssq_core::DAWN_CERTIFICATE), 0);
 
         // Positive: castle owner during Competition with no siege issues 10 certs for 10,000 Adena.
-        state.sim.living.sieges[0].active = false;
+        state.sim.sieges[0].active = false;
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "certificate"], &mut out);
         assert!(html_of(&out).contains("Issued 10 Certificates of Dawn (10 / 300)"));

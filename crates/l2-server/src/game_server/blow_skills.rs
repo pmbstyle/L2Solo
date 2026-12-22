@@ -83,7 +83,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
             terms,
         });
     }
-    let bot = super::bot_visibility::bot_melee_target(state, target_id)?;
+    let bot = super::bots::bot_melee_target(state, target_id)?;
     if bot.dead {
         return None;
     }
@@ -135,8 +135,8 @@ fn apply_cast_hit(
     } else if cast.is_enemy_target && npc_attackable {
         super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
     } else if cast.is_enemy_target {
-        if super::bot_visibility::is_bot_id(state, cast.target_id) {
-            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        if super::bots::is_bot_id(state, cast.target_id) {
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -284,8 +284,8 @@ fn apply_blow_damage(
         // Attack.recordPlayerAggression: a missed hostile blow still draws aggro.
         if cast.is_enemy_target && target.npc_attackable {
             super::combat::enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
-        } else if cast.is_enemy_target && super::bot_visibility::is_bot_id(state, cast.target_id) {
-            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        } else if cast.is_enemy_target && super::bots::is_bot_id(state, cast.target_id) {
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         }
         return;
     }
@@ -413,7 +413,7 @@ fn apply_charge_spender_damage(
                 let target = state.sessions.get(&target_conn).and_then(|ts| ts.actor.as_ref())?;
                 (target.combat.p_def, false)
             } else if let Some((_, _, p_def)) =
-                super::bot_visibility::bot_skill_defender(state, cast.target_id)
+                super::bots::bot_skill_defender(state, cast.target_id)
             {
                 (p_def, false)
             } else {

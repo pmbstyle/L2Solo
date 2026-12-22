@@ -68,7 +68,7 @@ on:
       - 'crates/l2-server/src/game_server/shop.rs'
       - 'crates/l2-server/src/game_server/stat_sources.rs'
       - 'crates/l2-server/src/game_server/death.rs'
-      - 'crates/l2-server/src/game_server/living_world.rs'
+      - 'crates/l2-server/src/game_server/bots/living_world.rs'
       - 'crates/l2-server/src/game_server/party_rewards.rs'
       - 'crates/l2-server/src/game_server/geodata.rs'
       - 'verification/**'

@@ -774,17 +774,16 @@ fn handle_select(
     let opponent_id = allocate_arena_opponent_id(state);
     let requested_bot = bot_arg.and_then(|s| s.parse::<i64>().ok());
     let (name, level, class_id, race, sex, max_hp, max_mp) = requested_bot
-        .and_then(|bid| state.sim.living.by_id.get(&bid).copied())
-        .and_then(|idx| state.sim.living.bots.get(idx))
-        .map(|bot| {
+        .and_then(|bid| super::bots::bot_arena_info(&state.sim.living, bid))
+        .map(|info| {
             (
-                bot.name.clone(),
-                bot.level.max(1),
-                bot.class_id,
-                bot.race,
-                bot.sex,
-                bot.max_hp.max(1.0),
-                bot.max_mp.max(1.0),
+                info.name,
+                info.tmpl.level,
+                info.tmpl.class_id,
+                info.tmpl.race,
+                info.tmpl.sex,
+                info.tmpl.max_hp,
+                info.tmpl.max_mp,
             )
         })
         .unwrap_or_else(|| {
@@ -1072,7 +1071,7 @@ fn allocate_arena_opponent_id(state: &mut WorldState) -> u32 {
         if state.hot_world.get_entity(candidate).is_none()
             && !state.npc_world.npcs.contains_key(&candidate)
             && !state.char_to_conn.contains_key(&i64::from(candidate))
-            && !state.sim.living.by_id.contains_key(&i64::from(candidate))
+            && !super::bots::contains_bot_id(&state.sim.living, i64::from(candidate))
         {
             return candidate;
         }

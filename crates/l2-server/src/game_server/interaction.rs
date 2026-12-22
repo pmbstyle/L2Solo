@@ -84,7 +84,7 @@ impl GameRuntime {
                 }
             });
             let Some(dst_conn) = target_conn else {
-                if super::bot_visibility::whisper_to_visible_bot(
+                if super::bots::whisper_to_visible_bot(
                     state,
                     conn_id,
                     actor_id,
@@ -277,7 +277,7 @@ impl GameRuntime {
         // Visible hot living-world bot: first click selects, second click opens
         // a merchant store or attacks (reference Select.js flow).
         if knows_bot {
-            let outcome = super::bot_visibility::handle_bot_click(
+            let outcome = super::bots::handle_bot_click(
                 &self.world_data,
                 &self.store,
                 state,
@@ -286,7 +286,7 @@ impl GameRuntime {
                 prev_target,
                 outbound,
             );
-            if outcome == super::bot_visibility::BotClick::Attack {
+            if outcome == super::bots::BotClick::Attack {
                 self.on_attack_request(state, conn_id, target_id, false, outbound);
             }
             return;

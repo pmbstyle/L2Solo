@@ -182,7 +182,7 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
         (Some(a), Some(b)) => (a, b),
         (Some(player_conn), None) => {
             return active_partner(state, player_conn, a_char) == Some(b_char)
-                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, b_char)
+                && super::bots::is_bot_trade_eligible(state, player_conn, b_char)
                 && is_alive(state, a_char)
                 && !in_store_mode(state, player_conn)
                 && !has_active_enchant(state, player_conn)
@@ -191,7 +191,7 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
         }
         (None, Some(player_conn)) => {
             return active_partner(state, player_conn, b_char) == Some(a_char)
-                && super::bot_visibility::is_bot_trade_eligible(state, player_conn, a_char)
+                && super::bots::is_bot_trade_eligible(state, player_conn, a_char)
                 && is_alive(state, b_char)
                 && !in_store_mode(state, player_conn)
                 && !has_active_enchant(state, player_conn)
@@ -503,7 +503,7 @@ impl GameRuntime {
         }
         let Some(target_conn) = in_world_conn(state, target_char) else {
             // Player-to-bot gift/supply trade: open immediately for eligible visible hot bots.
-            if !super::bot_visibility::is_bot_trade_eligible(state, conn_id, target_char)
+            if !super::bots::is_bot_trade_eligible(state, conn_id, target_char)
                 || state.sessions.get(&conn_id).is_some_and(|session| {
                     session.active_trade.is_some()
                         || super::party::has_pending_transaction(session, now)
@@ -709,7 +709,7 @@ impl GameRuntime {
         };
         let partner_char = trade.partner_char_id;
         let is_bot_partner = in_world_conn(state, partner_char).is_none()
-            && super::bot_visibility::is_bot_trade_eligible(state, conn_id, partner_char);
+            && super::bots::is_bot_trade_eligible(state, conn_id, partner_char);
         let partner_conn_opt = in_world_conn(state, partner_char);
         if !is_bot_partner {
             let Some(partner_conn) = partner_conn_opt else {
@@ -839,7 +839,7 @@ impl GameRuntime {
             return;
         }
         let Some(partner_conn) = in_world_conn(state, partner_char) else {
-            if !super::bot_visibility::is_bot_trade_eligible(state, conn_id, partner_char)
+            if !super::bots::is_bot_trade_eligible(state, conn_id, partner_char)
                 || !is_alive(state, char_id)
                 || in_store_mode(state, conn_id)
                 || has_active_enchant(state, conn_id)
@@ -897,12 +897,7 @@ impl GameRuntime {
             match outcome {
                 Ok(()) => {
                     if adena_delta > 0 {
-                        if let Some(&idx) = state.sim.living.by_id.get(&partner_char) {
-                            state.sim.living.bots[idx].adena = state.sim.living.bots[idx]
-                                .adena
-                                .saturating_add(adena_delta)
-                                .min(l2_economy_verified::MAX_ADENA as i64);
-                        }
+                        super::bots::bot_adena_add(&mut state.sim.living, partner_char, adena_delta);
                     }
                     clear_active_trade(state, char_id);
                     refresh_after_trade(self, state, char_id, outbound);

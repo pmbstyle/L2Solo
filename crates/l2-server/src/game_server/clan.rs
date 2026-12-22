@@ -7,7 +7,7 @@ use l2_c4_protocol::social_responses::{
     encode_pledge_show_member_list_all, encode_pledge_show_member_list_update,
     PLEDGE_ALL_HEADER_INTS,
 };
-use l2_cold_resolver_core::clan_core_services::bmp_to_dxt1_dds;
+use l2_clan_core::bmp_to_dxt1_dds;
 
 use crate::persistence::{ClanRecord, WorldStore};
 
@@ -717,10 +717,10 @@ fn dissolve_clan(
     let bot_members: Vec<i64> = members
         .iter()
         .copied()
-        .filter(|id| state.sim.living.by_id.contains_key(id))
+        .filter(|id| super::bots::contains_bot_id(&state.sim.living, *id))
         .collect();
     for bot_id in bot_members {
-        super::bot_visibility::refresh_bot_clan_view(state, bot_id, 0, outbound);
+        super::bots::refresh_bot_clan_view(state, bot_id, 0, outbound);
     }
     speak_to(
         state,
@@ -1301,7 +1301,6 @@ pub(super) fn show_alliance_info(
         let ally_clans = store.alliance_member_clans(ally.id);
         let castle_owner = state
             .sim
-            .living
             .sieges
             .iter()
             .find_map(|c| c.owner_clan_id.filter(|id| ally_clans.contains(id)))
@@ -1558,7 +1557,7 @@ impl GameRuntime {
                 .sessions
                 .get(&conn_id)
                 .is_some_and(|s| s.known_bots.contains(&bot_id))
-                && state.sim.living.by_id.contains_key(&bot_id);
+                && super::bots::contains_bot_id(&state.sim.living, bot_id);
             if !known_bot {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -1650,7 +1649,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            super::bot_visibility::refresh_bot_clan_view(state, bot_id, clan.id, outbound);
+            super::bots::refresh_bot_clan_view(state, bot_id, clan.id, outbound);
             let add_pkt = encode_pledge_show_member_list_add(
                 &member.name,
                 member.level,
@@ -2437,8 +2436,8 @@ impl GameRuntime {
             let delete_pkt = encode_pledge_show_member_list_delete(&member.name);
             queue_send(&mut state.sessions, target_conn, &delete_pkt, outbound);
             broadcast_relation_changed_for(state, target_conn, 0, None, outbound);
-        } else if state.sim.living.by_id.contains_key(&member.id) {
-            super::bot_visibility::refresh_bot_clan_view(state, member.id, 0, outbound);
+        } else if super::bots::contains_bot_id(&state.sim.living, member.id) {
+            super::bots::refresh_bot_clan_view(state, member.id, 0, outbound);
         }
 
         let (info_pkt, remaining_conns) = {
@@ -3348,6 +3347,7 @@ pub(super) mod tests {
         );
     }
 
+    #[cfg(feature = "bots")]
     #[test]
     fn bot_clan_invite_enforces_c4_checks_and_updates_db_and_view() {
         let (_dir, runtime) = setup_clan_runtime("bot-clan-invite");
@@ -3391,7 +3391,7 @@ pub(super) mod tests {
             a.clan_id = clan_id;
             a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
         }
-        let mut bot = super::super::bot_visibility::tests::make_test_bot(
+        let mut bot = super::super::bots::bot_visibility::tests::make_test_bot(
             &runtime.world_data,
             0,
             10,

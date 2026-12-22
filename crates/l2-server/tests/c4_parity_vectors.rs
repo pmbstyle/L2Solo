@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[cfg(feature = "bots")]
 use l2_bot_ops_core::bot_roles::{second_prof_options, third_class_parent};
 use l2_party_core::{
     comp_shares_experience, party_bonus, shares_for_levels, valid_member_indexes,
@@ -996,6 +997,7 @@ fn price_vectors_match_rust() {
     }
 }
 
+#[cfg(feature = "bots")]
 #[test]
 fn profession_vectors_match_rust() {
     let root = vectors();

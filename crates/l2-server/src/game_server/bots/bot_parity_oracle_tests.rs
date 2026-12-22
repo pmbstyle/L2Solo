@@ -30,9 +30,9 @@ use crate::config::{
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{BotLifeRow, WorldStore};
 
-use super::geodata::NativeGeodata;
+use crate::game_server::geodata::NativeGeodata;
 use super::living_world::LivingWorld;
-use super::SimulationConfig;
+use crate::game_server::SimulationConfig;
 
 struct TempDirGuard(PathBuf);
 

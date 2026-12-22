@@ -10,8 +10,9 @@ use crate::observer::ObserverShared;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::living_world::LivingWorld;
+use super::bots::BotsRuntime;
 use super::seven_signs::SevenSignsState;
+use super::siege::CastleState;
 
 /// Simulation options derived from the layered server configuration.
 #[derive(Clone)]
@@ -135,7 +136,11 @@ pub(super) struct WorldSim {
     pub config: SimulationConfig,
     pub seven_signs: SevenSignsState,
     pub olympiad: super::olympiad::OlympiadState,
-    pub living: LivingWorld,
+    pub sieges: Vec<CastleState>,
+    pub sieges_initialized: bool,
+    pub last_siege_tick_ms: i64,
+    pub cleared_siege_registrations: Vec<u32>,
+    pub living: BotsRuntime,
     pub last_observer_publish_ms: i64,
     pub last_status_write_ms: i64,
     pub last_manor_tick_ms: i64,
@@ -162,7 +167,11 @@ impl WorldSim {
             config,
             seven_signs: SevenSignsState::default(),
             olympiad: super::olympiad::OlympiadState::default(),
-            living: LivingWorld::default(),
+            sieges: Vec::new(),
+            sieges_initialized: false,
+            last_siege_tick_ms: 0,
+            cleared_siege_registrations: Vec::new(),
+            living: BotsRuntime::default(),
             last_observer_publish_ms: 0,
             last_status_write_ms: 0,
             last_manor_tick_ms: 0,

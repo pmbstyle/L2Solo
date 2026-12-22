@@ -47,7 +47,7 @@ mod admin;
 mod aoi;
 mod arena;
 mod client_requests;
-mod bot_visibility;
+mod bots;
 mod blow_skills;
 mod clan;
 mod clan_hall;
@@ -64,7 +64,6 @@ mod ground_items;
 mod interaction;
 mod items;
 mod kill_rewards;
-mod living_world;
 mod lobby;
 mod macros;
 mod manor;
@@ -1355,13 +1354,13 @@ impl GameRuntime {
         movement::tick_drowning(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
-        bot_visibility::tick_bot_combat_with_stats(
+        bots::tick_bot_combat_with_stats(
             &self.world_data,
             &self.store,
             &mut state,
             &mut outbound,
         );
-        bot_visibility::tick_bot_trades(&mut state);
+        bots::tick_bot_trades(&mut state);
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
@@ -1425,15 +1424,14 @@ impl GameRuntime {
             &mut outbound,
         );
 
-        // Native living world: one scheduler pass per second. The living world
-        // and observer use wall-clock epoch milliseconds so persisted rows,
-        // siege schedules and observer timestamps match the JS server/DB.
+        // Base castle/siege/manor/seven-signs tick runs unconditionally;
+        // autonomous bot simulation runs inside `bots::tick_living_world`.
         let now_i64 = now_ms as i64;
         let epoch_now_i64 = state.epoch_now_ms();
-        let living_due = !state.sim.living.initialized
-            || epoch_now_i64.saturating_sub(state.sim.living.last_tick_ms) >= 1_000;
+        let base_due = !state.sim.sieges_initialized
+            || epoch_now_i64.saturating_sub(state.sim.last_siege_tick_ms) >= 1_000;
         let mut bots_changed = false;
-        if living_due {
+        if base_due {
             let players: Vec<(i64, f64, f64)> = state
                 .char_to_conn
                 .values()
@@ -1444,14 +1442,21 @@ impl GameRuntime {
                     Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
                 })
                 .collect();
-            let was_initialized = state.sim.living.initialized;
-            let WorldSim { config, living, .. } = &mut state.sim;
-            living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
-            if !was_initialized && living.initialized {
-                siege::hydrate_castle_registrations_into_runtime(&self.store, &mut living.sieges);
-            }
-            if !living.cleared_siege_registrations.is_empty() {
-                let cleared: Vec<u32> = living.cleared_siege_registrations.drain(..).collect();
+            siege::ensure_castles_initialized(&mut state.sim, &self.store, epoch_now_i64);
+            let newly_activated =
+                siege::tick_base_siege_start_and_missed(&mut state.sim, epoch_now_i64);
+            state.sim.last_siege_tick_ms = epoch_now_i64;
+            bots::tick_living_world(
+                &self.world_data,
+                &self.store,
+                &mut state.sim,
+                epoch_now_i64,
+                &players,
+                &newly_activated,
+            );
+            let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
+            if !cleared.is_empty() {
+                bots::on_sieges_cleared(&mut state.sim.living, &cleared);
                 if let Ok(mut st) = self.store.lock() {
                     for castle_id in cleared {
                         if let Err(err) =
@@ -1465,7 +1470,7 @@ impl GameRuntime {
                 }
             }
             manor::tick_manor(&self.world_data, &self.store, &mut state, epoch_now_i64);
-            bots_changed = bot_visibility::sync_visible_bots(
+            bots_changed = bots::sync_visible_bots(
                 &self.world_data,
                 &self.store,
                 &mut state,
@@ -1498,7 +1503,7 @@ impl GameRuntime {
         if let Some(status_path) = state.sim.config.status_file.clone() {
             if epoch_now_i64.saturating_sub(state.sim.last_status_write_ms) >= 2_000 {
                 state.sim.last_status_write_ms = epoch_now_i64;
-                let bots = state.sim.living.bots.len();
+                let bots = bots::bot_count(&state.sim.living);
                 let players = state.char_to_conn.len();
                 let capacity = if state.sim.config.bot_population.enabled {
                     state.sim.config.bot_population.max_playing_population.max(0) as usize
@@ -1709,7 +1714,7 @@ impl GameServer {
         let geodata_dir = sim_config.geodata_dir.clone();
         let geodata = geodata::NativeGeodata::new(geodata_dir);
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
-        sim.living.geodata_cache = Some(geodata.shared_cache());
+        bots::set_geodata_cache(&mut sim.living, geodata.shared_cache());
         siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
@@ -1888,7 +1893,7 @@ impl GameServer {
             state.ground_items.clear();
             state.hot_world.clear();
             state.aoi_grid.clear();
-            state.sim.living.bot_visibility.clear();
+            bots::clear_visibility(&mut state.sim.living);
             state.last_committed_pos.clear();
         }
     }
@@ -1909,8 +1914,6 @@ mod combat_skills_tests;
 #[cfg(test)]
 mod stats_regression_tests;
 
-#[cfg(test)]
-mod bot_parity_oracle_tests;
 #[cfg(test)]
 mod npc_dialog_oracle_tests;
 
