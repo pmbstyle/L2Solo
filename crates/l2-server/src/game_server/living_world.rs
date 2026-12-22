@@ -2121,7 +2121,7 @@ impl LivingWorld {
         if self.geodata_tx.is_none() {
             let geodata_dir = config.geodata_dir.clone();
             if geodata_dir.is_dir() {
-                self.available_geo_regions = scan_available_geo_regions(&geodata_dir);
+                let scanned = scan_available_geo_regions(&geodata_dir);
                 if self.geodata_cache.is_none() {
                     self.geodata_cache = Some(Arc::new(Mutex::new(HashMap::new())));
                 }
@@ -2129,7 +2129,7 @@ impl LivingWorld {
                     std::sync::mpsc::sync_channel::<GeodataRequest>(GEODATA_QUEUE_CAP);
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
                 let cache = self.geodata_cache.clone();
-                let spawned = std::thread::Builder::new()
+                match std::thread::Builder::new()
                     .name("l2-geodata".to_string())
                     .spawn(move || {
                         let mut geo = match cache {
@@ -2151,11 +2151,15 @@ impl LivingWorld {
                                 break;
                             }
                         }
-                    })
-                    .is_ok();
-                if spawned {
-                    self.geodata_tx = Some(req_tx);
-                    self.geodata_rx = Some(res_rx);
+                    }) {
+                    Ok(_) => {
+                        self.available_geo_regions = scanned;
+                        self.geodata_tx = Some(req_tx);
+                        self.geodata_rx = Some(res_rx);
+                    }
+                    Err(err) => {
+                        eprintln!("[living-world] failed to spawn l2-geodata worker: {err}");
+                    }
                 }
             }
         }
@@ -2483,9 +2487,16 @@ impl LivingWorld {
                 if floran_backoff {
                     continue;
                 }
-                let already_heading_to_floran = (bot.target_x, bot.target_y)
-                    == (floran_coords.0, floran_coords.1)
+                let final_goal = bot_final_goal(bot);
+                let goal_near_floran = flat_dist(
+                    f64::from(final_goal.0),
+                    f64::from(final_goal.1),
+                    f64::from(floran_coords.0),
+                    f64::from(floran_coords.1),
+                ) <= 64.0;
+                let already_heading_to_floran = goal_near_floran
                     && (bot.move_ends_ms > now_ms
+                        || !bot.route.is_empty()
                         || self.pending_geo_bots.contains(&bot.id));
                 if already_heading_to_floran {
                     continue;
@@ -2538,6 +2549,18 @@ impl LivingWorld {
 
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing, geodata wall checks, and JS MoveTo.js stuck recovery.
+        let in_flight_castle_goals: Vec<(i64, i32, i32)> = self
+            .sieges
+            .iter()
+            .filter_map(|c| {
+                if c.route_requested {
+                    Some((c.attacker_clan_id?, c.herald_x, c.herald_y))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut geo_disconnected = false;
         let geo_world = self.tick_geo_world.as_ref();
         let avail_regions = &self.available_geo_regions;
         let loaded_regions = &self.tick_geo_loaded;
@@ -2620,6 +2643,15 @@ impl LivingWorld {
                         start_bot_leg(bot, now_ms);
                     } else if let Some(tx) = geo_tx {
                         let goal = bot_final_goal(bot);
+                        // Wait for shared castle A* routing instead of flooding the queue
+                        // with duplicate per-bot requests toward the same castle herald.
+                        if bot.activity == "siege"
+                            && in_flight_castle_goals
+                                .iter()
+                                .any(|&(cid, hx, hy)| cid == bot.clan_id && (goal.0, goal.1) == (hx, hy))
+                        {
+                            continue;
+                        }
                         if geo_failed
                             .get(&bot.id)
                             .is_some_and(|&(fg, until)| fg == goal && now_ms < until)
@@ -2643,7 +2675,7 @@ impl LivingWorld {
                                 }
                                 Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
                                     pending_geo.remove(&bot.id);
-                                    geo_failed.insert(bot.id, (goal, now_ms + GEODATA_RETRY_BACKOFF_MS));
+                                    geo_disconnected = true;
                                     stop_bot_movement(bot, now_ms);
                                 }
                             }
@@ -2653,6 +2685,13 @@ impl LivingWorld {
                     }
                 }
             }
+        }
+        if geo_disconnected {
+            eprintln!("[living-world] l2-geodata worker disconnected; disabling async pathfinding");
+            self.geodata_tx = None;
+            self.geodata_rx = None;
+            self.available_geo_regions.clear();
+            self.pending_geo_bots.clear();
         }
 
         // Slain bots revive in place once the respawn delay elapses; the
@@ -3240,15 +3279,27 @@ impl LivingWorld {
                         continue;
                     };
                     castle.route_requested = false;
-                    let Some(route) = result.route else {
-                        continue;
-                    };
+                    let (hx, hy, hz) = (castle.herald_x, castle.herald_y, castle.herald_z);
                     let Some(clan_id) = castle.attacker_clan_id else {
                         continue;
                     };
-                    let (hx, hy, hz) = (castle.herald_x, castle.herald_y, castle.herald_z);
-                    let mut pathed = 0usize;
                     let now_ms = self.last_tick_ms;
+                    let Some(route) = result.route else {
+                        for bot in &mut self.bots {
+                            if bot.clan_id == clan_id
+                                && bot.activity == "siege"
+                                && !bot.dead
+                                && !is_seated_bot(bot)
+                                && bot.activity != "party_companion"
+                            {
+                                self.geo_failed_until
+                                    .insert(bot.id, ((hx, hy, hz), now_ms + GEODATA_RETRY_BACKOFF_MS));
+                                stop_bot_movement(bot, now_ms);
+                            }
+                        }
+                        continue;
+                    };
+                    let mut pathed = 0usize;
                     let gw = self.tick_geo_world.as_ref();
                     let avail = &self.available_geo_regions;
                     let loaded = &self.tick_geo_loaded;
