@@ -1103,7 +1103,7 @@ mod tests {
             let mut bytes_w = vec![0u8, fz[0], fz[1]];
             let wall_off = bytes_w.len() as i32;
             bytes_w.push(1u8); // complex block
-            let raw_closed = ((-200i16) as u16) & 0xfff0; // nswe = 0
+            let raw_closed = (((-200i16) << 1) as u16) & 0xfff0; // exact z = -200, nswe = 0
             for _ in 0..64 {
                 bytes_w.extend_from_slice(&raw_closed.to_le_bytes());
             }

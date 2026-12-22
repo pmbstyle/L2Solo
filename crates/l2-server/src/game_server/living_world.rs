@@ -363,6 +363,9 @@ fn scan_available_geo_regions(dir: &std::path::Path) -> HashSet<(i32, i32)> {
         return regions;
     };
     for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
         let name = entry.file_name();
         let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".l2j")) else {
             continue;
@@ -371,7 +374,9 @@ fn scan_available_geo_regions(dir: &std::path::Path) -> HashSet<(i32, i32)> {
             continue;
         };
         if let (Ok(rx), Ok(ry)) = (rx_s.parse::<i32>(), ry_s.parse::<i32>()) {
-            regions.insert((rx, ry));
+            if (0..=40).contains(&rx) && (0..=40).contains(&ry) {
+                regions.insert((rx, ry));
+            }
         }
     }
     regions
@@ -2312,11 +2317,21 @@ impl LivingWorld {
                     break;
                 }
             }
-            bot.phase = if near || bot.activity == "party_companion" {
+            let was_hot = bot.phase == "hot";
+            let now_hot = near || bot.activity == "party_companion";
+            bot.phase = if now_hot {
                 "hot".to_string()
             } else {
                 "cold".to_string()
             };
+            // On cold->hot promotion, clear any unvalidated cold leg timer so the
+            // hot-bot geodata loop verifies or reroutes before walking/broadcasting.
+            if !was_hot && now_hot {
+                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                bot.move_started_ms = now_ms;
+                bot.move_ends_ms = now_ms;
+                reset_move_progress(bot, now_ms);
+            }
         }
 
         // Parallel cold resolution: only non-dead hunting bots whose resolve
@@ -2465,11 +2480,13 @@ impl LivingWorld {
                     .is_some_and(|&(failed_goal, until)| {
                         failed_goal == floran_coords && now_ms < until
                     });
+                if floran_backoff {
+                    continue;
+                }
                 let already_heading_to_floran = (bot.target_x, bot.target_y)
                     == (floran_coords.0, floran_coords.1)
                     && (bot.move_ends_ms > now_ms
-                        || self.pending_geo_bots.contains(&bot.id)
-                        || floran_backoff);
+                        || self.pending_geo_bots.contains(&bot.id));
                 if already_heading_to_floran {
                     continue;
                 }
@@ -2565,7 +2582,7 @@ impl LivingWorld {
             } else {
                 // Snap finished leg to its validated target so short legs do not
                 // leave a non-zero residual and re-arm move_ends_ms indefinitely.
-                if bot.move_ends_ms > bot.move_started_ms {
+                if now_ms >= bot.move_ends_ms && bot.move_ends_ms > bot.move_started_ms {
                     bot.loc_x = bot.target_x;
                     bot.loc_y = bot.target_y;
                     bot.loc_z = bot.target_z;
@@ -3207,6 +3224,11 @@ impl LivingWorld {
                 results.push(result);
             }
         }
+        if !results.is_empty() {
+            // Pull any regions inserted into geodata_cache right before the worker
+            // pushed results so segment checks below see them immediately.
+            self.sync_tick_geo_world();
+        }
         for result in results {
             for missing_key in result.missing_regions {
                 self.available_geo_regions.remove(&missing_key);
@@ -3226,25 +3248,47 @@ impl LivingWorld {
                     };
                     let (hx, hy, hz) = (castle.herald_x, castle.herald_y, castle.herald_z);
                     let mut pathed = 0usize;
+                    let now_ms = self.last_tick_ms;
+                    let gw = self.tick_geo_world.as_ref();
+                    let avail = &self.available_geo_regions;
+                    let loaded = &self.tick_geo_loaded;
                     for bot in &mut self.bots {
-                        if bot.clan_id != clan_id || bot.activity != "siege" {
+                        if bot.clan_id != clan_id
+                            || bot.activity != "siege"
+                            || bot.dead
+                            || is_seated_bot(bot)
+                            || bot.activity == "party_companion"
+                        {
                             continue;
                         }
                         if pathed >= 64 {
                             break;
                         }
                         bot.route = route.clone();
-                        if let Some(first) = bot.route.first().copied() {
-                            bot.target_x = first.0;
-                            bot.target_y = first.1;
-                            bot.target_z = first.2;
+                        let first = if let Some(wp) = bot.route.first().copied() {
                             bot.route.remove(0);
+                            wp
                         } else {
-                            bot.target_x = hx;
-                            bot.target_y = hy;
-                            bot.target_z = hz;
+                            (hx, hy, hz)
+                        };
+                        bot.target_x = first.0;
+                        bot.target_y = first.1;
+                        bot.target_z = first.2;
+                        let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
+                        let clear = gw.is_none_or(|w| {
+                            check_bot_segment_with_world(w, avail, loaded, cur, first)
+                                == SegmentCheck::Clear
+                        });
+                        if clear {
+                            start_bot_leg(bot, now_ms);
+                        } else {
+                            // Scattered clan member cannot walk straight to the shared route
+                            // entry; leave leg unapproved so its own geodata request reroutes it.
+                            bot.move_from = cur;
+                            bot.move_started_ms = now_ms;
+                            bot.move_ends_ms = now_ms;
+                            reset_move_progress(bot, now_ms);
                         }
-                        start_bot_leg(bot, self.last_tick_ms);
                         pathed += 1;
                     }
                 }
@@ -3272,14 +3316,27 @@ impl LivingWorld {
                         continue;
                     };
                     self.geo_failed_until.remove(&bot_id);
-                    while let Some(&wp) = pts.first() {
-                        if flat_dist(
-                            f64::from(bot.loc_x),
-                            f64::from(bot.loc_y),
+                    let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
+                    let gw = self.tick_geo_world.as_ref();
+                    let avail = &self.available_geo_regions;
+                    let loaded = &self.tick_geo_loaded;
+                    // Only skip a near leading waypoint when the segment straight to the
+                    // following waypoint stays clear (avoids clipping 16u wall corners).
+                    while pts.len() >= 2 {
+                        let wp = pts[0];
+                        let next_wp = pts[1];
+                        let near = flat_dist(
+                            f64::from(cur.0),
+                            f64::from(cur.1),
                             f64::from(wp.0),
                             f64::from(wp.1),
-                        ) <= INITIAL_WAYPOINT_SKIP_DISTANCE
-                        {
+                        ) <= INITIAL_WAYPOINT_SKIP_DISTANCE;
+                        let skip_clear = near
+                            && gw.is_none_or(|w| {
+                                check_bot_segment_with_world(w, avail, loaded, cur, next_wp)
+                                    == SegmentCheck::Clear
+                            });
+                        if skip_clear {
                             pts.remove(0);
                         } else {
                             break;
@@ -3287,28 +3344,39 @@ impl LivingWorld {
                     }
                     if !pts.is_empty() {
                         let first = pts.remove(0);
-                        bot.target_x = first.0;
-                        bot.target_y = first.1;
-                        bot.target_z = first.2;
-                        bot.route = pts;
-                        start_bot_leg(bot, now_ms);
-                    } else if let Some(gw) = self.tick_geo_world.as_ref() {
-                        let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
-                        if check_bot_segment_with_world(
-                            gw,
-                            &self.available_geo_regions,
-                            &self.tick_geo_loaded,
-                            cur,
-                            goal,
-                        ) == SegmentCheck::Clear
-                        {
-                            bot.target_x = goal.0;
-                            bot.target_y = goal.1;
-                            bot.target_z = goal.2;
-                            bot.route.clear();
+                        let clear = gw.is_none_or(|w| {
+                            check_bot_segment_with_world(w, avail, loaded, cur, first)
+                                == SegmentCheck::Clear
+                        });
+                        if clear {
+                            bot.target_x = first.0;
+                            bot.target_y = first.1;
+                            bot.target_z = first.2;
+                            bot.route = pts;
                             start_bot_leg(bot, now_ms);
                         } else {
                             stop_bot_movement(bot, now_ms);
+                        }
+                    } else if let Some(w) = gw {
+                        match check_bot_segment_with_world(w, avail, loaded, cur, goal) {
+                            SegmentCheck::Clear => {
+                                bot.target_x = goal.0;
+                                bot.target_y = goal.1;
+                                bot.target_z = goal.2;
+                                bot.route.clear();
+                                start_bot_leg(bot, now_ms);
+                            }
+                            SegmentCheck::NeedsRegion => {
+                                // Leave goal intact without starting an unapproved leg so
+                                // the next tick retries once the region finishes registering.
+                                bot.move_from = cur;
+                                bot.move_started_ms = now_ms;
+                                bot.move_ends_ms = now_ms;
+                                reset_move_progress(bot, now_ms);
+                            }
+                            SegmentCheck::Blocked => {
+                                stop_bot_movement(bot, now_ms);
+                            }
                         }
                     } else {
                         bot.target_x = goal.0;
@@ -3406,7 +3474,12 @@ impl LivingWorld {
                         let first_loc = self
                             .bots
                             .iter()
-                            .find(|b| b.clan_id == clan_id)
+                            .find(|b| {
+                                b.clan_id == clan_id
+                                    && !b.dead
+                                    && !is_seated_bot(b)
+                                    && b.activity != "party_companion"
+                            })
                             .map(|b| (b.loc_x, b.loc_y, b.loc_z));
                         if let (Some(tx), Some(from)) = (&self.geodata_tx, first_loc) {
                             let castle_id = self.sieges[index].id;

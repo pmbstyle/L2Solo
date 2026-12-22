@@ -246,7 +246,7 @@ fn bot_wants_move(bot: &BotState) -> bool {
         && bot.activity != "merchant"
         && bot.afk_shop.is_none()
         && bot_store_state(bot).is_none()
-        && bot.move_ends_ms > bot.move_started_ms
+        && (bot.activity == "party_companion" || bot.move_ends_ms > bot.move_started_ms)
         && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
 }
 
@@ -6979,6 +6979,10 @@ pub(super) mod tests {
         assert_eq!(bot_store_state(&bot), None);
         assert_eq!(store_type_for_bot(&bot), 0);
         assert!(bot_wants_move(&bot));
+        bot.move_ends_ms = 0;
+        assert!(!bot_wants_move(&bot), "unapproved leg (move_ends_ms == move_started_ms) must not broadcast");
+        bot.activity = "party_companion".to_string();
+        assert!(bot_wants_move(&bot), "party_companion stays eligible even without move_ends_ms > move_started_ms");
     }
 
     #[test]

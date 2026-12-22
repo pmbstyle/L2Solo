@@ -1079,6 +1079,7 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
         b.move_from = start;
         b.move_started_ms = now;
         b.move_ends_ms = now;
+        b.next_resolve_ms = i64::MAX;
         b.route.clear();
     }
     if let Some(b) = living.bots.iter_mut().find(|b| b.id == open_bot_id) {
@@ -1088,22 +1089,25 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
         b.move_from = start;
         b.move_started_ms = now;
         b.move_ends_ms = now;
+        b.next_resolve_ms = i64::MAX;
         b.route.clear();
     }
 
-    // Poll with a bounded deadline so slow CI runners never flake while the
-    // background geodata worker loads 20_18.l2j and computes A* detours.
+    // Phase 1: wait (bounded 3s deadline) for the background geodata worker to
+    // load 20_18.l2j and arm approved legs (move_ends_ms > move_started_ms) on
+    // both bots without advancing simulated time past the first tick.
     let observer = vec![(999_999i64, f64::from(start.0), f64::from(start.1))];
     let mut prev_wall = start;
     let mut crossed_wall = false;
     let mut wall_moved = false;
     let mut open_moved = false;
-    let mut step = 0i64;
+    let mut wall_armed = false;
+    let mut open_armed = false;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    while std::time::Instant::now() < deadline && (step < 12 || !wall_moved || !open_moved) {
-        step += 1;
-        living.tick(&world, &config, &store, now + step * 1_000, &observer);
+    while std::time::Instant::now() < deadline && (!wall_armed || !open_armed) {
+        living.tick(&world, &config, &store, now + 1_000, &observer);
         if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
+            wall_armed = b.move_ends_ms > b.move_started_ms;
             let cur = (b.loc_x, b.loc_y, b.loc_z);
             if cur != prev_wall {
                 wall_moved = true;
@@ -1114,22 +1118,55 @@ fn oracle_hot_bot_never_walks_straight_through_wall() {
             prev_wall = cur;
         }
         if let Some(b) = living.bots.iter().find(|b| b.id == open_bot_id) {
-            if (b.loc_x, b.loc_y) != (start.0, start.1) {
+            open_armed = b.move_ends_ms > b.move_started_ms;
+            if b.loc_y > start.1 {
                 open_moved = true;
             }
         }
-        if !wall_moved || !open_moved {
+        if !wall_armed || !open_armed {
             std::thread::sleep(std::time::Duration::from_millis(15));
         }
+    }
+    assert!(wall_armed, "blocked hot bot must receive an approved detour leg within 3s");
+    assert!(open_armed, "open hot bot must receive an approved straight leg within 3s");
+
+    // Phase 2: advance simulated ticks until wall_bot clears the east face of
+    // block (10, 10) (x > 10*128 + 128 = 1408) or hits the step cap.
+    let wall_east_edge = 10 * 128 + 128;
+    let mut wall_cleared_obstacle = prev_wall.0 > wall_east_edge;
+    for step in 2..=30i64 {
+        living.tick(&world, &config, &store, now + step * 1_000, &observer);
+        if let Some(b) = living.bots.iter().find(|b| b.id == wall_bot_id) {
+            let cur = (b.loc_x, b.loc_y, b.loc_z);
+            if cur != prev_wall {
+                wall_moved = true;
+                if !geo.can_walk_straight(prev_wall, cur) {
+                    crossed_wall = true;
+                }
+                if cur.0 > wall_east_edge {
+                    wall_cleared_obstacle = true;
+                }
+            }
+            prev_wall = cur;
+        }
+        if let Some(b) = living.bots.iter().find(|b| b.id == open_bot_id) {
+            if b.loc_y > start.1 {
+                open_moved = true;
+            }
+        }
+        if wall_cleared_obstacle && open_moved {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 
     assert!(
         open_moved,
-        "positive control failed: unobstructed hot bot must move toward open goal"
+        "positive control failed: unobstructed hot bot must move north toward open goal"
     );
     assert!(
-        wall_moved,
-        "blocked hot bot must reroute around disk geodata wall instead of freezing forever"
+        wall_moved && wall_cleared_obstacle,
+        "blocked hot bot must reroute past wall block (10,10) x>{wall_east_edge}, ended at {prev_wall:?}"
     );
     assert!(
         !crossed_wall,

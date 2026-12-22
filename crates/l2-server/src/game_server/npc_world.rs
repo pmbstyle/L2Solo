@@ -3422,6 +3422,10 @@ mod tests {
             aggro_eligible_at_ms: 0,
             lod_tier: 0,
         });
+        let mut viewer = ConnSession::new([0u8; 8]);
+        viewer.phase = ConnPhase::InWorld;
+        viewer.known_npcs.insert(npc_id);
+        st.sessions.insert(1, viewer);
         let mut out = Vec::new();
         assert!(
             !start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, -84_260.0, 242_980.0, -3_730.0, 80, &mut out),
@@ -3436,6 +3440,13 @@ mod tests {
         assert!(
             start_npc_walk(&mut st, npc_id, 800.0, 900.0, -200.0, 800.0, 700.0, -200.0, 80, &mut out),
             "positive control: unobstructed NPC walk on loaded region must succeed"
+        );
+        assert!(
+            out.iter().any(|cmd| matches!(
+                cmd,
+                OutboundCmd::Send(1, pkt) if pkt.len() >= 3 && pkt[2] == 0x01
+            )),
+            "positive control: accepted NPC walk must emit MoveToLocation (0x01)"
         );
     }
 }
