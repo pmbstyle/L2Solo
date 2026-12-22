@@ -536,7 +536,6 @@ pub(super) fn land_harvest(
 fn castle_treasury(state: &WorldState, castle_id: u32) -> i64 {
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id)
@@ -546,7 +545,6 @@ fn castle_treasury(state: &WorldState, castle_id: u32) -> i64 {
 fn castle_owner_clan_id(state: &WorldState, castle_id: u32) -> Option<i64> {
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id)
@@ -554,7 +552,7 @@ fn castle_owner_clan_id(state: &WorldState, castle_id: u32) -> Option<i64> {
 }
 
 fn set_castle_treasury(state: &mut WorldState, castle_id: u32, treasury: i64) {
-    if let Some(c) = state.sim.living.sieges.iter_mut().find(|c| c.id == castle_id) {
+    if let Some(c) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
         c.treasury = treasury;
     }
 }

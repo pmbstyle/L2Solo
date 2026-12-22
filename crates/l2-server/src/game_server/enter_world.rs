@@ -358,7 +358,7 @@ impl GameRuntime {
         // Emit already-hot bots around the entering player immediately instead
         // of waiting for the next living-world activation scan.
         let epoch_now = state.epoch_now_ms().max(0) as u64;
-        super::bot_visibility::sync_visible_bots(
+        super::bots::sync_visible_bots(
             &self.world_data,
             &self.store,
             state,

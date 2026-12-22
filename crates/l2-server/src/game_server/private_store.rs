@@ -1212,9 +1212,9 @@ impl GameRuntime {
         // A bot merchant (not a live player session) settles through the bot
         // buy-store path; real-player buyers keep the native escrow flow.
         if !state.char_to_conn.contains_key(&buyer_id)
-            && state.sim.living.by_id.contains_key(&buyer_id)
+            && super::bots::contains_bot_id(&state.sim.living, buyer_id)
         {
-            super::bot_visibility::on_bot_private_store_sell(
+            super::bots::on_bot_private_store_sell(
                 &self.world_data,
                 &self.store,
                 state,
@@ -1489,9 +1489,9 @@ impl GameRuntime {
         // A bot merchant (not a live player session) settles through the bot
         // store path; real-player sellers keep the native escrow flow.
         if !state.char_to_conn.contains_key(&seller_id)
-            && state.sim.living.by_id.contains_key(&seller_id)
+            && super::bots::contains_bot_id(&state.sim.living, seller_id)
         {
-            super::bot_visibility::on_bot_private_store_buy(
+            super::bots::on_bot_private_store_buy(
                 &self.world_data,
                 &self.store,
                 state,

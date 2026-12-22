@@ -1731,9 +1731,9 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
     };
     assert!(
         env.wait_until(Duration::from_millis(1500), |state| {
-            !state.sim.living.sieges.is_empty()
+            !state.sim.sieges.is_empty()
         }),
-        "living world must initialize the castle states on its first tick"
+        "base siege state must initialize the castle states on its first tick"
     );
     // Active Gludio siege: defender clan owns the castle, attacker clan is
     // registered; spectator is clanless.
@@ -1741,7 +1741,6 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
         let mut state = env.server.runtime.state.lock().unwrap();
         let castle = state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|castle| castle.id == 1)
@@ -1806,7 +1805,6 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
         let mut state = env.server.runtime.state.lock().unwrap();
         let castle = state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|castle| castle.id == 1)
@@ -1832,7 +1830,6 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
         let mut state = env.server.runtime.state.lock().unwrap();
         let castle = state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|castle| castle.id == 1)
@@ -1844,7 +1841,6 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
         let mut state = env.server.runtime.state.lock().unwrap();
         state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|castle| castle.id == 1)
@@ -1860,7 +1856,6 @@ fn siege_relation_bits_in_user_info_and_relation_changed() {
         let mut state = env.server.runtime.state.lock().unwrap();
         state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|castle| castle.id == 1)

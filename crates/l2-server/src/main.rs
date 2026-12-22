@@ -250,7 +250,7 @@ fn main() {
     let auth_host = config.auth.hostname.clone();
     let game_host = config.game.hostname.clone();
     let exit_on_stdin_eof = config.runtime.exit_on_stdin_eof;
-    let bots_enabled = config.bot_population.enabled;
+    let bots_enabled = cfg!(feature = "bots") && config.bot_population.enabled;
 
     let mut runtime = match ServerRuntime::start(config) {
         Ok(rt) => rt,

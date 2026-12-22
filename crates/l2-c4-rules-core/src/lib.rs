@@ -22,6 +22,54 @@ pub use l2_c4_rules_verified::{
 pub mod pet_rules;
 pub mod pvp;
 
+/// Integer weight penalty grade `0..=4` as `u32`.
+#[inline]
+pub fn weight_penalty_grade_u64(load: u64, max_load: u64) -> u32 {
+    u32::from(weight_penalty_grade(load, max_load))
+}
+
+/// Floating-point weight penalty grade `0..=4` with exact NaN/Inf/integer/ratio semantics
+/// (`50% / 66.6% / 80% / 100%` thresholds via `weight_penalty_grade_u64`).
+pub fn weight_penalty_grade_f64(load: f64, max_load: f64) -> u32 {
+    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
+        return 0;
+    }
+    if max_load.is_infinite() {
+        return 0;
+    }
+    if load.is_infinite() {
+        return 4;
+    }
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0;
+    if load.fract() == 0.0
+        && max_load.fract() == 0.0
+        && load <= MAX_EXACT_INT
+        && max_load <= MAX_EXACT_INT
+    {
+        return weight_penalty_grade_u64(load as u64, max_load as u64);
+    }
+    let ratio = load / max_load;
+    if !ratio.is_finite() || ratio >= 1.0 {
+        return 4;
+    }
+    const SCALE: u64 = 3_000_000_000_000_000;
+    let scaled = ratio * (SCALE as f64);
+    let rounded = if !scaled.is_finite() || scaled <= 0.0 {
+        0.0
+    } else if scaled >= 4_503_599_627_370_496.0 {
+        scaled
+    } else {
+        let t = scaled.trunc();
+        if scaled - t >= 0.5 {
+            t + 1.0
+        } else {
+            t
+        }
+    };
+    let scaled_load = (rounded as u64).min(SCALE - 1);
+    weight_penalty_grade_u64(scaled_load, SCALE)
+}
+
 /// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.
 pub const STAT_NONE: u8 = 255;
 
@@ -940,5 +988,45 @@ mod tests {
         });
         assert_eq!(drops.dropped, vec![100, 101, 102]);
         assert_eq!(drops.rng_draws, 4);
+    }
+
+    #[test]
+    fn weight_penalty_grade_f64_and_u64_cover_thresholds_and_edge_cases() {
+        assert_eq!(weight_penalty_grade_u64(0, 1000), 0);
+        assert_eq!(weight_penalty_grade_u64(499, 1000), 0);
+        assert_eq!(weight_penalty_grade_u64(500, 1000), 1);
+        assert_eq!(weight_penalty_grade_u64(666, 1000), 1);
+        assert_eq!(weight_penalty_grade_u64(667, 1000), 2);
+        assert_eq!(weight_penalty_grade_u64(2, 3), 2);
+        assert_eq!(weight_penalty_grade_u64(799, 1000), 2);
+        assert_eq!(weight_penalty_grade_u64(800, 1000), 3);
+        assert_eq!(weight_penalty_grade_u64(999, 1000), 3);
+        assert_eq!(weight_penalty_grade_u64(1000, 1000), 4);
+        assert_eq!(weight_penalty_grade_u64(1500, 1000), 4);
+        assert_eq!(weight_penalty_grade_u64(500, 0), 0);
+
+        assert_eq!(weight_penalty_grade_f64(0.0, 100.0), 0);
+        assert_eq!(weight_penalty_grade_f64(49.6, 100.0), 0);
+        assert_eq!(weight_penalty_grade_f64(50.0, 100.0), 1);
+        assert_eq!(weight_penalty_grade_f64(66.6, 100.0), 1);
+        assert_eq!(weight_penalty_grade_f64(66.7, 100.0), 2);
+        assert_eq!(weight_penalty_grade_f64(79.9, 100.0), 2);
+        assert_eq!(weight_penalty_grade_f64(80.0, 100.0), 3);
+        assert_eq!(weight_penalty_grade_f64(99.6, 100.0), 3);
+        assert_eq!(weight_penalty_grade_f64(100.0, 100.0), 4);
+        assert_eq!(weight_penalty_grade_f64(150.0, 100.0), 4);
+        assert_eq!(weight_penalty_grade_f64(500.0, 0.0), 0);
+        assert_eq!(weight_penalty_grade_f64(0.0, 0.0), 0);
+        assert_eq!(weight_penalty_grade_f64(-10.0, 100.0), 0);
+        assert_eq!(weight_penalty_grade_f64(f64::NAN, 100.0), 0);
+        assert_eq!(weight_penalty_grade_f64(50.0, f64::NAN), 0);
+        assert_eq!(weight_penalty_grade_f64(f64::INFINITY, f64::INFINITY), 0);
+        assert_eq!(weight_penalty_grade_f64(50.0, f64::INFINITY), 0);
+        assert_eq!(weight_penalty_grade_f64(f64::INFINITY, 100.0), 4);
+        // Fractional ratio just above/below 2/3
+        assert_eq!(weight_penalty_grade_f64(0.666_666, 1.0), 1);
+        assert_eq!(weight_penalty_grade_f64(0.666_667, 1.0), 2);
+        // Very tiny positive max_load producing non-finite ratio -> grade 4
+        assert_eq!(weight_penalty_grade_f64(1e300, 1e-300), 4);
     }
 }

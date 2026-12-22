@@ -42,6 +42,19 @@ jobs:
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
 
+      - name: Build and test base game (no bots feature)
+        run: |
+          cargo build -p l2-server --no-default-features --locked
+          cargo test -p l2-server --no-default-features --locked
+
+      - name: Verify base game excludes bot crates
+        run: |
+          tree_out="$(cargo tree -p l2-server --no-default-features)"
+          if printf '%s\n' "$tree_out" | grep -E 'l2-bot-|l2-cold-resolver-core|l2-population-state-core|l2-spot-eval-core|l2-wish-core'; then
+            echo "ERROR: l2-server --no-default-features pulled in bot crate(s)" >&2
+            exit 1
+          fi
+
       - name: Build native server binary
         run: cargo build --release -p l2-server --locked
 

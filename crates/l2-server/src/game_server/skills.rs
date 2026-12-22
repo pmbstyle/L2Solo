@@ -435,14 +435,14 @@ fn target_is_valid(
         // Neutral bots need an explicit Ctrl/force cast or a hostile relation.
         let viewer_clan = session.actor.as_ref().map(|a| a.clan_id).unwrap_or(0);
         if !ctrl
-            && !super::bot_visibility::bot_relation_attackable(state, viewer_clan, target_i64)
+            && !super::bots::bot_relation_attackable(state, viewer_clan, target_i64)
         {
             return Err(None);
         }
         if semantic.undead_only {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
-        let Some((x, y, z, radius)) = super::bot_visibility::bot_skill_target(state, target_id)
+        let Some((x, y, z, radius)) = super::bots::bot_skill_target(state, target_id)
         else {
             return Err(None);
         };
@@ -1155,7 +1155,7 @@ pub(super) fn handle_skill_use_request(
         .sessions
         .get(&conn_id)
         .is_some_and(|s| s.known_bots.contains(&i64::from(target_u32)))
-        && super::bot_visibility::is_bot_id(state, target_u32);
+        && super::bots::is_bot_id(state, target_u32);
     if target_is_bot && semantic.target == "enemy" {
         if let Some(psnap) = state.hot_world.get_entity(player_id) {
             if super::pvp::refuse_peace_zone_attack(
@@ -1887,7 +1887,7 @@ fn skill_target_defense(state: &WorldState, target_id: u32) -> Option<(i32, f64,
     if let Some((lvl, m_def, p_def)) = super::arena::opponent_skill_defender(state, target_id) {
         return Some((lvl, m_def, p_def, false));
     }
-    super::bot_visibility::bot_skill_defender(state, target_id).map(|(l, m, p)| (l, m, p, false))
+    super::bots::bot_skill_defender(state, target_id).map(|(l, m, p)| (l, m, p, false))
 }
 
 /// One skill hit's damage (magic hit formula or physical melee skill formula),
@@ -2068,8 +2068,8 @@ fn apply_skill_damage(
         enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
     } else if cast.is_enemy_target {
-        if super::bot_visibility::is_bot_id(state, cast.target_id) {
-            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        if super::bots::is_bot_id(state, cast.target_id) {
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
             super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
@@ -2195,8 +2195,8 @@ fn apply_skill_drain(
             outbound,
         );
     } else if cast.is_enemy_target {
-        if super::bot_visibility::is_bot_id(state, cast.target_id) {
-            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        if super::bots::is_bot_id(state, cast.target_id) {
+            super::bots::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         }
@@ -2712,20 +2712,9 @@ pub(super) fn try_apply_lethal_strike(
                 false,
             )
         } else {
-            let bot_i64 = i64::from(cast.target_id);
-            let &idx = state.sim.living.by_id.get(&bot_i64)?;
-            let bot = &state.sim.living.bots[idx];
-            if bot.dead {
-                return None;
-            }
-            let cp = super::bot_visibility::bot_tracked_cp(state, bot_i64)
-                .unwrap_or_else(|| f64::from(tsnap.cp));
-            (
-                TargetKind::Bot { idx, bot_i64 },
-                f64::from(bot.level.max(1)),
-                cp,
-                false,
-            )
+            let (idx, bot_i64, level, cp) =
+                super::bots::bot_lethal_target(state, cast.target_id, f64::from(tsnap.cp))?;
+            (TargetKind::Bot { idx, bot_i64 }, level, cp, false)
         };
     if guarded {
         return None;
@@ -2818,7 +2807,7 @@ pub(super) fn try_apply_lethal_strike(
                 bot_cp,
                 f64::from(tsnap.max_cp),
             );
-            super::bot_visibility::set_bot_vitals_and_broadcast(
+            super::bots::set_bot_vitals_and_broadcast(
                 state,
                 idx,
                 bot_i64,
@@ -3147,7 +3136,7 @@ fn apply_combat_point_damage(
             super::arena::opponent_alive(state, cast.target_id)
         } else if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
             !npc.dead && npc.template.is_attackable()
-        } else if super::bot_visibility::is_bot_id(state, cast.target_id) {
+        } else if super::bots::is_bot_id(state, cast.target_id) {
             state.hot_world.get_entity(cast.target_id).is_some_and(|snap| {
                 !super::pvp::is_peace_zone_blocked(
                     world_data,
@@ -3173,7 +3162,7 @@ fn apply_combat_point_damage(
         {
             continue;
         }
-        if !super::bot_visibility::bot_relation_attackable(state, viewer_clan, bot_id) {
+        if !super::bots::bot_relation_attackable(state, viewer_clan, bot_id) {
             continue;
         }
         if let Some(snap) = state.hot_world.get_entity(tid) {
@@ -3246,11 +3235,11 @@ fn apply_combat_point_damage(
                 snap.max_cp,
                 outbound,
             );
-        } else if super::bot_visibility::is_bot_id(state, tid) {
+        } else if super::bots::is_bot_id(state, tid) {
             super::pvp::mark_attack_on_bot(
                 world_data, store, state, conn_id, player_id, tid, now_ms, outbound,
             );
-            super::bot_visibility::notify_bot_attacked(state, tid, player_id);
+            super::bots::notify_bot_attacked(state, tid, player_id);
         } else if state
             .npc_world
             .npcs
@@ -5329,6 +5318,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "bots")]
     #[test]
     fn cp_heal_cp_damage_and_balance_life_party_contract() {
         use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
@@ -5398,13 +5388,13 @@ mod tests {
         let bot_peace: i64 = 900_001;
         let bot_near: i64 = 900_002;
         let bot_far: i64 = 900_003;
-        super::bot_visibility::insert_test_bot_with_cp(
+        super::bots::bot_visibility::insert_test_bot_with_cp(
             &mut state, &world_data, bot_peace, -90350, base_y, base_z, 400.0, 500.0, 0, 200,
         );
-        super::bot_visibility::insert_test_bot_with_cp(
+        super::bots::bot_visibility::insert_test_bot_with_cp(
             &mut state, &world_data, bot_near, -90430, base_y, base_z, 400.0, 500.0, 100, 0,
         );
-        super::bot_visibility::insert_test_bot_with_cp(
+        super::bots::bot_visibility::insert_test_bot_with_cp(
             &mut state, &world_data, bot_far, -90520, base_y, base_z, 400.0, 500.0, 100, 0,
         );
         {
@@ -5966,6 +5956,7 @@ mod tests {
         assert!(!revived_ids.contains(&living_party));
     }
 
+    #[cfg(feature = "bots")]
     #[test]
     fn lethal_strike_procs_on_normal_npc_and_player_and_is_guarded_on_raid_boss() {
         let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(10_000.0, -90400);
@@ -6040,7 +6031,7 @@ mod tests {
         // Positive control 3: HalfKillChance on bot clamps CP against authoritative tracked.cp
         // rather than a stale lower hot_world snapshot CP.
         let bot_id = 300_001u32;
-        super::bot_visibility::seed_bot_with_tracked_cp_for_test(
+        super::bots::bot_visibility::seed_bot_with_tracked_cp_for_test(
             &world_data,
             &mut state,
             bot_id,
@@ -6073,7 +6064,7 @@ mod tests {
             "bot lethal CP must preserve authoritative tracked CP (not stale snapshot CP)"
         );
         assert_eq!(
-            super::bot_visibility::bot_tracked_cp(&state, i64::from(bot_id)),
+            super::bots::bot_visibility::bot_tracked_cp(&state, i64::from(bot_id)),
             Some(500.0)
         );
     }

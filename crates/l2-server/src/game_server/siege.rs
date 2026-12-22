@@ -1,12 +1,199 @@
 //! Castle siege herald dialog (`Siege/Herald.js`) and schedule helpers.
 
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
-use l2_siege_core::rules::{first_window, settings, SiegeSettings, SiegeSettingsInput};
+use l2_siege_core::rules::{first_window, next_start_at, settings, SiegeSettings, SiegeSettingsInput};
 
 use crate::config::SiegesConfig;
 
-use super::living_world::CastleState;
 use super::*;
+
+#[derive(Clone, Debug)]
+pub(super) struct CastleState {
+    pub id: u32,
+    pub name: String,
+    pub starts_at: i64,
+    pub ends_at: i64,
+    pub active: bool,
+    pub owner_clan_id: Option<i64>,
+    pub attacker_clan_id: Option<i64>,
+    /// Residence tax percentage (C4 `castle.taxPercent`); the shop applies
+    /// `min(tax_percent, SevenSigns.taxLimit())` when the castle is owned.
+    pub tax_percent: i64,
+    /// Castle treasury Adena, capped at `MAX_ADENA`; taxed NPC purchases credit it.
+    pub treasury: i64,
+    pub registrations: Vec<(i64, String)>,
+    pub score: f64,
+    pub herald_x: i32,
+    pub herald_y: i32,
+    pub herald_z: i32,
+    pub interval_ms: i64,
+    pub lead_ms: i64,
+    pub duration_ms: i64,
+    /// Geodata route computed off-thread for attacking clans.
+    pub route: Option<Vec<(i32, i32, i32)>>,
+    pub route_requested: bool,
+}
+
+pub(super) fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
+    let mut out = Vec::new();
+    let gludio = &GLUDIO_DEF;
+    let gs = settings_for_castle(&config.sieges, gludio.name, 0.0);
+    let g_start = first_window(now_ms as f64, &gs) as i64;
+    out.push(CastleState {
+        id: gludio.id,
+        name: gludio.name.to_string(),
+        starts_at: g_start,
+        ends_at: g_start + gs.duration as i64,
+        active: false,
+        owner_clan_id: None,
+        attacker_clan_id: None,
+        tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+        treasury: 0,
+        registrations: Vec::new(),
+        score: 0.0,
+        herald_x: gludio.herald.position.loc_x as i32,
+        herald_y: gludio.herald.position.loc_y as i32,
+        herald_z: gludio.herald.position.loc_z as i32,
+        interval_ms: gs.interval as i64,
+        lead_ms: gs.application_lead as i64,
+        duration_ms: gs.duration as i64,
+        route: None,
+        route_requested: false,
+    });
+    for def in CASTLE_DEFS {
+        let s = settings_for_castle(
+            &config.sieges,
+            def.name,
+            f64::from(def.schedule_offset_hours),
+        );
+        let start = first_window(now_ms as f64, &s) as i64;
+        out.push(CastleState {
+            id: def.id,
+            name: def.name.to_string(),
+            starts_at: start,
+            ends_at: start + s.duration as i64,
+            active: false,
+            owner_clan_id: None,
+            attacker_clan_id: None,
+            tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: def.herald.position.loc_x as i32,
+            herald_y: def.herald.position.loc_y as i32,
+            herald_z: def.herald.position.loc_z as i32,
+            interval_ms: s.interval as i64,
+            lead_ms: s.application_lead as i64,
+            duration_ms: s.duration as i64,
+            route: None,
+            route_requested: false,
+        });
+    }
+    out
+}
+
+/// Initializes base castle state, finance, ownership, and registrations once on boot.
+pub(super) fn ensure_castles_initialized(
+    sim: &mut WorldSim,
+    store: &Arc<Mutex<WorldStore>>,
+    now_ms: i64,
+) {
+    if sim.sieges_initialized {
+        return;
+    }
+    sim.sieges = build_castles(&sim.config, now_ms);
+    if let Ok(st) = store.lock() {
+        if let Ok(rows) = st.load_castle_finance() {
+            for row in rows {
+                if let Some(castle) = sim
+                    .sieges
+                    .iter_mut()
+                    .find(|c| i64::from(c.id) == row.castle_id)
+                {
+                    castle.tax_percent = row.tax_percent;
+                    castle.treasury = row.treasury;
+                }
+            }
+        }
+        if let Ok(owners) = st.load_castle_ownership() {
+            for row in owners {
+                if row.owner_clan_id > 0 {
+                    if let Some(castle) = sim
+                        .sieges
+                        .iter_mut()
+                        .find(|c| i64::from(c.id) == row.castle_id)
+                    {
+                        castle.owner_clan_id = Some(row.owner_clan_id);
+                    }
+                }
+            }
+        }
+    }
+    hydrate_castle_registrations_into_runtime(store, &mut sim.sieges);
+    sim.sieges_initialized = true;
+}
+
+/// Advances missed castle siege windows and activates due windows.
+/// Returns the IDs of castles that transitioned from inactive to active this tick.
+pub(super) fn tick_base_siege_start_and_missed(sim: &mut WorldSim, now_ms: i64) -> Vec<u32> {
+    if !sim.config.sieges.enabled {
+        return Vec::new();
+    }
+    let mut newly_activated = Vec::new();
+    for castle in &mut sim.sieges {
+        if !castle.active && now_ms >= castle.ends_at {
+            let interval = castle.interval_ms.max(1);
+            let lead = castle.lead_ms;
+            let duration = castle.duration_ms.max(1);
+            let next = next_start_at(
+                castle.starts_at as f64,
+                now_ms as f64,
+                interval as f64,
+                lead as f64,
+            ) as i64;
+            castle.starts_at = next;
+            castle.ends_at = next + duration;
+            castle.route = None;
+            castle.route_requested = false;
+            castle.registrations.clear();
+            sim.cleared_siege_registrations.push(castle.id);
+        } else if !castle.active && now_ms >= castle.starts_at && now_ms < castle.ends_at {
+            castle.active = true;
+            castle.score = 0.0;
+            newly_activated.push(castle.id);
+        }
+    }
+    newly_activated
+}
+
+/// Closes ended active sieges, advances their schedules, and drains all cleared registration IDs.
+pub(super) fn finalize_ended_sieges(sim: &mut WorldSim, now_ms: i64) -> Vec<u32> {
+    if sim.config.sieges.enabled {
+        for castle in &mut sim.sieges {
+            if castle.active && now_ms >= castle.ends_at {
+                let interval = castle.interval_ms.max(1);
+                let lead = castle.lead_ms;
+                let duration = castle.duration_ms.max(1);
+                let next = next_start_at(
+                    castle.starts_at as f64,
+                    now_ms as f64,
+                    interval as f64,
+                    lead as f64,
+                ) as i64;
+                castle.active = false;
+                castle.attacker_clan_id = None;
+                castle.score = 0.0;
+                castle.registrations.clear();
+                castle.starts_at = next;
+                castle.ends_at = next + duration;
+                castle.route = None;
+                castle.route_requested = false;
+                sim.cleared_siege_registrations.push(castle.id);
+            }
+        }
+    }
+    sim.cleared_siege_registrations.drain(..).collect()
+}
 
 /// Castle id owning a herald NPC (`12253` for Gludio, catalog heralds for the rest).
 pub(super) fn herald_castle_id(npc_self_id: u32) -> Option<u32> {
@@ -215,22 +402,16 @@ fn build_view(
     castle_id: u32,
     conn_id: u64,
 ) -> HeraldView {
-    let living = &state.sim.living;
-    let castle = living.sieges.iter().find(|c| c.id == castle_id).cloned();
+    let castle = state.sim.sieges.iter().find(|c| c.id == castle_id).cloned();
     let owner_name = castle.as_ref().and_then(|c| {
         c.owner_clan_id.and_then(|owner_id| {
-            living
-                .clans
-                .iter()
-                .find(|clan| clan.id == owner_id)
-                .map(|clan| clan.name.clone())
-                .or_else(|| {
-                    store
-                        .lock()
-                        .ok()
-                        .and_then(|st| st.clan_by_id(owner_id))
-                        .map(|clan| clan.name)
-                })
+            super::bots::clan_name(&state.sim.living, owner_id).or_else(|| {
+                store
+                    .lock()
+                    .ok()
+                    .and_then(|st| st.clan_by_id(owner_id))
+                    .map(|clan| clan.name)
+            })
         })
     });
     let mut attackers = castle
@@ -240,8 +421,8 @@ fn build_view(
                 .iter()
                 .filter(|(_, side)| side == "attacker")
                 .filter_map(|(id, _)| {
-                    if let Some(clan) = living.clans.iter().find(|clan| clan.id == *id) {
-                        return Some(clan.name.clone());
+                    if let Some(name) = super::bots::clan_name(&state.sim.living, *id) {
+                        return Some(name);
                     }
                     store
                         .lock()
@@ -259,12 +440,10 @@ fn build_view(
         .and_then(|s| s.actor.as_ref())
         .map(|actor| {
             let clan_id = actor.clan_id;
-            if let Some(clan) = living.clans.iter().find(|c| c.id == clan_id) {
-                (
-                    clan_id,
-                    clan.leader_id == actor.char_id,
-                    clan.level,
-                )
+            if let Some((is_leader, level)) =
+                super::bots::clan_leader_and_level(&state.sim.living, clan_id, actor.char_id)
+            {
+                (clan_id, is_leader, level)
             } else if clan_id > 0 {
                 // Player-managed clans live only in the shared database.
                 store
@@ -368,12 +547,11 @@ pub(super) fn siege_bypass(
                 message = "You must be a clan leader to register for this siege.".to_string();
             } else if let Some(index) = state
                 .sim
-                .living
                 .sieges
                 .iter()
                 .position(|c| c.id == castle_id)
             {
-                let castle = &mut state.sim.living.sieges[index];
+                let castle = &mut state.sim.sieges[index];
                 let attack_check = l2_siege_core::rules::check_siege_registration(
                     true,
                     true,
@@ -443,7 +621,6 @@ pub(super) fn siege_bypass(
 pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 {
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.owner_clan_id == Some(clan_id))
@@ -468,10 +645,10 @@ pub(super) fn castle_defender_restart_coords(castle_id: u32) -> Option<(i32, i32
     ))
 }
 
-/// Hydrates persisted siege `registrations` from `castle_sieges.state` into `living.sieges` on boot.
+/// Hydrates persisted siege `registrations` from `castle_sieges.state` into `sim.sieges` on boot.
 pub(super) fn hydrate_castle_registrations_into_runtime(
     store: &Arc<Mutex<WorldStore>>,
-    sieges: &mut [super::living_world::CastleState],
+    sieges: &mut [CastleState],
 ) {
     let reg_map = match store.lock() {
         Ok(st) => match st.load_castle_siege_registrations() {
@@ -540,7 +717,6 @@ pub(super) fn siege_restart_info(
     let owned_siege_active = owns_castle
         && state
             .sim
-            .living
             .sieges
             .iter()
             .any(|c| c.id == owned_castle_id && c.active);
@@ -663,7 +839,7 @@ pub(super) fn active_siege_participant(
     if clan_id == 0 {
         return None;
     }
-    let sieges = &state.sim.living.sieges;
+    let sieges = &state.sim.sieges;
     for castle in sieges {
         if !castle.active {
             continue;
@@ -1016,7 +1192,6 @@ fn castle_hq_zones(
 fn is_castle_siege_active(state: &WorldState, castle_id: u32) -> bool {
     state
         .sim
-        .living
         .sieges
         .iter()
         .any(|c| c.id == castle_id && c.active)
@@ -1525,7 +1700,6 @@ fn is_castle_attacker(
     }
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id && c.active)
@@ -1560,7 +1734,6 @@ fn is_castle_defender_or_owner(
     }
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id && c.active)
@@ -1603,8 +1776,10 @@ fn actor_clan_privileges(
     if clan_id <= 0 {
         return (false, 0);
     }
-    if let Some(clan) = state.sim.living.clans.iter().find(|c| c.id == clan_id) {
-        return (clan.leader_id == char_id, session_privs);
+    if let Some((is_leader, _)) =
+        super::bots::clan_leader_and_level(&state.sim.living, clan_id, char_id)
+    {
+        return (is_leader, session_privs);
     }
     let is_leader = store
         .lock()
@@ -1940,13 +2115,10 @@ fn actor_clan_leader_level(
     if clan_id <= 0 {
         return Some((char_id as u32, 0, false, 0));
     }
-    if let Some(clan) = state.sim.living.clans.iter().find(|c| c.id == clan_id) {
-        return Some((
-            char_id as u32,
-            clan_id,
-            clan.leader_id == char_id,
-            clan.level,
-        ));
+    if let Some((is_leader, level)) =
+        super::bots::clan_leader_and_level(&state.sim.living, clan_id, char_id)
+    {
+        return Some((char_id as u32, clan_id, is_leader, level));
     }
     let res = store.lock().ok().and_then(|st| {
         st.clan_by_id(clan_id)
@@ -2148,7 +2320,6 @@ pub(super) fn cast_seal_of_ruler(
 
     let previous_owner = state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id)
@@ -2193,7 +2364,6 @@ pub(super) fn cast_seal_of_ruler(
             .insert(castle_id, updated_former);
         if let Some(castle) = state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|c| c.id == castle_id)
@@ -2464,7 +2634,6 @@ pub(super) fn tick_siege_structures(
     // 0. Detect siege start (false -> true) and end (true -> false) transitions.
     let active_ids: HashSet<u32> = state
         .sim
-        .living
         .sieges
         .iter()
         .filter(|c| c.active)
@@ -2892,7 +3061,6 @@ fn is_castle_owner(state: &WorldState, castle_id: u32, clan_id: i64) -> bool {
     clan_id > 0
         && state
             .sim
-            .living
             .sieges
             .iter()
             .any(|c| c.id == castle_id && c.owner_clan_id == Some(clan_id))
@@ -3515,7 +3683,7 @@ mod tests {
         };
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
         state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = other_clan;
-        state.sim.living.sieges.push(CastleState {
+        state.sim.sieges.push(CastleState {
             id: 1,
             name: "Gludio".to_string(),
             owner_clan_id: Some(owner_clan),
@@ -3593,7 +3761,7 @@ mod tests {
 
         // Mass teleporter delay scaling: peace = 0, active siege towers alive = 30_000, all dead = 480_000.
         assert_eq!(mass_teleporter_delay_ms(&state, 1), 0);
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         assert_eq!(mass_teleporter_delay_ms(&state, 1), 30_000);
 
         set_active_talk(&mut state, 1, 1_900_002, 7491);
@@ -3652,7 +3820,7 @@ mod tests {
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
         state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
-        state.sim.living.sieges.push(CastleState {
+        state.sim.sieges.push(CastleState {
             id: 1,
             name: "Gludio".to_string(),
             owner_clan_id: Some(owner_clan),
@@ -3711,7 +3879,7 @@ mod tests {
         let _ = toggle_castle_doors(&mut state, 1, &[outer_door.door_id], false, Some(owner_id as u32), &mut out);
 
         // Activate siege: door damage/destroy emits DoorStatusUpdate (0x4d) and opens door.
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         out.clear();
         let dealt = apply_damage_to_door(&mut state, attacker_id as u32, outer_oid, 5_000, &mut out);
         assert_eq!(dealt, 5_000);
@@ -3769,7 +3937,7 @@ mod tests {
         let captured = cast_seal_of_ruler(&runtime.store, &mut state, 2, art.object_id, true, &mut out)
             .expect("seal succeeds");
         assert!(captured);
-        assert_eq!(state.sim.living.sieges[0].owner_clan_id, Some(atk_clan));
+        assert_eq!(state.sim.sieges[0].owner_clan_id, Some(atk_clan));
         assert_eq!(state.npc_world.siege_runtime.former_owners.get(&1), Some(&vec![owner_clan]));
 
         // Siege guard respawn gated by Life Control Towers (`evaluate_siege_guard_respawn`).
@@ -3801,7 +3969,7 @@ mod tests {
         assert!(state.npc_world.siege_runtime.guards[0].dead);
 
         // Verify Seal of Ruler capture persisted ownership & former owners in SQLite and cleared attacker_clan_id.
-        assert!(state.sim.living.sieges[0].attacker_clan_id.is_none());
+        assert!(state.sim.sieges[0].attacker_clan_id.is_none());
         {
             let st = runtime.store.lock().unwrap();
             let owners = st.load_castle_ownership().unwrap();
@@ -3811,12 +3979,12 @@ mod tests {
         }
 
         // Second-siege reset: ending siege despawns guards/towers/HQs, re-starting spawns fresh alive towers (30_000 ms delay).
-        state.sim.living.sieges[0].active = false;
+        state.sim.sieges[0].active = false;
         state.npc_world.siege_runtime.next_tick_ms = 0;
         tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms2 + 2_000, &mut out);
         assert!(state.npc_world.siege_runtime.guards.is_empty());
         assert!(state.npc_world.siege_runtime.towers.is_empty());
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         state.npc_world.siege_runtime.next_tick_ms = 0;
         tick_siege_structures(&runtime.world_data, &runtime.store, &mut state, due_ms2 + 4_000, &mut out);
         assert_eq!(mass_teleporter_delay_ms(&state, 1), 30_000);
@@ -3885,7 +4053,7 @@ mod tests {
         state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_id = owner_clan;
         state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().clan_privileges = 0;
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().clan_id = atk_clan;
-        state.sim.living.sieges.push(CastleState {
+        state.sim.sieges.push(CastleState {
             id: 1,
             name: "Gludio".to_string(),
             owner_clan_id: Some(owner_clan),
@@ -4038,7 +4206,7 @@ mod tests {
         };
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
             l2_hot_combat_core::WeaponKind::Bow;
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         let _ = state.hot_world.set_position(atk_id as u32, -18416.0, 113065.0, -2787.0);
         out.clear();
         super::super::combat::start_player_melee_swing(
@@ -4062,7 +4230,7 @@ mod tests {
         assert!(extract_opcodes(&out, 3).contains(&0x1b), "expected ItemList refresh after arrow consume");
         state.sessions.get_mut(&3).unwrap().actor.as_mut().unwrap().combat.weapon_kind =
             l2_hot_combat_core::WeaponKind::Sword;
-        state.sim.living.sieges[0].active = false;
+        state.sim.sieges[0].active = false;
 
         // Boot hydration restores former_owners from SQLite.
         {
@@ -4087,7 +4255,7 @@ mod tests {
         mass_teleporter_bypass(&runtime, &mut state, 3, &["castle-mass-tp", "request"], &mut out);
         assert!(!state.npc_world.siege_runtime.pending_mass_teleports.contains_key(&1));
 
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         set_active_talk(&mut state, 1, 1_900_011, 7491);
         let now_ms = state.wall_clock.now_ms();
         out.clear();
@@ -4126,14 +4294,14 @@ mod tests {
         assert!(state.npc_world.siege_runtime.hqs.is_empty());
         assert!(runtime.store.lock().unwrap().castle_function(1, CASTLE_FUNC_HP_REGEN).unwrap().is_none());
         // Peace Seal rejected!
-        state.sim.living.sieges[0].active = false;
+        state.sim.sieges[0].active = false;
         assert!(validate_siege_skill_target(&runtime.world_data, &runtime.store, &mut state, 3, SEAL as u32, art.object_id).is_err());
 
         // Strife door damage scaling (None=100, Dusk=125, Dawn=91) via apply_damage_to_door.
         // Set winner/owners non-zero BEFORE checking period=1 to prove suppression outside Validate.
-        state.sim.living.sieges[0].active = true;
-        state.sim.living.sieges[0].owner_clan_id = Some(owner_clan);
-        state.sim.living.sieges[0].registrations.push((atk_clan, "attacker".to_string()));
+        state.sim.sieges[0].active = true;
+        state.sim.sieges[0].owner_clan_id = Some(owner_clan);
+        state.sim.sieges[0].registrations.push((atk_clan, "attacker".to_string()));
         if let Some(d) = state.npc_world.siege_runtime.doors.get_mut(&first_door_oid) {
             d.hp = 10_000;
             d.open = false;
@@ -4252,5 +4420,86 @@ mod tests {
             .map(|i| i.amount)
             .sum();
         assert_eq!(left_after_rejected_hq, 300, "rejected HQ cast landing must not consume reagents");
+    }
+
+    #[test]
+    fn base_siege_schedule_advances_missed_activates_and_finalizes() {
+        let mut cfg = SimulationConfig::default();
+        cfg.sieges = SiegesConfig {
+            enabled: true,
+            bot_sieges: false,
+            interval_days: 1.0,
+            registration_lead_minutes: 60.0,
+            duration_minutes: 120.0,
+            ..SiegesConfig::default()
+        };
+        let mut sim = WorldSim::new(cfg, 0);
+        sim.sieges = vec![
+            CastleState {
+                id: 1,
+                name: "Gludio".to_string(),
+                starts_at: 1_000,
+                ends_at: 2_000,
+                active: false,
+                owner_clan_id: None,
+                attacker_clan_id: None,
+                tax_percent: 15,
+                treasury: 0,
+                registrations: vec![(101, "attacker".to_string())],
+                score: 0.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 86_400_000,
+                lead_ms: 3_600_000,
+                duration_ms: 7_200_000,
+                route: Some(vec![(1, 2, 3)]),
+                route_requested: true,
+            },
+            CastleState {
+                id: 2,
+                name: "Dion".to_string(),
+                starts_at: 10_000,
+                ends_at: 20_000,
+                active: false,
+                owner_clan_id: None,
+                attacker_clan_id: None,
+                tax_percent: 15,
+                treasury: 0,
+                registrations: vec![(202, "attacker".to_string())],
+                score: 3.0,
+                herald_x: 0,
+                herald_y: 0,
+                herald_z: 0,
+                interval_ms: 86_400_000,
+                lead_ms: 3_600_000,
+                duration_ms: 7_200_000,
+                route: None,
+                route_requested: false,
+            },
+        ];
+
+        // Missed window (Gludio) advances and clears regs; Dion activates cleanly.
+        let activated = tick_base_siege_start_and_missed(&mut sim, 12_000);
+        assert_eq!(activated, vec![2]);
+        assert!(!sim.sieges[0].active);
+        assert!(sim.sieges[0].starts_at > 12_000);
+        assert!(sim.sieges[0].registrations.is_empty());
+        assert!(sim.sieges[0].route.is_none());
+        assert!(!sim.sieges[0].route_requested);
+        assert!(sim.sieges[1].active);
+        assert_eq!(sim.sieges[1].score, 0.0);
+
+        // Finalize drains both missed (1) and ended active (2) registrations.
+        sim.sieges[1].attacker_clan_id = Some(202);
+        sim.sieges[1].score = 7.0;
+        let cleared = finalize_ended_sieges(&mut sim, 20_000);
+        assert_eq!(cleared, vec![1, 2]);
+        assert!(!sim.sieges[1].active);
+        assert!(sim.sieges[1].attacker_clan_id.is_none());
+        assert_eq!(sim.sieges[1].score, 0.0);
+        assert!(sim.sieges[1].registrations.is_empty());
+        assert!(sim.sieges[1].starts_at > 20_000);
+        assert!(sim.cleared_siege_registrations.is_empty());
     }
 }

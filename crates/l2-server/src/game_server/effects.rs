@@ -542,7 +542,7 @@ fn effect_target_land_info(
         });
     }
     // Bots: only level/M.DEF are exposed by the visibility layer.
-    let (level, m_def, _p_def) = super::bot_visibility::bot_skill_defender(state, target_id)?;
+    let (level, m_def, _p_def) = super::bots::bot_skill_defender(state, target_id)?;
     Some(EffectTargetLandInfo {
         level: f64::from(level.max(1)),
         m_def,

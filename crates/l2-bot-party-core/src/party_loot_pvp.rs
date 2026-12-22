@@ -405,35 +405,13 @@ pub const SOLO_BAG_SLOTS: u32 = 40;
 
 #[inline]
 pub fn weight_penalty_grade_u64(load: u64, max_load: u64) -> u32 {
-    u32::from(l2_c4_rules_verified::weight_penalty_grade(load, max_load))
+    l2_c4_rules_core::weight_penalty_grade_u64(load, max_load)
 }
 
 /// Exact parity with `C4RulesNative.weightPenaltyGrade`.
+#[inline]
 pub fn weight_penalty_grade(load: f64, max_load: f64) -> u32 {
-    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
-        return 0;
-    }
-    if max_load.is_infinite() {
-        return 0;
-    }
-    if load.is_infinite() {
-        return 4;
-    }
-    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0;
-    if load.fract() == 0.0
-        && max_load.fract() == 0.0
-        && load <= MAX_EXACT_INT
-        && max_load <= MAX_EXACT_INT
-    {
-        return weight_penalty_grade_u64(load as u64, max_load as u64);
-    }
-    let ratio = load / max_load;
-    if !ratio.is_finite() || ratio >= 1.0 {
-        return 4;
-    }
-    const SCALE: u64 = 3_000_000_000_000_000;
-    let scaled_load = (js_max(0.0, js_round(ratio * (SCALE as f64))) as u64).min(SCALE - 1);
-    weight_penalty_grade_u64(scaled_load, SCALE)
+    l2_c4_rules_core::weight_penalty_grade_f64(load, max_load)
 }
 
 /// Canonical C4 v2.1 weight penalty effects:

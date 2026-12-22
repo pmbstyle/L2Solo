@@ -181,7 +181,7 @@ pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord
 /// C4 v2.1 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
 /// 50% / 66.6% / 80% / 100% thresholds.
 pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
-    l2_bot_party_core::party_loot_pvp::weight_penalty_grade(load, max_load) as i32
+    l2_c4_rules_core::weight_penalty_grade_f64(load, max_load) as i32
 }
 
 /// C4 v2.1 Weight Penalty does not block combat (attacks/skills remain usable).

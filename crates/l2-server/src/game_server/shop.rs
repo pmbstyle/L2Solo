@@ -91,7 +91,6 @@ pub(super) fn total_adena_of(items: &[ItemRecord]) -> (i64, bool) {
 fn castle_finance_for(state: &WorldState, castle_id: u32) -> Option<CastleFinance> {
     state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id)
@@ -115,7 +114,6 @@ fn npc_shop_tax_quote(state: &WorldState, npc_object_id: u32) -> Option<ShopTaxQ
     .ok()?;
     let castle = state
         .sim
-        .living
         .sieges
         .iter()
         .find(|c| c.id == castle_id)?;
@@ -849,7 +847,6 @@ impl GameRuntime {
                 for (castle_id, treasury) in applied_finances.drain(..) {
                     if let Some(castle) = state
                         .sim
-                        .living
                         .sieges
                         .iter_mut()
                         .find(|c| c.id == castle_id)
@@ -1453,12 +1450,8 @@ mod tests {
         aden_tax: i64,
         aden_treasury: i64,
     ) {
-        let config = state.sim.config.clone();
-        state
-            .sim
-            .living
-            .initialize(&runtime.world_data, &config, &runtime.store, 0);
-        for castle in &mut state.sim.living.sieges {
+        super::siege::ensure_castles_initialized(&mut state.sim, &runtime.store, 0);
+        for castle in &mut state.sim.sieges {
             match castle.id {
                 1 => {
                     castle.owner_clan_id = gludio_owner;
@@ -1484,7 +1477,6 @@ mod tests {
     ) {
         let castle = state
             .sim
-            .living
             .sieges
             .iter_mut()
             .find(|c| c.id == castle_id)
@@ -1607,9 +1599,9 @@ mod tests {
             vec![0x04, 0x1b]
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 3046);
-        let gludio = state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap();
+        let gludio = state.sim.sieges.iter().find(|c| c.id == 1).unwrap();
         assert_eq!((gludio.tax_percent, gludio.treasury), (15, 397));
-        let aden = state.sim.living.sieges.iter().find(|c| c.id == 5).unwrap();
+        let aden = state.sim.sieges.iter().find(|c| c.id == 5).unwrap();
         assert_eq!(aden.treasury, 0);
         let now_ms = state.epoch_now_ms();
         let income = runtime
@@ -1636,11 +1628,8 @@ mod tests {
         assert_eq!(aden_row["taxIncome24h"], 0);
         // Persisted tax/treasury reload into a fresh living world.
         let mut restored = WorldSim::default();
-        let config = restored.config.clone();
-        restored
-            .living
-            .initialize(&runtime.world_data, &config, &runtime.store, 0);
-        let restored_gludio = restored.living.sieges.iter().find(|c| c.id == 1).unwrap();
+        super::siege::ensure_castles_initialized(&mut restored, &runtime.store, 0);
+        let restored_gludio = restored.sieges.iter().find(|c| c.id == 1).unwrap();
         assert_eq!((restored_gludio.tax_percent, restored_gludio.treasury), (15, 397));
         // NPC sale in a taxed territory stays untaxed: item base 768 halves to 384.
         let sell_rows = open_sell_shop(&runtime, &mut state, conn_id);
@@ -1661,7 +1650,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 3046 + 384);
         assert_eq!(
-            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            state.sim.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
             397
         );
     }
@@ -1681,7 +1670,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000);
         assert_eq!(
-            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            state.sim.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
             0
         );
         // 2) Reopen taxed; an owner change invalidates even at the same rate.
@@ -1709,7 +1698,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 927);
         assert_eq!(
-            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            state.sim.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
             44
         );
         // 5) Seven Signs Strife lowers the ceiling: opened at 20% under the 15%
@@ -1747,7 +1736,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 927 - 1059);
         assert_eq!(
-            state.sim.living.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
+            state.sim.sieges.iter().find(|c| c.id == 1).unwrap().treasury,
             44 + 176
         );
     }
@@ -1776,7 +1765,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 1015);
         {
-            let sieges = &state.sim.living.sieges;
+            let sieges = &state.sim.sieges;
             assert_eq!(
                 sieges.iter().find(|c| c.id == 1).unwrap().treasury,
                 CASTLE_MAX_ADENA
@@ -1815,7 +1804,7 @@ mod tests {
         );
         assert_eq!(adena_of(&runtime, char_id), 5000 - 2 * 1015);
         {
-            let sieges = &state.sim.living.sieges;
+            let sieges = &state.sim.sieges;
             assert_eq!(
                 sieges.iter().find(|c| c.id == 1).unwrap().treasury,
                 CASTLE_MAX_ADENA

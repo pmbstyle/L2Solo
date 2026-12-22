@@ -184,7 +184,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/clan.rs",
           "symbol": "validate_clan_name"
         }
       ]
@@ -211,8 +211,8 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
-          "symbol": "member_limit"
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_invite"
         }
       ]
     },
@@ -258,8 +258,8 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
-          "symbol": "member_limit"
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_invite"
         }
       ]
     },
@@ -276,7 +276,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/clan.rs",
           "symbol": "validate_clan_name"
         }
       ]
@@ -571,7 +571,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "resolve_melee_hit"
         }
       ]
@@ -580,7 +580,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
           "symbol": "resolve_melee_hit"
         },
         {
@@ -904,8 +904,8 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
-          "symbol": "mob_experience_rewards"
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "kill_base_rewards"
         }
       ]
     },
@@ -1035,11 +1035,11 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "attack_times"
         },
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/skills.rs",
           "symbol": "calc_skill_hit_time"
         }
       ]
@@ -1088,7 +1088,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "position_context"
         }
       ]
@@ -1097,7 +1097,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
           "symbol": "position_context"
         },
         {
@@ -1114,7 +1114,7 @@
           "symbol": "shield_block_rate"
         },
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
           "symbol": "resolve_melee_hit"
         }
       ]
@@ -1256,7 +1256,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/bots/living_world.rs",
           "symbol": "trip_town_plan"
         }
       ]
@@ -1265,7 +1265,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/skills.rs",
           "symbol": "resolve_magic_skill_hit"
         }
       ]
@@ -1327,7 +1327,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
           "symbol": "compute_l2_heading"
         },
         {
@@ -1567,7 +1567,7 @@
           "symbol": "level_for_experience"
         },
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/bots/living_world.rs",
           "symbol": "resolve_exp_progression"
         }
       ]
@@ -1667,7 +1667,7 @@
           "symbol": "relation_mask_for_target"
         },
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/bots/bot_visibility.rs",
           "symbol": "relation_changed_from"
         }
       ]
@@ -2120,7 +2120,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/bot_visibility.rs",
+          "file": "crates/l2-server/src/game_server/combat.rs",
           "symbol": "resolve_melee_hit"
         }
       ]
@@ -2308,7 +2308,7 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/shop.rs",
           "symbol": "npc_buy_price"
         }
       ]
@@ -2399,11 +2399,11 @@
       "status": "runtime-wired",
       "calls": [
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/siege.rs",
           "symbol": "first_window"
         },
         {
-          "file": "crates/l2-server/src/game_server/living_world.rs",
+          "file": "crates/l2-server/src/game_server/siege.rs",
           "symbol": "next_start_at"
         }
       ]

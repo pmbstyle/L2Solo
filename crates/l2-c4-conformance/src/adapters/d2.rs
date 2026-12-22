@@ -785,7 +785,7 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
     let full = vector;
     let vector = full.get("inputs").unwrap_or(&Value::Null);
 
-    use l2_bot_party_core::party_loot_pvp::weight_penalty_grade as float_grade;
+    use l2_c4_rules_core::weight_penalty_grade_f64 as float_grade;
     use l2_c4_rules_verified::{
         weight_penalty_blocks_combat, weight_penalty_blocks_move, weight_penalty_regen_pct,
         weight_penalty_run_spd_pct,

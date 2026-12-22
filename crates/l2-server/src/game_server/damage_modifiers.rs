@@ -90,7 +90,7 @@ pub(super) fn target_hit_terms(
             modifiers: DamageModifierStats::default(),
         });
     }
-    let bot_modifiers = super::bot_visibility::bot_damage_modifiers(state, target_id)?;
+    let bot_modifiers = super::bots::bot_damage_modifiers(state, target_id)?;
     Some(TargetHitTerms {
         playable: true,
         undead: false,

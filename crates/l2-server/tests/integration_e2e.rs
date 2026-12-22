@@ -1540,6 +1540,7 @@ fn seed_bot(
     id
 }
 
+#[cfg(feature = "bots")]
 #[test]
 fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     let temp = TempDirGuard::new("bots_aoi");

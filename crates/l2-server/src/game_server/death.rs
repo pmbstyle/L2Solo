@@ -81,7 +81,7 @@ fn is_online_playable(state: &WorldState, char_id: i64) -> bool {
 }
 
 fn is_bot_char(state: &WorldState, char_id: i64) -> bool {
-    state.sim.living.by_id.contains_key(&char_id) && !state.char_to_conn.contains_key(&char_id)
+    super::bots::contains_bot_id(&state.sim.living, char_id) && !state.char_to_conn.contains_key(&char_id)
 }
 
 fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
@@ -95,14 +95,7 @@ fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
             return clan_id;
         }
     }
-    state
-        .sim
-        .living
-        .by_id
-        .get(&char_id)
-        .and_then(|&idx| state.sim.living.bots.get(idx))
-        .map(|bot| bot.clan_id)
-        .unwrap_or(0)
+    super::bots::bot_clan_id(&state.sim.living, char_id).unwrap_or(0)
 }
 
 /// Returns `true` when a lethal hit from `attacker_id` against `player_id`
@@ -126,12 +119,7 @@ pub(super) fn clan_war_between(
     killer_clan_id: i64,
     victim_clan_id: i64,
 ) -> (bool, bool) {
-    super::bot_visibility::bot_clan_war_directions(
-        &state.sim.living.clans,
-        &state.sim.player_clan_wars,
-        killer_clan_id,
-        victim_clan_id,
-    )
+    super::bots::bot_clan_war_directions(state, killer_clan_id, victim_clan_id)
 }
 
 /// Builds the `Die.js` death-context derivation inputs from live runtime state.
@@ -953,9 +941,8 @@ mod tests {
     fn activate_gludio_siege(state: &mut WorldState, registrations: Vec<(i64, &str)>) {
         state
             .sim
-            .living
             .sieges
-            .push(super::super::living_world::CastleState {
+            .push(super::super::siege::CastleState {
                 id: 1,
                 name: "Gludio".to_string(),
                 starts_at: 0,
@@ -982,15 +969,27 @@ mod tests {
     }
 
     fn add_sim_clan(state: &mut WorldState, id: i64, leader_id: i64, at_war_with: Vec<i64>) {
-        state.sim.living.clans.push(super::super::living_world::SimClan {
-            id,
-            name: format!("Clan{id}"),
-            level: 4,
-            leader_id,
-            members: vec![leader_id],
-            founded_at: 0,
-            at_war_with,
-        });
+        #[cfg(feature = "bots")]
+        state
+            .sim
+            .living
+            .clans
+            .push(super::super::bots::living_world::SimClan {
+                id,
+                name: format!("Clan{id}"),
+                level: 4,
+                leader_id,
+                members: vec![leader_id],
+                founded_at: 0,
+                at_war_with,
+            });
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = leader_id;
+            for target in at_war_with {
+                state.sim.player_clan_wars.insert((id, target));
+            }
+        }
     }
 
     fn add_summon_owned_by(state: &mut WorldState, owner_char_id: i64) -> u32 {
@@ -2983,7 +2982,7 @@ mod tests {
 
         // Gludio castle id=1; owner clan 77.
         let gludio_restart = super::super::siege::castle_defender_restart_coords(1).unwrap();
-        state.sim.living.sieges.push(super::super::living_world::CastleState {
+        state.sim.sieges.push(super::super::siege::CastleState {
             id: 1,
             name: "Gludio".to_string(),
             starts_at: 0,
@@ -3034,7 +3033,7 @@ mod tests {
         assert_ne!(snap.flags & FLAG_ALIVE, 0);
 
         // Positive: active siege routes owner to massPlatform -> still castle restart enabled.
-        state.sim.living.sieges[0].active = true;
+        state.sim.sieges[0].active = true;
         let (dest_war, active_war, cid_war) =
             super::super::siege::siege_restart_info(&state, 77, 0.0, 0.0, 0.0);
         assert_eq!((dest_war, active_war, cid_war), ("massPlatform", true, Some(1)));
