@@ -987,6 +987,7 @@ fn test_runtime(w: &CombatWorld) -> GameRuntime {
         state: Mutex::new(empty_state(1)),
         tcp: Mutex::new(None),
         tick_stop: (Mutex::new(false), Condvar::new()),
+        perf: Default::default(),
     }
 }
 

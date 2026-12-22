@@ -3349,6 +3349,7 @@ mod tests {
             state: Mutex::new(summon_test_world(0).2),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         // 1. Summon Wolf (2375 -> 12077) via UseItem.
         let mut out = Vec::new();
@@ -4247,6 +4248,7 @@ mod tests {
             state: Mutex::new(summon_test_world(0).2),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
 
         // Summon Wolf so collar is locked.

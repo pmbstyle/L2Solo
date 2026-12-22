@@ -837,6 +837,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         (temp, runtime, conn_id, char_id)
     }
@@ -1255,6 +1256,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         (temp, runtime, victim_conn, victim_id, caster_conn, caster_id)
     }

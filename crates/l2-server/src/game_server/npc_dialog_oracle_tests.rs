@@ -310,6 +310,7 @@ fn make_oracle_runtime(tag: &str) -> (super::tests::TempDirGuard, GameRuntime, B
         state: Mutex::new(initial),
         tcp: Mutex::new(None),
         tick_stop: (Mutex::new(false), Condvar::new()),
+        perf: Default::default(),
     };
     (temp, runtime, self_to_obj)
 }

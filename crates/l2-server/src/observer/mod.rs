@@ -30,6 +30,7 @@ use serde_json::Value;
 
 use crate::config::ObserverConfig;
 use crate::data_loader::LoadedWorldData;
+use crate::game_server::perf::{PerfCollector, SharedPerfCollector};
 use crate::persistence::WorldStore;
 
 mod actors;
@@ -177,6 +178,7 @@ pub struct ObserverShared {
     pub(crate) live: RwLock<ObserverLive>,
     pub(crate) knowledge: kb::KnowledgeBase,
     pub(crate) icons: icons::IconCache,
+    pub(crate) perf: RwLock<(Option<SharedPerfCollector>, bool, u32)>,
 }
 
 impl ObserverShared {
@@ -222,7 +224,36 @@ impl ObserverShared {
             live: RwLock::new(ObserverLive::default()),
             knowledge,
             icons,
+            perf: RwLock::new((None, false, l2_hot_world_core::BASE_HZ)),
         })
+    }
+
+    /// Attaches the runtime hot-path profiler backing `GET /observer/api/perf`.
+    pub fn set_perf_collector(
+        &self,
+        perf: SharedPerfCollector,
+        bots_enabled: bool,
+        tick_hz: u32,
+    ) {
+        let state = (Some(perf), bots_enabled, tick_hz.max(1));
+        match self.perf.write() {
+            Ok(mut guard) => *guard = state,
+            Err(poisoned) => *poisoned.into_inner() = state,
+        }
+    }
+
+    /// Builds the JSON snapshot returned by `GET /observer/api/perf`.
+    pub fn perf_json(&self, now_ms: u64) -> Value {
+        let (collector, bots_enabled, tick_hz) = match self.perf.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        };
+        let tick_hz = tick_hz.max(1);
+        if let Some(perf) = collector {
+            perf.snapshot_json(now_ms, bots_enabled, tick_hz)
+        } else {
+            PerfCollector::new(tick_hz).snapshot_json(now_ms, bots_enabled, tick_hz)
+        }
     }
 
     /// Current simulation epoch milliseconds (virtual when world time is scaled).

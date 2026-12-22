@@ -5295,6 +5295,7 @@ pub(in crate::game_server) mod tests {
             state: Mutex::new(empty_state(&world_data)),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), std::sync::Condvar::new()),
+            perf: Default::default(),
         }
     }
 

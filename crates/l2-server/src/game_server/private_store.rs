@@ -1780,6 +1780,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
 
         let add_player = |conn_id: u64, account: &str, name: &str, x: i32, y: i32| -> i64 {
@@ -2791,6 +2792,7 @@ mod tests {
             state: Mutex::new(state),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         let mut st = rt.state.lock().unwrap();
         for (conn, ch_id, user) in [(1u64, buyer.id, "headless_1"), (2u64, seller.id, "headless_2")] {

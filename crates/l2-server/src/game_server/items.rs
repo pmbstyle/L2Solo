@@ -1327,6 +1327,7 @@ mod tests {
             state: Mutex::new(empty_world_state()),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
 
         (dir, world_data, store, rt, state, ch1.id, ch2.id)
@@ -1608,6 +1609,7 @@ mod tests {
             state: Mutex::new(empty_world_state()),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         (dir, store, rt, state, ch.id)
     }

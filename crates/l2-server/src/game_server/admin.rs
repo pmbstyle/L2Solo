@@ -1675,6 +1675,7 @@ mod tests {
             state: Mutex::new(initial_world),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
         };
         (temp, runtime)
     }
