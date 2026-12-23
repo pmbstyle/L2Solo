@@ -936,7 +936,7 @@ fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-pub fn count_ident_occurrences(haystack: &str, ident: &str) -> usize {
+fn count_ident_occurrences(haystack: &str, ident: &str) -> usize {
     let h = haystack.as_bytes();
     let n = ident.as_bytes();
     if n.is_empty() || n.len() > h.len() {

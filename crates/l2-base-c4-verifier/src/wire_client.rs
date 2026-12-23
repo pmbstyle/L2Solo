@@ -1290,6 +1290,7 @@ pub struct UserInfoPacket {
     pub walk_spd: i32,
     pub title: String,
     pub clan_id: i32,
+    pub cubics: Vec<i16>,
     pub max_cp: i32,
     pub cp: i32,
 }
@@ -1356,8 +1357,9 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let _pk = r.read_d()?;
     let _pvp = r.read_d()?;
     let cubics_len = checked_count(i32::from(r.read_h()?), "user_info.cubics", r.remaining(), 2)?;
+    let mut cubics = Vec::with_capacity(cubics_len);
     for _ in 0..cubics_len {
-        let _ = r.read_h()?;
+        cubics.push(r.read_h()?);
     }
     let _ = r.read_c()?;
     let _abnormal_mask = r.read_d()?;
@@ -1402,6 +1404,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         walk_spd,
         title,
         clan_id,
+        cubics,
         max_cp,
         cp,
     })

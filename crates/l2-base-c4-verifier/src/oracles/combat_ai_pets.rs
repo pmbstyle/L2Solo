@@ -27,8 +27,8 @@ use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
 use serde_json::Value;
 
 use crate::oracles::{
-    count_ident_occurrences, open_db_readonly, oracle_base_ini_content, oracle_env,
-    strip_rust_comments_strings_and_tests, OracleConfig, OracleCtx, OracleModuleResult,
+    open_db_readonly, oracle_base_ini_content, oracle_env, strip_rust_comments_strings_and_tests,
+    OracleConfig, OracleCtx, OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{
@@ -58,6 +58,8 @@ const SUMMON_TYPE_SERVITOR: i32 = 1;
 const SUMMON_TYPE_PET: i32 = 2;
 const CRYSTAL_D_ID: i32 = 1458;
 const WOLF_COLLAR_ID: i32 = 2375;
+const WOLF_NPC_ID: i32 = 12_077;
+const STORM_CUBIC_NPC_ID: i16 = 1;
 const SA_BASALT_HP_DRAIN_ID: i32 = 6584;
 const RING_IDS: [i32; 3] = [116, 875, 876];
 const HOSTILE_MOB_ID: i32 = 12; // Gora Werewolf lv 16
@@ -1543,9 +1545,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         .map_err(|e| format!("Failed reading combat.rs: {e}"))?,
                 )
                 .contains("damage_modifiers::combined_damage_modifier(");
-                if !(has_dm_core && has_dm_call) {
+                let has_dm_skill = strip_rust_comments_strings_and_tests(
+                    &fs::read_to_string(gs_dir.join("skills.rs"))
+                        .map_err(|e| format!("Failed reading skills.rs: {e}"))?,
+                )
+                .contains("damage_modifiers::skill_cast_modifier(");
+                if !(has_dm_core && has_dm_call && has_dm_skill) {
                     return Err(format!(
-                        "damage_modifiers wiring incomplete: damage_modifiers.rs:target_modifier_from_parts={has_dm_core} combat.rs:combined_damage_modifier={has_dm_call}"
+                        "damage_modifiers wiring incomplete: damage_modifiers.rs:target_modifier_from_parts={has_dm_core} combat.rs:combined_damage_modifier={has_dm_call} skills.rs:skill_cast_modifier={has_dm_skill}"
                     ));
                 }
                 if ss_dmg <= bare_dmg {
@@ -1554,7 +1561,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     ));
                 }
                 Ok(format!(
-                    "target_modifier core_vecs={exec_n} (damage_modifiers.rs + combat.rs wired); live Gremlin bare_dmg={bare_dmg}(0x{bare_flags:02x}) < soulshot_dmg={ss_dmg}(0x{ss_flags:02x})"
+                    "target_modifier core_vecs={exec_n} (damage_modifiers.rs + combat.rs + skills.rs wired); live neutral-Gremlin Soulshot bare_dmg={bare_dmg}(0x{bare_flags:02x}) < ss_dmg={ss_dmg}(0x{ss_flags:02x})"
                 ))
             })();
             match dmg_res {
@@ -1653,6 +1660,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .map_err(|e| format!("decode sit UserInfo: {e:?}"))?
                     .hp;
                 let sit_gain = i64::from(sit_hp) - i64::from(stand_hp);
+                if sit_hp >= max_hp_i32 {
+                    return Err(format!(
+                        "seated regen window capped at maxHP ({sit_hp}/{max_hp_i32}); cannot compare uncapped rates"
+                    ));
+                }
                 let stand_rate = (stand_gain as f64) / stand_secs;
                 let sit_rate = (sit_gain as f64) / sit_secs;
                 if stand_gain <= 0 || sit_gain <= 0 || sit_rate <= stand_rate {
@@ -1781,22 +1793,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &fs::read_to_string(gs_dir.join("shots.rs"))
                         .map_err(|e| format!("Failed reading shots.rs: {e}"))?,
                 );
-                let has_oncrit = count_ident_occurrences(&combat_clean, "oncrit") > 0
-                    || count_ident_occurrences(&combat_clean, "on_crit") > 0;
-                let has_oncast = count_ident_occurrences(&skills_clean, "oncast") > 0
-                    || count_ident_occurrences(&skills_clean, "on_cast") > 0;
-                let has_cheap = count_ident_occurrences(&skills_clean, "cheap_shot") > 0
-                    || count_ident_occurrences(&skills_clean, "cheapShot") > 0
-                    || count_ident_occurrences(&shots_clean, "cheap_shot") > 0;
-                let has_miser = count_ident_occurrences(&combat_clean, "miser") > 0
-                    || count_ident_occurrences(&shots_clean, "miser") > 0;
+                let has_oncrit = combat_clean.contains(".oncrit")
+                    || combat_clean.contains(".on_crit");
+                let has_oncast = skills_clean.contains(".oncast")
+                    || skills_clean.contains(".on_cast");
+                let has_cheap = skills_clean.contains(".cheap_shot")
+                    || skills_clean.contains(".cheapShot")
+                    || shots_clean.contains(".cheap_shot");
+                let has_miser = combat_clean.contains(".miser")
+                    || shots_clean.contains(".miser");
                 if !(has_oncrit && has_oncast && has_cheap && has_miser) {
                     return Err(format!(
-                        "{audit_msg}; passive equip {SA_BASALT_HP_DRAIN_ID} ok (pAtk={before_patk}->{patk_now}), active SA proc wiring missing (oncrit={has_oncrit} oncast={has_oncast} cheap_shot={has_cheap} miser={has_miser})"
+                        "{audit_msg}; base weapon {SA_BASALT_HP_DRAIN_ID} equip ok (pAtk={before_patk}->{patk_now}), active SA proc field dispatch missing (oncrit={has_oncrit} oncast={has_oncast} cheap_shot={has_cheap} miser={has_miser})"
                     ));
                 }
                 Ok(format!(
-                    "{audit_msg}; live equip {SA_BASALT_HP_DRAIN_ID} pAtk={before_patk}->{patk_now} and all active SA hooks wired"
+                    "{audit_msg}; base weapon {SA_BASALT_HP_DRAIN_ID} pAtk={before_patk}->{patk_now} and all 4 active SA proc dispatches present"
                 ))
             })();
             match sa_res {
@@ -1895,14 +1907,19 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let door_seen = killer
                     .packets_from(seq_door)
                     .any(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIN_DOOR_ID));
-                let has_geodata = env.iter().any(|(k, _)| k == "L2NODE_GEODATA_DIR");
-                if !has_geodata || !door_seen {
+                let has_geodata = std::env::var_os("L2NODE_GEODATA_DIR")
+                    .map(std::path::PathBuf::from)
+                    .is_some_and(|p| p.is_dir())
+                    && env.iter().any(|(k, _)| k == "L2NODE_GEODATA_DIR");
+                let geo_log_loaded = has_geodata
+                    && harness.log_tail().to_ascii_lowercase().contains("geodata");
+                if !has_geodata || !geo_log_loaded || !door_seen {
                     return Err(format!(
-                        "geodata.los not verified live: geodata_env={has_geodata}, door_{GLUDIN_DOOR_ID}_0x4c={door_seen} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
+                        "geodata.los not verified live: geodata_env={has_geodata}, geo_log_loaded={geo_log_loaded}, door_{GLUDIN_DOOR_ID}_0x4c={door_seen} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
                     ));
                 }
                 Ok(format!(
-                    "geodata_env={has_geodata} DoorInfo(0x4c) door={GLUDIN_DOOR_ID} (doors={doors_n}, goe_core_vecs={goe_n})"
+                    "geodata_env={has_geodata} geo_log_loaded={geo_log_loaded} DoorInfo(0x4c) door={GLUDIN_DOOR_ID} (doors={doors_n}, goe_core_vecs={goe_n})"
                 ))
             })();
             match geo_res {
@@ -2015,13 +2032,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     )
                     .map_err(|e| format!("Failed reading death.rs: {e}"))?,
                 );
-                if !death_clean.contains("plan_npc_death_drop(") {
+                let has_drop_plan = death_clean.contains("plan_npc_death_drop(");
+                let has_drop_spawn = death_clean.contains("spawn_ground_item_and_notify(");
+                if !(has_drop_plan && has_drop_spawn) {
                     return Err(format!(
-                        "plan_npc_death_drop core_vecs={exec_n} passed and level-5 player {kid} was killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}), but stripped crates/l2-server/src/game_server/death.rs does NOT call plan_npc_death_drop("
+                        "plan_npc_death_drop core_vecs={exec_n} passed and level-5 player {kid} was killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}), stripped death.rs wiring: plan_npc_death_drop={has_drop_plan}, spawn_ground_item_and_notify={has_drop_spawn}"
                     ));
                 }
                 Ok(format!(
-                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 player {kid} killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}) and death.rs calls plan_npc_death_drop("
+                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 player {kid} killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}) and death.rs wires plan_npc_death_drop + spawn_ground_item_and_notify"
                 ))
             })();
             match drop_res {
@@ -2127,15 +2146,19 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         })?;
                         let (_, pet_obj_id, pet_npc_id) = decode_pet_info_header(&pet_pkt.body)
                             .ok_or_else(|| "failed decoding PetInfo (0xb1)".to_string())?;
+                        if pet_npc_id != WOLF_NPC_ID {
+                            return Err(format!(
+                                "Wolf collar ({WOLF_COLLAR_ID}) spawned unexpected pet npc_id={pet_npc_id} (expected {WOLF_NPC_ID})"
+                            ));
+                        }
                         let seq_uns = wl.next_seq();
                         send_action_use(&mut wl, ACTION_SUMMON_UNSUMMON)?;
                         wl.wait_packet(seq_uns, timeout, |p| {
                             decode_delete_object_id(&p.body) == Some(pet_obj_id)
                                 || decode_pet_delete(&p.body) == Some((SUMMON_TYPE_PET, pet_obj_id))
                         })?;
-                        // Now test cubic summoning (`Summon Storm Cubic 10`, hitTime=6000ms):
-                        // require SkillStarted (0x48) for caster AND cast completion + UserInfo (0x04) update
-                        // so a cast-start alone can never false-green or leave an in-flight cast racing servitor_lifecycle.
+                        // Now test cubic summoning (`Summon Storm Cubic 10`, hitTime=6000ms, cubic npcId=1):
+                        // require SkillStarted (0x48) for caster AND UserInfo (0x04) carrying Storm Cubic id=1 in `cubics`.
                         let seq_cub = wl.next_seq();
                         wl.skill_use(SUMMON_STORM_CUBIC_SKILL_ID, false, false)?;
                         let cub_started = wl
@@ -2151,11 +2174,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         }
                         wl.wait_packet(seq_cub, Duration::from_secs(9), |p| {
                             p.opcode == Some(0x04)
-                                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == wid)
+                                && decode_user_info(&p.body)
+                                    .is_ok_and(|ui| ui.actor_id == wid && ui.cubics.contains(&STORM_CUBIC_NPC_ID))
                         })
-                        .map_err(|e| format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but did not complete with UserInfo (0x04): {e}"))?;
+                        .map_err(|e| format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but UserInfo.cubics never contained {STORM_CUBIC_NPC_ID}: {e}"))?;
                         Ok(format!(
-                            "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) completed live"
+                            "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}, cubic={STORM_CUBIC_NPC_ID}) verified live in UserInfo.cubics"
                         ))
                     })();
                     match pet_cubic_res {
