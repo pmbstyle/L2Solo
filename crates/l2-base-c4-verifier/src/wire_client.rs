@@ -1143,6 +1143,16 @@ impl C4WireClient {
         let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 
+    /// Sends `Logout (0x09)`, waits strictly for `LogoutSuccess (0x7e)`, and closes the TCP connection.
+    pub fn logout_and_close_ack(mut self, timeout: Duration) -> Result<(), String> {
+        let since = self.next_seq();
+        self.send_packet(PacketWriter::new(0x09))?;
+        let ack = self.wait_packet(since, timeout, |p| p.opcode == Some(0x7e));
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        ack.map(|_| ())
+            .map_err(|e| format!("missing LogoutSuccess (0x7e) ack before DB read: {e}"))
+    }
+
     /// Sends `Logout (0x09)` and closes the TCP connection gracefully.
     pub fn logout_and_close(mut self, timeout: Duration) -> Result<(), String> {
         let since = self.next_seq();

@@ -327,7 +327,7 @@ fn check_buff_expiry_relog_parity(
                 .is_ok_and(|entries| entries.iter().any(|&(sid, _, _)| sid == DASH_SKILL_ID))
     })?;
     rogue
-        .logout_and_close(timeout)
+        .logout_and_close_ack(timeout)
         .map_err(|e| format!("rogue logout after Dash failed: {e}"))?;
 
     let db_dash_raw = read_char_effects_ro(db_path, CHAR_BUFF_EXP)?;
@@ -373,8 +373,14 @@ fn check_buff_expiry_relog_parity(
         }
     };
     rogue2
-        .logout_and_close(timeout)
+        .logout_and_close_ack(timeout)
         .map_err(|e| format!("rogue post-expiry logout failed: {e}"))?;
+    let post_exp_raw = read_char_effects_ro(db_path, CHAR_BUFF_EXP)?;
+    if post_exp_raw.contains(&format!("\"id\":{DASH_SKILL_ID}")) {
+        return Err(format!(
+            "expired Dash ({DASH_SKILL_ID}) remained in characters.effects after relogin: {post_exp_raw}"
+        ));
+    }
     if dash_still_on_wire {
         return Err(format!(
             "expired Dash ({DASH_SKILL_ID}) buff was NOT pruned on relogin after {}ms",
@@ -418,7 +424,7 @@ fn run_cooldown_relog_cycle_probe(
             "expected live Self Heal ({SELF_HEAL_SKILL_ID}) cooldown after cast, got {live_cool:?}"
         ));
     }
-    mage.logout_and_close(timeout)
+    mage.logout_and_close_ack(timeout)
         .map_err(|e| format!("mage logout 1 failed: {e}"))?;
 
     let db_cool_raw = read_char_cooldowns_ro(db_path, CHAR_MAGE)?;
@@ -466,7 +472,7 @@ fn run_cooldown_relog_cycle_probe(
             "recast of Self Heal ({SELF_HEAL_SKILL_ID}) unexpectedly emitted 0x48 while cooldown active"
         ));
     }
-    mage2.logout_and_close(timeout)
+    mage2.logout_and_close_ack(timeout)
         .map_err(|e| format!("mage logout 2 failed: {e}"))?;
 
     // Wait past the persisted cooldown expiry, then verify expiry clears on relogin and recast works.
@@ -499,7 +505,7 @@ fn run_cooldown_relog_cycle_probe(
     mage3.wait_packet(pos_recast_seq, timeout, |p| {
         decode_magic_skill_use_header(&p.body) == Some((mage3_id, SELF_HEAL_SKILL_ID))
     })?;
-    mage3.logout_and_close(timeout)
+    mage3.logout_and_close_ack(timeout)
         .map_err(|e| format!("mage logout 3 failed: {e}"))?;
     Ok(format!(
         "cooldown 1216 persisted (dur={}ms), restored, blocked recast (0x25, no trailing 0x48), cleared after expiry, recast ok (0x48)",
@@ -524,7 +530,7 @@ fn run_toggle_relog_persistence_probe(
             && decode_abnormal_status_entries(&p.body)
                 .is_ok_and(|entries| entries.iter().any(|&(sid, _, _)| sid == SOUL_CRY_SKILL_ID))
     })?;
-    orc.logout_and_close(timeout)
+    orc.logout_and_close_ack(timeout)
         .map_err(|e| format!("orc toggle logout failed: {e}"))?;
 
     let raw_db_effects = read_char_effects_ro(db_path, CHAR_TOGGLE)?;
@@ -556,7 +562,7 @@ fn run_toggle_relog_persistence_probe(
             return Err(format!("relogin 0x7f wait transport error: {e}"));
         }
     };
-    orc2.logout_and_close(timeout)
+    orc2.logout_and_close_ack(timeout)
         .map_err(|e| format!("orc toggle relogin logout failed: {e}"))?;
 
     if !db_has_toggle || !relogin_has_toggle {
@@ -633,7 +639,7 @@ fn run_concurrent_logout_race_probe(
             let _ui = racer_sock.enter_world(0, timeout)?;
             racer_sock.pump(Duration::from_millis(120));
             racer_sock
-                .logout_and_close(timeout)
+                .logout_and_close_ack(timeout)
                 .map_err(|e| format!("racer logout failed: {e}"))
         });
 
@@ -670,7 +676,7 @@ fn run_concurrent_logout_race_probe(
     let wire_adena = items_list_adena_total(&verify_client)?;
     let wire_loc = (vui.x, vui.y, vui.z);
     verify_client
-        .logout_and_close(timeout)
+        .logout_and_close_ack(timeout)
         .map_err(|e| format!("verify_client logout failed: {e}"))?;
 
     let final_delta = i64::from(db_loc.0) - i64::from(pre_walk_x);

@@ -20,7 +20,6 @@ use l2_quest_core::declarative::{
     SideDrop, StageDef, StageType, TransformRule,
 };
 use l2_quest_core::forest_watch;
-use l2_quest_core::mid_quest;
 use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
 use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
 use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
@@ -271,6 +270,14 @@ fn teleport_and_sync_aoi(
     let tp_pkt = client.wait_packet(seq_tp, timeout, |p| p.opcode == Some(0x28))?;
     let tp = decode_teleport_to_location(&tp_pkt.body)
         .map_err(|e| format!("decode TeleportToLocation (0x28): {e:?}"))?;
+    if let Some(aid) = client.actor_id() {
+        if tp.target_id != aid {
+            return Err(format!(
+                "teleport target_id mismatch: got {} expected {aid}",
+                tp.target_id
+            ));
+        }
+    }
     if dist_2d(tp.x, tp.y, x, y) > 50.0 {
         return Err(format!(
             "teleport destination mismatch: got ({},{},{}) expected ({x},{y},{z})",
@@ -404,10 +411,18 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                     .as_f64()
                     .ok_or_else(|| format!("{id}: invalid outcome chance {c}"))?;
                 let offset = i32::try_from(k).map_err(|_| format!("{id}: outcome index overflow"))?;
-                let item_id = DROP_ITEM + offset;
+                let item_id = DROP_ITEM
+                    .checked_add(offset)
+                    .ok_or_else(|| format!("{id}: item_id overflow"))?;
                 outcomes.push(DropOutcome { item: item_id, chance: ch });
                 held_pairs.push((item_id, held));
             }
+            let max_outcome_id = DROP_ITEM
+                .checked_add(
+                    i32::try_from(outcomes_val.len())
+                        .map_err(|_| format!("{id}: outcomes len overflow"))?,
+                )
+                .ok_or_else(|| format!("{id}: max_outcome_id overflow"))?;
             let mut drop = simple_drop(1.0, cap, None);
             drop.item = None;
             drop.outcomes = outcomes;
@@ -418,7 +433,7 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
             let (dropped, selected, granted) = match decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
                 QuestOutcome::None => (false, None, 0i64),
                 QuestOutcome::ApplyStep { step, .. } => {
-                    match step.gives.iter().find(|&&(iid, _)| iid >= DROP_ITEM && iid < DROP_ITEM + 100) {
+                    match step.gives.iter().find(|&&(iid, _)| iid >= DROP_ITEM && iid < max_outcome_id) {
                         Some(&(iid, n)) => (true, Some(i64::from(iid - DROP_ITEM)), n),
                         None => (false, None, 0),
                     }
@@ -441,8 +456,9 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                 }
             }
             if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
-                if held + granted != exp_h {
-                    diffs.push(format!("{id}: heldAfter={}/{exp_h}", held + granted));
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
                 }
             }
         } else if let Some(amounts_val) = inputs.get("amounts").and_then(Value::as_array) {
@@ -481,8 +497,9 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                 }
             }
             if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
-                if held + granted != exp_h {
-                    diffs.push(format!("{id}: heldAfter={}/{exp_h}", held + granted));
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
                 }
             }
         } else if let Some(chance) = inputs.get("chance").and_then(Value::as_f64) {
@@ -522,8 +539,9 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                 }
             }
             if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
-                if held + granted != exp_h {
-                    diffs.push(format!("{id}: heldAfter={}/{exp_h}", held + granted));
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
                 }
             }
         } else if let Some(side_chance) = inputs.get("sideChance").and_then(Value::as_f64) {
@@ -569,7 +587,9 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                     .ok_or_else(|| format!("{id}: missing cascade chance"))?;
                 let cap = row.get("cap").and_then(Value::as_i64);
                 let offset = i32::try_from(idx).map_err(|_| format!("{id}: cascade index overflow"))?;
-                let item_id = DROP_ITEM + offset;
+                let item_id = DROP_ITEM
+                    .checked_add(offset)
+                    .ok_or_else(|| format!("{id}: cascade item_id overflow"))?;
                 specs.push(DropItemSpec { item: item_id, chance, cap });
                 held_pairs.push((item_id, held));
             }
@@ -577,13 +597,18 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
             let mut rolls = vec![rng_val; specs.len() + 1].into_iter();
             let mut cb = || rolls.next().unwrap_or(0.0);
             let (picked_spec, trace) = pick_cascade_drop(&specs, &[], &ctx, &mut cb);
-            let held_after = held + i64::from(picked_spec.is_some());
+            let held_after = held
+                .checked_add(i64::from(picked_spec.is_some()))
+                .ok_or_else(|| format!("{id}: cascade heldAfter overflow"))?;
             if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
                 if held_after != exp_h {
                     diffs.push(format!("{id}: cascade heldAfter={held_after}/{exp_h}"));
                 }
             }
             if let Some(exp_results) = expected.get("results").and_then(Value::as_array) {
+                let held_plus_one = held
+                    .checked_add(1)
+                    .ok_or_else(|| format!("{id}: cascade held+1 overflow"))?;
                 let actual_results: Vec<Value> = trace
                     .into_iter()
                     .map(|(idx, st)| match st {
@@ -594,7 +619,7 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
                             "index": idx, "hit": false
                         }),
                         CascadeSlotOutcome::Hit => serde_json::json!({
-                            "index": idx, "hit": true, "heldAfter": held + 1
+                            "index": idx, "hit": true, "heldAfter": held_plus_one
                         }),
                     })
                     .collect();
@@ -633,9 +658,15 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
             if combined_from < 1 {
                 return Err(format!("{id}: transform vector needs >= 1 incoming from item"));
             }
-            let pre_from = combined_from - 1;
+            let pre_from = combined_from
+                .checked_sub(1)
+                .ok_or_else(|| format!("{id}: pre_from underflow"))?;
             let mut drop = DropDef::simple(DROP_NPC, Some(from_id), 1.0);
-            drop.cap = Some(combined_from + 10);
+            drop.cap = Some(
+                combined_from
+                    .checked_add(10)
+                    .ok_or_else(|| format!("{id}: drop cap overflow"))?,
+            );
             drop.amount = Some(1);
             let mut stage = make_stage(drop);
             stage.item = Some(from_id);
@@ -659,10 +690,16 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
             let mut transformed = false;
             if let QuestOutcome::ApplyStep { step, .. } = decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
                 for &(iid, n) in &step.takes {
-                    *actual_held.entry(iid).or_insert(0) -= n;
+                    let entry = actual_held.entry(iid).or_insert(0);
+                    *entry = entry
+                        .checked_sub(n)
+                        .ok_or_else(|| format!("{id}: transform take underflow for {iid}"))?;
                 }
                 for &(iid, n) in &step.gives {
-                    *actual_held.entry(iid).or_insert(0) += n;
+                    let entry = actual_held.entry(iid).or_insert(0);
+                    *entry = entry
+                        .checked_add(n)
+                        .ok_or_else(|| format!("{id}: transform give overflow for {iid}"))?;
                     if iid == to_id && n > 0 {
                         transformed = true;
                     }
@@ -699,6 +736,10 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
 }
 
 fn check_q402_reward_execution(coins: i64, exp_exp: i64, exp_sp: i64, diffs: &mut Vec<String>) {
+    if !(3..=6).contains(&coins) {
+        diffs.push(format!("q402_invalid_coin_count={coins}"));
+        return;
+    }
     let mut ctx = ScriptedContext {
         status: QuestStatus::Started,
         level: 20,
@@ -712,35 +753,258 @@ fn check_q402_reward_execution(coins: i64, exp_exp: i64, exp_sp: i64, diffs: &mu
     };
     ctx.variables.insert("cond".to_string(), 1);
     ctx.item_counts.insert(1271, 1); // Mark of Esquire
-    for coin_id in [1162i32, 1163, 1164, 1165, 1166, 1167].into_iter().take(usize::try_from(coins).unwrap_or(0)) {
+    let take_n = usize::try_from(coins).unwrap_or(0);
+    for coin_id in [1162i32, 1163, 1164, 1165, 1166, 1167].into_iter().take(take_n) {
         ctx.item_counts.insert(coin_id, 1);
     }
     let mut rng = || 0.0;
     let out = scripted::on_event(402, &ctx, "finish", &mut rng);
     let mut got_exp_sp = None;
+    let mut got_adena = 0i64;
     let mut got_sword = false;
     for act in &out.actions {
         match act {
             QuestAction::RewardExpSp { exp, sp } => got_exp_sp = Some((*exp, *sp)),
+            QuestAction::RewardAdena(a) => got_adena = got_adena.saturating_add(*a),
             QuestAction::GiveItem { item_id: 1161, amount: 1 } => got_sword = true,
             _ => {}
         }
     }
-    if got_exp_sp != Some((exp_exp, exp_sp)) {
-        diffs.push(format!("q402_{coins}coins_exp_sp={got_exp_sp:?}/({exp_exp},{exp_sp})"));
+    if got_exp_sp != Some((exp_exp, exp_sp)) || got_adena != 0 {
+        diffs.push(format!("q402_{coins}coins_reward=({got_exp_sp:?},adena={got_adena})/({exp_exp},{exp_sp},adena=0)"));
     }
     if !got_sword {
         diffs.push(format!("q402_{coins}coins_missing_sword_1161"));
     }
 }
 
-fn quest_id_present_in_core(qid: i32) -> bool {
-    scripted::meta(qid).is_some()
-        || second_prof::meta(qid).is_some()
-        || mid_quest::meta(qid).is_some()
-        || forest_watch::meta(qid).is_some()
-        || l2_quest_core::low_level_defs::find(qid).is_some()
-        || l2_quest_core::beginner_defs::find(qid).is_some()
+fn extract_scripted_reward(out: &scripted::ScriptedOutcome) -> (i64, i64, i64, Vec<(i32, i64)>) {
+    let mut exp = 0i64;
+    let mut sp = 0i64;
+    let mut adena = 0i64;
+    let mut items = Vec::new();
+    for act in &out.actions {
+        match act {
+            QuestAction::RewardExpSp { exp: e, sp: s } => {
+                exp = exp.saturating_add(*e);
+                sp = sp.saturating_add(*s);
+            }
+            QuestAction::RewardAdena(a) => adena = adena.saturating_add(*a),
+            QuestAction::GiveItem { item_id, amount } => items.push((*item_id, *amount)),
+            _ => {}
+        }
+    }
+    (exp, sp, adena, items)
+}
+
+fn extract_second_prof_reward(out: &second_prof::SecondProfOutcome) -> (i64, i64, i64, Vec<(i32, i64)>) {
+    let mut exp = 0i64;
+    let mut sp = 0i64;
+    let mut items = Vec::new();
+    for act in &out.actions {
+        if let second_prof::SecondProfAction::HStep(st) = act {
+            exp = exp.saturating_add(st.exp);
+            sp = sp.saturating_add(st.sp);
+            items.extend_from_slice(&st.gives);
+        }
+    }
+    (exp, sp, 0, items)
+}
+
+fn empty_second_prof_ctx(cond: i32, npc: i32, items: &[(i32, i64)]) -> second_prof::SecondProfContext {
+    let mut variables = BTreeMap::new();
+    variables.insert("cond".to_string(), cond.to_string());
+    let mut item_counts = std::collections::HashMap::new();
+    for &(id, amt) in items {
+        item_counts.insert(id, amt);
+    }
+    second_prof::SecondProfContext {
+        status: QuestStatus::Started,
+        variables,
+        level: 40,
+        race: 0,
+        class_id: 0,
+        actor_id: 1,
+        actor_coords: [0, 0, 0],
+        actor_mounted: false,
+        equipped_weapon_id: 0,
+        active_npc_talk_id: npc,
+        active_npc_talk_owned: true,
+        target_npc_id: npc,
+        target_npc_owned: true,
+        target_npc_dead: false,
+        target_npc_coords: None,
+        has_living_personal_spawn: false,
+        has_active_summon: false,
+        source_is_valid_pet: false,
+        source_id: 0,
+        damage: 0,
+        skill_id: 0,
+        spoil_valid: false,
+        hatchling_valid_nearby: false,
+        hatchling_control_id: 0,
+        quest_adena_rate: 1.0,
+        item_counts,
+    }
+}
+
+fn scripted_ctx(cond: i32, items: &[(i32, i64)]) -> ScriptedContext {
+    let mut variables = BTreeMap::new();
+    variables.insert("cond".to_string(), cond);
+    let mut item_counts = std::collections::HashMap::new();
+    for &(id, amt) in items {
+        item_counts.insert(id, amt);
+    }
+    ScriptedContext {
+        status: QuestStatus::Started,
+        level: 20,
+        race: 0,
+        class_id: 0,
+        equipped_weapon_id: 0,
+        formal_cond: 0,
+        npc_is_spoil: false,
+        variables,
+        item_counts,
+    }
+}
+
+fn check_reward_fields(
+    vid: &str,
+    expected: &Value,
+    got_exp: i64,
+    got_sp: i64,
+    got_adena: i64,
+    got_items: &[(i32, i64)],
+    check_items_exact: bool,
+    diffs: &mut Vec<String>,
+) -> Result<(), String> {
+    if let Some(exp_exp) = expected.get("exp").and_then(Value::as_i64) {
+        if got_exp != exp_exp {
+            diffs.push(format!("{vid}: exp={got_exp}/{exp_exp}"));
+        }
+    }
+    if let Some(exp_sp) = expected.get("sp").and_then(Value::as_i64) {
+        if got_sp != exp_sp {
+            diffs.push(format!("{vid}: sp={got_sp}/{exp_sp}"));
+        }
+    }
+    if let Some(exp_adena) = expected.get("adena").and_then(Value::as_i64) {
+        if got_adena != exp_adena {
+            diffs.push(format!("{vid}: adena={got_adena}/{exp_adena}"));
+        }
+    }
+    if check_items_exact {
+        if let Some(exp_items) = expected.get("items").and_then(Value::as_array) {
+            for it in exp_items {
+                let id = i32::try_from(
+                    it.get("id").and_then(Value::as_i64).ok_or_else(|| format!("{vid}: item missing id"))?,
+                )
+                .map_err(|_| format!("{vid}: item id overflow"))?;
+                let count = it
+                    .get("count")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{vid}: item missing count"))?;
+                if !got_items.iter().any(|&(gid, gcnt)| gid == id && gcnt == count) {
+                    diffs.push(format!("{vid}: missing_reward_item=({id},{count}) got={got_items:?}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+struct EmptyNames;
+impl l2_quest_core::declarative::NameLookup for EmptyNames {
+    fn item_name(&self, _id: i32) -> String {
+        String::new()
+    }
+    fn npc_name(&self, _id: i32) -> String {
+        String::new()
+    }
+}
+
+fn verify_authored_quest_reward(
+    vid: &str,
+    qid: i32,
+    branch: Option<&str>,
+    expected: &Value,
+    diffs: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut rng = || 0.0;
+    match (qid, branch) {
+        (3, _) => {
+            let ctx = scripted_ctx(2, &[(1081, 1), (1082, 1), (1083, 1)]);
+            let out = scripted::on_talk(3, &ctx, 7141, &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (11, _) => {
+            let ctx = scripted_ctx(2, &[]);
+            let out = scripted::on_event(11, &ctx, "reward", &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (213, _) => {
+            let ctx = empty_second_prof_ctx(14, 7106, &[(2672, 1)]);
+            let out = second_prof::on_event(213, &ctx, "handin", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (215, _) => {
+            let ctx = empty_second_prof_ctx(17, 7648, &[(2722, 1)]);
+            let out = second_prof::on_event(215, &ctx, "handin", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (216, Some("alternate")) => {
+            let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
+            let out = second_prof::on_event(216, &ctx, "virtues", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (216, _) => {
+            let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
+            let out = second_prof::on_event(216, &ctx, "bribes", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (303, _) => {
+            let def = l2_quest_core::low_level_defs::find(303)
+                .ok_or_else(|| format!("{vid}: Q303 missing from low_level_defs"))?;
+            let r = def.reward.as_ref().ok_or_else(|| format!("{vid}: Q303 missing RewardDef"))?;
+            check_reward_fields(vid, expected, r.exp, r.sp, r.adena, &[], true, diffs)?;
+        }
+        (401, _) => {
+            let ctx = scripted_ctx(5, &[(1142, 1), (1144, 20)]);
+            let out = scripted::on_talk(401, &ctx, 7010, &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (402, _) => {
+            check_q402_reward_execution(3, 3200, 1500, diffs);
+            check_q402_reward_execution(6, 3200, 7260, diffs);
+        }
+        (1002, _) | (1003, _) => {
+            let ch = forest_watch::CHAPTERS
+                .iter()
+                .find(|c| c.id == qid)
+                .ok_or_else(|| format!("{vid}: forest_watch chapter {qid} missing"))?;
+            check_reward_fields(
+                vid,
+                expected,
+                ch.reward.exp,
+                ch.reward.sp,
+                ch.reward.adena,
+                &[],
+                true,
+                diffs,
+            )?;
+        }
+        _ => {
+            return Err(format!("{vid}: unhandled quest.authored_reward_data questId={qid} branch={branch:?}"));
+        }
+    }
+    Ok(())
 }
 
 fn dynamic_and_non_giran_bypass_ok(opcode: Option<u8>, needle: &str) -> bool {
@@ -1992,30 +2256,19 @@ fn audit_static_town_and_quest_vectors(
                         check_q402_reward_execution(3, q402_exp, q402_sp_base, &mut diffs);
                         check_q402_reward_execution(6, q402_exp, q402_sp_max, &mut diffs);
                     } else if let Some(qid) = inputs.get("questId").and_then(Value::as_i64).and_then(|x| i32::try_from(x).ok()) {
-                        if let Some(ch) = forest_watch::CHAPTERS.iter().find(|c| c.id == qid) {
-                            let exp_exp = expected
-                                .get("exp")
-                                .and_then(Value::as_i64)
-                                .ok_or_else(|| format!("{vid}: missing expected.exp"))?;
-                            let exp_sp = expected
-                                .get("sp")
-                                .and_then(Value::as_i64)
-                                .ok_or_else(|| format!("{vid}: missing expected.sp"))?;
-                            if ch.reward.exp != exp_exp || ch.reward.sp != exp_sp {
-                                diffs.push(format!(
-                                    "{vid}: forest_watch_{qid}=({},{})/({exp_exp},{exp_sp})",
-                                    ch.reward.exp, ch.reward.sp
-                                ));
-                            }
-                        } else if !quest_id_present_in_core(qid) {
-                            diffs.push(format!("{vid}: quest_{qid}_missing_from_l2_quest_core"));
-                        }
+                        let branch = inputs.get("branch").and_then(Value::as_str);
+                        verify_authored_quest_reward(vid, qid, branch, expected, &mut diffs)?;
                     } else if inputs.get("questId").and_then(Value::as_str) == Some("403-418") {
                         for qid in 403i32..=418 {
                             if scripted::meta(qid).is_none() {
                                 diffs.push(format!("{vid}: quest_{qid}_missing_from_scripted"));
                             }
                         }
+                        let ctx = scripted_ctx(6, &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)]);
+                        let mut rng = || 0.0;
+                        let out = scripted::on_talk(403, &ctx, 7379, &mut rng);
+                        let (e, s, a, items) = extract_scripted_reward(&out);
+                        check_reward_fields(vid, expected, e, s, a, &items, false, &mut diffs)?;
                     } else {
                         return Err(format!("{vid}: unhandled quest.authored_reward_data vector shape"));
                     }
@@ -2132,8 +2385,26 @@ fn audit_static_town_and_quest_vectors(
                             ));
                         }
                     } else if vid == "spawn-radar-session-local" {
-                        if exp.get("persisted").and_then(Value::as_bool) != Some(false) {
-                            diffs.push(format!("{vid}: radar unexpectedly persisted"));
+                        // Verify persistence schema has NO quest_radar table and NO radar column in character_quests.
+                        let persist_src = fs::read_to_string(
+                            config
+                                .repo_root
+                                .join("crates")
+                                .join("l2-server")
+                                .join("src")
+                                .join("persistence.rs"),
+                        )
+                        .map_err(|e| format!("{vid}: failed reading persistence.rs: {e}"))?;
+                        if persist_src.contains("quest_radar")
+                            || persist_src.contains("CREATE TABLE IF NOT EXISTS radar")
+                        {
+                            diffs.push(format!("{vid}: persistence.rs defines radar table"));
+                        }
+                        if persist_src
+                            .lines()
+                            .any(|l| l.contains("character_quests") && l.to_ascii_lowercase().contains("radar"))
+                        {
+                            diffs.push(format!("{vid}: character_quests references radar column"));
                         }
                     } else if vid == "spawn-q501-chest-template" {
                         if sp.chest_7989_static_spawn {
@@ -2512,8 +2783,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     failed_towns.push(format!("{}(html_decode:{e:?})", town.name));
                 }
             },
-            Err(_) => {
-                failed_towns.push(format!("{}(gk={} no_html)", town.name, npc.template_id));
+            Err(e) => {
+                failed_towns.push(format!("{}(gk={} no_html:{e})", town.name, npc.template_id));
             }
         }
     }
@@ -2631,15 +2902,15 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 svc_passed += 1;
                             }
                         }
-                        Err(_) => svc_failed.push(format!(
-                            "{}(id={} bypass_no_reply:{cmd})",
+                        Err(e) => svc_failed.push(format!(
+                            "{}(id={} bypass_no_reply:{cmd}:{e})",
                             svc.name, svc.id
                         )),
                     }
                 }
                 Err(e) => svc_failed.push(format!("{}(html_decode:{e:?})", svc.name)),
             },
-            Err(_) => svc_failed.push(format!("{}(id={} no_html)", svc.name, svc.id)),
+            Err(e) => svc_failed.push(format!("{}(id={} no_html:{e})", svc.name, svc.id)),
         }
     }
     if svc_failed.is_empty() && svc_passed == DYNAMIC_AND_NON_GIRAN_SERVICES.len() {
@@ -2929,6 +3200,8 @@ mod tests {
         assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "multisell"));
         assert!(dynamic_and_non_giran_bypass_ok(Some(0x28), "seven-signs-dungeon-teleport"));
         assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "seven-signs-dungeon-teleport"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x0f), "class"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "unknown_service"));
     }
 
     #[test]
