@@ -2298,6 +2298,25 @@ pub fn decode_quest_list(buf: &[u8]) -> Result<Vec<QuestListEntry>, DecodeError>
     Ok(entries)
 }
 
+/// Decodes `AbnormalStatusUpdate` (`0x7f`) entries as `(skill_id, level, duration_sec)`.
+pub fn decode_abnormal_status_entries(buf: &[u8]) -> Result<Vec<(i32, i16, i32)>, DecodeError> {
+    let mut r = begin_decode(buf, 0x7f)?;
+    let count = checked_count(
+        i32::from(r.read_h()?),
+        "abnormal_status.entries",
+        r.remaining(),
+        10,
+    )?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        let skill_id = r.read_d()?;
+        let level = r.read_h()?;
+        let duration = r.read_d()?;
+        entries.push((skill_id, level, duration));
+    }
+    Ok(entries)
+}
+
 /// Checks if a packet is `ExStorageMaxCount` (`0xfe 0x2e`).
 pub fn is_ex_storage_max_count(pkt: &LoggedPacket) -> bool {
     pkt.body.len() >= 3 && pkt.body[0] == 0xfe && u16::from_le_bytes([pkt.body[1], pkt.body[2]]) == 0x2e
@@ -2350,5 +2369,140 @@ pub fn server_packet_name(pkt: &LoggedPacket) -> String {
         Some(0xfe) if is_ex_storage_max_count(pkt) => "ExStorageMaxCount".to_string(),
         Some(op) => format!("0x{op:02x}"),
         None => "empty".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build_user_info_with_cubics(cubics: &[i16], truncate_tail: usize) -> Vec<u8> {
+        let mut w = PacketWriter::new(0x04);
+        w.write_d(100); // x
+        w.write_d(200); // y
+        w.write_d(300); // z
+        w.write_d(0); // boat
+        w.write_d(42); // actor_id
+        w.write_s("HeadlessChar1");
+        w.write_d(0); // race
+        w.write_d(0); // sex
+        w.write_d(14); // class_id
+        w.write_d(40); // level
+        w.write_d(1000); // exp
+        for _ in 0..6 {
+            w.write_d(30); // base stats
+        }
+        w.write_d(900); // max_hp
+        w.write_d(800); // hp
+        w.write_d(500); // max_mp
+        w.write_d(450); // mp
+        w.write_d(123); // sp
+        w.write_d(10); // load
+        w.write_d(1000); // max_load
+        w.write_d(0);
+        for _ in 0..32 {
+            w.write_d(0); // paperdoll
+        }
+        w.write_d(111); // p_atk
+        w.write_d(379); // atk_spd
+        w.write_d(99); // p_def
+        w.write_d(50); // evasion
+        w.write_d(50); // accuracy
+        w.write_d(40); // critical
+        w.write_d(101); // m_atk
+        w.write_d(333); // cast_spd
+        w.write_d(379); // atk_spd2
+        w.write_d(88); // m_def
+        w.write_d(0); // pvp_flag
+        w.write_d(0); // karma
+        w.write_d(120); // run_spd
+        w.write_d(80); // walk_spd
+        for _ in 0..6 {
+            w.write_d(0);
+        }
+        for _ in 0..4 {
+            w.write_f(1.0);
+        }
+        for _ in 0..4 {
+            w.write_d(0);
+        }
+        w.write_s("Title");
+        w.write_d(0); // clan_id
+        w.write_d(0); // crest
+        w.write_d(0); // ally_id
+        w.write_d(0); // ally_crest
+        w.write_d(0); // relation
+        w.write_c(0); // mount_type
+        w.write_c(0); // store_type
+        w.write_c(0); // is_crafter
+        w.write_d(0); // pk
+        w.write_d(0); // pvp
+        w.write_h(i16::try_from(cubics.len()).expect("cubics len"));
+        for &cid in cubics {
+            w.write_h(cid);
+        }
+        w.write_c(0);
+        w.write_d(0); // abnormal_mask
+        w.write_c(0);
+        w.write_d(0); // privileges
+        for _ in 0..7 {
+            w.write_d(0);
+        }
+        w.write_h(0); // rec_remain
+        w.write_h(0); // eval_score
+        w.write_d(0); // mount_npc
+        w.write_h(80); // inv_limit
+        w.write_d(14); // class_id2
+        w.write_d(0);
+        w.write_d(300); // max_cp
+        w.write_d(250); // cp
+        let mut bytes = w.finish(false);
+        let new_len = bytes.len().saturating_sub(truncate_tail);
+        bytes.truncate(new_len);
+        bytes
+    }
+
+    #[test]
+    fn decode_user_info_extracts_cubics_and_rejects_truncated_cubics() {
+        let ok_frame = build_user_info_with_cubics(&[1, 3], 0);
+        let ui = decode_user_info(&ok_frame).expect("valid UserInfo with cubics");
+        assert_eq!(ui.actor_id, 42);
+        assert_eq!(ui.p_atk, 111);
+        assert_eq!(ui.m_atk, 101);
+        assert_eq!(ui.cubics, vec![1, 3]);
+        assert_eq!(ui.max_cp, 300);
+        assert_eq!(ui.cp, 250);
+
+        let mut trunc_frame = build_user_info_with_cubics(&[1, 3], 0);
+        // Truncate right inside the cubics payload by finding the tail after "Title".
+        let title_bytes: Vec<u8> = "Title"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .chain([0u8, 0u8])
+            .collect();
+        let pos = trunc_frame
+            .windows(title_bytes.len())
+            .position(|w| w == title_bytes.as_slice())
+            .expect("title bytes")
+            + title_bytes.len();
+        // Skip clan(4)+crest(4)+ally(4)+ally_crest(4)+rel(4)+3x1+pk(4)+pvp(4)+cubics_len(2) = 33 bytes
+        trunc_frame.truncate(pos + 33 + 2);
+        assert!(decode_user_info(&trunc_frame).is_err());
+    }
+
+    #[test]
+    fn decode_abnormal_status_entries_validates_bounds() {
+        let mut w = PacketWriter::new(0x7f);
+        w.write_h(1);
+        w.write_d(1035);
+        w.write_h(3);
+        w.write_d(1200);
+        let bytes = w.finish(false);
+        assert_eq!(
+            decode_abnormal_status_entries(&bytes).expect("valid 0x7f"),
+            vec![(1035, 3, 1200)]
+        );
+        // 1 (opcode) + 2 (count) + 10 (entry) = 13 bytes; 12 bytes must fail bounds check.
+        assert!(decode_abnormal_status_entries(&bytes[..12]).is_err());
     }
 }
