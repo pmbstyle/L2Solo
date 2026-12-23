@@ -1,8 +1,12 @@
 [package]
 name = "l2-items-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe zero-dependency Lineage 2 Chronicle 4 equipment item skills, armor sets, and dual sword combinations"
 
 [dependencies]
+
+[lints]
+workspace = true

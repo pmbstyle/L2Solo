@@ -1,8 +1,9 @@
 [package]
 name = "l2-c4-protocol"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-ECB, and C4 XOR cipher"
 
 [dependencies]
@@ -12,5 +13,5 @@ bolero = "0.13"
 insta = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+[lints]
+workspace = true

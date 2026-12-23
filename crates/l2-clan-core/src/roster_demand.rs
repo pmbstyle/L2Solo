@@ -1325,7 +1325,7 @@ pub fn retained_economic_prospects(
             continue;
         }
         if retained.len() < MAX_RETAINED_PROSPECTS {
-            if let Some((p_idx, _)) = row_slice.iter().enumerate().find(|(_, &ok)| ok) {
+            if let Some((p_idx, _)) = row_slice.iter().enumerate().find(|&(_, &ok)| ok) {
                 let pid = prospect_ids[p_idx];
                 if seen.insert(f64_key(pid)) {
                     retained.push(pid);

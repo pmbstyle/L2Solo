@@ -47,6 +47,21 @@ members = [
     "crates/l2-base-c4-verifier",
 ]
 
+[workspace.package]
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+mem_forget = "deny"
+await_holding_lock = "deny"
+
 [profile.release]
 opt-level = 3
 lto = "thin"

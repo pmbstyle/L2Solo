@@ -54,6 +54,11 @@ const CONSOLE_PARAM_ITEM: i32 = 3;
 pub(super) const MAX_RETALK_DEPTH: usize = 4;
 
 /// Generic quest handler interface so declarative and future scripted quests share one runtime.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `QuestHandler`",
+    label = "expected a `Send + Sync` quest handler (`QuestHandler`)",
+    note = "Reuse the declarative quest runtime adapter or implement `QuestHandler: Send + Sync`."
+)]
 pub(super) trait QuestHandler: Send + Sync {
     fn id(&self) -> i32;
     fn name(&self) -> &str;

@@ -1,8 +1,12 @@
 [package]
 name = "l2-bot-policy-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe Rust kernels for L2Solo bot spot-risk, naming, equipment compatibility, gear hints, pricing, and compact binary framing"
 
 [dependencies]
+
+[lints]
+workspace = true

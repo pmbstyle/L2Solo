@@ -1,8 +1,12 @@
 [package]
 name = "l2-sim-clock"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Deterministic simulation clock, SplitMix64+Xoshiro256** PRNG, and timing wheel scheduler (zero unsafe, zero dependencies)"
 
 [dependencies]
+
+[lints]
+workspace = true

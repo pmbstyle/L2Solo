@@ -1,11 +1,15 @@
 [package]
 name = "l2-matchup-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Data-owning pure safe Rust C4 combat matchup engine for L2Solo (zero napi-rs dependency)"
 
 [dependencies]
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-combat-verified = { path = "../l2-combat-verified" }
 l2-world-data = { path = "../l2-world-data" }
+
+[lints]
+workspace = true

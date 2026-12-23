@@ -1,9 +1,13 @@
 [package]
 name = "l2-geodata-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [dependencies]
 l2-geodata-verified = { path = "../l2-geodata-verified" }
 l2-spatial-core = { path = "../l2-spatial-core" }
+
+[lints]
+workspace = true

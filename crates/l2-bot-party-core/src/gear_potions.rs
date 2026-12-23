@@ -216,6 +216,11 @@ pub struct ArmorCandidate {
     pub price: f64,
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `EquipPolicy`",
+    label = "expected an equipment policy implementing `EquipPolicy`",
+    note = "Implement `EquipPolicy` to supply weapon/armor suitability and scoring rules for bot gear selection."
+)]
 pub trait EquipPolicy {
     fn armor_style_for(&self, role: &str, class_id: Option<i64>) -> &'static str;
     fn allows_two_handed_weapon(&self, kind: &str, role: &str, class_id: Option<i64>) -> bool;
@@ -1156,7 +1161,7 @@ pub fn without_retained_target(
     nodes
         .iter()
         .enumerate()
-        .filter(|(_, &(sid, slot))| !same_target(sid, slot, target_self_id, target_slot))
+        .filter(|&(_, &(sid, slot))| !same_target(sid, slot, target_self_id, target_slot))
         .map(|(i, _)| i)
         .collect()
 }

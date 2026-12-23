@@ -1,8 +1,9 @@
 [package]
 name = "l2-server"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [lib]
 name = "l2_server"
@@ -72,3 +73,6 @@ l2-base-c4-verifier = { path = "../l2-base-c4-verifier" }
 rand = { version = "0.8", default-features = false, features = ["small_rng"] }
 shuttle = "0.8"
 turmoil = "0.6"
+
+[lints]
+workspace = true

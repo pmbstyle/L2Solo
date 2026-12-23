@@ -1,8 +1,12 @@
 [package]
 name = "l2-clan-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe Rust domain logic for L2Solo clan rules, social reputation, wars, simulation, goals, equipment, raid failure, and contributions"
 
 [dependencies]
+
+[lints]
+workspace = true

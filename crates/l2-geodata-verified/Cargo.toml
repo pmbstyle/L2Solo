@@ -1,8 +1,12 @@
 [package]
 name = "l2-geodata-verified"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

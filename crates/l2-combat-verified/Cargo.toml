@@ -1,8 +1,12 @@
 [package]
 name = "l2-combat-verified"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure safe integer C4 combat invariants for L2Solo (Aeneas -> Lean 4 verified)"
 
 [dependencies]
+
+[lints]
+workspace = true

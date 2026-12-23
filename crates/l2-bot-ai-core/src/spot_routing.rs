@@ -354,6 +354,11 @@ pub struct RankSelectOutcome {
     pub used_habit: bool,
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `RankCallbacks`",
+    label = "expected a spot-ranking callback provider (`RankCallbacks`)",
+    note = "Implement `RankCallbacks` to provide spot verdicts, values, RNG rolls, and preference checks for `rank_select`."
+)]
 pub trait RankCallbacks {
     fn verdict(&mut self, idx: usize) -> bool;
     fn cached_verdict_is_false(&mut self, idx: usize) -> bool;
@@ -642,6 +647,11 @@ pub struct BandFallbackOutcome {
     pub used_habit: bool,
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `BandFallbackCallbacks`",
+    label = "expected a band-fallback callback provider (`BandFallbackCallbacks`)",
+    note = "Implement `BandFallbackCallbacks` to evaluate candidate hunting bands when the primary spot is unavailable."
+)]
 pub trait BandFallbackCallbacks {
     fn allowed(&mut self, idx: usize) -> bool;
     fn roll(&mut self, idx: usize) -> f64;
@@ -773,6 +783,11 @@ pub struct EasierFallbackOutcome {
     pub used_habit: bool,
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `EasierFallbackCallbacks`",
+    label = "expected an easier-spot fallback callback provider (`EasierFallbackCallbacks`)",
+    note = "Implement `EasierFallbackCallbacks` to fall back to safer hunting spots when current bands fail."
+)]
 pub trait EasierFallbackCallbacks {
     fn verdict(&mut self, idx: usize) -> bool;
     fn cached_verdict_is_false(&mut self, idx: usize) -> bool;

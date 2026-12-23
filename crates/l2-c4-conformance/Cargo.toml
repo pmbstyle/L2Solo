@@ -1,8 +1,9 @@
 [package]
 name = "l2-c4-conformance"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "C4 reference-to-Rust conformance runner (read-only harness over oracle vectors)"
 
 [dependencies]
@@ -37,3 +38,6 @@ l2-matchup-core = { path = "../l2-matchup-core" }
 # Pre-wired target crates awaiting remaining conformance rule adapters.
 [package.metadata.cargo-shear]
 ignored = ["l2-combat-verified", "l2-matchup-core", "l2-spatial-core"]
+
+[lints]
+workspace = true
