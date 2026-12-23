@@ -11,6 +11,7 @@ pub mod clans_economy_endgame;
 pub mod combat_ai_pets;
 pub mod lobby_relog;
 pub mod town_npcs;
+pub mod world_npc_sweep;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -318,11 +319,53 @@ pub fn oracle_base_ini_content() -> &'static str {
      botParticipation = false\n"
 }
 
+/// Returns `true` when `dir` contains at least one lowercase `<rx>_<ry>.l2j` geodata file (`0..=40`).
+pub(crate) fn dir_has_geodata_file(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|e| {
+        let p = e.path();
+        if !p.is_file() {
+            return false;
+        }
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            return false;
+        };
+        let Some(stem) = name.strip_suffix(".l2j") else {
+            return false;
+        };
+        let Some((rx_s, ry_s)) = stem.split_once('_') else {
+            return false;
+        };
+        !rx_s.is_empty()
+            && !ry_s.is_empty()
+            && rx_s.bytes().all(|b| b.is_ascii_digit())
+            && ry_s.bytes().all(|b| b.is_ascii_digit())
+            && rx_s.parse::<u8>().is_ok_and(|v| v <= 40)
+            && ry_s.parse::<u8>().is_ok_and(|v| v <= 40)
+    })
+}
+
 /// Build an isolated env map enforcing `TZ=UTC` and stripping `L2NODE_GEODATA_DIR`.
 pub fn oracle_env() -> HashMap<String, String> {
     let mut env = crate::checker::current_env_map();
     env.insert("TZ".to_string(), "UTC".to_string());
     env.remove("L2NODE_GEODATA_DIR");
+    env
+}
+
+/// Build an isolated env map enforcing `TZ=UTC` and pointing `L2NODE_GEODATA_DIR`
+/// at `data_dir/Geodata` when real lowercase `<rx>_<ry>.l2j` files exist on disk.
+pub fn oracle_env_with_geodata(data_dir: &Path) -> HashMap<String, String> {
+    let mut env = oracle_env();
+    let geo_dir = data_dir.join("Geodata");
+    if geo_dir.is_dir() && dir_has_geodata_file(&geo_dir) {
+        env.insert(
+            "L2NODE_GEODATA_DIR".to_string(),
+            geo_dir.to_string_lossy().into_owned(),
+        );
+    }
     env
 }
 
@@ -758,6 +801,8 @@ pub struct RuleCoverageAuditResult {
     pub duplicate_matrix_entries: Vec<String>,
     pub stale_matrix_entries: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promoted_matrix_entries: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_lean_targets: Vec<String>,
     pub by_pillar: BTreeMap<String, usize>,
 }
@@ -841,6 +886,8 @@ pub fn check_rule_coverage(conformance: &ConformanceReportResult) -> RuleCoverag
     non_pass.dedup();
 
     let non_pass_set: HashSet<&str> = non_pass.iter().copied().collect();
+    let passed_set: HashSet<&str> = conformance.passed_rules.iter().map(String::as_str).collect();
+    let failed_set: HashSet<&str> = conformance.failed_rules.iter().map(String::as_str).collect();
     let mut uncovered_rules = Vec::new();
     let mut by_pillar: BTreeMap<String, usize> = BTreeMap::new();
     let mut covered = 0usize;
@@ -856,11 +903,19 @@ pub fn check_rule_coverage(conformance: &ConformanceReportResult) -> RuleCoverag
         }
     }
 
-    let mut stale_matrix_entries: Vec<String> = map
-        .keys()
-        .filter(|id| !non_pass_set.contains(*id))
-        .map(|id| (*id).to_string())
-        .collect();
+    let mut promoted_matrix_entries = Vec::new();
+    let mut stale_matrix_entries = Vec::new();
+    for &id in map.keys() {
+        if non_pass_set.contains(id) {
+            continue;
+        }
+        if passed_set.contains(id) {
+            promoted_matrix_entries.push(id.to_string());
+        } else if !failed_set.contains(id) {
+            stale_matrix_entries.push(id.to_string());
+        }
+    }
+    promoted_matrix_entries.sort();
     stale_matrix_entries.sort();
 
     let ok = uncovered_rules.is_empty()
@@ -873,6 +928,7 @@ pub fn check_rule_coverage(conformance: &ConformanceReportResult) -> RuleCoverag
         uncovered_rules,
         duplicate_matrix_entries,
         stale_matrix_entries,
+        promoted_matrix_entries,
         missing_lean_targets: Vec::new(),
         by_pillar,
     }
@@ -1059,6 +1115,34 @@ fn collect_rs_files(dir: &Path, skip_test_files: bool, out: &mut Vec<PathBuf>) -
     Ok(())
 }
 
+fn scan_use_stmt_end(bytes: &[u8], start: usize) -> usize {
+    let mut depth = 0usize;
+    let mut end = start;
+    while end < bytes.len() {
+        match bytes[end] {
+            b'{' => depth += 1,
+            b'}' if depth == 0 => break,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let mut look = end + 1;
+                    while look < bytes.len() && bytes[look].is_ascii_whitespace() {
+                        look += 1;
+                    }
+                    if look >= bytes.len() || bytes[look] != b';' {
+                        return end + 1;
+                    }
+                    return look;
+                }
+            }
+            b';' => break,
+            _ => {}
+        }
+        end += 1;
+    }
+    end
+}
+
 fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String, bool)>) {
     let mut depth = 0usize;
     let mut start = 0usize;
@@ -1083,7 +1167,22 @@ fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String, bool)>) {
             continue;
         }
         if let Some(brace_open) = part.find('{') {
-            if let Some(brace_close) = part.rfind('}') {
+            let mut sub_depth = 0usize;
+            let mut matching_close = None;
+            for (rel, ch) in part[brace_open..].char_indices() {
+                match ch {
+                    '{' => sub_depth += 1,
+                    '}' => {
+                        sub_depth -= 1;
+                        if sub_depth == 0 {
+                            matching_close = Some(brace_open + rel);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(brace_close) = matching_close {
                 parse_use_tree_items(&part[brace_open + 1..brace_close], out);
             }
             continue;
@@ -1127,11 +1226,8 @@ fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<Str
         if at_word_start && cleaned[i..].starts_with("use") {
             let after_use = i + 3;
             if after_use < len && bytes[after_use].is_ascii_whitespace() {
-                // Scan forward to the terminating `;` of the `use` statement.
-                let mut end = after_use;
-                while end < len && bytes[end] != b';' {
-                    end += 1;
-                }
+                // Scan forward to the terminating `;` (or unmatched `}`) of the `use` statement.
+                let end = scan_use_stmt_end(bytes, after_use);
                 let stmt_raw = &cleaned[after_use..end];
                 let stmt: String = stmt_raw.split_whitespace().collect::<Vec<_>>().join(" ");
                 let stmt = stmt.replace(" :: ", "::").replace(":: ", "::").replace(" ::", "::");
@@ -1222,12 +1318,6 @@ fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<Str
     (refs, non_use_code)
 }
 
-/// Extracts all `l2_c4_rules_core` item names actually referenced in one `ci_guard`-stripped
-/// Layer 1 `l2-server` source file.
-fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
-    extract_crate_refs_with_code(cleaned, "l2_c4_rules_core").0
-}
-
 /// Returns the subset of `symbols` from `crate_name` that are actually used in non-`use`,
 /// non-test Layer 1 `crates/l2-server/src/` code (excluding `game_server/bots/`).
 pub fn layer1_server_uses_crate_symbols(
@@ -1260,10 +1350,273 @@ pub fn layer1_server_uses_crate_symbols(
     Ok(used)
 }
 
-/// Scans `crates/l2-c4-rules-core/src/` for `pub fn` items and verifies each is referenced
-/// in Layer 1 non-test `crates/l2-server/src/` code via crate-qualified path or
-/// `use l2_c4_rules_core::...` import (excluding Layer 2 `game_server/bots/`).
+/// Discovers Layer-1 workspace crates under `<repo_root>/crates/*`, excluding
+/// `l2-server`, `l2-c4-conformance`, `l2-base-c4-verifier`, and all 13 `BOT_CRATES`.
+fn discover_layer1_core_crates(repo_root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let crates_dir = repo_root.join("crates");
+    let entries = fs::read_dir(&crates_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", crates_dir.display()))?;
+    let mut out = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed reading dir entry in {}: {e}", crates_dir.display()))?;
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(dir_name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if matches!(dir_name, "l2-server" | "l2-c4-conformance" | "l2-base-c4-verifier")
+            || crate::checker::BOT_CRATES.contains(&dir_name)
+        {
+            continue;
+        }
+        let src_dir = path.join("src");
+        if src_dir.is_dir() {
+            out.push((dir_name.replace('-', "_"), src_dir));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
+
+/// Extracts `pub use <dep_crate>::...;` re-exports from a stripped Rust source file,
+/// returning `Vec<(dep_crate, orig_name, exported_name)>` where `"*"` marks a glob re-export.
+fn extract_pub_use_reexports(
+    cleaned: &str,
+    known_crates: &HashSet<String>,
+) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    let bytes = cleaned.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        let at_word_start = i == 0 || !is_ident_byte(bytes[i - 1]);
+        if at_word_start && cleaned[i..].starts_with("pub") {
+            let mut cur = i + 3;
+            while cur < len && bytes[cur].is_ascii_whitespace() {
+                cur += 1;
+            }
+            if cleaned[cur..].starts_with("use")
+                && cur + 3 < len
+                && bytes[cur + 3].is_ascii_whitespace()
+            {
+                let after_use = cur + 3;
+                let end = scan_use_stmt_end(bytes, after_use);
+                let stmt_raw = &cleaned[after_use..end];
+                let stmt: String = stmt_raw.split_whitespace().collect::<Vec<_>>().join(" ");
+                let stmt = stmt.replace(" :: ", "::").replace(":: ", "::").replace(" ::", "::");
+                if let Some((dep, rest)) = stmt.split_once("::") {
+                    let dep_ident = dep.trim();
+                    if known_crates.contains(dep_ident) {
+                        if rest.contains('*') {
+                            out.push((dep_ident.to_string(), "*".to_string(), "*".to_string()));
+                        } else {
+                            let mut items = Vec::new();
+                            parse_use_tree_items(rest, &mut items);
+                            for (orig, local, _) in items {
+                                if orig != "self" && local != "_" {
+                                    out.push((dep_ident.to_string(), orig, local));
+                                }
+                            }
+                        }
+                    }
+                }
+                i = (end + 1).min(len);
+                continue;
+            }
+        }
+        let ch = cleaned[i..].chars().next().unwrap_or(' ');
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Extracts `(fn_name, body_text, impl_type_opt)` definitions from a stripped Rust source file.
+fn extract_fn_defs_with_bodies(cleaned: &str) -> Vec<(String, String, Option<String>)> {
+    let mut out = Vec::new();
+    let lines: Vec<&str> = cleaned.lines().collect();
+    let mut brace_depth = 0usize;
+    let mut impl_stack: Vec<(usize, Option<String>)> = Vec::new();
+    let mut pending_impl: Option<Option<String>> = None;
+    let mut pending_fn: Option<(String, Option<String>, usize, String, bool)> = None;
+    // (fn_name, impl_type_opt, open_depth, body_acc, body_started)
+
+    fn strip_fn_prefix(trimmed: &str) -> Option<&str> {
+        let mut s = trimmed;
+        if let Some(rest) = s.strip_prefix("pub") {
+            let after_pub = rest.trim_start();
+            if after_pub.starts_with('(') {
+                if let Some(close) = after_pub.find(')') {
+                    s = after_pub[close + 1..].trim_start();
+                } else {
+                    return None;
+                }
+            } else if after_pub.len() < rest.len() {
+                s = after_pub;
+            }
+        }
+        for kw in ["const ", "async ", "unsafe ", "extern \"C\" "] {
+            if let Some(rest) = s.strip_prefix(kw) {
+                s = rest.trim_start();
+            }
+        }
+        s.strip_prefix("fn ")
+    }
+
+    fn parse_impl_type(trimmed: &str) -> Option<String> {
+        let rest = if let Some(r) = trimmed.strip_prefix("impl<") {
+            // Skip balanced generic parameters `<...>`.
+            let mut d = 1usize;
+            let mut pos = None;
+            for (idx, ch) in r.char_indices() {
+                match ch {
+                    '<' => d += 1,
+                    '>' => {
+                        d -= 1;
+                        if d == 0 {
+                            pos = Some(idx + 1);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            r.get(pos?..)?
+        } else {
+            trimmed.strip_prefix("impl ")?
+        };
+        let rest = rest.trim_start();
+        let target = if let Some((_, after_for)) = rest.split_once(" for ") {
+            after_for.trim_start()
+        } else {
+            rest
+        };
+        let ty: String = target
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != ':')
+            .next()
+            .unwrap_or("")
+            .rsplit("::")
+            .next()
+            .unwrap_or("")
+            .to_string();
+        (!ty.is_empty()).then_some(ty)
+    }
+
+    for line in lines {
+        let trimmed = line.trim_start();
+        let in_fn_body = pending_fn.as_ref().is_some_and(|p| p.4);
+
+        if !in_fn_body && impl_stack.is_empty() && (trimmed.starts_with("impl ") || trimmed.starts_with("impl<")) {
+            pending_impl = Some(parse_impl_type(trimmed));
+        }
+        if pending_fn.is_none() {
+            let impl_ty = impl_stack.last().and_then(|(_, t)| t.clone());
+            // Only parse top-level or impl-level functions (not nested helper fns inside fn bodies).
+            let at_item_depth = impl_stack.is_empty() && brace_depth == 0
+                || impl_stack.last().is_some_and(|(d, _)| *d == brace_depth);
+            if at_item_depth {
+                if let Some(rest) = strip_fn_prefix(trimmed) {
+                    let name: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !name.is_empty() {
+                        pending_fn = Some((name, impl_ty, brace_depth, String::new(), false));
+                    }
+                }
+            }
+        }
+
+        for ch in line.chars() {
+            match ch {
+                '{' => {
+                    brace_depth += 1;
+                    if let Some(ty) = pending_impl.take() {
+                        impl_stack.push((brace_depth, ty));
+                    } else if let Some(ref mut pf) = pending_fn {
+                        if !pf.4 {
+                            pf.2 = brace_depth;
+                            pf.4 = true;
+                        } else {
+                            pf.3.push(ch);
+                        }
+                    }
+                }
+                '}' => {
+                    if impl_stack.last().is_some_and(|(d, _)| *d == brace_depth) {
+                        impl_stack.pop();
+                    }
+                    if let Some(ref mut pf) = pending_fn {
+                        if pf.4 && brace_depth == pf.2 {
+                            if let Some((name, impl_ty, _, body, _)) = pending_fn.take() {
+                                out.push((name, body, impl_ty));
+                            }
+                        } else if pf.4 {
+                            pf.3.push(ch);
+                        }
+                    }
+                    brace_depth = brace_depth.saturating_sub(1);
+                }
+                ';' => {
+                    if pending_impl.is_some() {
+                        pending_impl = None;
+                    }
+                    if pending_fn.as_ref().is_some_and(|p| !p.4) {
+                        pending_fn = None;
+                    } else if let Some(ref mut pf) = pending_fn {
+                        pf.3.push(ch);
+                    }
+                }
+                _ => {
+                    if let Some(ref mut pf) = pending_fn {
+                        if pf.4 {
+                            pf.3.push(ch);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(ref mut pf) = pending_fn {
+            if pf.4 {
+                pf.3.push('\n');
+            }
+        }
+    }
+    out
+}
+
+/// Returns `true` if `ident` appears as a method/associated call (`.ident(` or `::ident(`) in `code`.
+fn has_method_or_assoc_call(code: &str, ident: &str) -> bool {
+    let b = code.as_bytes();
+    let n = ident.as_bytes();
+    if n.is_empty() || n.len() > b.len() {
+        return false;
+    }
+    let mut start = 0usize;
+    while let Some(rel) = code[start..].find(ident) {
+        let idx = start + rel;
+        let end = idx + n.len();
+        let after_ok = end == b.len() || !is_ident_byte(b[end]);
+        let before_dot = idx > 0 && b[idx - 1] == b'.';
+        let before_colons = idx >= 2 && b[idx - 1] == b':' && b[idx - 2] == b':';
+        if after_ok && (before_dot || before_colons) {
+            let tail = code[end..].trim_start();
+            if tail.starts_with('(') || tail.starts_with("::<") {
+                return true;
+            }
+        }
+        start = end;
+    }
+    false
+}
+
+/// Scans `crates/l2-c4-rules-core/src/` for `pub fn` items and verifies each is transitively
+/// reachable from Layer-1 non-test `crates/l2-server/src/` code (excluding `game_server/bots/`)
+/// through Layer-1 core crates and `pub use` re-exports (excluding bot crates,
+/// `l2-c4-conformance`, and `l2-base-c4-verifier`).
 pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
+    let rules_crate = "l2_c4_rules_core";
     let rules_dir = repo_root.join("crates").join("l2-c4-rules-core").join("src");
     let server_dir = repo_root.join("crates").join("l2-server").join("src");
     let mut rule_files = Vec::new();
@@ -1281,6 +1634,21 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
         };
     }
 
+    let core_crates = match discover_layer1_core_crates(repo_root) {
+        Ok(c) => c,
+        Err(err) => {
+            return UnwiredRulesScanResult {
+                ok: false,
+                total_pub_fns: 0,
+                wired_count: 0,
+                unwired: Vec::new(),
+                error: Some(err),
+            };
+        }
+    };
+    let known_crates: HashSet<String> = core_crates.iter().map(|(c, _)| c.clone()).collect();
+
+    // 1. Collect declared `pub fn` items in `l2-c4-rules-core/src/` and build corpus for `called_internally`.
     let mut rules_corpus = String::new();
     let mut declared: Vec<(String, String, usize)> = Vec::new();
     for path in &rule_files {
@@ -1309,8 +1677,181 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
         rules_corpus.push('\n');
     }
 
-    let mut qualified_refs: HashSet<String> = HashSet::new();
-    let mut glob_code_corpus = String::new();
+    // 2. Index every Layer-1 core crate: definitions, `impl` methods by type, `pub use` re-exports, and file texts.
+    struct CoreFileData {
+        cleaned: String,
+        fns: Vec<(String, String, Option<String>)>,
+        reexports: Vec<(String, String, String)>,
+    }
+    let mut crate_files_data: HashMap<String, Vec<CoreFileData>> = HashMap::new();
+    let mut crate_defined_syms: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut crate_type_methods: HashMap<String, HashMap<String, HashSet<String>>> = HashMap::new();
+    let mut reexport_edges: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
+    let mut glob_reexports: HashMap<String, Vec<String>> = HashMap::new();
+
+    for (crate_ident, src_dir) in &core_crates {
+        let mut files = Vec::new();
+        if let Err(err) = collect_rs_files(src_dir, true, &mut files) {
+            return UnwiredRulesScanResult {
+                ok: false,
+                total_pub_fns: 0,
+                wired_count: 0,
+                unwired: Vec::new(),
+                error: Some(err),
+            };
+        }
+        let mut fdatas = Vec::with_capacity(files.len());
+        let def_set = crate_defined_syms.entry(crate_ident.clone()).or_default();
+        let tm_map = crate_type_methods.entry(crate_ident.clone()).or_default();
+        for path in &files {
+            let raw = match fs::read_to_string(path) {
+                Ok(s) => s,
+                Err(e) => {
+                    return UnwiredRulesScanResult {
+                        ok: false,
+                        total_pub_fns: 0,
+                        wired_count: 0,
+                        unwired: Vec::new(),
+                        error: Some(format!("Failed reading {}: {e}", path.display())),
+                    };
+                }
+            };
+            let cleaned = strip_rust_comments_strings_and_tests(&raw);
+            let fns = extract_fn_defs_with_bodies(&cleaned);
+            for (name, _, impl_ty) in &fns {
+                def_set.insert(name.clone());
+                if let Some(ty) = impl_ty {
+                    tm_map.entry(ty.clone()).or_default().insert(name.clone());
+                }
+            }
+            let reexports = extract_pub_use_reexports(&cleaned, &known_crates);
+            for (dep, orig, exported) in &reexports {
+                if dep == crate_ident {
+                    continue;
+                }
+                if orig == "*" && exported == "*" {
+                    let list = glob_reexports.entry(crate_ident.clone()).or_default();
+                    if !list.contains(dep) {
+                        list.push(dep.clone());
+                    }
+                } else {
+                    reexport_edges
+                        .entry((crate_ident.clone(), exported.clone()))
+                        .or_default()
+                        .push((dep.clone(), orig.clone()));
+                }
+            }
+            fdatas.push(CoreFileData {
+                cleaned,
+                fns,
+                reexports,
+            });
+        }
+        crate_files_data.insert(crate_ident.clone(), fdatas);
+    }
+
+    // 3. Build call graph edges `(caller_crate, caller_fn) -> (callee_crate, callee_fn)`.
+    let mut call_edges: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
+    for (crate_ident, fdatas) in &crate_files_data {
+        let local_defs = crate_defined_syms.get(crate_ident);
+        for fd in fdatas {
+            let mut dep_refs_cache: Vec<(String, HashSet<String>, String)> = Vec::new();
+            for dep in &known_crates {
+                if dep == crate_ident {
+                    continue;
+                }
+                let dep_pfx = format!("{dep}::");
+                if !fd.cleaned.contains(&dep_pfx) {
+                    continue;
+                }
+                let (refs, non_use) = extract_crate_refs_with_code(&fd.cleaned, dep);
+                if !refs.is_empty() {
+                    dep_refs_cache.push((dep.clone(), refs, non_use));
+                }
+            }
+            // Also record direct re-export symbols in this file so wrappers/globs work cleanly.
+            let _ = &fd.reexports;
+
+            for (fn_name, body, _) in &fd.fns {
+                if body.is_empty() {
+                    continue;
+                }
+                let caller = (crate_ident.clone(), fn_name.clone());
+                let edges = call_edges.entry(caller).or_default();
+
+                // Intra-crate calls.
+                if let Some(defs) = local_defs {
+                    for callee_name in defs {
+                        if callee_name != fn_name && count_ident_occurrences(body, callee_name) > 0 {
+                            edges.push((crate_ident.clone(), callee_name.clone()));
+                        }
+                    }
+                }
+
+                // Cross-crate calls (free functions, aliased imports, glob imports, and impl methods).
+                for (dep, refs, _non_use) in &dep_refs_cache {
+                    let has_glob = refs.contains("*");
+                    let dep_defs = crate_defined_syms.get(dep);
+                    for sym in refs {
+                        if sym == "*" {
+                            continue;
+                        }
+                        let sym_matches = count_ident_occurrences(body, sym) > 0
+                            || (dep_defs.is_some_and(|d| d.contains(sym))
+                                && count_ident_occurrences(body, sym) > 0);
+                        if sym_matches {
+                            edges.push((dep.clone(), sym.clone()));
+                        } else {
+                            // Handle `use dep::orig as local_alias;` where `body` uses `local_alias`
+                            // (extracted by scanning `use` lines referencing `dep::` is already reflected
+                            // when `refs` contains `orig` and `body` contains `orig`; check direct alias
+                            // mapping via `extract_crate_refs_with_code` on the function body itself!).
+                            let (body_refs, _) = extract_crate_refs_with_code(
+                                &format!("{}\n{}", fd.cleaned.lines().filter(|l| l.trim_start().starts_with("use ") && l.contains(&format!("{dep}::"))).collect::<Vec<_>>().join("\n"), body),
+                                dep,
+                            );
+                            if body_refs.contains(sym) {
+                                edges.push((dep.clone(), sym.clone()));
+                            }
+                        }
+                    }
+                    if has_glob {
+                        if let Some(defs) = dep_defs {
+                            for callee_name in defs {
+                                if count_ident_occurrences(body, callee_name) > 0 {
+                                    edges.push((dep.clone(), callee_name.clone()));
+                                }
+                            }
+                        }
+                    }
+                    // Method/associated calls on types imported from `dep`.
+                    if let Some(tm_map) = crate_type_methods.get(dep) {
+                        for sym in refs {
+                            if let Some(methods) = tm_map.get(sym) {
+                                for m in methods {
+                                    if has_method_or_assoc_call(body, m) {
+                                        edges.push((dep.clone(), m.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Seed BFS strictly from Layer-1 non-test `crates/l2-server/src/` (excluding `game_server/bots/`).
+    let mut queue: std::collections::VecDeque<(String, String)> = std::collections::VecDeque::new();
+    let mut visited: HashSet<(String, String)> = HashSet::new();
+    let push_node = |node: (String, String),
+                         q: &mut std::collections::VecDeque<(String, String)>,
+                         v: &mut HashSet<(String, String)>| {
+        if v.insert(node.clone()) {
+            q.push_back(node);
+        }
+    };
+
     for path in &server_files {
         let raw = match fs::read_to_string(path) {
             Ok(s) => s,
@@ -1325,14 +1866,73 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
             }
         };
         let cleaned = strip_rust_comments_strings_and_tests(&raw);
-        let file_refs = extract_l2_c4_rules_core_refs(&cleaned);
-        if file_refs.contains("*") {
-            glob_code_corpus.push_str(&cleaned);
-            glob_code_corpus.push('\n');
+        for (crate_ident, _) in &core_crates {
+            let pfx = format!("{crate_ident}::");
+            if !cleaned.contains(&pfx) {
+                continue;
+            }
+            let (file_refs, non_use_code) = extract_crate_refs_with_code(&cleaned, crate_ident);
+            let has_glob = file_refs.contains("*");
+            for sym in &file_refs {
+                if sym != "*" {
+                    push_node((crate_ident.clone(), sym.clone()), &mut queue, &mut visited);
+                }
+            }
+            if has_glob {
+                if let Some(defs) = crate_defined_syms.get(crate_ident) {
+                    for d in defs {
+                        if count_ident_occurrences(&non_use_code, d) > 0 {
+                            push_node((crate_ident.clone(), d.clone()), &mut queue, &mut visited);
+                        }
+                    }
+                }
+                if let Some(gdeps) = glob_reexports.get(crate_ident) {
+                    for gdep in gdeps {
+                        if let Some(defs) = crate_defined_syms.get(gdep) {
+                            for d in defs {
+                                if count_ident_occurrences(&non_use_code, d) > 0 {
+                                    push_node((gdep.clone(), d.clone()), &mut queue, &mut visited);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // Method / associated calls on types imported from `crate_ident`.
+            if let Some(tm_map) = crate_type_methods.get(crate_ident) {
+                for sym in &file_refs {
+                    if let Some(methods) = tm_map.get(sym) {
+                        for m in methods {
+                            if has_method_or_assoc_call(&non_use_code, m) {
+                                push_node((crate_ident.clone(), m.clone()), &mut queue, &mut visited);
+                            }
+                        }
+                    }
+                }
+            }
         }
-        for r in file_refs {
-            if r != "*" {
-                qualified_refs.insert(r);
+    }
+
+    // 5. BFS closure over re-exports and call edges.
+    while let Some(node) = queue.pop_front() {
+        if let Some(targets) = reexport_edges.get(&node) {
+            for target in targets {
+                push_node(target.clone(), &mut queue, &mut visited);
+            }
+        }
+        if let Some(gdeps) = glob_reexports.get(&node.0) {
+            for gdep in gdeps {
+                let target = (gdep.clone(), node.1.clone());
+                if crate_defined_syms.get(gdep).is_some_and(|s| s.contains(&node.1))
+                    || reexport_edges.contains_key(&target)
+                {
+                    push_node(target, &mut queue, &mut visited);
+                }
+            }
+        }
+        if let Some(callees) = call_edges.get(&node) {
+            for callee in callees {
+                push_node(callee.clone(), &mut queue, &mut visited);
             }
         }
     }
@@ -1340,8 +1940,7 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
     let mut wired_count = 0usize;
     let mut unwired = Vec::new();
     for (name, file, line) in declared {
-        let is_wired = qualified_refs.contains(&name)
-            || (!glob_code_corpus.is_empty() && count_ident_occurrences(&glob_code_corpus, &name) > 0);
+        let is_wired = visited.contains(&(rules_crate.to_string(), name.clone()));
         if is_wired {
             wired_count += 1;
         } else {
@@ -1397,5 +1996,27 @@ mod tests {
         assert!(!siege_refs.contains("self"));
         assert!(count_ident_occurrences(&non_use, "glob_called") > 0);
         assert_eq!(count_ident_occurrences(&non_use, "unused_fn"), 0);
+    }
+
+    #[test]
+    fn parse_use_tree_handles_unmatched_braces_without_panicking() {
+        let mut out = Vec::new();
+        parse_use_tree_items("foo} bar::{alpha, beta}", &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].0, "alpha");
+        assert_eq!(out[1].0, "beta");
+
+        let mut malformed = Vec::new();
+        parse_use_tree_items("foo} {bar", &mut malformed);
+        assert!(malformed.is_empty());
+
+        let src = r#"
+            fn helper() { let _ = l2_clan_core::use_hint(); }
+            use l2_clan_core::{a}
+            pub fn after() { let _ = l2_clan_core::live_fn(); }
+        "#;
+        let (refs, _) = extract_crate_refs_with_code(src, "l2_clan_core");
+        assert!(refs.contains("use_hint"));
+        assert!(refs.contains("live_fn"));
     }
 }

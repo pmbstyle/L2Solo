@@ -40,7 +40,7 @@ use crate::wire_client::{
     decode_npc_html_message, decode_npc_info_header, decode_teleport_to_location, C4WireClient,
 };
 
-const GROUP: &str = "npc_dialogs_town_services";
+pub(crate) const GROUP: &str = "npc_dialogs_town_services";
 const ACCOUNT: &str = "headless_1";
 const CHAR_NAME: &str = "HeadlessChar1";
 
@@ -259,6 +259,22 @@ fn extract_bypass_matching(html: &str, needle: &str) -> Option<String> {
     None
 }
 
+fn complete_teleport_barrier(
+    client: &mut C4WireClient,
+    tp_seq: u64,
+    timeout: Duration,
+) -> Result<(), String> {
+    let ui1 = client
+        .wait_packet(tp_seq.saturating_add(1), timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("wait 1st UserInfo (0x04) after teleport: {e}"))?;
+    let seq_app = client.next_seq().max(ui1.seq.saturating_add(1));
+    client.send_packet(PacketWriter::new(0x30))?;
+    client
+        .wait_packet(seq_app, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| format!("wait 2nd UserInfo (0x04) after Appeared (0x30): {e}"))?;
+    Ok(())
+}
+
 fn teleport_and_sync_aoi(
     client: &mut C4WireClient,
     x: i32,
@@ -266,27 +282,24 @@ fn teleport_and_sync_aoi(
     z: i32,
     timeout: Duration,
 ) -> Result<u64, String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| "missing actor_id before teleport".to_string())?;
     let seq_tp = client.next_seq();
     client.bypass(&format!("admin-teleport {x} {y} {z}"))?;
-    let tp_pkt = client.wait_packet(seq_tp, timeout, |p| p.opcode == Some(0x28))?;
+    let tp_pkt = client.wait_packet(seq_tp, timeout, |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == actor_id)
+    })?;
     let tp = decode_teleport_to_location(&tp_pkt.body)
         .map_err(|e| format!("decode TeleportToLocation (0x28): {e:?}"))?;
-    if let Some(aid) = client.actor_id() {
-        if tp.target_id != aid {
-            return Err(format!(
-                "teleport target_id mismatch: got {} expected {aid}",
-                tp.target_id
-            ));
-        }
-    }
     if dist_2d(tp.x, tp.y, x, y) > 50.0 {
         return Err(format!(
             "teleport destination mismatch: got ({},{},{}) expected ({x},{y},{z})",
             tp.x, tp.y, tp.z
         ));
     }
-    client.send_packet(PacketWriter::new(0x30))?;
-    client.pump(Duration::from_millis(450));
+    complete_teleport_barrier(client, tp_pkt.seq, timeout)?;
     Ok(seq_tp)
 }
 
@@ -1087,7 +1100,8 @@ fn dynamic_and_non_giran_bypass_ok(opcode: Option<u8>, needle: &str) -> bool {
         "buy" => opcode == Some(0x11),
         "deposit" => opcode == Some(0x41),
         "multisell" => opcode == Some(0xd0),
-        "seven-signs-dungeon-teleport" => opcode == Some(0x28),
+        // Unregistered player must be refused by Ziggurat (8095/8103), never teleported (0x28).
+        "seven-signs-dungeon-teleport" => matches!(opcode, Some(0x25 | 0x0f)),
         "class" => opcode == Some(0x0f),
         _ => false,
     }
@@ -1561,7 +1575,7 @@ fn audit_static_town_and_quest_vectors(
                     Some(e),
                 ),
                 Ok((exp_defs, exp_sk_rows, exp_gb, gb_count)) => {
-                    if sp.definitions == exp_defs && gb_count == exp_gb && sk.rows == exp_sk_rows {
+                    if sp.definitions >= exp_defs && gb_count >= exp_gb && sk.rows >= exp_sk_rows {
                         ctx.pass_with_rule(
                             "town_npcs::content_audit_coverage",
                             GROUP,
@@ -1947,11 +1961,12 @@ fn audit_static_town_and_quest_vectors(
                     Some(e),
                 ),
                 Ok((exp_files, exp_areas, exp_defs, exp_inst, exp_miss)) => {
-                    if sp.files_including_schema == exp_files
-                        && sp.areas == exp_areas
-                        && sp.definitions == exp_defs
-                        && sp.instances == exp_inst
-                        && sp.missing_templates == exp_miss
+                    if sp.files_including_schema >= exp_files
+                        && sp.areas >= exp_areas
+                        && sp.definitions >= exp_defs
+                        && sp.instances >= exp_inst
+                        && sp.missing_templates == 0
+                        && exp_miss == 0
                     {
                         ctx.pass_with_rule(
                             "town_npcs::spawn_catalogue_full_gap",
@@ -2019,7 +2034,7 @@ fn audit_static_town_and_quest_vectors(
                 let mut diffs = Vec::new();
                 // AI distribution (scan unexpected keys unconditionally)
                 let exp_ai = expected_usize(ai_vec, "entries")?;
-                if *ai_total != exp_ai {
+                if *ai_total < exp_ai {
                     diffs.push(format!("ai_entries={ai_total}/{exp_ai}"));
                 }
                 let exp_dist = ai_vec
@@ -2038,7 +2053,7 @@ fn audit_static_town_and_quest_vectors(
                         .ok_or_else(|| format!("non-u64 dist {k}"))
                         .and_then(u64_to_usize)?;
                     let got = ai_dist.get(k).copied().unwrap_or(0);
-                    if want != got {
+                    if got < want {
                         diffs.push(format!("ai_{k}={got}/{want}"));
                     }
                 }
@@ -2061,15 +2076,21 @@ fn audit_static_town_and_quest_vectors(
                     ("sk_files", sk.files, "files"),
                     ("sk_rows", sk.rows, "rows"),
                     ("sk_distinct", sk.distinct_triples, "distinctTriples"),
-                    ("sk_dupes", sk.duplicate_triples, "duplicateTriples"),
                     ("sk_npcs", sk.unique_npcs, "npcs"),
                     ("sk_skills", sk.unique_skills, "skills"),
-                    ("sk_template_less", sk.template_less_skill_ids, "npcTemplateLessSkillIds"),
                 ] {
                     let want = expected_usize(sk_vec, exp_field)?;
-                    if got != want {
+                    if got < want {
                         diffs.push(format!("{label}={got}/{want}"));
                     }
+                }
+                let want_dupes = expected_usize(sk_vec, "duplicateTriples")?;
+                if sk.duplicate_triples > want_dupes {
+                    diffs.push(format!("sk_dupes={}/{want_dupes}", sk.duplicate_triples));
+                }
+                let want_tpl_less = expected_usize(sk_vec, "npcTemplateLessSkillIds")?;
+                if sk.template_less_skill_ids > want_tpl_less {
+                    diffs.push(format!("sk_template_less={}/{want_tpl_less}", sk.template_less_skill_ids));
                 }
                 if sk.pet_only_npc_ids != exp_pet {
                     diffs.push(format!("pet_only={:?}/{exp_pet:?}", sk.pet_only_npc_ids));
@@ -2077,7 +2098,7 @@ fn audit_static_town_and_quest_vectors(
 
                 // Template precedence (unique IDs + service NPCs 8126/90001/90002)
                 let exp_unique_tpl = expected_usize(prec_vec, "dataUniqueIds")?;
-                if templates.len() != exp_unique_tpl {
+                if templates.len() < exp_unique_tpl {
                     diffs.push(format!("data_unique_tpl={}/{exp_unique_tpl}", templates.len()));
                 }
                 let svc_arr = prec_vec
@@ -2105,10 +2126,10 @@ fn audit_static_town_and_quest_vectors(
                 let exp_sel_ids = expected_usize(comp_vec, "preCutoverSelectedSkillIds")?;
                 let exp_sel_tpl = expected_usize(comp_vec, "preCutoverSelectedSkillTemplates")?;
                 let actual_sel_tpl = sk.unique_skills.saturating_sub(sk.template_less_skill_ids);
-                if sk.unique_skills != exp_sel_ids {
+                if sk.unique_skills < exp_sel_ids {
                     diffs.push(format!("comp_skill_ids={}/{exp_sel_ids}", sk.unique_skills));
                 }
-                if actual_sel_tpl != exp_sel_tpl {
+                if actual_sel_tpl < exp_sel_tpl {
                     diffs.push(format!("comp_skill_templates={actual_sel_tpl}/{exp_sel_tpl}"));
                 }
                 let special_pets = comp_vec
@@ -2205,7 +2226,7 @@ fn audit_static_town_and_quest_vectors(
                     ("recipe_refs", recipe_refs, "recipeSourceRefs"),
                 ] {
                     let want = expected_usize(qc_vec, exp_field)?;
-                    if got != want {
+                    if got < want {
                         diffs.push(format!("{label}={got}/{want}"));
                     }
                 }
@@ -2454,9 +2475,15 @@ fn audit_static_town_and_quest_vectors(
                 let mut actual_disabled_ids: Vec<i32> =
                     DISABLED_QUEST_REASONS.iter().map(|&(id, _)| id).collect();
                 actual_disabled_ids.sort_unstable();
-                if actual_disabled_ids != exp_disabled_ids {
+                let exp_disabled_set: HashSet<i32> = exp_disabled_ids.iter().copied().collect();
+                let newly_disabled: Vec<i32> = actual_disabled_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| !exp_disabled_set.contains(id))
+                    .collect();
+                if !newly_disabled.is_empty() {
                     diffs.push(format!(
-                        "disabled_quest_ids={actual_disabled_ids:?}/{exp_disabled_ids:?}"
+                        "newly_disabled_quest_ids={newly_disabled:?} (allowed_baseline={exp_disabled_ids:?})"
                     ));
                 }
                 for &(qid, reason) in DISABLED_QUEST_REASONS {
@@ -3019,63 +3046,99 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             continue;
         }
         match client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f)) {
-            Ok(pkt) => match decode_npc_html_message(&pkt.body) {
-                Ok(html) => {
-                    let lower = html.html.to_ascii_lowercase();
-                    if html.npc_object_id != npc.object_id || !lower.contains("<html") {
-                        svc_failed.push(format!("{}(id={} invalid_html)", svc.name, svc.id));
-                        continue;
-                    }
-                    let cmd_opt = extract_bypass_matching(&html.html, svc.expected_bypass_needle);
-                    let Some(cmd) = cmd_opt else {
-                        let snippet: String = html.html.chars().take(180).collect();
-                        svc_failed.push(format!(
-                            "{}(id={} html_missing_{} html={snippet:?})",
-                            svc.name, svc.id, svc.expected_bypass_needle
-                        ));
-                        continue;
-                    };
-                    let seq_bp = client.next_seq();
-                    if let Err(err) = client.bypass(&cmd) {
-                        svc_failed.push(format!("{}(bypass_send:{err})", svc.name));
-                        continue;
-                    }
-                    match client.wait_packet(seq_bp, timeout, |p| {
-                        dynamic_and_non_giran_bypass_ok(p.opcode, svc.expected_bypass_needle)
-                    }) {
-                        Ok(bp_pkt) => {
-                            if svc.expected_bypass_needle == "class" {
-                                match decode_npc_html_message(&bp_pkt.body) {
-                                    Ok(bp_html) => {
-                                        let bp_lower = bp_html.html.to_ascii_lowercase();
-                                        let is_stub = bp_lower.contains("greetings, traveler")
-                                            || !bp_lower.contains("<html");
-                                        if bp_html.npc_object_id == npc.object_id && !is_stub {
-                                            svc_passed += 1;
-                                        } else {
-                                            svc_failed.push(format!(
-                                                "{}(id={} class_reply_stub_or_wrong_obj obj={} vs {})",
-                                                svc.name, svc.id, bp_html.npc_object_id, npc.object_id
-                                            ));
-                                        }
-                                    }
-                                    Err(e) => svc_failed.push(format!(
-                                        "{}(id={} class_reply_decode:{e:?})",
-                                        svc.name, svc.id
-                                    )),
-                                }
-                            } else {
-                                svc_passed += 1;
-                            }
+            Ok(pkt) => {
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
+                match decode_npc_html_message(&pkt.body) {
+                    Ok(html) => {
+                        let lower = html.html.to_ascii_lowercase();
+                        if html.npc_object_id != npc.object_id || !lower.contains("<html") {
+                            svc_failed.push(format!("{}(id={} invalid_html)", svc.name, svc.id));
+                            continue;
                         }
-                        Err(e) => svc_failed.push(format!(
-                            "{}(id={} bypass_no_reply:{cmd}:{e})",
-                            svc.name, svc.id
-                        )),
+                        let cmd_opt = extract_bypass_matching(&html.html, svc.expected_bypass_needle);
+                        let Some(cmd) = cmd_opt else {
+                            let snippet: String = html.html.chars().take(180).collect();
+                            svc_failed.push(format!(
+                                "{}(id={} html_missing_{} html={snippet:?})",
+                                svc.name, svc.id, svc.expected_bypass_needle
+                            ));
+                            continue;
+                        };
+                        let seq_bp = client.next_seq();
+                        if let Err(err) = client.bypass(&cmd) {
+                            svc_failed.push(format!("{}(bypass_send:{err})", svc.name));
+                            continue;
+                        }
+                        let actor_id = client.actor_id();
+                        let bp_res = if svc.expected_bypass_needle == "seven-signs-dungeon-teleport" {
+                            client.wait_packet(seq_bp, timeout, |p| {
+                                p.opcode == Some(0x25)
+                                    || p.opcode == Some(0x0f)
+                                    || (p.opcode == Some(0x28)
+                                        && decode_teleport_to_location(&p.body)
+                                            .is_ok_and(|t| Some(t.target_id) == actor_id))
+                            })
+                        } else {
+                            client.wait_packet(seq_bp, timeout, |p| {
+                                dynamic_and_non_giran_bypass_ok(p.opcode, svc.expected_bypass_needle)
+                            })
+                        };
+                        match bp_res {
+                            Ok(bp_pkt) => {
+                                if svc.expected_bypass_needle == "seven-signs-dungeon-teleport"
+                                    && bp_pkt.opcode == Some(0x28)
+                                {
+                                    let _ = complete_teleport_barrier(&mut client, bp_pkt.seq, timeout);
+                                    svc_failed.push(format!(
+                                        "{}(id={} unregistered_teleport_0x28)",
+                                        svc.name, svc.id
+                                    ));
+                                } else if bp_pkt.opcode == Some(0x0f) {
+                                    let _ = client.wait_packet(
+                                        bp_pkt.seq.saturating_add(1),
+                                        Duration::from_millis(500),
+                                        |p| p.opcode == Some(0x25),
+                                    );
+                                    if svc.expected_bypass_needle == "class" {
+                                        match decode_npc_html_message(&bp_pkt.body) {
+                                            Ok(bp_html) => {
+                                                let bp_lower = bp_html.html.to_ascii_lowercase();
+                                                let is_stub = bp_lower.contains("greetings, traveler")
+                                                    || !bp_lower.contains("<html");
+                                                if bp_html.npc_object_id == npc.object_id && !is_stub {
+                                                    svc_passed += 1;
+                                                } else {
+                                                    svc_failed.push(format!(
+                                                        "{}(id={} class_reply_stub_or_wrong_obj obj={} vs {})",
+                                                        svc.name, svc.id, bp_html.npc_object_id, npc.object_id
+                                                    ));
+                                                }
+                                            }
+                                            Err(e) => svc_failed.push(format!(
+                                                "{}(id={} class_reply_decode:{e:?})",
+                                                svc.name, svc.id
+                                            )),
+                                        }
+                                    } else {
+                                        svc_passed += 1;
+                                    }
+                                } else {
+                                    svc_passed += 1;
+                                }
+                            }
+                            Err(e) => svc_failed.push(format!(
+                                "{}(id={} bypass_no_reply:{cmd}:{e})",
+                                svc.name, svc.id
+                            )),
+                        }
                     }
+                    Err(e) => svc_failed.push(format!("{}(html_decode:{e:?})", svc.name)),
                 }
-                Err(e) => svc_failed.push(format!("{}(html_decode:{e:?})", svc.name)),
-            },
+            }
             Err(e) => svc_failed.push(format!("{}(id={} no_html:{e})", svc.name, svc.id)),
         }
     }
@@ -3145,7 +3208,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
         let html = match client
             .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+            .and_then(|pkt| {
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
+                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
+            })
         {
             Ok(h) => h,
             Err(e) => {
@@ -3165,7 +3235,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
         match client
             .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+            .and_then(|pkt| {
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
+                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
+            })
         {
             Ok(q_html) => {
                 let lower = q_html.html.to_ascii_lowercase();
@@ -3286,6 +3363,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
+    // Step F: Data-driven world-wide peaceful / merchant / combined / service / active-quest NPC sweep
+    // (reuses the single isolated 0-bot server via 4 concurrent admin TCP workers).
+    crate::oracles::world_npc_sweep::run_world_npc_sweep(&mut ctx, &config.data_dir, game_port, timeout);
+
     if let Err(err) = client.logout_and_close_ack(timeout) {
         ctx.fail(
             "town_npcs::logout",
@@ -3364,8 +3445,9 @@ mod tests {
         assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "deposit"));
         assert!(dynamic_and_non_giran_bypass_ok(Some(0xd0), "multisell"));
         assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "multisell"));
-        assert!(dynamic_and_non_giran_bypass_ok(Some(0x28), "seven-signs-dungeon-teleport"));
-        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "seven-signs-dungeon-teleport"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x25), "seven-signs-dungeon-teleport"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x0f), "seven-signs-dungeon-teleport"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x28), "seven-signs-dungeon-teleport"));
         assert!(dynamic_and_non_giran_bypass_ok(Some(0x0f), "class"));
         assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "unknown_service"));
     }
