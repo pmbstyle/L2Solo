@@ -570,7 +570,12 @@ name = "l2-base-c4-verifier"
 version = "0.1.0"
 dependencies = [
  "l2-c4-protocol",
+ "l2-c4-rules-core",
+ "l2-geodata-core",
+ "l2-hot-combat-core",
+ "l2-hot-world-core",
  "l2-quest-core",
+ "l2-stat-core",
  "rusqlite",
  "serde",
  "serde_json",
