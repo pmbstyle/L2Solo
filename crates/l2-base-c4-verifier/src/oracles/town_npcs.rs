@@ -2340,16 +2340,48 @@ fn audit_static_town_and_quest_vectors(
                         let branch = inputs.get("branch").and_then(Value::as_str);
                         verify_authored_quest_reward(vid, qid, branch, expected, &mut diffs)?;
                     } else if inputs.get("questId").and_then(Value::as_str) == Some("403-418") {
-                        for qid in 403i32..=418 {
+                        // Execute completion reward paths for ALL 16 first-profession quests (403..=418),
+                        // stripping and strictly asserting each quest's single class-proof mark item, then
+                        // verifying exact reward items (expected `[]`), exp, adena, and positive class-path SP.
+                        let cases: &[(i32, i32, i32, &[(i32, i64)], i32)] = &[
+                            (403, 6, 7379, &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)], 1190),
+                            (404, 13, 7391, &[(1282, 1), (1285, 1), (1288, 1), (1291, 1)], 1292),
+                            (405, 6, 7022, &[(1192, 1), (1200, 1)], 1201),
+                            (406, 6, 7327, &[(1203, 1)], 1204),
+                            (407, 4, 7328, &[(1216, 1)], 1217),
+                            (408, 6, 7414, &[(1220, 1), (1221, 1), (1226, 1), (1229, 1)], 1230),
+                            (409, 6, 7293, &[(1231, 1), (1232, 1), (1233, 1), (1234, 1)], 1235),
+                            (410, 6, 7329, &[(1243, 1)], 1244),
+                            (411, 6, 7416, &[(1251, 1)], 1252),
+                            (412, 6, 7421, &[(1253, 1), (1254, 1), (1255, 1), (1256, 1)], 1261),
+                            (413, 6, 7330, &[(1265, 1), (1269, 1)], 1270),
+                            (414, 6, 7501, &[(1589, 1), (1591, 2)], 1592),
+                            (415, 11, 7501, &[(1603, 1), (1613, 1), (1614, 1)], 1615),
+                            (416, 9, 7502, &[(1630, 1)], 1631),
+                            (417, 10, 7316, &[(1645, 1)], 1642),
+                            (418, 6, 7317, &[(1633, 1), (1634, 1), (1641, 1)], 1635),
+                        ];
+                        let mut rng = || 0.0;
+                        let mut ran = 0usize;
+                        for &(qid, cond, npc_id, held, mark_id) in cases {
                             if scripted::meta(qid).is_none() {
                                 diffs.push(format!("{vid}: quest_{qid}_missing_from_scripted"));
+                                continue;
                             }
+                            let ctx = scripted_ctx(cond, held);
+                            let out = scripted::on_talk(qid, &ctx, npc_id, &mut rng);
+                            let (e, s, a, items) = extract_scripted_reward(&out);
+                            let sub_id = format!("{vid}-q{qid}");
+                            let non_mark = strip_expected_mark(&sub_id, items, mark_id, &mut diffs);
+                            if s <= 0 {
+                                diffs.push(format!("{sub_id}: sp={s} expected>0 (class-path)"));
+                            }
+                            check_reward_fields(&sub_id, expected, e, s, a, &non_mark, true, &mut diffs)?;
+                            ran += 1;
                         }
-                        let ctx = scripted_ctx(6, &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)]);
-                        let mut rng = || 0.0;
-                        let out = scripted::on_talk(403, &ctx, 7379, &mut rng);
-                        let (e, s, a, items) = extract_scripted_reward(&out);
-                        check_reward_fields(vid, expected, e, s, a, &items, false, &mut diffs)?;
+                        if ran != 16 {
+                            diffs.push(format!("{vid}: executed_quests={ran}/16"));
+                        }
                     } else {
                         return Err(format!("{vid}: unhandled quest.authored_reward_data vector shape"));
                     }
@@ -2466,9 +2498,15 @@ fn audit_static_town_and_quest_vectors(
                             ));
                         }
                     } else if vid == "spawn-radar-session-local" {
-                        // Defer schema verification to live isolated SQLite inspection in `run()` (sqlite_master + PRAGMA table_info).
-                        if !config.repo_root.join("database").join("sql").join("sqlite.sql").exists() {
-                            diffs.push(format!("{vid}: missing database/sql/sqlite.sql"));
+                        // Static DDL sanity check; live all-table PRAGMA table_info inspection runs in `run()`.
+                        let ddl_path = config.repo_root.join("database").join("sql").join("sqlite.sql");
+                        let ddl = fs::read_to_string(&ddl_path)
+                            .map_err(|e| format!("{vid}: read {}: {e}", ddl_path.display()))?;
+                        if ddl.to_ascii_lowercase().contains("radar") {
+                            diffs.push(format!("{vid}: database/sql/sqlite.sql contains unexpected 'radar' identifier"));
+                        }
+                        if exp.get("persisted").and_then(Value::as_bool) != Some(false) {
+                            diffs.push(format!("{vid}: expected.persisted != false ({exp})"));
                         }
                     } else if vid == "spawn-q501-chest-template" {
                         if sp.chest_7989_static_spawn {
@@ -2685,56 +2723,64 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let timeout = config.timeout;
 
     // Live SQLite schema check for quest.quest_spawn_ownership (`spawn-radar-session-local`):
-    // positive control confirms `character_quests` exists; negative check ensures no radar table/column.
+    // positive control confirms `character_quests` exists; negative check inspects ALL table names
+    // and ALL columns via PRAGMA table_info across every table. Narrowly reports schema absence only
+    // (does not rule out schemaless `character_quests.variables` JSON persistence at runtime).
     let radar_schema_res: Result<String, String> = (|| {
         let conn = open_db_readonly(&db_path)?;
-        let cq_exists: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='character_quests'",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(|e| format!("sqlite_master character_quests check: {e}"))?;
-        if cq_exists != 1 {
-            return Err(format!("positive control failed: character_quests count={cq_exists}"));
-        }
-        let mut radar_tables_stmt = conn
-            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND lower(name) LIKE '%radar%'")
-            .map_err(|e| format!("prepare radar table query: {e}"))?;
-        let radar_tables: Vec<String> = radar_tables_stmt
-            .query_map([], |r| r.get(0))
-            .map_err(|e| format!("query radar tables: {e}"))?
+        let mut tables_stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .map_err(|e| format!("prepare sqlite_master table query: {e}"))?;
+        let tables: Vec<String> = tables_stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("query sqlite_master tables: {e}"))?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("collect radar tables: {e}"))?;
-        if !radar_tables.is_empty() {
-            return Err(format!("unexpected persisted radar table(s): {radar_tables:?}"));
+            .map_err(|e| format!("collect sqlite_master tables: {e}"))?;
+        if !tables.iter().any(|t| t == "character_quests") {
+            return Err(format!("positive control failed: character_quests missing from {tables:?}"));
         }
-        let mut cols_stmt = conn
-            .prepare("PRAGMA table_info(character_quests)")
-            .map_err(|e| format!("prepare PRAGMA table_info(character_quests): {e}"))?;
-        let cols: Vec<String> = cols_stmt
-            .query_map([], |r| r.get::<_, String>(1))
-            .map_err(|e| format!("query character_quests cols: {e}"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("collect character_quests cols: {e}"))?;
-        if cols.iter().any(|c| c.to_ascii_lowercase().contains("radar")) {
-            return Err(format!("character_quests persisted radar column: {cols:?}"));
+        let mut radar_hits: Vec<String> = Vec::new();
+        let mut cq_cols: Vec<String> = Vec::new();
+        for tbl in &tables {
+            if tbl.to_ascii_lowercase().contains("radar") {
+                radar_hits.push(format!("table:{tbl}"));
+            }
+            let escaped = tbl.replace('"', "\"\"");
+            let mut cols_stmt = conn
+                .prepare(&format!("PRAGMA table_info(\"{escaped}\")"))
+                .map_err(|e| format!("prepare PRAGMA table_info({tbl}): {e}"))?;
+            let cols: Vec<String> = cols_stmt
+                .query_map([], |r| r.get::<_, String>(1))
+                .map_err(|e| format!("query {tbl} cols: {e}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| format!("collect {tbl} cols: {e}"))?;
+            for c in &cols {
+                if c.to_ascii_lowercase().contains("radar") {
+                    radar_hits.push(format!("col:{tbl}.{c}"));
+                }
+            }
+            if tbl == "character_quests" {
+                cq_cols = cols;
+            }
         }
-        Ok(format!("character_quests cols={cols:?}, radar_tables=0"))
+        if !radar_hits.is_empty() {
+            return Err(format!("unexpected persisted radar schema item(s): {radar_hits:?}"));
+        }
+        Ok(format!("tables={} character_quests_cols={cq_cols:?} radar_hits=0", tables.len()))
     })();
     match radar_schema_res {
         Ok(msg) => ctx.pass_with_rule(
             "town_npcs::quest_radar_session_local_schema",
             GROUP,
             "quest.quest_spawn_ownership",
-            format!("Live SQLite schema confirmed quest radar is session-local ({msg})"),
+            format!("Live SQLite schema has no radar table/column across all tables ({msg}; schemaless variables JSON not tested here)"),
         ),
         Err(err) => ctx.fail(
             "town_npcs::quest_radar_session_local_schema",
             GROUP,
             None,
             Some("quest.quest_spawn_ownership"),
-            "Live SQLite schema check for quest radar session-locality failed",
+            "Live SQLite schema check for quest radar table/column absence failed",
             Some(err),
         ),
     }
