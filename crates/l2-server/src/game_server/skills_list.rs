@@ -130,7 +130,7 @@ fn serialize_skill_cooldowns_at(
     let mut rows: Vec<(u32, u64, i32, u64)> = session
         .skill_reuse_until
         .iter()
-        .filter(|(_, &until)| until > now_ms)
+        .filter(|&(_, &until)| until > now_ms)
         .map(|(&skill_id, &until)| {
             let remaining_ms = until.saturating_sub(now_ms);
             let until_epoch = unix_now_ms.saturating_add(remaining_ms);

@@ -47,6 +47,11 @@ pub enum AuthCheckResult {
 }
 
 /// Decoupled authentication provider for [`AuthServer`].
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `AccountAuth`",
+    label = "expected a `Send + Sync` authentication provider (`AccountAuth`)",
+    note = "Implement `AccountAuth` (e.g. backed by `WorldStore`) or pass a test fake implementing `AccountAuth + Send + Sync`."
+)]
 pub trait AccountAuth: Send + Sync {
     fn authenticate(&self, username: &str, password: &str, auto_create: bool) -> AuthCheckResult;
 }

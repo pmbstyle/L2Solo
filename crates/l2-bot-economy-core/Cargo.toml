@@ -1,8 +1,12 @@
 [package]
 name = "l2-bot-economy-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe zero-dependency bot economy pricing, market counters, valuation, funding, and craft/improvement policy kernels"
 
 [dependencies]
+
+[lints]
+workspace = true

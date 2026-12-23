@@ -958,7 +958,7 @@ pub(super) fn sync_day_night_spawns(
         .npc_world
         .npcs
         .iter()
-        .filter(|(&id, npc)| {
+        .filter(|&(&id, ref npc)| {
             if npc.dead
                 || npc.combat.is_some()
                 || state.npc_world.minion_leader_by_npc.contains_key(&id)

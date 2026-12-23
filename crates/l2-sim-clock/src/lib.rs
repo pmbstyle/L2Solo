@@ -10,6 +10,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
 
 /// Abstract simulation clock: `WallClock` in live server, `VirtualClock` in accelerated/DST runs.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `SimClock`",
+    label = "expected a deterministic simulation clock (`SimClock`)",
+    note = "Use `l2_sim_clock::WallClock` for live runtime or `l2_sim_clock::VirtualClock` for deterministic tests; never call `SystemTime::now()` / `Instant::now()` in pure cores."
+)]
 pub trait SimClock {
     fn now_ms(&self) -> u64;
     fn current_tick(&self) -> u64;

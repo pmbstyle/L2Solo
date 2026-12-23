@@ -456,6 +456,11 @@ pub enum QuestOutcome {
     },
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `NameLookup`",
+    label = "expected a `NameLookup` resolver for item and NPC names",
+    note = "Pass a `(item_name_fn, npc_name_fn)` tuple of `Fn(i32) -> String` closures or implement `NameLookup` directly."
+)]
 pub trait NameLookup {
     fn item_name(&self, id: i32) -> String;
     fn npc_name(&self, id: i32) -> String;

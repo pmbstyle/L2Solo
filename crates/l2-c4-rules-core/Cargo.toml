@@ -1,8 +1,9 @@
 [package]
 name = "l2-c4-rules-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Data-owning pure safe Rust Chronicle 4 combat, stat, enchant, resurrection, and gameplay rules engine for L2Solo"
 
 [lib]
@@ -11,3 +12,6 @@ path = "src/lib.rs"
 
 [dependencies]
 l2-c4-rules-verified = { path = "../l2-c4-rules-verified" }
+
+[lints]
+workspace = true

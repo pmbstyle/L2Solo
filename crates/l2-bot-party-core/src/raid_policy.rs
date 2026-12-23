@@ -1118,7 +1118,7 @@ pub fn valid_reward_member_indexes(levels: &[f64]) -> Vec<usize> {
     levels
         .iter()
         .enumerate()
-        .filter(|(_, &lvl)| norm(lvl).powi(2) >= cutoff)
+        .filter(|&(_, &lvl)| norm(lvl).powi(2) >= cutoff)
         .map(|(idx, _)| idx)
         .collect()
 }

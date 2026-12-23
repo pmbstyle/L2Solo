@@ -1512,7 +1512,7 @@ pub fn build_cached_corridor(
 }
 
 struct NavCacheEntry {
-    gen: u32,
+    generation: u32,
     until: f64,
     data: Arc<CachedCorridor>,
 }
@@ -1584,13 +1584,13 @@ impl TownNavCache {
     fn compact_lru(&mut self) {
         if self.lru.len() > NAV_CACHE_LIMIT * 4 {
             self.lru
-                .retain(|(k, g)| self.entries.get(k).map(|e| e.gen) == Some(*g));
+                .retain(|(k, g)| self.entries.get(k).map(|e| e.generation) == Some(*g));
         }
     }
 
     fn pop_oldest(&mut self, track: bool) {
-        while let Some((key, gen)) = self.lru.pop_front() {
-            if self.entries.get(&key).map(|e| e.gen) == Some(gen) {
+        while let Some((key, generation)) = self.lru.pop_front() {
+            if self.entries.get(&key).map(|e| e.generation) == Some(generation) {
                 self.remove(&key, track);
                 break;
             }
@@ -1630,12 +1630,12 @@ impl TownNavCache {
         } else {
             NAV_NEGATIVE_TTL_MS
         };
-        let gen = self.alloc_gen();
-        self.lru.push_back((key.clone(), gen));
+        let generation = self.alloc_gen();
+        self.lru.push_back((key.clone(), generation));
         self.entries.insert(
             key,
             NavCacheEntry {
-                gen,
+                generation,
                 until: now_ms + ttl,
                 data: Arc::new(corridor),
             },
@@ -1650,7 +1650,7 @@ impl TownNavCache {
             .unwrap_or(false)
     }
 
-    /// Returns `Some((gen, pin_id))` when present & fresh; removes and returns `None` when expired.
+    /// Returns `Some((generation, pin_id))` when present & fresh; removes and returns `None` when expired.
     pub fn lookup_and_pin(&mut self, key: &str, now_ms: f64, track: bool) -> Option<(u32, u32)> {
         let fresh = match self.entries.get(key) {
             None => return None,
@@ -1663,7 +1663,7 @@ impl TownNavCache {
         let pin_id = self.alloc_pin();
         let entry = self.entries.get(key)?;
         self.pins.insert(pin_id, Arc::clone(&entry.data));
-        Some((entry.gen, pin_id))
+        Some((entry.generation, pin_id))
     }
 
     pub fn release_pin(&mut self, pin_id: u32) {
@@ -1699,10 +1699,10 @@ impl TownNavCache {
 
     pub fn touch_if_current(&mut self, key: &str, expected_gen: u32) {
         if let Some(entry) = self.entries.get(key) {
-            if entry.gen == expected_gen {
+            if entry.generation == expected_gen {
                 let new_gen = self.alloc_gen();
                 if let Some(entry_mut) = self.entries.get_mut(key) {
-                    entry_mut.gen = new_gen;
+                    entry_mut.generation = new_gen;
                 }
                 self.lru.push_back((key.to_string(), new_gen));
                 self.compact_lru();

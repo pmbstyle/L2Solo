@@ -1,8 +1,9 @@
 [package]
 name = "l2-wish-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure safe Rust WishNetwork DAG solver (100% parity with WishNetwork.js, zero napi-rs coupling)"
 
 [lib]
@@ -11,3 +12,6 @@ path = "src/lib.rs"
 
 [dependencies]
 l2-wish-verified = { path = "../l2-wish-verified" }
+
+[lints]
+workspace = true

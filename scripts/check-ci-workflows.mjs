@@ -89,9 +89,25 @@ if (exists('.github/actions/setup-rust/action.yml')) {
   if (!/default: '1\.100\.1'/.test(rust)) fail('setup-rust composite must pin stable default 1.100.1');
   if (!/nightly-2026-11-25/.test(rust)) fail('setup-rust composite must document/accept Charon nightly-2026-11-25');
   if (!/Swatinem\/rust-cache@v2/.test(rust)) fail('setup-rust composite must enable Swatinem/rust-cache');
+  const pinMatch = rust.match(/default:\s*'([^']+)'/);
+  if (pinMatch) {
+    const pinned = pinMatch[1];
+    if (exists('Cargo.toml')) {
+      const rvMatch = read('Cargo.toml').match(/^rust-version\s*=\s*"([^"]+)"/m);
+      if (rvMatch && rvMatch[1] !== pinned) {
+        fail(`Cargo.toml [workspace.package] rust-version (${rvMatch[1]}) drifted from setup-rust pin (${pinned})`);
+      }
+    }
+    if (exists('clippy.toml')) {
+      const msrvMatch = read('clippy.toml').match(/^msrv\s*=\s*"([^"]+)"/m);
+      if (msrvMatch && msrvMatch[1] !== pinned) {
+        fail(`clippy.toml msrv (${msrvMatch[1]}) drifted from setup-rust pin (${pinned})`);
+      }
+    }
+  }
   const extract = exists('verification/aeneas/extract-lean.sh') ? read('verification/aeneas/extract-lean.sh') : '';
   if (!extract.includes('nightly-2026-11-25')) fail('verification/aeneas/extract-lean.sh RUSTUP_TOOLCHAIN default drifted from Charon nightly-2026-11-25');
-  info('Rust pin: stable 1.100.1 + Charon nightly-2026-11-25 (composite, rust-cache)');
+  info('Rust pin: stable 1.100.1 + Charon nightly-2026-11-25 (composite, rust-cache, Cargo.toml/clippy.toml MSRV)');
 }
 if (exists('.github/actions/setup-python/action.yml')) {
   const py = readComposite('setup-python');

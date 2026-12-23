@@ -1,8 +1,12 @@
 [package]
 name = "l2-economy-verified"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure integer Chronicle 4 economy, warehouse, stack, enchant, and siege timing kernel (zero unsafe, zero dependencies)"
 
 [dependencies]
+
+[lints]
+workspace = true

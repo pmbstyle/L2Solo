@@ -371,7 +371,7 @@ impl MarketBuyerWaitersEngine {
     /// and enforcing `MAX_WANTS` in insertion order.
     pub fn register(&mut self, owner_id: i64, wants: &[BuyerWant]) -> RegisterResult {
         self.unregister(owner_id);
-        let gen = self.owner_gens.get(&owner_id).copied().unwrap_or(1);
+        let generation = self.owner_gens.get(&owner_id).copied().unwrap_or(1);
 
         // Preserve first-seen insertion order while taking max budget per item_id.
         let mut by_item: Vec<(u32, f64)> = Vec::new();
@@ -406,7 +406,7 @@ impl MarketBuyerWaitersEngine {
                 item_id,
                 budget,
                 sequence: seq,
-                owner_gen: gen,
+                owner_gen: generation,
                 heap_pos: usize::MAX,
                 alive: true,
             });

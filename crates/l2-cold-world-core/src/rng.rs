@@ -7,6 +7,11 @@
 //!   preserving exact draw count and draw order.
 
 /// Source of uniform `f64` random values in `[0.0, 1.0)`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `ColdRng`",
+    label = "expected a deterministic RNG implementing `ColdRng`",
+    note = "Pass `l2_cold_world_core::rng::FastRng::from_seed(seed)` in production or `SliceRng` in deterministic replay tests."
+)]
 pub trait ColdRng {
     fn next_f64(&mut self) -> f64;
 

@@ -1,8 +1,9 @@
 [package]
 name = "l2-stat-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Data-owning pure safe Rust C4 character stat and numbersPass engine for L2Solo"
 
 [lib]
@@ -13,3 +14,6 @@ path = "src/lib.rs"
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-stat-verified = { path = "../l2-stat-verified" }
 l2-world-data = { path = "../l2-world-data" }
+
+[lints]
+workspace = true

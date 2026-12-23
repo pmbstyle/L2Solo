@@ -1284,7 +1284,7 @@ impl StatCatalog {
 
     #[inline]
     fn apply_dynamic_delta(
-        gen: u32,
+        generation: u32,
         touched_gen: &mut [u32],
         touched_slot: &mut [u16],
         touched_ids: &mut Vec<u16>,
@@ -1300,9 +1300,9 @@ impl StatCatalog {
         if !value.is_finite() {
             return Ok(());
         }
-        if touched_gen[idx] != gen {
+        if touched_gen[idx] != generation {
             let slot = touched_ids.len() as u16;
-            touched_gen[idx] = gen;
+            touched_gen[idx] = generation;
             touched_slot[idx] = slot;
             touched_ids.push(stat_id);
             touched_adds.push(value);
@@ -1356,7 +1356,7 @@ impl StatCatalog {
             self.touched_gen.fill(0);
             self.scratch_gen = 1;
         }
-        let gen = self.scratch_gen;
+        let generation = self.scratch_gen;
         self.touched_ids.clear();
         self.touched_adds.clear();
         self.touched_muls.clear();
@@ -1384,7 +1384,7 @@ impl StatCatalog {
             }
             for i in blk.delta_start..end {
                 Self::apply_dynamic_delta(
-                    gen,
+                    generation,
                     &mut self.touched_gen,
                     &mut self.touched_slot,
                     &mut self.touched_ids,
@@ -1409,7 +1409,7 @@ impl StatCatalog {
             }
             for d in &spec.base_deltas {
                 Self::apply_dynamic_delta(
-                    gen,
+                    generation,
                     &mut self.touched_gen,
                     &mut self.touched_slot,
                     &mut self.touched_ids,
@@ -1423,7 +1423,7 @@ impl StatCatalog {
                 if cb.guard.holds(gear) {
                     for d in &cb.deltas {
                         Self::apply_dynamic_delta(
-                            gen,
+                            generation,
                             &mut self.touched_gen,
                             &mut self.touched_slot,
                             &mut self.touched_ids,

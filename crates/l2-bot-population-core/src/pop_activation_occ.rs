@@ -692,9 +692,9 @@ impl SafetySweepMachine {
         if self.next_at.is_some_and(|next| timestamp < next) {
             return PulseBeginOutcome::Noop;
         }
-        let gen = self.generation;
+        let generation = self.generation;
         self.cycle = Some(SweepCycle {
-            generation: gen,
+            generation: generation,
             started_at: timestamp,
             after_id: 0.0,
             high_water_id: None,
@@ -713,7 +713,7 @@ impl SafetySweepMachine {
             receipts: HashMap::new(),
         });
         PulseBeginOutcome::Admit {
-            generation: gen,
+            generation: generation,
             budget_ms: self.budget_ms,
         }
     }
@@ -1304,8 +1304,8 @@ mod tests {
             PulseBeginOutcome::Noop
         );
 
-        // At nextAt -> Admit gen 1
-        let gen = match sweep.pulse_begin(
+        // At nextAt -> Admit generation 1
+        let generation = match sweep.pulse_begin(
             100.0 + SAFETY_INTERVAL_MS,
             true,
             true,
@@ -1315,13 +1315,13 @@ mod tests {
             PulseBeginOutcome::Admit { generation, .. } => generation,
             other => panic!("expected admit, got {:?}", other),
         };
-        assert_eq!(sweep.step_phase(gen, true, true), Some("read"));
+        assert_eq!(sweep.step_phase(generation, true, true), Some("read"));
 
         // Page read -> Probe
-        assert!(sweep.on_page_read(gen, true, true, 2, 2.0, Some(2.0), true, true));
-        assert_eq!(sweep.step_phase(gen, true, true), Some("probe"));
-        assert!(sweep.on_probe(gen, true, true, 0, true));
-        assert_eq!(sweep.step_phase(gen, true, true), Some("presence"));
+        assert!(sweep.on_page_read(generation, true, true, 2, 2.0, Some(2.0), true, true));
+        assert_eq!(sweep.step_phase(generation, true, true), Some("probe"));
+        assert!(sweep.on_probe(generation, true, true, 0, true));
+        assert_eq!(sweep.step_phase(generation, true, true), Some("presence"));
 
         // Presence reply -> Review with one orphan and one state missing
         let receipts = vec![
@@ -1338,7 +1338,7 @@ mod tests {
                 uncovered: UncoveredKind::MissingState,
             },
         ];
-        assert!(sweep.on_presence_reply(gen, true, true, "epoch-1".to_string(), 300.0, receipts));
+        assert!(sweep.on_presence_reply(generation, true, true, "epoch-1".to_string(), 300.0, receipts));
         let cands = vec![
             ReviewCandidate {
                 row_index: 0,
@@ -1349,7 +1349,7 @@ mod tests {
                 checkpoint: Some(cp(2, "cold")),
             },
         ];
-        let actions1 = sweep.review_batch(gen, true, true, &cands).unwrap();
+        let actions1 = sweep.review_batch(generation, true, true, &cands).unwrap();
         assert_eq!(actions1.len(), 2);
         assert_eq!(actions1[0].kind, EdgeKind::Orphan);
         assert_eq!(actions1[1].kind, EdgeKind::State);
@@ -1360,7 +1360,7 @@ mod tests {
         // Oversized edge is deferred and NOT stored in edge_identities
         assert!(sweep
             .commit_review_edge(
-                gen,
+                generation,
                 true,
                 true,
                 EdgeKind::Orphan,
@@ -1376,7 +1376,7 @@ mod tests {
         // Normal commit mints edge_id prefixed with instance_id and reuses on retry
         let id0_a = sweep
             .commit_review_edge(
-                gen,
+                generation,
                 true,
                 true,
                 EdgeKind::Orphan,
@@ -1389,7 +1389,7 @@ mod tests {
         assert!(id0_a.starts_with("sweep:uuid-1:"));
         let id0_b = sweep
             .commit_review_edge(
-                gen,
+                generation,
                 true,
                 true,
                 EdgeKind::Orphan,
@@ -1403,7 +1403,7 @@ mod tests {
 
         let id1 = sweep
             .commit_review_edge(
-                gen,
+                generation,
                 true,
                 true,
                 EdgeKind::State,
@@ -1416,12 +1416,12 @@ mod tests {
         assert!(id1.starts_with("sweep:uuid-1:"));
         assert_ne!(id0_a, id1);
 
-        assert!(sweep.end_review_slice(gen, true, true, 2));
-        assert_eq!(sweep.step_phase(gen, true, true), Some("repair"));
+        assert!(sweep.end_review_slice(generation, true, true, 2));
+        assert_eq!(sweep.step_phase(generation, true, true), Some("repair"));
 
         // Finish page computes deltas, next_at, and clears cycle
         let finished = sweep
-            .finish_page(gen, true, true, [2.0, 2.0, 4.0], true)
+            .finish_page(generation, true, true, [2.0, 2.0, 4.0], true)
             .unwrap();
         assert_eq!(finished.deltas, Some([1.0, 0.0, 1.0]));
         assert_eq!(finished.next_at, Some(100.0 + 2.0 * SAFETY_INTERVAL_MS));
@@ -1434,14 +1434,14 @@ mod tests {
         let setup = |instance_id: &str| {
             let mut sweep = SafetySweepMachine::new(1000.0, 12.0, 240.0 * 1024.0, instance_id.to_string());
             sweep.start(0.0);
-            let gen = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
+            let generation = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
                 PulseBeginOutcome::Admit { generation, .. } => generation,
                 _ => panic!("expected admit"),
             };
-            sweep.on_page_read(gen, true, true, 1, 1.0, Some(1.0), true, false);
-            sweep.on_probe(gen, true, true, 0, false);
+            sweep.on_page_read(generation, true, true, 1, 1.0, Some(1.0), true, false);
+            sweep.on_probe(generation, true, true, 0, false);
             sweep.on_presence_reply(
-                gen,
+                generation,
                 true,
                 true,
                 "epoch-1".to_string(),
@@ -1454,7 +1454,7 @@ mod tests {
                 }],
             );
             sweep
-                .commit_review_edge(gen, true, true, EdgeKind::Orphan, &cp(1, "cold"), 5, 100.0, false)
+                .commit_review_edge(generation, true, true, EdgeKind::Orphan, &cp(1, "cold"), 5, 100.0, false)
                 .unwrap()
         };
         let id_a = setup("inst-a");
@@ -1468,18 +1468,18 @@ mod tests {
     fn test_safety_sweep_generation_fencing_on_stop() {
         let mut sweep = SafetySweepMachine::new(0.0, 0.0, 0.0, "inst-stop".to_string());
         assert!(sweep.start(0.0));
-        let gen = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
+        let generation = match sweep.pulse_begin(SAFETY_INTERVAL_MS, true, true, false, [0.0; 3]) {
             PulseBeginOutcome::Admit { generation, .. } => generation,
             _ => panic!("expected admit"),
         };
         assert!(sweep.stop());
         // Late response from retired generation is ignored
-        assert!(!sweep.is_current(gen, true, true));
+        assert!(!sweep.is_current(generation, true, true));
         assert_eq!(
-            sweep.on_request_ok(gen, true, true, true, true, 999.0),
+            sweep.on_request_ok(generation, true, true, true, true, 999.0),
             RequestOkOutcome::Ignore
         );
-        assert!(!sweep.on_step_error(gen, true, true, 999.0, true));
+        assert!(!sweep.on_step_error(generation, true, true, 999.0, true));
         assert_eq!(sweep.metrics().errors, 0);
     }
 }

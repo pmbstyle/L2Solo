@@ -1,9 +1,13 @@
 [package]
 name = "l2-cold-resolver-core"
 version = "0.1.0"
-edition = "2021"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Pure-safe Rust domain kernels for L2Solo cold simulation resolution, scheduling, seeding, lifecycle, and clan service rules"
 
 [dependencies]
 l2-clan-core = { path = "../l2-clan-core" }
+
+[lints]
+workspace = true
