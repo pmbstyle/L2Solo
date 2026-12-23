@@ -2,6 +2,7 @@
 name = "l2-stat-verified"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Lean-4-verified pure safe Rust C4 stat clamping and requirement bitmask primitives for L2Solo"
 
 [lib]

@@ -2,6 +2,7 @@
 name = "l2-world-data"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Immutable process-shared static C4 world datapack store in pure safe Rust for L2Solo (zero napi-rs dependency)"
 
 [dependencies]

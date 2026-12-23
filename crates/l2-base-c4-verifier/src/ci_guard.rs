@@ -14,8 +14,10 @@
 //! 2. Diff-scoped Clippy regression guard (`--clippy-diff --base <git-ref>`):
 //!    - Runs `cargo clippy --locked --message-format=json` (`-D clippy::correctness` + hard lints) only on
 //!      workspace crates with modified `.rs` lines and fails on hard lints (`await_holding_lock`,
-//!      `unwrap_used` in non-test code, `panic_in_result_fn`, `dbg_macro`, `todo`, `redundant_clone`,
-//!      `clone_on_ref_ptr`, `clippy::correctness`, or compile/process errors).
+//!      `await_holding_refcell_ref`, `panic_in_result_fn`, `dbg_macro`, `todo`, `redundant_clone`,
+//!      `clone_on_ref_ptr`, `unwrap_used` in non-test code, `disallowed_methods`, `disallowed_types`,
+//!      `mem_forget`, `mut_mutex_lock`, `rc_mutex`, `large_futures`, `lossy_float_literal`,
+//!      `undocumented_unsafe_blocks`, `clippy::correctness`, or compile/process errors), honoring `clippy.toml`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -42,6 +44,14 @@ const HARD_CLIPPY_LINTS: &[&str] = &[
     "clippy::redundant_clone",
     "clippy::clone_on_ref_ptr",
     "clippy::unwrap_used",
+    "clippy::disallowed_methods",
+    "clippy::disallowed_types",
+    "clippy::mem_forget",
+    "clippy::mut_mutex_lock",
+    "clippy::rc_mutex",
+    "clippy::large_futures",
+    "clippy::lossy_float_literal",
+    "clippy::undocumented_unsafe_blocks",
 ];
 
 const WARN_CLIPPY_LINTS: &[&str] = &[

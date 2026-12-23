@@ -2,6 +2,7 @@
 name = "l2-cold-world-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 
 [dependencies]
 l2-world-data = { path = "../l2-world-data" }

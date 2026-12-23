@@ -2,6 +2,7 @@
 name = "l2-net-tokio"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe tokio async TCP listener and backpressure-bounded framing transport for L2Solo"
 
 [dependencies]

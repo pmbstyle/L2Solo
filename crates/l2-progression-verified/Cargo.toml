@@ -2,6 +2,7 @@
 name = "l2-progression-verified"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Lean-4-verified pure safe Rust C4 experience award, cap, and level-threshold primitives for L2Solo"
 
 [lib]

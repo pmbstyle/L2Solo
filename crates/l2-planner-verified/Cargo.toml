@@ -2,6 +2,7 @@
 name = "l2-planner-verified"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Lean-4-verified pure safe Rust C4 gear planner, hunt-band, spot-suitability, and tendency-roll primitives for L2Solo"
 
 [lib]

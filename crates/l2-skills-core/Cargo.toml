@@ -2,6 +2,7 @@
 name = "l2-skills-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe zero-dependency Lineage 2 Chronicle 4 skill semantic rules and weapon mask core"
 
 [dependencies]

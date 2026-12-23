@@ -2,6 +2,7 @@
 name = "l2-bot-party-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 
 [dependencies]
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }

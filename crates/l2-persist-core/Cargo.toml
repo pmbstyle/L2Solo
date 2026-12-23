@@ -2,6 +2,7 @@
 name = "l2-persist-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe zero-dependency Rust WAL + Chunked Copy-on-Write atomic persistence engine for L2Solo"
 
 [dependencies]
