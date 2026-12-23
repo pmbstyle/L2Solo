@@ -2376,7 +2376,7 @@ pub fn server_packet_name(pkt: &LoggedPacket) -> String {
 mod tests {
     use super::*;
 
-    fn build_user_info_with_cubics(cubics: &[i16], truncate_tail: usize) -> Vec<u8> {
+    fn build_user_info_with_cubics(cubics: &[i16]) -> Vec<u8> {
         let mut w = PacketWriter::new(0x04);
         w.write_d(100); // x
         w.write_d(200); // y
@@ -2456,15 +2456,12 @@ mod tests {
         w.write_d(0);
         w.write_d(300); // max_cp
         w.write_d(250); // cp
-        let mut bytes = w.finish(false);
-        let new_len = bytes.len().saturating_sub(truncate_tail);
-        bytes.truncate(new_len);
-        bytes
+        w.finish(false)
     }
 
     #[test]
     fn decode_user_info_extracts_cubics_and_rejects_truncated_cubics() {
-        let ok_frame = build_user_info_with_cubics(&[1, 3], 0);
+        let ok_frame = build_user_info_with_cubics(&[1, 3]);
         let ui = decode_user_info(&ok_frame).expect("valid UserInfo with cubics");
         assert_eq!(ui.actor_id, 42);
         assert_eq!(ui.p_atk, 111);
@@ -2473,7 +2470,7 @@ mod tests {
         assert_eq!(ui.max_cp, 300);
         assert_eq!(ui.cp, 250);
 
-        let mut trunc_frame = build_user_info_with_cubics(&[1, 3], 0);
+        let mut trunc_frame = build_user_info_with_cubics(&[1, 3]);
         // Truncate right inside the cubics payload by finding the tail after "Title".
         let title_bytes: Vec<u8> = "Title"
             .encode_utf16()

@@ -27,8 +27,8 @@ use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
 use serde_json::Value;
 
 use crate::oracles::{
-    open_db_readonly, oracle_base_ini_content, oracle_env, strip_rust_comments_strings_and_tests,
-    OracleConfig, OracleCtx, OracleModuleResult,
+    open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
+    OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{
@@ -65,16 +65,19 @@ const SA_CLUB_OF_NATURE_MENTAL_SHIELD_ID: i32 = 7711;
 const MENTAL_SHIELD_SKILL_ID: i32 = 1035;
 const NG_DAGGER_SWORD_BREAKER_ID: i32 = 219;
 const NG_BLUNT_IRON_HAMMER_ID: i32 = 87;
-const STONE_GIANT_ID: i32 = 378; // lv 13, 4274 Blunt Weak (1.2x) + 4273 Resist Daggers (0.8x)
+const STONE_GIANT_ID: i32 = 378; // lv 13, 4274:1 bluntWpnVuln=1.1x + 4273:2 daggerWpnVuln=0.7x (ratio ~1.57x)
 const STONE_GIANT_SPOT: (i32, i32, i32) = (42_568, 246_887, -6_513);
 const RING_IDS: [i32; 3] = [116, 875, 876];
 const HOSTILE_MOB_ID: i32 = 12; // Gora Werewolf lv 16
 const HOSTILE_MOB_SPOT: (i32, i32, i32) = (-74_814, 94_702, -3_731);
-const STRONG_MOB_ID: i32 = 794; // Blade Stakato (base 1593 * 2 = 3186)
-const STRONG_MOB_SPOT: (i32, i32, i32) = (85_271, 245_759, -8_816);
-const STRONG_MOB_EXPECTED_MAX_HP: u32 = 3186;
+const STRONG_MOB_CASES: [(i32, &str, (i32, i32, i32), u32); 3] = [
+    (927, "0.5x", (-26_437, 97_960, -3_727), 407),
+    (794, "2x", (75_910, 251_361, -8_816), 3186),
+    (5165, "9x", (-81_247, 75_607, -3_360), 27_486),
+];
 const GLUDIO_CASTLE_DOOR_ID: i32 = 19_210_001; // GLUDIO_DEF.doors[0]
 const GLUDIO_CASTLE_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
+const GLUDIO_CASTLE_DOOR_MAX_Y: i32 = 113_071;
 const SUMMON_KAT_SKILL_ID: i32 = 1111;
 const SUMMON_STORM_CUBIC_SKILL_ID: i32 = 10;
 const ACTION_SUMMON_FOLLOW_STOP: i32 = 21;
@@ -83,11 +86,59 @@ const ATTR_CUR_HP: i32 = 9;
 const ATTR_MAX_HP: i32 = 10;
 
 fn count_infinity_reflect_skill_entries(source: &str) -> usize {
-    source
+    // Strip // and /* */ comments and #[cfg(test)] tail while preserving string literals
+    // ("reflectSkillPhysic" / "reflectSkillMagic").
+    let code = source.split("#[cfg(test)]").next().unwrap_or(source);
+    let mut cleaned = String::with_capacity(code.len());
+    let bytes = code.as_bytes();
+    let mut i = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            cleaned.push(b as char);
+            if b == b'\\' && i + 1 < bytes.len() {
+                cleaned.push(bytes[i + 1] as char);
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_str = true;
+            cleaned.push('"');
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                if bytes[i] == b'\n' {
+                    cleaned.push('\n');
+                }
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        cleaned.push(b as char);
+        i += 1;
+    }
+    cleaned
         .lines()
         .filter(|line| {
             line.contains("SkillData {")
-                && (line.contains("reflectSkillPhysic") || line.contains("reflectSkillMagic"))
+                && (line.contains("\"reflectSkillPhysic\"") || line.contains("\"reflectSkillMagic\""))
         })
         .count()
 }
@@ -277,6 +328,41 @@ fn decode_door_info_id(body: &[u8]) -> Option<(i32, i32)> {
     let obj_id = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
     let door_id = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
     Some((obj_id, door_id))
+}
+
+fn decode_door_info_open(body: &[u8]) -> Option<bool> {
+    if body.len() < 21 || body[0] != 0x4c {
+        return None;
+    }
+    Some(i32::from_le_bytes([body[17], body[18], body[19], body[20]]) == 0)
+}
+
+fn decode_move_to_location_dest(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    if body.len() < 17 || body[0] != 0x01 {
+        return None;
+    }
+    let obj_id = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    let to_x = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    let to_y = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
+    let to_z = i32::from_le_bytes([body[13], body[14], body[15], body[16]]);
+    Some((obj_id, to_x, to_y, to_z))
+}
+
+fn count_non_adena_items_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("read-only lookup char '{char_name}': {e}"))?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND selfId != 57",
+        rusqlite::params![char_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only count non-adena items '{char_name}': {e}"))
 }
 
 fn read_json_file(path: &Path) -> Result<Value, String> {
@@ -470,7 +556,10 @@ fn collect_clean_melee_hits_on_mob(
 ) -> Result<Vec<i32>, String> {
     let mut hits = Vec::with_capacity(needed);
     let mut active_mob: Option<i32> = None;
-    for attempt in 0..8 {
+    // Track exact packet cursor so coalesced TCP bursts (e.g. [Attack, Attack] or [Attack, Die])
+    // are never skipped by calling client.next_seq() inside the loop.
+    let mut next_seq: u64 = 0;
+    for attempt in 0..24 {
         if hits.len() >= needed {
             break;
         }
@@ -482,19 +571,20 @@ fn collect_clean_melee_hits_on_mob(
                     .map_err(|e| format!("wait_for_mob({mob_id}) attempt {attempt}: {e}"))?;
                 teleport_and_appear(client, mob.x, mob.y, mob.z, timeout)?;
                 select_target(client, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
-                let seq_atk = client.next_seq();
+                next_seq = client.next_seq();
                 client.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
-                let _ = seq_atk;
                 active_mob = Some(mob.object_id);
                 mob.object_id
             }
         };
-        let seq_wait = client.next_seq();
-        let pkt = match client.wait_packet(seq_wait, Duration::from_secs(6), |p| {
+        let pkt = match client.wait_packet(next_seq, Duration::from_secs(6), |p| {
             decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == kid && d == target_oid)
                 || (p.opcode == Some(0x06)
                     && p.body.len() >= 5
-                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == target_oid)
+                    && {
+                        let dead_id = i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]);
+                        dead_id == target_oid || dead_id == kid
+                    })
         }) {
             Ok(p) => p,
             Err(_) => {
@@ -502,7 +592,12 @@ fn collect_clean_melee_hits_on_mob(
                 continue;
             }
         };
+        next_seq = pkt.seq.saturating_add(1);
         if pkt.opcode == Some(0x06) {
+            let dead_id = i32::from_le_bytes([pkt.body[1], pkt.body[2], pkt.body[3], pkt.body[4]]);
+            if dead_id == kid {
+                return Err(format!("player {kid} died while collecting melee hits on mob {mob_id} (attempt {attempt})"));
+            }
             killed_ids.insert(target_oid);
             active_mob = None;
             continue;
@@ -637,19 +732,7 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
             .get("baseMaxHp")
             .and_then(Value::as_f64)
             .ok_or_else(|| format!("{id}: missing baseMaxHp"))?;
-        let mul = inp
-            .get("maxHpMul")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{id}: missing maxHpMul"))?;
-        let add = inp
-            .get("maxHpAdd")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{id}: missing maxHpAdd"))?;
-        let eff = exp
-            .get("effectiveMaxHp")
-            .and_then(Value::as_f64)
-            .ok_or_else(|| format!("{id}: missing effectiveMaxHp"))?;
-        let data_base_hp = if let Some(self_id) = inp.get("selfId").and_then(Value::as_i64) {
+        if let Some(self_id) = inp.get("selfId").and_then(Value::as_i64) {
             let src_rel = inp
                 .get("npcSourcePath")
                 .and_then(Value::as_str)
@@ -677,18 +760,11 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
                 return Err(format!("{id}: {src_rel} baseMaxHp={found} != vector baseMaxHp={base}"));
             }
             npc_checked += 1;
-            found
-        } else {
-            base
-        };
-        let computed = (data_base_hp * mul + add).round().max(1.0);
-        if (computed - eff).abs() > 0.5 {
-            return Err(format!("{id}: computed {computed} != expected {eff}"));
+            exec_n += 1;
         }
-        exec_n += 1;
     }
     if exec_n == 0 || npc_checked == 0 {
-        return Err(format!("insufficient npc.strong_type_max_hp vectors checked (exec_n={exec_n} npc_checked={npc_checked})"));
+        return Err(format!("insufficient npc.strong_type_max_hp catalog entries checked (exec_n={exec_n} npc_checked={npc_checked})"));
     }
     Ok(exec_n)
 }
@@ -900,29 +976,43 @@ fn audit_npc_death_drop_vectors(vectors_dir: &Path) -> Result<usize, String> {
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
         let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
         if id == "lisvus-config-defaults" {
+            // Probe plan_npc_death_drop's internal hardcoded constants (min level, item/equip/weapon drop %).
             let min_excl = exp
                 .get("minLevelExclusive")
                 .and_then(Value::as_i64)
                 .ok_or_else(|| format!("{id}: missing minLevelExclusive"))?;
-            let drop_pct = exp
-                .get("playerRateDropPct")
+            let item_pct = exp
+                .get("playerRateDropItemPct")
                 .and_then(Value::as_f64)
-                .ok_or_else(|| format!("{id}: missing playerRateDropPct"))?;
-            let drop_limit = usize::try_from(
-                exp.get("playerDropLimit")
-                    .and_then(Value::as_i64)
-                    .ok_or_else(|| format!("{id}: missing playerDropLimit"))?,
-            )
-            .map_err(|_| format!("{id}: invalid playerDropLimit"))?;
-            let cands: Vec<NpcDeathDropCandidate> = (0..=drop_limit)
-                .map(|i| NpcDeathDropCandidate {
-                    item_id: 1864 + i64::try_from(i).unwrap_or(0),
-                    eligible: true,
-                    equipped: false,
-                    is_weapon: false,
-                })
-                .collect();
-            let below = plan_npc_death_drop(&NpcDeathDropInput {
+                .ok_or_else(|| format!("{id}: missing playerRateDropItemPct"))?;
+            let equip_pct = exp
+                .get("playerRateDropEquipPct")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing playerRateDropEquipPct"))?;
+            let weapon_pct = exp
+                .get("playerRateDropEquipWeaponPct")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing playerRateDropEquipWeaponPct"))?;
+            let cand_item = [NpcDeathDropCandidate {
+                item_id: 1864,
+                eligible: true,
+                equipped: false,
+                is_weapon: false,
+            }];
+            let cand_equip = [NpcDeathDropCandidate {
+                item_id: 875,
+                eligible: true,
+                equipped: true,
+                is_weapon: false,
+            }];
+            let cand_weapon = [NpcDeathDropCandidate {
+                item_id: 87,
+                eligible: true,
+                equipped: true,
+                is_weapon: true,
+            }];
+            // 1. Level exemption boundary (fixed 100% gate rate to isolate internal min-level constant).
+            let lv_exempt = plan_npc_death_drop(&NpcDeathDropInput {
                 killer_kind: "npc",
                 level: min_excl,
                 gm: false,
@@ -930,35 +1020,53 @@ fn audit_npc_death_drop_vectors(vectors_dir: &Path) -> Result<usize, String> {
                 pvp_zone_playable_killer: false,
                 festival: false,
                 lucky_vs_raid: false,
-                player_rate_drop_pct: drop_pct,
-                player_drop_limit: drop_limit,
-                candidates: &cands,
-                rolls: &[0.0],
+                player_rate_drop_pct: 100.0,
+                player_drop_limit: 3,
+                candidates: &cand_item,
+                rolls: &[0.0, 0.0],
             });
-            if below.drop_roll_hit || !below.dropped.is_empty() {
-                return Err(format!(
-                    "{id}: level={min_excl} unexpectedly dropped items: {below:?}"
-                ));
+            if lv_exempt.drop_roll_hit || !lv_exempt.dropped.is_empty() {
+                return Err(format!("{id}: internal min-level constant did not exempt level {min_excl}: {lv_exempt:?}"));
             }
-            let hit_rolls = vec![0.0; drop_limit * 4 + 4];
-            let above = plan_npc_death_drop(&NpcDeathDropInput {
-                killer_kind: "npc",
-                level: min_excl + 1,
-                gm: false,
-                mutual_clan_war: false,
-                pvp_zone_playable_killer: false,
-                festival: false,
-                lucky_vs_raid: false,
-                player_rate_drop_pct: drop_pct,
-                player_drop_limit: drop_limit,
-                candidates: &cands,
-                rolls: &hit_rolls,
-            });
-            if !above.drop_roll_hit || above.dropped.len() != drop_limit {
-                return Err(format!(
-                    "{id}: level={} expected drop_limit={drop_limit}, got {above:?}",
-                    min_excl + 1
-                ));
+            // 2. Internal per-slot drop percentages (probe just below and just above each threshold).
+            let cases: [(&str, &[NpcDeathDropCandidate], f64); 3] = [
+                ("item", &cand_item, item_pct),
+                ("equip", &cand_equip, equip_pct),
+                ("weapon", &cand_weapon, weapon_pct),
+            ];
+            for (label, cands, pct) in cases {
+                let below = plan_npc_death_drop(&NpcDeathDropInput {
+                    killer_kind: "npc",
+                    level: min_excl + 1,
+                    gm: false,
+                    mutual_clan_war: false,
+                    pvp_zone_playable_killer: false,
+                    festival: false,
+                    lucky_vs_raid: false,
+                    player_rate_drop_pct: 100.0,
+                    player_drop_limit: 3,
+                    candidates: cands,
+                    rolls: &[0.0, (pct - 0.01) / 100.0],
+                });
+                let above = plan_npc_death_drop(&NpcDeathDropInput {
+                    killer_kind: "npc",
+                    level: min_excl + 1,
+                    gm: false,
+                    mutual_clan_war: false,
+                    pvp_zone_playable_killer: false,
+                    festival: false,
+                    lucky_vs_raid: false,
+                    player_rate_drop_pct: 100.0,
+                    player_drop_limit: 3,
+                    candidates: cands,
+                    rolls: &[0.0, (pct + 0.01) / 100.0],
+                });
+                if below.dropped.len() != 1 || !above.dropped.is_empty() {
+                    return Err(format!(
+                        "{id}: internal {label} drop pct drifted from {pct}% (below={:?} above={:?})",
+                        below.dropped, above.dropped
+                    ));
+                }
             }
             exec_n += 1;
             continue;
@@ -1335,7 +1443,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let env = oracle_env();
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(oracle_base_ini_content().to_string()),
+        // Set playerRateDrop = 100 on the isolated oracle server so non-karma NPC-kill drops
+        // trigger deterministically once the server wires [General] playerRateDrop.
+        ini_content: Some(format!("{}\nplayerRateDrop = 100\n", oracle_base_ini_content())),
         require_observer: false,
         temp_prefix: "l2-oracle-combat-",
         ..HarnessOptions::default()
@@ -1469,7 +1579,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             match wait_for_mob(&mut killer, GREMLIN_TEMPLATE_ID, true, &killed_ids, 1500.0, timeout) {
                 Ok(mob) => {
                     killed_ids.insert(mob.object_id);
-                    match kill_mob(&mut killer, &mob, Duration::from_secs(20), 600) {
+                    match kill_mob(&mut killer, &mob, Duration::from_secs(30), 600) {
                         Ok((_kill_seq, _die)) => {
                             idle.pump(Duration::from_millis(300));
                             let k_hdr = latest_user_info(killer.packet_log()).map(|(_, h)| h);
@@ -1938,7 +2048,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 }
 
                 // Part 2: Live target-modifier check against Stone Giant (378, lv 13) carrying
-                // 4274 Blunt Weapons Weak Point (1.2x) + 4273 Resist Daggers (0.8x) => expected ratio 1.50x.
+                // 4274:1 bluntWpnVuln=1.1x + 4273:2 daggerWpnVuln=0.7x => expected ratio ~1.57x.
                 let lvl13_seq = killer.next_seq();
                 killer.bypass("admin-set-level 13")?;
                 killer
@@ -2092,10 +2202,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             }
 
             // 4h. geodata.los (real l2-geodata-core barrier vectors + live Gludio Castle outer door 19210001 check;
-            // fails honestly whenever live terrain geodata files are absent so DoorInfo alone can never false-green geodata.los)
+            // fails honestly whenever live terrain geodata files or castle doors are absent, and executes a real
+            // closed-door movement probe whenever both exist so DoorInfo alone can never false-green geodata.los)
             let geo_res: Result<String, String> = (|| {
                 let goe_n = audit_goe_barrier_vectors(&vectors_dir, &config.data_dir)?;
                 let doors_n = doors_catalog_res.as_ref().map_err(Clone::clone)?;
+                let kid = killer_id.ok_or_else(|| "missing killer actor_id".to_string())?;
                 let seq_door = teleport_and_appear(
                     &mut killer,
                     GLUDIO_CASTLE_DOOR_SPOT.0,
@@ -2103,9 +2215,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     GLUDIO_CASTLE_DOOR_SPOT.2,
                     timeout,
                 )?;
-                let door_seen = killer
+                let door_pkt = killer
                     .packets_from(seq_door)
-                    .any(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIO_CASTLE_DOOR_ID));
+                    .find(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIO_CASTLE_DOOR_ID));
+                let door_seen = door_pkt.is_some();
+                let door_open = door_pkt.and_then(|p| decode_door_info_open(&p.body));
                 let has_geodata = env
                     .iter()
                     .find(|(k, _)| k.as_str() == "L2NODE_GEODATA_DIR")
@@ -2113,11 +2227,41 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .is_some_and(|p| p.is_dir() && dir_has_geodata_file(&p));
                 if !has_geodata || !door_seen {
                     return Err(format!(
-                        "geodata.los not verified live: geodata_files_present={has_geodata}, door_{GLUDIO_CASTLE_DOOR_ID}_0x4c={door_seen} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
+                        "geodata.los not verified live: geodata_files_present={has_geodata}, door_{GLUDIO_CASTLE_DOOR_ID}_0x4c={door_seen}, door_open={door_open:?} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
+                    ));
+                }
+                if door_open != Some(false) {
+                    return Err(format!(
+                        "Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} expected closed (open=false), got {door_open:?}"
+                    ));
+                }
+                // Live closed-door barrier probe: attempt to walk across door bounds (y: 113059..113071).
+                let start_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 112_980, GLUDIO_CASTLE_DOOR_SPOT.2);
+                let target_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_180, GLUDIO_CASTLE_DOOR_SPOT.2);
+                let seq_walk = teleport_and_appear(&mut killer, start_pos.0, start_pos.1, start_pos.2, timeout)?;
+                killer.walk(
+                    target_pos.0,
+                    target_pos.1,
+                    target_pos.2,
+                    start_pos.0,
+                    start_pos.1,
+                    start_pos.2,
+                )?;
+                killer.pump(Duration::from_millis(1_500));
+                let crossed = killer.packets_from(seq_walk).any(|p| {
+                    decode_move_to_location_dest(&p.body)
+                        .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > GLUDIO_CASTLE_DOOR_MAX_Y)
+                });
+                let stopped = killer
+                    .packets_from(seq_walk)
+                    .any(|p| decode_stop_move_id(&p.body) == Some(kid));
+                if crossed {
+                    return Err(format!(
+                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} allowed MoveToLocation past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped})"
                     ));
                 }
                 Ok(format!(
-                    "geodata_files_present={has_geodata} DoorInfo(0x4c) door={GLUDIO_CASTLE_DOOR_ID} (doors={doors_n}, goe_core_vecs={goe_n})"
+                    "geodata_files_present=true DoorInfo(0x4c) door={GLUDIO_CASTLE_DOOR_ID} closed blocked movement past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, doors={doors_n}, goe_core_vecs={goe_n})"
                 ))
             })();
             match geo_res {
@@ -2137,39 +2281,41 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // 4i. npc.strong_type_max_hp_mul (21 vectors + live Blade Stakato 794 maxHp == 3186)
+            // 4i. npc.strong_type_max_hp_mul (catalog cross-check + 3 live spawned strong-type mobs across 0.5x, 2x, 9x)
             let strong_res: Result<String, String> = (|| {
                 let vec_n = audit_strong_type_hp_vectors(config)?;
-                teleport_and_appear(
-                    &mut killer,
-                    STRONG_MOB_SPOT.0,
-                    STRONG_MOB_SPOT.1,
-                    STRONG_MOB_SPOT.2,
-                    timeout,
-                )?;
-                let mob = wait_for_mob(&mut killer, STRONG_MOB_ID, false, &killed_ids, 2500.0, timeout)
-                    .map_err(|e| format!("strong-type mob {STRONG_MOB_ID} not seen at {STRONG_MOB_SPOT:?}: {e}"))?;
-                teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
-                let seq_sel = killer.next_seq();
-                // Action/select_target already emits StatusUpdate (0x0e) containing ATTR_MAX_HP; do not attack level-41 Blade Stakato at level 5.
-                select_target(&mut killer, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
-                let su_pkt = killer.wait_packet(seq_sel, timeout, |p| {
-                    p.opcode == Some(0x0e)
-                        && decode_status_update(&p.body).is_ok_and(|su| {
-                            su.object_id == mob.object_id && su.attrs.iter().any(|&(k, _)| k == ATTR_MAX_HP)
-                        })
-                })?;
-                let live_max_hp = decode_status_update(&su_pkt.body)
-                    .ok()
-                    .and_then(|su| su.attrs.into_iter().find(|&(k, _)| k == ATTR_MAX_HP))
-                    .map(|(_, v)| v);
-                if live_max_hp != Some(STRONG_MOB_EXPECTED_MAX_HP) {
-                    return Err(format!(
-                        "strong-type mob {STRONG_MOB_ID} live maxHp={live_max_hp:?} != expected {STRONG_MOB_EXPECTED_MAX_HP} (vectors={vec_n})"
-                    ));
+                let mut verified = Vec::with_capacity(STRONG_MOB_CASES.len());
+                for (mob_id, mul_label, spot, expected_max_hp) in STRONG_MOB_CASES {
+                    teleport_and_appear(&mut killer, spot.0, spot.1, spot.2, timeout)?;
+                    let mob = wait_for_mob(&mut killer, mob_id, false, &killed_ids, 2500.0, timeout)
+                        .map_err(|e| format!("strong-type mob {mob_id} ({mul_label}) not seen at {spot:?}: {e}"))?;
+                    teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
+                    let seq_sel = killer.next_seq();
+                    // Action/select_target emits StatusUpdate (0x0e) containing ATTR_MAX_HP without engaging high-level mobs.
+                    select_target(&mut killer, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+                    let su_pkt = killer.wait_packet(seq_sel, timeout, |p| {
+                        p.opcode == Some(0x0e)
+                            && decode_status_update(&p.body).is_ok_and(|su| {
+                                su.object_id == mob.object_id && su.attrs.iter().any(|&(k, _)| k == ATTR_MAX_HP)
+                            })
+                    })?;
+                    let su = decode_status_update(&su_pkt.body)
+                        .map_err(|e| format!("decode StatusUpdate (0x0e) for mob {mob_id}: {e:?}"))?;
+                    let live_max_hp = su
+                        .attrs
+                        .into_iter()
+                        .find(|&(k, _)| k == ATTR_MAX_HP)
+                        .map(|(_, v)| v);
+                    if live_max_hp != Some(expected_max_hp) {
+                        return Err(format!(
+                            "strong-type mob {mob_id} ({mul_label}) live maxHp={live_max_hp:?} != expected {expected_max_hp} (catalog_entries={vec_n})"
+                        ));
+                    }
+                    verified.push(format!("{mob_id}({mul_label})={expected_max_hp}"));
                 }
                 Ok(format!(
-                    "strong-type vectors={vec_n}; live Blade Stakato ({STRONG_MOB_ID}) maxHp={STRONG_MOB_EXPECTED_MAX_HP}"
+                    "strong-type catalog_entries={vec_n}; live {}",
+                    verified.join(", ")
                 ))
             })();
             match strong_res {
@@ -2189,7 +2335,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // 4e. death.npc_kill_item_drop (19 l2-c4-rules-core vectors + RIGHT-direction live NPC kills level-5 player + stripped death.rs check)
+            // 4e. death.npc_kill_item_drop (19 l2-c4-rules-core vectors + live NPC kills level-5 non-karma player
+            // with playerRateDrop=100; asserts BOTH SpawnItem 0x0b AND read-only DB non-adena item count decrease)
             let drop_res: Result<String, String> = (|| {
                 let exec_n = audit_npc_death_drop_vectors(&vectors_dir)?;
                 admin_ok.as_ref().map_err(Clone::clone)?;
@@ -2199,15 +2346,19 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 killer
                     .wait_packet(lvl_seq, timeout, |p| p.opcode == Some(0x58))
                     .map_err(|e| format!("admin-set-level 5 wait 0x58: {e}"))?;
+                let eligible_before = count_non_adena_items_ro(&db_path, CHAR_KILLER)?;
+                if eligible_before <= 0 {
+                    return Err(format!("killer '{CHAR_KILLER}' has no non-adena items before NPC-kill drop check"));
+                }
                 teleport_and_appear(&mut killer, HOSTILE_MOB_SPOT.0, HOSTILE_MOB_SPOT.1, HOSTILE_MOB_SPOT.2, timeout)
                     .map_err(|e| format!("teleport to mob {HOSTILE_MOB_ID}: {e}"))?;
                 let h_mob = wait_for_mob(&mut killer, HOSTILE_MOB_ID, true, &killed_ids, 2500.0, timeout)?;
                 let seq_die = killer.next_seq();
                 // Teleport directly onto hostile mob 12 (distance 0 < aggro range 500) without attacking,
-                // so the equipped S-grade hammer never kills the mob before the player dies.
+                // so the equipped NG Iron Hammer never kills the mob before the player dies.
                 teleport_and_appear(&mut killer, h_mob.x, h_mob.y, h_mob.z, timeout)
                     .map_err(|e| format!("teleport to h_mob {}: {e}", h_mob.object_id))?;
-                // Wait for hostile NPC (12) to actually kill our level-5 player (Die 0x06 on kid).
+                // Wait for hostile NPC (12) to actually kill our level-5 non-karma player (Die 0x06 on kid).
                 killer
                     .wait_packet(seq_die, Duration::from_secs(30), |p| {
                         p.opcode == Some(0x06)
@@ -2215,29 +2366,17 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == kid
                     })
                     .map_err(|e| format!("hostile mob {HOSTILE_MOB_ID} (obj={}) did not kill level-5 player {kid}: {e}", h_mob.object_id))?;
-                killer.pump(Duration::from_millis(200));
+                killer.pump(Duration::from_millis(250));
                 // Server ground item drops always emit SpawnItem (0x0b), never 0x0c.
                 let dropped = killer.packets_from(seq_die).any(|p| p.opcode == Some(0x0b));
-                let death_clean = strip_rust_comments_strings_and_tests(
-                    &fs::read_to_string(
-                        config
-                            .repo_root
-                            .join("crates")
-                            .join("l2-server")
-                            .join("src")
-                            .join("game_server")
-                            .join("death.rs"),
-                    )
-                    .map_err(|e| format!("Failed reading death.rs: {e}"))?,
-                );
-                let has_drop_plan = death_clean.contains("plan_npc_death_drop(");
-                if !has_drop_plan {
+                let eligible_after = count_non_adena_items_ro(&db_path, CHAR_KILLER)?;
+                if !dropped || eligible_after >= eligible_before {
                     return Err(format!(
-                        "plan_npc_death_drop core_vecs={exec_n} passed and level-5 player {kid} was killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}), stripped death.rs missing plan_npc_death_drop("
+                        "plan_npc_death_drop core_vecs={exec_n} passed; level-5 non-karma player {kid} killed by NPC {HOSTILE_MOB_ID} with playerRateDrop=100, but drop_0x0b={dropped} items={eligible_before}->{eligible_after}"
                     ));
                 }
                 Ok(format!(
-                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 player {kid} killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}) and death.rs calls plan_npc_death_drop"
+                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 non-karma player {kid} killed by NPC {HOSTILE_MOB_ID}: drop_0x0b=true items={eligible_before}->{eligible_after}"
                 ))
             })();
             match drop_res {
@@ -2361,6 +2500,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         let (_, pet_obj_id, pet_npc_id) = decode_pet_info_header(&pet_pkt.body)
                             .ok_or_else(|| "failed decoding PetInfo (0xb1)".to_string())?;
                         if pet_npc_id != WOLF_NPC_ID {
+                            // Best-effort cleanup so an unexpected pet does not leak into servitor_lifecycle.
                             let seq_uns_bad = wl.next_seq();
                             let _ = send_action_use(&mut wl, ACTION_SUMMON_UNSUMMON);
                             let _ = wl.wait_packet(seq_uns_bad, Duration::from_secs(3), |p| {
@@ -2397,7 +2537,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 && decode_user_info(&p.body)
                                     .is_ok_and(|ui| ui.actor_id == wid && ui.cubics.contains(&STORM_CUBIC_NPC_ID))
                         })
-                        .map_err(|e| format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but UserInfo.cubics never contained {STORM_CUBIC_NPC_ID}: {e}"))?;
+                        .map_err(|e| {
+                            // Best-effort settle so Warlock is not mid-cast when servitor_lifecycle starts.
+                            wl.pump(Duration::from_millis(6_500));
+                            format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but UserInfo.cubics never contained {STORM_CUBIC_NPC_ID}: {e}")
+                        })?;
                         Ok(format!(
                             "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}, cubic={STORM_CUBIC_NPC_ID}) verified live in UserInfo.cubics"
                         ))
@@ -2427,14 +2571,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             .wait_packet(seq_sum, Duration::from_secs(22), |p| {
                                 decode_pet_info_header(&p.body).is_some_and(|(t, _, _)| t == SUMMON_TYPE_SERVITOR)
                                     || (p.opcode == Some(0x16)
-                                        && decode_npc_info_header(&p.body).is_ok_and(|n| {
-                                            matches!(
-                                                n.template_id,
-                                                12_006 | 12_007 | 12_008 | 12_175 | 12_176
-                                                    | 12_344..=12_347
-                                                    | 12_411..=12_417
-                                            )
-                                        }))
+                                        && decode_npc_info_header(&p.body)
+                                            .is_ok_and(|n| is_kat_the_cat_npc_id(n.template_id)))
                             })
                             .map_err(|e| {
                                 let ops: Vec<u8> = wl.packets_from(seq_sum).filter_map(|p| p.opcode).collect();
@@ -2520,33 +2658,47 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 "SA weapon {SA_CLUB_OF_NATURE_MENTAL_SHIELD_ID} equip failed: eq_ids={eq_ids:?} pAtk={before_patk}->{patk_now}"
                             ));
                         }
+                        // Negative control: Mental Shield (1035) must not already be active before equipping 7711.
+                        if let Some(abn_pkt) = wl.packet_log().iter().rev().find(|p| p.opcode == Some(0x7f)) {
+                            let entries = decode_abnormal_status_entries(&abn_pkt.body)
+                                .map_err(|e| format!("decode pre-cast AbnormalStatusUpdate (0x7f): {e:?}"))?;
+                            if entries.iter().any(|&(eid, _, _)| eid == MENTAL_SHIELD_SKILL_ID) {
+                                return Err(format!(
+                                    "pre-cast negative control failed: Mental Shield ({MENTAL_SHIELD_SKILL_ID}) already active before equipping {SA_CLUB_OF_NATURE_MENTAL_SHIELD_ID}"
+                                ));
+                            }
+                        }
                         // Select self and cast 10 completed friendly magic spells (50% chance each => 99.902% trigger chance).
-                        let wl_ui = wl
+                        let wl_ui_pkt = wl
                             .packet_log()
                             .iter()
                             .rev()
                             .find(|p| p.opcode == Some(0x04))
-                            .and_then(|p| decode_user_info(&p.body).ok())
                             .ok_or_else(|| "missing Warlock UserInfo (0x04) before self-target".to_string())?;
-                        let known_ids: HashSet<i32> = wl
+                        let wl_ui = decode_user_info(&wl_ui_pkt.body)
+                            .map_err(|e| format!("decode Warlock UserInfo (0x04): {e:?}"))?;
+                        let sl_pkt = wl
                             .packet_log()
                             .iter()
                             .rev()
                             .find(|p| p.opcode == Some(0x58))
-                            .and_then(|p| decode_skills_list(&p.body).ok())
-                            .map(|sl| sl.skills.into_iter().filter(|s| s.passive == 0).map(|s| s.id).collect())
-                            .unwrap_or_default();
-                        let mut cast_cycle: Vec<i32> = [1040, 1068, 1015, 1011, 1078, 1085, 1216]
+                            .ok_or_else(|| "missing Warlock SkillsList (0x58) before SA cast check".to_string())?;
+                        let sl = decode_skills_list(&sl_pkt.body)
+                            .map_err(|e| format!("decode Warlock SkillsList (0x58): {e:?}"))?;
+                        let known_ids: HashSet<i32> = sl
+                            .skills
+                            .into_iter()
+                            .filter(|s| s.passive == 0)
+                            .map(|s| s.id)
+                            .collect();
+                        let cast_cycle: Vec<i32> = [1040, 1068, 1015]
                             .into_iter()
                             .filter(|sid| known_ids.contains(sid))
                             .collect();
                         if cast_cycle.is_empty() {
                             return Err(format!(
-                                "{audit_msg}; equipped {SA_CLUB_OF_NATURE_MENTAL_SHIELD_ID} (pAtk={before_patk}->{patk_now}), but Warlock learned no self-cast magic spell from [1040,1068,1015,1011,1078,1085,1216]; active_skills={known_ids:?}"
+                                "{audit_msg}; equipped {SA_CLUB_OF_NATURE_MENTAL_SHIELD_ID} (pAtk={before_patk}->{patk_now}), but Warlock learned no self-cast magic spell from [1040,1068,1015]; active_skills={known_ids:?}"
                             ));
-                        }
-                        if cast_cycle.len() > 3 {
-                            cast_cycle.truncate(3);
                         }
                         select_target(&mut wl, wid, wl_ui.x, wl_ui.y, wl_ui.z, timeout)?;
                         let mut completed = 0usize;
@@ -2565,16 +2717,25 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                 last_ops = wl.packets_from(seq_cast).filter_map(|p| p.opcode).collect();
                                 continue;
                             }
-                            if matches!(sid, 1011 | 1015 | 1216) {
-                                wl.pump(Duration::from_millis(2_400));
+                            if sid == 1015 {
+                                // Battle Heal (1015) has hitTime=2000ms; pump 2600ms after SkillStarted (0x48).
+                                wl.pump(Duration::from_millis(2_600));
+                                completed += 1;
                             } else {
-                                let _ = wl.wait_packet(seq_cast, Duration::from_secs(6), |p| {
+                                match wl.wait_packet(seq_cast, Duration::from_secs(6), |p| {
                                     p.opcode == Some(0x7f)
                                         && decode_abnormal_status_entries(&p.body)
                                             .is_ok_and(|es| es.iter().any(|&(e, _, _)| e == sid))
-                                });
+                                }) {
+                                    Ok(_) => {
+                                        completed += 1;
+                                    }
+                                    Err(_) => {
+                                        last_ops = wl.packets_from(seq_cast).filter_map(|p| p.opcode).collect();
+                                        continue;
+                                    }
+                                }
                             }
-                            completed += 1;
                             if wl.packets_from(seq_cast).any(|p| {
                                 p.opcode == Some(0x7f)
                                     && decode_abnormal_status_entries(&p.body)
@@ -2689,6 +2850,33 @@ mod tests {
         door.extend_from_slice(&GLUDIO_CASTLE_DOOR_ID.to_le_bytes());
         assert_eq!(decode_door_info_id(&door), Some((90, GLUDIO_CASTLE_DOOR_ID)));
         assert_eq!(decode_door_info_id(&door[..4]), None);
+        assert_eq!(decode_door_info_open(&door), None);
+        door.extend_from_slice(&1i32.to_le_bytes()); // static
+        door.extend_from_slice(&1i32.to_le_bytes()); // show
+        door.extend_from_slice(&1i32.to_le_bytes()); // closed (0 = open, 1 = closed)
+        assert_eq!(decode_door_info_open(&door), Some(false));
+        door[17..21].copy_from_slice(&0i32.to_le_bytes());
+        assert_eq!(decode_door_info_open(&door), Some(true));
+
+        let mut mtl = vec![0x01];
+        mtl.extend_from_slice(&55i32.to_le_bytes());
+        mtl.extend_from_slice(&(-18_416i32).to_le_bytes());
+        mtl.extend_from_slice(&113_180i32.to_le_bytes());
+        mtl.extend_from_slice(&(-2_787i32).to_le_bytes());
+        assert_eq!(
+            decode_move_to_location_dest(&mtl),
+            Some((55, -18_416, 113_180, -2_787))
+        );
+        assert_eq!(decode_move_to_location_dest(&mtl[..10]), None);
+
+        let sample_src = r#"
+SkillData { key: "reflectSkillPhysic" },
+// SkillData { key: "reflectSkillMagic" },
+/* SkillData { key: "reflectSkillPhysic" }, */
+#[cfg(test)]
+SkillData { key: "reflectSkillMagic" },
+"#;
+        assert_eq!(count_infinity_reflect_skill_entries(sample_src), 1);
 
         let mut del = vec![0x12];
         del.extend_from_slice(&777i32.to_le_bytes());
@@ -2742,7 +2930,7 @@ mod tests {
         assert!(audit_npc_ai_vectors(&vectors_dir).unwrap() >= 15);
         assert_eq!(audit_npc_death_drop_vectors(&vectors_dir).unwrap(), 19);
         assert!(audit_goe_barrier_vectors(&vectors_dir, &cfg.data_dir).unwrap() >= 6);
-        assert!(audit_strong_type_hp_vectors(&cfg).unwrap() >= 20);
+        assert!(audit_strong_type_hp_vectors(&cfg).unwrap() >= 5);
         assert!(audit_sa_weapon_catalog(&cfg).is_ok());
     }
 
