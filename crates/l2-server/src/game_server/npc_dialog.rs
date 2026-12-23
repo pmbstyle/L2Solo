@@ -4,7 +4,7 @@
 //!
 //! Inbound `RequestBypassToServer` (`HtmlLink`, opcode `0x21`) links are split on ASCII
 //! space (`' '`) into `parts`. After validating `parts[0]` against `[A-Za-z0-9_-]+`,
-//! [`on_html_link`] looks up `parts[0]` in [`BYPASS_HANDLERS`]:
+//! [`on_html_link`] parses `parts[0]` into [`BypassCommand`] and dispatches via [`BypassCommand::handler`]:
 //!
 //! ```rust,ignore
 //! pub(super) type BypassHandler = fn(
@@ -20,7 +20,7 @@
 //! `castle-siege`, `seven-signs`) into this framework:
 //! 1. Implement `pub(super) fn handle_bypass_<name>(runtime, state, conn_id, parts, outbound)`
 //!    in your module (`warehouse.rs`, `teleport.rs`, etc.).
-//! 2. Add `("<command-prefix>", super::<mod>::handle_bypass_<name>)` to [`BYPASS_HANDLERS`].
+//! 2. Add a variant to [`BypassCommand`] and wire it into `ALL`, `parse`, `as_str`, and `handler` (exhaustive `match`, no wildcard).
 //! 3. If your NPCs lead with a custom greeting instead of `data/Html/<selfId>.html`
 //!    (e.g. warehouse keepers, gatekeepers, siege heralds, Seven Signs priests),
 //!    add a branch in [`on_npc_talk`] before [`show_default_talk`].
@@ -123,7 +123,7 @@ pub(super) struct ActiveNpcTalk {
     pub title: String,
 }
 
-/// Signature for all bypass command handlers registered in [`BYPASS_HANDLERS`].
+/// Signature for all bypass command handlers dispatched by [`BypassCommand`].
 pub(super) type BypassHandler = fn(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -132,83 +132,194 @@ pub(super) type BypassHandler = fn(
     outbound: &mut Vec<OutboundCmd>,
 );
 
-/// Static command-prefix -> handler registry mirroring `World/Generics/NpcBypasses/*`.
+/// Exhaustive registry of NPC bypass command prefixes (`World/Generics/NpcBypasses/*`).
 ///
-/// Built-in routes:
-/// - `"html"` -> safe `data/Html/<target>.html` lookup and `<npcId>-quest` routing
-/// - (subsequent commits plug `"buy-shop"`, `"sell-shop"`, `"quest"`, etc. here)
-const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
-    ("html", handle_bypass_html),
-    ("quest", super::quests::handle_bypass_quest),
-    ("buy-shop", super::shop::handle_bypass_buy_shop),
-    ("sell-shop", super::shop::handle_bypass_sell_shop),
-    ("warehouse", super::warehouse::handle_bypass_warehouse),
-    ("multisell", super::multisell::handle_bypass_multisell),
-    (
-        "gatekeeper-teleport",
-        super::teleport::handle_bypass_gatekeeper_teleport,
-    ),
-    (
-        "gatekeeper-quest",
-        super::teleport::handle_bypass_gatekeeper_quest,
-    ),
-    (
-        "diamond-exchange",
-        super::teleport::handle_bypass_diamond_exchange,
-    ),
-    (
-        "cruma-tower-teleport",
-        super::teleport::handle_bypass_cruma_tower_teleport,
-    ),
-    (
-        "seven-signs-dungeon-teleport",
-        super::teleport::handle_bypass_seven_signs_dungeon_teleport,
-    ),
-    (
-        "admin-set-level",
-        super::admin::handle_bypass_admin_set_level,
-    ),
-    (
-        "admin-give-adena",
-        super::admin::handle_bypass_admin_give_adena,
-    ),
-    (
-        "admin-teleport",
-        super::admin::handle_bypass_admin_teleport,
-    ),
-    (
-        "admin-teleport-random",
-        super::admin::handle_bypass_admin_teleport_random,
-    ),
-    (
-        "admin-saved-locations",
-        super::admin::handle_bypass_admin_saved_locations,
-    ),
-    ("admin-shop", super::admin::handle_bypass_admin_shop),
-    (
-        "admin-full-buff",
-        super::admin::handle_bypass_admin_full_buff,
-    ),
-    ("change-class", super::admin::handle_bypass_change_class),
-    ("clan", super::clan::handle_bypass_clan),
-    ("clan-hall", super::clan_hall::handle_bypass_clan_hall),
-    ("castle-siege", super::siege::siege_bypass),
-    ("castle-chamberlain", super::siege::chamberlain_bypass),
-    ("castle-mass-tp", super::siege::mass_teleporter_bypass),
-    ("manor", super::manor::handle_bypass_manor),
-    ("seven-signs", super::seven_signs::seven_signs_bypass),
-    ("arena", super::arena::handle_bypass_arena),
-    ("fisherman", super::fishing::handle_bypass_fisherman),
-    ("rift", super::rift::handle_bypass_rift),
-    ("olympiad", super::olympiad::handle_bypass_olympiad),
-];
+/// Adding a new variant forces exhaustive updates across `as_str`, `handler`, and tests
+/// with zero wildcard fallbacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum BypassCommand {
+    Html,
+    Quest,
+    BuyShop,
+    SellShop,
+    Warehouse,
+    Multisell,
+    GatekeeperTeleport,
+    GatekeeperQuest,
+    DiamondExchange,
+    CrumaTowerTeleport,
+    SevenSignsDungeonTeleport,
+    AdminSetLevel,
+    AdminGiveAdena,
+    AdminTeleport,
+    AdminTeleportRandom,
+    AdminSavedLocations,
+    AdminShop,
+    AdminFullBuff,
+    ChangeClass,
+    Clan,
+    ClanHall,
+    CastleSiege,
+    CastleChamberlain,
+    CastleMassTp,
+    Manor,
+    SevenSigns,
+    Arena,
+    Fisherman,
+    Rift,
+    Olympiad,
+}
+
+impl BypassCommand {
+    pub(super) const ALL: &'static [Self] = &[
+        Self::Html,
+        Self::Quest,
+        Self::BuyShop,
+        Self::SellShop,
+        Self::Warehouse,
+        Self::Multisell,
+        Self::GatekeeperTeleport,
+        Self::GatekeeperQuest,
+        Self::DiamondExchange,
+        Self::CrumaTowerTeleport,
+        Self::SevenSignsDungeonTeleport,
+        Self::AdminSetLevel,
+        Self::AdminGiveAdena,
+        Self::AdminTeleport,
+        Self::AdminTeleportRandom,
+        Self::AdminSavedLocations,
+        Self::AdminShop,
+        Self::AdminFullBuff,
+        Self::ChangeClass,
+        Self::Clan,
+        Self::ClanHall,
+        Self::CastleSiege,
+        Self::CastleChamberlain,
+        Self::CastleMassTp,
+        Self::Manor,
+        Self::SevenSigns,
+        Self::Arena,
+        Self::Fisherman,
+        Self::Rift,
+        Self::Olympiad,
+    ];
+
+    #[inline]
+    pub(super) fn parse(command: &str) -> Option<Self> {
+        match command {
+            "html" => Some(Self::Html),
+            "quest" => Some(Self::Quest),
+            "buy-shop" => Some(Self::BuyShop),
+            "sell-shop" => Some(Self::SellShop),
+            "warehouse" => Some(Self::Warehouse),
+            "multisell" => Some(Self::Multisell),
+            "gatekeeper-teleport" => Some(Self::GatekeeperTeleport),
+            "gatekeeper-quest" => Some(Self::GatekeeperQuest),
+            "diamond-exchange" => Some(Self::DiamondExchange),
+            "cruma-tower-teleport" => Some(Self::CrumaTowerTeleport),
+            "seven-signs-dungeon-teleport" => Some(Self::SevenSignsDungeonTeleport),
+            "admin-set-level" => Some(Self::AdminSetLevel),
+            "admin-give-adena" => Some(Self::AdminGiveAdena),
+            "admin-teleport" => Some(Self::AdminTeleport),
+            "admin-teleport-random" => Some(Self::AdminTeleportRandom),
+            "admin-saved-locations" => Some(Self::AdminSavedLocations),
+            "admin-shop" => Some(Self::AdminShop),
+            "admin-full-buff" => Some(Self::AdminFullBuff),
+            "change-class" => Some(Self::ChangeClass),
+            "clan" => Some(Self::Clan),
+            "clan-hall" => Some(Self::ClanHall),
+            "castle-siege" => Some(Self::CastleSiege),
+            "castle-chamberlain" => Some(Self::CastleChamberlain),
+            "castle-mass-tp" => Some(Self::CastleMassTp),
+            "manor" => Some(Self::Manor),
+            "seven-signs" => Some(Self::SevenSigns),
+            "arena" => Some(Self::Arena),
+            "fisherman" => Some(Self::Fisherman),
+            "rift" => Some(Self::Rift),
+            "olympiad" => Some(Self::Olympiad),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    #[allow(dead_code)]
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Html => "html",
+            Self::Quest => "quest",
+            Self::BuyShop => "buy-shop",
+            Self::SellShop => "sell-shop",
+            Self::Warehouse => "warehouse",
+            Self::Multisell => "multisell",
+            Self::GatekeeperTeleport => "gatekeeper-teleport",
+            Self::GatekeeperQuest => "gatekeeper-quest",
+            Self::DiamondExchange => "diamond-exchange",
+            Self::CrumaTowerTeleport => "cruma-tower-teleport",
+            Self::SevenSignsDungeonTeleport => "seven-signs-dungeon-teleport",
+            Self::AdminSetLevel => "admin-set-level",
+            Self::AdminGiveAdena => "admin-give-adena",
+            Self::AdminTeleport => "admin-teleport",
+            Self::AdminTeleportRandom => "admin-teleport-random",
+            Self::AdminSavedLocations => "admin-saved-locations",
+            Self::AdminShop => "admin-shop",
+            Self::AdminFullBuff => "admin-full-buff",
+            Self::ChangeClass => "change-class",
+            Self::Clan => "clan",
+            Self::ClanHall => "clan-hall",
+            Self::CastleSiege => "castle-siege",
+            Self::CastleChamberlain => "castle-chamberlain",
+            Self::CastleMassTp => "castle-mass-tp",
+            Self::Manor => "manor",
+            Self::SevenSigns => "seven-signs",
+            Self::Arena => "arena",
+            Self::Fisherman => "fisherman",
+            Self::Rift => "rift",
+            Self::Olympiad => "olympiad",
+        }
+    }
+
+    #[inline]
+    pub(super) const fn handler(self) -> BypassHandler {
+        match self {
+            Self::Html => handle_bypass_html,
+            Self::Quest => super::quests::handle_bypass_quest,
+            Self::BuyShop => super::shop::handle_bypass_buy_shop,
+            Self::SellShop => super::shop::handle_bypass_sell_shop,
+            Self::Warehouse => super::warehouse::handle_bypass_warehouse,
+            Self::Multisell => super::multisell::handle_bypass_multisell,
+            Self::GatekeeperTeleport => super::teleport::handle_bypass_gatekeeper_teleport,
+            Self::GatekeeperQuest => super::teleport::handle_bypass_gatekeeper_quest,
+            Self::DiamondExchange => super::teleport::handle_bypass_diamond_exchange,
+            Self::CrumaTowerTeleport => super::teleport::handle_bypass_cruma_tower_teleport,
+            Self::SevenSignsDungeonTeleport => {
+                super::teleport::handle_bypass_seven_signs_dungeon_teleport
+            }
+            Self::AdminSetLevel => super::admin::handle_bypass_admin_set_level,
+            Self::AdminGiveAdena => super::admin::handle_bypass_admin_give_adena,
+            Self::AdminTeleport => super::admin::handle_bypass_admin_teleport,
+            Self::AdminTeleportRandom => super::admin::handle_bypass_admin_teleport_random,
+            Self::AdminSavedLocations => super::admin::handle_bypass_admin_saved_locations,
+            Self::AdminShop => super::admin::handle_bypass_admin_shop,
+            Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
+            Self::ChangeClass => super::admin::handle_bypass_change_class,
+            Self::Clan => super::clan::handle_bypass_clan,
+            Self::ClanHall => super::clan_hall::handle_bypass_clan_hall,
+            Self::CastleSiege => super::siege::siege_bypass,
+            Self::CastleChamberlain => super::siege::chamberlain_bypass,
+            Self::CastleMassTp => super::siege::mass_teleporter_bypass,
+            Self::Manor => super::manor::handle_bypass_manor,
+            Self::SevenSigns => super::seven_signs::seven_signs_bypass,
+            Self::Arena => super::arena::handle_bypass_arena,
+            Self::Fisherman => super::fishing::handle_bypass_fisherman,
+            Self::Rift => super::rift::handle_bypass_rift,
+            Self::Olympiad => super::olympiad::handle_bypass_olympiad,
+        }
+    }
+}
 
 #[inline]
 pub(super) fn lookup_bypass(command: &str) -> Option<BypassHandler> {
-    BYPASS_HANDLERS
-        .iter()
-        .find(|&&(prefix, _)| prefix == command)
-        .map(|&(_, handler)| handler)
+    BypassCommand::parse(command).map(BypassCommand::handler)
 }
 
 /// Validates a bypass command prefix (`SAFE_BYPASS_COMMAND = /^[A-Za-z0-9_-]+$/`).
@@ -730,7 +841,7 @@ fn handle_bypass_html(
 }
 
 impl GameRuntime {
-    /// Routes `RequestBypassToServer` (`HtmlLink`, opcode `0x21`) through [`BYPASS_HANDLERS`].
+    /// Routes `RequestBypassToServer` (`HtmlLink`, opcode `0x21`) through [`BypassCommand`].
     pub(super) fn on_html_link(
         &self,
         state: &mut WorldState,
@@ -1141,5 +1252,37 @@ mod tests {
         assert_eq!(pkts.len(), 2);
         let (_, sent) = decode_npc_html(&pkts[0]);
         assert_eq!(sent, OVERSIZED_HTML_FALLBACK);
+    }
+
+    #[test]
+    fn bypass_command_enum_round_trips_and_rejects_invalid() {
+        use std::collections::HashSet;
+        let mut seen_names = HashSet::new();
+        for &cmd in BypassCommand::ALL {
+            let name = cmd.as_str();
+            assert!(
+                seen_names.insert(name),
+                "duplicate BypassCommand string prefix: {name}"
+            );
+            assert!(
+                is_safe_bypass_command(name),
+                "BypassCommand prefix failed safe-command check: {name}"
+            );
+            assert_eq!(
+                BypassCommand::parse(name),
+                Some(cmd),
+                "BypassCommand::parse failed round-trip for {name}"
+            );
+            let looked_up = lookup_bypass(name).expect("lookup_bypass must return handler");
+            assert!(
+                std::ptr::fn_addr_eq(looked_up, cmd.handler()),
+                "lookup_bypass handler mismatch for {name}"
+            );
+        }
+        assert_eq!(BypassCommand::ALL.len(), 30);
+        for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
+            assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
+            assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");
+        }
     }
 }

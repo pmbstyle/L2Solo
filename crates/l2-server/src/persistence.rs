@@ -1442,6 +1442,7 @@ impl WorldStore {
     /// for `character_id` inside that transaction first so stale SP cannot
     /// overwrite the debit. Rolls back completely on insufficient SP or any
     /// SQLite error without mutating `self.pending`.
+    #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn upsert_skills_with_sp_debit(
         &mut self,
         character_id: i64,
@@ -5408,6 +5409,7 @@ fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()>
     Ok(())
 }
 
+#[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
 fn tx_consume_item(
     tx: &Transaction<'_>,
     world_data: Option<&LoadedWorldData>,
@@ -5494,6 +5496,7 @@ fn tx_consume_item(
     }
 }
 
+#[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
 fn tx_debit_adena(tx: &Transaction<'_>, character_id: i64, amount: i64) -> io::Result<()> {
     if amount <= 0 {
         return Ok(());
@@ -5561,6 +5564,7 @@ fn tx_debit_adena(tx: &Transaction<'_>, character_id: i64, amount: i64) -> io::R
     Ok(())
 }
 
+#[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
 fn tx_debit_by_self_id(
     tx: &Transaction<'_>,
     character_id: i64,
@@ -5857,6 +5861,7 @@ fn tx_count_adena_rows_freed(
     Ok(freed)
 }
 
+#[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
 fn tx_consume_item_across_stacks(
     tx: &Transaction<'_>,
     character_id: i64,
@@ -6843,6 +6848,7 @@ impl WorldStore {
 
     /// Atomically consumes an item and, when non-stackable and deleted, takes & deletes
     /// its `pet_data` row inside ONE `IMMEDIATE` transaction.
+    #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn consume_item_taking_pet_data(
         &mut self,
         character_id: i64,
@@ -6885,6 +6891,7 @@ impl WorldStore {
     /// remaining count reaches zero (matching `Database.updateItemAmount`).
     /// Atomically consumes `amount` of `self_id` across unequipped non-pet
     /// item stacks in a single SQLite transaction.
+    #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn consume_item_across_stacks(
         &mut self,
         character_id: i64,
@@ -6907,6 +6914,7 @@ impl WorldStore {
         Ok(freed)
     }
 
+    #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn consume_item(
         &mut self,
         character_id: i64,
@@ -11583,6 +11591,7 @@ impl WorldStore {
     }
 
     /// Atomically debits `amount` Adena from `character_id` (split-stack safe, `MAX_ADENA`-bounded).
+    #[must_use = "check the returned debit/mutation result; discarding it risks silent C4 economy dupes"]
     pub fn debit_character_adena_atomic(
         &mut self,
         character_id: i64,
