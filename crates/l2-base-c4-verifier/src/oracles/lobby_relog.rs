@@ -419,7 +419,7 @@ fn run_cooldown_relog_cycle_probe(
         ));
     }
     mage.logout_and_close(timeout)
-        .map_err(|e| format!("mage logout #1 failed: {e}"))?;
+        .map_err(|e| format!("mage logout 1 failed: {e}"))?;
 
     let db_cool_raw = read_char_cooldowns_ro(db_path, CHAR_MAGE)?;
     let db_cool_rows = parse_cooldown_rows(&db_cool_raw)?;
@@ -439,7 +439,7 @@ fn run_cooldown_relog_cycle_probe(
     let (mut mage2, _ui2) = login_and_read(game_port, ACCOUNT_MAGE, true, 200, timeout)?;
     let mage2_id = mage2
         .actor_id()
-        .ok_or_else(|| "missing actor_id for HeadlessChar2 relogin #1".to_string())?;
+        .ok_or_else(|| "missing actor_id for HeadlessChar2 relogin 1".to_string())?;
     let restored_pkt = mage2.wait_packet(0, timeout, |p| p.opcode == Some(0xc1))?;
     let restored_cool = decode_skill_cool_time(&restored_pkt.body)?;
     if !restored_cool.iter().any(|e| {
@@ -467,7 +467,7 @@ fn run_cooldown_relog_cycle_probe(
         ));
     }
     mage2.logout_and_close(timeout)
-        .map_err(|e| format!("mage logout #2 failed: {e}"))?;
+        .map_err(|e| format!("mage logout 2 failed: {e}"))?;
 
     // Wait past the persisted cooldown expiry, then verify expiry clears on relogin and recast works.
     let wait_ms = cd_row
@@ -479,7 +479,7 @@ fn run_cooldown_relog_cycle_probe(
     let (mut mage3, _ui3) = login_and_read(game_port, ACCOUNT_MAGE, true, 200, timeout)?;
     let mage3_id = mage3
         .actor_id()
-        .ok_or_else(|| "missing actor_id for HeadlessChar2 relogin #2".to_string())?;
+        .ok_or_else(|| "missing actor_id for HeadlessChar2 relogin 2".to_string())?;
     let post_cool_seq = mage3.next_seq();
     mage3.send_packet(PacketWriter::new(0x9d))?;
     let post_cool = decode_skill_cool_time(
@@ -500,7 +500,7 @@ fn run_cooldown_relog_cycle_probe(
         decode_magic_skill_use_header(&p.body) == Some((mage3_id, SELF_HEAL_SKILL_ID))
     })?;
     mage3.logout_and_close(timeout)
-        .map_err(|e| format!("mage logout #3 failed: {e}"))?;
+        .map_err(|e| format!("mage logout 3 failed: {e}"))?;
     Ok(format!(
         "cooldown 1216 persisted (dur={}ms), restored, blocked recast (0x25, no trailing 0x48), cleared after expiry, recast ok (0x48)",
         cd_row.duration_ms

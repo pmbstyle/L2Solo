@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 l2-c4-protocol = { path = "../l2-c4-protocol" }
+l2-quest-core = { path = "../l2-quest-core" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
