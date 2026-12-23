@@ -27,8 +27,8 @@ use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
 use serde_json::Value;
 
 use crate::oracles::{
-    open_db_readonly, oracle_base_ini_content, oracle_env, strip_rust_comments_strings_and_tests,
-    OracleConfig, OracleCtx, OracleModuleResult,
+    count_ident_occurrences, open_db_readonly, oracle_base_ini_content, oracle_env,
+    strip_rust_comments_strings_and_tests, OracleConfig, OracleCtx, OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{
@@ -334,7 +334,7 @@ fn teleport_and_appear(
         ));
     }
     client.pump(Duration::from_millis(450));
-    Ok(seq)
+    Ok(tp_pkt.seq.saturating_add(1))
 }
 
 fn audit_sa_weapon_catalog(config: &OracleConfig) -> Result<String, String> {
@@ -445,6 +445,9 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
         return Err("npc-strong-type-hp.json has 0 vectors".to_string());
     }
     let mut exec_n = 0usize;
+    let mut npc_checked = 0usize;
+    let mut source_cache: std::collections::BTreeMap<String, Vec<Value>> =
+        std::collections::BTreeMap::new();
     for v in &vecs {
         let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
@@ -452,38 +455,64 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
         if inp.get("sourceFiles").is_some() || inp.get("audit").is_some() {
             continue;
         }
-        let base = inp.get("baseMaxHp").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing baseMaxHp"))?;
-        let mul = inp.get("maxHpMul").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing maxHpMul"))?;
-        let add = inp.get("maxHpAdd").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing maxHpAdd"))?;
-        let eff = exp.get("effectiveMaxHp").and_then(Value::as_f64).ok_or_else(|| format!("{id}: missing effectiveMaxHp"))?;
-        let computed = (base * mul + add).max(1.0);
+        let base = inp
+            .get("baseMaxHp")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: missing baseMaxHp"))?;
+        let mul = inp
+            .get("maxHpMul")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: missing maxHpMul"))?;
+        let add = inp
+            .get("maxHpAdd")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: missing maxHpAdd"))?;
+        let eff = exp
+            .get("effectiveMaxHp")
+            .and_then(Value::as_f64)
+            .ok_or_else(|| format!("{id}: missing effectiveMaxHp"))?;
+        let data_base_hp = if let Some(self_id) = inp.get("selfId").and_then(Value::as_i64) {
+            let src_rel = inp
+                .get("npcSourcePath")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{id}: missing inputs.npcSourcePath"))?;
+            if !source_cache.contains_key(src_rel) {
+                let src_val = read_json_file(&config.repo_root.join(src_rel))?;
+                let arr = src_val
+                    .as_array()
+                    .or_else(|| src_val.get("npcs").and_then(Value::as_array))
+                    .ok_or_else(|| format!("{src_rel} must be a JSON array or object with 'npcs' array"))?
+                    .clone();
+                source_cache.insert(src_rel.to_string(), arr);
+            }
+            let found = source_cache
+                .get(src_rel)
+                .and_then(|arr| arr.iter().find(|m| m.get("selfId").and_then(Value::as_i64) == Some(self_id)))
+                .and_then(|m| {
+                    m.get("vitals")
+                        .and_then(|v| v.get("maxHp"))
+                        .or_else(|| m.get("maxHp"))
+                        .and_then(Value::as_f64)
+                })
+                .ok_or_else(|| format!("{id}: NPC {self_id} missing from {src_rel}"))?;
+            if (found - base).abs() > 0.5 {
+                return Err(format!("{id}: {src_rel} baseMaxHp={found} != vector baseMaxHp={base}"));
+            }
+            npc_checked += 1;
+            found
+        } else {
+            base
+        };
+        let computed = (data_base_hp * mul + add).round().max(1.0);
         if (computed - eff).abs() > 0.5 {
             return Err(format!("{id}: computed {computed} != expected {eff}"));
         }
         exec_n += 1;
     }
-    if exec_n == 0 {
-        return Err("0 executable npc.strong_type_max_hp vectors".to_string());
+    if exec_n == 0 || npc_checked == 0 {
+        return Err(format!("insufficient npc.strong_type_max_hp vectors checked (exec_n={exec_n} npc_checked={npc_checked})"));
     }
-    // Cross-check Blade Stakato (794) base HP against data/Npcs/c4_mobius_monsters.json.
-    let mobs_doc = read_json_file(&config.data_dir.join("Npcs").join("c4_mobius_monsters.json"))?;
-    let mobs = mobs_doc
-        .as_array()
-        .ok_or_else(|| "c4_mobius_monsters.json must be an array".to_string())?;
-    let base_hp = mobs
-        .iter()
-        .find(|m| m.get("selfId").and_then(Value::as_i64) == Some(i64::from(STRONG_MOB_ID)))
-        .and_then(|m| {
-            m.get("vitals")
-                .and_then(|v| v.get("maxHp"))
-                .or_else(|| m.get("maxHp"))
-                .and_then(Value::as_f64)
-        })
-        .ok_or_else(|| format!("Blade Stakato ({STRONG_MOB_ID}) missing from c4_mobius_monsters.json"))?;
-    if (base_hp - 1593.0).abs() > 0.5 {
-        return Err(format!("Blade Stakato ({STRONG_MOB_ID}) base maxHp={base_hp} != 1593"));
-    }
-    Ok(vecs.len())
+    Ok(exec_n)
 }
 
 fn damage_mods_from_json(val: &Value) -> Result<DamageModifierStats, String> {
@@ -971,20 +1000,6 @@ fn open_admin_panel(client: &mut C4WireClient, timeout: Duration) -> Result<(), 
     Ok(())
 }
 
-fn latest_status_attr(client: &C4WireClient, since_seq: u64, actor_id: i32, attr_id: i32) -> Option<u32> {
-    client
-        .packet_log()
-        .iter()
-        .rev()
-        .take_while(|p| p.seq >= since_seq)
-        .filter(|p| p.opcode == Some(0x0e))
-        .filter_map(|p| decode_status_update(&p.body).ok())
-        .filter(|su| su.object_id == actor_id)
-        .flat_map(|su| su.attrs)
-        .find(|&(k, _)| k == attr_id)
-        .map(|(_, v)| v)
-}
-
 fn latest_user_p_atk(client: &C4WireClient) -> Option<i32> {
     client
         .packet_log()
@@ -1308,11 +1323,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             );
             let skill_res = setup_res.and_then(|()| {
                 let mob2 = mob2_res?;
-                // Move right next to mob2 so Power Strike (melee range) never times out on a 1500-unit run.
-                killer.bypass(&format!("admin-teleport {} {} {}", mob2.x, mob2.y, mob2.z))?;
-                killer.pump(Duration::from_millis(200));
-                killer.send_packet(PacketWriter::new(0x30))?;
-                killer.pump(Duration::from_millis(200));
+                // Move right next to mob2 using strict TeleportToLocation (0x28) barrier.
+                teleport_and_appear(&mut killer, mob2.x, mob2.y, mob2.z, timeout)?;
                 select_target(&mut killer, mob2.object_id, mob2.x, mob2.y, mob2.z, timeout)?;
                 let seq_neg = killer.next_seq();
                 killer.skill_use(99_999, false, false)?;
@@ -1437,49 +1449,87 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let kid = killer_id.ok_or_else(|| "missing killer actor_id".to_string())?;
                 admin_shop_buy(&mut killer, "supply-soulshots", SOULSHOT_NG_ID, 20, timeout)?;
                 let shot_obj_id = query_item_obj_id_ro(&db_path, CHAR_KILLER, SOULSHOT_NG_ID)?;
-                let mob = wait_for_mob(&mut killer, GREMLIN_TEMPLATE_ID, true, &killed_ids, 2000.0, timeout)?;
-                killed_ids.insert(mob.object_id);
-                teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
-                select_target(&mut killer, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
-                let seq_bare = killer.next_seq();
-                killer.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
-                let bare_pkt = killer.wait_packet(seq_bare, timeout, |p| {
-                    decode_attack_header(&p.body).is_some_and(|(s, d, dmg, _)| s == kid && d == mob.object_id && dmg > 0)
+                // Collect a clean non-miss, non-crit, non-shield bare hit (flags & 0xe0 == 0).
+                let mut bare_hit = None;
+                let mut last_mob_died = false;
+                for attempt in 0..5 {
+                    let mob = wait_for_mob(&mut killer, GREMLIN_TEMPLATE_ID, true, &killed_ids, 2500.0, timeout)?;
+                    killed_ids.insert(mob.object_id);
+                    teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
+                    select_target(&mut killer, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+                    let seq_bare = killer.next_seq();
+                    killer.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+                    let pkt = killer.wait_packet(seq_bare, timeout, |p| {
+                        decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == kid && d == mob.object_id)
+                    })?;
+                    let (_, _, dmg, flags) = decode_attack_header(&pkt.body)
+                        .ok_or_else(|| "failed decoding bare Attack (0x05)".to_string())?;
+                    killer
+                        .wait_packet(seq_bare, Duration::from_secs(12), |p| {
+                            p.opcode == Some(0x06)
+                                && p.body.len() >= 5
+                                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob.object_id
+                        })
+                        .map_err(|e| format!("finish bare Gremlin {} (attempt {attempt}): {e}", mob.object_id))?;
+                    killer.pump(Duration::from_millis(120));
+                    last_mob_died = true;
+                    if dmg > 0 && (flags & 0xe0) == 0 && (flags & 0x10) == 0 {
+                        bare_hit = Some((dmg, flags));
+                        break;
+                    }
+                }
+                let (bare_dmg, bare_flags) = bare_hit.ok_or_else(|| {
+                    format!("could not observe a clean non-crit/non-miss/non-shield bare hit (died={last_mob_died})")
                 })?;
-                let (_, _, bare_dmg, bare_flags) = decode_attack_header(&bare_pkt.body)
-                    .ok_or_else(|| "failed decoding bare Attack (0x05)".to_string())?;
-                // Finish first Gremlin using the existing attack (`seq_bare`) so no redundant `kill_mob` races an already-dying target.
-                killer
-                    .wait_packet(seq_bare, Duration::from_secs(12), |p| {
-                        p.opcode == Some(0x06)
-                            && p.body.len() >= 5
-                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob.object_id
-                    })
-                    .map_err(|e| format!("finish bare Gremlin {}: {e}", mob.object_id))?;
-                killer.pump(Duration::from_millis(150));
-                // Charge soulshot NG (1835 -> skill 2039) and wait specifically for caster's SkillStarted (0x48).
-                let seq_charge = killer.next_seq();
-                killer.use_item(shot_obj_id)?;
-                killer
-                    .wait_packet(seq_charge, timeout, |p| {
-                        decode_skill_started_header(&p.body)
-                            == Some((kid, SOULSHOT_NG_SKILL_ID))
-                    })
-                    .map_err(|e| format!("Soulshot NG ({SOULSHOT_NG_ID}) did not emit SkillStarted (0x48, skill={SOULSHOT_NG_SKILL_ID}): {e}"))?;
-                let mob_ss = wait_for_mob(&mut killer, GREMLIN_TEMPLATE_ID, true, &killed_ids, 2500.0, timeout)?;
-                killed_ids.insert(mob_ss.object_id);
-                teleport_and_appear(&mut killer, mob_ss.x, mob_ss.y, mob_ss.z, timeout)?;
-                select_target(&mut killer, mob_ss.object_id, mob_ss.x, mob_ss.y, mob_ss.z, timeout)?;
-                let seq_ss = killer.next_seq();
-                killer.attack(mob_ss.object_id, mob_ss.x, mob_ss.y, mob_ss.z, false)?;
-                let ss_pkt = killer.wait_packet(seq_ss, timeout, |p| {
-                    decode_attack_header(&p.body).is_some_and(|(s, d, dmg, _)| s == kid && d == mob_ss.object_id && dmg > 0)
+                // Collect a clean non-miss, non-crit, non-shield Soulshot NG hit (re-charging if a swing misses).
+                let mut ss_hit = None;
+                for attempt in 0..5 {
+                    let seq_charge = killer.next_seq();
+                    killer.use_item(shot_obj_id)?;
+                    killer
+                        .wait_packet(seq_charge, timeout, |p| {
+                            decode_skill_started_header(&p.body) == Some((kid, SOULSHOT_NG_SKILL_ID))
+                        })
+                        .map_err(|e| format!("Soulshot NG ({SOULSHOT_NG_ID}) did not emit SkillStarted (0x48, skill={SOULSHOT_NG_SKILL_ID}): {e}"))?;
+                    let mob_ss = wait_for_mob(&mut killer, GREMLIN_TEMPLATE_ID, true, &killed_ids, 2500.0, timeout)?;
+                    killed_ids.insert(mob_ss.object_id);
+                    teleport_and_appear(&mut killer, mob_ss.x, mob_ss.y, mob_ss.z, timeout)?;
+                    select_target(&mut killer, mob_ss.object_id, mob_ss.x, mob_ss.y, mob_ss.z, timeout)?;
+                    let seq_ss = killer.next_seq();
+                    killer.attack(mob_ss.object_id, mob_ss.x, mob_ss.y, mob_ss.z, false)?;
+                    let ss_pkt = killer.wait_packet(seq_ss, timeout, |p| {
+                        decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == kid && d == mob_ss.object_id)
+                    })?;
+                    let (_, _, dmg, flags) = decode_attack_header(&ss_pkt.body)
+                        .ok_or_else(|| "failed decoding soulshot Attack (0x05)".to_string())?;
+                    killer
+                        .wait_packet(seq_ss, Duration::from_secs(12), |p| {
+                            p.opcode == Some(0x06)
+                                && p.body.len() >= 5
+                                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_ss.object_id
+                        })
+                        .map_err(|e| format!("finish ss Gremlin {} (attempt {attempt}): {e}", mob_ss.object_id))?;
+                    killer.pump(Duration::from_millis(120));
+                    if (flags & 0x80) != 0 {
+                        // Charged swing missed (which clears soulshot_loaded); retry with a fresh charge.
+                        continue;
+                    }
+                    if (flags & 0x10) == 0 {
+                        return Err(format!(
+                            "soulshot ({SOULSHOT_NG_ID}) hit lacked flag 0x10: bare={bare_dmg}(0x{bare_flags:02x}) ss={dmg}(0x{flags:02x})"
+                        ));
+                    }
+                    if (flags & 0x60) == 0 && dmg > 0 {
+                        ss_hit = Some((dmg, flags));
+                        break;
+                    }
+                }
+                let (ss_dmg, ss_flags) = ss_hit.ok_or_else(|| {
+                    "could not observe a clean non-crit/non-miss/non-shield soulshot hit in 5 attempts".to_string()
                 })?;
-                let (_, _, ss_dmg, ss_flags) = decode_attack_header(&ss_pkt.body)
-                    .ok_or_else(|| "failed decoding soulshot Attack (0x05)".to_string())?;
-                if (bare_flags & 0x10) != 0 || (ss_flags & 0x10) == 0 || ss_dmg <= bare_dmg {
+                if ss_dmg <= bare_dmg {
                     return Err(format!(
-                        "soulshot ({SOULSHOT_NG_ID}) multiplier/flag failed: bare_dmg={bare_dmg}(0x{bare_flags:02x}) ss_dmg={ss_dmg}(0x{ss_flags:02x})"
+                        "soulshot ({SOULSHOT_NG_ID}) did not increase damage over bare hit: bare_dmg={bare_dmg}(0x{bare_flags:02x}) ss_dmg={ss_dmg}(0x{ss_flags:02x})"
                     ));
                 }
                 Ok(format!(
@@ -1528,21 +1578,24 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             })
                     })
                     .map_err(|e| format!("did not take HP damage <= {hp_target}/{max_hp} from hostile mob {HOSTILE_MOB_ID}: {e}"))?;
-                // Disengage away so regen ticks are clean.
-                teleport_and_appear(&mut killer, -84_108, 244_604, -3_729, timeout)?;
-                let base_hp = latest_status_attr(&killer, seq_dmg, kid, ATTR_CUR_HP)
-                    .or_else(|| {
-                        latest_user_info(killer.packet_log())
-                            .and_then(|(_, h)| h.hp)
-                            .and_then(|v| u32::try_from(v).ok())
-                    })
-                    .ok_or_else(|| "missing HP before regen check".to_string())?;
+                // Disengage away and read post-teleport UserInfo (0x04) emitted after TeleportToLocation (0x28).
+                let seq_dis = teleport_and_appear(&mut killer, -84_108, 244_604, -3_729, timeout)?;
+                let base_ui_pkt = killer
+                    .packets_from(seq_dis)
+                    .filter(|p| p.opcode == Some(0x04))
+                    .last()
+                    .ok_or_else(|| "missing post-teleport UserInfo (0x04) before regen check".to_string())?;
+                let base_hp_i32 = decode_user_info(&base_ui_pkt.body)
+                    .map_err(|e| format!("decode post-teleport UserInfo: {e:?}"))?
+                    .hp;
+                let base_hp = u32::try_from(base_hp_i32)
+                    .map_err(|_| format!("negative post-teleport HP: {base_hp_i32}"))?;
                 if base_hp == 0 || base_hp >= max_hp {
                     return Err(format!(
                         "killer HP invalid for regen check ({base_hp}/{max_hp}) after hostile mob hit"
                     ));
                 }
-                // 12s windows span 4 full 3s regen ticks: worst-case phase jitter (5*1.1=5.5 vs 4*1.5=6.0) cannot invert sit > stand.
+                // Equal 12s windows over continuous HotWorldEngine::step_vitals integration cleanly separate 1.1x stand vs 1.5x sit.
                 killer.pump(Duration::from_millis(12_000));
                 let seq_sit = killer.next_seq();
                 send_change_wait_type(&mut killer, 0)?;
@@ -1671,9 +1724,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let seq_eq = killer.next_seq();
                 killer.use_item(sa_obj_id)?;
                 killer.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x1b))?;
-                killer.pump(Duration::from_millis(120));
+                let ui_sa_pkt = killer.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x04))?;
                 let eq_ids = latest_equipped_ids(&killer)?;
-                let patk_now = latest_user_p_atk(&killer).unwrap_or(0);
+                let patk_now = decode_user_info(&ui_sa_pkt.body)
+                    .map_err(|e| format!("decode post-equip UserInfo: {e:?}"))?
+                    .p_atk;
                 if !eq_ids.contains(&SA_BASALT_HP_DRAIN_ID) || patk_now <= before_patk {
                     return Err(format!(
                         "SA weapon {SA_BASALT_HP_DRAIN_ID} equip failed: eq_ids={eq_ids:?} pAtk={before_patk}->{patk_now}"
@@ -1688,10 +1743,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &fs::read_to_string(gs_dir.join("skills.rs"))
                         .map_err(|e| format!("Failed reading skills.rs: {e}"))?,
                 );
-                let has_oncrit = combat_clean.contains("oncrit") || combat_clean.contains("on_crit");
-                let has_oncast = skills_clean.contains("oncast") || skills_clean.contains("on_cast");
-                let has_cheap = skills_clean.contains("cheap_shot") || skills_clean.contains("cheapShot");
-                let has_miser = combat_clean.contains("miser");
+                let has_oncrit = count_ident_occurrences(&combat_clean, "oncrit") > 0
+                    || count_ident_occurrences(&combat_clean, "on_crit") > 0;
+                let has_oncast = count_ident_occurrences(&skills_clean, "oncast") > 0
+                    || count_ident_occurrences(&skills_clean, "on_cast") > 0;
+                let has_cheap = count_ident_occurrences(&skills_clean, "cheap_shot") > 0
+                    || count_ident_occurrences(&skills_clean, "cheapShot") > 0;
+                let has_miser = count_ident_occurrences(&combat_clean, "miser") > 0;
                 if !(has_oncrit && has_oncast && has_cheap && has_miser) {
                     return Err(format!(
                         "{audit_msg}; passive equip {SA_BASALT_HP_DRAIN_ID} ok (pAtk={before_patk}->{patk_now}), active SA proc wiring missing (oncrit={has_oncrit} oncast={has_oncast} cheap_shot={has_cheap} miser={has_miser})"
@@ -1782,7 +1840,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // 4h. geodata.los (real l2-geodata-core barrier check + live Gludin door 17220001 check)
+            // 4h. geodata.los (real l2-geodata-core barrier vectors + live Gludin door 17220001 check;
+            // fails honestly whenever live terrain geodata is disabled so DoorInfo alone can never false-green geodata.los)
             let geo_res: Result<String, String> = (|| {
                 let goe_n = audit_goe_barrier_vectors(&vectors_dir, &config.data_dir)?;
                 let doors_n = doors_catalog_res.as_ref().map_err(Clone::clone)?;
@@ -1797,13 +1856,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .packets_from(seq_door)
                     .any(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIN_DOOR_ID));
                 let has_geodata = false; // oracle_env() strips L2NODE_GEODATA_DIR from the isolated server process.
-                if !door_seen {
+                if !has_geodata || !door_seen {
                     return Err(format!(
-                        "Gludin door {GLUDIN_DOOR_ID} not emitted via DoorInfo (0x4c) in live AoI (geodata_env={has_geodata}, doors_catalog={doors_n}, goe_core_vecs={goe_n})"
+                        "geodata.los not verified live: geodata_env={has_geodata}, door_{GLUDIN_DOOR_ID}_0x4c={door_seen} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
                     ));
                 }
                 Ok(format!(
-                    "DoorInfo (0x4c) exposed door {GLUDIN_DOOR_ID} live (geodata_env={has_geodata}, doors={doors_n}, goe_core_vecs={goe_n})"
+                    "geodata_env={has_geodata} DoorInfo(0x4c) door={GLUDIN_DOOR_ID} (doors={doors_n}, goe_core_vecs={goe_n})"
                 ))
             })();
             match geo_res {
@@ -1889,6 +1948,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .map_err(|e| format!("teleport to mob {HOSTILE_MOB_ID}: {e}"))?;
                 let h_mob = wait_for_mob(&mut killer, HOSTILE_MOB_ID, true, &killed_ids, 2500.0, timeout)?;
                 let seq_die = killer.next_seq();
+                // Teleport directly onto hostile mob 12 (distance 0 < aggro range 500) without attacking,
+                // so the equipped S-grade hammer never kills the mob before the player dies.
+                teleport_and_appear(&mut killer, h_mob.x, h_mob.y, h_mob.z, timeout)
+                    .map_err(|e| format!("teleport to h_mob {}: {e}", h_mob.object_id))?;
                 // Wait for hostile NPC (12) to actually kill our level-5 player (Die 0x06 on kid).
                 killer
                     .wait_packet(seq_die, Duration::from_secs(30), |p| {
@@ -1897,6 +1960,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == kid
                     })
                     .map_err(|e| format!("hostile mob {HOSTILE_MOB_ID} (obj={}) did not kill level-5 player {kid}: {e}", h_mob.object_id))?;
+                killer.pump(Duration::from_millis(200));
                 let dropped = killer.packets_from(seq_die).any(|p| p.opcode == Some(0x0c));
                 let death_clean = strip_rust_comments_strings_and_tests(
                     &fs::read_to_string(
