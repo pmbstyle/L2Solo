@@ -1243,8 +1243,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let buff_send = client
         .say(".admin", 0, None)
         .and_then(|()| {
-            let _ = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x0f))?;
-            let _ = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x25))?;
+            let html_pkt = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x0f))?;
+            let _ = client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
             let s_buff = client.next_seq();
             client.bypass("admin-full-buff")?;
             let _ = client.wait_packet(s_buff, timeout, |p| p.opcode == Some(0x7f))?;

@@ -736,9 +736,16 @@ fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), 
     Ok((executed, diffs))
 }
 
-fn check_q402_reward_execution(coins: i64, exp_exp: i64, exp_sp: i64, diffs: &mut Vec<String>) {
+fn check_q402_reward_execution(
+    vid: &str,
+    coins: i64,
+    exp_exp: i64,
+    exp_sp: i64,
+    expected_items: Option<&[(i32, i64)]>,
+    diffs: &mut Vec<String>,
+) {
     if !(3..=6).contains(&coins) {
-        diffs.push(format!("q402_invalid_coin_count={coins}"));
+        diffs.push(format!("{vid}: q402_invalid_coin_count={coins}"));
         return;
     }
     let mut ctx = ScriptedContext {
@@ -760,23 +767,68 @@ fn check_q402_reward_execution(coins: i64, exp_exp: i64, exp_sp: i64, diffs: &mu
     }
     let mut rng = || 0.0;
     let out = scripted::on_event(402, &ctx, "finish", &mut rng);
-    let mut got_exp_sp = None;
-    let mut got_adena = 0i64;
-    let mut got_sword = false;
-    for act in &out.actions {
-        match act {
-            QuestAction::RewardExpSp { exp, sp } => got_exp_sp = Some((*exp, *sp)),
-            QuestAction::RewardAdena(a) => got_adena = got_adena.saturating_add(*a),
-            QuestAction::GiveItem { item_id: 1161, amount: 1 } => got_sword = true,
-            _ => {}
+    let (got_exp, got_sp, got_adena, mut got_items) = extract_scripted_reward(&out);
+    if got_exp != exp_exp || got_sp != exp_sp || got_adena != 0 {
+        diffs.push(format!(
+            "{vid}: q402_{coins}coins_reward=({got_exp},{got_sp},adena={got_adena})/({exp_exp},{exp_sp},adena=0)"
+        ));
+    }
+    if let Some(exp_items) = expected_items {
+        got_items.sort_unstable();
+        let mut want = exp_items.to_vec();
+        want.sort_unstable();
+        if got_items != want {
+            diffs.push(format!(
+                "{vid}: q402_{coins}coins_items_mismatch got={got_items:?} expected={want:?}"
+            ));
         }
     }
-    if got_exp_sp != Some((exp_exp, exp_sp)) || got_adena != 0 {
-        diffs.push(format!("q402_{coins}coins_reward=({got_exp_sp:?},adena={got_adena})/({exp_exp},{exp_sp},adena=0)"));
+}
+
+fn parse_expected_reward_items(vid: &str, expected: &Value) -> Result<Option<Vec<(i32, i64)>>, String> {
+    if let Some(arr) = expected.get("items").and_then(Value::as_array) {
+        let mut out = Vec::with_capacity(arr.len());
+        for it in arr {
+            let id = i32::try_from(
+                it.get("id")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{vid}: item missing id"))?,
+            )
+            .map_err(|_| format!("{vid}: item id overflow"))?;
+            let count = it
+                .get("count")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: item missing count"))?;
+            out.push((id, count));
+        }
+        return Ok(Some(out));
     }
-    if !got_sword {
-        diffs.push(format!("q402_{coins}coins_missing_sword_1161"));
+    if let Some(arr) = expected.get("itemIds").and_then(Value::as_array) {
+        let mut out = Vec::with_capacity(arr.len());
+        for raw in arr {
+            let raw_id = raw
+                .as_i64()
+                .ok_or_else(|| format!("{vid}: itemIds entry not int: {raw}"))?;
+            let id = i32::try_from(raw_id)
+                .map_err(|_| format!("{vid}: itemIds entry out of i32: {raw_id}"))?;
+            out.push((id, 1));
+        }
+        return Ok(Some(out));
     }
+    Ok(None)
+}
+
+fn strip_expected_mark(
+    vid: &str,
+    items: Vec<(i32, i64)>,
+    mark_id: i32,
+    diffs: &mut Vec<String>,
+) -> Vec<(i32, i64)> {
+    let mark_entries: Vec<(i32, i64)> = items.iter().copied().filter(|&(id, _)| id == mark_id).collect();
+    if mark_entries != [(mark_id, 1)] {
+        diffs.push(format!("{vid}: mark_{mark_id}_mismatch got={mark_entries:?} expected=[({mark_id}, 1)]"));
+    }
+    items.into_iter().filter(|&(id, _)| id != mark_id).collect()
 }
 
 fn extract_scripted_reward(out: &scripted::ScriptedOutcome) -> (i64, i64, i64, Vec<(i32, i64)>) {
@@ -954,28 +1006,28 @@ fn verify_authored_quest_reward(
             let ctx = empty_second_prof_ctx(14, 7106, &[(2672, 1)]);
             let out = second_prof::on_event(213, &ctx, "handin", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 2673).collect();
+            let non_mark = strip_expected_mark(vid, items, 2673, diffs);
             check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (215, _) => {
             let ctx = empty_second_prof_ctx(17, 7648, &[(2722, 1)]);
             let out = second_prof::on_event(215, &ctx, "handin", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 2721).collect();
+            let non_mark = strip_expected_mark(vid, items, 2721, diffs);
             check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (216, Some("alternate")) => {
             let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
             let out = second_prof::on_event(216, &ctx, "virtues", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 3119).collect();
+            let non_mark = strip_expected_mark(vid, items, 3119, diffs);
             check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (216, _) => {
             let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
             let out = second_prof::on_event(216, &ctx, "bribes", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 3119).collect();
+            let non_mark = strip_expected_mark(vid, items, 3119, diffs);
             check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (303, _) => {
@@ -1003,8 +1055,9 @@ fn verify_authored_quest_reward(
                 .get("spMax")
                 .and_then(Value::as_i64)
                 .ok_or_else(|| format!("{vid}: missing expected.spMax"))?;
-            check_q402_reward_execution(3, exp_exp, exp_sp, diffs);
-            check_q402_reward_execution(6, exp_exp, exp_sp_max, diffs);
+            let exp_items = parse_expected_reward_items(vid, expected)?;
+            check_q402_reward_execution(vid, 3, exp_exp, exp_sp, exp_items.as_deref(), diffs);
+            check_q402_reward_execution(vid, 6, exp_exp, exp_sp_max, exp_items.as_deref(), diffs);
         }
         (1002, _) | (1003, _) => {
             let ch = forest_watch::CHAPTERS
@@ -2239,7 +2292,8 @@ fn audit_static_town_and_quest_vectors(
                             .get("sp")
                             .and_then(Value::as_i64)
                             .ok_or_else(|| format!("{vid}: missing expected.sp"))?;
-                        check_q402_reward_execution(coins, exp_exp, exp_sp, &mut diffs);
+                        let exp_items = parse_expected_reward_items(vid, expected)?;
+                        check_q402_reward_execution(vid, coins, exp_exp, exp_sp, exp_items.as_deref(), &mut diffs);
                     } else if vid == "first-profession-family" {
                         let q_arr = inputs
                             .get("quests")
@@ -2279,8 +2333,9 @@ fn audit_static_town_and_quest_vectors(
                             .get("q402SpMax")
                             .and_then(Value::as_i64)
                             .ok_or_else(|| format!("{vid}: missing q402SpMax"))?;
-                        check_q402_reward_execution(3, q402_exp, q402_sp_base, &mut diffs);
-                        check_q402_reward_execution(6, q402_exp, q402_sp_max, &mut diffs);
+                        let exp_items = parse_expected_reward_items(vid, expected)?;
+                        check_q402_reward_execution(vid, 3, q402_exp, q402_sp_base, exp_items.as_deref(), &mut diffs);
+                        check_q402_reward_execution(vid, 6, q402_exp, q402_sp_max, exp_items.as_deref(), &mut diffs);
                     } else if let Some(qid) = inputs.get("questId").and_then(Value::as_i64).and_then(|x| i32::try_from(x).ok()) {
                         let branch = inputs.get("branch").and_then(Value::as_str);
                         verify_authored_quest_reward(vid, qid, branch, expected, &mut diffs)?;
