@@ -1132,6 +1132,70 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `DropItem (0x12)`.
+    pub fn drop_item(
+        &mut self,
+        object_id: i32,
+        count: i32,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x12);
+        w.write_d(object_id)
+            .write_d(count)
+            .write_d(loc_x)
+            .write_d(loc_y)
+            .write_d(loc_z);
+        self.send_packet(w)
+    }
+
+    /// Sends `SetPrivateStoreListSell (0x74)`.
+    /// Each row is `(object_id, count, price)`.
+    pub fn set_private_store_list_sell(
+        &mut self,
+        package_sale: bool,
+        rows: &[(i32, i32, i32)],
+    ) -> Result<(), String> {
+        let count = i32::try_from(rows.len())
+            .map_err(|_| format!("private store sell row count overflow: {}", rows.len()))?;
+        let mut w = PacketWriter::new(0x74);
+        w.write_d(i32::from(package_sale)).write_d(count);
+        for &(oid, qty, price) in rows {
+            w.write_d(oid).write_d(qty).write_d(price);
+        }
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestPrivateStoreBuy (0x79)`.
+    /// Each row is `(object_id, amount, price)`.
+    pub fn private_store_buy(
+        &mut self,
+        merchant_id: i32,
+        rows: &[(i32, i32, i32)],
+    ) -> Result<(), String> {
+        let count = i32::try_from(rows.len())
+            .map_err(|_| format!("private store buy row count overflow: {}", rows.len()))?;
+        let mut w = PacketWriter::new(0x79);
+        w.write_d(merchant_id).write_d(count);
+        for &(oid, amount, price) in rows {
+            w.write_d(oid).write_d(amount).write_d(price);
+        }
+        self.send_packet(w)
+    }
+
+    /// Sends `ClanWarDeclare (0x4d)` without 8-byte block padding or checksum to match server's exact-length `decode_clan_war_name`.
+    pub fn clan_war_declare(&mut self, target_clan_name: &str) -> Result<(), String> {
+        self.send_raw(&encode_clan_war_declare_raw(target_clan_name))
+    }
+
+    /// Sends `RecipeBookOpen (0xac)` (`0` = dwarven, `1` = common).
+    pub fn recipe_book_open(&mut self, book_type: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xac);
+        w.write_d(book_type);
+        self.send_packet(w)
+    }
+
     /// Best-effort graceful `Logout (0x09)` and socket close.
     pub fn logout_graceful(&mut self, timeout: Duration) {
         if self.actor_id.is_some() {
@@ -2317,6 +2381,83 @@ pub fn decode_abnormal_status_entries(buf: &[u8]) -> Result<Vec<(i32, i16, i32)>
     Ok(entries)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnItemPacket {
+    pub object_id: i32,
+    pub item_id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub stackable: bool,
+    pub amount: i32,
+}
+
+/// Encodes unpadded `ClanWarDeclare (0x4d)` matching the server's exact-length `decode_clan_war_name`.
+fn encode_clan_war_declare_raw(target_clan_name: &str) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(1 + (target_clan_name.len() + 1) * 2);
+    raw.push(0x4d);
+    for cu in target_clan_name.encode_utf16() {
+        raw.extend_from_slice(&cu.to_le_bytes());
+    }
+    raw.extend_from_slice(&[0x00, 0x00]);
+    raw
+}
+
+/// Decodes `SpawnItem` (`0x0b`).
+pub fn decode_spawn_item(buf: &[u8]) -> Result<SpawnItemPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x0b)?;
+    let object_id = r.read_d()?;
+    let item_id = r.read_d()?;
+    let x = r.read_d()?;
+    let y = r.read_d()?;
+    let z = r.read_d()?;
+    let stackable = r.read_d()? != 0;
+    let amount = r.read_d()?;
+    let _unk = r.read_d()?;
+    Ok(SpawnItemPacket {
+        object_id,
+        item_id,
+        x,
+        y,
+        z,
+        stackable,
+        amount,
+    })
+}
+
+/// Decodes `DeleteObject` (`0x12`) object ID.
+pub fn decode_delete_object_id(buf: &[u8]) -> Result<i32, DecodeError> {
+    let mut r = begin_decode(buf, 0x12)?;
+    Ok(r.read_d()?)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartySpelledPacket {
+    pub summon: i32,
+    pub object_id: i32,
+    pub entries: Vec<(i32, i16, i32)>,
+}
+
+/// Decodes `PartySpelled` (`0xee`).
+pub fn decode_party_spelled(buf: &[u8]) -> Result<PartySpelledPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xee)?;
+    let summon = r.read_d()?;
+    let object_id = r.read_d()?;
+    let count = checked_count(r.read_d()?, "party_spelled.entries", r.remaining(), 10)?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        let skill_id = r.read_d()?;
+        let level = r.read_h()?;
+        let duration = r.read_d()?;
+        entries.push((skill_id, level, duration));
+    }
+    Ok(PartySpelledPacket {
+        summon,
+        object_id,
+        entries,
+    })
+}
+
 /// Checks if a packet is `ExStorageMaxCount` (`0xfe 0x2e`).
 pub fn is_ex_storage_max_count(pkt: &LoggedPacket) -> bool {
     pkt.body.len() >= 3 && pkt.body[0] == 0xfe && u16::from_le_bytes([pkt.body[1], pkt.body[2]]) == 0x2e
@@ -2501,5 +2642,66 @@ mod tests {
         );
         // 1 (opcode) + 2 (count) + 10 (entry) = 13 bytes; 12 bytes must fail bounds check.
         assert!(decode_abnormal_status_entries(&bytes[..12]).is_err());
+    }
+
+    #[test]
+    fn decode_spawn_item_delete_object_and_party_spelled_validate_bounds() {
+        let mut sw = PacketWriter::new(0x0b);
+        sw.write_d(9001)
+            .write_d(1835)
+            .write_d(100)
+            .write_d(200)
+            .write_d(-300)
+            .write_d(1)
+            .write_d(5)
+            .write_d(0);
+        let sp = sw.finish(false);
+        assert_eq!(
+            decode_spawn_item(&sp).expect("valid 0x0b"),
+            SpawnItemPacket {
+                object_id: 9001,
+                item_id: 1835,
+                x: 100,
+                y: 200,
+                z: -300,
+                stackable: true,
+                amount: 5,
+            }
+        );
+        assert!(decode_spawn_item(&sp[..20]).is_err());
+
+        let mut dw = PacketWriter::new(0x12);
+        dw.write_d(9001);
+        let dp = dw.finish(false);
+        assert_eq!(decode_delete_object_id(&dp).expect("valid 0x12"), 9001);
+        assert!(decode_delete_object_id(&dp[..4]).is_err());
+
+        let mut pw = PacketWriter::new(0xee);
+        pw.write_d(0)
+            .write_d(42)
+            .write_d(1)
+            .write_d(1040)
+            .write_h(1)
+            .write_d(1200);
+        let pp = pw.finish(false);
+        assert_eq!(
+            decode_party_spelled(&pp).expect("valid 0xee"),
+            PartySpelledPacket {
+                summon: 0,
+                object_id: 42,
+                entries: vec![(1040, 1, 1200)],
+            }
+        );
+        // 1 + 12 + 10 = 23 bytes; 22 bytes must fail bounds check.
+        assert!(decode_party_spelled(&pp[..22]).is_err());
+
+        // Verify unpadded ClanWarDeclare (0x4d) frame length matches server exact-length decoder contract.
+        let raw = encode_clan_war_declare_raw("HeadlessClan2");
+        assert_eq!(raw.len(), 1 + ("HeadlessClan2".len() + 1) * 2);
+        assert_eq!(raw[0], 0x4d);
+        assert_eq!(
+            l2_c4_protocol::game_requests::decode_clan_war_name(&raw).unwrap(),
+            Some("HeadlessClan2".to_string())
+        );
     }
 }

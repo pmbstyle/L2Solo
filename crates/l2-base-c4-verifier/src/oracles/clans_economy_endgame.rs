@@ -5,22 +5,67 @@
 //!
 //! Zero SQL outcome seeding. Opens SQLite strictly read-only.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_c4_protocol::wire::PacketWriter;
+use l2_clan_core::clan_hall::{
+    clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_function_fee,
+    evaluate_clan_hall_function_set, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
+};
+use l2_clan_core::clan_rules_ext::{
+    C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_DAYS,
+    C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_TIMEOUT_MS, C4_WAR_TIMEOUT_SEC,
+    PRE_CUTOVER_JS_AUTO_EXPIRY,
+};
+use l2_clan_core::lifecycle::{
+    check_clan_level_up, clan_war_relation_bits, evaluate_alliance_cooldowns,
+    evaluate_alliance_formation, ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+    ALLIANCE_CREATION_MIN_CLAN_LEVEL, ALLIANCE_OUST_DISMISS_PENALTY_HOURS, MAX_ALLIANCE_CLANS,
+};
+use l2_cold_world_core::rewards::{
+    drop_instance_plan, scatter_drop_point, should_roll_corpse_rewards, DropScatterOrder,
+};
+use l2_items_core::npc_shop_buy_lists::fetch_for_npc;
+use l2_items_core::shop_rules::{resolve_npc_price, resolve_shop_base_price, scale_npc_price};
+use l2_party_core::command_channel::cc_reward_scope;
+use l2_party_core::roster::{
+    evaluate_party_accept, evaluate_party_invite, is_party_invite_expired, party_chat_delivery,
+    DismissOutcome, LeaveOutcome, OustOutcome, PartyRoster,
+};
+use l2_party_core::shares::{
+    bonus_index, low_level_count, party_bonus_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
+    PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
+};
+use l2_siege_core::manor::{
+    evaluate_manor_reserve, evaluate_manor_settlement, evaluate_manor_tick, evaluate_manor_trade,
+    evaluate_manor_turnover, is_manor_config_window_open, ManorTradeInput,
+    MANOR_CROSS_TERRITORY_FEE_PCT, MANOR_MATURE_TRANSFER_PCT,
+};
+use l2_siege_core::rules::{
+    check_hq_placement, check_seal_of_ruler, classify_siege_skill, evaluate_artifact_capture,
+};
+use l2_siege_core::tax::{
+    display_price, distribute_tax, purchase_charge, quote_changed, residence_reporter_split,
+    shop_tax_quote, tax_limit_pct, tax_quote, CastleFinance,
+};
 use serde_json::Value;
 
 use crate::oracles::{
-    open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
-    OracleModuleResult,
+    layer1_server_uses_crate_symbols, open_db_readonly, oracle_base_ini_content, oracle_env,
+    OracleConfig, OracleCtx, OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
-use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
+use crate::smokes::{
+    dist_2d, ensure_char, kill_mob, login_and_read, select_target, wait_for_mob,
+};
 use crate::wire_client::{
-    decode_join_party, decode_npc_html_message, decode_npc_info_header, decode_trade_done,
-    C4WireClient,
+    decode_abnormal_status_entries, decode_delete_object_id, decode_join_party,
+    decode_npc_html_message, decode_npc_info_header, decode_party_small_window_all,
+    decode_party_spelled, decode_skills_list, decode_spawn_item, decode_speak,
+    decode_teleport_to_location, decode_trade_done, decode_user_info, C4WireClient,
 };
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -39,10 +84,25 @@ const WAREHOUSE_WILFORD_ID: i32 = 7005;
 const WAREHOUSE_SPOT: (i32, i32, i32) = (-81_512, 243_424, -3_720);
 const GLUDIO_HERALD_ID: i32 = 12_253;
 const HERALD_SPOT: (i32, i32, i32) = (-15_144, 116_712, -3_216);
+const GIRAN_GROCERY_HELVETIA_ID: i32 = 7081;
+const GIRAN_GROCERY_SPOT: (i32, i32, i32) = (80_518, 147_922, -3_506);
+const GODDARD_MANOR_MANAGER_ID: i32 = 8402;
+const GODDARD_MANOR_SPOT: (i32, i32, i32) = (145_704, -57_104, -2_976);
+const TI_GRAND_MASTER_BITZ_ID: i32 = 7026;
+const TI_GRAND_MASTER_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+const GIRAN_AUCTIONEER_ID: i32 = 7767;
+const GIRAN_AUCTIONEER_SPOT: (i32, i32, i32) = (81_424, 149_728, -3_464);
+const GIRAN_RENDEZVOUS: (i32, i32, i32) = (83_400, 147_943, -3_404);
+const GREMLIN_TEMPLATE_ID: i32 = 5198;
+const SOULSHOT_NG_ID: i32 = 1835;
+const ADENA_ITEM_ID: i32 = 57;
 const ENCHANT_RESULT_SUCCESS: i32 = 0;
 const ENCHANT_RESULT_CANCEL_OR_FAIL: i32 = 2;
 const SWORD_OF_REVOLUTION_ID: i32 = 129;
 const ENCHANT_WEAPON_D_ID: i32 = 955;
+const TEST_CLAN_1: &str = "HeadlessClan1";
+const TEST_CLAN_2: &str = "HeadlessClan2";
+const TEST_ALLY_1: &str = "HeadlessAlly1";
 
 fn send_purchase(client: &mut C4WireClient, list_id: i32, self_id: i32, amount: i32) -> Result<(), String> {
     // `decode_purchase` enforces an exact 9 + count*8 (17) byte body; do not 4-byte-pad via PacketWriter::finish.
@@ -55,7 +115,33 @@ fn send_purchase(client: &mut C4WireClient, list_id: i32, self_id: i32, amount: 
     client.send_raw(&buy)
 }
 
-fn decode_purchase_list_ids(body: &[u8]) -> Result<(i32, Vec<i32>), String> {
+fn decode_private_store_list_sell_qty(body: &[u8], expected_obj_id: i32) -> Result<Option<u32>, String> {
+    if body.len() < 17 || body[0] != 0x9b {
+        return Err(format!("invalid PrivateStoreListSell (0x9b) len={}", body.len()));
+    }
+    let count = i32::from_le_bytes([body[13], body[14], body[15], body[16]]);
+    let count_u = usize::try_from(count)
+        .map_err(|_| format!("negative PrivateStoreListSell count: {count}"))?;
+    let need = count_u
+        .checked_mul(34)
+        .and_then(|n| 17usize.checked_add(n))
+        .ok_or_else(|| format!("PrivateStoreListSell overflow for count={count_u}"))?;
+    if need > body.len() {
+        return Err(format!("truncated PrivateStoreListSell: need {need} got {}", body.len()));
+    }
+    for i in 0..count_u {
+        let off = 17 + i * 34;
+        // encode_private_store_list_sell row layout: [class2, object_id, self_id, qty, ...]
+        let oid = i32::from_le_bytes([body[off + 4], body[off + 5], body[off + 6], body[off + 7]]);
+        if oid == expected_obj_id {
+            let qty = u32::from_le_bytes([body[off + 12], body[off + 13], body[off + 14], body[off + 15]]);
+            return Ok(Some(qty));
+        }
+    }
+    Ok(None)
+}
+
+fn decode_purchase_list_entries(body: &[u8]) -> Result<(i32, Vec<(i32, i64)>), String> {
     if body.len() < 11 || body[0] != 0x11 {
         return Err(format!("invalid PurchaseList (0x11) frame len={}", body.len()));
     }
@@ -74,13 +160,24 @@ fn decode_purchase_list_ids(body: &[u8]) -> Result<(i32, Vec<i32>), String> {
             body.len()
         ));
     }
-    let mut ids = Vec::with_capacity(count);
+    let mut entries = Vec::with_capacity(count);
     for i in 0..count {
         let off = 11 + i * 32;
         let self_id = i32::from_le_bytes([body[off + 6], body[off + 7], body[off + 8], body[off + 9]]);
-        ids.push(self_id);
+        let price = i64::from(u32::from_le_bytes([
+            body[off + 28],
+            body[off + 29],
+            body[off + 30],
+            body[off + 31],
+        ]));
+        entries.push((self_id, price));
     }
-    Ok((list_id, ids))
+    Ok((list_id, entries))
+}
+
+fn decode_purchase_list_ids(body: &[u8]) -> Result<(i32, Vec<i32>), String> {
+    let (list_id, entries) = decode_purchase_list_entries(body)?;
+    Ok((list_id, entries.into_iter().map(|(id, _)| id).collect()))
 }
 
 fn query_item_obj_id_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i32, String> {
@@ -206,14 +303,1580 @@ fn teleport_and_appear(
     x: i32,
     y: i32,
     z: i32,
-    settle_ms: u64,
+    timeout: Duration,
 ) -> Result<u64, String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| "missing actor_id() before teleport".to_string())?;
     let seq = client.next_seq();
     client.bypass(&format!("admin-teleport {x} {y} {z}"))?;
-    client.pump(Duration::from_millis(250));
-    send_opcode_only(client, 0x30)?;
-    client.pump(Duration::from_millis(settle_ms));
-    Ok(seq)
+    let tp_pkt = client.wait_packet(seq, timeout, |p| {
+        p.opcode == Some(0x28)
+            && decode_teleport_to_location(&p.body).is_ok_and(|tp| tp.target_id == actor_id)
+    })?;
+    let tp = decode_teleport_to_location(&tp_pkt.body)
+        .map_err(|e| format!("decode TeleportToLocation (0x28): {e:?}"))?;
+    if dist_2d(tp.x, tp.y, x, y) > 50.0 {
+        return Err(format!(
+            "teleport destination mismatch: got ({},{},{}) expected ({x},{y},{z})",
+            tp.x, tp.y, tp.z
+        ));
+    }
+    client.pump(Duration::from_millis(450));
+    Ok(tp_pkt.seq.saturating_add(1))
+}
+
+fn read_json_file(path: &Path) -> Result<Value, String> {
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Failed parsing {}: {e}", path.display()))
+}
+
+fn rule_vectors(doc: &Value, rule_id: &str) -> Result<Vec<Value>, String> {
+    let arr = doc
+        .get("vectors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "vector doc missing 'vectors' array".to_string())?;
+    Ok(arr
+        .iter()
+        .filter(|v| v.get("ruleId").and_then(Value::as_str) == Some(rule_id))
+        .cloned()
+        .collect())
+}
+
+fn query_item_amount_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    let char_id: i64 = conn
+        .query_row(
+            "SELECT id FROM characters WHERE name = ?1",
+            rusqlite::params![char_name],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("read-only lookup char '{char_name}': {e}"))?;
+    let total: Option<i64> = conn
+        .query_row(
+            "SELECT SUM(amount) FROM items WHERE characterId = ?1 AND selfId = ?2",
+            rusqlite::params![char_id, self_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("read-only sum item selfId={self_id}: {e}"))?;
+    Ok(total.unwrap_or(0))
+}
+
+fn query_clan_row_ro(db_path: &Path, clan_name: &str) -> Result<Option<(i64, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let res = conn.query_row(
+        "SELECT id, level, allyId FROM clans WHERE name = ?1",
+        rusqlite::params![clan_name],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    );
+    match res {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read-only lookup clan '{clan_name}': {e}")),
+    }
+}
+
+fn count_clan_wars_ro(db_path: &Path, attacker_clan_id: i64, defender_clan_id: i64) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2",
+        rusqlite::params![attacker_clan_id, defender_clan_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only count clan_wars: {e}"))
+}
+
+fn read_char_exp_sp_ro(db_path: &Path, char_name: &str) -> Result<(i64, i64), String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT exp, sp FROM characters WHERE name = ?1",
+        rusqlite::params![char_name],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .map_err(|e| format!("read-only exp/sp '{char_name}': {e}"))
+}
+
+fn count_manor_rows_ro(db_path: &Path, table: &str, castle_id: i64) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    let sql = match table {
+        "castle_manor_production" => {
+            "SELECT COUNT(*) FROM castle_manor_production WHERE castleId = ?1 AND period = 0"
+        }
+        "castle_manor_procure" => {
+            "SELECT COUNT(*) FROM castle_manor_procure WHERE castleId = ?1 AND period = 0"
+        }
+        other => return Err(format!("disallowed manor table name: {other}")),
+    };
+    conn.query_row(sql, rusqlite::params![castle_id], |r| r.get(0))
+        .map_err(|e| format!("read-only count {table}: {e}"))
+}
+
+fn count_clan_hall_bids_ro(db_path: &Path, hall_id: i64) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM clan_hall_bids WHERE hallId = ?1",
+        rusqlite::params![hall_id],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only count clan_hall_bids: {e}"))
+}
+
+fn admin_give_adena(client: &mut C4WireClient, target_name: &str, amount: i64, timeout: Duration) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-adena {target_name} {amount}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("admin-give-adena '{target_name}' {amount} wait 0x1b: {e}"))?;
+    Ok(())
+}
+
+fn audit_drop_instance_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("drop-instances.json"))?;
+    let vecs = rule_vectors(&doc, "drop.ground_scatter_and_instances")?;
+    let mut exec_n = 0usize;
+    let mut skipped_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if inp.as_object().is_some_and(|m| m.is_empty()) {
+            // Audit-only metadata vector (`rng-draw-order-audit`) with no pure function input.
+            skipped_n += 1;
+            continue;
+        }
+        if let (Some(stackable), Some(amount)) = (
+            inp.get("stackable").and_then(Value::as_bool),
+            inp.get("amount").and_then(Value::as_u64),
+        ) {
+            let (inst, inst_amt) = drop_instance_plan(stackable, amount);
+            let want_inst = exp.get("instances").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing expected.instances"))?;
+            let want_amt = exp.get("instanceAmount").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing expected.instanceAmount"))?;
+            if inst != want_inst || inst_amt != want_amt {
+                return Err(format!("{id}: drop_instance_plan=({inst},{inst_amt}) != ({want_inst},{want_amt})"));
+            }
+            exec_n += 1;
+        } else if let (Some(order_s), Some(r1), Some(r2)) = (
+            inp.get("order").and_then(Value::as_str),
+            inp.get("roll1").and_then(Value::as_f64),
+            inp.get("roll2").and_then(Value::as_f64),
+        ) {
+            let order = match order_s {
+                "native-angle-radius" => DropScatterOrder::NativeAngleRadius,
+                "js-radius-angle" => DropScatterOrder::JsRadiusAngle,
+                other => return Err(format!("{id}: unknown scatter order '{other}'")),
+            };
+            let x = i32::try_from(inp.get("x").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing x"))?)
+                .map_err(|_| format!("{id}: x out of i32"))?;
+            let y = i32::try_from(inp.get("y").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing y"))?)
+                .map_err(|_| format!("{id}: y out of i32"))?;
+            let out = scatter_drop_point(x, y, r1, r2, order);
+            let check = |k: &str, got: i64| -> Result<(), String> {
+                let want = exp.get(k).and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing expected.{k}"))?;
+                if got != want {
+                    return Err(format!("{id}: {k}={got} != {want}"));
+                }
+                Ok(())
+            };
+            check("dx", i64::from(out.dx))?;
+            check("dy", i64::from(out.dy))?;
+            check("x", i64::from(out.x))?;
+            check("y", i64::from(out.y))?;
+            check("distSq", i64::from(out.dist_sq))?;
+            if exp.get("withinRadius").and_then(Value::as_bool) != Some(out.within_radius) {
+                return Err(format!("{id}: withinRadius={}", out.within_radius));
+            }
+            exec_n += 1;
+        } else if let (Some(att), Some(rolled)) = (
+            inp.get("attackable").and_then(Value::as_bool),
+            inp.get("alreadyRolled").and_then(Value::as_bool),
+        ) {
+            let got = should_roll_corpse_rewards(att, rolled);
+            if exp.get("rollsRewards").and_then(Value::as_bool) != Some(got) {
+                return Err(format!("{id}: should_roll_corpse_rewards={got}"));
+            }
+            exec_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled drop.ground_scatter_and_instances shape"));
+        }
+    }
+    if exec_n + skipped_n != vecs.len() || skipped_n != 1 || exec_n < 14 {
+        return Err(format!("drop.ground_scatter_and_instances executed {exec_n} skipped {skipped_n} total {}", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_shop_price_and_item_snapshot(config: &OracleConfig) -> Result<String, String> {
+    let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
+    let doc = read_json_file(&vectors_dir.join("shop-rules.json"))?;
+    let vecs = rule_vectors(&doc, "shop.price_resolution")?;
+    let mut exec_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        let base_price = if let Some(item_price) = inp.get("itemPrice").and_then(Value::as_f64) {
+            let entry_base = match inp.get("entryBasePrice") {
+                Some(Value::Null) | None => None,
+                Some(v) => Some(
+                    v.as_f64()
+                        .ok_or_else(|| format!("{id}: non-f64 entryBasePrice: {v}"))?,
+                ),
+            };
+            let resolved = resolve_shop_base_price(entry_base, item_price);
+            if let Some(want_resolved) = exp.get("resolvedBase").and_then(Value::as_f64) {
+                if (resolved - want_resolved).abs() > 1e-9 {
+                    return Err(format!("{id}: resolve_shop_base_price({entry_base:?},{item_price})={resolved} != {want_resolved}"));
+                }
+            }
+            resolved
+        } else {
+            match inp.get("basePrice") {
+                Some(Value::Number(n)) => n
+                    .as_f64()
+                    .ok_or_else(|| format!("{id}: non-f64 basePrice"))?,
+                Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
+                Some(Value::Null) => f64::NAN,
+                Some(Value::Bool(b)) => {
+                    if *b {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                _ => return Err(format!("{id}: missing basePrice")),
+            }
+        };
+        let (price, native_clamped) = resolve_npc_price(base_price);
+        let want_price = exp.get("price").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing expected.price"))?;
+        let want_clamped = exp.get("nativeClamped").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing expected.nativeClamped"))?;
+        if price != want_price || native_clamped != want_clamped {
+            return Err(format!("{id}: resolve_npc_price({base_price})=({price},{native_clamped}) != ({want_price},{want_clamped})"));
+        }
+        exec_n += 1;
+    }
+    if exec_n == 0 {
+        return Err("0 executable shop.price_resolution vectors".to_string());
+    }
+    let snap = read_json_file(
+        &config
+            .repo_root
+            .join("verification")
+            .join("c4")
+            .join("data-audit")
+            .join("c4-full-item-snapshot.json"),
+    )?;
+    let items_arr = snap
+        .get("items")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-full-item-snapshot.json missing items[]".to_string())?;
+    let mut local_by_id: HashMap<i64, (Option<i64>, Option<i64>)> = HashMap::new();
+    let items_dir = config.data_dir.join("Items");
+    for sub in ["Weapons", "Armors", "Others"] {
+        let dir = items_dir.join(sub);
+        let entries = fs::read_dir(&dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
+        for entry_res in entries {
+            let entry = entry_res.map_err(|e| format!("read_dir entry in {}: {e}", dir.display()))?;
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let val = read_json_file(&p)?;
+            let Some(arr) = val.as_array() else {
+                continue;
+            };
+            for row in arr {
+                if let Some(sid) = row.get("selfId").and_then(Value::as_i64) {
+                    let tmpl = row.get("template");
+                    let price = tmpl.and_then(|t| t.get("price")).and_then(Value::as_i64);
+                    let mass = tmpl.and_then(|t| t.get("mass")).and_then(Value::as_i64);
+                    if let Some(prev) = local_by_id.insert(sid, (price, mass)) {
+                        return Err(format!("duplicate item selfId={sid} in {}: prev={prev:?}", p.display()));
+                    }
+                }
+            }
+        }
+    }
+    let mut compared = 0usize;
+    let mut price_mismatches = 0usize;
+    let mut weight_mismatches = 0usize;
+    let mut missing_local_fields = 0usize;
+    for (idx, row) in items_arr.iter().enumerate() {
+        let id = row
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("c4-full-item-snapshot.json items[{idx}] missing integer id"))?;
+        if let Some(&(l_price, l_mass)) = local_by_id.get(&id) {
+            let snap_price = row.get("price").and_then(Value::as_i64);
+            let snap_weight = row.get("weight").and_then(Value::as_i64);
+            if snap_price.is_some() && l_price.is_none() || snap_weight.is_some() && l_mass.is_none() {
+                missing_local_fields += 1;
+            }
+            compared += 1;
+            if let (Some(cp), Some(lp)) = (snap_price, l_price) {
+                if cp != lp {
+                    price_mismatches += 1;
+                }
+            }
+            if let (Some(cw), Some(lw)) = (snap_weight, l_mass) {
+                if cw != lw {
+                    weight_mismatches += 1;
+                }
+            }
+        }
+    }
+    if compared < 5000 {
+        return Err(format!("item snapshot audit compared too few local items ({compared})"));
+    }
+    if price_mismatches > 0 || weight_mismatches > 0 || missing_local_fields > 0 {
+        return Err(format!(
+            "shop_price_vecs={exec_n}; c4-full-item-snapshot ({} rows, {compared} matched, missing_local_fields={missing_local_fields}) numeric drift: price_mismatches={price_mismatches} weight_mismatches={weight_mismatches}",
+            items_arr.len()
+        ));
+    }
+    Ok(format!(
+        "shop_price_vecs={exec_n}; c4-full-item-snapshot matched {compared}/{} local items with 0 price/weight drift (missing_local_fields={missing_local_fields})",
+        items_arr.len()
+    ))
+}
+
+fn audit_shop_tax_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("shop-tax.json"))?;
+    let vecs = rule_vectors(&doc, "shop.castle_tax")?;
+    let mut exec_n = 0usize;
+    let mut skipped_n = 0usize;
+    let parse_castle = |val: &Value, id: &str, label: &str| -> Result<CastleFinance, String> {
+        let castle_id = u32::try_from(
+            val.get("castleId")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| format!("{id}: {label} missing castleId"))?,
+        )
+        .map_err(|_| format!("{id}: {label} castleId overflow"))?;
+        let owner_clan_id = match val.get("ownerClanId") {
+            Some(Value::Null) | None => None,
+            Some(v) => Some(v.as_i64().ok_or_else(|| format!("{id}: {label} bad ownerClanId"))?),
+        };
+        let tax_pct = val
+            .get("taxPct")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("{id}: {label} missing taxPct"))?;
+        let treasury = val
+            .get("treasury")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("{id}: {label} missing treasury"))?;
+        Ok(CastleFinance {
+            castle_id,
+            owner_clan_id,
+            tax_pct,
+            treasury,
+        })
+    };
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if let (Some(period), Some(winner), Some(owners_strife)) = (
+            inp.get("period").and_then(Value::as_i64),
+            inp.get("winner").and_then(Value::as_i64),
+            inp.get("ownersStrife").and_then(Value::as_i64),
+        ) {
+            let strife = if period == 3 && winner == owners_strife {
+                u8::try_from(owners_strife)
+                    .map_err(|_| format!("{id}: ownersStrife out of u8: {owners_strife}"))?
+            } else {
+                0u8
+            };
+            let got = tax_limit_pct(strife);
+            if exp.get("strife").and_then(Value::as_u64) != Some(u64::from(strife))
+                || exp.get("taxLimitPct").and_then(Value::as_i64) != Some(got)
+            {
+                return Err(format!("{id}: tax_limit_pct({strife})={got} != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(base_price), Some(count), Some(tax_pct), Some(limit_pct)) = (
+            inp.get("basePrice").and_then(Value::as_i64),
+            inp.get("count").and_then(Value::as_i64),
+            inp.get("taxPct").and_then(Value::as_i64),
+            inp.get("taxLimitPct").and_then(Value::as_i64),
+        ) {
+            let disp_unit = display_price(base_price, tax_pct, limit_pct);
+            let disp_sum = disp_unit.checked_mul(count).ok_or_else(|| format!("{id}: displaySum overflow"))?;
+            let subtotal = base_price.checked_mul(count).ok_or_else(|| format!("{id}: subtotal overflow"))?;
+            let ch = purchase_charge(subtotal, tax_pct, limit_pct)
+                .ok_or_else(|| format!("{id}: purchase_charge returned None"))?;
+            if exp.get("displayUnit").and_then(Value::as_i64) != Some(disp_unit)
+                || exp.get("displaySum").and_then(Value::as_i64) != Some(disp_sum)
+                || exp.get("subtotal").and_then(Value::as_i64) != Some(subtotal)
+                || exp.get("tax").and_then(Value::as_i64) != Some(ch.tax)
+                || exp.get("charge").and_then(Value::as_i64) != Some(ch.charge)
+            {
+                return Err(format!(
+                    "{id}: display/charge=({disp_unit},{disp_sum},{subtotal},{},{}) != {exp}",
+                    ch.tax, ch.charge
+                ));
+            }
+            exec_n += 1;
+        } else if inp.get("basePrice").and_then(Value::as_i64).is_some() {
+            // Metadata-only vector (`sale-no-castle-tax`): no pure l2-siege-core::tax function exists.
+            skipped_n += 1;
+            continue;
+        } else if let (Some(price), Some(tax_pct), Some(limit_pct)) = (
+            inp.get("price").and_then(Value::as_i64),
+            inp.get("taxPct").and_then(Value::as_i64),
+            inp.get("taxLimitPct").and_then(Value::as_i64),
+        ) {
+            let tax = tax_quote(price, tax_pct, limit_pct);
+            let disp = display_price(price, tax_pct, limit_pct);
+            if exp.get("tax").and_then(Value::as_i64) != Some(tax)
+                || exp.get("displayPrice").and_then(Value::as_i64) != Some(disp)
+            {
+                return Err(format!("{id}: tax_quote=({tax},{disp}) != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(subtotal), Some(tax_pct), Some(limit_pct)) = (
+            inp.get("subtotal").and_then(Value::as_i64),
+            inp.get("taxPct").and_then(Value::as_i64),
+            inp.get("taxLimitPct").and_then(Value::as_i64),
+        ) {
+            let res = purchase_charge(subtotal, tax_pct, limit_pct);
+            let want_valid = exp
+                .get("valid")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| format!("{id}: missing expected.valid"))?;
+            if res.is_some() != want_valid {
+                return Err(format!("{id}: purchase_charge valid={} != {want_valid}", res.is_some()));
+            }
+            if let Some(c) = res {
+                if exp.get("tax").and_then(Value::as_i64) != Some(c.tax)
+                    || exp.get("charge").and_then(Value::as_i64) != Some(c.charge)
+                {
+                    return Err(format!("{id}: purchase_charge=({},{}) != {exp}", c.tax, c.charge));
+                }
+            }
+            exec_n += 1;
+        } else if let (Some(cur), Some(init)) = (inp.get("current"), inp.get("initial")) {
+            let parse_q = |val: &Value, label: &str| -> Result<Option<l2_siege_core::tax::ShopTaxQuote>, String> {
+                if val.is_null() {
+                    return Ok(None);
+                }
+                let castle_id = u32::try_from(
+                    val.get("castleId")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| format!("{id}: {label} missing integer castleId"))?,
+                )
+                .map_err(|_| format!("{id}: {label} castleId overflow"))?;
+                let owner_clan_id = match val.get("ownerClanId") {
+                    Some(Value::Null) | None => None,
+                    Some(v) => Some(
+                        v.as_i64()
+                            .ok_or_else(|| format!("{id}: {label} invalid ownerClanId"))?,
+                    ),
+                };
+                let tax_pct = val
+                    .get("taxPct")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{id}: {label} missing taxPct"))?;
+                let limit_pct = val
+                    .get("taxLimitPct")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{id}: {label} missing taxLimitPct"))?;
+                Ok(shop_tax_quote(castle_id, owner_clan_id, tax_pct, limit_pct))
+            };
+            let q0 = parse_q(init, "initial")?;
+            let q1 = parse_q(cur, "current")?;
+            let got = quote_changed(q0.as_ref(), q1.as_ref());
+            if exp.get("changed").and_then(Value::as_bool) != Some(got) {
+                return Err(format!("{id}: quote_changed={got} != {:?}", exp.get("changed")));
+            }
+            let check_q = |label: &str, actual: Option<&l2_siege_core::tax::ShopTaxQuote>, key: &str| -> Result<(), String> {
+                let Some(want) = exp.get(key) else {
+                    return Ok(());
+                };
+                if want.is_null() {
+                    if actual.is_some() {
+                        return Err(format!("{id}: {label} expected null, got {actual:?}"));
+                    }
+                    return Ok(());
+                }
+                let Some(q) = actual else {
+                    return Err(format!("{id}: {label} expected {want}, got None"));
+                };
+                if want.get("castleId").and_then(Value::as_u64) != Some(u64::from(q.castle_id))
+                    || want.get("ownerClanId").and_then(Value::as_i64) != Some(q.owner_clan_id)
+                    || want.get("rate").and_then(Value::as_i64) != Some(q.rate)
+                {
+                    return Err(format!("{id}: {label}={q:?} != {want}"));
+                }
+                Ok(())
+            };
+            check_q("initialQuote", q0.as_ref(), "initialQuote")?;
+            check_q("currentQuote", q1.as_ref(), "currentQuote")?;
+            exec_n += 1;
+        } else if let (Some(seller_v), Some(tax_limit), Some(tax)) = (
+            inp.get("seller"),
+            inp.get("taxLimitPct").and_then(Value::as_i64),
+            inp.get("tax").and_then(Value::as_i64),
+        ) {
+            let seller = parse_castle(seller_v, id, "seller")?;
+            let aden = match inp.get("aden") {
+                Some(Value::Null) | None => None,
+                Some(a) => Some(parse_castle(a, id, "aden")?),
+            };
+            let dist = distribute_tax(seller, aden, tax_limit, tax)
+                .ok_or_else(|| format!("{id}: distribute_tax returned None"))?;
+            if exp.get("tribute").and_then(Value::as_i64) != Some(dist.tribute)
+                || exp.get("sellerCredit").and_then(Value::as_i64) != Some(dist.seller_credit)
+                || exp.get("sellerTreasury").and_then(Value::as_i64) != Some(dist.seller_treasury)
+                || exp.get("adenCredit").and_then(Value::as_i64) != Some(dist.aden_credit)
+                || exp.get("adenTreasury").and_then(Value::as_i64) != Some(dist.aden_treasury)
+            {
+                return Err(format!("{id}: distribute_tax={dist:?} != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(n_tax), Some(comp), Some(parent_id), Some(trib_rate)) = (
+            inp.get("nTax").and_then(Value::as_i64),
+            inp.get("residenceTaxComplement").and_then(Value::as_i64),
+            inp.get("parentId").and_then(Value::as_i64),
+            inp.get("tributeRate").and_then(Value::as_i64),
+        ) {
+            let split = residence_reporter_split(n_tax, comp, parent_id, trib_rate);
+            if exp.get("gross").and_then(Value::as_i64) != Some(split.gross)
+                || exp.get("parentTribute").and_then(Value::as_i64) != Some(split.parent_tribute)
+                || exp.get("childTemporaryIncome").and_then(Value::as_i64) != Some(split.child_temporary_income)
+                || exp.get("parentIncome").and_then(Value::as_i64) != Some(split.parent_income)
+                || exp.get("reportedToParent").and_then(Value::as_bool) != Some(split.reported_to_parent)
+            {
+                return Err(format!("{id}: residence_reporter_split={split:?} != {exp}"));
+            }
+            exec_n += 1;
+        } else if inp.get("castleIds").and_then(Value::as_array).is_some() {
+            // Metadata-only vector (`residence-tax-complement-audit`): no pure l2-siege-core::tax function exists.
+            skipped_n += 1;
+            continue;
+        } else {
+            return Err(format!("{id}: unhandled shop.castle_tax vector shape: {inp}"));
+        }
+    }
+    if exec_n + skipped_n != vecs.len() || skipped_n != 2 {
+        return Err(format!("shop.castle_tax executed {exec_n} skipped {skipped_n} total {}", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_manor_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("manor-fishing-rift.json"))?;
+    let vecs = rule_vectors(&doc, "manor.order_and_trade")?;
+    let mut exec_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if let Some(action) = inp.get("action").and_then(Value::as_str) {
+            let trade_in = ManorTradeInput {
+                is_crop: action == "crop",
+                amount: inp.get("amount").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing amount"))?,
+                quantity: inp.get("quantity").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing quantity"))?,
+                price: inp.get("price").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing price"))?,
+                reward_type: inp.get("rewardType").and_then(Value::as_i64).unwrap_or(0),
+                max_adena: inp.get("maxAdena").and_then(Value::as_i64).unwrap_or(i64::from(i32::MAX)),
+                treasury: inp.get("treasury").and_then(Value::as_i64).unwrap_or(0),
+                cross_territory: inp.get("crossTerritory").and_then(Value::as_bool).unwrap_or(false),
+                reward_item_price: inp.get("rewardItemPrice").and_then(Value::as_i64).unwrap_or(0),
+            };
+            let out = evaluate_manor_trade(&trade_in);
+            let want_rt = match exp.get("rewardType") {
+                Some(Value::Null) | None => None,
+                Some(val) => Some(val.as_str().ok_or_else(|| format!("{id}: bad rewardType"))?),
+            };
+            let want_rc = match exp.get("rewardCount") {
+                Some(Value::Null) | None => None,
+                Some(val) => Some(val.as_i64().ok_or_else(|| format!("{id}: bad rewardCount"))?),
+            };
+            if exp.get("ok").and_then(Value::as_bool) != Some(out.ok)
+                || exp.get("cost").and_then(Value::as_i64).is_some_and(|w| w != out.cost)
+                || exp.get("treasuryDelta").and_then(Value::as_i64) != Some(out.treasury_delta)
+                || exp.get("treasuryAfter").and_then(Value::as_i64).is_some_and(|w| w != out.treasury_after)
+                || exp.get("commission").and_then(Value::as_i64) != Some(out.commission)
+                || (exp.get("rewardType").is_some() && want_rt != out.reward_type)
+                || (exp.get("rewardCount").is_some() && want_rc != out.reward_count)
+            {
+                return Err(format!("{id}: evaluate_manor_trade={out:?} != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(now), Some(qty), Some(starts)) = (
+            inp.get("now").and_then(Value::as_i64),
+            inp.get("quantity").and_then(Value::as_i64),
+            inp.get("starts").and_then(Value::as_i64),
+        ) {
+            let (active, deleted, pending) = evaluate_manor_tick(now, starts, qty);
+            if exp.get("pending").and_then(Value::as_bool) != Some(pending)
+                || exp.get("active").and_then(Value::as_bool) != Some(active)
+                || exp.get("deleted").and_then(Value::as_bool) != Some(deleted)
+            {
+                return Err(format!("{id}: evaluate_manor_tick=({active},{deleted},{pending}) != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(crop), Some(seed), Some(treasury)) = (
+            inp.get("cropCost").and_then(Value::as_i64),
+            inp.get("seedCost").and_then(Value::as_i64),
+            inp.get("treasury").and_then(Value::as_i64),
+        ) {
+            let (ok, treasury_after, reserved) = evaluate_manor_reserve(treasury, seed, crop);
+            let want_ta = match exp.get("treasuryAfter") {
+                Some(Value::Null) | None => None,
+                Some(val) => Some(val.as_i64().ok_or_else(|| format!("{id}: bad treasuryAfter"))?),
+            };
+            if exp.get("ok").and_then(Value::as_bool) != Some(ok)
+                || exp.get("reserved").and_then(Value::as_i64) != reserved
+                || (exp.get("treasuryAfter").is_some() && want_ta != treasury_after)
+            {
+                return Err(format!("{id}: evaluate_manor_reserve=({ok},{treasury_after:?},{reserved:?}) != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(mature), Some(reserved), Some(spent), Some(treasury)) = (
+            inp.get("matureHarvest").and_then(Value::as_i64),
+            inp.get("reserved").and_then(Value::as_i64),
+            inp.get("spent").and_then(Value::as_i64),
+            inp.get("treasury").and_then(Value::as_i64),
+        ) {
+            let (treasury_after, transferred, retained, refund, harvest_after) =
+                evaluate_manor_settlement(treasury, reserved, spent, mature);
+            if exp.get("treasuryAfter").and_then(Value::as_i64).is_some_and(|w| w != treasury_after)
+                || exp.get("transferred").and_then(Value::as_i64).is_some_and(|w| w != transferred)
+                || exp.get("retained").and_then(Value::as_i64).is_some_and(|w| w != retained)
+                || exp.get("refund").and_then(Value::as_i64).is_some_and(|w| w != refund)
+                || exp.get("harvestAfter").and_then(Value::as_i64).is_some_and(|w| w != harvest_after)
+            {
+                return Err(format!(
+                    "{id}: evaluate_manor_settlement=({treasury_after},{transferred},{retained},{refund},{harvest_after}) != {exp}"
+                ));
+            }
+            exec_n += 1;
+        } else if let Some(now_ms) = inp.get("nowMs").and_then(Value::as_i64) {
+            if let (Some(day_ms), Some(boundary_ms)) = (
+                inp.get("dayMs").and_then(Value::as_i64),
+                inp.get("boundaryMs").and_then(Value::as_i64),
+            ) {
+                let (turnover, next_turnover) = evaluate_manor_turnover(now_ms, day_ms, boundary_ms);
+                if exp.get("turnover").and_then(Value::as_i64) != Some(turnover)
+                    || exp.get("nextTurnover").and_then(Value::as_i64) != Some(next_turnover)
+                {
+                    return Err(format!("{id}: evaluate_manor_turnover=({turnover},{next_turnover}) != {exp}"));
+                }
+            } else {
+                let got = is_manor_config_window_open(now_ms);
+                let want = exp
+                    .get("windowAllowed")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| format!("{id}: missing expected.windowAllowed"))?;
+                if got != want {
+                    return Err(format!("{id}: is_manor_config_window_open({now_ms})={got} != {want}"));
+                }
+            }
+            exec_n += 1;
+        } else if id == "treasury-direction-confirmed" {
+            if exp.get("commissionPct").and_then(Value::as_i64) != Some(MANOR_CROSS_TERRITORY_FEE_PCT)
+                || exp.get("matureTransferPct").and_then(Value::as_i64) != Some(MANOR_MATURE_TRANSFER_PCT)
+            {
+                return Err(format!("{id}: manor constants mismatch: {exp}"));
+            }
+            exec_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled manor.order_and_trade vector shape: {inp}"));
+        }
+    }
+    if exec_n != vecs.len() {
+        return Err(format!("manor.order_and_trade executed {exec_n}/{} vectors", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_recipe_snapshot(config: &OracleConfig) -> Result<String, String> {
+    let snap = read_json_file(
+        &config
+            .repo_root
+            .join("verification")
+            .join("c4")
+            .join("data-audit")
+            .join("c4-full-recipe-snapshot.json"),
+    )?;
+    let rows = snap
+        .get("rows")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-full-recipe-snapshot.json missing rows[]".to_string())?;
+    let csv_raw = fs::read_to_string(config.data_dir.join("Recipes").join("recipes.csv"))
+        .map_err(|e| format!("Failed reading data/Recipes/recipes.csv: {e}"))?;
+    let csv_lines: Vec<&str> = csv_raw
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    if csv_lines.len() != rows.len() {
+        return Err(format!(
+            "recipes.csv row count={} != c4-full-recipe-snapshot rows={}",
+            csv_lines.len(),
+            rows.len()
+        ));
+    }
+    let parse_recipe_items = |spec: &str, line_no: usize, label: &str| -> Result<Vec<(i64, i64)>, String> {
+        let trimmed = spec.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for tok in trimmed.split(',') {
+            let t = tok.trim();
+            if t.is_empty() {
+                continue;
+            }
+            let inner = t
+                .strip_prefix('[')
+                .and_then(|s| s.strip_suffix(']'))
+                .ok_or_else(|| format!("recipes.csv line {line_no} malformed {label} token '{t}'"))?;
+            let (id_s, amt_s) = inner
+                .split_once('(')
+                .and_then(|(a, b)| b.strip_suffix(')').map(|c| (a, c)))
+                .ok_or_else(|| format!("recipes.csv line {line_no} malformed {label} token '{t}'"))?;
+            let item_id = id_s
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| format!("recipes.csv line {line_no} bad {label} id '{id_s}'"))?;
+            let amount = amt_s
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| format!("recipes.csv line {line_no} bad {label} amount '{amt_s}'"))?;
+            out.push((item_id, amount));
+        }
+        Ok(out)
+    };
+    let parse_json_items = |val: Option<&Value>, rid: i64, label: &str| -> Result<Vec<(i64, i64)>, String> {
+        let arr = val
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("recipe snapshot rid={rid} missing {label}[]"))?;
+        let mut out = Vec::with_capacity(arr.len());
+        for el in arr {
+            let item_id = el
+                .get("id")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("recipe snapshot rid={rid} {label} missing id"))?;
+            let amount = el
+                .get("amount")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("recipe snapshot rid={rid} {label} missing amount"))?;
+            out.push((item_id, amount));
+        }
+        Ok(out)
+    };
+    let mut csv_by_id: HashMap<i64, (String, String, i64, i64, Vec<(i64, i64)>, i64, i64, Vec<(i64, i64)>, i64, i64)> =
+        HashMap::with_capacity(csv_lines.len());
+    for (idx, line) in csv_lines.iter().enumerate() {
+        let cols: Vec<&str> = line.split(';').collect();
+        if cols.len() < 11 {
+            return Err(format!("recipes.csv line {} has {} columns (< 11)", idx + 1, cols.len()));
+        }
+        // Format: type;name;recipeId;scrollId;level;materials;productId;productCount;npcFee;mpCost;successRate;
+        let parse_col = |c: usize, label: &str| -> Result<i64, String> {
+            cols[c]
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| format!("recipes.csv line {} bad {label} '{}'", idx + 1, cols[c]))
+        };
+        let rtype = cols[0].trim().to_string();
+        let name = cols[1].trim().to_string();
+        let rid = parse_col(2, "recipeId")?;
+        let scroll_id = parse_col(3, "scrollId")?;
+        let level = parse_col(4, "level")?;
+        let materials = parse_recipe_items(cols[5], idx + 1, "materials")?;
+        let product_id = parse_col(6, "productId")?;
+        let product_count = parse_col(7, "productCount")?;
+        let npc_fee = parse_recipe_items(cols[8], idx + 1, "npcFee")?;
+        let mp_cost = parse_col(9, "mpCost")?;
+        let success_rate = parse_col(10, "successRate")?;
+        if csv_by_id
+            .insert(
+                rid,
+                (
+                    rtype,
+                    name,
+                    scroll_id,
+                    level,
+                    materials,
+                    product_id,
+                    product_count,
+                    npc_fee,
+                    mp_cost,
+                    success_rate,
+                ),
+            )
+            .is_some()
+        {
+            return Err(format!("duplicate recipeId={rid} in recipes.csv"));
+        }
+    }
+    if csv_by_id.len() != rows.len() {
+        return Err(format!(
+            "recipes.csv unique recipeIds={} != snapshot rows={}",
+            csv_by_id.len(),
+            rows.len()
+        ));
+    }
+    let mut seen_snap_ids = HashSet::with_capacity(rows.len());
+    let mut missing_ids = Vec::new();
+    let mut field_mismatches = Vec::new();
+    for (idx, r) in rows.iter().enumerate() {
+        let rid = r
+            .get("recipeId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("c4-full-recipe-snapshot.json rows[{idx}] missing integer recipeId"))?;
+        if !seen_snap_ids.insert(rid) {
+            return Err(format!("duplicate recipeId={rid} in c4-full-recipe-snapshot.json"));
+        }
+        let Some((rtype, name, scroll_id, level, materials, product_id, product_count, npc_fee, mp_cost, success_rate)) =
+            csv_by_id.get(&rid)
+        else {
+            missing_ids.push(rid);
+            continue;
+        };
+        let snap_mats = parse_json_items(r.get("materials"), rid, "materials")?;
+        let snap_fee_pub = parse_json_items(r.get("npcFeePublic"), rid, "npcFeePublic")?;
+        if r.get("type").and_then(Value::as_str) != Some(rtype.as_str())
+            || r.get("name").and_then(Value::as_str) != Some(name.as_str())
+            || r.get("scrollId").and_then(Value::as_i64) != Some(*scroll_id)
+            || r.get("level").and_then(Value::as_i64) != Some(*level)
+            || snap_mats != *materials
+            || r.get("productId").and_then(Value::as_i64) != Some(*product_id)
+            || r.get("productCount").and_then(Value::as_i64) != Some(*product_count)
+            || snap_fee_pub != *npc_fee
+            || r.get("mpCost").and_then(Value::as_i64) != Some(*mp_cost)
+            || r.get("successRate").and_then(Value::as_i64) != Some(*success_rate)
+        {
+            field_mismatches.push(rid);
+        }
+    }
+    if !missing_ids.is_empty() || !field_mismatches.is_empty() {
+        return Err(format!(
+            "recipes.csv drift vs c4-full-recipe-snapshot: missing={} ({:?}) field_mismatches={} ({:?})",
+            missing_ids.len(),
+            &missing_ids[..missing_ids.len().min(10)],
+            field_mismatches.len(),
+            &field_mismatches[..field_mismatches.len().min(10)]
+        ));
+    }
+    Ok(format!(
+        "recipes.csv matched all {}/{} recipe rows (type/name/id/scroll/level/materials/product/npcFeePublic/mp/rate) in c4-full-recipe-snapshot.json",
+        csv_by_id.len(),
+        rows.len()
+    ))
+}
+
+fn audit_party_vectors(vectors_dir: &Path) -> Result<(usize, usize), String> {
+    let doc = read_json_file(&vectors_dir.join("party-state.json"))?;
+    let inv_vecs = rule_vectors(&doc, "party.membership_invariants")?;
+    let mut mem_n = 0usize;
+    let mut mem_skipped_n = 0usize;
+    let make_roster = |size: usize| -> Result<PartyRoster, String> {
+        let max_id = i64::try_from(size).map_err(|_| format!("party size overflow: {size}"))?;
+        let mut r = PartyRoster::new(1, 0).map_err(|e| format!("PartyRoster::new: {e:?}"))?;
+        for id in 2..=max_id {
+            r.add_member(id).map_err(|e| format!("add_member({id}): {e:?}"))?;
+        }
+        Ok(r)
+    };
+    for v in &inv_vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        match inp.get("scenario").and_then(Value::as_str) {
+            Some("invite") => {
+                let size = usize::try_from(
+                    inp.get("partySize")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| format!("{id}: missing partySize"))?,
+                )
+                .map_err(|_| format!("{id}: partySize overflow"))?;
+                let (allowed, creates, size_after) = evaluate_party_invite(
+                    size,
+                    inp.get("requesterInParty").and_then(Value::as_bool).unwrap_or(false),
+                    inp.get("requesterLeader").and_then(Value::as_bool).unwrap_or(false),
+                    inp.get("targetOnline").and_then(Value::as_bool).unwrap_or(true),
+                    inp.get("targetSelf").and_then(Value::as_bool).unwrap_or(false),
+                    inp.get("targetInParty").and_then(Value::as_bool).unwrap_or(false),
+                    inp.get("targetPending").and_then(Value::as_bool).unwrap_or(false),
+                );
+                if exp.get("allowed").and_then(Value::as_bool) != Some(allowed)
+                    || exp.get("createsNewParty").and_then(Value::as_bool) != Some(creates)
+                    || exp.get("partySizeAfter").and_then(Value::as_u64) != u64::try_from(size_after).ok()
+                {
+                    return Err(format!("{id}: evaluate_party_invite=({allowed},{creates},{size_after}) != {exp}"));
+                }
+            }
+            Some("accept") => {
+                let size = usize::try_from(
+                    inp.get("partySize")
+                        .and_then(Value::as_u64)
+                        .ok_or_else(|| format!("{id}: missing partySize"))?,
+                )
+                .map_err(|_| format!("{id}: partySize overflow"))?;
+                let (accepted, resp, size_after, _reason) = evaluate_party_accept(
+                    inp.get("requesterOnline").and_then(Value::as_bool).unwrap_or(true),
+                    inp.get("requesterLeader").and_then(Value::as_bool).unwrap_or(true),
+                    size,
+                    inp.get("targetInParty").and_then(Value::as_bool).unwrap_or(false),
+                    inp.get("pendingAgeMs").and_then(Value::as_u64).unwrap_or(0),
+                );
+                if exp.get("accepted").and_then(Value::as_bool) != Some(accepted)
+                    || exp.get("responseToRequester").and_then(Value::as_i64) != Some(i64::from(resp))
+                    || exp.get("partySizeAfter").and_then(Value::as_u64) != u64::try_from(size_after).ok()
+                {
+                    return Err(format!("{id}: evaluate_party_accept=({accepted},{resp},{size_after}) != {exp}"));
+                }
+            }
+            Some("leave") | Some("logout") => {
+                let size = usize::try_from(
+                    inp.get("size").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing size"))?,
+                )
+                .map_err(|_| format!("{id}: size overflow"))?;
+                let idx = inp.get("memberIndex").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing memberIndex"))?;
+                let mut roster = make_roster(size)?;
+                let member_id = idx
+                    .checked_add(1)
+                    .ok_or_else(|| format!("{id}: memberIndex overflow: {idx}"))?;
+                let (outcome_s, rem, new_leader) = match roster.remove_member(member_id) {
+                    LeaveOutcome::Disbanded { .. } => ("disband", 0usize, None),
+                    LeaveOutcome::MemberRemoved { remaining, .. } => ("remove", remaining, Some(roster.leader())),
+                    LeaveOutcome::LeaderChanged { new_leader, remaining, .. } => ("promote", remaining, Some(new_leader)),
+                    LeaveOutcome::NotMember => ("not_member", roster.len(), Some(roster.leader())),
+                };
+                if exp.get("outcome").and_then(Value::as_str) != Some(outcome_s)
+                    || exp.get("remainingSize").and_then(Value::as_u64) != u64::try_from(rem).ok()
+                    || (exp.get("newLeader").is_some() && exp.get("newLeader").and_then(Value::as_i64) != new_leader)
+                {
+                    return Err(format!("{id}: remove_member=({outcome_s},{rem},{new_leader:?}) != {exp}"));
+                }
+            }
+            Some("oust") => {
+                let size = usize::try_from(
+                    inp.get("size").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing size"))?,
+                )
+                .map_err(|_| format!("{id}: size overflow"))?;
+                let is_leader = inp.get("isLeader").and_then(Value::as_bool).unwrap_or(false);
+                let target_self = inp.get("targetSelf").and_then(Value::as_bool).unwrap_or(false);
+                let target_known = inp.get("targetKnown").and_then(Value::as_bool).unwrap_or(false);
+                let actor = if is_leader { 1 } else { 2 };
+                let target = if target_self { actor } else if target_known { 2 } else { 99 };
+                let mut roster = make_roster(size)?;
+                let (allowed, outcome_s, rem) = match roster.oust(actor, target) {
+                    OustOutcome::MemberRemoved { remaining, .. } => (true, "remove", remaining),
+                    OustOutcome::Disbanded { .. } => (true, "disband", 0),
+                    OustOutcome::NotLeader | OustOutcome::CannotOustSelf | OustOutcome::NotMember => {
+                        (false, "rejected", roster.len())
+                    }
+                };
+                if exp.get("allowed").and_then(Value::as_bool) != Some(allowed)
+                    || exp.get("outcome").and_then(Value::as_str) != Some(outcome_s)
+                    || exp.get("remainingSize").and_then(Value::as_u64) != u64::try_from(rem).ok()
+                {
+                    return Err(format!("{id}: oust=({allowed},{outcome_s},{rem}) != {exp}"));
+                }
+            }
+            Some("dismiss") => {
+                let size = usize::try_from(
+                    inp.get("size").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing size"))?,
+                )
+                .map_err(|_| format!("{id}: size overflow"))?;
+                let actor = if inp.get("isLeader").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 2 };
+                let mut roster = make_roster(size)?;
+                let (allowed, disbanded, rem) = match roster.dismiss(actor) {
+                    DismissOutcome::Disbanded { .. } => (true, true, 0),
+                    DismissOutcome::NotLeader | DismissOutcome::NotMember => (false, false, roster.len()),
+                };
+                if exp.get("allowed").and_then(Value::as_bool) != Some(allowed)
+                    || exp.get("disbanded").and_then(Value::as_bool) != Some(disbanded)
+                    || exp.get("remainingSize").and_then(Value::as_u64) != u64::try_from(rem).ok()
+                {
+                    return Err(format!("{id}: dismiss=({allowed},{disbanded},{rem}) != {exp}"));
+                }
+            }
+            Some("change_leader") => {
+                let mut roster = make_roster(3)?;
+                let actor = if inp.get("isLeader").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 2 };
+                let target = inp.get("targetMemberId").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing targetMemberId"))?;
+                let res = roster.change_leader(actor, target);
+                let allowed = res.is_ok();
+                if exp.get("allowed").and_then(Value::as_bool) != Some(allowed)
+                    || exp.get("newLeader").and_then(Value::as_i64) != Some(roster.leader())
+                {
+                    return Err(format!("{id}: change_leader=({allowed},{}) != {exp}", roster.leader()));
+                }
+            }
+            Some("timeout") => {
+                let age = inp.get("pendingAgeMs").and_then(Value::as_u64).ok_or_else(|| format!("{id}: missing pendingAgeMs"))?;
+                let expired = is_party_invite_expired(age);
+                if exp.get("expired").and_then(Value::as_bool) != Some(expired)
+                    || exp.get("blocksNewTransaction").and_then(Value::as_bool) != Some(!expired)
+                {
+                    return Err(format!("{id}: is_party_invite_expired({age})={expired} != {exp}"));
+                }
+            }
+            Some("decline") | Some("dismiss_0x2d") => {
+                // Protocol-contract-only vectors with no pure l2-party-core helper.
+                mem_skipped_n += 1;
+                continue;
+            }
+            Some("chat") => {
+                let is_member = inp
+                    .get("isMember")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| format!("{id}: missing isMember"))?;
+                let (delivered, failure) = party_chat_delivery(is_member);
+                let want_failure = match exp.get("failure") {
+                    Some(Value::Null) | None => None,
+                    Some(v) => Some(v.as_str().ok_or_else(|| format!("{id}: bad failure"))?),
+                };
+                if exp.get("delivered").and_then(Value::as_bool) != Some(delivered)
+                    || failure != want_failure
+                {
+                    return Err(format!(
+                        "{id}: party_chat_delivery({is_member})=({delivered},{failure:?}) != {exp}"
+                    ));
+                }
+            }
+            other => return Err(format!("{id}: unhandled party.membership_invariants scenario {other:?}")),
+        }
+        mem_n += 1;
+    }
+    let scope_vecs = rule_vectors(&doc, "party.reward_scope")?;
+    let mut scope_n = 0usize;
+    let mut scope_skipped_n = 0usize;
+    for v in &scope_vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if id == "radius-constants" {
+            if exp.get("partyRewardRadius").and_then(Value::as_f64) != Some(PARTY_REWARD_RADIUS)
+                || exp.get("questCreditRadius").and_then(Value::as_f64) != Some(PARTY_QUEST_RADIUS)
+                || exp.get("questMaxHeightDiff").and_then(Value::as_f64) != Some(PARTY_QUEST_MAX_HEIGHT_DIFFERENCE)
+            {
+                return Err(format!("{id}: radius constants mismatch: {exp}"));
+            }
+            scope_n += 1;
+            continue;
+        }
+        if matches!(
+            id,
+            "dead-offline-boundary-3d-excluded" | "raid-boss-same-pipeline" | "quest-height-400"
+        ) {
+            // Vectors whose primary assertions (3D/height quest recipient filtering or raid pipeline) have no exported l2-party-core helper.
+            scope_skipped_n += 1;
+            continue;
+        }
+        let pm = inp
+            .get("partyMembers")
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("{id}: missing partyMembers"))?;
+        let mut p_ids = Vec::with_capacity(pm.len());
+        let mut levels = Vec::with_capacity(pm.len());
+        for m in pm {
+            let mid = m.get("id").and_then(Value::as_i64).ok_or_else(|| format!("{id}: member missing id"))?;
+            let lv = m.get("level").and_then(Value::as_f64).ok_or_else(|| format!("{id}: member missing level"))?;
+            p_ids.push(mid);
+            levels.push(lv);
+        }
+        let (scope, includes_cc, cc_used) = cc_reward_scope(&p_ids);
+        if scope != p_ids || !cc_used || exp.get("ccMembersIncluded").and_then(Value::as_bool) != Some(includes_cc) {
+            return Err(format!(
+                "{id}: cc_reward_scope=({scope:?},{includes_cc},{cc_used}) != {exp}"
+            ));
+        }
+        let got_low = low_level_count(&levels);
+        let got_idx = bonus_index(&levels);
+        let got_pct_f = (party_bonus_for_levels(&levels, 1.0) * 100.0).round();
+        if !got_pct_f.is_finite() || got_pct_f < 0.0 || got_pct_f > 10_000.0 {
+            return Err(format!("{id}: party_bonus_for_levels out of bounds: {got_pct_f}"));
+        }
+        let got_pct = format!("{got_pct_f:.0}").parse::<i64>().map_err(|_| format!("{id}: bad pct {got_pct_f}"))?;
+        if exp.get("lowLevelCount").and_then(Value::as_u64) != u64::try_from(got_low).ok()
+            || exp.get("bonusIndex").and_then(Value::as_u64) != u64::try_from(got_idx).ok()
+            || exp.get("bonusPct").and_then(Value::as_i64) != Some(got_pct)
+        {
+            return Err(format!(
+                "{id}: party bonus=(low={got_low}, idx={got_idx}, pct={got_pct}) != {exp}"
+            ));
+        }
+        scope_n += 1;
+    }
+    if mem_n + mem_skipped_n != inv_vecs.len()
+        || mem_skipped_n != 2
+        || scope_n + scope_skipped_n != scope_vecs.len()
+        || scope_skipped_n != 3
+    {
+        return Err(format!(
+            "incomplete party vector coverage (mem={mem_n}+{mem_skipped_n}/{} scope={scope_n}+{scope_skipped_n}/{})",
+            inv_vecs.len(),
+            scope_vecs.len()
+        ));
+    }
+    Ok((mem_n, scope_n))
+}
+
+fn audit_clan_level_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("clan-level.json"))?;
+    let vecs = rule_vectors(&doc, "clan.level_up_cost")?;
+    let eval_one = |id: &str, inp: &Value, exp: &Value| -> Result<(), String> {
+        let level = i32::try_from(inp.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing level"))?)
+            .map_err(|_| format!("{id}: level out of i32"))?;
+        let is_leader = inp.get("isLeader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing isLeader"))?;
+        let dissolving = inp.get("dissolving").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing dissolving"))?;
+        let sp = inp.get("sp").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing sp"))?;
+        let adena = inp.get("adena").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing adena"))?;
+        let proof = match inp.get("proofItemId") {
+            Some(Value::Null) | None => None,
+            Some(v) => Some(
+                u32::try_from(v.as_u64().ok_or_else(|| format!("{id}: bad proofItemId"))?)
+                    .map_err(|_| format!("{id}: proofItemId out of u32"))?,
+            ),
+        };
+        let res = check_clan_level_up(level, is_leader, dissolving, sp, adena, proof);
+        let want_ok = exp.get("ok").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing expected.ok"))?;
+        match (res, want_ok) {
+            (Ok(out), true) => {
+                if exp.get("nextLevel").and_then(Value::as_i64) != Some(i64::from(out.next_level))
+                    || exp.get("spAfter").and_then(Value::as_i64) != Some(out.sp_after)
+                    || exp.get("adenaAfter").and_then(Value::as_i64) != Some(out.adena_after)
+                    || exp.get("consumedItemId").and_then(Value::as_u64) != out.consumed_item_id.map(u64::from)
+                {
+                    return Err(format!("{id}: check_clan_level_up={out:?} != {exp}"));
+                }
+            }
+            (Err(code), false) => {
+                let want_code = exp.get("code").and_then(Value::as_str).ok_or_else(|| format!("{id}: missing expected.code"))?;
+                if code != want_code {
+                    return Err(format!("{id}: code='{code}' != '{want_code}'"));
+                }
+            }
+            (other, want) => return Err(format!("{id}: ok mismatch {other:?} vs expected ok={want}")),
+        }
+        Ok(())
+    };
+    let mut exec_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if let (Some(f_in), Some(s_in), Some(f_exp), Some(s_exp)) = (
+            inp.get("first"),
+            inp.get("second"),
+            exp.get("first"),
+            exp.get("second"),
+        ) {
+            eval_one(&format!("{id}.first"), f_in, f_exp)?;
+            eval_one(&format!("{id}.second"), s_in, s_exp)?;
+            if exp.get("atomic").and_then(Value::as_bool) != Some(true) {
+                return Err(format!("{id}: expected.atomic must be true"));
+            }
+        } else {
+            eval_one(id, inp, exp)?;
+        }
+        exec_n += 1;
+    }
+    if exec_n != vecs.len() {
+        return Err(format!("clan.level_up_cost executed {exec_n}/{} vectors", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_clan_hall_functions_and_support(config: &OracleConfig) -> Result<String, String> {
+    let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
+    let doc = read_json_file(&vectors_dir.join("clan-hall.json"))?;
+    let vecs = rule_vectors(&doc, "clan_hall.functions")?;
+    let mut exec_n = 0usize;
+    let mut support_tier_count = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if id == "fee-level-tables" {
+            let tables = inp
+                .get("tables")
+                .and_then(Value::as_object)
+                .ok_or_else(|| format!("{id}: missing tables object"))?;
+            for (kind, levels_val) in tables {
+                let levels_obj = levels_val.as_object().ok_or_else(|| format!("{id}: table '{kind}' not object"))?;
+                for (lvl_s, fee_v) in levels_obj {
+                    let lvl = lvl_s.parse::<i64>().map_err(|_| format!("{id}: bad level '{lvl_s}'"))?;
+                    let want_fee = fee_v.as_i64().ok_or_else(|| format!("{id}: bad fee for {kind}:{lvl}"))?;
+                    let got_fee = clan_hall_function_fee(kind, lvl);
+                    if got_fee != Some(want_fee) {
+                        return Err(format!("{id}: fee({kind},{lvl})={got_fee:?} != {want_fee}"));
+                    }
+                }
+            }
+            let sup_doc = read_json_file(&config.data_dir.join("ClanHalls").join("support.json"))?;
+            let sup_obj = sup_doc.as_object().ok_or_else(|| "support.json must be object".to_string())?;
+            let want_tiers = usize::try_from(
+                exp.get("supportTierCount")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| format!("{id}: missing supportTierCount"))?,
+            )
+            .map_err(|_| format!("{id}: supportTierCount overflow"))?;
+            if sup_obj.len() != want_tiers {
+                return Err(format!("support.json tiers={} != expected {want_tiers}", sup_obj.len()));
+            }
+            let want_buffs = inp
+                .get("supportBuffs")
+                .and_then(Value::as_object)
+                .ok_or_else(|| format!("{id}: missing supportBuffs object"))?;
+            for (tier, cnt_v) in want_buffs {
+                let want_cnt = usize::try_from(
+                    cnt_v.as_u64().ok_or_else(|| format!("{id}: bad supportBuffs count for tier '{tier}'"))?,
+                )
+                .map_err(|_| format!("{id}: supportBuffs overflow for tier '{tier}'"))?;
+                let actual_cnt = sup_obj
+                    .get(tier)
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| format!("support.json missing array for tier '{tier}'"))?
+                    .len();
+                if actual_cnt != want_cnt {
+                    return Err(format!("support.json tier '{tier}' has {actual_cnt} buffs != expected {want_cnt}"));
+                }
+            }
+            support_tier_count = sup_obj.len();
+            exec_n += 1;
+        } else if inp.get("managerNpc").is_some() {
+            let out = evaluate_clan_hall_function_set(
+                inp.get("managerNpc").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing managerNpc"))?,
+                inp.get("ownerClan").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing ownerClan"))?,
+                inp.get("leader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing leader"))?,
+                inp.get("serviceDue").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing serviceDue"))?,
+                inp.get("grade").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing grade"))?,
+                inp.get("kind").and_then(Value::as_str).ok_or_else(|| format!("{id}: missing kind"))?,
+                inp.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing level"))?,
+            );
+            if exp.get("ok").and_then(Value::as_bool) != Some(out.ok)
+                || exp.get("enabled").and_then(Value::as_bool) != Some(out.enabled)
+                || exp.get("fee").and_then(Value::as_i64) != out.fee
+            {
+                return Err(format!("{id}: evaluate_clan_hall_function_set={out:?} != {exp}"));
+            }
+            exec_n += 1;
+        } else if inp.get("spendable").is_some() {
+            let (disable, reserve) = evaluate_clan_hall_reserve(
+                inp.get("spendable").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing spendable"))?,
+                inp.get("due").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing due"))?,
+                inp.get("weeklyRent").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing weeklyRent"))?,
+            );
+            if exp.get("disable").and_then(Value::as_bool) != Some(disable)
+                || exp.get("reserve").and_then(Value::as_i64) != Some(reserve)
+            {
+                return Err(format!("{id}: evaluate_clan_hall_reserve=({disable},{reserve}) != {exp}"));
+            }
+            exec_n += 1;
+        } else if inp.get("kind").is_some() && inp.get("level").is_some() {
+            let (fee, mul, exp_r) = evaluate_clan_hall_regen(
+                inp.get("kind").and_then(Value::as_str).ok_or_else(|| format!("{id}: missing kind"))?,
+                inp.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing level"))?,
+            );
+            let want_mul = exp
+                .get("regenMultiplier")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing expected.regenMultiplier"))?;
+            if fee != exp.get("fee").and_then(Value::as_i64)
+                || (mul - want_mul).abs() > 1e-6
+                || Some(exp_r) != exp.get("expRestore").and_then(Value::as_i64)
+            {
+                return Err(format!("{id}: evaluate_clan_hall_regen=({fee:?},{mul},{exp_r}) != {exp}"));
+            }
+            exec_n += 1;
+        } else if let (Some(owner_can), Some(non_owner_can)) = (
+            inp.get("ownerCanManage").and_then(Value::as_bool),
+            inp.get("nonOwnerCanManage").and_then(Value::as_bool),
+        ) {
+            let owner_got = clan_hall_can_toggle_door(owner_can);
+            let non_owner_got = clan_hall_can_toggle_door(non_owner_can);
+            if exp.get("ownerToggle").and_then(Value::as_bool) != Some(owner_got)
+                || exp.get("nonOwnerToggle").and_then(Value::as_bool) != Some(non_owner_got)
+            {
+                return Err(format!("{id}: door/leave=({owner_got},{non_owner_got}) != {exp}"));
+            }
+            exec_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled clan_hall.functions vector shape: {inp}"));
+        }
+    }
+    if exec_n != vecs.len() {
+        return Err(format!("clan_hall.functions executed {exec_n}/{} vectors", vecs.len()));
+    }
+    // Check Bless Shield (1243) active.json MP costs match canonical C4 table across levels 1..=6.
+    let active_skills = read_json_file(&config.data_dir.join("Skills").join("Active").join("active.json"))?;
+    let bs_levels = active_skills
+        .as_array()
+        .and_then(|arr| arr.iter().find(|s| s.get("selfId").and_then(Value::as_i64) == Some(1243)))
+        .and_then(|s| s.get("levels").and_then(Value::as_array))
+        .ok_or_else(|| "active.json missing Bless Shield (1243) levels".to_string())?;
+    let mps: Vec<i64> = bs_levels
+        .iter()
+        .filter_map(|l| l.get("mp").and_then(Value::as_i64))
+        .collect();
+    if mps != [35, 44, 52, 58, 62, 65] {
+        return Err(format!(
+            "Bless Shield (1243) MP cost table mismatch: got {mps:?}, expected [35, 44, 52, 58, 62, 65]"
+        ));
+    }
+    Ok(format!(
+        "clan_hall.functions vecs={exec_n}, support.json={support_tier_count} tiers, Bless Shield (1243) mp={mps:?}"
+    ))
+}
+
+fn audit_siege_artifact_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("siege-rules.json"))?;
+    let vecs = rule_vectors(&doc, "siege.artifacts_and_capture")?;
+    let mut exec_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if let Some(seals_arr) = inp.get("seals").and_then(Value::as_array) {
+            let seals: Vec<i64> = seals_arr
+                .iter()
+                .map(|x| x.as_i64().ok_or_else(|| format!("{id}: non-integer seal entry")))
+                .collect::<Result<Vec<_>, _>>()?;
+            let clan_id = inp.get("clanId").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing clanId"))?;
+            let prev = inp.get("previousOwner").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing previousOwner"))?;
+            let former: Vec<i64> = match inp.get("formerOwners").and_then(Value::as_array) {
+                Some(a) => a
+                    .iter()
+                    .map(|x| x.as_i64().ok_or_else(|| format!("{id}: non-integer formerOwners entry")))
+                    .collect::<Result<Vec<_>, _>>()?,
+                None => Vec::new(),
+            };
+            let out = evaluate_artifact_capture(&seals, clan_id, prev, &former);
+            if exp.get("complete").and_then(Value::as_bool) != Some(out.complete)
+                || exp.get("ownershipTransferred").and_then(Value::as_bool) != Some(out.ownership_transferred)
+                || exp.get("sealsClearedOnCapture").and_then(Value::as_bool) != Some(out.seals_cleared_on_capture)
+            {
+                return Err(format!("{id}: evaluate_artifact_capture={out:?} != {exp}"));
+            }
+            exec_n += 1;
+        } else if inp.get("distance").is_some() {
+            let level = i32::try_from(
+                inp.get("level")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{id}: missing level"))?,
+            )
+            .map_err(|_| format!("{id}: level overflow"))?;
+            let ok = check_seal_of_ruler(
+                inp.get("attacker").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing attacker"))?,
+                inp.get("leader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing leader"))?,
+                level,
+                inp.get("distance").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing distance"))?,
+                inp.get("lineOfSight").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing lineOfSight"))?,
+                inp.get("outerDoorOpen").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing outerDoorOpen"))?,
+                inp.get("requiredInnerOpen").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing requiredInnerOpen"))?,
+                inp.get("alreadyOwnSeal").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing alreadyOwnSeal"))?,
+            );
+            if exp.get("ok").and_then(Value::as_bool) != Some(ok) {
+                return Err(format!("{id}: check_seal_of_ruler={ok} != {exp}"));
+            }
+            exec_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled siege.artifacts_and_capture vector shape: {inp}"));
+        }
+    }
+    if exec_n != vecs.len() {
+        return Err(format!("siege.artifacts_and_capture executed {exec_n}/{} vectors", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_siege_hq_vectors(vectors_dir: &Path) -> Result<usize, String> {
+    let doc = read_json_file(&vectors_dir.join("siege-rules.json"))?;
+    let vecs = rule_vectors(&doc, "siege.headquarters_and_siege_skills")?;
+    let mut exec_n = 0usize;
+    for v in &vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        let skill_id = i32::try_from(
+            inp.get("skillId").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing skillId"))?,
+        )
+        .map_err(|_| format!("{id}: skillId overflow"))?;
+        let active = inp.get("active").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing active"))?;
+        let attacker = inp.get("attacker").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing attacker"))?;
+        let leader = inp.get("leader").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing leader"))?;
+        let level = i32::try_from(
+            inp.get("level").and_then(Value::as_i64).ok_or_else(|| format!("{id}: missing level"))?,
+        )
+        .map_err(|_| format!("{id}: level overflow"))?;
+        if inp.get("inHqField").is_some() {
+            let ok = check_hq_placement(
+                active,
+                attacker,
+                leader,
+                level,
+                inp.get("inHqField").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing inHqField"))?,
+                inp.get("inNoHqArea").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing inNoHqArea"))?,
+                inp.get("inCastleGrounds").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing inCastleGrounds"))?,
+                inp.get("onDryGround").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing onDryGround"))?,
+                inp.get("existingHq").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing existingHq"))?,
+            );
+            if exp.get("ok").and_then(Value::as_bool) != Some(ok) {
+                return Err(format!("{id}: check_hq_placement={ok} != {:?}", exp.get("ok")));
+            }
+            exec_n += 1;
+        } else if let Some(want_usable) = exp.get("usable").and_then(Value::as_bool) {
+            let (usable, door_only, consumes) = classify_siege_skill(skill_id, active, attacker, leader, level);
+            if usable != want_usable
+                || exp.get("doorOnly").and_then(Value::as_bool).is_some_and(|w| w != door_only)
+                || exp.get("consumesItem").and_then(Value::as_bool).is_some_and(|w| w != consumes)
+            {
+                return Err(format!("{id}: classify_siege_skill=({usable},{door_only},{consumes}) != {exp}"));
+            }
+            exec_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled siege.headquarters_and_siege_skills vector shape: {inp}"));
+        }
+    }
+    if exec_n != vecs.len() {
+        return Err(format!("siege.headquarters_and_siege_skills executed {exec_n}/{} vectors", vecs.len()));
+    }
+    Ok(exec_n)
+}
+
+fn audit_clan_war_and_ally_vectors(vectors_dir: &Path) -> Result<(usize, usize), String> {
+    let doc = read_json_file(&vectors_dir.join("clan-war.json"))?;
+    let policy_vecs = rule_vectors(&doc, "clan_war.period_and_cooldown")?;
+    let mut policy_checked = false;
+    for v in &policy_vecs {
+        let vid = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        if vid == "policy-timers" {
+            let exp = v.get("expected").ok_or_else(|| "policy-timers missing expected".to_string())?;
+            if exp.get("c4WarTimeoutSec").and_then(Value::as_u64) != Some(C4_WAR_TIMEOUT_SEC)
+                || exp.get("c4WarTimeoutMs").and_then(Value::as_u64) != Some(C4_WAR_TIMEOUT_MS)
+                || exp.get("c4ServerRedeclareCooldownCheck").and_then(Value::as_bool)
+                    != Some(C4_SERVER_REDECLARE_COOLDOWN_CHECK)
+                || exp.get("publicIntendedRedeclareCooldownSec").and_then(Value::as_u64)
+                    != Some(C4_WAR_REDECLARE_COOLDOWN_SEC)
+                || exp.get("publicIntendedRedeclareDays").and_then(Value::as_u64)
+                    != Some(u64::from(C4_WAR_REDECLARE_COOLDOWN_DAYS))
+                || exp.get("preCutoverJsAutoExpiry").and_then(Value::as_bool)
+                    != Some(PRE_CUTOVER_JS_AUTO_EXPIRY)
+            {
+                return Err(format!("policy-timers mismatch against l2_clan_core::clan_rules_ext constants: {exp}"));
+            }
+            policy_checked = true;
+        } else {
+            return Err(format!("{vid}: unhandled clan_war.period_and_cooldown vector id"));
+        }
+    }
+    if !policy_checked {
+        return Err("clan_war.period_and_cooldown missing policy-timers vector".to_string());
+    }
+    let rel_vecs = rule_vectors(&doc, "clan_war.relation_bits")?;
+    let mut war_n = 0usize;
+    for v in &rel_vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        let outgoing = inp.get("outgoing").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing outgoing"))?;
+        let incoming = inp.get("incoming").and_then(Value::as_bool).ok_or_else(|| format!("{id}: missing incoming"))?;
+        let (bits, auto_atk, non_decl) = clan_war_relation_bits(outgoing, incoming);
+        if exp.get("bits").and_then(Value::as_u64) != Some(u64::from(bits))
+            || exp.get("autoAttackable").and_then(Value::as_bool) != Some(auto_atk)
+            || exp.get("nonDeclarationBitSet").and_then(Value::as_bool) != Some(non_decl)
+        {
+            return Err(format!(
+                "{id}: clan_war_relation_bits({outgoing},{incoming})=({bits},{auto_atk},{non_decl}) != {exp}"
+            ));
+        }
+        war_n += 1;
+    }
+    let ally_vecs = rule_vectors(&doc, "alliance.management")?;
+    let mut ally_n = 0usize;
+    for v in &ally_vecs {
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
+        let exp = v.get("expected").ok_or_else(|| format!("{id}: missing expected"))?;
+        if let (Some(members), Some(max_clans_u)) = (
+            inp.get("members").and_then(Value::as_array),
+            inp.get("maxClans").and_then(Value::as_u64),
+        ) {
+            let max_clans = usize::try_from(max_clans_u).map_err(|_| format!("{id}: maxClans overflow"))?;
+            let creation_level = match inp.get("creationClanLevel") {
+                Some(Value::Null) | None => None,
+                Some(lv) => Some(
+                    i32::try_from(lv.as_i64().ok_or_else(|| format!("{id}: bad creationClanLevel"))?)
+                        .map_err(|_| format!("{id}: creationClanLevel overflow"))?,
+                ),
+            };
+            let chronicle_limit = match inp.get("chronicleLimit") {
+                Some(Value::Null) | None => None,
+                Some(cl) => Some(
+                    usize::try_from(cl.as_u64().ok_or_else(|| format!("{id}: bad chronicleLimit"))?)
+                        .map_err(|_| format!("{id}: chronicleLimit overflow"))?,
+                ),
+            };
+            let out = evaluate_alliance_formation(members.len(), max_clans, creation_level, chronicle_limit);
+            if let Some(want) = exp.get("formOk").and_then(Value::as_bool) {
+                if out.form_ok != want {
+                    return Err(format!("{id}: evaluate_alliance_formation={out:?} != {exp}"));
+                }
+            }
+            if let Some(want_cnt) = exp.get("memberCount").and_then(Value::as_u64) {
+                if u64::try_from(out.member_count).ok() != Some(want_cnt) {
+                    return Err(format!("{id}: member_count={} != {want_cnt}", out.member_count));
+                }
+            }
+            if let Some(want_max) = exp.get("maxAllianceClans").and_then(Value::as_u64) {
+                if u64::try_from(out.max_alliance_clans).ok() != Some(want_max) {
+                    return Err(format!("{id}: max_alliance_clans={} != {want_max}", out.max_alliance_clans));
+                }
+            }
+            if let Some(want_lv) = exp.get("creationLevelOk").and_then(Value::as_bool) {
+                if out.creation_level_ok != want_lv {
+                    return Err(format!("{id}: creation_level_ok={} != {want_lv}", out.creation_level_ok));
+                }
+            }
+            if let Some(want_reason) = exp.get("reason").and_then(Value::as_str) {
+                if out.reason != Some(want_reason) {
+                    return Err(format!("{id}: reason={:?} != Some({want_reason})", out.reason));
+                }
+            }
+            ally_n += 1;
+        } else if let (Some(days), Some(hours)) = (
+            inp.get("daysSinceDissolve").and_then(Value::as_i64),
+            inp.get("hoursSinceOust").and_then(Value::as_i64),
+        ) {
+            let (dissolve_ok, oust_ok) = evaluate_alliance_cooldowns(days, hours);
+            if exp.get("createAfterDissolveOk").and_then(Value::as_bool) != Some(dissolve_ok)
+                || exp.get("oustDismissPenaltyOk").and_then(Value::as_bool) != Some(oust_ok)
+                || exp.get("createAfterDissolveDays").and_then(Value::as_i64) != Some(ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS)
+                || exp.get("oustDismissPenaltyHours").and_then(Value::as_i64) != Some(ALLIANCE_OUST_DISMISS_PENALTY_HOURS)
+            {
+                return Err(format!(
+                    "{id}: evaluate_alliance_cooldowns({days},{hours})=({dissolve_ok},{oust_ok}) != {exp}"
+                ));
+            }
+            ally_n += 1;
+        } else if id == "gap-audit" {
+            if exp.get("maxAllianceClans").and_then(Value::as_u64) != u64::try_from(MAX_ALLIANCE_CLANS).ok()
+                || exp.get("creationMinClanLevel").and_then(Value::as_i64) != Some(i64::from(ALLIANCE_CREATION_MIN_CLAN_LEVEL))
+                || exp.get("createAfterDissolveDays").and_then(Value::as_i64) != Some(ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS)
+                || exp.get("oustDismissPenaltyHours").and_then(Value::as_i64) != Some(ALLIANCE_OUST_DISMISS_PENALTY_HOURS)
+            {
+                return Err(format!("{id}: alliance gap-audit constants mismatch: {exp}"));
+            }
+            ally_n += 1;
+        } else {
+            return Err(format!("{id}: unhandled alliance.management vector shape: {inp}"));
+        }
+    }
+    if war_n != rel_vecs.len() || ally_n != ally_vecs.len() {
+        return Err(format!(
+            "incomplete clan-war/alliance vectors (war={war_n}/{} ally={ally_n}/{})",
+            rel_vecs.len(),
+            ally_vecs.len()
+        ));
+    }
+    Ok((war_n, ally_n))
 }
 
 fn talk_to_template_at(
@@ -224,10 +1887,11 @@ fn talk_to_template_at(
     tz: i32,
     timeout: Duration,
 ) -> Result<String, String> {
-    let seq_tp = teleport_and_appear(client, tx, ty, tz, 450)?;
+    let seq_tp = teleport_and_appear(client, tx, ty, tz, timeout)?;
     let npc = client
         .packets_from(seq_tp)
         .filter(|p| p.opcode == Some(0x16))
+        // Non-matching or partial NpcInfo frames are skipped while searching for template_id.
         .filter_map(|p| decode_npc_info_header(&p.body).ok())
         .filter(|n| n.template_id == template_id)
         .min_by(|a, b| dist_2d(a.x, a.y, tx, ty).total_cmp(&dist_2d(b.x, b.y, tx, ty)))
@@ -250,7 +1914,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new("clans_economy_endgame");
 
-    // 1. Static catalog audits (Recipes, ClanHalls, Raid Bosses)
+    // 1. Static catalog + pure Layer-1 core audits (Recipes, Items, ClanHalls, Raid Bosses)
+    let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
     let recipe_path = config.data_dir.join("Recipes").join("recipes.csv");
     match fs::read_to_string(&recipe_path) {
         Ok(raw) => {
@@ -353,11 +2018,32 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
+    // Replaced gap: item_shop_numeric_audit (shop.price_resolution + c4-full-item-snapshot.json)
+    match audit_shop_price_and_item_snapshot(config) {
+        Ok(msg) => ctx.pass_with_rule(
+            "clans_economy_endgame::item_shop_numeric_audit",
+            GROUP_ECON,
+            "shop.price_resolution",
+            msg,
+        ),
+        Err(err) => ctx.fail(
+            "clans_economy_endgame::item_shop_numeric_audit",
+            GROUP_ECON,
+            Some("TON14/L2Solo#359"),
+            Some("shop.price_resolution"),
+            "Canonical C4 item snapshot or shop price resolution audit failed",
+            Some(err),
+        ),
+    }
+
     // 2. Spawn isolated zero-bot server for live TCP checks across Groups 6, 7, 8
+    // Enable high spRate solely in the isolated test .ini so 2 real Gremlin kills yield enough SP for
+    // live clan level-up 0->1 (30k SP) and 1->2 (150k SP) positive controls with ZERO SQL seeding.
     let env = oracle_env();
+    let endgame_ini = format!("{}\n[General]\nspRate = 150000\n", oracle_base_ini_content());
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(oracle_base_ini_content().to_string()),
+        ini_content: Some(endgame_ini),
         require_observer: false,
         temp_prefix: "l2-oracle-endgame-",
         ..HarnessOptions::default()
@@ -427,6 +2113,162 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             }
             c1.pump(Duration::from_millis(200));
             c2.pump(Duration::from_millis(200));
+
+            // Replaced gap: party_reward_scope + party_lifecycle (pure core + live 2-member party EXP/SP in-range vs out-of-range + PartySpelled 0xee)
+            let pscope_res: Result<(String, bool), String> = (|| {
+                let (mem_n, scope_n) = audit_party_vectors(&vectors_dir)?;
+                let (c1_exp0, c1_sp0) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                let (c2_exp0, c2_sp0) = read_char_exp_sp_ro(&db_path, CHAR_2)?;
+                let c1_pos = c1
+                    .packet_log()
+                    .iter()
+                    .rev()
+                    .find(|p| p.opcode == Some(0x04))
+                    .ok_or_else(|| "missing c1 UserInfo (0x04)".to_string())?;
+                let c1_ui = decode_user_info(&c1_pos.body)
+                    .map_err(|e| format!("decode c1 UserInfo: {e:?}"))?;
+                teleport_and_appear(&mut c2, c1_ui.x, c1_ui.y, c1_ui.z, timeout)?;
+                let seq_inv = c2.next_seq();
+                c1.ask_for_team_up(CHAR_2, 1)?;
+                c2.wait_packet(seq_inv, Duration::from_secs(3), |p| p.opcode == Some(0x39))?;
+                let seq_acc = c1.next_seq();
+                let seq_win = c2.next_seq();
+                c2.answer_for_team_up(1)?;
+                let jp = decode_join_party(
+                    &c1.wait_packet(seq_acc, Duration::from_secs(3), |p| p.opcode == Some(0x3a))?.body,
+                )
+                .map_err(|e| format!("decode JoinParty: {e}"))?;
+                if jp.response != 1 {
+                    return Err(format!("JoinParty expected 1, got {}", jp.response));
+                }
+                let pwin_pkt = c2.wait_packet(seq_win, Duration::from_secs(3), |p| p.opcode == Some(0x4e))?;
+                let pwin = decode_party_small_window_all(&pwin_pkt.body)
+                    .map_err(|e| format!("decode PartySmallWindowAll (0x4e): {e:?}"))?;
+                if pwin.distribution != 1 {
+                    return Err(format!(
+                        "PartySmallWindowAll distribution mismatch: expected 1 (Random), got {}",
+                        pwin.distribution
+                    ));
+                }
+                // Positive control: Gremlin kill with c2 in range grants EXP and SP to BOTH c1 and c2.
+                let mut killed_ids = HashSet::new();
+                let mob1 = wait_for_mob(&mut c1, GREMLIN_TEMPLATE_ID, true, &killed_ids, 1500.0, timeout)?;
+                killed_ids.insert(mob1.object_id);
+                kill_mob(&mut c1, &mob1, Duration::from_secs(30), 400)?;
+                c2.pump(Duration::from_millis(300));
+                let (c1_exp1, c1_sp1) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                let (c2_exp1, c2_sp1) = read_char_exp_sp_ro(&db_path, CHAR_2)?;
+                if c1_exp1 <= c1_exp0 || c2_exp1 <= c2_exp0 || c1_sp1 <= c1_sp0 || c2_sp1 <= c2_sp0 {
+                    return Err(format!(
+                        "in-range party Gremlin kill did not share EXP/SP: c1 exp={c1_exp0}->{c1_exp1} sp={c1_sp0}->{c1_sp1}, c2 exp={c2_exp0}->{c2_exp1} sp={c2_sp0}->{c2_sp1}"
+                    ));
+                }
+                // Negative control: refresh c1's post-kill position and place c2 > 3000 units away; c2 must gain 0 EXP/SP on second kill.
+                let (c1_now_x, c1_now_y, c1_now_z) = c1.actor_loc();
+                let c2_far = (c1_now_x.saturating_add(4500), c1_now_y, c1_now_z);
+                teleport_and_appear(&mut c2, c2_far.0, c2_far.1, c2_far.2, timeout)?;
+                let mob2 = wait_for_mob(&mut c1, GREMLIN_TEMPLATE_ID, true, &killed_ids, 1500.0, timeout)?;
+                let mob2_dist = dist_2d(mob2.x, mob2.y, c2_far.0, c2_far.1);
+                if mob2_dist <= PARTY_REWARD_RADIUS {
+                    return Err(format!("setup error: mob2 only {mob2_dist:.1} units from out-of-range c2"));
+                }
+                killed_ids.insert(mob2.object_id);
+                kill_mob(&mut c1, &mob2, Duration::from_secs(30), 400)?;
+                c2.pump(Duration::from_millis(300));
+                let (c1_exp2, c1_sp2) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                let (c2_exp2, c2_sp2) = read_char_exp_sp_ro(&db_path, CHAR_2)?;
+                if c1_exp2 <= c1_exp1 || c1_sp2 <= c1_sp1 || c2_exp2 != c2_exp1 || c2_sp2 != c2_sp1 {
+                    return Err(format!(
+                        "out-of-range party kill leaked EXP/SP (dist={mob2_dist:.0}): c1 exp={c1_exp1}->{c1_exp2} sp={c1_sp1}->{c1_sp2}, c2 exp={c2_exp1}->{c2_exp2} sp={c2_sp1}->{c2_sp2}"
+                    ));
+                }
+                // Verify PartySpelled (0xee) via real admin-full-buff bypass + confirmed AbnormalStatusUpdate (0x7f) on c1.
+                // Explicitly co-locate BOTH c1 and c2 at GIRAN_RENDEZVOUS (avoiding stale pre-combat c1.actor_loc() after MoveToLocation).
+                let c1_id = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
+                teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                teleport_and_appear(&mut c2, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                let seq_abn = c1.next_seq();
+                let seq_spelled = c2.next_seq();
+                c1.bypass("admin-full-buff")?;
+                let abn_pkt = c1
+                    .wait_packet(seq_abn, Duration::from_secs(3), |p| p.opcode == Some(0x7f))
+                    .map_err(|e| format!("admin-full-buff did not emit AbnormalStatusUpdate (0x7f) on c1: {e}"))?;
+                let abn_entries = decode_abnormal_status_entries(&abn_pkt.body)
+                    .map_err(|e| format!("decode c1 AbnormalStatusUpdate (0x7f): {e:?}"))?;
+                if abn_entries.is_empty() {
+                    return Err("admin-full-buff applied 0 effects on c1".to_string());
+                }
+                let abn_skill_ids: HashSet<i32> = abn_entries.iter().map(|&(sid, _, _)| sid).collect();
+                c2.pump(Duration::from_millis(500));
+                let saw_party_spelled = c2.packets_from(seq_spelled).any(|p| {
+                    decode_party_spelled(&p.body).is_ok_and(|ps| {
+                        ps.summon == 0
+                            && ps.object_id == c1_id
+                            && ps.entries.iter().any(|&(sid, _, _)| abn_skill_ids.contains(&sid))
+                    })
+                });
+                let seq_dis1 = c1.next_seq();
+                let seq_dis2 = c2.next_seq();
+                c1.request_dismiss_party()?;
+                c1.wait_packet(seq_dis1, Duration::from_secs(3), |p| p.opcode == Some(0x50))?;
+                c2.wait_packet(seq_dis2, Duration::from_secs(3), |p| p.opcode == Some(0x50))?;
+                Ok((
+                    format!(
+                        "party vecs(mem={mem_n} scope={scope_n}); dist=1; in-range EXP/SP c1=({c1_exp0}->{c1_exp1},{c1_sp0}->{c1_sp1}) c2=({c2_exp0}->{c2_exp1},{c2_sp0}->{c2_sp1}); out-of-range(dist={mob2_dist:.0}) c2=({c2_exp1}->{c2_exp2},{c2_sp1}->{c2_sp2}); c1_buffs={}; party_spelled_0xee={saw_party_spelled}",
+                        abn_entries.len()
+                    ),
+                    saw_party_spelled,
+                ))
+            })();
+            match pscope_res {
+                Ok((msg, saw_spelled)) => {
+                    ctx.pass_with_rule(
+                        "clans_economy_endgame::party_reward_scope",
+                        GROUP_CLAN,
+                        "party.reward_scope",
+                        msg.clone(),
+                    );
+                    if saw_spelled {
+                        ctx.pass_with_rule(
+                            "clans_economy_endgame::party_lifecycle",
+                            GROUP_CLAN,
+                            "party.membership_invariants",
+                            msg,
+                        );
+                    } else {
+                        ctx.fail(
+                            "clans_economy_endgame::party_lifecycle",
+                            GROUP_CLAN,
+                            Some("TON14/L2Solo#298"),
+                            Some("party.membership_invariants"),
+                            "admin-full-buff landed on c1, but PartySpelled (0xee) was not emitted to party member c2",
+                            Some(msg),
+                        );
+                    }
+                }
+                Err(err) => {
+                    // Best-effort dismiss so party state does not leak into later checks.
+                    let _ = c1.request_dismiss_party();
+                    c1.pump(Duration::from_millis(150));
+                    c2.pump(Duration::from_millis(150));
+                    ctx.fail(
+                        "clans_economy_endgame::party_reward_scope",
+                        GROUP_CLAN,
+                        Some("TON14/L2Solo#298"),
+                        Some("party.reward_scope"),
+                        "Party reward scope vector or live EXP/SP split check failed",
+                        Some(err.clone()),
+                    );
+                    ctx.fail(
+                        "clans_economy_endgame::party_lifecycle",
+                        GROUP_CLAN,
+                        Some("TON14/L2Solo#298"),
+                        Some("party.membership_invariants"),
+                        "Party lifecycle vector or live PartySmallWindowAll/PartySpelled check failed",
+                        Some(err),
+                    );
+                }
+            }
 
             // Run enchant_unarmed_rejected FIRST on a clean session (before 0x73/0x76 pollutes session.private_store).
             let seq_enc = c1.next_seq();
@@ -616,8 +2458,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
             // Run trade request/decline BEFORE private_store_manage_sell so we can verify both:
             // (a) healthy trade request/decline works, and (b) private_store quit (0x76) unlocks trade (real bug TON14/L2Solo#485).
-            let tp_res = teleport_and_appear(&mut c1, 83_400, 147_943, -3_404, 650)
-                .and_then(|_| teleport_and_appear(&mut c2, 83_400, 147_943, -3_404, 650));
+            let tp_res = teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)
+                .and_then(|_| teleport_and_appear(&mut c2, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout));
             c1.pump(Duration::from_millis(500));
             c2.pump(Duration::from_millis(500));
             if let Err(err) = tp_res {
@@ -723,6 +2565,407 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         Some(format!("id1={id1:?} id2={id2:?}")),
                     );
                 }
+            }
+
+            // Replaced gap: ground_drop_lifecycle (drop-instances.json + negative control + live 2-client drop debit / pickup race / conservation)
+            let drop_lc_res: Result<String, String> = (|| {
+                let vec_n = audit_drop_instance_vectors(&vectors_dir)?;
+                admin_shop_buy(&mut c1, "supply-soulshots", Some(SOULSHOT_NG_ID), 2, timeout)?;
+                let shot_oid = query_item_obj_id_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                let total_before = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?
+                    + query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                let (drop_x, drop_y, drop_z) = c1.actor_loc();
+                // Negative control: dropping an invalid object ID must not spawn a ground item or mutate totals.
+                let seq_bad = c1.next_seq();
+                c1.drop_item(0x7fff_1234, 1, drop_x, drop_y, drop_z)?;
+                c1.pump(Duration::from_millis(200));
+                if c1.packets_from(seq_bad).any(|p| p.opcode == Some(0x0b)) {
+                    return Err("invalid object ID drop unexpectedly emitted SpawnItem (0x0b)".to_string());
+                }
+                let total_after_bad = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?
+                    + query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                if total_after_bad != total_before {
+                    return Err(format!(
+                        "invalid drop mutated Soulshot NG total: {total_before} -> {total_after_bad}"
+                    ));
+                }
+                let seq_c1 = c1.next_seq();
+                let seq_c2 = c2.next_seq();
+                c1.drop_item(shot_oid, 1, drop_x, drop_y, drop_z)?;
+                let sp1 = decode_spawn_item(
+                    &c1.wait_packet(seq_c1, timeout, |p| {
+                        decode_spawn_item(&p.body).is_ok_and(|s| s.item_id == SOULSHOT_NG_ID)
+                    })?.body,
+                )
+                .map_err(|e| format!("decode c1 SpawnItem (0x0b): {e:?}"))?;
+                let sp2 = decode_spawn_item(
+                    &c2.wait_packet(seq_c2, timeout, |p| {
+                        decode_spawn_item(&p.body).is_ok_and(|s| s.item_id == SOULSHOT_NG_ID)
+                    })?.body,
+                )
+                .map_err(|e| format!("decode c2 SpawnItem (0x0b): {e:?}"))?;
+                if sp1.object_id != sp2.object_id || sp1.amount != 1 {
+                    return Err(format!("SpawnItem mismatch: c1={sp1:?} c2={sp2:?}"));
+                }
+                // Verify real SQLite debit immediately after SpawnItem (0x0b), BEFORE pickup.
+                let total_after_drop = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?
+                    + query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                if total_after_drop != total_before - 1 {
+                    return Err(format!(
+                        "drop did not debit inventory in SQLite before pickup: before={total_before} after_drop={total_after_drop}"
+                    ));
+                }
+                let seq_del_c1 = c1.next_seq();
+                let seq_del_c2 = c2.next_seq();
+                c1.action(sp1.object_id, sp1.x, sp1.y, sp1.z, false)?;
+                c2.action(sp1.object_id, sp1.x, sp1.y, sp1.z, false)?;
+                c1.wait_packet(seq_del_c1, timeout, |p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(sp1.object_id)
+                })?;
+                c2.wait_packet(seq_del_c2, timeout, |p| {
+                    p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(sp1.object_id)
+                })?;
+                c1.pump(Duration::from_millis(200));
+                c2.pump(Duration::from_millis(200));
+                let c1_after = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                let c2_after = query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                if c1_after + c2_after != total_before {
+                    return Err(format!(
+                        "item conservation violated on ground pickup race: before={total_before} after={} (c1={c1_after} c2={c2_after})",
+                        c1_after + c2_after
+                    ));
+                }
+                Ok(format!(
+                    "drop_vecs={vec_n}; invalid drop rejected; SpawnItem(0x0b) obj={} debited SQLite ({total_before}->{total_after_drop}), DeleteObject(0x12) seen by both, conserved ({total_before} -> {c1_after}+{c2_after})",
+                    sp1.object_id
+                ))
+            })();
+            match drop_lc_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::ground_drop_lifecycle",
+                    GROUP_ECON,
+                    "drop.ground_scatter_and_instances",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::ground_drop_lifecycle",
+                    GROUP_ECON,
+                    Some("TON14/L2Solo#485"),
+                    Some("drop.ground_scatter_and_instances"),
+                    "Ground item drop/pickup race or vector audit failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: shop_castle_tax (pure-core tax vectors + ALL Helvetia LIST_54/55 entries + live overridden-item buy)
+            let tax_res: Result<String, String> = (|| {
+                let vec_n = audit_shop_tax_vectors(&vectors_dir)?;
+                admin_give_adena(&mut c1, CHAR_1, 10_000, timeout)?;
+                let adena_before = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let _html = talk_to_template_at(
+                    &mut c1,
+                    GIRAN_GROCERY_HELVETIA_ID,
+                    GIRAN_GROCERY_SPOT.0,
+                    GIRAN_GROCERY_SPOT.1,
+                    GIRAN_GROCERY_SPOT.2,
+                    timeout,
+                )?;
+                let seq_list = c1.next_seq();
+                c1.bypass("buy-shop npc")?;
+                let list_pkt = c1.wait_packet(seq_list, timeout, |p| p.opcode == Some(0x11))?;
+                let (list_id, entries) = decode_purchase_list_entries(&list_pkt.body)?;
+                if entries.is_empty() {
+                    return Err("Helvetia PurchaseList (0x11) returned 0 entries".to_string());
+                }
+                let snap_doc = read_json_file(
+                    &config
+                        .repo_root
+                        .join("verification")
+                        .join("c4")
+                        .join("data-audit")
+                        .join("c4-full-item-snapshot.json"),
+                )?;
+                let snap_items = snap_doc
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "c4-full-item-snapshot.json missing items[]".to_string())?;
+                let mut snap_prices: HashMap<i32, f64> = HashMap::with_capacity(snap_items.len());
+                for (idx, r) in snap_items.iter().enumerate() {
+                    let id_i64 = r
+                        .get("id")
+                        .and_then(Value::as_i64)
+                        .ok_or_else(|| format!("c4-full-item-snapshot.json items[{idx}] missing integer id"))?;
+                    let id = i32::try_from(id_i64)
+                        .map_err(|_| format!("c4-full-item-snapshot.json items[{idx}] id out of i32: {id_i64}"))?;
+                    match r.get("price") {
+                        Some(Value::Null) | None => {}
+                        Some(pv) => {
+                            let p = pv.as_f64().ok_or_else(|| {
+                                format!("c4-full-item-snapshot.json items[{idx}] id={id} non-numeric price: {pv}")
+                            })?;
+                            snap_prices.insert(id, p);
+                        }
+                    }
+                }
+                let raw_list: HashMap<i32, Option<f64>> = fetch_for_npc(GIRAN_GROCERY_HELVETIA_ID)
+                    .into_iter()
+                    .map(|e| (e.self_id, e.base_price))
+                    .collect();
+                if raw_list.is_empty() {
+                    return Err(format!(
+                        "l2_items_core::npc_shop_buy_lists::fetch_for_npc({GIRAN_GROCERY_HELVETIA_ID}) returned empty"
+                    ));
+                }
+                let mut seen_ids: HashSet<i32> = HashSet::with_capacity(entries.len());
+                let mut duplicate_ids = Vec::new();
+                let mut overridden_choice: Option<(i32, i64, f64, f64)> = None;
+                let mut price_mismatches = Vec::new();
+                for &(item_id, unit_price) in &entries {
+                    if !seen_ids.insert(item_id) {
+                        duplicate_ids.push(item_id);
+                        continue;
+                    }
+                    let Some(&entry_base) = raw_list.get(&item_id) else {
+                        price_mismatches.push(format!("{item_id}:missing_in_raw_list"));
+                        continue;
+                    };
+                    let snap_base = *snap_prices.get(&item_id).ok_or_else(|| {
+                        format!("Helvetia item {item_id} missing price in c4-full-item-snapshot.json")
+                    })?;
+                    let resolved_base = resolve_shop_base_price(entry_base, snap_base);
+                    let expected_un_taxed = scale_npc_price(resolved_base);
+                    if unit_price != expected_un_taxed {
+                        price_mismatches.push(format!(
+                            "{item_id}:got={unit_price}!=exp={expected_un_taxed}(raw={entry_base:?},snap={snap_base})"
+                        ));
+                    }
+                    if overridden_choice.is_none()
+                        && unit_price > 0
+                        && unit_price <= adena_before
+                        && entry_base.is_some_and(|eb| (eb - snap_base).abs() > f64::EPSILON)
+                    {
+                        overridden_choice = Some((item_id, unit_price, entry_base.unwrap_or(0.0), snap_base));
+                    }
+                }
+                if !duplicate_ids.is_empty() || seen_ids.len() != raw_list.len() {
+                    return Err(format!(
+                        "Helvetia ({GIRAN_GROCERY_HELVETIA_ID}) buy-list completeness mismatch: returned={} unique={} expected_raw={} duplicates={duplicate_ids:?}",
+                        entries.len(),
+                        seen_ids.len(),
+                        raw_list.len()
+                    ));
+                }
+                if !price_mismatches.is_empty() {
+                    return Err(format!(
+                        "Helvetia ({GIRAN_GROCERY_HELVETIA_ID}) ownerless 0%-tax price drift across {} entries: {:?}",
+                        entries.len(),
+                        &price_mismatches[..price_mismatches.len().min(8)]
+                    ));
+                }
+                let tax_syms = ["shop_tax_quote", "purchase_charge", "distribute_tax", "quote_changed"];
+                let tax_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_siege_core", &tax_syms)?;
+                if tax_wired.len() != tax_syms.len() {
+                    return Err(format!(
+                        "Layer-1 server missing l2_siege_core tax kernels: wired={tax_wired:?} expected={tax_syms:?}"
+                    ));
+                }
+                let (item_id, unit_price, raw_base, snap_base) = overridden_choice.ok_or_else(|| {
+                    format!(
+                        "no affordable LIST_54-overridden item found in Helvetia buy list (entries={})",
+                        entries.len()
+                    )
+                })?;
+                let qty_before = query_item_amount_ro(&db_path, CHAR_1, item_id)?;
+                let seq_buy = c1.next_seq();
+                send_purchase(&mut c1, list_id, item_id, 1)?;
+                c1.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))?;
+                let adena_after = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let qty_after = query_item_amount_ro(&db_path, CHAR_1, item_id)?;
+                let delta = adena_before - adena_after;
+                if delta != unit_price || qty_after - qty_before != 1 {
+                    return Err(format!(
+                        "Helvetia overridden buy mismatch item={item_id}: delta={delta} expected={unit_price} qty={qty_before}->{qty_after}"
+                    ));
+                }
+                Ok(format!(
+                    "shop_tax_vecs={vec_n}; verified all {} Helvetia ({GIRAN_GROCERY_HELVETIA_ID}) entries vs resolve_shop_base_price (0% ownerless tax); bought overridden item={item_id} raw_base={raw_base} (snap={snap_base}) charged={delta} qty={qty_before}->{qty_after}",
+                    entries.len()
+                ))
+            })();
+            match tax_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::shop_castle_tax",
+                    GROUP_ECON,
+                    "shop.castle_tax",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::shop_castle_tax",
+                    GROUP_ECON,
+                    Some("TON14/L2Solo#359"),
+                    Some("shop.castle_tax"),
+                    "Castle tax vector audit or live NPC shop buy failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: manor_order_and_trade (pure-core manor vectors + live Goddard Manor Manager 8402 state & negative controls)
+            let manor_res: Result<String, String> = (|| {
+                let vec_n = audit_manor_vectors(&vectors_dir)?;
+                let html = talk_to_template_at(
+                    &mut c1,
+                    GODDARD_MANOR_MANAGER_ID,
+                    GODDARD_MANOR_SPOT.0,
+                    GODDARD_MANOR_SPOT.1,
+                    GODDARD_MANOR_SPOT.2,
+                    timeout,
+                )?;
+                if !html.contains("Manor Manager")
+                    || !html.contains("manor seed_info")
+                    || !html.contains("manor crop_info")
+                    || html.contains("manor configure")
+                {
+                    return Err(format!(
+                        "unexpected Manor Manager main HTML for non-lord: {}",
+                        truncate_chars(&html, 180)
+                    ));
+                }
+                let goddard_castle_id = 7i64;
+                let prod_rows = count_manor_rows_ro(&db_path, "castle_manor_production", goddard_castle_id)?;
+                let proc_rows = count_manor_rows_ro(&db_path, "castle_manor_procure", goddard_castle_id)?;
+                let seq_seed = c1.next_seq();
+                c1.bypass("manor seed_info")?;
+                let seed_pkt = c1.wait_packet(seq_seed, timeout, |p| p.opcode == Some(0x0f))?;
+                let seed_html = decode_npc_html_message(&seed_pkt.body)
+                    .map_err(|e| format!("decode manor seed_info HTML: {e:?}"))?
+                    .html;
+                let seed_ok = if prod_rows == 0 {
+                    seed_html.contains("Goddard Seeds")
+                        && seed_html.contains("No seeds are currently offered.")
+                } else {
+                    seed_html.contains("Goddard Seeds") && seed_html.contains("manor buy_seed")
+                };
+                if !seed_ok {
+                    return Err(format!(
+                        "manor seed_info HTML disagrees with DB (prod_rows={prod_rows}): {}",
+                        truncate_chars(&seed_html, 180)
+                    ));
+                }
+                let seq_crop = c1.next_seq();
+                c1.bypass("manor crop_info")?;
+                let crop_pkt = c1.wait_packet(seq_crop, timeout, |p| p.opcode == Some(0x0f))?;
+                let crop_html = decode_npc_html_message(&crop_pkt.body)
+                    .map_err(|e| format!("decode manor crop_info HTML: {e:?}"))?
+                    .html;
+                let crop_ok = if proc_rows == 0 {
+                    crop_html.contains("Goddard Crops")
+                        && crop_html.contains("No crops are currently procured.")
+                } else {
+                    crop_html.contains("Goddard Crops") && crop_html.contains("manor sell_crop")
+                };
+                if !crop_ok {
+                    return Err(format!(
+                        "manor crop_info HTML disagrees with DB (proc_rows={proc_rows}): {}",
+                        truncate_chars(&crop_html, 180)
+                    ));
+                }
+                let adena_before = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let seq_bad_buy = c1.next_seq();
+                c1.bypass("manor buy_seed 999999 1")?;
+                let bad_buy_pkt = c1.wait_packet(seq_bad_buy, timeout, |p| p.opcode == Some(0x0f))?;
+                let bad_buy_html = decode_npc_html_message(&bad_buy_pkt.body)
+                    .map_err(|e| format!("decode manor buy_seed refusal HTML: {e:?}"))?
+                    .html;
+                if !bad_buy_html.contains("This castle does not offer that seed.") {
+                    return Err(format!(
+                        "unexpected manor buy_seed unoffered refusal HTML: {}",
+                        truncate_chars(&bad_buy_html, 180)
+                    ));
+                }
+                let adena_after = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                if adena_after != adena_before {
+                    return Err(format!(
+                        "rejected manor buy_seed altered Adena: {adena_before} -> {adena_after}"
+                    ));
+                }
+                let seq_approve = c1.next_seq();
+                c1.bypass("manor approve")?;
+                let approve_pkt = c1.wait_packet(seq_approve, timeout, |p| p.opcode == Some(0x0f))?;
+                let approve_html = decode_npc_html_message(&approve_pkt.body)
+                    .map_err(|e| format!("decode manor approve refusal HTML: {e:?}"))?
+                    .html;
+                if !approve_html.contains("Only the castle lord can approve the manor.") {
+                    return Err(format!(
+                        "unexpected non-lord manor approve HTML: {}",
+                        truncate_chars(&approve_html, 180)
+                    ));
+                }
+                let manor_syms = [
+                    "evaluate_manor_trade",
+                    "evaluate_manor_tick",
+                    "evaluate_manor_reserve",
+                    "evaluate_manor_settlement",
+                    "evaluate_manor_turnover",
+                ];
+                let manor_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_siege_core", &manor_syms)?;
+                if manor_wired.len() != manor_syms.len() {
+                    return Err(format!(
+                        "Layer-1 server missing l2_siege_core manor kernels: wired={manor_wired:?} expected={manor_syms:?}"
+                    ));
+                }
+                Ok(format!(
+                    "manor_vecs={vec_n}; wired={}/{} kernels; Goddard Manor Manager ({GODDARD_MANOR_MANAGER_ID}) prod_rows={prod_rows} proc_rows={proc_rows} empty state corroborated, buy_seed 999999 rejected (0 Adena debit), non-lord approve rejected",
+                    manor_wired.len(),
+                    manor_syms.len()
+                ))
+            })();
+            match manor_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::manor_order_and_trade",
+                    GROUP_ECON,
+                    "manor.order_and_trade",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::manor_order_and_trade",
+                    GROUP_ECON,
+                    None,
+                    Some("manor.order_and_trade"),
+                    "Manor vector audit or live Manor Manager dialog failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: recipe_catalog_audit (c4-full-recipe-snapshot.json + live RecipeBookOpen 0xac negative controls for non-crafter)
+            let recipe_res: Result<String, String> = (|| {
+                let snap_msg = audit_recipe_snapshot(config)?;
+                let seq_d = c1.next_seq();
+                c1.recipe_book_open(0)?;
+                c1.wait_packet(seq_d, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("non-crafter RecipeBookOpen(0xac,0) expected ActionFailed(0x25): {e}"))?;
+                let seq_c = c1.next_seq();
+                c1.recipe_book_open(1)?;
+                c1.wait_packet(seq_c, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("non-crafter RecipeBookOpen(0xac,1) expected ActionFailed(0x25): {e}"))?;
+                Ok(format!(
+                    "{snap_msg}; non-crafter RecipeBookOpen(0xac,0) and (0xac,1) both returned exact ActionFailed(0x25)"
+                ))
+            })();
+            match recipe_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::recipe_catalog_audit",
+                    GROUP_ECON,
+                    "quest.recipe_field_contract",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::recipe_catalog_audit",
+                    GROUP_ECON,
+                    None,
+                    Some("quest.recipe_field_contract"),
+                    "Recipe snapshot audit or live RecipeBookOpen probe failed",
+                    Some(err),
+                ),
             }
 
             // Group 6: Warehouse negative (far-away deposit -> exact ActionFailed 0x25, no 0x41) + positive (Wilford 7005 opens 0x41)
@@ -920,6 +3163,655 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
+            // Group 7: Clan lifecycle (live 0->1 and 1->2 positive controls + negative controls), clan hall Auctioneer, war, alliance, and siege
+            let clan_lvl_res: Result<String, String> = (|| {
+                let vec_n = audit_clan_level_vectors(&vectors_dir)?;
+                // C4 requires CLAN_CREATE_MIN_LEVEL (10) to create a clan. admin-set-level preserves earned SP.
+                let seq_lv1 = c1.next_seq();
+                c1.bypass("admin-set-level 10")?;
+                c1.wait_packet(seq_lv1, timeout, |p| p.opcode == Some(0x58))?;
+                let (_exp_pre, sp_pre) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                if sp_pre < 180_000 {
+                    return Err(format!(
+                        "setup error: expected >= 180000 SP from 2 Gremlin kills (spRate=150000), got {sp_pre}"
+                    ));
+                }
+                let _html = talk_to_template_at(
+                    &mut c1,
+                    TI_GRAND_MASTER_BITZ_ID,
+                    TI_GRAND_MASTER_SPOT.0,
+                    TI_GRAND_MASTER_SPOT.1,
+                    TI_GRAND_MASTER_SPOT.2,
+                    timeout,
+                )?;
+                let seq_cr = c1.next_seq();
+                c1.bypass(&format!("clan create {TEST_CLAN_1}"))?;
+                c1.wait_packet(seq_cr, timeout, |p| matches!(p.opcode, Some(0x0f) | Some(0x04)))?;
+                c1.pump(Duration::from_millis(200));
+                let Some((clan1_id, lvl0, _ally0)) = query_clan_row_ro(&db_path, TEST_CLAN_1)? else {
+                    return Err(format!("clan '{TEST_CLAN_1}' not created in SQLite after Grand Master bypass"));
+                };
+                if lvl0 != 0 {
+                    return Err(format!("new clan '{TEST_CLAN_1}' expected level 0, got {lvl0}"));
+                }
+                // Negative control 1: level-up with SP >= 30k but Adena < 650k must return exact insufficient_adena refusal.
+                let seq_lu0 = c1.next_seq();
+                c1.bypass("clan level-up")?;
+                let lu0_pkt = c1.wait_packet(seq_lu0, timeout, |p| p.opcode == Some(0x0f))?;
+                let lu0_html = decode_npc_html_message(&lu0_pkt.body)
+                    .map_err(|e| format!("decode clan level-up refusal HTML: {e:?}"))?
+                    .html;
+                if !lu0_html.contains("You do not have enough Adena to increase the clan level.") {
+                    return Err(format!(
+                        "unexpected clan level-up insufficient_adena HTML: {}",
+                        truncate_chars(&lu0_html, 180)
+                    ));
+                }
+                let lvl_neg = query_clan_row_ro(&db_path, TEST_CLAN_1)?.map(|r| r.1);
+                if lvl_neg != Some(0) {
+                    return Err(format!("rejected clan level-up changed level to {lvl_neg:?}"));
+                }
+                // Positive control 1: 0 -> 1 costs 30,000 SP + 650,000 Adena.
+                let adena_b1 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let (_, sp_b1) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                admin_give_adena(&mut c1, CHAR_1, 650_000, timeout)?;
+                let adena_g1 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let seq_up1 = c1.next_seq();
+                c1.bypass("clan level-up")?;
+                c1.wait_packet(seq_up1, timeout, |p| matches!(p.opcode, Some(0x0f) | Some(0x04)))?;
+                c1.pump(Duration::from_millis(200));
+                let lvl1 = query_clan_row_ro(&db_path, TEST_CLAN_1)?.map(|r| r.1);
+                let (_, sp_a1) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                let adena_a1 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                if lvl1 != Some(1) || sp_b1 - sp_a1 != 30_000 || adena_g1 - adena_a1 != 650_000 {
+                    return Err(format!(
+                        "clan level-up 0->1 failed: lvl={lvl1:?} sp={sp_b1}->{sp_a1} (delta {}) adena={adena_g1}->{adena_a1} (delta {}, pre={adena_b1})",
+                        sp_b1 - sp_a1,
+                        adena_g1 - adena_a1
+                    ));
+                }
+                // Positive control 2: 1 -> 2 costs 150,000 SP + 2,500,000 Adena.
+                let (_, sp_b2) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                admin_give_adena(&mut c1, CHAR_1, 2_500_000, timeout)?;
+                let adena_g2 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let seq_up2 = c1.next_seq();
+                c1.bypass("clan level-up")?;
+                c1.wait_packet(seq_up2, timeout, |p| matches!(p.opcode, Some(0x0f) | Some(0x04)))?;
+                c1.pump(Duration::from_millis(200));
+                let lvl2 = query_clan_row_ro(&db_path, TEST_CLAN_1)?.map(|r| r.1);
+                let (_, sp_a2) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                let adena_a2 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                if lvl2 != Some(2) || sp_b2 - sp_a2 != 150_000 || adena_g2 - adena_a2 != 2_500_000 {
+                    return Err(format!(
+                        "clan level-up 1->2 failed: lvl={lvl2:?} sp={sp_b2}->{sp_a2} (delta {}) adena={adena_g2}->{adena_a2} (delta {})",
+                        sp_b2 - sp_a2,
+                        adena_g2 - adena_a2
+                    ));
+                }
+                // Negative control 2: 2 -> 3 without 500k SP / Blood Mark (1419) must refuse and stay level 2.
+                let seq_lu2 = c1.next_seq();
+                c1.bypass("clan level-up")?;
+                let lu2_pkt = c1.wait_packet(seq_lu2, timeout, |p| p.opcode == Some(0x0f))?;
+                let lu2_html = decode_npc_html_message(&lu2_pkt.body)
+                    .map_err(|e| format!("decode clan 2->3 refusal HTML: {e:?}"))?
+                    .html;
+                let expected_refusal = if sp_a2 < 500_000 {
+                    "You do not have enough SP to increase the clan level."
+                } else {
+                    "You are missing the required proof item."
+                };
+                if !lu2_html.contains(expected_refusal) {
+                    return Err(format!(
+                        "unexpected clan 2->3 refusal HTML (sp={sp_a2}): {}",
+                        truncate_chars(&lu2_html, 180)
+                    ));
+                }
+                let lvl_after2 = query_clan_row_ro(&db_path, TEST_CLAN_1)?.map(|r| r.1);
+                if lvl_after2 != Some(2) {
+                    return Err(format!("rejected clan 2->3 changed level to {lvl_after2:?}"));
+                }
+                Ok(format!(
+                    "clan_level_vecs={vec_n}; live '{TEST_CLAN_1}' (id={clan1_id}) verified neg(insufficient_adena)->pos(0->1: -30k SP/-650k Adena)->pos(1->2: -150k SP/-2.5M Adena)->neg(2->3 refused, sp_rem={sp_a2})"
+                ))
+            })();
+            match clan_lvl_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::clan_level_up_cost",
+                    GROUP_CLAN,
+                    "clan.level_up_cost",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::clan_level_up_cost",
+                    GROUP_CLAN,
+                    None,
+                    Some("clan.level_up_cost"),
+                    "Clan level-up vector audit or live 0->1->2 check failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: clan_hall_functions (pure-core vectors + support.json + Bless Shield 1243 MP + live Auctioneer 7767 TCP controls)
+            let ch_res: Result<String, String> = (|| {
+                let audit_msg = audit_clan_hall_functions_and_support(config)?;
+                let ch_cat = read_json_file(&config.data_dir.join("ClanHalls").join("catalog.json"))?;
+                let first_hall = ch_cat
+                    .get("halls")
+                    .and_then(Value::as_array)
+                    .and_then(|a| a.first())
+                    .ok_or_else(|| "ClanHalls/catalog.json missing halls[0]".to_string())?;
+                let hall_id = first_hall
+                    .get("id")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| "halls[0] missing id".to_string())?;
+                let hall_name = first_hall
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "halls[0] missing name".to_string())?;
+                let hall_town = first_hall
+                    .get("town")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "halls[0] missing town".to_string())?;
+                let hall_grade = first_hall
+                    .get("grade")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| "halls[0] missing grade".to_string())?;
+                let hall_min_bid = first_hall
+                    .get("minimumBid")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| "halls[0] missing minimumBid".to_string())?;
+                let _greet = talk_to_template_at(
+                    &mut c1,
+                    GIRAN_AUCTIONEER_ID,
+                    GIRAN_AUCTIONEER_SPOT.0,
+                    GIRAN_AUCTIONEER_SPOT.1,
+                    GIRAN_AUCTIONEER_SPOT.2,
+                    timeout,
+                )?;
+                let seq_list = c1.next_seq();
+                c1.bypass("clan-hall list 0")?;
+                let list_pkt = c1.wait_packet(seq_list, timeout, |p| p.opcode == Some(0x0f))?;
+                let list_html = decode_npc_html_message(&list_pkt.body)
+                    .map_err(|e| format!("decode clan-hall list HTML: {e:?}"))?
+                    .html;
+                if !list_html.contains("Clan Hall Auctions (page 1 /")
+                    || !list_html.contains(&format!("clan-hall info {hall_id}"))
+                    || !list_html.contains(hall_name)
+                {
+                    return Err(format!(
+                        "unexpected clan-hall list 0 HTML: {}",
+                        truncate_chars(&list_html, 180)
+                    ));
+                }
+                let seq_info = c1.next_seq();
+                c1.bypass(&format!("clan-hall info {hall_id}"))?;
+                let info_pkt = c1.wait_packet(seq_info, timeout, |p| p.opcode == Some(0x0f))?;
+                let info_html = decode_npc_html_message(&info_pkt.body)
+                    .map_err(|e| format!("decode clan-hall info HTML: {e:?}"))?
+                    .html;
+                if !info_html.contains(hall_name)
+                    || !info_html.contains(hall_town)
+                    || !info_html.contains(&format!("Grade {hall_grade}"))
+                    || !info_html.contains(&format!("Min Bid: {hall_min_bid}"))
+                {
+                    return Err(format!(
+                        "unexpected clan-hall info {hall_id} HTML: {}",
+                        truncate_chars(&info_html, 180)
+                    ));
+                }
+                // Negative control 1: bid below minimum must be rejected and persist 0 rows in clan_hall_bids.
+                let seq_bid = c1.next_seq();
+                c1.bypass(&format!("clan-hall bid {hall_id} 1"))?;
+                let bid_pkt = c1.wait_packet(seq_bid, timeout, |p| p.opcode == Some(0x0f))?;
+                let bid_html = decode_npc_html_message(&bid_pkt.body)
+                    .map_err(|e| format!("decode clan-hall bid refusal HTML: {e:?}"))?
+                    .html;
+                let bid_rows = count_clan_hall_bids_ro(&db_path, hall_id)?;
+                if !bid_html.contains("Bid rejected") || bid_rows != 0 {
+                    return Err(format!(
+                        "low bid not properly rejected (bid_rows={bid_rows}): {}",
+                        truncate_chars(&bid_html, 180)
+                    ));
+                }
+                // Negative control 2: setting a hall function at Auctioneer (non-manager NPC) must be rejected.
+                let seq_func = c1.next_seq();
+                c1.bypass(&format!("clan-hall func {hall_id} hp 10"))?;
+                let func_pkt = c1.wait_packet(seq_func, timeout, |p| p.opcode == Some(0x0f))?;
+                let func_html = decode_npc_html_message(&func_pkt.body)
+                    .map_err(|e| format!("decode clan-hall func refusal HTML: {e:?}"))?
+                    .html;
+                if !func_html.contains("This NPC does not offer that clan hall service.") {
+                    return Err(format!(
+                        "unexpected clan-hall func wrong-NPC HTML: {}",
+                        truncate_chars(&func_html, 180)
+                    ));
+                }
+                // Positive control: Lv2 clan leader places a valid bid on hall_id and cancels it (exact Adena debit + 10% cancel fee refund).
+                admin_give_adena(&mut c1, CHAR_1, hall_min_bid, timeout)?;
+                let adena_pre_bid = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let seq_pbid = c1.next_seq();
+                c1.bypass(&format!("clan-hall bid {hall_id} {hall_min_bid}"))?;
+                let pbid_pkt = c1.wait_packet(seq_pbid, timeout, |p| p.opcode == Some(0x0f))?;
+                let pbid_html = decode_npc_html_message(&pbid_pkt.body)
+                    .map_err(|e| format!("decode positive clan-hall bid HTML: {e:?}"))?
+                    .html;
+                let want_bid_msg = format!("Placed bid of {hall_min_bid} Adena on {hall_name}.");
+                let bids_after_place = count_clan_hall_bids_ro(&db_path, hall_id)?;
+                let adena_post_bid = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                if !pbid_html.contains(&want_bid_msg)
+                    || bids_after_place != 1
+                    || adena_pre_bid - adena_post_bid != hall_min_bid
+                {
+                    return Err(format!(
+                        "positive Lv2 clan-hall bid failed: bids={bids_after_place} adena={adena_pre_bid}->{adena_post_bid} (want -{hall_min_bid}) html={}",
+                        truncate_chars(&pbid_html, 180)
+                    ));
+                }
+                let (expected_refund, expected_fee) = clan_hall_cancel_refund(hall_min_bid);
+                let seq_cbid = c1.next_seq();
+                c1.bypass(&format!("clan-hall cancel-bid {hall_id}"))?;
+                let cbid_pkt = c1.wait_packet(seq_cbid, timeout, |p| p.opcode == Some(0x0f))?;
+                let cbid_html = decode_npc_html_message(&cbid_pkt.body)
+                    .map_err(|e| format!("decode clan-hall cancel-bid HTML: {e:?}"))?
+                    .html;
+                let want_cancel_msg = format!(
+                    "Bid cancelled. Refunded {expected_refund} Adena (cancellation fee {expected_fee})."
+                );
+                let bids_after_cancel = count_clan_hall_bids_ro(&db_path, hall_id)?;
+                let adena_post_cancel = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                if !cbid_html.contains(&want_cancel_msg)
+                    || bids_after_cancel != 0
+                    || adena_post_cancel - adena_post_bid != expected_refund
+                {
+                    return Err(format!(
+                        "clan-hall cancel-bid failed: bids={bids_after_cancel} adena={adena_post_bid}->{adena_post_cancel} (want +{expected_refund}, fee={expected_fee}) html={}",
+                        truncate_chars(&cbid_html, 180)
+                    ));
+                }
+                let ch_syms = [
+                    "evaluate_clan_hall_function_set",
+                    "clan_hall_function_fee",
+                    "evaluate_clan_hall_regen",
+                ];
+                let ch_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_clan_core", &ch_syms)?;
+                if ch_wired.len() != ch_syms.len() {
+                    return Err(format!(
+                        "Layer-1 server missing l2_clan_core clan_hall kernels: wired={ch_wired:?} expected={ch_syms:?}"
+                    ));
+                }
+                Ok(format!(
+                    "{audit_msg}; wired={}/{} kernels; live Auctioneer ({GIRAN_AUCTIONEER_ID}) list/info({hall_id} {hall_name}) OK, low bid rejected, wrong-NPC func rejected, Lv2 bid({hall_min_bid})+cancel(refund={expected_refund},fee={expected_fee}) verified",
+                    ch_wired.len(),
+                    ch_syms.len()
+                ))
+            })();
+            match ch_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::clan_hall_functions",
+                    GROUP_CLAN,
+                    "clan_hall.functions",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::clan_hall_functions",
+                    GROUP_CLAN,
+                    Some("TON14/L2Solo#212"),
+                    Some("clan_hall.functions"),
+                    "Clan Hall function audit or live Auctioneer (7767) check failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: alliance_management (independent closure so clan-war failures never mask alliance checks)
+            let ally_res: Result<String, String> = (|| {
+                let (_war_n, ally_n) = audit_clan_war_and_ally_vectors(&vectors_dir)?;
+                let Some((_, _, ally1_before)) = query_clan_row_ro(&db_path, TEST_CLAN_1)? else {
+                    return Err(format!("missing prerequisite clan '{TEST_CLAN_1}'"));
+                };
+                // Alliance positive controls (ally-menu / ally-info) + negative control at clan level 2 (canonical min is level 5).
+                let _html1 = talk_to_template_at(
+                    &mut c1,
+                    TI_GRAND_MASTER_BITZ_ID,
+                    TI_GRAND_MASTER_SPOT.0,
+                    TI_GRAND_MASTER_SPOT.1,
+                    TI_GRAND_MASTER_SPOT.2,
+                    timeout,
+                )?;
+                let seq_am = c1.next_seq();
+                c1.bypass("clan ally-menu")?;
+                let am_pkt = c1.wait_packet(seq_am, timeout, |p| p.opcode == Some(0x0f))?;
+                let am_html = decode_npc_html_message(&am_pkt.body)
+                    .map_err(|e| format!("decode ally-menu HTML: {e:?}"))?
+                    .html;
+                if !am_html.contains("clan ally-info") || !am_html.contains("clan ally-dismiss") {
+                    return Err(format!(
+                        "unexpected ally-menu HTML: {}",
+                        truncate_chars(&am_html, 180)
+                    ));
+                }
+                let seq_ai = c1.next_seq();
+                c1.bypass("clan ally-info")?;
+                let ai_pkt = c1.wait_packet(seq_ai, timeout, |p| p.opcode == Some(0x0f))?;
+                let ai_html = decode_npc_html_message(&ai_pkt.body)
+                    .map_err(|e| format!("decode ally-info HTML: {e:?}"))?
+                    .html;
+                if !ai_html.contains("Your clan does not belong to an alliance.") {
+                    return Err(format!(
+                        "unexpected unallied ally-info HTML: {}",
+                        truncate_chars(&ai_html, 180)
+                    ));
+                }
+                let seq_al = c1.next_seq();
+                c1.bypass(&format!("clan ally-create {TEST_ALLY_1}"))?;
+                let al_pkt = c1.wait_packet(seq_al, timeout, |p| p.opcode == Some(0x0f))?;
+                let al_html = decode_npc_html_message(&al_pkt.body)
+                    .map_err(|e| format!("decode ally-create refusal HTML: {e:?}"))?
+                    .html;
+                if !al_html.contains("Your clan must be at least level 5 to create an alliance.") {
+                    return Err(format!(
+                        "unexpected alliance level-2 refusal HTML: {}",
+                        truncate_chars(&al_html, 180)
+                    ));
+                }
+                c1.pump(Duration::from_millis(150));
+                let ally1_after = query_clan_row_ro(&db_path, TEST_CLAN_1)?.map(|r| r.2).unwrap_or(-1);
+                if ally1_after != 0 || ally1_before != 0 {
+                    return Err(format!("level-2 clan unexpectedly created alliance (allyId {ally1_before}->{ally1_after})"));
+                }
+                let ally_syms = [
+                    "evaluate_alliance_formation",
+                    "evaluate_alliance_cooldowns",
+                    "evaluate_alliance_identity",
+                ];
+                let ally_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_clan_core", &ally_syms)?;
+                if ally_wired.len() != ally_syms.len() {
+                    return Err(format!(
+                        "Layer-1 server missing l2_clan_core alliance kernels: wired={ally_wired:?} expected={ally_syms:?}"
+                    ));
+                }
+                Ok(format!(
+                    "alliance_vecs={ally_n}; wired={}/{} kernels; live ally-menu/ally-info OK, level-2 ally-create returned exact level-5 refusal (allyId=0)",
+                    ally_wired.len(),
+                    ally_syms.len()
+                ))
+            })();
+            match ally_res {
+                Ok(ally_msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::alliance_management",
+                    GROUP_CLAN,
+                    "alliance.management",
+                    ally_msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::alliance_management",
+                    GROUP_CLAN,
+                    None,
+                    Some("alliance.management"),
+                    "Alliance vector audit or live level-5 gate check failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: clan_war_lifecycle (independent closure: pure-core vectors + live 0x4d refusals + real kernel wiring check)
+            let clan_war_res: Result<(String, bool, String), String> = (|| {
+                let (war_n, _ally_n) = audit_clan_war_and_ally_vectors(&vectors_dir)?;
+                let Some((clan1_id, _, _)) = query_clan_row_ro(&db_path, TEST_CLAN_1)? else {
+                    return Err(format!("missing prerequisite clan '{TEST_CLAN_1}'"));
+                };
+                // Create second clan (raise c2 to CLAN_CREATE_MIN_LEVEL 10 first) and probe unpadded ClanWarDeclare (0x4d).
+                let seq_lv2 = c2.next_seq();
+                c2.bypass("admin-set-level 10")?;
+                c2.wait_packet(seq_lv2, timeout, |p| p.opcode == Some(0x58))?;
+                let _html2 = talk_to_template_at(
+                    &mut c2,
+                    TI_GRAND_MASTER_BITZ_ID,
+                    TI_GRAND_MASTER_SPOT.0,
+                    TI_GRAND_MASTER_SPOT.1,
+                    TI_GRAND_MASTER_SPOT.2,
+                    timeout,
+                )?;
+                let seq_cr2 = c2.next_seq();
+                c2.bypass(&format!("clan create {TEST_CLAN_2}"))?;
+                c2.wait_packet(seq_cr2, timeout, |p| matches!(p.opcode, Some(0x0f) | Some(0x04)))?;
+                c2.pump(Duration::from_millis(200));
+                let Some((clan2_id, _, _)) = query_clan_row_ro(&db_path, TEST_CLAN_2)? else {
+                    return Err(format!("clan '{TEST_CLAN_2}' not created in SQLite"));
+                };
+                // Negative control A: unknown clan name.
+                let seq_unk = c1.next_seq();
+                c1.clan_war_declare("NoSuchClan999")?;
+                let unk_say_pkt = c1
+                    .wait_packet(seq_unk, Duration::from_secs(3), |p| p.opcode == Some(0x4a))
+                    .map_err(|e| format!("unknown ClanWarDeclare(0x4d) did not emit Speak (0x4a): {e}"))?;
+                let unk_say = decode_speak(&unk_say_pkt.body)
+                    .map_err(|e| format!("decode unknown ClanWarDeclare Speak (0x4a): {e:?}"))?;
+                if unk_say.text != "Clan war: clan not found." {
+                    return Err(format!("unexpected unknown-clan war refusal: {:?}", unk_say.text));
+                }
+                c1.wait_packet(seq_unk, Duration::from_secs(3), |p| p.opcode == Some(0x25))?;
+                // Negative control B: level-2 clan declaring on TEST_CLAN_2.
+                let seq_war = c1.next_seq();
+                c1.clan_war_declare(TEST_CLAN_2)?;
+                let war_say_pkt = c1
+                    .wait_packet(seq_war, Duration::from_secs(3), |p| p.opcode == Some(0x4a))
+                    .map_err(|e| format!("ClanWarDeclare(0x4d) did not emit Speak (0x4a) refusal: {e}"))?;
+                let war_say = decode_speak(&war_say_pkt.body)
+                    .map_err(|e| format!("decode ClanWarDeclare refusal Speak (0x4a): {e:?}"))?;
+                if war_say.text != "Clan war: clan level must be at least 3." {
+                    return Err(format!(
+                        "unexpected ClanWarDeclare refusal text: {:?} (expected 'Clan war: clan level must be at least 3.')",
+                        war_say.text
+                    ));
+                }
+                c1.wait_packet(seq_war, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("ClanWarDeclare(0x4d) did not emit ActionFailed (0x25): {e}"))?;
+                c1.pump(Duration::from_millis(150));
+                let war_rows = count_clan_wars_ro(&db_path, clan1_id, clan2_id)?;
+                if war_rows != 0 {
+                    return Err(format!(
+                        "level-2 clan '{TEST_CLAN_1}' unexpectedly declared war on '{TEST_CLAN_2}' (clan_wars rows={war_rows})"
+                    ));
+                }
+                let war_syms = [
+                    "C4_WAR_TIMEOUT_SEC",
+                    "C4_WAR_TIMEOUT_MS",
+                    "C4_WAR_REDECLARE_COOLDOWN_SEC",
+                    "C4_WAR_REDECLARE_COOLDOWN_DAYS",
+                ];
+                let war_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_clan_core", &war_syms)?;
+                let has_timeout =
+                    war_wired.contains("C4_WAR_TIMEOUT_SEC") || war_wired.contains("C4_WAR_TIMEOUT_MS");
+                let has_cooldown = war_wired.contains("C4_WAR_REDECLARE_COOLDOWN_SEC")
+                    || war_wired.contains("C4_WAR_REDECLARE_COOLDOWN_DAYS");
+                let wiring_detail = format!(
+                    "has_timeout={has_timeout} has_cooldown={has_cooldown} wired={war_wired:?}"
+                );
+                Ok((
+                    format!(
+                        "clan_war_vecs={war_n}; unknown+level-2 ClanWarDeclare(0x4d) refused cleanly (clan_wars=0); {wiring_detail}"
+                    ),
+                    has_timeout && has_cooldown,
+                    wiring_detail,
+                ))
+            })();
+            match clan_war_res {
+                Ok((war_msg, true, _)) => ctx.pass_with_rule(
+                    "clans_economy_endgame::clan_war_lifecycle",
+                    GROUP_CLAN,
+                    "clan_war.period_and_cooldown",
+                    war_msg,
+                ),
+                Ok((_, false, wiring_detail)) => ctx.fail(
+                    "clans_economy_endgame::clan_war_lifecycle",
+                    GROUP_CLAN,
+                    Some("TON14/L2Solo#364"),
+                    Some("clan_war.period_and_cooldown"),
+                    "Layer-1 server does not wire C4 clan-war timeout/re-declare cooldown rules",
+                    Some(wiring_detail),
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::clan_war_lifecycle",
+                    GROUP_CLAN,
+                    Some("TON14/L2Solo#364"),
+                    Some("clan_war.period_and_cooldown"),
+                    "Clan war vector audit or live declaration prerequisite check failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: siege_artifacts_capture (pure core + live level-2 clan rejected by Gludio Herald)
+            let siege_art_res: Result<String, String> = (|| {
+                let vec_n = audit_siege_artifact_vectors(&vectors_dir)?;
+                let _html = talk_to_template_at(
+                    &mut c1,
+                    GLUDIO_HERALD_ID,
+                    HERALD_SPOT.0,
+                    HERALD_SPOT.1,
+                    HERALD_SPOT.2,
+                    timeout,
+                )?;
+                let seq_att = c1.next_seq();
+                c1.bypass("castle-siege attack")?;
+                let pkt = c1.wait_packet(seq_att, timeout, |p| p.opcode == Some(0x0f))?;
+                let html = decode_npc_html_message(&pkt.body)
+                    .map_err(|e| format!("decode siege attack HTML: {e:?}"))?
+                    .html;
+                let siege_rows = count_castle_sieges_ro(&db_path)?;
+                if siege_rows != 0
+                    || html.contains("Your registration: attacker.<br>")
+                    || !html.to_ascii_lowercase().contains("level 4")
+                {
+                    return Err(format!(
+                        "level-2 clan LEADER did not receive expected level-4 refusal (rows={siege_rows}, html={})",
+                        truncate_chars(&html, 160)
+                    ));
+                }
+                Ok(format!(
+                    "siege_artifact_vecs={vec_n}; level-2 clan leader registration rejected with explicit level-4 message (castle_sieges=0)"
+                ))
+            })();
+            match siege_art_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::siege_artifacts_capture",
+                    GROUP_CLAN,
+                    "siege.artifacts_and_capture",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::siege_artifacts_capture",
+                    GROUP_CLAN,
+                    None,
+                    Some("siege.artifacts_and_capture"),
+                    "Siege artifact vector audit or live registration prerequisite check failed",
+                    Some(err),
+                ),
+            }
+
+            // Positive control for RecipeBookOpen (0xac, 1 -> 0xd6) at level 10 (every class learns Create Common Item 1320 at level 5).
+            let recipe_pos_res: Result<String, String> = (|| {
+                let seq_c = c1.next_seq();
+                c1.recipe_book_open(1)?;
+                let pkt = c1
+                    .wait_packet(seq_c, Duration::from_secs(3), |p| p.opcode == Some(0xd6))
+                    .map_err(|e| format!("level-10 RecipeBookOpen(0xac,1) did not emit RecipeBookItemList(0xd6): {e}"))?;
+                if pkt.body.len() < 13 {
+                    return Err(format!("RecipeBookItemList(0xd6) truncated: len={}", pkt.body.len()));
+                }
+                let book_type = i32::from_le_bytes([pkt.body[1], pkt.body[2], pkt.body[3], pkt.body[4]]);
+                let max_mp = i32::from_le_bytes([pkt.body[5], pkt.body[6], pkt.body[7], pkt.body[8]]);
+                let rec_count = i32::from_le_bytes([pkt.body[9], pkt.body[10], pkt.body[11], pkt.body[12]]);
+                let rec_count_u = usize::try_from(rec_count)
+                    .map_err(|_| format!("negative RecipeBookItemList count: {rec_count}"))?;
+                let need = rec_count_u
+                    .checked_mul(8)
+                    .and_then(|n| 13usize.checked_add(n))
+                    .ok_or_else(|| format!("RecipeBookItemList length overflow for count={rec_count_u}"))?;
+                let pad_delta = pkt.body.len().checked_sub(need);
+                if book_type != 1
+                    || max_mp <= 0
+                    || !pad_delta.is_some_and(|d| d <= 15)
+                    || pkt.body.len() % 8 != 0
+                {
+                    return Err(format!(
+                        "RecipeBookItemList(0xd6) mismatch: book_type={book_type} max_mp={max_mp} count={rec_count_u} need={need} len={}",
+                        pkt.body.len()
+                    ));
+                }
+                Ok(format!(
+                    "level-10 common RecipeBookOpen(0xac,1) emitted 0xd6 book_type=1 max_mp={max_mp} count={rec_count_u} need={need} padded_len={}",
+                    pkt.body.len()
+                ))
+            })();
+            match recipe_pos_res {
+                Ok(msg) => ctx.pass(
+                    "clans_economy_endgame::recipe_book_open_positive",
+                    GROUP_ECON,
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::recipe_book_open_positive",
+                    GROUP_ECON,
+                    None,
+                    Some("quest.recipe_field_contract"),
+                    "Level-10 common RecipeBookOpen(0xac,1) positive control failed",
+                    Some(err),
+                ),
+            }
+
+            // Replaced gap: siege_hq_and_skills (all 17 pure-core vectors + fresh post-clan RequestSkillList 0x3f -> SkillsList 0x58 check)
+            let siege_hq_res: Result<String, String> = (|| {
+                let vec_n = audit_siege_hq_vectors(&vectors_dir)?;
+                let seq_req = c1.next_seq();
+                send_opcode_only(&mut c1, 0x3f)?;
+                let skills_pkt = c1
+                    .wait_packet(seq_req, Duration::from_secs(3), |p| p.opcode == Some(0x58))
+                    .map_err(|e| format!("RequestSkillList(0x3f) did not return fresh SkillsList(0x58): {e}"))?;
+                let sl = decode_skills_list(&skills_pkt.body)
+                    .map_err(|e| format!("decode SkillsList (0x58): {e:?}"))?;
+                if sl.skills.is_empty() || !sl.skills.iter().any(|s| matches!(s.id, 3 | 141 | 142 | 239)) {
+                    return Err(format!(
+                        "fresh post-clan SkillsList(0x58) missing expected starter fighter skill (count={})",
+                        sl.skills.len()
+                    ));
+                }
+                if sl.skills.iter().any(|s| s.id == 247) {
+                    return Err("level-2 clan leader unexpectedly possesses Build Headquarters (247) in fresh post-clan SkillsList (0x58)".to_string());
+                }
+                let siege_syms = [
+                    "check_hq_placement",
+                    "check_seal_of_ruler",
+                    "evaluate_artifact_capture",
+                ];
+                let siege_wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_siege_core", &siege_syms)?;
+                if siege_wired.len() != siege_syms.len() {
+                    return Err(format!(
+                        "Layer-1 server missing l2_siege_core siege kernels: wired={siege_wired:?} expected={siege_syms:?}"
+                    ));
+                }
+                Ok(format!(
+                    "siege_hq_vecs={vec_n}; wired={}/{} kernels; fresh post-clan RequestSkillList(0x3f)->SkillsList(0x58) entitlement smoke has starter skills ({}) and no skill 247 (active-siege HQ placement requires level-4+ siege)",
+                    siege_wired.len(),
+                    siege_syms.len(),
+                    sl.skills.len()
+                ))
+            })();
+            match siege_hq_res {
+                Ok(msg) => ctx.pass_with_rule(
+                    "clans_economy_endgame::siege_hq_and_skills",
+                    GROUP_CLAN,
+                    "siege.headquarters_and_siege_skills",
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::siege_hq_and_skills",
+                    GROUP_CLAN,
+                    None,
+                    Some("siege.headquarters_and_siege_skills"),
+                    "Siege HQ/skills vector audit or live outside-siege negative control failed",
+                    Some(err),
+                ),
+            }
+
             // Group 8: Seven Signs status packet check (0xc7): FIFO barrier sending invalid pages 0/99 immediately before page 1
             let seq_ssq = c1.next_seq();
             let ssq_pos_res = send_ssq_status(&mut c1, 0)
@@ -970,6 +3862,113 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 }
             }
 
+            // Replaced gap: private_store_partial_sell_revision (TON14/L2Solo#485)
+            // Runs BEFORE final private_store_quit_unlocks_trade check so store state is isolated at end of session.
+            let ps_partial_res: Result<String, String> = (|| {
+                let id1 = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
+                teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                teleport_and_appear(&mut c2, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                admin_give_adena(&mut c2, CHAR_2, 5_000, timeout)?;
+                admin_shop_buy(&mut c1, "supply-soulshots", Some(SOULSHOT_NG_ID), 4, timeout)?;
+                let shot_oid = query_item_obj_id_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                let c1_adena0 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let c2_adena0 = query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)?;
+                let c1_shots0 = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                let c2_shots0 = query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                // 1) Open private sell store selling qty=2 at 100 Adena each.
+                let seq_mgr = c1.next_seq();
+                send_opcode_only(&mut c1, 0x73)?;
+                c1.wait_packet(seq_mgr, Duration::from_secs(3), |p| p.opcode == Some(0x9a))?;
+                let seq_msg = c1.next_seq();
+                c1.set_private_store_list_sell(false, &[(shot_oid, 2, 100)])?;
+                c1.wait_packet(seq_msg, Duration::from_secs(3), |p| p.opcode == Some(0x9c))
+                    .map_err(|e| format!("expected PrivateStoreMsg (0x9c) after SetPrivateStoreListSell: {e}"))?;
+                // Inner closure guarantees best-effort 0x76 quit even if interact/partial-buy fails early.
+                let partial_buy_res: Result<(i64, i64, i64, i64), String> = (|| {
+                    select_target(&mut c2, id1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout)?;
+                    let seq_list = c2.next_seq();
+                    c2.action(id1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, false)?;
+                    let list_pkt = c2
+                        .wait_packet(seq_list, Duration::from_secs(3), |p| p.opcode == Some(0x9b))
+                        .map_err(|e| format!("expected PrivateStoreListSell (0x9b) on buyer interact: {e}"))?;
+                    if decode_private_store_list_sell_qty(&list_pkt.body, shot_oid)? != Some(2) {
+                        return Err("initial PrivateStoreListSell (0x9b) did not advertise qty=2".to_string());
+                    }
+                    let seq_c1_inv = c1.next_seq();
+                    let seq_c2_inv = c2.next_seq();
+                    c2.private_store_buy(id1, &[(shot_oid, 1, 100)])?;
+                    c1.wait_packet(seq_c1_inv, Duration::from_secs(3), |p| p.opcode == Some(0x1b))
+                        .map_err(|e| format!("seller did not receive ItemsList (0x1b) after partial buy: {e}"))?;
+                    c2.wait_packet(seq_c2_inv, Duration::from_secs(3), |p| p.opcode == Some(0x1b))
+                        .map_err(|e| format!("buyer did not receive ItemsList (0x1b) after partial buy: {e}"))?;
+                    let c1_adena1 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                    let c2_adena1 = query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)?;
+                    let c1_shots1 = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                    let c2_shots1 = query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                    if c1_adena1 - c1_adena0 != 100
+                        || c2_adena0 - c2_adena1 != 100
+                        || c1_shots0 - c1_shots1 != 1
+                        || c2_shots1 - c2_shots0 != 1
+                    {
+                        return Err(format!(
+                            "partial sell conservation mismatch: c1_adena {c1_adena0}->{c1_adena1} c2_adena {c2_adena0}->{c2_adena1} c1_shots {c1_shots0}->{c1_shots1} c2_shots {c2_shots0}->{c2_shots1}"
+                        ));
+                    }
+                    // Re-interact to confirm PrivateStoreListSell (0x9b) updated remaining quantity from 2 to 1.
+                    let seq_list2 = c2.next_seq();
+                    c2.action(id1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, false)?;
+                    let list_pkt2 = c2
+                        .wait_packet(seq_list2, Duration::from_secs(3), |p| p.opcode == Some(0x9b))
+                        .map_err(|e| format!("expected refreshed PrivateStoreListSell (0x9b) after partial buy: {e}"))?;
+                    let rem_qty = decode_private_store_list_sell_qty(&list_pkt2.body, shot_oid)?;
+                    if rem_qty != Some(1) {
+                        return Err(format!("refreshed PrivateStoreListSell (0x9b) expected qty=1, got {rem_qty:?}"));
+                    }
+                    Ok((c1_adena1, c2_adena1, c1_shots1, c2_shots1))
+                })();
+                // Always quit the store (0x76) cleanly before inspecting the partial buy result.
+                let quit_res = send_opcode_only(&mut c1, 0x76);
+                c1.pump(Duration::from_millis(200));
+                let (c1_adena1, c2_adena1, c1_shots1, c2_shots1) = partial_buy_res?;
+                quit_res?;
+                // 3) Try buying the remaining 1 after quit (closed-store negative control): must emit ActionFailed (0x25) and conserve both items and Adena.
+                let seq_stale = c2.next_seq();
+                c2.private_store_buy(id1, &[(shot_oid, 1, 100)])?;
+                c2.wait_packet(seq_stale, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("post-quit private_store_buy did not return ActionFailed (0x25): {e}"))?;
+                let c1_adena2 = query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)?;
+                let c2_adena2 = query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)?;
+                let c1_shots2 = query_item_amount_ro(&db_path, CHAR_1, SOULSHOT_NG_ID)?;
+                let c2_shots2 = query_item_amount_ro(&db_path, CHAR_2, SOULSHOT_NG_ID)?;
+                if c1_shots2 != c1_shots1
+                    || c2_shots2 != c2_shots1
+                    || c1_adena2 != c1_adena1
+                    || c2_adena2 != c2_adena1
+                {
+                    return Err(format!(
+                        "closed-store buy mutated state after PrivateStoreQuitSell (0x76): c1_adena {c1_adena1}->{c1_adena2} c2_adena {c2_adena1}->{c2_adena2} c1_shots {c1_shots1}->{c1_shots2} c2_shots {c2_shots1}->{c2_shots2}"
+                    ));
+                }
+                Ok(format!(
+                    "partial sell ok (adena +100/-100, shots -1/+1); refreshed 0x9b qty 2->1; post-quit buy rejected with ActionFailed(0x25) (shots={c1_shots2}, adena={c1_adena2}/{c2_adena2})"
+                ))
+            })();
+            match ps_partial_res {
+                Ok(msg) => ctx.pass(
+                    "clans_economy_endgame::private_store_partial_sell_revision",
+                    GROUP_ECON,
+                    msg,
+                ),
+                Err(err) => ctx.fail(
+                    "clans_economy_endgame::private_store_partial_sell_revision",
+                    GROUP_ECON,
+                    Some("TON14/L2Solo#485"),
+                    None,
+                    "Private store partial-sell or post-quit stale revision check failed",
+                    Some(err),
+                ),
+            }
+
             // Group 6 (isolated at the END of the session): PrivateStoreManageSell (0x73) + Quit (0x76)
             // + regression pin for real server bug TON14/L2Solo#485 (quit_sell_store never clears session.private_store = None).
             let seq_ps = c1.next_seq();
@@ -1005,7 +4004,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 );
             } else {
                 // Re-teleport c1 back to Giran rendezvous (83400, 147943, -3404) next to c2 before post-quit trade check.
-                let retp_res = teleport_and_appear(&mut c1, 83_400, 147_943, -3_404, 500);
+                let retp_res = teleport_and_appear(&mut c1, GIRAN_RENDEZVOUS.0, GIRAN_RENDEZVOUS.1, GIRAN_RENDEZVOUS.2, timeout);
                 c2.pump(Duration::from_millis(250));
                 match (retp_res, trade_ids) {
                     (Err(err), _) => {
@@ -1080,7 +4079,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                                         Some("TON14/L2Solo#485"),
                                         None,
                                         "After PrivateStoreQuitSell (0x76), trade_request is permanently blocked (quit_sell_store leaves session.private_store = Some(...))",
-                                        Some(format!("crates/l2-server/src/game_server/private_store.rs:284-311 & trade.rs:148-156 (c2={post_quit_res:?}, c1_0x25={})", c1_af.is_ok())),
+                                        Some(format!("quit_sell_store leaves session.private_store set (c2={post_quit_res:?}, c1_0x25={})", c1_af.is_ok())),
                                     );
                                 }
                             }
@@ -1099,8 +4098,26 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 }
             }
 
-            let _ = c1.logout_and_close(timeout);
-            let _ = c2.logout_and_close(timeout);
+            if let Err(err) = c1.logout_and_close_ack(timeout) {
+                ctx.fail(
+                    "clans_economy_endgame::c1_logout_ack",
+                    GROUP_ECON,
+                    None,
+                    None,
+                    "c1 oracle client failed LogoutSuccess (0x7e) acknowledgment",
+                    Some(err),
+                );
+            }
+            if let Err(err) = c2.logout_and_close_ack(timeout) {
+                ctx.fail(
+                    "clans_economy_endgame::c2_logout_ack",
+                    GROUP_ECON,
+                    None,
+                    None,
+                    "c2 oracle client failed LogoutSuccess (0x7e) acknowledgment",
+                    Some(err),
+                );
+            }
         }
         (Err(e), _) | (_, Err(e)) => {
             ctx.fail(
@@ -1114,119 +4131,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
-    // Honest tracked gaps across Groups 6, 7, 8 (matching RULE_COVERAGE_MATRIX)
-    ctx.gap(
-        "clans_economy_endgame::ground_drop_lifecycle",
-        GROUP_ECON,
-        Some("TON14/L2Solo#485"),
-        Some("drop.ground_scatter_and_instances"),
-        "Ground item scatter, pickup race, and TTL decay oracle not yet verified (TON14/L2Solo#485)",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::private_store_partial_sell_revision",
-        GROUP_ECON,
-        Some("TON14/L2Solo#485"),
-        None,
-        "Private store partial-sell revision guard remains tracked in TON14/L2Solo#485",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::item_shop_numeric_audit",
-        GROUP_ECON,
-        Some("TON14/L2Solo#359"),
-        Some("shop.price_resolution"),
-        "Canonical C4 item and NPC shop numeric audit remains open (TON14/L2Solo#359)",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::shop_castle_tax",
-        GROUP_ECON,
-        Some("TON14/L2Solo#359"),
-        Some("shop.castle_tax"),
-        "Castle tax shop quote resolution remains unsupported in conformance",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::manor_order_and_trade",
-        GROUP_ECON,
-        None,
-        Some("manor.order_and_trade"),
-        "Manor crop/seed order and trade cycle lacks end-to-end live TCP oracle",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::recipe_catalog_audit",
-        GROUP_ECON,
-        None,
-        Some("quest.recipe_field_contract"),
-        "Full recipe field contract remains unsupported in conformance",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::party_lifecycle",
-        GROUP_CLAN,
-        Some("TON14/L2Solo#298"),
-        Some("party.membership_invariants"),
-        "Party loot modes and PartySpelled follow-ups remain open (TON14/L2Solo#298)",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::party_reward_scope",
-        GROUP_CLAN,
-        Some("TON14/L2Solo#298"),
-        Some("party.reward_scope"),
-        "Full party loot distribution mode matrix remains unsupported in conformance (TON14/L2Solo#298)",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::clan_level_up_cost",
-        GROUP_CLAN,
-        None,
-        Some("clan.level_up_cost"),
-        "Clan level-up cost full progression oracle remains unsupported in conformance",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::clan_hall_functions",
-        GROUP_CLAN,
-        Some("TON14/L2Solo#212"),
-        Some("clan_hall.functions"),
-        "Clan Hall upgrade fees and Bless Shield MP cost parity follow-ups remain open (TON14/L2Solo#212)",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::clan_war_lifecycle",
-        GROUP_CLAN,
-        None,
-        Some("clan_war.period_and_cooldown"),
-        "Clan war declaration, 24h expiry, and cooldown lifecycle lacks live TCP oracle",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::alliance_management",
-        GROUP_CLAN,
-        None,
-        Some("alliance.management"),
-        "Alliance creation/invite/oust/dissolve lacks live TCP oracle",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::siege_artifacts_capture",
-        GROUP_CLAN,
-        None,
-        Some("siege.artifacts_and_capture"),
-        "Full castle siege artifact capture and ownership transfer lacks live TCP oracle",
-        None,
-    );
-    ctx.gap(
-        "clans_economy_endgame::siege_hq_and_skills",
-        GROUP_CLAN,
-        None,
-        Some("siege.headquarters_and_siege_skills"),
-        "Siege HQ placement and siege skills lack live TCP oracle",
-        None,
-    );
+    // Honest remaining 12 Endgame gaps (scheduled for final PR 5)
     ctx.gap(
         "clans_economy_endgame::arena_giran_zone",
         GROUP_ENDGAME,
@@ -1345,4 +4250,121 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         &[GROUP_ECON, GROUP_CLAN, GROUP_ENDGAME],
         u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn econ_and_clan_pure_core_audits_pass_against_repo_vectors() {
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("repo root")
+            .to_path_buf();
+        let vectors_dir = repo_root.join("verification").join("c4").join("oracle-vectors");
+        let cfg = OracleConfig {
+            data_dir: repo_root.join("data"),
+            repo_root,
+            binary_path: std::path::PathBuf::new(),
+            timeout: Duration::from_secs(5),
+        };
+        assert_eq!(audit_drop_instance_vectors(&vectors_dir).unwrap(), 14);
+        assert_eq!(audit_shop_tax_vectors(&vectors_dir).unwrap(), 54);
+        assert_eq!(audit_manor_vectors(&vectors_dir).unwrap(), 38);
+        let (mem_n, scope_n) = audit_party_vectors(&vectors_dir).unwrap();
+        assert_eq!(mem_n, 30);
+        assert_eq!(scope_n, 4);
+        assert_eq!(audit_clan_level_vectors(&vectors_dir).unwrap(), 13);
+        assert_eq!(audit_siege_artifact_vectors(&vectors_dir).unwrap(), 15);
+        assert_eq!(audit_siege_hq_vectors(&vectors_dir).unwrap(), 17);
+        let (war_n, ally_n) = audit_clan_war_and_ally_vectors(&vectors_dir).unwrap();
+        assert_eq!(war_n, 4);
+        assert_eq!(ally_n, 7);
+        assert!(audit_clan_hall_functions_and_support(&cfg).is_ok());
+        assert!(audit_recipe_snapshot(&cfg).is_ok());
+        // Must either report clean 0 drift or explicit numeric drift (never missing files/parse errors).
+        match audit_shop_price_and_item_snapshot(&cfg) {
+            Ok(msg) => assert!(msg.contains("0 price/weight drift"), "unexpected ok: {msg}"),
+            Err(err) => assert!(
+                err.contains("price_mismatches=") && err.contains("weight_mismatches="),
+                "unexpected item/shop audit error: {err}"
+            ),
+        }
+        // Verify decode_private_store_list_sell_qty matches encode_private_store_list_sell row layout.
+        let mut ps9b = vec![0x9bu8];
+        ps9b.extend_from_slice(&2_000_000i32.to_le_bytes()); // seller_id
+        ps9b.extend_from_slice(&0i32.to_le_bytes()); // package_sale
+        ps9b.extend_from_slice(&10_000u32.to_le_bytes()); // adena
+        ps9b.extend_from_slice(&1i32.to_le_bytes()); // count
+        let mut row = [0u8; 34];
+        row[0..4].copy_from_slice(&4i32.to_le_bytes()); // class2
+        row[4..8].copy_from_slice(&4_000_014i32.to_le_bytes()); // object_id
+        row[8..12].copy_from_slice(&1835i32.to_le_bytes()); // self_id
+        row[12..16].copy_from_slice(&2u32.to_le_bytes()); // qty
+        ps9b.extend_from_slice(&row);
+        assert_eq!(decode_private_store_list_sell_qty(&ps9b, 4_000_014).unwrap(), Some(2));
+        assert_eq!(decode_private_store_list_sell_qty(&ps9b, 9_999_999).unwrap(), None);
+        assert!(decode_private_store_list_sell_qty(&ps9b[..30], 4_000_014).is_err());
+        // Verify decode_purchase_list_entries handles unsigned u32 prices > i32::MAX and rejects truncation.
+        let mut pl = vec![0x11u8, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0];
+        pl.resize(11 + 32, 0);
+        pl[11 + 6..11 + 10].copy_from_slice(&42i32.to_le_bytes());
+        pl[11 + 28..11 + 32].copy_from_slice(&3_000_000_000u32.to_le_bytes());
+        let (lid, entries) = decode_purchase_list_entries(&pl).unwrap();
+        assert_eq!(lid, 1);
+        assert_eq!(entries, vec![(42, 3_000_000_000)]);
+        assert!(decode_purchase_list_entries(&pl[..20]).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires built --no-default-features l2-server binary (set L2_ORACLE_BINARY)"]
+    fn live_clans_economy_endgame_oracle() {
+        let bin = std::env::var("L2_ORACLE_BINARY")
+            .map(std::path::PathBuf::from)
+            .expect("set L2_ORACLE_BINARY to built l2-server path");
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("repo root")
+            .to_path_buf();
+        let cfg = OracleConfig {
+            data_dir: repo_root.join("data"),
+            repo_root,
+            binary_path: bin,
+            timeout: Duration::from_secs(8),
+        };
+        let res = run(&cfg);
+        println!(
+            "CLANS_ECON_ENDGAME: pass={} fail={} gap={}",
+            res.pass_count, res.fail_count, res.gap_count
+        );
+        for c in &res.checks {
+            println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
+        }
+        assert_eq!(res.gap_count, 12);
+        let failed_ids: Vec<&str> = res
+            .checks
+            .iter()
+            .filter(|c| c.status == crate::oracles::OracleStatus::Fail)
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(
+            failed_ids,
+            vec![
+                "clans_economy_endgame::item_shop_numeric_audit",
+                "clans_economy_endgame::party_lifecycle",
+                "clans_economy_endgame::clan_war_lifecycle",
+                "clans_economy_endgame::siege_artifacts_capture",
+                "clans_economy_endgame::private_store_quit_unlocks_trade",
+            ],
+            "unexpected failing checks: {failed_ids:?}"
+        );
+        assert!(res.pass_count >= 26);
+        assert!(res
+            .checks
+            .iter()
+            .all(|c| c.id != "clans_economy_endgame::clean_shutdown"));
+    }
 }
