@@ -2633,7 +2633,8 @@ fn seven_signs_record_item(vector: &Value) -> Outcome {
     };
     if inputs.get("item5707Present").is_some() {
         return Outcome::Unsupported(
-            "seven_signs.record_item: item catalog source audit not checked in pure core".into(),
+            "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server"
+                .into(),
         );
     }
     if let (Some(adena_held), Some(adena_cost), Some(inv_free)) = (

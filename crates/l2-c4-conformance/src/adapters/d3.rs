@@ -1000,9 +1000,13 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
     }
     if s(inputs, "audit") == Some("reflect stat entries") {
         use l2_items_core::equipment_skills_data::SKILLS as EQUIP_SKILLS;
+        let float_matches = |want: f64, actual: f64| {
+            let mut tmp = Vec::new();
+            crate::cmp_f("v", want, actual, &mut tmp);
+            tmp.is_empty()
+        };
         let armor_3551 = resolve_armor_set_skill(3551)
-            .and_then(|sk| sk.stats.iter().find(|kv| kv.key == "reflectDam").map(|kv| kv.val))
-            .unwrap_or(0.0);
+            .and_then(|sk| sk.stats.iter().find(|kv| kv.key == "reflectDam").map(|kv| kv.val));
         let reflect_skill_entries = EQUIP_SKILLS
             .iter()
             .filter(|sk| {
@@ -1013,45 +1017,62 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
                 })
             })
             .count();
-        let inf_dam = EQUIP_SKILLS
+        let inf_dam_vals: Vec<f64> = EQUIP_SKILLS
             .iter()
             .filter(|sk| sk.name.contains("Infinity"))
             .flat_map(|sk| sk.levels.iter())
             .flat_map(|lv| lv.stats.iter())
-            .find(|kv| kv.key == "reflectDam")
+            .filter(|kv| kv.key == "reflectDam")
             .map(|kv| kv.val)
-            .unwrap_or(0.0);
-        let inf_skill = EQUIP_SKILLS
+            .collect();
+        let inf_skill_vals: Vec<f64> = EQUIP_SKILLS
             .iter()
             .filter(|sk| sk.name.contains("Infinity"))
             .flat_map(|sk| sk.levels.iter())
             .flat_map(|lv| lv.stats.iter())
-            .find(|kv| kv.key == "reflectSkillPhysic" || kv.key == "reflectSkillMagic")
+            .filter(|kv| kv.key == "reflectSkillPhysic" || kv.key == "reflectSkillMagic")
             .map(|kv| kv.val)
-            .unwrap_or(0.0);
-        if armor_3551 != 5.0 || inf_dam != 9.0 || inf_skill != 10.0 {
-            let mut diffs = Vec::new();
-            compare_f(exp, "armorSet3551ReflectDam", armor_3551, &mut diffs);
-            compare_f(exp, "infinityReflectDam", inf_dam, &mut diffs);
-            compare_f(exp, "infinityReflectSkill", inf_skill, &mut diffs);
+            .collect();
+        let mut diffs = Vec::new();
+        let mut checked = 0usize;
+        if let Some(want) = opt_f(exp, "armorSet3551ReflectDam") {
+            match armor_3551 {
+                Some(actual) => crate::cmp_f("armorSet3551ReflectDam", want, actual, &mut diffs),
+                None => diffs.push(format!(
+                    "armorSet3551ReflectDam: expected {want}, actual missing armor set 3551 reflectDam"
+                )),
+            }
+            checked += 1;
+        }
+        if let Some(want) = opt_f(exp, "infinityReflectDam") {
+            if inf_dam_vals.is_empty() || inf_dam_vals.iter().any(|&v| !float_matches(want, v)) {
+                diffs.push(format!("infinityReflectDam: expected all {want}, actual {inf_dam_vals:?}"));
+            }
+            checked += 1;
+        }
+        if let Some(want) = opt_f(exp, "infinityReflectSkill") {
+            if inf_skill_vals.is_empty() || inf_skill_vals.iter().any(|&v| !float_matches(want, v)) {
+                diffs.push(format!("infinityReflectSkill: expected all {want}, actual {inf_skill_vals:?}"));
+            }
+            checked += 1;
+        }
+        if !diffs.is_empty() {
             return finish(diffs);
         }
-        if Some(reflect_skill_entries as i64) != i(exp, "equipmentReflectSkillEntryCount") {
+        let exp_count = i(exp, "equipmentReflectSkillEntryCount");
+        if exp_count.is_some_and(|want| reflect_skill_entries as i64 != want)
+            || exp.get("raidBossExcluded").is_some()
+        {
             return Outcome::Unsupported(format!(
-                "effect.damage_reflection: equipment_skills_data.rs exposes {reflect_skill_entries} Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation {:?}",
-                i(exp, "equipmentReflectSkillEntryCount")
+                "effect.damage_reflection: armorSet3551ReflectDam/infinityReflectDam/infinityReflectSkill checked; equipmentReflectSkillEntryCount={reflect_skill_entries} vs expected {exp_count:?} (TON14/L2Solo#486, verified dynamically in l2-base-c4-verifier) and raidBossExcluded remain unsupported"
             ));
         }
-        let mut diffs = Vec::new();
-        compare_f(exp, "armorSet3551ReflectDam", armor_3551, &mut diffs);
-        compare_i(
-            exp,
-            "equipmentReflectSkillEntryCount",
-            reflect_skill_entries as i64,
-            &mut diffs,
-        );
-        compare_f(exp, "infinityReflectDam", inf_dam, &mut diffs);
-        compare_f(exp, "infinityReflectSkill", inf_skill, &mut diffs);
+        if exp_count.is_some() {
+            checked += 1;
+        }
+        if checked == 0 {
+            return Outcome::Unsupported("effect.damage_reflection: no recognized numeric expected fields".into());
+        }
         return finish(diffs);
     }
     Outcome::Unsupported("effect.damage_reflection: data-audit vector".into())
@@ -6219,4 +6240,112 @@ fn summon_pet_cubic(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     Outcome::Unsupported("summon.pet_cubic: unrecognized shape".into())
+}
+
+#[cfg(test)]
+mod reflect_audit_tests {
+    use super::*;
+
+    #[test]
+    fn reflect_source_audit_checks_stat_drift_and_reports_dynamic_count_gap() {
+        // Drift on each stat value must fail immediately even when raidBossExcluded is present.
+        for (field, want, needle) in [
+            ("armorSet3551ReflectDam", 6, "armorSet3551ReflectDam: expected 6, actual 5"),
+            ("infinityReflectDam", 11, "infinityReflectDam: expected all 11"),
+            ("infinityReflectSkill", 12, "infinityReflectSkill: expected all 12"),
+        ] {
+            let mut expected = serde_json::Map::new();
+            expected.insert(field.to_string(), json!(want));
+            expected.insert("raidBossExcluded".to_string(), json!(true));
+            let vec_json = json!({
+                "inputs": { "audit": "reflect stat entries" },
+                "expected": expected
+            });
+            match effect_damage_reflection(&vec_json) {
+                Outcome::Fail(msg) => assert!(msg.contains(needle), "expected {needle:?} in {msg:?}"),
+                other => panic!("expected Fail for {field}={want}, got {other:?}"),
+            }
+        }
+
+        // Canonical effects.json shape reports dynamic actual=5 vs expected=6 and raidBossExcluded as Unsupported.
+        let audit_vec = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 6,
+                "raidBossExcluded": true
+            }
+        });
+        match effect_damage_reflection(&audit_vec) {
+            Outcome::Unsupported(msg) => {
+                assert!(msg.contains("equipmentReflectSkillEntryCount=5 vs expected Some(6)"), "unexpected msg: {msg}");
+                assert!(msg.contains("TON14/L2Solo#486"), "missing issue ref in {msg}");
+                assert!(msg.contains("raidBossExcluded"), "missing raidBossExcluded in {msg}");
+            }
+            other => panic!("expected Unsupported on reflect-source-audit, got {other:?}"),
+        }
+
+        // Matching numerics without raidBossExcluded pass cleanly.
+        let matching = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 5
+            }
+        });
+        assert_eq!(effect_damage_reflection(&matching), Outcome::Pass);
+
+        // Isolated count mismatch without raidBossExcluded must still return Unsupported.
+        let count_only = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 6
+            }
+        });
+        match effect_damage_reflection(&count_only) {
+            Outcome::Unsupported(msg) => {
+                assert!(msg.contains("equipmentReflectSkillEntryCount=5 vs expected Some(6)"), "unexpected msg: {msg}");
+            }
+            other => panic!("expected Unsupported on isolated count mismatch, got {other:?}"),
+        }
+
+        // Isolated raidBossExcluded with matching count must still return Unsupported.
+        let raid_only = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {
+                "armorSet3551ReflectDam": 5,
+                "infinityReflectDam": 9,
+                "infinityReflectSkill": 10,
+                "equipmentReflectSkillEntryCount": 5,
+                "raidBossExcluded": true
+            }
+        });
+        match effect_damage_reflection(&raid_only) {
+            Outcome::Unsupported(msg) => {
+                assert!(msg.contains("raidBossExcluded"), "missing raidBossExcluded in {msg}");
+            }
+            other => panic!("expected Unsupported on isolated raidBossExcluded, got {other:?}"),
+        }
+
+        // Empty expected object must return Unsupported (checked == 0 guard).
+        let empty = json!({
+            "inputs": { "audit": "reflect stat entries" },
+            "expected": {}
+        });
+        assert!(matches!(effect_damage_reflection(&empty), Outcome::Unsupported(_)));
+
+        // Positive control: melee reflection vector executes and passes (80 + 20 = 100).
+        let melee = json!({
+            "inputs": { "damage": 100, "percent": 20, "maxHp": 500, "bow": false },
+            "expected": { "outDamage": 80, "reflected": 20 }
+        });
+        assert_eq!(effect_damage_reflection(&melee), Outcome::Pass);
+    }
 }

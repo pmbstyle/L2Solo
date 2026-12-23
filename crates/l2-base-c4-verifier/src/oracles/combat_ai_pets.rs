@@ -123,7 +123,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ctx.fail(
                     "combat_ai_pets::equipment_reflect_catalog_audit",
                     GROUP_COMBAT,
-                    Some("TON14/L2Solo#293"),
+                    Some("TON14/L2Solo#486"),
                     Some("effect.damage_reflection"),
                     format!(
                         "Catalog mismatch: equipment_skills_data.rs exposes {actual} reflectSkillPhysic/reflectSkillMagic entries vs oracle expectation {expected}"
@@ -138,7 +138,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             ctx.fail(
                 "combat_ai_pets::equipment_reflect_catalog_audit",
                 GROUP_COMBAT,
-                Some("TON14/L2Solo#293"),
+                Some("TON14/L2Solo#486"),
                 Some("effect.damage_reflection"),
                 "Failed reading equipment_skills_data.rs",
                 Some(e.to_string()),
@@ -148,7 +148,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             ctx.fail(
                 "combat_ai_pets::equipment_reflect_catalog_audit",
                 GROUP_COMBAT,
-                Some("TON14/L2Solo#293"),
+                Some("TON14/L2Solo#486"),
                 Some("effect.damage_reflection"),
                 "Failed reading effects.json expectation for effect.damage_reflection",
                 Some(e),

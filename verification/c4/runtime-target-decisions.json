@@ -84,8 +84,8 @@
     },
     "conformanceStatus": {
       "pass": 253,
-      "unsupported": 48,
-      "not-executed": 15
+      "unsupported": 54,
+      "not-executed": 9
     },
     "handoffPriority": {
       "P0": 1,
@@ -137,18 +137,18 @@
     "conformance": {
       "pass": 253,
       "fail": 0,
-      "unsupported": 48,
-      "notExecuted": 15
+      "unsupported": 54,
+      "notExecuted": 9
     },
     "adapter": {
-      "handled": 7322,
+      "handled": 7333,
       "supported": 7204,
       "pass": 7204,
       "fail": 0,
-      "unsupported": 118,
-      "rulesWithAdapter": 298,
+      "unsupported": 129,
+      "rulesWithAdapter": 304,
       "rulesWithAdapterExecution": 295,
-      "rulesAllUnsupported": 3
+      "rulesAllUnsupported": 9
     },
     "existingOracle": {
       "executed": 549,
@@ -156,7 +156,7 @@
       "unionTotal": 7440,
       "unionPct": 97.54,
       "adapterSupportedPct": 96.83,
-      "adapterHandledPct": 98.41,
+      "adapterHandledPct": 98.56,
       "unionLower": 7257,
       "unionUpper": 7257
     },

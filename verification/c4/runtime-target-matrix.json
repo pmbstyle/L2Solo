@@ -1080,9 +1080,9 @@
         "vector-executable": 298
       },
       "conformanceStatus": {
-        "not-executed": 15,
+        "not-executed": 9,
         "pass": 253,
-        "unsupported": 48
+        "unsupported": 54
       },
       "handoffPriority": {
         "P0": 1,
@@ -1134,18 +1134,18 @@
       "conformance": {
         "pass": 253,
         "fail": 0,
-        "unsupported": 48,
-        "notExecuted": 15
+        "unsupported": 54,
+        "notExecuted": 9
       },
       "adapter": {
-        "handled": 7322,
+        "handled": 7333,
         "supported": 7204,
         "pass": 7204,
         "fail": 0,
-        "unsupported": 118,
-        "rulesWithAdapter": 298,
+        "unsupported": 129,
+        "rulesWithAdapter": 304,
         "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 3
+        "rulesAllUnsupported": 9
       },
       "existingOracle": {
         "executed": 549,
@@ -1155,7 +1155,7 @@
         "unionTotal": 7440,
         "unionPct": 97.54,
         "adapterSupportedPct": 96.83,
-        "adapterHandledPct": 98.41
+        "adapterHandledPct": 98.56
       },
       "existingTests": {
         "binaries": 6,
@@ -1262,19 +1262,19 @@
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "not-executed": 15,
+          "not-executed": 9,
           "pass": 253,
-          "unsupported": 48
+          "unsupported": 54
         },
         "adapter": {
-          "handled": 7322,
+          "handled": 7333,
           "supported": 7204,
           "pass": 7204,
           "fail": 0,
-          "unsupported": 118,
-          "rulesWithAdapter": 298,
+          "unsupported": 129,
+          "rulesWithAdapter": 304,
           "rulesWithAdapterExecution": 295,
-          "rulesAllUnsupported": 3
+          "rulesAllUnsupported": 9
         },
         "crosswalk": {
           "entries": 1,
@@ -1297,7 +1297,7 @@
           "unionTotal": 7440,
           "unionPct": 97.54,
           "adapterSupportedPct": 96.83,
-          "adapterHandledPct": 98.41
+          "adapterHandledPct": 98.56
         }
       },
       "signOff": {
@@ -5834,25 +5834,25 @@
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "not-executed": 15,
+        "not-executed": 9,
         "pass": 253,
-        "unsupported": 48
+        "unsupported": 54
       },
       "conformance": {
         "pass": 253,
         "fail": 0,
-        "unsupported": 48,
-        "notExecuted": 15
+        "unsupported": 54,
+        "notExecuted": 9
       },
       "adapter": {
-        "handled": 7322,
+        "handled": 7333,
         "supported": 7204,
         "pass": 7204,
         "fail": 0,
-        "unsupported": 118,
-        "rulesWithAdapter": 298,
+        "unsupported": 129,
+        "rulesWithAdapter": 304,
         "rulesWithAdapterExecution": 295,
-        "rulesAllUnsupported": 3
+        "rulesAllUnsupported": 9
       },
       "crosswalk": {
         "entries": 1,
@@ -5875,7 +5875,7 @@
         "unionTotal": 7440,
         "unionPct": 97.54,
         "adapterSupportedPct": 96.83,
-        "adapterHandledPct": 98.41
+        "adapterHandledPct": 98.56
       },
       "classes": {
         "data-only": 11,
@@ -5911,9 +5911,9 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "not-executed": 15,
+        "not-executed": 9,
         "pass": 253,
-        "unsupported": 48
+        "unsupported": 54
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -6174,22 +6174,22 @@
       ]
     },
     "unsupported": {
-      "vectors": 118,
-      "rules": 48,
-      "allUnsupportedRules": 3,
-      "allUnsupportedVectors": 3
+      "vectors": 129,
+      "rules": 54,
+      "allUnsupportedRules": 9,
+      "allUnsupportedVectors": 14
     },
     "notExecuted": {
-      "count": 15,
+      "count": 9,
       "byClass": {
-        "data-only": 11,
+        "data-only": 5,
         "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 1
       },
       "byHandoffPriority": {
         "P0": 1,
-        "none": 14
+        "none": 8
       }
     },
     "blocking": {
@@ -20302,7 +20302,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20342,7 +20342,7 @@
         ],
         "oracleVectorCount": 1,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -20439,7 +20439,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20566,7 +20566,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20650,7 +20650,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -20732,7 +20732,7 @@
         ],
         "oracleVectorCount": 2,
         "conformanceClass": "data-only",
-        "conformanceStatus": "not-executed",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

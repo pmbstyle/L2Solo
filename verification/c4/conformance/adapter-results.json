@@ -1413,23 +1413,23 @@
       "vectors": 33
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.ai_type_assignment",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.dynamic_service_npcs",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
@@ -1443,13 +1443,13 @@
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.quest_content_bindings",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
@@ -1473,13 +1473,13 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.skill_binding_integrity",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
@@ -1493,13 +1493,13 @@
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.spawn_catalogue_integrity",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
@@ -1523,13 +1523,13 @@
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "npc.template_precedence",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 2,
       "vectors": 2
     },
     {
@@ -3166,14 +3166,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7322,
+    "executed": 7333,
     "fail": 0,
     "pass": 7204,
     "rules": 316,
-    "rulesWithAdapter": 298,
+    "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 295,
     "supported": 7204,
-    "unsupported": 118,
+    "unsupported": 129,
     "vectors": 7440
   },
   "unsupported": [
@@ -3323,7 +3323,7 @@
     },
     {
       "file": "d4-prototype-boundary.json",
-      "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
+      "message": "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)",
       "ruleId": "prototype.geodata_model",
       "vectorId": "geodata-proof-inventory"
     },
@@ -3359,19 +3359,19 @@
     },
     {
       "file": "effects.json",
-      "message": "effect.damage_reflection: equipment_skills_data.rs exposes 5 Infinity reflectSkillPhysic/reflectSkillMagic entries vs vector expectation Some(6)",
+      "message": "effect.damage_reflection: armorSet3551ReflectDam/infinityReflectDam/infinityReflectSkill checked; equipmentReflectSkillEntryCount=5 vs expected Some(6) (TON14/L2Solo#486, verified dynamically in l2-base-c4-verifier) and raidBossExcluded remain unsupported",
       "ruleId": "effect.damage_reflection",
       "vectorId": "reflect-source-audit"
     },
     {
       "file": "geodata-barriers.json",
-      "message": "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)",
+      "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; runtime geodata.rs still hardcodes garden_closed=false",
       "ruleId": "geodata.barrier_garden_of_eva",
       "vectorId": "garden-door-table-audit"
     },
     {
       "file": "geodata-barriers.json",
-      "message": "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output",
+      "message": "geodata.barrier_siege: data-invariant castle catalogue audit vector; runtime geodata.rs still hardcodes siege_masks=&[]",
       "ruleId": "geodata.barrier_siege",
       "vectorId": "castle-catalog-audit"
     },
@@ -3413,6 +3413,18 @@
     },
     {
       "file": "npc-content-audit.json",
+      "message": "npc.template_precedence: 'precedence-census' requires duplicate-ID winner resolution and synthetic overlay totals from data_loader.rs",
+      "ruleId": "npc.template_precedence",
+      "vectorId": "precedence-census"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.template_precedence: 'service-npc-presence' covers missingFromNative and syntheticGatekeepersPresent overlay state from data_loader.rs",
+      "ruleId": "npc.template_precedence",
+      "vectorId": "service-npc-presence"
+    },
+    {
+      "file": "npc-content-audit.json",
       "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'",
       "ruleId": "npc.raid_entity_balance",
       "vectorId": "affected-templates"
@@ -3428,6 +3440,60 @@
       "message": "npc.strong_type_max_hp_mul: static cross-link audit 'reward-runtime-cross-link'",
       "ruleId": "npc.strong_type_max_hp_mul",
       "vectorId": "reward-runtime-cross-link"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.skill_binding_integrity: 'binding-census' includes npcTemplateLessSkillIds/petOnlyNpcIds/filtering rules beyond pure-core scope",
+      "ruleId": "npc.skill_binding_integrity",
+      "vectorId": "binding-census"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.skill_binding_integrity: 'duplicate-handling' covers duplicateTriples filtering and damage deduplication across runtime loaders",
+      "ruleId": "npc.skill_binding_integrity",
+      "vectorId": "duplicate-handling"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.ai_type_assignment: 'ai-census' includes template/runtime coverage fields (loadedRowsWithTemplateAi, coveredRows, nativeReadsAiJson) beyond static ai.json",
+      "ruleId": "npc.ai_type_assignment",
+      "vectorId": "ai-census"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.ai_type_assignment: 'explicit-vs-derived' tracks canonicalDecision/doNotClaimBoth policy across runtime AI loaders",
+      "ruleId": "npc.ai_type_assignment",
+      "vectorId": "explicit-vs-derived"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.spawn_catalogue_integrity: 'spawn-census' includes spawn census totals and missingTemplates checks against data_loader.rs",
+      "ruleId": "npc.spawn_catalogue_integrity",
+      "vectorId": "spawn-census"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.spawn_catalogue_integrity: 'synthetic-and-quest-spawns' covers synthetic gatekeepers, late-town/ziggurat overlays, and quest-content spawn definitions from data_loader.rs",
+      "ruleId": "npc.spawn_catalogue_integrity",
+      "vectorId": "synthetic-and-quest-spawns"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.quest_content_bindings: 'quest-content-census' includes reward-item/recipe cross-links outside pure-core scope",
+      "ruleId": "npc.quest_content_bindings",
+      "vectorId": "quest-content-census"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.quest_content_bindings: 'chest-7989-quest-spawn-only' covers quest-exclusive template/spawn exclusion rules in runtime loaders",
+      "ruleId": "npc.quest_content_bindings",
+      "vectorId": "chest-7989-quest-spawn-only"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.dynamic_service_npcs: 'service-overlay-census' requires synthetic runtime overlay totals (zigguratSynthetic, nativeTotal) from data_loader.rs",
+      "ruleId": "npc.dynamic_service_npcs",
+      "vectorId": "service-overlay-census"
     },
     {
       "file": "npc-death-drop.json",
@@ -3611,7 +3677,7 @@
     },
     {
       "file": "quest-content.json",
-      "message": "recipe content-closure census needs the item catalog and data/Recipes snapshot audit; no pure fn",
+      "message": "recipe content-closure census includes contractIds (owned by l2-server quest_adapters.rs) and item catalog snapshot audit; no pure fn",
       "ruleId": "quest.recipe_field_contract",
       "vectorId": "content-closure"
     },
@@ -3737,7 +3803,7 @@
     },
     {
       "file": "seven-signs.json",
-      "message": "seven_signs.record_item: item catalog source audit not checked in pure core",
+      "message": "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server",
       "ruleId": "seven_signs.record_item",
       "vectorId": "item-source-audit"
     },
@@ -3881,7 +3947,7 @@
     },
     {
       "file": "zones-water.json",
-      "message": "data-invariant castle catalogue audit vector",
+      "message": "zone.siege_battlefield: data-invariant castle catalogue audit vector; runtime siege.rs still duplicates zone_contains/siege_side without rules::{contains_area,contains_zone,side}",
       "ruleId": "zone.siege_battlefield",
       "vectorId": "castle-catalog-audit"
     }

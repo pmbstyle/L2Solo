@@ -908,7 +908,8 @@ function renderMarkdown(mapping, modelCorrections) {
       let note;
       if (r.conformanceClass === 'vector-executable') note = 'adapter itself all Unsupported; executable only via existing Rust test coverage';
       else if (r.handoffPriority !== 'none') note = 'falls through to ' + r.conformanceClass + ' (' + r.handoffPriority + ' handoff)';
-      else note = 'falls through to ' + r.conformanceClass + ' (known divergence; not executable)';
+      else if (r.knownDivergences > 0) note = 'falls through to ' + r.conformanceClass + ' (known divergence; not executable)';
+      else note = 'falls through to ' + r.conformanceClass + ' (not executable)';
       out.push('| `' + r.ruleId + '` | ' + r.domain + ' | ' + r.executor.adapterVectors + ' | ' + r.executor.adapterUnsupported + ' | ' + r.conformanceClass + ' | ' + mdCell(note) + ' |');
     }
     out.push('');
