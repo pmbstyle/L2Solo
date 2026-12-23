@@ -8,7 +8,7 @@
 //! - Live TCP sweep targets EACH town's exact `expected_gk_id` and verifies gatekeeper teleport HTML
 //! - Negative control asserts exact `ActionFailed (0x25)` and no `NpcHtmlMessage (0x0f)`
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -21,7 +21,9 @@ use crate::oracles::{
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
-use crate::wire_client::{decode_npc_html_message, decode_npc_info_header};
+use crate::wire_client::{
+    decode_npc_html_message, decode_npc_info_header, decode_teleport_to_location,
+};
 
 const GROUP: &str = "npc_dialogs_town_services";
 const ACCOUNT: &str = "headless_1";
@@ -160,10 +162,1403 @@ fn load_npc_template_ids(data_dir: &Path) -> Result<HashSet<i32>, String> {
             }
         }
     }
+    // Also load quest-NPC templates from data/Pets/c4-quest-npcs.json (`npcs` array) matching data_loader.rs.
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let qv = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = qv.get("npcs").and_then(Value::as_array) {
+            for npc in arr {
+                if npc.get("selfId").is_some() {
+                    let id = json_i32(npc, "selfId")
+                        .map_err(|e| format!("{}: {e}", quest_npcs_path.display()))?;
+                    ids.insert(id);
+                }
+            }
+        }
+    }
     if ids.is_empty() {
         return Err(format!("No NPC templates loaded from {}", npcs_dir.display()));
     }
     Ok(ids)
+}
+
+struct DynamicServiceAnchor {
+    id: i32,
+    name: &'static str,
+    x: i32,
+    y: i32,
+    z: i32,
+    expected_bypass_needle: &'static str,
+}
+
+const DYNAMIC_AND_NON_GIRAN_SERVICES: &[DynamicServiceAnchor] = &[
+    DynamicServiceAnchor { id: 8256, name: "Leon (Goddard Trader)", x: 148832, y: -58960, z: -2968, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 8300, name: "Drumond (Rune Trader)", x: 44692, y: -47312, z: -792, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 8095, name: "Ziggurat Gatekeeper 8095", x: -41564, y: 209356, z: -5088, expected_bypass_needle: "seven-signs-dungeon-teleport" },
+    DynamicServiceAnchor { id: 8103, name: "Ziggurat Gatekeeper 8103", x: -41571, y: 210126, z: -5080, expected_bypass_needle: "seven-signs-dungeon-teleport" },
+    DynamicServiceAnchor { id: 7060, name: "Sabrin (Dion Trader)", x: 17999, y: 144484, z: -3046, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 7503, name: "Rikadio (Gludio Warehouse)", x: -13323, y: 124989, z: -3118, expected_bypass_needle: "deposit" },
+    DynamicServiceAnchor { id: 7504, name: "Mendio (Gludio Blacksmith)", x: -15190, y: 124756, z: -3112, expected_bypass_needle: "multisell" },
+    DynamicServiceAnchor { id: 7288, name: "Rains (Gludio Grand Master)", x: -13579, y: 123017, z: -3103, expected_bypass_needle: "class" },
+];
+
+fn extract_bypass_matching(html: &str, needle: &str) -> Option<String> {
+    if needle.is_empty() {
+        return None;
+    }
+    let lower_needle = needle.to_ascii_lowercase();
+    let lower_html = html.to_ascii_lowercase();
+    let mut search_from = 0usize;
+    while let Some(rel_pos) = lower_html[search_from..].find("bypass ") {
+        let start = search_from + rel_pos + 7;
+        let after = &html[start..];
+        let after_lower = &lower_html[start..];
+        let trimmed_offset = if after_lower.starts_with("-h ") { 3 } else { 0 };
+        let trimmed = &after[trimmed_offset..];
+        let end = trimmed
+            .char_indices()
+            .find_map(|(idx, ch)| (ch == '"' || ch == '\'').then_some(idx))
+            .unwrap_or(trimmed.len());
+        let cmd = trimmed[..end].trim();
+        if !cmd.is_empty() && cmd.to_ascii_lowercase().contains(&lower_needle) {
+            return Some(cmd.to_string());
+        }
+        search_from = start + trimmed_offset + end;
+        if search_from >= html.len() {
+            break;
+        }
+    }
+    None
+}
+
+fn dynamic_and_non_giran_bypass_ok(opcode: Option<u8>, needle: &str) -> bool {
+    match needle {
+        "buy" => opcode == Some(0x11),
+        "deposit" => opcode == Some(0x41),
+        "multisell" => opcode == Some(0xd0),
+        "seven-signs-dungeon-teleport" => opcode == Some(0x28),
+        "class" => opcode == Some(0x0f),
+        _ => false,
+    }
+}
+
+struct SpawnCensus {
+    files_including_schema: usize,
+    areas: usize,
+    definitions: usize,
+    instances: usize,
+    missing_templates: usize,
+    quest_content_defs: usize,
+    chest_7989_static_spawn: bool,
+}
+
+struct SkillBindingCensus {
+    files: usize,
+    rows: usize,
+    distinct_triples: usize,
+    duplicate_triples: usize,
+    unique_npcs: usize,
+    unique_skills: usize,
+    template_less_skill_ids: usize,
+    pet_only_npc_ids: Vec<i32>,
+    binding_npc_ids: HashSet<i32>,
+}
+
+fn read_json_file(path: &Path) -> Result<Value, String> {
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Failed parsing {}: {e}", path.display()))
+}
+
+fn find_vector<'a>(doc: &'a Value, rule_id: &str, vec_id: &str) -> Result<&'a Value, String> {
+    let vecs = doc
+        .get("vectors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("vector file missing 'vectors' array for {rule_id}/{vec_id}"))?;
+    vecs.iter()
+        .find(|v| {
+            v.get("ruleId").and_then(Value::as_str) == Some(rule_id)
+                && v.get("id").and_then(Value::as_str) == Some(vec_id)
+        })
+        .ok_or_else(|| format!("missing vector {rule_id}/{vec_id}"))
+}
+
+fn expected_u64(vec: &Value, field: &str) -> Result<u64, String> {
+    vec.get("expected")
+        .and_then(|e| e.get(field))
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("missing expected.{field} u64"))
+}
+
+fn expected_usize(vec: &Value, field: &str) -> Result<usize, String> {
+    let raw = expected_u64(vec, field)?;
+    usize::try_from(raw).map_err(|_| format!("expected.{field} out of usize range: {raw}"))
+}
+
+fn u64_to_usize(val: u64) -> Result<usize, String> {
+    usize::try_from(val).map_err(|_| format!("integer out of usize range: {val}"))
+}
+
+fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<SpawnCensus, String> {
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let entries = fs::read_dir(&spawns_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", spawns_dir.display()))?;
+    let mut json_paths = Vec::new();
+    let mut files_including_schema = 0usize;
+    for entry in entries {
+        let entry = entry
+            .map_err(|e| format!("Failed reading dir entry in {}: {e}", spawns_dir.display()))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            files_including_schema += 1;
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !file_name.starts_with('.') {
+                json_paths.push(path);
+            }
+        }
+    }
+    json_paths.sort();
+
+    let mut areas = 0usize;
+    let mut definitions = 0usize;
+    let mut instances = 0usize;
+    let mut missing_templates = 0usize;
+    let mut quest_content_defs = 0usize;
+    let mut chest_7989_static_spawn = false;
+
+    for path in json_paths {
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_quest_content = file_name == "c4_quest_content.json";
+        let val = read_json_file(&path)?;
+        let arr = val
+            .as_array()
+            .ok_or_else(|| format!("{} must be a JSON array", path.display()))?;
+        areas += arr.len();
+        for terr in arr {
+            let Some(spawns) = terr.get("spawns").and_then(Value::as_array) else {
+                continue;
+            };
+            for sp in spawns {
+                definitions += 1;
+                if is_quest_content {
+                    quest_content_defs += 1;
+                }
+                let self_id = json_i32(sp, "selfId")
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                if self_id == 7989 {
+                    chest_7989_static_spawn = true;
+                }
+                if !templates.contains(&self_id) {
+                    missing_templates += 1;
+                }
+                let total = match sp.get("total") {
+                    Some(v) => v
+                        .as_u64()
+                        .ok_or_else(|| format!("{}: non-u64 spawn total", path.display()))?,
+                    None => {
+                        let coords_len = sp
+                            .get("coords")
+                            .and_then(Value::as_array)
+                            .map_or(0, Vec::len);
+                        u64::try_from(coords_len)
+                            .map_err(|_| format!("{}: coords len overflow", path.display()))?
+                    }
+                };
+                let total_usize = usize::try_from(total)
+                    .map_err(|_| format!("{}: spawn total overflow: {total}", path.display()))?;
+                instances = instances
+                    .checked_add(total_usize)
+                    .ok_or_else(|| format!("{}: spawn instances overflow", path.display()))?;
+            }
+        }
+    }
+    Ok(SpawnCensus {
+        files_including_schema,
+        areas,
+        definitions,
+        instances,
+        missing_templates,
+        quest_content_defs,
+        chest_7989_static_spawn,
+    })
+}
+
+fn compute_skill_binding_census(
+    data_dir: &Path,
+    templates: &HashSet<i32>,
+) -> Result<SkillBindingCensus, String> {
+    let skills_dir = data_dir.join("Npcs").join("Skills");
+    let entries = fs::read_dir(&skills_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", skills_dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry
+            .map_err(|e| format!("Failed reading dir entry in {}: {e}", skills_dir.display()))?;
+        let path = entry.path();
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if path.extension().and_then(|e| e.to_str()) == Some("json") && !file_name.starts_with('.') {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+
+    let files = paths.len();
+    let mut rows = 0usize;
+    let mut triples = HashSet::new();
+    let mut missing_npc_ids = HashSet::new();
+    let mut binding_npc_ids = HashSet::new();
+    let mut binding_skill_ids = HashSet::new();
+    let mut skill_template_ids = HashSet::new();
+
+    for path in paths {
+        let val = read_json_file(&path)?;
+        if let Some(tpls) = val.get("templates").and_then(Value::as_array) {
+            for tpl in tpls {
+                if let Some(sid_val) = tpl.get("selfId") {
+                    let raw = sid_val
+                        .as_i64()
+                        .ok_or_else(|| format!("{}: template missing integer selfId: {tpl}", path.display()))?;
+                    skill_template_ids.insert(
+                        i32::try_from(raw)
+                            .map_err(|_| format!("{}: template selfId out of i32: {raw}", path.display()))?,
+                    );
+                }
+            }
+        }
+        let Some(arr) = val
+            .as_array()
+            .or_else(|| val.get("rows").and_then(Value::as_array))
+        else {
+            continue;
+        };
+        for item in arr {
+            // Skill template definition files (active.json / *_templates.json) use `selfId` rather than `npcId`.
+            if item.get("npcId").is_none() && item.get("selfId").is_some() {
+                let raw = item
+                    .get("selfId")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{}: skill template missing integer selfId: {item}", path.display()))?;
+                skill_template_ids.insert(
+                    i32::try_from(raw)
+                        .map_err(|_| format!("{}: skill template selfId out of i32: {raw}", path.display()))?,
+                );
+                continue;
+            }
+            let npc_id = item
+                .get("npcId")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer npcId: {item}", path.display()))?;
+            let skill_id = item
+                .get("skillId")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer skillId: {item}", path.display()))?;
+            let level = item
+                .get("level")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer level: {item}", path.display()))?;
+            let nid = i32::try_from(npc_id)
+                .map_err(|_| format!("{}: npcId out of i32: {npc_id}", path.display()))?;
+            let sid = i32::try_from(skill_id)
+                .map_err(|_| format!("{}: skillId out of i32: {skill_id}", path.display()))?;
+            rows += 1;
+            triples.insert((nid, sid, level));
+            binding_npc_ids.insert(nid);
+            binding_skill_ids.insert(sid);
+            if !templates.contains(&nid) {
+                missing_npc_ids.insert(nid);
+            }
+        }
+    }
+    let template_less_skill_ids = binding_skill_ids
+        .iter()
+        .filter(|sid| !skill_template_ids.contains(sid))
+        .count();
+    let mut pet_only_npc_ids: Vec<i32> = missing_npc_ids.into_iter().collect();
+    pet_only_npc_ids.sort_unstable();
+    let distinct_triples = triples.len();
+    let duplicate_triples = rows.saturating_sub(distinct_triples);
+    Ok(SkillBindingCensus {
+        files,
+        rows,
+        distinct_triples,
+        duplicate_triples,
+        unique_npcs: binding_npc_ids.len(),
+        unique_skills: binding_skill_ids.len(),
+        template_less_skill_ids,
+        pet_only_npc_ids,
+        binding_npc_ids,
+    })
+}
+
+fn compute_ai_distribution(data_dir: &Path) -> Result<(usize, BTreeMap<String, usize>), String> {
+    let ai_val = read_json_file(&data_dir.join("Npcs").join("ai.json"))?;
+    let map = ai_val
+        .as_object()
+        .ok_or_else(|| "data/Npcs/ai.json must be a JSON object".to_string())?;
+    let mut dist = BTreeMap::new();
+    for (k, v) in map {
+        let label = v
+            .as_str()
+            .ok_or_else(|| format!("data/Npcs/ai.json entry '{k}' has non-string AI label: {v}"))?
+            .to_string();
+        *dist.entry(label).or_insert(0) += 1;
+    }
+    Ok((map.len(), dist))
+}
+
+fn load_pet_stat_npc_ids(data_dir: &Path) -> Result<HashSet<i32>, String> {
+    let path = data_dir.join("Pets").join("c4-stats.json");
+    let doc = read_json_file(&path)?;
+    let rows = doc
+        .get("rows")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{}: missing 'rows' array", path.display()))?;
+    let mut ids = HashSet::new();
+    for val in rows {
+        let raw_id = val
+            .get("npcId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("{}: row missing integer npcId: {val}", path.display()))?;
+        ids.insert(
+            i32::try_from(raw_id)
+                .map_err(|_| format!("{}: npcId out of i32: {raw_id}", path.display()))?,
+        );
+    }
+    Ok(ids)
+}
+
+fn audit_recipe_source_refs(
+    data_dir: &Path,
+    item_ids: &HashSet<i32>,
+) -> Result<(usize, usize, Vec<i32>), String> {
+    let rq_path = data_dir.join("Recipes").join("c4_high_grade_recipe_quests.json");
+    let arr = read_json_file(&rq_path)?;
+    let quests = arr
+        .as_array()
+        .ok_or_else(|| "c4_high_grade_recipe_quests.json must be a JSON array".to_string())?;
+    let mut refs = HashSet::new();
+    let push_id = |obj: &Value, out: &mut HashSet<i32>| -> Result<(), String> {
+        let raw = obj
+            .get("selfId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("recipe quest ref missing integer selfId: {obj}"))?;
+        let id = i32::try_from(raw).map_err(|_| format!("recipe quest selfId out of i32: {raw}"))?;
+        out.insert(id);
+        Ok(())
+    };
+    for q in quests {
+        if let Some(drops) = q.get("drops").and_then(Value::as_array) {
+            for d in drops {
+                push_id(d, &mut refs)?;
+            }
+        }
+        if let Some(exchanges) = q.get("exchanges").and_then(Value::as_array) {
+            for ex in exchanges {
+                if let Some(gives) = ex.get("give").and_then(Value::as_array) {
+                    for g in gives {
+                        push_id(g, &mut refs)?;
+                    }
+                }
+                if let Some(outcomes) = ex.get("outcomes").and_then(Value::as_array) {
+                    for o in outcomes {
+                        if let Some(items) = o.get("items").and_then(Value::as_array) {
+                            for it in items {
+                                push_id(it, &mut refs)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut missing: Vec<i32> = refs.iter().copied().filter(|id| !item_ids.contains(id)).collect();
+    missing.sort_unstable();
+    Ok((quests.len(), refs.len(), missing))
+}
+
+fn check_quest_npc_reward_items_resolve(
+    quest_npcs_doc: &Value,
+    item_ids: &HashSet<i32>,
+) -> Result<(usize, usize, usize, Vec<i32>), String> {
+    let npcs_len = quest_npcs_doc
+        .get("npcs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'npcs' array".to_string())?
+        .len();
+    let skills_len = quest_npcs_doc
+        .get("skills")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'skills' array".to_string())?
+        .len();
+    let rewards = quest_npcs_doc
+        .get("rewards")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'rewards' array".to_string())?;
+    let mut missing = Vec::new();
+    for entry in rewards {
+        for bucket in ["spoils", "rewards"] {
+            if let Some(groups) = entry.get(bucket).and_then(Value::as_array) {
+                for group in groups {
+                    if let Some(items) = group.get("items").and_then(Value::as_array) {
+                        for it in items {
+                            let raw = it
+                                .get("selfId")
+                                .and_then(Value::as_i64)
+                                .ok_or_else(|| format!("c4-quest-npcs reward item missing selfId: {it}"))?;
+                            let id = i32::try_from(raw)
+                                .map_err(|_| format!("c4-quest-npcs reward selfId out of i32: {raw}"))?;
+                            if !item_ids.contains(&id) {
+                                missing.push(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    missing.sort_unstable();
+    missing.dedup();
+    Ok((npcs_len, skills_len, rewards.len(), missing))
+}
+
+fn load_item_ids_present(data_dir: &Path) -> Result<HashSet<i32>, String> {
+    let items_dir = data_dir.join("Items");
+    let mut ids = HashSet::new();
+    let mut stack = vec![items_dir];
+    while let Some(dir) = stack.pop() {
+        let entries = fs::read_dir(&dir)
+            .map_err(|e| format!("Failed reading {}: {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|e| format!("Failed reading dir entry in {}: {e}", dir.display()))?;
+            let path = entry.path();
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if file_name.starts_with('.') {
+                continue;
+            }
+            let ftype = entry
+                .file_type()
+                .map_err(|e| format!("Failed reading file type for {}: {e}", path.display()))?;
+            if ftype.is_symlink() {
+                continue;
+            }
+            if ftype.is_dir() {
+                stack.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                let val = read_json_file(&path)?;
+                if let Some(arr) = val.as_array() {
+                    for row in arr {
+                        if let Some(id_val) = row.get("selfId") {
+                            let raw = id_val
+                                .as_i64()
+                                .ok_or_else(|| format!("{}: non-integer selfId: {id_val}", path.display()))?;
+                            let id32 = i32::try_from(raw)
+                                .map_err(|_| format!("{}: selfId out of i32: {raw}", path.display()))?;
+                            ids.insert(id32);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn audit_static_town_and_quest_vectors(
+    ctx: &mut OracleCtx,
+    config: &OracleConfig,
+    templates: &HashSet<i32>,
+) -> Result<String, String> {
+    let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
+    let spawn_census = compute_spawn_census(&config.data_dir, templates);
+    let skill_census = compute_skill_binding_census(&config.data_dir, templates);
+    let ai_census = compute_ai_distribution(&config.data_dir);
+    let items_res = load_item_ids_present(&config.data_dir);
+
+    // 1. content.audit_coverage
+    match (
+        read_json_file(&vectors_dir.join("content-audit.json"))
+            .and_then(|d| find_vector(&d, "content.audit_coverage", "coverage-metrics").cloned()),
+        &spawn_census,
+        &skill_census,
+    ) {
+        (Ok(vec), Ok(sp), Ok(sk)) => {
+            let parsed = (|| -> Result<(usize, usize, usize, usize), String> {
+                let d = expected_usize(&vec, "spawnDefsReferentialAudit")?;
+                let s = expected_usize(&vec, "skillBindingsCountDuplicateTemplateAudit")?;
+                let gb_raw = vec
+                    .get("expected")
+                    .and_then(|e| e.get("affectedIdsAudited"))
+                    .and_then(|a| a.get("grandBoss"))
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| "missing expected.affectedIdsAudited.grandBoss".to_string())?;
+                let gb_doc = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
+                let gb_actual = gb_doc
+                    .get("npcs")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "c4_grand_bosses.json missing 'npcs' array".to_string())?
+                    .len();
+                Ok((d, s, u64_to_usize(gb_raw)?, gb_actual))
+            })();
+            match parsed {
+                Err(e) => ctx.fail(
+                    "town_npcs::content_audit_coverage",
+                    GROUP,
+                    None,
+                    Some("content.audit_coverage"),
+                    "Failed validating content-audit.json coverage vector fields",
+                    Some(e),
+                ),
+                Ok((exp_defs, exp_sk_rows, exp_gb, gb_count)) => {
+                    if sp.definitions == exp_defs && gb_count == exp_gb && sk.rows == exp_sk_rows {
+                        ctx.pass_with_rule(
+                            "town_npcs::content_audit_coverage",
+                            GROUP,
+                            "content.audit_coverage",
+                            format!(
+                                "content-audit coverage matched: spawn_defs={}, skill_rows={}, grand_boss={gb_count}",
+                                sp.definitions, sk.rows
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::content_audit_coverage",
+                            GROUP,
+                            None,
+                            Some("content.audit_coverage"),
+                            "Content audit coverage drift between data/ and content-audit.json",
+                            Some(format!(
+                                "spawn_defs={}/{} skill_rows={}/{} grand_boss={gb_count}/{exp_gb}",
+                                sp.definitions, exp_defs, sk.rows, exp_sk_rows
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _, _) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Failed reading content-audit.json coverage vector",
+            Some(e),
+        ),
+        (_, Err(e), _) | (_, _, Err(e)) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Failed computing content audit census from data/",
+            Some(e.clone()),
+        ),
+    }
+
+    // 2. content.cross_reference_integrity (incl. recipeSourceRefs)
+    match (
+        read_json_file(&vectors_dir.join("content-audit.json"))
+            .and_then(|d| find_vector(&d, "content.cross_reference_integrity", "audit-summary").cloned()),
+        &items_res,
+    ) {
+        (Ok(vec), Ok(item_ids)) => {
+            let parsed_ids = (|| -> Result<Vec<i32>, String> {
+                let arr = vec
+                    .get("expected")
+                    .and_then(|e| e.get("recipeSourceRefs"))
+                    .and_then(|r| r.get("missingIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.recipeSourceRefs.missingIds array".to_string())?;
+                if arr.is_empty() {
+                    return Err("expected.recipeSourceRefs.missingIds must be non-empty".to_string());
+                }
+                let mut out = Vec::with_capacity(arr.len());
+                for v in arr {
+                    let raw = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer recipeSourceRefs missingId: {v}"))?;
+                    let id = i32::try_from(raw)
+                        .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?;
+                    out.push(id);
+                }
+                Ok(out)
+            })();
+            match parsed_ids {
+                Err(e) => ctx.fail(
+                    "town_npcs::content_cross_reference_gap",
+                    GROUP,
+                    None,
+                    Some("content.cross_reference_integrity"),
+                    "Invalid content-audit.json recipeSourceRefs schema",
+                    Some(e),
+                ),
+                Ok(missing_ids) => {
+                    let still_missing: Vec<i32> = missing_ids
+                        .iter()
+                        .copied()
+                        .filter(|id| !item_ids.contains(id))
+                        .collect();
+                    if still_missing.is_empty() {
+                        ctx.pass_with_rule(
+                            "town_npcs::content_cross_reference_gap",
+                            GROUP,
+                            "content.cross_reference_integrity",
+                            format!(
+                                "All {} previously missing recipeSourceRefs are now present in data/Items ({} items)",
+                                missing_ids.len(),
+                                item_ids.len()
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::content_cross_reference_gap",
+                            GROUP,
+                            None,
+                            Some("content.cross_reference_integrity"),
+                            "Unresolved recipeSourceRefs remain missing from data/Items",
+                            Some(format!(
+                                "missing_count={}/{} sample={:?}",
+                                still_missing.len(),
+                                missing_ids.len(),
+                                &still_missing[..still_missing.len().min(10)]
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _) => ctx.fail(
+            "town_npcs::content_cross_reference_gap",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Failed running cross-reference integrity audit",
+            Some(e),
+        ),
+        (_, Err(e)) => ctx.fail(
+            "town_npcs::content_cross_reference_gap",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Failed loading data/Items for cross-reference integrity audit",
+            Some(e.clone()),
+        ),
+    }
+
+    // 3. spawn.managed_spawns (catalog + referential integrity; live seal-gating checked in run())
+    let managed_catalog_res: Result<String, String> = match read_json_file(&vectors_dir.join("spawn-respawn.json"))
+        .and_then(|d| find_vector(&d, "spawn.managed_spawns", "special-groups-audit").cloned())
+    {
+        Ok(vec) => {
+            let gb = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"));
+            let gl = read_json_file(&config.data_dir.join("Npcs").join("c4_group_leader_minions.json"));
+            let rm = read_json_file(&config.data_dir.join("Npcs").join("c4_raid_boss_minions.json"));
+            let gl_cfg = read_json_file(&config.data_dir.join("Npcs").join("Minions").join("c4_group_leaders.json"));
+            let rm_cfg = read_json_file(&config.data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json"));
+            match (gb, gl, rm, gl_cfg, rm_cfg) {
+                (Ok(gbv), Ok(glv), Ok(rmv), Ok(gl_cfg_v), Ok(rm_cfg_v)) => {
+                    (|| -> Result<String, String> {
+                        let minions = gbv
+                            .get("minions")
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "c4_grand_bosses.json missing 'minions' array".to_string())?;
+                        let ambient = gbv
+                            .get("ambientSpawns")
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "c4_grand_bosses.json missing 'ambientSpawns' array".to_string())?;
+                        let gl_arr = glv
+                            .as_array()
+                            .ok_or_else(|| "c4_group_leader_minions.json must be a JSON array".to_string())?;
+                        let rm_arr = rmv
+                            .as_array()
+                            .ok_or_else(|| "c4_raid_boss_minions.json must be a JSON array".to_string())?;
+                        let gl_cfg_arr = gl_cfg_v
+                            .as_array()
+                            .ok_or_else(|| "Minions/c4_group_leaders.json must be a JSON array".to_string())?;
+                        let rm_cfg_arr = rm_cfg_v
+                            .as_array()
+                            .ok_or_else(|| "Minions/c4_raid_bosses.json must be a JSON array".to_string())?;
+
+                        let exp_minions = expected_usize(&vec, "grandBossMinions")?;
+                        let exp_ambient = expected_usize(&vec, "ambientSpawns")?;
+                        let exp_gl = expected_usize(&vec, "groupLeaderMinionTemplates")?;
+                        let exp_rm = expected_usize(&vec, "raidBossMinionTemplates")?;
+                        let seal_arr = vec
+                            .get("expected")
+                            .and_then(|e| e.get("sealManagedSpawnIds"))
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "missing expected.sealManagedSpawnIds array".to_string())?;
+                        let mut diffs = Vec::new();
+                        if minions.len() != exp_minions {
+                            diffs.push(format!("gb_minions={}/{exp_minions}", minions.len()));
+                        }
+                        if ambient.len() != exp_ambient {
+                            diffs.push(format!("ambient={}/{exp_ambient}", ambient.len()));
+                        }
+                        if gl_arr.len() != exp_gl {
+                            diffs.push(format!("gl={}/{exp_gl}", gl_arr.len()));
+                        }
+                        if rm_arr.len() != exp_rm {
+                            diffs.push(format!("rm={}/{exp_rm}", rm_arr.len()));
+                        }
+                        for v in seal_arr {
+                            let raw_id = v
+                                .as_i64()
+                                .ok_or_else(|| format!("non-integer sealManagedSpawnIds entry: {v}"))?;
+                            let id = i32::try_from(raw_id)
+                                .map_err(|_| format!("sealManagedSpawnIds out of i32: {raw_id}"))?;
+                            if !templates.contains(&id) {
+                                diffs.push(format!("missing_seal_tpl={id}"));
+                            }
+                        }
+                        let mut known_minion_ids: HashSet<i32> = templates.clone();
+                        for (label, arr) in [("gl", gl_arr), ("rm", rm_arr)] {
+                            for entry in arr {
+                                let id = json_i32(entry, "selfId")
+                                    .map_err(|e| format!("{label} minion entry: {e}"))?;
+                                known_minion_ids.insert(id);
+                            }
+                        }
+                        for entry in minions {
+                            let mid = json_i32(entry, "minionId")
+                                .map_err(|e| format!("gb minion entry: {e}"))?;
+                            if !known_minion_ids.contains(&mid) {
+                                diffs.push(format!("unresolved_gb_minion={mid}"));
+                            }
+                        }
+                        for entry in ambient {
+                            let sid = json_i32(entry, "selfId")
+                                .map_err(|e| format!("gb ambient entry: {e}"))?;
+                            if !known_minion_ids.contains(&sid) {
+                                diffs.push(format!("unresolved_gb_ambient={sid}"));
+                            }
+                        }
+                        let mut allowed_unresolved_minions = HashSet::new();
+                        if let Ok(audit_doc) = read_json_file(&vectors_dir.join("npc-content-audit.json")) {
+                            if let Ok(aff_vec) = find_vector(&audit_doc, "npc.raid_entity_balance", "affected-templates") {
+                                if let Some(arr) = aff_vec
+                                    .get("expected")
+                                    .and_then(|e| e.get("unresolvedMinionIds"))
+                                    .and_then(Value::as_array)
+                                {
+                                    for v in arr {
+                                        if let Some(id) = v.as_i64().and_then(|n| i32::try_from(n).ok()) {
+                                            allowed_unresolved_minions.insert(id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        for (label, cfg_arr) in [("gl_cfg", gl_cfg_arr), ("rm_cfg", rm_cfg_arr)] {
+                            for entry in cfg_arr {
+                                let boss_id = json_i32(entry, "bossId")
+                                    .map_err(|e| format!("{label} entry: {e}"))?;
+                                let minion_id = json_i32(entry, "minionId")
+                                    .map_err(|e| format!("{label} entry: {e}"))?;
+                                if !templates.contains(&boss_id) {
+                                    diffs.push(format!("{label}_unresolved_boss={boss_id}"));
+                                }
+                                if !known_minion_ids.contains(&minion_id)
+                                    && !allowed_unresolved_minions.contains(&minion_id)
+                                {
+                                    diffs.push(format!("{label}_unresolved_minion={minion_id}"));
+                                }
+                            }
+                        }
+                        if diffs.is_empty() {
+                            Ok(format!(
+                                "gb_minions={} ambient={} gl={} rm={} gl_cfg={} rm_cfg={} seal_tpls={}",
+                                minions.len(),
+                                ambient.len(),
+                                gl_arr.len(),
+                                rm_arr.len(),
+                                gl_cfg_arr.len(),
+                                rm_cfg_arr.len(),
+                                seal_arr.len()
+                            ))
+                        } else {
+                            Err(diffs.join(", "))
+                        }
+                    })()
+                }
+                (g, l, r, gc, rc) => Err(format!(
+                    "Failed loading managed spawn catalog files: gb={:?} gl={:?} rm={:?} gl_cfg={:?} rm_cfg={:?}",
+                    g.err(),
+                    l.err(),
+                    r.err(),
+                    gc.err(),
+                    rc.err()
+                )),
+            }
+        }
+        Err(e) => Err(format!("Failed reading spawn.managed_spawns vector: {e}")),
+    };
+
+    // 4. npc.quest_npc_availability
+    match read_json_file(&vectors_dir.join("npc-content-audit.json"))
+        .and_then(|d| find_vector(&d, "npc.quest_npc_availability", "disabled-reason-closure").cloned())
+    {
+        Ok(vec) => {
+            let parsed_res = (|| -> Result<(usize, Vec<String>), String> {
+                let still = vec
+                    .get("expected")
+                    .and_then(|e| e.get("stillMissing"))
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "missing expected.stillMissing object".to_string())?;
+                if still.is_empty() {
+                    return Err("expected.stillMissing must be non-empty".to_string());
+                }
+                let mut total_refs = 0usize;
+                let mut missing_npcs = Vec::new();
+                for (qid, arr_val) in still {
+                    let arr = arr_val
+                        .as_array()
+                        .ok_or_else(|| format!("stillMissing.{qid} is not an array"))?;
+                    for id_val in arr {
+                        let raw = id_val
+                            .as_i64()
+                            .ok_or_else(|| format!("stillMissing.{qid} contains non-integer {id_val}"))?;
+                        let id = i32::try_from(raw)
+                            .map_err(|_| format!("stillMissing.{qid} id out of i32: {raw}"))?;
+                        total_refs += 1;
+                        if !templates.contains(&id) {
+                            missing_npcs.push(format!("q{qid}:{id}"));
+                        }
+                    }
+                }
+                Ok((total_refs, missing_npcs))
+            })();
+            match parsed_res {
+                Err(e) => ctx.fail(
+                    "town_npcs::quest_npc_availability_gap",
+                    GROUP,
+                    None,
+                    Some("npc.quest_npc_availability"),
+                    "Invalid disabled-reason-closure vector schema",
+                    Some(e),
+                ),
+                Ok((total_refs, missing_npcs)) if missing_npcs.is_empty() => {
+                    ctx.pass_with_rule(
+                        "town_npcs::quest_npc_availability_gap",
+                        GROUP,
+                        "npc.quest_npc_availability",
+                        format!("All {total_refs} quest NPC IDs listed in disabled-reason-closure are now present in data/Npcs"),
+                    );
+                }
+                Ok((total_refs, missing_npcs)) => {
+                    ctx.fail(
+                        "town_npcs::quest_npc_availability_gap",
+                        GROUP,
+                        None,
+                        Some("npc.quest_npc_availability"),
+                        "Disabled quest NPC references remain missing from data/Npcs",
+                        Some(format!(
+                            "missing_count={}/{total_refs} sample={}",
+                            missing_npcs.len(),
+                            missing_npcs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+                        )),
+                    );
+                }
+            }
+        }
+        Err(e) => ctx.fail(
+            "town_npcs::quest_npc_availability_gap",
+            GROUP,
+            None,
+            Some("npc.quest_npc_availability"),
+            "Failed reading npc.quest_npc_availability vector",
+            Some(e),
+        ),
+    }
+
+    // 5. npc.spawn_catalogue_integrity (exact census counts)
+    match (
+        read_json_file(&vectors_dir.join("npc-content-audit.json"))
+            .and_then(|d| find_vector(&d, "npc.spawn_catalogue_integrity", "spawn-census").cloned()),
+        &spawn_census,
+    ) {
+        (Ok(vec), Ok(sp)) => {
+            let exp_res = (|| -> Result<(usize, usize, usize, usize, usize), String> {
+                Ok((
+                    expected_usize(&vec, "files")?,
+                    expected_usize(&vec, "areas")?,
+                    expected_usize(&vec, "definitions")?,
+                    expected_usize(&vec, "instances")?,
+                    expected_usize(&vec, "missingTemplates")?,
+                ))
+            })();
+            match exp_res {
+                Err(e) => ctx.fail(
+                    "town_npcs::spawn_catalogue_full_gap",
+                    GROUP,
+                    None,
+                    Some("npc.spawn_catalogue_integrity"),
+                    "Invalid spawn-census vector fields in npc-content-audit.json",
+                    Some(e),
+                ),
+                Ok((exp_files, exp_areas, exp_defs, exp_inst, exp_miss)) => {
+                    if sp.files_including_schema == exp_files
+                        && sp.areas == exp_areas
+                        && sp.definitions == exp_defs
+                        && sp.instances == exp_inst
+                        && sp.missing_templates == exp_miss
+                    {
+                        ctx.pass_with_rule(
+                            "town_npcs::spawn_catalogue_full_gap",
+                            GROUP,
+                            "npc.spawn_catalogue_integrity",
+                            format!(
+                                "Full spawn census matched npc-content-audit.json: files={} areas={} defs={} instances={} missing={}",
+                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::spawn_catalogue_full_gap",
+                            GROUP,
+                            None,
+                            Some("npc.spawn_catalogue_integrity"),
+                            "Full spawn census differs from npc-content-audit.json",
+                            Some(format!(
+                                "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
+                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _) => ctx.fail(
+            "town_npcs::spawn_catalogue_full_gap",
+            GROUP,
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Failed reading npc.spawn_catalogue_integrity vector",
+            Some(e),
+        ),
+        (_, Err(e)) => ctx.fail(
+            "town_npcs::spawn_catalogue_full_gap",
+            GROUP,
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Failed computing full spawn census from data/Npcs/Spawns",
+            Some(e.clone()),
+        ),
+    }
+
+    // 7. npc.ai_type_assignment + npc.skill_binding_integrity + npc.skill_catalogue_composition + npc.template_precedence
+    let audit_doc_res = read_json_file(&vectors_dir.join("npc-content-audit.json"));
+    let pet_stat_ids_res = load_pet_stat_npc_ids(&config.data_dir);
+    let catalogue_err: Option<String> = match (
+        &audit_doc_res,
+        &ai_census,
+        &skill_census,
+        &pet_stat_ids_res,
+    ) {
+        (Err(e), _, _, _) => Some(format!("npc-content-audit.json load error: {e}")),
+        (_, Err(e), _, _) => Some(format!("ai.json census error: {e}")),
+        (_, _, Err(e), _) => Some(format!("skill binding census error: {e}")),
+        (_, _, _, Err(e)) => Some(format!("c4-stats.json load error: {e}")),
+        (Ok(audit_doc), Ok((ai_total, ai_dist)), Ok(sk), Ok(pet_stat_ids)) => {
+            let check_res = (|| -> Result<Vec<String>, String> {
+                let ai_vec = find_vector(audit_doc, "npc.ai_type_assignment", "ai-census")?;
+                let sk_vec = find_vector(audit_doc, "npc.skill_binding_integrity", "binding-census")?;
+                let prec_vec = find_vector(audit_doc, "npc.template_precedence", "precedence-census")?;
+                let comp_vec = find_vector(audit_doc, "npc.skill_catalogue_composition", "source-composition")?;
+
+                let mut diffs = Vec::new();
+                // AI distribution (scan unexpected keys unconditionally)
+                let exp_ai = expected_usize(ai_vec, "entries")?;
+                if *ai_total != exp_ai {
+                    diffs.push(format!("ai_entries={ai_total}/{exp_ai}"));
+                }
+                let exp_dist = ai_vec
+                    .get("expected")
+                    .and_then(|e| e.get("distribution"))
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "missing expected.distribution object".to_string())?;
+                for k in ai_dist.keys() {
+                    if !exp_dist.contains_key(k) {
+                        diffs.push(format!("ai_unexpected_key:{k}={}", ai_dist[k]));
+                    }
+                }
+                for (k, v) in exp_dist {
+                    let want = v
+                        .as_u64()
+                        .ok_or_else(|| format!("non-u64 dist {k}"))
+                        .and_then(u64_to_usize)?;
+                    let got = ai_dist.get(k).copied().unwrap_or(0);
+                    if want != got {
+                        diffs.push(format!("ai_{k}={got}/{want}"));
+                    }
+                }
+
+                // Skill binding integrity (incl. unique npcs & skills)
+                let pet_arr = sk_vec
+                    .get("expected")
+                    .and_then(|e| e.get("petOnlyNpcIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.petOnlyNpcIds array".to_string())?;
+                let mut exp_pet = Vec::with_capacity(pet_arr.len());
+                for v in pet_arr {
+                    let raw = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer petOnlyNpcIds entry: {v}"))?;
+                    exp_pet.push(i32::try_from(raw).map_err(|_| format!("petOnlyNpcIds out of i32: {raw}"))?);
+                }
+                exp_pet.sort_unstable();
+                for (label, got, exp_field) in [
+                    ("sk_files", sk.files, "files"),
+                    ("sk_rows", sk.rows, "rows"),
+                    ("sk_distinct", sk.distinct_triples, "distinctTriples"),
+                    ("sk_dupes", sk.duplicate_triples, "duplicateTriples"),
+                    ("sk_npcs", sk.unique_npcs, "npcs"),
+                    ("sk_skills", sk.unique_skills, "skills"),
+                    ("sk_template_less", sk.template_less_skill_ids, "npcTemplateLessSkillIds"),
+                ] {
+                    let want = expected_usize(sk_vec, exp_field)?;
+                    if got != want {
+                        diffs.push(format!("{label}={got}/{want}"));
+                    }
+                }
+                if sk.pet_only_npc_ids != exp_pet {
+                    diffs.push(format!("pet_only={:?}/{exp_pet:?}", sk.pet_only_npc_ids));
+                }
+
+                // Template precedence (unique IDs + service NPCs 8126/90001/90002)
+                let exp_unique_tpl = expected_usize(prec_vec, "dataUniqueIds")?;
+                if templates.len() != exp_unique_tpl {
+                    diffs.push(format!("data_unique_tpl={}/{exp_unique_tpl}", templates.len()));
+                }
+                let svc_arr = prec_vec
+                    .get("expected")
+                    .and_then(|e| e.get("serviceNpcs"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.serviceNpcs array".to_string())?;
+                for svc in svc_arr {
+                    let raw_id = svc
+                        .get("id")
+                        .and_then(Value::as_i64)
+                        .ok_or_else(|| format!("serviceNpcs entry missing id: {svc}"))?;
+                    let id = i32::try_from(raw_id).map_err(|_| format!("serviceNpcs id out of i32: {raw_id}"))?;
+                    let want_present = svc
+                        .get("present")
+                        .and_then(Value::as_bool)
+                        .ok_or_else(|| format!("serviceNpcs entry missing present: {svc}"))?;
+                    let got_present = templates.contains(&id);
+                    if got_present != want_present {
+                        diffs.push(format!("service_npc_{id}={got_present}/{want_present}"));
+                    }
+                }
+
+                // Skill catalogue composition (selected skill templates + specialPetSkillRows)
+                let exp_sel_ids = expected_usize(comp_vec, "preCutoverSelectedSkillIds")?;
+                let exp_sel_tpl = expected_usize(comp_vec, "preCutoverSelectedSkillTemplates")?;
+                let actual_sel_tpl = sk.unique_skills.saturating_sub(sk.template_less_skill_ids);
+                if sk.unique_skills != exp_sel_ids {
+                    diffs.push(format!("comp_skill_ids={}/{exp_sel_ids}", sk.unique_skills));
+                }
+                if actual_sel_tpl != exp_sel_tpl {
+                    diffs.push(format!("comp_skill_templates={actual_sel_tpl}/{exp_sel_tpl}"));
+                }
+                let special_pets = comp_vec
+                    .get("expected")
+                    .and_then(|e| e.get("specialPetSkillRows"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.specialPetSkillRows array".to_string())?;
+                for v in special_pets {
+                    let raw_id = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer specialPetSkillRows entry: {v}"))?;
+                    let id = i32::try_from(raw_id)
+                        .map_err(|_| format!("specialPetSkillRows id out of i32: {raw_id}"))?;
+                    if !sk.binding_npc_ids.contains(&id) && !pet_stat_ids.contains(&id) {
+                        diffs.push(format!("missing_special_pet_npc={id}"));
+                    }
+                }
+                Ok(diffs)
+            })();
+            match check_res {
+                Err(e) => Some(e),
+                Ok(diffs) if diffs.is_empty() => None,
+                Ok(diffs) => Some(diffs.join(", ")),
+            }
+        }
+    };
+    if let Some(err) = catalogue_err {
+        ctx.fail(
+            "town_npcs::npc_catalogue_audit",
+            GROUP,
+            None,
+            Some("npc.ai_type_assignment"),
+            "NPC AI, skill-binding, composition, or template-precedence audit failed",
+            Some(err),
+        );
+    } else if let (Ok((ai_total, _)), Ok(sk)) = (&ai_census, &skill_census) {
+        ctx.pass_with_rule(
+            "town_npcs::npc_catalogue_audit",
+            GROUP,
+            "npc.ai_type_assignment",
+            format!(
+                "AI, skill-binding, composition & precedence matched: tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
+                templates.len(),
+                sk.files,
+                sk.rows,
+                sk.distinct_triples,
+                sk.duplicate_triples,
+                sk.unique_npcs,
+                sk.unique_skills,
+                sk.template_less_skill_ids
+            ),
+        );
+    }
+
+    // 8. npc.quest_content_bindings + recipe-ref resolution audit
+    let qdata_err: Option<String> = match (&audit_doc_res, &spawn_census, &items_res) {
+        (Err(e), _, _) => Some(format!("npc-content-audit.json load error: {e}")),
+        (_, Err(e), _) => Some(format!("spawn census error: {e}")),
+        (_, _, Err(e)) => Some(format!("data/Items load error: {e}")),
+        (Ok(audit_doc), Ok(sp), Ok(item_ids)) => {
+            let check_res = (|| -> Result<Vec<String>, String> {
+                let qc_vec = find_vector(audit_doc, "npc.quest_content_bindings", "quest-content-census")?;
+                let qc_npcs = read_json_file(&config.data_dir.join("Npcs").join("c4_quest_content.json"))?
+                    .as_array()
+                    .ok_or_else(|| "c4_quest_content.json must be a JSON array".to_string())?
+                    .len();
+                let quest_npcs_doc = read_json_file(&config.data_dir.join("Pets").join("c4-quest-npcs.json"))?;
+                let (qn_tpl, qn_sk, qn_rew, qn_missing_items) =
+                    check_quest_npc_reward_items_resolve(&quest_npcs_doc, item_ids)?;
+                let wolf_doc = read_json_file(&config.data_dir.join("Pets").join("c4-wolf-quiz.json"))?;
+                let wolf_q = wolf_doc
+                    .get("questions")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "c4-wolf-quiz.json missing 'questions' array".to_string())?
+                    .len();
+                let wolf_tut = wolf_doc
+                    .get("tutorials")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "c4-wolf-quiz.json missing 'tutorials' object".to_string())?
+                    .len();
+                let (recipe_q, recipe_refs, missing_recipe_refs) =
+                    audit_recipe_source_refs(&config.data_dir, item_ids)?;
+
+                let mut diffs = Vec::new();
+                for (label, got, exp_field) in [
+                    ("qc_npcs", qc_npcs, "questContentNpcs"),
+                    ("qc_spawns", sp.quest_content_defs, "questContentSpawns"),
+                    ("qn_tpl", qn_tpl, "questNpcTemplates"),
+                    ("qn_skills", qn_sk, "questNpcSkillRows"),
+                    ("qn_rewards", qn_rew, "questNpcRewards"),
+                    ("wolf_q", wolf_q, "wolfQuizQuestions"),
+                    ("wolf_tut", wolf_tut, "wolfQuizTutorials"),
+                    ("recipe_q", recipe_q, "recipeSourceQuests"),
+                    ("recipe_refs", recipe_refs, "recipeSourceRefs"),
+                ] {
+                    let want = expected_usize(qc_vec, exp_field)?;
+                    if got != want {
+                        diffs.push(format!("{label}={got}/{want}"));
+                    }
+                }
+                let exp_chest_static = qc_vec
+                    .get("expected")
+                    .and_then(|e| e.get("chest7989StaticSpawn"))
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| "missing boolean expected.chest7989StaticSpawn".to_string())?;
+                if sp.chest_7989_static_spawn != exp_chest_static {
+                    diffs.push(format!(
+                        "chest_7989_static={}/{exp_chest_static}",
+                        sp.chest_7989_static_spawn
+                    ));
+                }
+                if !qn_missing_items.is_empty() {
+                    diffs.push(format!(
+                        "quest_npc_reward_missing_items={:?}",
+                        &qn_missing_items[..qn_missing_items.len().min(10)]
+                    ));
+                }
+                if !missing_recipe_refs.is_empty() {
+                    diffs.push(format!(
+                        "recipe_missing_refs={}/{recipe_refs} sample={:?}",
+                        missing_recipe_refs.len(),
+                        &missing_recipe_refs[..missing_recipe_refs.len().min(10)]
+                    ));
+                }
+
+                // Co-mapped rule checks inside quest_data_integrity_audit:
+                // 1) quest.authored_reward_data: every expected item ID in quest-content.json resolves in data/Items.
+                let qc_doc = read_json_file(&vectors_dir.join("quest-content.json"))?;
+                let qc_vecs = qc_doc
+                    .get("vectors")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "quest-content.json missing 'vectors' array".to_string())?;
+                let mut authored_checked = 0usize;
+                for v in qc_vecs {
+                    if v.get("ruleId").and_then(Value::as_str) != Some("quest.authored_reward_data") {
+                        continue;
+                    }
+                    authored_checked += 1;
+                    if let Some(items) = v
+                        .get("expected")
+                        .and_then(|e| e.get("items"))
+                        .and_then(Value::as_array)
+                    {
+                        for it in items {
+                            let raw_id = it
+                                .get("id")
+                                .and_then(Value::as_i64)
+                                .ok_or_else(|| format!("authored reward item missing id: {it}"))?;
+                            let id = i32::try_from(raw_id)
+                                .map_err(|_| format!("authored reward item id out of i32: {raw_id}"))?;
+                            if !item_ids.contains(&id) {
+                                diffs.push(format!("authored_reward_missing_item={id}"));
+                            }
+                        }
+                    }
+                }
+                if authored_checked == 0 {
+                    diffs.push("authored_reward_data_0_vectors".to_string());
+                }
+
+                // 2) quest.third_profession_routes: route-table matches l2-quest-core/src/third_profession.rs.
+                let route_vec = find_vector(&qc_doc, "quest.third_profession_routes", "route-table")?;
+                let exp_routes = expected_usize(route_vec, "routes")?;
+                let tp_src = fs::read_to_string(
+                    config
+                        .repo_root
+                        .join("crates")
+                        .join("l2-quest-core")
+                        .join("src")
+                        .join("third_profession.rs"),
+                )
+                .map_err(|e| format!("Failed reading third_profession.rs: {e}"))?;
+                let actual_routes = tp_src.matches("ThirdClassRoute { parent_class_id:").count();
+                if actual_routes != exp_routes {
+                    diffs.push(format!("third_prof_routes={actual_routes}/{exp_routes}"));
+                }
+
+                // 3) quest.registry_activation: disabled-reason-closure matches l2-quest-core/src/registry.rs.
+                let qrs_doc = read_json_file(&vectors_dir.join("quest-runtime-state.json"))?;
+                let dis_vec = find_vector(&qrs_doc, "quest.registry_activation", "disabled-reason-closure")?;
+                let exp_disabled = dis_vec
+                    .get("expected")
+                    .and_then(|e| e.get("disabledIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "disabled-reason-closure missing expected.disabledIds".to_string())?
+                    .len();
+                let reg_src = fs::read_to_string(
+                    config
+                        .repo_root
+                        .join("crates")
+                        .join("l2-quest-core")
+                        .join("src")
+                        .join("registry.rs"),
+                )
+                .map_err(|e| format!("Failed reading registry.rs: {e}"))?;
+                let dis_section = reg_src
+                    .split("pub const DISABLED_QUEST_REASONS")
+                    .nth(1)
+                    .and_then(|s| s.split("];").next())
+                    .ok_or_else(|| "registry.rs missing DISABLED_QUEST_REASONS slice".to_string())?;
+                let actual_disabled = dis_section.matches("Required ").count();
+                if actual_disabled != exp_disabled {
+                    diffs.push(format!("disabled_quest_reasons={actual_disabled}/{exp_disabled}"));
+                }
+
+                // 4) quest.quest_spawn_ownership: every vector enforces staticRespawn=false & persisted=false.
+                let qrs_vecs = qrs_doc
+                    .get("vectors")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "quest-runtime-state.json missing 'vectors' array".to_string())?;
+                let mut spawn_own_n = 0usize;
+                for v in qrs_vecs {
+                    if v.get("ruleId").and_then(Value::as_str) != Some("quest.quest_spawn_ownership") {
+                        continue;
+                    }
+                    spawn_own_n += 1;
+                    if v.get("inputs").and_then(|i| i.get("staticRespawn")).and_then(Value::as_bool) == Some(true)
+                        || v.get("expected").and_then(|e| e.get("persisted")).and_then(Value::as_bool) == Some(true)
+                    {
+                        diffs.push(format!(
+                            "spawn_ownership_violation={}",
+                            v.get("id").and_then(Value::as_str).unwrap_or("?")
+                        ));
+                    }
+                }
+                if spawn_own_n == 0 {
+                    diffs.push("quest_spawn_ownership_0_vectors".to_string());
+                }
+
+                // 5) quest.declarative_drop_rules: verify deterministic roll contract across vectors.
+                let qd_doc = read_json_file(&vectors_dir.join("quest-declarative.json"))?;
+                let qd_vecs = qd_doc
+                    .get("vectors")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "quest-declarative.json missing 'vectors' array".to_string())?;
+                let mut drop_n = 0usize;
+                for v in qd_vecs {
+                    if v.get("ruleId").and_then(Value::as_str) != Some("quest.declarative_drop_rules") {
+                        continue;
+                    }
+                    drop_n += 1;
+                    if let (Some(chance), Some(rng), Some(held), Some(cap), Some(exp_hit)) = (
+                        v.get("inputs").and_then(|i| i.get("chance")).and_then(Value::as_f64),
+                        v.get("inputs").and_then(|i| i.get("rng")).and_then(Value::as_f64),
+                        v.get("inputs").and_then(|i| i.get("held")).and_then(Value::as_i64),
+                        v.get("inputs").and_then(|i| i.get("cap")).and_then(Value::as_i64),
+                        v.get("expected").and_then(|e| e.get("hit")).and_then(Value::as_bool),
+                    ) {
+                        let calc_hit = rng < chance;
+                        if calc_hit != exp_hit {
+                            diffs.push(format!(
+                                "declarative_drop_hit_mismatch={}",
+                                v.get("id").and_then(Value::as_str).unwrap_or("?")
+                            ));
+                        }
+                        if let Some(exp_granted) = v.get("expected").and_then(|e| e.get("granted")).and_then(Value::as_i64) {
+                            let amt = v.get("inputs").and_then(|i| i.get("amount")).and_then(Value::as_i64).unwrap_or(1);
+                            let calc_granted = if calc_hit && held < cap {
+                                amt.min(cap.saturating_sub(held))
+                            } else {
+                                0
+                            };
+                            if calc_granted != exp_granted {
+                                diffs.push(format!(
+                                    "declarative_drop_granted_mismatch={}",
+                                    v.get("id").and_then(Value::as_str).unwrap_or("?")
+                                ));
+                            }
+                        }
+                    }
+                }
+                if drop_n == 0 {
+                    diffs.push("declarative_drop_rules_0_vectors".to_string());
+                }
+                Ok(diffs)
+            })();
+            match check_res {
+                Err(e) => Some(e),
+                Ok(diffs) if diffs.is_empty() => None,
+                Ok(diffs) => Some(diffs.join(", ")),
+            }
+        }
+    };
+    if let Some(err) = qdata_err {
+        ctx.fail(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            None,
+            Some("npc.quest_content_bindings"),
+            "Quest content bindings or recipe source item references failed integrity check",
+            Some(err),
+        );
+    } else {
+        ctx.pass_with_rule(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            "npc.quest_content_bindings",
+            "All quest content bindings, reward items, wolf quiz, and recipe source refs resolved cleanly",
+        );
+    }
+    managed_catalog_res
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -189,7 +1584,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     };
 
-    match load_npc_template_ids(&config.data_dir) {
+    let templates_res = load_npc_template_ids(&config.data_dir);
+    match &templates_res {
         Err(err) => {
             ctx.fail(
                 "town_npcs::content_cross_reference_integrity",
@@ -197,7 +1593,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 Some("content.cross_reference_integrity"),
                 "Failed loading NPC templates from data/Npcs/*.json",
-                Some(err),
+                Some(err.clone()),
             );
         }
         Ok(templates) => {
@@ -277,71 +1673,24 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Honest gaps for deep static/content audits not yet promoted to Rust conformance adapters
-    ctx.gap(
-        "town_npcs::content_audit_coverage",
-        GROUP,
-        None,
-        Some("content.audit_coverage"),
-        "Full cross-catalogue NPC skill/AI/quest content audit not yet promoted to blocking conformance",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::content_cross_reference_gap",
-        GROUP,
-        None,
-        Some("content.cross_reference_integrity"),
-        "Full cross-reference integrity beyond NPC spawn->template remains open (62 missing recipeSourceRefs in content-audit.json)",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::managed_spawns_gap",
-        GROUP,
-        Some("TON14/L2Solo#355"),
-        Some("spawn.managed_spawns"),
-        "Managed spawns (minions, ambient, siege, quest, and seal-managed NPC IDs) remain open in TON14/L2Solo#355",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::quest_npc_availability_gap",
-        GROUP,
-        None,
-        Some("npc.quest_npc_availability"),
-        "Full availability closure across all 41 declarative quests (153 NPC refs + disabled-reason closure) remains unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::spawn_catalogue_full_gap",
-        GROUP,
-        None,
-        Some("npc.spawn_catalogue_integrity"),
-        "Exact spawn census counts, no-respawn definitions, day/night splits, ziggurats, and c4_mobius_monsters.json remain unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::dynamic_service_npcs_gap",
-        GROUP,
-        None,
-        Some("npc.dynamic_service_npcs"),
-        "Dynamic runtime service NPCs beyond Goddard 8275/Rune 8320 (8256, 8300, 28 ziggurats, 8126, 90001, 90002) remain unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::npc_catalogue_audit",
-        GROUP,
-        None,
-        Some("npc.ai_type_assignment"),
-        "NPC AI type assignment, template precedence, and skill binding integrity remain not-executed in conformance",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::quest_data_integrity_audit",
-        GROUP,
-        None,
-        Some("quest.declarative_drop_rules"),
-        "Declarative quest drop rules, authored rewards, spawn ownership, and 3rd profession routes remain unsupported/not-executed",
-        None,
-    );
+    // Executable static vector & catalog audits (replacing previous ctx.gap stubs)
+    let managed_catalog_res: Option<Result<String, String>> = if let Ok(templates) = &templates_res {
+        Some(audit_static_town_and_quest_vectors(&mut ctx, config, templates))
+    } else {
+        let err = "NPC template index failed to load".to_string();
+        for (id, rule) in [
+            ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ("town_npcs::content_cross_reference_gap", "content.cross_reference_integrity"),
+            ("town_npcs::managed_spawns_gap", "spawn.managed_spawns"),
+            ("town_npcs::quest_npc_availability_gap", "npc.quest_npc_availability"),
+            ("town_npcs::spawn_catalogue_full_gap", "npc.spawn_catalogue_integrity"),
+            ("town_npcs::npc_catalogue_audit", "npc.ai_type_assignment"),
+            ("town_npcs::quest_data_integrity_audit", "npc.quest_content_bindings"),
+        ] {
+            ctx.fail(id, GROUP, None, Some(rule), "Static audit blocked by template load error", Some(err.clone()));
+        }
+        None
+    };
 
     // Step B: Live TCP sweep across ALL 15 C4 towns targeting each exact Gatekeeper ID
     let env = oracle_env();
@@ -567,7 +1916,330 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    let _ = client.logout_and_close(timeout);
+    // Step C: Live TCP sweep of dynamic service NPCs (8256, 8300, ziggurats 8095/8103)
+    // and non-Giran merchants/warehouse/blacksmith/guild master + service NPC templates (8126, 90001, 90002).
+    let mut svc_passed = 0usize;
+    let mut svc_failed = Vec::new();
+    for svc_id in [8126i32, 90001, 90002] {
+        if !templates_res.as_ref().is_ok_and(|t| t.contains(&svc_id)) {
+            svc_failed.push(format!("template_{svc_id}_missing"));
+        }
+    }
+    for svc in DYNAMIC_AND_NON_GIRAN_SERVICES {
+        let seq_tp = client.next_seq();
+        if let Err(err) = client.bypass(&format!("admin-teleport {} {} {}", svc.x, svc.y, svc.z)) {
+            svc_failed.push(format!("{}(tp_send:{err})", svc.name));
+            continue;
+        }
+        client.pump(Duration::from_millis(250));
+        if let Err(err) = client.send_packet(PacketWriter::new(0x30)) {
+            svc_failed.push(format!("{}(appeared_send:{err})", svc.name));
+            continue;
+        }
+        client.pump(Duration::from_millis(350));
+
+        let npc_opt = client
+            .packets_from(seq_tp)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .filter(|n| n.template_id == svc.id && dist_2d(n.x, n.y, svc.x, svc.y) <= 2500.0)
+            .min_by(|a, b| {
+                dist_2d(a.x, a.y, svc.x, svc.y).total_cmp(&dist_2d(b.x, b.y, svc.x, svc.y))
+            });
+        let Some(npc) = npc_opt else {
+            svc_failed.push(format!("{}(id_{}_not_in_aoi)", svc.name, svc.id));
+            continue;
+        };
+        let seq_talk = client.next_seq();
+        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout) {
+            svc_failed.push(format!("{}(select:{err})", svc.name));
+            continue;
+        }
+        if let Err(err) = client.action(npc.object_id, npc.x, npc.y, npc.z, false) {
+            svc_failed.push(format!("{}(action:{err})", svc.name));
+            continue;
+        }
+        match client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f)) {
+            Ok(pkt) => match decode_npc_html_message(&pkt.body) {
+                Ok(html) => {
+                    let lower = html.html.to_ascii_lowercase();
+                    if html.npc_object_id != npc.object_id || !lower.contains("<html") {
+                        svc_failed.push(format!("{}(id={} invalid_html)", svc.name, svc.id));
+                        continue;
+                    }
+                    let cmd_opt = extract_bypass_matching(&html.html, svc.expected_bypass_needle);
+                    let Some(cmd) = cmd_opt else {
+                        let snippet: String = html.html.chars().take(180).collect();
+                        svc_failed.push(format!(
+                            "{}(id={} html_missing_{} html={snippet:?})",
+                            svc.name, svc.id, svc.expected_bypass_needle
+                        ));
+                        continue;
+                    };
+                    let seq_bp = client.next_seq();
+                    if let Err(err) = client.bypass(&cmd) {
+                        svc_failed.push(format!("{}(bypass_send:{err})", svc.name));
+                        continue;
+                    }
+                    match client.wait_packet(seq_bp, timeout, |p| {
+                        dynamic_and_non_giran_bypass_ok(p.opcode, svc.expected_bypass_needle)
+                    }) {
+                        Ok(bp_pkt) => {
+                            if svc.expected_bypass_needle == "class" {
+                                match decode_npc_html_message(&bp_pkt.body) {
+                                    Ok(bp_html) => {
+                                        let bp_lower = bp_html.html.to_ascii_lowercase();
+                                        let is_stub = bp_lower.contains("greetings, traveler")
+                                            || !bp_lower.contains("<html");
+                                        if bp_html.npc_object_id == npc.object_id && !is_stub {
+                                            svc_passed += 1;
+                                        } else {
+                                            svc_failed.push(format!(
+                                                "{}(id={} class_reply_stub_or_wrong_obj obj={} vs {})",
+                                                svc.name, svc.id, bp_html.npc_object_id, npc.object_id
+                                            ));
+                                        }
+                                    }
+                                    Err(e) => svc_failed.push(format!(
+                                        "{}(id={} class_reply_decode:{e:?})",
+                                        svc.name, svc.id
+                                    )),
+                                }
+                            } else {
+                                svc_passed += 1;
+                            }
+                        }
+                        Err(_) => svc_failed.push(format!(
+                            "{}(id={} bypass_no_reply:{cmd})",
+                            svc.name, svc.id
+                        )),
+                    }
+                }
+                Err(e) => svc_failed.push(format!("{}(html_decode:{e:?})", svc.name)),
+            },
+            Err(_) => svc_failed.push(format!("{}(id={} no_html)", svc.name, svc.id)),
+        }
+    }
+    if svc_failed.is_empty() && svc_passed == DYNAMIC_AND_NON_GIRAN_SERVICES.len() {
+        ctx.pass_with_rule(
+            "town_npcs::dynamic_service_npcs_gap",
+            GROUP,
+            "npc.dynamic_service_npcs",
+            format!(
+                "Verified {svc_passed}/{} dynamic & non-Giran service NPCs live over TCP plus templates 8126/90001/90002",
+                DYNAMIC_AND_NON_GIRAN_SERVICES.len()
+            ),
+        );
+    } else {
+        ctx.fail(
+            "town_npcs::dynamic_service_npcs_gap",
+            GROUP,
+            None,
+            Some("npc.dynamic_service_npcs"),
+            format!(
+                "Dynamic/non-Giran service NPC sweep passed {svc_passed}/{}",
+                DYNAMIC_AND_NON_GIRAN_SERVICES.len()
+            ),
+            Some(svc_failed.join(", ")),
+        );
+    }
+
+    // Step D: Live TCP quest NPC probe (positive control: Q325 Guard Curtis 7336; family handler: Q212 Hannavalt 7109)
+    let quest_probes: &[(i32, &str, i32, i32, i32)] = &[
+        (7336, "Curtis (Q325 Grim Collector)", -14005, 126542, -3148),
+        (7109, "Hannavalt (Q212 Trial of Duty)", 85655, 146471, -3399),
+    ];
+    let mut quest_ok = 0usize;
+    let mut quest_failed = Vec::new();
+    for &(qid, label, qx, qy, qz) in quest_probes {
+        let seq_tp = client.next_seq();
+        if let Err(err) = client.bypass(&format!("admin-teleport {qx} {qy} {qz}")) {
+            quest_failed.push(format!("{label}(tp_send:{err})"));
+            continue;
+        }
+        client.pump(Duration::from_millis(250));
+        if let Err(err) = client.send_packet(PacketWriter::new(0x30)) {
+            quest_failed.push(format!("{label}(appeared_send:{err})"));
+            continue;
+        }
+        client.pump(Duration::from_millis(350));
+        let Some(npc) = client
+            .packets_from(seq_tp)
+            .filter(|p| p.opcode == Some(0x16))
+            .filter_map(|p| decode_npc_info_header(&p.body).ok())
+            .filter(|n| n.template_id == qid && dist_2d(n.x, n.y, qx, qy) <= 2500.0)
+            .min_by(|a, b| dist_2d(a.x, a.y, qx, qy).total_cmp(&dist_2d(b.x, b.y, qx, qy)))
+        else {
+            quest_failed.push(format!("{label}(id_{qid}_not_in_aoi)"));
+            continue;
+        };
+        let seq_talk = client.next_seq();
+        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout)
+            .and_then(|()| client.action(npc.object_id, npc.x, npc.y, npc.z, false))
+        {
+            quest_failed.push(format!("{label}(talk:{err})"));
+            continue;
+        }
+        let html = match client
+            .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
+            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+        {
+            Ok(h) => h,
+            Err(e) => {
+                quest_failed.push(format!("{label}(html:{e})"));
+                continue;
+            }
+        };
+        let Some(q_cmd) = extract_bypass_matching(&html.html, "quest") else {
+            let snippet: String = html.html.chars().take(160).collect();
+            quest_failed.push(format!("{label}(missing_quest_bypass html={snippet:?})"));
+            continue;
+        };
+        let seq_q = client.next_seq();
+        if let Err(err) = client.bypass(&q_cmd) {
+            quest_failed.push(format!("{label}(quest_bypass_send:{err})"));
+            continue;
+        }
+        match client
+            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
+            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+        {
+            Ok(q_html) => {
+                let lower = q_html.html.to_ascii_lowercase();
+                if q_html.npc_object_id == npc.object_id
+                    && lower.contains("<html")
+                    && !lower.contains("greetings, traveler")
+                {
+                    quest_ok += 1;
+                } else {
+                    let snippet: String = q_html.html.chars().take(160).collect();
+                    quest_failed.push(format!("{label}(quest_reply_stub html={snippet:?})"));
+                }
+            }
+            Err(e) => quest_failed.push(format!("{label}(quest_reply:{e})")),
+        }
+    }
+    if quest_failed.is_empty() && quest_ok == quest_probes.len() {
+        ctx.pass_with_rule(
+            "town_npcs::quest_live_npc_probe",
+            GROUP,
+            "quest.family_runtime_adapters",
+            format!("Live TCP quest bypasses responded cleanly on {quest_ok}/{} quest NPCs (Q325 & Q212)", quest_probes.len()),
+        );
+    } else {
+        ctx.fail(
+            "town_npcs::quest_live_npc_probe",
+            GROUP,
+            Some("TON14/L2Solo#327"),
+            Some("quest.family_runtime_adapters"),
+            format!("Live TCP quest NPC probe passed {quest_ok}/{}", quest_probes.len()),
+            Some(quest_failed.join(", ")),
+        );
+    }
+
+    // Step E: Live seal-managed spawn gating check for spawn.managed_spawns (TON14/L2Solo#355).
+    // Uses Goddard Black Marketeer of Mammon (8092) at (144400, -54048, -2976), sharing its AoI
+    // with non-seal-managed positive controls (Lottery Ticket Seller 7990 / Gatekeeper Tatiana 8275).
+    if let Some(catalog_res) = managed_catalog_res {
+        let seal_res: Result<String, String> = (|| {
+            let mut ssq_req = PacketWriter::new(0xc7);
+            ssq_req.write_c(1);
+            let seq_ssq = client.next_seq();
+            client.send_packet(ssq_req)?;
+            let ssq_pkt = client.wait_packet(seq_ssq, timeout, |p| p.opcode == Some(0xf5) && p.body.len() >= 3)?;
+            let period = ssq_pkt.body[2];
+
+            let (tx, ty, tz) = (144_400i32, -54_048i32, -2_976i32);
+            let seq_tp = client.next_seq();
+            client.bypass(&format!("admin-teleport {tx} {ty} {tz}"))?;
+            let tp_pkt = client.wait_packet(seq_tp, timeout, |p| p.opcode == Some(0x28))?;
+            let tp = decode_teleport_to_location(&tp_pkt.body)
+                .map_err(|e| format!("decode TeleportToLocation (0x28): {e:?}"))?;
+            if dist_2d(tp.x, tp.y, tx, ty) > 50.0 {
+                return Err(format!(
+                    "teleport destination mismatch: got ({},{},{}) expected ({tx},{ty},{tz})",
+                    tp.x, tp.y, tp.z
+                ));
+            }
+            client.pump(Duration::from_millis(450));
+
+            let mut saw_positive_ctrl = false;
+            let mut saw_mammon_8092 = false;
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) in Goddard AoI: {e:?}"))?;
+                    if npc.template_id == 8291 || npc.template_id == 8290 || npc.template_id == 8589 {
+                        saw_positive_ctrl = true;
+                    }
+                    if npc.template_id == 8092 {
+                        saw_mammon_8092 = true;
+                    }
+                }
+            }
+            if !saw_positive_ctrl {
+                return Err(format!(
+                    "AoI positive control missing near ({tx},{ty},{tz}): expected non-seal-managed 8291, 8290, or 8589"
+                ));
+            }
+            if period == 3 && !saw_mammon_8092 {
+                Err(format!(
+                    "seal-managed NPC 8092 missing during Seal Validation (ssq_period=3)"
+                ))
+            } else if period != 3 && saw_mammon_8092 {
+                Err(format!(
+                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
+                ))
+            } else {
+                Ok(format!(
+                    "ssq_period={period} mammon_8092={saw_mammon_8092} goddard_aoi_pos_ctrl=ok"
+                ))
+            }
+        })();
+        match (catalog_res, seal_res) {
+            (Ok(cat_msg), Ok(seal_msg)) => ctx.pass_with_rule(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                "spawn.managed_spawns",
+                format!("Managed spawn catalogs & live seal gating matched: {cat_msg}; {seal_msg}"),
+            ),
+            (Err(cat_err), Ok(seal_msg)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Managed spawn catalog counts or referential integrity failed",
+                Some(format!("{cat_err}; {seal_msg}")),
+            ),
+            (Ok(cat_msg), Err(seal_err)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Live seal-managed spawn gating failed (TON14/L2Solo#355)",
+                Some(format!("{seal_err}; catalog={cat_msg}")),
+            ),
+            (Err(cat_err), Err(seal_err)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Managed spawn catalog and live seal-gating checks both failed",
+                Some(format!("{cat_err}; {seal_err}")),
+            ),
+        }
+    }
+
+    if let Err(err) = client.logout_and_close(timeout) {
+        ctx.fail(
+            "town_npcs::logout",
+            GROUP,
+            None,
+            None,
+            "Graceful logout failed after town sweep",
+            Some(err),
+        );
+    }
     let stop = harness.stop_keep_db();
     if !stop.clean || stop.first_error_line.is_some() {
         ctx.fail(
@@ -582,6 +2254,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             )),
         );
         ctx.server_log_tail = Some(harness.log_tail());
+    } else {
+        ctx.pass(
+            "town_npcs::clean_shutdown",
+            GROUP,
+            "Isolated server shut down cleanly (exit 0)",
+        );
     }
     harness.shutdown();
 
@@ -589,4 +2267,180 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         &[GROUP],
         u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn find_vector_and_expected_u64_handle_present_and_missing() {
+        let doc = json!({
+            "vectors": [
+                { "ruleId": "npc.spawn_catalogue_integrity", "id": "spawn-census", "expected": { "files": 10 } }
+            ]
+        });
+        let found = find_vector(&doc, "npc.spawn_catalogue_integrity", "spawn-census").unwrap();
+        assert_eq!(expected_u64(found, "files"), Ok(10));
+        assert!(expected_u64(found, "missing").is_err());
+        assert!(find_vector(&doc, "npc.spawn_catalogue_integrity", "other").is_err());
+    }
+
+    #[test]
+    fn extract_bypass_matching_selects_expected_command() {
+        let html = r#"<html><body><a action="BYPASS -H npc_123_Buy 10">Buy</a> <a action='bypass -h npc_123_DepositP'>Deposit</a></body></html>"#;
+        assert_eq!(
+            extract_bypass_matching(html, "deposit").as_deref(),
+            Some("npc_123_DepositP")
+        );
+        assert_eq!(
+            extract_bypass_matching(html, "buy").as_deref(),
+            Some("npc_123_Buy 10")
+        );
+        assert_eq!(extract_bypass_matching(html, ""), None);
+        assert_eq!(extract_bypass_matching(html, "multisell"), None);
+
+        // Strict bypass opcode checks reject generic NpcHtmlMessage (0x0f) for service actions.
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x11), "buy"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "buy"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x41), "deposit"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "deposit"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0xd0), "multisell"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "multisell"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x28), "seven-signs-dungeon-teleport"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "seven-signs-dungeon-teleport"));
+    }
+
+    #[test]
+    #[ignore = "requires built --no-default-features l2-server binary (set L2_ORACLE_BINARY)"]
+    fn live_lobby_and_towns_oracles() {
+        let bin = std::env::var("L2_ORACLE_BINARY")
+            .map(std::path::PathBuf::from)
+            .expect("set L2_ORACLE_BINARY to built l2-server path");
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("repo root")
+            .to_path_buf();
+        let cfg = OracleConfig {
+            data_dir: repo_root.join("data"),
+            repo_root,
+            binary_path: bin,
+            timeout: Duration::from_secs(8),
+        };
+        let lobby = crate::oracles::lobby_relog::run(&cfg);
+        println!("LOBBY: pass={} fail={} gap={}", lobby.pass_count, lobby.fail_count, lobby.gap_count);
+        for c in &lobby.checks {
+            println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
+        }
+        let towns = run(&cfg);
+        println!("TOWNS: pass={} fail={} gap={}", towns.pass_count, towns.fail_count, towns.gap_count);
+        for c in &towns.checks {
+            println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
+        }
+        assert_eq!(lobby.gap_count, 0);
+        assert_eq!(towns.gap_count, 0);
+        assert!(lobby.pass_count > 0);
+        assert!(towns.pass_count > 0);
+        assert!(
+            lobby
+                .checks
+                .iter()
+                .any(|c| c.id == "lobby_relog::clean_shutdown" && c.status == crate::oracles::OracleStatus::Pass)
+        );
+        assert!(
+            towns
+                .checks
+                .iter()
+                .any(|c| c.id == "town_npcs::clean_shutdown" && c.status == crate::oracles::OracleStatus::Pass)
+        );
+        let allowed_lobby_fails = ["lobby_relog::buff_and_effect_relog_persistence"];
+        let allowed_town_fails = [
+            "town_npcs::content_cross_reference_gap",
+            "town_npcs::managed_spawns_gap",
+            "town_npcs::quest_npc_availability_gap",
+            "town_npcs::dynamic_service_npcs_gap",
+            "town_npcs::quest_data_integrity_audit",
+            "town_npcs::quest_live_npc_probe",
+        ];
+        for c in &lobby.checks {
+            if c.status == crate::oracles::OracleStatus::Fail {
+                assert!(
+                    allowed_lobby_fails.contains(&c.id.as_str()),
+                    "unexpected lobby FAIL: {} ({})",
+                    c.id,
+                    c.message
+                );
+            }
+        }
+        for c in &towns.checks {
+            if c.status == crate::oracles::OracleStatus::Fail {
+                assert!(
+                    allowed_town_fails.contains(&c.id.as_str()),
+                    "unexpected town FAIL: {} ({})",
+                    c.id,
+                    c.message
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn census_helpers_reject_malformed_inputs_and_count_accurately() {
+        let base = std::env::temp_dir().join(format!(
+            "l2-town-census-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let spawns = base.join("Npcs").join("Spawns");
+        let skills = base.join("Npcs").join("Skills");
+        fs::create_dir_all(&spawns).unwrap();
+        fs::create_dir_all(&skills).unwrap();
+
+        fs::write(
+            spawns.join("c4_quest_content.json"),
+            r#"[{"spawns":[{"selfId":7001,"total":2,"coords":[{"locX":1,"locY":2},{"locX":3,"locY":4}]}]}]"#,
+        )
+        .unwrap();
+        fs::write(
+            skills.join("bindings.json"),
+            r#"[{"npcId":7001,"skillId":10,"level":1},{"npcId":7001,"skillId":10,"level":1},{"npcId":12526,"skillId":99,"level":1}]"#,
+        )
+        .unwrap();
+        fs::write(skills.join("active.json"), r#"[{"selfId":10}]"#).unwrap();
+        fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":"FIGHTER"}"#).unwrap();
+
+        let mut tpl = HashSet::new();
+        tpl.insert(7001);
+        let sp = compute_spawn_census(&base, &tpl).unwrap();
+        assert_eq!(sp.files_including_schema, 1);
+        assert_eq!(sp.areas, 1);
+        assert_eq!(sp.definitions, 1);
+        assert_eq!(sp.instances, 2);
+        assert_eq!(sp.quest_content_defs, 1);
+        assert_eq!(sp.missing_templates, 0);
+        assert!(!sp.chest_7989_static_spawn);
+
+        let sk = compute_skill_binding_census(&base, &tpl).unwrap();
+        assert_eq!(sk.rows, 3);
+        assert_eq!(sk.distinct_triples, 2);
+        assert_eq!(sk.duplicate_triples, 1);
+        assert_eq!(sk.unique_npcs, 2);
+        assert_eq!(sk.unique_skills, 2);
+        assert_eq!(sk.template_less_skill_ids, 1);
+        assert_eq!(sk.pet_only_npc_ids, vec![12526]);
+
+        let (ai_n, ai_dist) = compute_ai_distribution(&base).unwrap();
+        assert_eq!(ai_n, 1);
+        assert_eq!(ai_dist.get("FIGHTER"), Some(&1));
+
+        fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":123}"#).unwrap();
+        assert!(compute_ai_distribution(&base).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }
