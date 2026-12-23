@@ -11,6 +11,7 @@
 //!    - `no-unchecked-conditional-debit-sql`: bans discarded `.execute("UPDATE ... SET ... - ... WHERE ... >= ...", ...)?;` row counts.
 //!    - `no-todo-dbg-in-prod`: bans `todo!(`, `unimplemented!(`, and `dbg!(` in non-test production code.
 //!    - `no-blocking-sleep-in-async`: bans `thread::sleep(` inside `async fn` bodies.
+//!    - `no-unconditional-oracle-fail`: bans `ctx.fail(` outside `if`/`else`/`match` branches in `crates/l2-base-c4-verifier/src/oracles/*.rs` (excluding `mod.rs` and `#[cfg(test)]`).
 //! 2. Diff-scoped Clippy regression guard (`--clippy-diff --base <git-ref>`):
 //!    - Runs `cargo clippy --locked --message-format=json` (`-D clippy::correctness` + hard lints) only on
 //!      workspace crates with modified `.rs` lines and fails on hard lints (`await_holding_lock`,
@@ -1158,10 +1159,287 @@ fn lint_lexed_rust_file(
         }
     }
 
+    // Rule 6: `no-unconditional-oracle-fail` (oracle anti-stub guard)
+    if norm_rel_path.starts_with("crates/l2-base-c4-verifier/src/oracles/")
+        && norm_rel_path.ends_with(".rs")
+        && !norm_rel_path.ends_with("/mod.rs")
+    {
+        violations.extend(find_unconditional_oracle_fails(
+            norm_rel_path,
+            &lexed.scrubbed,
+            &raw_lines,
+            &non_prod_ranges,
+        ));
+    }
+
     violations
 }
 
-/// Lints a single Rust file's source text against all 5 L2Solo domain static rules.
+fn brace_opens_header_expr(
+    bytes: &[u8],
+    scrubbed: &str,
+    open_idx: usize,
+    is_match: bool,
+    last_word: Option<&str>,
+) -> bool {
+    // Only consider `{` a struct literal / struct pattern inside a conditional header when
+    // preceded by an uppercase type/variant identifier (never `if`, `else`, `match`, or lowercase locals).
+    let Some(w) = last_word else {
+        return false;
+    };
+    if !w.starts_with(|c: char| c.is_ascii_uppercase()) || w == "Self" {
+        return false;
+    }
+    let len = bytes.len();
+    let mut depth = 1usize;
+    let mut k = open_idx + 1;
+    while k < len && depth > 0 {
+        let ch = bytes[k];
+        if depth == 1 {
+            // A real conditional/match body containing statements or match arms has top-level `;` or `=>`.
+            if ch == b';' || (ch == b'=' && k + 1 < len && bytes[k + 1] == b'>') {
+                return false;
+            }
+        }
+        match ch {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        k += 1;
+    }
+    if depth != 0 {
+        return false;
+    }
+    while k < len && bytes[k].is_ascii_whitespace() {
+        k += 1;
+    }
+    if k >= len {
+        return false;
+    }
+    let next = bytes[k];
+    if matches!(
+        next,
+        b'=' | b'|' | b'.' | b',' | b')' | b']' | b'<' | b'>' | b'+' | b'-' | b'*' | b'/' | b'%' | b'^'
+    ) {
+        return true;
+    }
+    if next == b'!' && k + 1 < len && bytes[k + 1] == b'=' {
+        return true;
+    }
+    if next == b'&' && k + 1 < len && bytes[k + 1] == b'&' {
+        return true;
+    }
+    if next == b'{' && is_match {
+        return true;
+    }
+    if scrubbed[k..].starts_with("as") {
+        let after = k + 2;
+        if after >= len || !(bytes[after].is_ascii_alphanumeric() || bytes[after] == b'_') {
+            return true;
+        }
+    }
+    false
+}
+
+/// Scans `lexed.scrubbed` (comments & strings already blanked, preserving 1:1 byte/line offsets)
+/// for `ctx.fail(` calls that are not nested inside any `if`, `else`, or `match` block.
+fn find_unconditional_oracle_fails(
+    norm_rel_path: &str,
+    scrubbed: &str,
+    raw_lines: &[&str],
+    non_prod_ranges: &[(usize, usize)],
+) -> Vec<StaticLintViolation> {
+    let mut violations = Vec::new();
+    let bytes = scrubbed.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut line = 1usize;
+    // Stack of brace frames: `(is_conditional_block, saved_paren_depth, saved_bracket_depth)`.
+    let mut cond_stack: Vec<(bool, usize, usize)> = Vec::new();
+    let mut cond_depth = 0usize;
+    let mut paren_depth = 0usize;
+    let mut bracket_depth = 0usize;
+    // Stack of `(brace_depth, paren_depth, bracket_depth, is_match)` for pending `if`/`else`/`match`
+    // headers so nested conditionals inside header parens (e.g., `if opt.map(|v| if v { 1 } else { 2 }) {`)
+    // and struct patterns/literals (e.g., `if let OracleCheck { status, .. } = chk {`) do not clobber
+    // or falsely consume the outer conditional header.
+    let mut pending_conds: Vec<(usize, usize, usize, bool)> = Vec::new();
+    let mut last_word: Option<&str> = None;
+    let mut prev_non_ws: u8 = 0;
+    while i < len {
+        let b = bytes[i];
+        if b == b'\n' {
+            line += 1;
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            paren_depth += 1;
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b')' {
+            paren_depth = paren_depth.saturating_sub(1);
+            let bd = cond_stack.len();
+            pending_conds.retain(|&(cbd, cpd, _, _)| !(cbd == bd && cpd > paren_depth));
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b'[' {
+            bracket_depth += 1;
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b']' {
+            bracket_depth = bracket_depth.saturating_sub(1);
+            let bd = cond_stack.len();
+            pending_conds.retain(|&(cbd, _, cbrd, _)| !(cbd == bd && cbrd > bracket_depth));
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b'{' {
+            let is_cond = match pending_conds.last().copied() {
+                Some((bd, pd, brd, is_match))
+                    if bd == cond_stack.len() && pd == paren_depth && brd == bracket_depth =>
+                {
+                    !brace_opens_header_expr(bytes, scrubbed, i, is_match, last_word)
+                }
+                _ => false,
+            };
+            if is_cond {
+                pending_conds.pop();
+                cond_depth += 1;
+            }
+            cond_stack.push((is_cond, paren_depth, bracket_depth));
+            paren_depth = 0;
+            bracket_depth = 0;
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b'}' {
+            if let Some((was_cond, saved_paren, saved_bracket)) = cond_stack.pop() {
+                if was_cond {
+                    cond_depth = cond_depth.saturating_sub(1);
+                }
+                paren_depth = saved_paren;
+                bracket_depth = saved_bracket;
+            }
+            let cur_bd = cond_stack.len();
+            pending_conds.retain(|&(bd, _, _, _)| bd <= cur_bd);
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        if b == b';' {
+            let bd = cond_stack.len();
+            pending_conds.retain(|&(cbd, cpd, cbrd, _)| {
+                !(cbd == bd && cpd == paren_depth && cbrd == bracket_depth)
+            });
+            last_word = None;
+            prev_non_ws = b;
+            i += 1;
+            continue;
+        }
+        // Detect word tokens.
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            let preceded_by_dot = prev_non_ws == b'.';
+            let preceded_by_hash = prev_non_ws == b'#';
+            while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let word = &scrubbed[start..i];
+            if !preceded_by_dot
+                && !preceded_by_hash
+                && bracket_depth == 0
+                && matches!(word, "if" | "else" | "match")
+            {
+                let bd = cond_stack.len();
+                let entry = (bd, paren_depth, bracket_depth, word == "match");
+                if last_word == Some("else")
+                    && word != "else"
+                    && pending_conds
+                        .last()
+                        .is_some_and(|&(lbd, lpd, lbrd, _)| lbd == bd && lpd == paren_depth && lbrd == bracket_depth)
+                {
+                    // `else if` / `else match` at the same nesting level replaces ONLY the preceding `else`.
+                    pending_conds.pop();
+                }
+                pending_conds.push(entry);
+            } else if !preceded_by_dot
+                && word == "ctx"
+                && cond_depth == 0
+                && !line_in_ranges(line, non_prod_ranges)
+            {
+                // Match `ctx . fail (` allowing all ASCII whitespace (incl. `\n`/`\r`) around `.` and `(`.
+                let mut j = i;
+                while j < len && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < len && bytes[j] == b'.' {
+                    j += 1;
+                    while j < len && bytes[j].is_ascii_whitespace() {
+                        j += 1;
+                    }
+                    if scrubbed[j..].starts_with("fail") {
+                        let after_fail = j + 4;
+                        let mut k = after_fail;
+                        while k < len && bytes[k].is_ascii_whitespace() {
+                            k += 1;
+                        }
+                        if k < len
+                            && bytes[k] == b'('
+                            && (after_fail >= len
+                                || !(bytes[after_fail].is_ascii_alphanumeric()
+                                    || bytes[after_fail] == b'_'))
+                        {
+                            let snippet = raw_lines
+                                .get(line.saturating_sub(1))
+                                .copied()
+                                .unwrap_or("")
+                                .trim()
+                                .chars()
+                                .take(160)
+                                .collect::<String>();
+                            violations.push(StaticLintViolation {
+                                rule: "no-unconditional-oracle-fail".to_string(),
+                                file: norm_rel_path.to_string(),
+                                line,
+                                message: "`ctx.fail(...)` outside any `if`/`else`/`match` branch is forbidden in oracle modules; branch dynamically on real probe/vector outcome.".to_string(),
+                                snippet,
+                            });
+                        }
+                    }
+                }
+            }
+            last_word = Some(word);
+            prev_non_ws = bytes[i - 1];
+            continue;
+        }
+        last_word = None;
+        prev_non_ws = b;
+        i += 1;
+    }
+    violations
+}
+
+/// Lints a single Rust file's source text against all 6 L2Solo domain static rules.
 pub fn lint_rust_file_source(rel_path: &str, source: &str) -> Vec<StaticLintViolation> {
     let norm = rel_path.replace('\\', "/");
     if is_test_file_path(&norm) {

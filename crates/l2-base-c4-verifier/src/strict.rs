@@ -255,7 +255,7 @@ pub fn evaluate_strict_outcome(
             group: "rules_core_wiring".to_string(),
             pillar: "pillar1_wiring".to_string(),
             severity: if u.called_internally { "low" } else { "medium" }.to_string(),
-            status: "gap".to_string(),
+            status: "unwired".to_string(),
             issue_ref: None,
             rule_id: None,
             message: format!(
@@ -415,11 +415,7 @@ pub fn evaluate_strict_outcome(
                         continue;
                     }
                     saw_non_pass = true;
-                    let severity = match chk.status {
-                        OracleStatus::Fail => "high",
-                        OracleStatus::Gap => "medium",
-                        OracleStatus::Pass => continue,
-                    };
+                    let severity = "high";
                     red_bugs.push(RedBugEntry {
                         id: chk.id.clone(),
                         group: chk.group.clone(),
@@ -616,11 +612,10 @@ pub fn format_strict_human_report(report: &StrictReport) -> String {
 
     if let Some(oracles) = &report.oracles {
         lines.push(format!(
-            "Pillar 3 (Live Oracles): {} ({} pass / {} fail / {} gap, {} ms)",
+            "Pillar 3 (Live Oracles): {} ({} pass / {} fail, {} ms)",
             if oracles.ok { "PASS" } else { "FAIL" },
             oracles.pass_count,
             oracles.fail_count,
-            oracles.gap_count,
             oracles.total_elapsed_ms
         ));
     } else {

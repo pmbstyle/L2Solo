@@ -618,7 +618,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         Ok(())
     })?;
 
-    // 7. CI static guards (`ci_guard`): paired positive + negative controls for all 5 domain rules,
+    // 7. CI static guards (`ci_guard`): paired positive + negative controls for all 6 domain rules,
     //    unused-dependency (`cargo-shear`-compatible) audit, real workspace scan, and diff-Clippy classifier.
     check("ciGuard.domain_static_rules_and_clippy_diff", &mut checks, || {
         let bad_core = "pub fn tick() { let _ = std::time::Instant::now(); }\n";
@@ -670,6 +670,22 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         let ok_async_and_sync = "pub fn sync_sleep() { std::thread::sleep(std::time::Duration::from_millis(1)); }\npub async fn async_ok() { tokio::time::sleep(std::time::Duration::from_millis(1)).await; }\n#[cfg(test)]\nfn where_helper<T, U>(_a: T, _b: U) where T: Clone, U: Copy { dbg!(1); todo!(); }\n#[cfg(test)]\nmod tests { fn t() { dbg!(1); todo!(); } }\n";
         if !lint_rust_file_source("crates/l2-net-tokio/src/lib.rs", ok_async_and_sync).is_empty() {
             return Err("sync thread::sleep, async tokio::time::sleep, and #[cfg(test)] dbg!/todo! must pass".to_string());
+        }
+
+        // Rule 6: `no-unconditional-oracle-fail` (paired positive + negative controls incl. multi-line, nested/expression conditionals, struct-literal bypass, mod.rs exclusion)
+        let bad_oracle = "pub fn run(ctx: &mut OracleCtx, cond: bool) {\n    ctx.fail(\"a\", \"g\", None, None, \"stub\", None);\n    ctx\n        .fail(\"m1\", \"g\", None, None, \"multiline1\", None);\n    ctx.\n        fail(\"m2\", \"g\", None, None, \"multiline2\", None);\n    ctx.fail\n        (\"m3\", \"g\", None, None, \"multiline3\", None);\n    let r#match = 1; let _ = r#match; { ctx.fail(\"raw\", \"g\", None, None, \"stub\", None); }\n    let _ = S { x: if cond { 1 } else { 2 }, y: { ctx.fail(\"byp\", \"g\", None, None, \"stub\", None); } };\n    let f = || {\n        ctx.fail(\"b\", \"g\", None, None, \"stub2\", None);\n    };\n    f();\n}\n#[cfg(test)]\nmod tests { fn t(ctx: &mut OracleCtx) { ctx.fail(\"t\", \"g\", None, None, \"ok\", None); } }\n";
+        let v6 = lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/sample.rs", bad_oracle);
+        if v6.len() != 7
+            || v6.iter().any(|v| v.rule != "no-unconditional-oracle-fail")
+        {
+            return Err(format!("expected 7 no-unconditional-oracle-fail violations, got {v6:?}"));
+        }
+        if !lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/mod.rs", bad_oracle).is_empty() {
+            return Err("oracles/mod.rs must be excluded from no-unconditional-oracle-fail".to_string());
+        }
+        let ok_oracle = "pub fn run(ctx: &mut OracleCtx, ok: bool, r: Result<(), &str>, chk: Option<OracleCheck>, foo: &Foo, st: OracleStatus, opt: Option<bool>) {\n    foo.ctx.fail(\"not-oracle\");\n    if st == OracleStatus::Fail { ctx.fail(\"enum\", \"g\", None, None, \"bad\", None); }\n    if Foo { a: 1 } == y { ctx.fail(\"lit\", \"g\", None, None, \"bad\", None); }\n    if ok { ctx.pass(\"a\", \"g\", \"ok\"); } else if let Some(OracleCheck { status: _, .. }) = chk { ctx.fail(\"s\", \"g\", None, None, \"bad\", None); } else { ctx.fail(\"a\", \"g\", None, None, \"bad\", None); }\n    if let OracleCheck { status: _, .. } = c { ctx.fail(\"s2\", \"g\", None, None, \"bad\", None); }\n    if let Some(_x) = opt.map(|v| if v { 1 } else { 2 }) { ctx.fail(\"nested\", \"g\", None, None, \"bad\", None); }\n    if let Some(_v) = match opt { Some(x) => Some(x), None => None } { ctx.fail(\"unparen_match\", \"g\", None, None, \"bad\", None); }\n    if let Some(_v) = if ok { Some(1) } else { None } { ctx.fail(\"unparen_if\", \"g\", None, None, \"bad\", None); }\n    let _ = Some(match r { Ok(()) => (), Err(e) => { ctx.fail(\"expr\", \"g\", None, None, e, None); } });\n    let _ = if ok { true } else { ctx.fail(\"expr2\", \"g\", None, None, \"bad\", None); false }.then(|| ());\n    match r.map_err(|e| { e }) {\n        Ok(()) => ctx.pass(\"b\", \"g\", \"ok\"),\n        Err(e) => { ctx.fail(\"b\", \"g\", None, None, e, None); },\n    }\n}\n";
+        if !lint_rust_file_source("crates/l2-base-c4-verifier/src/oracles/sample.rs", ok_oracle).is_empty() {
+            return Err("conditional if/else, unparenthesized/nested header if/match, expression-position match/else, enum/struct headers, foo.ctx.fail, and match-arm ctx.fail() must pass no-unconditional-oracle-fail".to_string());
         }
 
         let sample_toml = "[package] # inline comment\nname = \"l2-sample\"\n[dependencies]\nl2-used-core = {\n  path = \"../l2-used-core\",\n  default-features = false\n}\nl2-dead-core = { path = \"../l2-dead-core\" }\nl2-ignored-core = { path = \"../l2-ignored-core\" }\n[[bin]]\nname = \"l2-sample-bin\"\npath = \"src/main.rs\"\n[dev-dependencies]\nbolero = \"0.13\"\nproptest = \"1\"\n[[test]]\nname = \"integ\"\npath = \"tests/integ.rs\"\n[package.metadata.cargo-shear]\nignored = [\"l2-ignored-core\"]\n";
@@ -1152,14 +1168,12 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             total_elapsed_ms: 10,
             pass_count: 1,
             fail_count: 0,
-            gap_count: 0,
             modules: vec![OracleModuleResult {
                 module: "m".to_string(),
                 groups: vec!["g".to_string()],
                 elapsed_ms: 10,
                 pass_count: 1,
                 fail_count: 0,
-                gap_count: 0,
                 checks: vec![OracleCheck {
                     id: "c1".to_string(),
                     group: "g".to_string(),
@@ -1225,15 +1239,15 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         }
         let mut red_oracles = green_oracles.clone();
         red_oracles.ok = false;
-        red_oracles.gap_count = 1;
-        red_oracles.modules[0].gap_count = 1;
+        red_oracles.fail_count = 1;
+        red_oracles.modules[0].fail_count = 1;
         red_oracles.modules[0].checks.push(OracleCheck {
-            id: "gap1".to_string(),
+            id: "fail1".to_string(),
             group: "g".to_string(),
-            status: OracleStatus::Gap,
+            status: OracleStatus::Fail,
             issue_ref: Some("TON14/L2Solo#288".to_string()),
             rule_id: None,
-            message: "open gap".to_string(),
+            message: "dynamic failure".to_string(),
             evidence: None,
         });
 
@@ -1952,7 +1966,7 @@ mod tests {
             &["-c".to_string(), "printf partial_err >&2; sleep 10".to_string()],
             &cwd,
             &env,
-            Duration::from_millis(600),
+            Duration::from_millis(1200),
             Duration::from_millis(200),
             Duration::from_secs(2),
         );

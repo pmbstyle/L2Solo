@@ -5,7 +5,7 @@
 //! - ZERO manual SQL `INSERT`/`UPDATE`/`DELETE` outcome seeding
 //! - Read-only SQLite inspection via `OpenFlags::SQLITE_OPEN_READ_ONLY`
 //! - Paired positive + negative controls on the same fixture
-//! - Collects every `PASS`, `FAIL`, and `GAP` verdict without short-circuiting
+//! - Collects every `PASS` and `FAIL` verdict without short-circuiting
 
 pub mod clans_economy_endgame;
 pub mod combat_ai_pets;
@@ -28,7 +28,6 @@ use crate::checker::ConformanceReportResult;
 pub enum OracleStatus {
     Pass,
     Fail,
-    Gap,
 }
 
 impl OracleStatus {
@@ -36,7 +35,6 @@ impl OracleStatus {
         match self {
             Self::Pass => "pass",
             Self::Fail => "fail",
-            Self::Gap => "gap",
         }
     }
 }
@@ -66,7 +64,6 @@ pub struct OracleModuleResult {
     pub elapsed_ms: u64,
     pub pass_count: usize,
     pub fail_count: usize,
-    pub gap_count: usize,
     pub checks: Vec<OracleCheck>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_log_tail: Option<String>,
@@ -98,7 +95,6 @@ pub struct OracleSuiteResult {
     pub total_elapsed_ms: u64,
     pub pass_count: usize,
     pub fail_count: usize,
-    pub gap_count: usize,
     pub modules: Vec<OracleModuleResult>,
 }
 
@@ -178,36 +174,13 @@ impl OracleCtx {
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn gap(
-        &mut self,
-        id: impl Into<String>,
-        group: &str,
-        issue_ref: Option<&str>,
-        rule_id: Option<&str>,
-        message: impl Into<String>,
-        evidence: Option<String>,
-    ) {
-        self.checks.push(OracleCheck {
-            id: id.into(),
-            group: group.to_string(),
-            status: OracleStatus::Gap,
-            issue_ref: issue_ref.map(ToString::to_string),
-            rule_id: rule_id.map(ToString::to_string),
-            message: message.into(),
-            evidence,
-        });
-    }
-
     pub fn into_result(self, groups: &[&str], elapsed_ms: u64) -> OracleModuleResult {
         let mut pass_count = 0usize;
         let mut fail_count = 0usize;
-        let mut gap_count = 0usize;
         for c in &self.checks {
             match c.status {
                 OracleStatus::Pass => pass_count += 1,
                 OracleStatus::Fail => fail_count += 1,
-                OracleStatus::Gap => gap_count += 1,
             }
         }
         OracleModuleResult {
@@ -216,7 +189,6 @@ impl OracleCtx {
             elapsed_ms,
             pass_count,
             fail_count,
-            gap_count,
             checks: self.checks,
             server_log_tail: self.server_log_tail,
         }
@@ -250,19 +222,16 @@ pub fn run_all_oracles(config: &OracleConfig) -> OracleSuiteResult {
 
     let mut pass_count = 0usize;
     let mut fail_count = 0usize;
-    let mut gap_count = 0usize;
     for m in &modules {
         pass_count += m.pass_count;
         fail_count += m.fail_count;
-        gap_count += m.gap_count;
     }
 
     OracleSuiteResult {
-        ok: fail_count == 0 && gap_count == 0,
+        ok: fail_count == 0,
         total_elapsed_ms: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
         pass_count,
         fail_count,
-        gap_count,
         modules,
     }
 }
@@ -1049,7 +1018,7 @@ fn collect_rs_files(dir: &Path, skip_test_files: bool, out: &mut Vec<PathBuf>) -
     Ok(())
 }
 
-fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String)>) {
+fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String, bool)>) {
     let mut depth = 0usize;
     let mut start = 0usize;
     let mut parts = Vec::new();
@@ -1079,15 +1048,21 @@ fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String)>) {
             continue;
         }
         if let Some((orig, alias)) = part.split_once(" as ") {
-            let orig_leaf = orig.trim().rsplit("::").next().unwrap_or("").trim();
+            let orig_trimmed = orig.trim();
+            let orig_leaf = orig_trimmed.rsplit("::").next().unwrap_or("").trim();
             let alias_ident = alias.trim();
             if !orig_leaf.is_empty() && !alias_ident.is_empty() {
-                out.push((orig_leaf.to_string(), alias_ident.to_string()));
+                // Only record `self as alias` or lowercase snake_case module aliases (excluding `_`) for `<alias>::item` resolution.
+                let is_mod_alias = alias_ident != "_"
+                    && (orig_leaf == "self"
+                        || (orig_leaf.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+                            && !orig_leaf.chars().any(|c| c.is_ascii_uppercase())));
+                out.push((orig_leaf.to_string(), alias_ident.to_string(), is_mod_alias));
             }
         } else {
             let leaf = part.rsplit("::").next().unwrap_or("").trim();
             if !leaf.is_empty() && leaf != "self" && leaf != "*" {
-                out.push((leaf.to_string(), leaf.to_string()));
+                out.push((leaf.to_string(), leaf.to_string(), false));
             }
         }
     }
@@ -1100,7 +1075,7 @@ fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String)>) {
 fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<String>, String) {
     let prefix = format!("{crate_name}::");
     let mut non_use_code = String::with_capacity(cleaned.len());
-    let mut imported_pairs: Vec<(String, String)> = Vec::new();
+    let mut imported_pairs: Vec<(String, String, bool)> = Vec::new();
     let mut has_glob_import = false;
 
     let bytes = cleaned.as_bytes();
@@ -1143,43 +1118,60 @@ fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<Str
     }
 
     let mut refs = HashSet::new();
-    for (orig, local) in imported_pairs {
-        if count_ident_occurrences(&non_use_code, &local) > 0 {
-            refs.insert(orig);
+    // Track ONLY genuine module aliases (`use crate_name::submod as alias;` / `{self as alias}`) so `alias::item` resolves
+    // without treating type/enum aliases (`Bar as B`) as module namespaces or inserting literal `"self"` into `refs`.
+    let mut module_aliases: Vec<String> = Vec::new();
+    for (orig, local, is_mod_alias) in &imported_pairs {
+        if local == "_" {
+            continue;
+        }
+        if count_ident_occurrences(&non_use_code, local) > 0 {
+            if orig != "self" {
+                refs.insert(orig.clone());
+            }
+            if *is_mod_alias {
+                module_aliases.push(local.clone());
+            }
         }
     }
 
-    // Walk direct `<crate_name>::...::<ident>` qualified paths in non-`use` code.
-    let mut search_from = 0usize;
+    // Walk direct `<crate_name>::...::<ident>` and `<alias>::...::<ident>` qualified paths in non-`use` code.
+    let mut prefixes = vec![prefix.clone()];
+    for alias in module_aliases {
+        prefixes.push(format!("{alias}::"));
+    }
     let nc_bytes = non_use_code.as_bytes();
-    while let Some(rel) = non_use_code[search_from..].find(&prefix) {
-        let idx = search_from + rel;
-        let before_ok = idx == 0 || !is_ident_byte(nc_bytes[idx - 1]);
-        search_from = idx + prefix.len();
-        if !before_ok {
-            continue;
-        }
-        let mut cur = idx + prefix.len();
-        let mut last_ident: Option<&str> = None;
-        loop {
-            let ident_start = cur;
-            while cur < nc_bytes.len() && is_ident_byte(nc_bytes[cur]) {
-                cur += 1;
+    for pfx in &prefixes {
+        let mut search_from = 0usize;
+        while let Some(rel) = non_use_code[search_from..].find(pfx.as_str()) {
+            let idx = search_from + rel;
+            let before_ok = idx == 0 || (!is_ident_byte(nc_bytes[idx - 1]) && nc_bytes[idx - 1] != b':');
+            search_from = idx + pfx.len();
+            if !before_ok {
+                continue;
             }
-            if cur == ident_start {
-                break;
+            let mut cur = idx + pfx.len();
+            let mut last_ident: Option<&str> = None;
+            loop {
+                let ident_start = cur;
+                while cur < nc_bytes.len() && is_ident_byte(nc_bytes[cur]) {
+                    cur += 1;
+                }
+                if cur == ident_start {
+                    break;
+                }
+                last_ident = Some(&non_use_code[ident_start..cur]);
+                if non_use_code[cur..].starts_with("::") {
+                    cur += 2;
+                } else {
+                    break;
+                }
             }
-            last_ident = Some(&non_use_code[ident_start..cur]);
-            if non_use_code[cur..].starts_with("::") {
-                cur += 2;
-            } else {
-                break;
+            if let Some(leaf) = last_ident {
+                refs.insert(leaf.to_string());
             }
+            search_from = cur.max(idx + pfx.len());
         }
-        if let Some(leaf) = last_ident {
-            refs.insert(leaf.to_string());
-        }
-        search_from = cur.max(idx + prefix.len());
     }
 
     if has_glob_import {
@@ -1340,10 +1332,14 @@ mod tests {
     fn extract_crate_refs_distinguishes_used_and_unused_imports() {
         let src = r#"
             use l2_clan_core::lifecycle::{used_fn, unused_fn};
+            use l2_clan_core::MyEnum as E;
+            use l2_siege_core::seven_signs::{self as ssq_core};
             use l2_siege_core::tax::*;
             pub fn run() {
                 let _ = used_fn();
                 let _ = glob_called();
+                let _ = E::Variant;
+                let _ = ssq_core::aliased_fn();
                 let _ = l2_clan_core::clan_hall::qualified_fn();
             }
         "#;
@@ -1352,9 +1348,12 @@ mod tests {
         assert!(clan_refs.contains("used_fn"));
         assert!(clan_refs.contains("qualified_fn"));
         assert!(!clan_refs.contains("unused_fn"));
+        assert!(!clan_refs.contains("Variant"));
 
         let (siege_refs, non_use) = extract_crate_refs_with_code(&cleaned, "l2_siege_core");
         assert!(siege_refs.contains("*"));
+        assert!(siege_refs.contains("aliased_fn"));
+        assert!(!siege_refs.contains("self"));
         assert!(count_ident_occurrences(&non_use, "glob_called") > 0);
         assert_eq!(count_ident_occurrences(&non_use, "unused_fn"), 0);
     }
