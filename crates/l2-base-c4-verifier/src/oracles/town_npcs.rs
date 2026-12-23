@@ -3388,17 +3388,15 @@ mod tests {
             timeout: Duration::from_secs(8),
         };
         let lobby = crate::oracles::lobby_relog::run(&cfg);
-        println!("LOBBY: pass={} fail={} gap={}", lobby.pass_count, lobby.fail_count, lobby.gap_count);
+        println!("LOBBY: pass={} fail={}", lobby.pass_count, lobby.fail_count);
         for c in &lobby.checks {
             println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
         }
         let towns = run(&cfg);
-        println!("TOWNS: pass={} fail={} gap={}", towns.pass_count, towns.fail_count, towns.gap_count);
+        println!("TOWNS: pass={} fail={}", towns.pass_count, towns.fail_count);
         for c in &towns.checks {
             println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
         }
-        assert_eq!(lobby.gap_count, 0);
-        assert_eq!(towns.gap_count, 0);
         assert!(lobby.pass_count > 0);
         assert!(towns.pass_count > 0);
         assert!(
