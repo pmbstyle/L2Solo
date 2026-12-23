@@ -8,20 +8,37 @@
 //! - Live TCP sweep targets EACH town's exact `expected_gk_id` and verifies gatekeeper teleport HTML
 //! - Negative control asserts exact `ActionFailed (0x25)` and no `NpcHtmlMessage (0x0f)`
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use l2_c4_protocol::wire::PacketWriter;
+use l2_quest_core::declarative::{
+    drop_roll_passes, on_kill as decl_on_kill, pick_cascade_drop, ActorContext, CascadeSlotOutcome,
+    DeclarativeQuestDef, DropAmount, DropDef, DropItemSpec, DropOutcome, QuestOutcome, QuestStatus,
+    SideDrop, StageDef, StageType, TransformRule,
+};
+use l2_quest_core::forest_watch;
+use l2_quest_core::registry::{disabled_reason, DISABLED_QUEST_REASONS};
+use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
+use l2_quest_core::scripted::{self, QuestAction, ScriptedContext};
+use l2_quest_core::second_prof;
+use l2_quest_core::third_profession::{
+    by_third_class, for_parent_class, ASSIGNMENTS as THIRD_ASSIGNMENTS, MIN_LEVEL as THIRD_MIN_LEVEL,
+    QUEST_ID as THIRD_QUEST_ID, ROUTES as THIRD_ROUTES,
+};
 use serde_json::Value;
 
 use crate::oracles::{
-    oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult,
+    open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
+    OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
-use crate::wire_client::{decode_npc_html_message, decode_npc_info_header};
+use crate::wire_client::{
+    decode_npc_html_message, decode_npc_info_header, decode_teleport_to_location, C4WireClient,
+};
 
 const GROUP: &str = "npc_dialogs_town_services";
 const ACCOUNT: &str = "headless_1";
@@ -160,10 +177,2380 @@ fn load_npc_template_ids(data_dir: &Path) -> Result<HashSet<i32>, String> {
             }
         }
     }
+    // Also load quest-NPC templates from data/Pets/c4-quest-npcs.json (`npcs` array) matching data_loader.rs.
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let qv = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = qv.get("npcs").and_then(Value::as_array) {
+            for npc in arr {
+                if npc.get("selfId").is_some() {
+                    let id = json_i32(npc, "selfId")
+                        .map_err(|e| format!("{}: {e}", quest_npcs_path.display()))?;
+                    ids.insert(id);
+                }
+            }
+        }
+    }
     if ids.is_empty() {
         return Err(format!("No NPC templates loaded from {}", npcs_dir.display()));
     }
     Ok(ids)
+}
+
+struct DynamicServiceAnchor {
+    id: i32,
+    name: &'static str,
+    x: i32,
+    y: i32,
+    z: i32,
+    expected_bypass_needle: &'static str,
+}
+
+const DYNAMIC_AND_NON_GIRAN_SERVICES: &[DynamicServiceAnchor] = &[
+    DynamicServiceAnchor { id: 8256, name: "Leon (Goddard Trader)", x: 148832, y: -58960, z: -2968, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 8300, name: "Drumond (Rune Trader)", x: 44692, y: -47312, z: -792, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 8095, name: "Ziggurat Gatekeeper 8095", x: -41564, y: 209356, z: -5088, expected_bypass_needle: "seven-signs-dungeon-teleport" },
+    DynamicServiceAnchor { id: 8103, name: "Ziggurat Gatekeeper 8103", x: -41571, y: 210126, z: -5080, expected_bypass_needle: "seven-signs-dungeon-teleport" },
+    DynamicServiceAnchor { id: 7060, name: "Sabrin (Dion Trader)", x: 17999, y: 144484, z: -3046, expected_bypass_needle: "buy" },
+    DynamicServiceAnchor { id: 7503, name: "Rikadio (Gludio Warehouse)", x: -13323, y: 124989, z: -3118, expected_bypass_needle: "deposit" },
+    DynamicServiceAnchor { id: 7504, name: "Mendio (Gludio Blacksmith)", x: -15190, y: 124756, z: -3112, expected_bypass_needle: "multisell" },
+    DynamicServiceAnchor { id: 7288, name: "Rains (Gludio Grand Master)", x: -13579, y: 123017, z: -3103, expected_bypass_needle: "class" },
+];
+
+fn extract_bypass_matching(html: &str, needle: &str) -> Option<String> {
+    if needle.is_empty() {
+        return None;
+    }
+    let lower_needle = needle.to_ascii_lowercase();
+    let lower_html = html.to_ascii_lowercase();
+    let mut search_from = 0usize;
+    while let Some(rel_pos) = lower_html[search_from..].find("bypass ") {
+        let start = search_from + rel_pos + 7;
+        let after = &html[start..];
+        let after_lower = &lower_html[start..];
+        let trimmed_offset = if after_lower.starts_with("-h ") { 3 } else { 0 };
+        let trimmed = &after[trimmed_offset..];
+        let before_bypass_lower = &lower_html[..search_from + rel_pos];
+        let quote_char = before_bypass_lower
+            .rfind("action=")
+            .and_then(|pos| {
+                let tail = &before_bypass_lower[pos + 7..];
+                let mut chars = tail.chars();
+                let q = chars.next()?;
+                ((q == '"' || q == '\'') && chars.as_str().trim().is_empty()).then_some(q)
+            });
+        let end = trimmed
+            .char_indices()
+            .find_map(|(idx, ch)| match quote_char {
+                Some(q) => (ch == q).then_some(idx),
+                None => (ch == '"' || ch == '\'' || ch == '>' || ch.is_ascii_whitespace())
+                    .then_some(idx),
+            })
+            .unwrap_or(trimmed.len());
+        let cmd = trimmed[..end].trim();
+        if !cmd.is_empty() && cmd.to_ascii_lowercase().contains(&lower_needle) {
+            return Some(cmd.to_string());
+        }
+        search_from = start + trimmed_offset + end;
+        if search_from >= html.len() {
+            break;
+        }
+    }
+    None
+}
+
+fn teleport_and_sync_aoi(
+    client: &mut C4WireClient,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<u64, String> {
+    let seq_tp = client.next_seq();
+    client.bypass(&format!("admin-teleport {x} {y} {z}"))?;
+    let tp_pkt = client.wait_packet(seq_tp, timeout, |p| p.opcode == Some(0x28))?;
+    let tp = decode_teleport_to_location(&tp_pkt.body)
+        .map_err(|e| format!("decode TeleportToLocation (0x28): {e:?}"))?;
+    if let Some(aid) = client.actor_id() {
+        if tp.target_id != aid {
+            return Err(format!(
+                "teleport target_id mismatch: got {} expected {aid}",
+                tp.target_id
+            ));
+        }
+    }
+    if dist_2d(tp.x, tp.y, x, y) > 50.0 {
+        return Err(format!(
+            "teleport destination mismatch: got ({},{},{}) expected ({x},{y},{z})",
+            tp.x, tp.y, tp.z
+        ));
+    }
+    client.send_packet(PacketWriter::new(0x30))?;
+    client.pump(Duration::from_millis(450));
+    Ok(seq_tp)
+}
+
+fn find_nearest_npc_strict(
+    client: &C4WireClient,
+    since_seq: u64,
+    context_label: &str,
+    match_fn: impl Fn(&crate::wire_client::NpcInfoHeader) -> bool,
+    tx: i32,
+    ty: i32,
+) -> Result<Option<crate::wire_client::NpcInfoHeader>, String> {
+    let mut best: Option<(f64, crate::wire_client::NpcInfoHeader)> = None;
+    for p in client.packets_from(since_seq) {
+        if p.opcode == Some(0x16) {
+            let n = decode_npc_info_header(&p.body)
+                .map_err(|e| format!("malformed NpcInfo (0x16) at {context_label}: {e:?}"))?;
+            if match_fn(&n) {
+                let d = dist_2d(n.x, n.y, tx, ty);
+                if best.as_ref().is_none_or(|(bd, _)| d < *bd) {
+                    best = Some((d, n));
+                }
+            }
+        }
+    }
+    Ok(best.map(|(_, n)| n))
+}
+
+fn run_declarative_drop_vectors(qd_doc: &Value) -> Result<(usize, Vec<String>), String> {
+    const DROP_ITEM: i32 = 9001;
+    const DROP_NPC: i32 = 500;
+    let qd_vecs = qd_doc
+        .get("vectors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "quest-declarative.json missing 'vectors' array".to_string())?;
+    let make_def = |stage: StageDef| DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages: vec![stage],
+        exchanges: Vec::new(),
+        reward: None,
+    };
+    let make_stage = |drop: DropDef| {
+        let mut stage = StageDef::empty(StageType::KillCollect);
+        stage.npc = Some(100);
+        stage.drops = vec![drop];
+        stage
+    };
+    let make_ctx = |held: &[(i32, i64)]| {
+        let mut ctx = ActorContext {
+            status: QuestStatus::Started,
+            variables: BTreeMap::new(),
+            level: 10,
+            race: 0,
+            class_id: 0,
+            newbie_flag: 0,
+            newbie_shots_received: 0,
+            newbie_policy: l2_quest_core::beginner_reward::NewbiePolicy::Strict,
+            quest_adena_rate: 1.0,
+            item_counts: std::collections::HashMap::new(),
+            unequipped_item_counts: std::collections::HashMap::new(),
+        };
+        ctx.variables.insert("cond".to_string(), "1".to_string());
+        for &(id, amt) in held {
+            ctx.item_counts.insert(id, amt);
+            ctx.unequipped_item_counts.insert(id, amt);
+        }
+        ctx
+    };
+    let simple_drop = |chance: f64, cap: i64, amount: Option<i64>| DropDef {
+        npc: DROP_NPC,
+        item: Some(DROP_ITEM),
+        chance: Some(chance),
+        cap: Some(cap),
+        amount,
+        amounts: Vec::new(),
+        outcomes: Vec::new(),
+        items: Vec::new(),
+        cascade: Vec::new(),
+    };
+    let gives_total = |gives: &[(i32, i64)], item: i32| -> i64 {
+        gives.iter().filter(|&&(id, _)| id == item).map(|&(_, n)| n).sum()
+    };
+
+    let mut diffs = Vec::new();
+    let mut executed = 0usize;
+    for v in qd_vecs {
+        if v.get("ruleId").and_then(Value::as_str) != Some("quest.declarative_drop_rules") {
+            continue;
+        }
+        let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
+        let inputs = v
+            .get("inputs")
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("{id}: missing inputs object"))?;
+        let expected = v
+            .get("expected")
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("{id}: missing expected object"))?;
+        executed += 1;
+
+        if let Some(outcomes_val) = inputs.get("outcomes").and_then(Value::as_array) {
+            let rng_val = inputs
+                .get("rng")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing rng"))?;
+            let held = inputs.get("held").and_then(Value::as_i64).unwrap_or(0);
+            let cap = inputs.get("cap").and_then(Value::as_i64).unwrap_or(10);
+            let mut outcomes = Vec::with_capacity(outcomes_val.len());
+            let mut held_pairs = Vec::with_capacity(outcomes_val.len());
+            for (k, c) in outcomes_val.iter().enumerate() {
+                let ch = c
+                    .as_f64()
+                    .ok_or_else(|| format!("{id}: invalid outcome chance {c}"))?;
+                let offset = i32::try_from(k).map_err(|_| format!("{id}: outcome index overflow"))?;
+                let item_id = DROP_ITEM
+                    .checked_add(offset)
+                    .ok_or_else(|| format!("{id}: item_id overflow"))?;
+                outcomes.push(DropOutcome { item: item_id, chance: ch });
+                held_pairs.push((item_id, held));
+            }
+            let max_outcome_id = DROP_ITEM
+                .checked_add(
+                    i32::try_from(outcomes_val.len())
+                        .map_err(|_| format!("{id}: outcomes len overflow"))?,
+                )
+                .ok_or_else(|| format!("{id}: max_outcome_id overflow"))?;
+            let mut drop = simple_drop(1.0, cap, None);
+            drop.item = None;
+            drop.outcomes = outcomes;
+            let def = make_def(make_stage(drop));
+            let ctx = make_ctx(&held_pairs);
+            let mut rolls = vec![rng_val, 0.0].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let (dropped, selected, granted) = match decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
+                QuestOutcome::None => (false, None, 0i64),
+                QuestOutcome::ApplyStep { step, .. } => {
+                    match step.gives.iter().find(|&&(iid, _)| iid >= DROP_ITEM && iid < max_outcome_id) {
+                        Some(&(iid, n)) => (true, Some(i64::from(iid - DROP_ITEM)), n),
+                        None => (false, None, 0),
+                    }
+                }
+                other => return Err(format!("{id}: unexpected on_kill outcome {other:?}")),
+            };
+            if let Some(exp_sel) = expected.get("selectedIndex") {
+                if exp_sel.as_i64() != selected {
+                    diffs.push(format!("{id}: selectedIndex={selected:?}/{exp_sel}"));
+                }
+            }
+            if let Some(exp_d) = expected.get("dropped").and_then(Value::as_bool) {
+                if dropped != exp_d {
+                    diffs.push(format!("{id}: dropped={dropped}/{exp_d}"));
+                }
+            }
+            if let Some(exp_g) = expected.get("granted").and_then(Value::as_i64) {
+                if granted != exp_g {
+                    diffs.push(format!("{id}: granted={granted}/{exp_g}"));
+                }
+            }
+            if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
+                }
+            }
+        } else if let Some(amounts_val) = inputs.get("amounts").and_then(Value::as_array) {
+            let rng_val = inputs
+                .get("rng")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing rng"))?;
+            let held = inputs.get("held").and_then(Value::as_i64).unwrap_or(0);
+            let cap = inputs.get("cap").and_then(Value::as_i64).unwrap_or(10);
+            let mut amounts = Vec::with_capacity(amounts_val.len());
+            for a in amounts_val {
+                let amount = a
+                    .get("amount")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{id}: missing amount"))?;
+                let chance = a
+                    .get("chance")
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| format!("{id}: missing amount chance"))?;
+                amounts.push(DropAmount { amount, chance });
+            }
+            let mut drop = simple_drop(1.0, cap, None);
+            drop.amounts = amounts;
+            let def = make_def(make_stage(drop));
+            let ctx = make_ctx(&[(DROP_ITEM, held)]);
+            let mut rolls = vec![0.0, rng_val].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let granted = match decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
+                QuestOutcome::None => 0i64,
+                QuestOutcome::ApplyStep { step, .. } => gives_total(&step.gives, DROP_ITEM),
+                other => return Err(format!("{id}: unexpected on_kill outcome {other:?}")),
+            };
+            if let Some(exp_c) = expected.get("clamped").and_then(Value::as_i64) {
+                if granted != exp_c {
+                    diffs.push(format!("{id}: clamped={granted}/{exp_c}"));
+                }
+            }
+            if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
+                }
+            }
+        } else if let Some(chance) = inputs.get("chance").and_then(Value::as_f64) {
+            let held = inputs.get("held").and_then(Value::as_i64).unwrap_or(0);
+            let cap = inputs.get("cap").and_then(Value::as_i64).unwrap_or(10);
+            let amount = inputs.get("amount").and_then(Value::as_i64);
+            let rng_val = inputs
+                .get("rng")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing rng"))?;
+            let def = make_def(make_stage(simple_drop(chance, cap, amount)));
+            let ctx = make_ctx(&[(DROP_ITEM, held)]);
+            let mut rolls = vec![rng_val].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let (hit, granted) = if held >= cap {
+                // At cap, on_kill short-circuits to None; verify both short-circuit AND drop_roll_passes.
+                let outcome = decl_on_kill(&def, &ctx, DROP_NPC, &mut cb);
+                if !matches!(outcome, QuestOutcome::None) {
+                    diffs.push(format!("{id}: expected None at cap, got {outcome:?}"));
+                }
+                (drop_roll_passes(rng_val, chance), 0i64)
+            } else {
+                match decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
+                    QuestOutcome::None => (false, 0i64),
+                    QuestOutcome::ApplyStep { step, .. } => (true, gives_total(&step.gives, DROP_ITEM)),
+                    other => return Err(format!("{id}: unexpected on_kill outcome {other:?}")),
+                }
+            };
+            if let Some(exp_hit) = expected.get("hit").and_then(Value::as_bool) {
+                if hit != exp_hit {
+                    diffs.push(format!("{id}: hit={hit}/{exp_hit}"));
+                }
+            }
+            if let Some(exp_g) = expected.get("granted").and_then(Value::as_i64) {
+                if granted != exp_g {
+                    diffs.push(format!("{id}: granted={granted}/{exp_g}"));
+                }
+            }
+            if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
+                let held_after = held.checked_add(granted).ok_or_else(|| format!("{id}: held+granted overflow"))?;
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: heldAfter={held_after}/{exp_h}"));
+                }
+            }
+        } else if let Some(side_chance) = inputs.get("sideChance").and_then(Value::as_f64) {
+            let rng_val = inputs
+                .get("rng")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing rng"))?;
+            const SIDE_ITEM: i32 = DROP_ITEM + 50;
+            let mut stage = make_stage(simple_drop(1.0, 10, Some(1)));
+            stage.side_drops.push(SideDrop { item: SIDE_ITEM, chance: side_chance });
+            let def = make_def(stage);
+            let ctx = make_ctx(&[(DROP_ITEM, 0)]);
+            let mut rolls = vec![0.0, rng_val].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let granted = match decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
+                QuestOutcome::ApplyStep { step, .. } => gives_total(&step.gives, SIDE_ITEM),
+                QuestOutcome::None => 0,
+                other => return Err(format!("{id}: unexpected on_kill outcome {other:?}")),
+            };
+            let hit = granted > 0;
+            if let Some(exp_hit) = expected.get("hit").and_then(Value::as_bool) {
+                if hit != exp_hit {
+                    diffs.push(format!("{id}: side hit={hit}/{exp_hit}"));
+                }
+            }
+            if let Some(exp_g) = expected.get("granted").and_then(Value::as_i64) {
+                if granted != exp_g {
+                    diffs.push(format!("{id}: side granted={granted}/{exp_g}"));
+                }
+            }
+        } else if let Some(cascade_val) = inputs.get("cascade").and_then(Value::as_array) {
+            let rng_val = inputs
+                .get("rng")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing rng"))?;
+            let held = inputs.get("held").and_then(Value::as_i64).unwrap_or(0);
+            let mut specs = Vec::with_capacity(cascade_val.len());
+            let mut held_pairs = Vec::with_capacity(cascade_val.len());
+            for (idx, row) in cascade_val.iter().enumerate() {
+                let chance = row
+                    .get("chance")
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| format!("{id}: missing cascade chance"))?;
+                let cap = row.get("cap").and_then(Value::as_i64);
+                let offset = i32::try_from(idx).map_err(|_| format!("{id}: cascade index overflow"))?;
+                let item_id = DROP_ITEM
+                    .checked_add(offset)
+                    .ok_or_else(|| format!("{id}: cascade item_id overflow"))?;
+                specs.push(DropItemSpec { item: item_id, chance, cap });
+                held_pairs.push((item_id, held));
+            }
+            let ctx = make_ctx(&held_pairs);
+            let mut rolls = vec![rng_val; specs.len() + 1].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let (picked_spec, trace) = pick_cascade_drop(&specs, &[], &ctx, &mut cb);
+            let held_after = held
+                .checked_add(i64::from(picked_spec.is_some()))
+                .ok_or_else(|| format!("{id}: cascade heldAfter overflow"))?;
+            if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_i64) {
+                if held_after != exp_h {
+                    diffs.push(format!("{id}: cascade heldAfter={held_after}/{exp_h}"));
+                }
+            }
+            if let Some(exp_results) = expected.get("results").and_then(Value::as_array) {
+                let held_plus_one = held
+                    .checked_add(1)
+                    .ok_or_else(|| format!("{id}: cascade held+1 overflow"))?;
+                let actual_results: Vec<Value> = trace
+                    .into_iter()
+                    .map(|(idx, st)| match st {
+                        CascadeSlotOutcome::SkippedCap => serde_json::json!({
+                            "index": idx, "skipped": true, "reason": "cap"
+                        }),
+                        CascadeSlotOutcome::MissedChance => serde_json::json!({
+                            "index": idx, "hit": false
+                        }),
+                        CascadeSlotOutcome::Hit => serde_json::json!({
+                            "index": idx, "hit": true, "heldAfter": held_plus_one
+                        }),
+                    })
+                    .collect();
+                if actual_results != *exp_results {
+                    diffs.push(format!("{id}: cascade results mismatch"));
+                }
+            }
+        } else if let Some(tr) = inputs.get("transform").and_then(Value::as_object) {
+            let from_id = tr
+                .get("from")
+                .and_then(Value::as_i64)
+                .and_then(|x| i32::try_from(x).ok())
+                .ok_or_else(|| format!("{id}: invalid transform.from"))?;
+            let req_count = tr
+                .get("count")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{id}: missing transform.count"))?;
+            let to_id = tr
+                .get("to")
+                .and_then(Value::as_i64)
+                .and_then(|x| i32::try_from(x).ok())
+                .ok_or_else(|| format!("{id}: invalid transform.to"))?;
+            let to_amount = tr.get("toAmount").and_then(Value::as_i64);
+            let consume_all = tr.get("consumeAll").and_then(Value::as_bool).unwrap_or(false);
+            let held_obj = inputs
+                .get("held")
+                .and_then(Value::as_object)
+                .ok_or_else(|| format!("{id}: missing transform held map"))?;
+            let mut held_map: BTreeMap<i32, i64> = BTreeMap::new();
+            for (k, val) in held_obj {
+                let iid = k.parse::<i32>().map_err(|_| format!("{id}: invalid held key {k}"))?;
+                let amt = val.as_i64().ok_or_else(|| format!("{id}: invalid held val {val}"))?;
+                held_map.insert(iid, amt);
+            }
+            let combined_from = held_map.get(&from_id).copied().unwrap_or(0);
+            if combined_from < 1 {
+                return Err(format!("{id}: transform vector needs >= 1 incoming from item"));
+            }
+            let pre_from = combined_from
+                .checked_sub(1)
+                .ok_or_else(|| format!("{id}: pre_from underflow"))?;
+            let mut drop = DropDef::simple(DROP_NPC, Some(from_id), 1.0);
+            drop.cap = Some(
+                combined_from
+                    .checked_add(10)
+                    .ok_or_else(|| format!("{id}: drop cap overflow"))?,
+            );
+            drop.amount = Some(1);
+            let mut stage = make_stage(drop);
+            stage.item = Some(from_id);
+            stage.transforms.push(TransformRule {
+                from: from_id,
+                count: req_count,
+                to: to_id,
+                amount: to_amount,
+                consume_all,
+                next: None,
+            });
+            let def = make_def(stage);
+            let pairs: Vec<(i32, i64)> = held_map
+                .iter()
+                .map(|(&iid, &amt)| (iid, if iid == from_id { pre_from } else { amt }))
+                .collect();
+            let ctx = make_ctx(&pairs);
+            let mut rolls = vec![0.0].into_iter();
+            let mut cb = || rolls.next().unwrap_or(0.0);
+            let mut actual_held: BTreeMap<i32, i64> = pairs.into_iter().collect();
+            let mut transformed = false;
+            if let QuestOutcome::ApplyStep { step, .. } = decl_on_kill(&def, &ctx, DROP_NPC, &mut cb) {
+                for &(iid, n) in &step.takes {
+                    let entry = actual_held.entry(iid).or_insert(0);
+                    *entry = entry
+                        .checked_sub(n)
+                        .ok_or_else(|| format!("{id}: transform take underflow for {iid}"))?;
+                }
+                for &(iid, n) in &step.gives {
+                    let entry = actual_held.entry(iid).or_insert(0);
+                    *entry = entry
+                        .checked_add(n)
+                        .ok_or_else(|| format!("{id}: transform give overflow for {iid}"))?;
+                    if iid == to_id && n > 0 {
+                        transformed = true;
+                    }
+                }
+            }
+            if let Some(exp_en) = expected.get("enough").and_then(Value::as_bool) {
+                if transformed != exp_en {
+                    diffs.push(format!("{id}: transform enough={transformed}/{exp_en}"));
+                }
+            }
+            if let Some(exp_h) = expected.get("heldAfter").and_then(Value::as_object) {
+                let mut exp_map: BTreeMap<i32, i64> = BTreeMap::new();
+                for (k, val) in exp_h {
+                    let iid = k.parse::<i32>().map_err(|_| format!("{id}: invalid heldAfter key {k}"))?;
+                    let amt = val.as_i64().ok_or_else(|| format!("{id}: invalid heldAfter val {val}"))?;
+                    exp_map.insert(iid, amt);
+                }
+                let act_filtered: BTreeMap<i32, i64> = actual_held
+                    .into_iter()
+                    .filter(|(k, v)| *v != 0 || exp_map.contains_key(k))
+                    .collect();
+                if act_filtered != exp_map {
+                    diffs.push(format!("{id}: transform heldAfter={act_filtered:?}/{exp_map:?}"));
+                }
+            }
+        } else {
+            return Err(format!("{id}: unhandled quest.declarative_drop_rules vector shape"));
+        }
+    }
+    if executed == 0 {
+        return Err("quest-declarative.json had 0 quest.declarative_drop_rules vectors".to_string());
+    }
+    Ok((executed, diffs))
+}
+
+fn check_q402_reward_execution(
+    vid: &str,
+    coins: i64,
+    exp_exp: i64,
+    exp_sp: i64,
+    expected_items: Option<&[(i32, i64)]>,
+    diffs: &mut Vec<String>,
+) {
+    if !(3..=6).contains(&coins) {
+        diffs.push(format!("{vid}: q402_invalid_coin_count={coins}"));
+        return;
+    }
+    let mut ctx = ScriptedContext {
+        status: QuestStatus::Started,
+        level: 20,
+        race: 0,
+        class_id: 0,
+        equipped_weapon_id: 0,
+        formal_cond: 0,
+        npc_is_spoil: false,
+        variables: BTreeMap::new(),
+        item_counts: std::collections::HashMap::new(),
+    };
+    ctx.variables.insert("cond".to_string(), 1);
+    ctx.item_counts.insert(1271, 1); // Mark of Esquire
+    let take_n = usize::try_from(coins).unwrap_or(0);
+    for coin_id in [1162i32, 1163, 1164, 1165, 1166, 1167].into_iter().take(take_n) {
+        ctx.item_counts.insert(coin_id, 1);
+    }
+    let mut rng = || 0.0;
+    let out = scripted::on_event(402, &ctx, "finish", &mut rng);
+    let (got_exp, got_sp, got_adena, mut got_items) = extract_scripted_reward(&out);
+    if got_exp != exp_exp || got_sp != exp_sp || got_adena != 0 {
+        diffs.push(format!(
+            "{vid}: q402_{coins}coins_reward=({got_exp},{got_sp},adena={got_adena})/({exp_exp},{exp_sp},adena=0)"
+        ));
+    }
+    if let Some(exp_items) = expected_items {
+        got_items.sort_unstable();
+        let mut want = exp_items.to_vec();
+        want.sort_unstable();
+        if got_items != want {
+            diffs.push(format!(
+                "{vid}: q402_{coins}coins_items_mismatch got={got_items:?} expected={want:?}"
+            ));
+        }
+    }
+}
+
+fn parse_expected_reward_items(vid: &str, expected: &Value) -> Result<Option<Vec<(i32, i64)>>, String> {
+    if let Some(arr) = expected.get("items").and_then(Value::as_array) {
+        let mut out = Vec::with_capacity(arr.len());
+        for it in arr {
+            let id = i32::try_from(
+                it.get("id")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{vid}: item missing id"))?,
+            )
+            .map_err(|_| format!("{vid}: item id overflow"))?;
+            let count = it
+                .get("count")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: item missing count"))?;
+            out.push((id, count));
+        }
+        return Ok(Some(out));
+    }
+    if let Some(arr) = expected.get("itemIds").and_then(Value::as_array) {
+        let mut out = Vec::with_capacity(arr.len());
+        for raw in arr {
+            let raw_id = raw
+                .as_i64()
+                .ok_or_else(|| format!("{vid}: itemIds entry not int: {raw}"))?;
+            let id = i32::try_from(raw_id)
+                .map_err(|_| format!("{vid}: itemIds entry out of i32: {raw_id}"))?;
+            out.push((id, 1));
+        }
+        return Ok(Some(out));
+    }
+    Ok(None)
+}
+
+fn strip_expected_mark(
+    vid: &str,
+    items: Vec<(i32, i64)>,
+    mark_id: i32,
+    diffs: &mut Vec<String>,
+) -> Vec<(i32, i64)> {
+    let mark_entries: Vec<(i32, i64)> = items.iter().copied().filter(|&(id, _)| id == mark_id).collect();
+    if mark_entries != [(mark_id, 1)] {
+        diffs.push(format!("{vid}: mark_{mark_id}_mismatch got={mark_entries:?} expected=[({mark_id}, 1)]"));
+    }
+    items.into_iter().filter(|&(id, _)| id != mark_id).collect()
+}
+
+fn extract_scripted_reward(out: &scripted::ScriptedOutcome) -> (i64, i64, i64, Vec<(i32, i64)>) {
+    let mut exp = 0i64;
+    let mut sp = 0i64;
+    let mut adena = 0i64;
+    let mut items = Vec::new();
+    for act in &out.actions {
+        match act {
+            QuestAction::RewardExpSp { exp: e, sp: s } => {
+                exp = exp.saturating_add(*e);
+                sp = sp.saturating_add(*s);
+            }
+            QuestAction::RewardAdena(a) => adena = adena.saturating_add(*a),
+            QuestAction::GiveItem { item_id, amount } => items.push((*item_id, *amount)),
+            _ => {}
+        }
+    }
+    (exp, sp, adena, items)
+}
+
+fn extract_second_prof_reward(out: &second_prof::SecondProfOutcome) -> (i64, i64, i64, Vec<(i32, i64)>) {
+    let mut exp = 0i64;
+    let mut sp = 0i64;
+    let mut items = Vec::new();
+    for act in &out.actions {
+        if let second_prof::SecondProfAction::HStep(st) = act {
+            exp = exp.saturating_add(st.exp);
+            sp = sp.saturating_add(st.sp);
+            items.extend_from_slice(&st.gives);
+        }
+    }
+    (exp, sp, 0, items)
+}
+
+fn empty_second_prof_ctx(cond: i32, npc: i32, items: &[(i32, i64)]) -> second_prof::SecondProfContext {
+    let mut variables = BTreeMap::new();
+    variables.insert("cond".to_string(), cond.to_string());
+    let mut item_counts = std::collections::HashMap::new();
+    for &(id, amt) in items {
+        item_counts.insert(id, amt);
+    }
+    second_prof::SecondProfContext {
+        status: QuestStatus::Started,
+        variables,
+        level: 40,
+        race: 0,
+        class_id: 0,
+        actor_id: 1,
+        actor_coords: [0, 0, 0],
+        actor_mounted: false,
+        equipped_weapon_id: 0,
+        active_npc_talk_id: npc,
+        active_npc_talk_owned: true,
+        target_npc_id: npc,
+        target_npc_owned: true,
+        target_npc_dead: false,
+        target_npc_coords: None,
+        has_living_personal_spawn: false,
+        has_active_summon: false,
+        source_is_valid_pet: false,
+        source_id: 0,
+        damage: 0,
+        skill_id: 0,
+        spoil_valid: false,
+        hatchling_valid_nearby: false,
+        hatchling_control_id: 0,
+        quest_adena_rate: 1.0,
+        item_counts,
+    }
+}
+
+fn scripted_ctx(cond: i32, items: &[(i32, i64)]) -> ScriptedContext {
+    let mut variables = BTreeMap::new();
+    variables.insert("cond".to_string(), cond);
+    let mut item_counts = std::collections::HashMap::new();
+    for &(id, amt) in items {
+        item_counts.insert(id, amt);
+    }
+    ScriptedContext {
+        status: QuestStatus::Started,
+        level: 20,
+        race: 0,
+        class_id: 0,
+        equipped_weapon_id: 0,
+        formal_cond: 0,
+        npc_is_spoil: false,
+        variables,
+        item_counts,
+    }
+}
+
+fn check_reward_fields(
+    vid: &str,
+    expected: &Value,
+    got_exp: i64,
+    got_sp: i64,
+    got_adena: i64,
+    got_items: &[(i32, i64)],
+    check_items_exact: bool,
+    diffs: &mut Vec<String>,
+) -> Result<(), String> {
+    if let Some(exp_exp) = expected.get("exp").and_then(Value::as_i64) {
+        if got_exp != exp_exp {
+            diffs.push(format!("{vid}: exp={got_exp}/{exp_exp}"));
+        }
+    }
+    if let Some(exp_sp) = expected.get("sp").and_then(Value::as_i64) {
+        if got_sp != exp_sp {
+            diffs.push(format!("{vid}: sp={got_sp}/{exp_sp}"));
+        }
+    }
+    if let Some(exp_adena) = expected.get("adena").and_then(Value::as_i64) {
+        if got_adena != exp_adena {
+            diffs.push(format!("{vid}: adena={got_adena}/{exp_adena}"));
+        }
+    }
+    if check_items_exact {
+        if let Some(exp_items) = expected.get("items").and_then(Value::as_array) {
+            let mut want: Vec<(i32, i64)> = Vec::with_capacity(exp_items.len());
+            for it in exp_items {
+                let id = i32::try_from(
+                    it.get("id").and_then(Value::as_i64).ok_or_else(|| format!("{vid}: item missing id"))?,
+                )
+                .map_err(|_| format!("{vid}: item id overflow"))?;
+                let count = it
+                    .get("count")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{vid}: item missing count"))?;
+                want.push((id, count));
+            }
+            want.sort_unstable();
+            let mut got = got_items.to_vec();
+            got.sort_unstable();
+            if got != want {
+                diffs.push(format!("{vid}: reward_items_mismatch got={got:?} expected={want:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+struct EmptyNames;
+impl l2_quest_core::declarative::NameLookup for EmptyNames {
+    fn item_name(&self, _id: i32) -> String {
+        String::new()
+    }
+    fn npc_name(&self, _id: i32) -> String {
+        String::new()
+    }
+}
+
+fn verify_authored_quest_reward(
+    vid: &str,
+    qid: i32,
+    branch: Option<&str>,
+    expected: &Value,
+    diffs: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut rng = || 0.0;
+    match (qid, branch) {
+        (3, _) => {
+            let ctx = scripted_ctx(2, &[(1081, 1), (1082, 1), (1083, 1)]);
+            let out = scripted::on_talk(3, &ctx, 7141, &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (11, _) => {
+            let ctx = scripted_ctx(2, &[]);
+            let out = scripted::on_event(11, &ctx, "reward", &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (213, _) => {
+            let ctx = empty_second_prof_ctx(14, 7106, &[(2672, 1)]);
+            let out = second_prof::on_event(213, &ctx, "handin", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            let non_mark = strip_expected_mark(vid, items, 2673, diffs);
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
+        }
+        (215, _) => {
+            let ctx = empty_second_prof_ctx(17, 7648, &[(2722, 1)]);
+            let out = second_prof::on_event(215, &ctx, "handin", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            let non_mark = strip_expected_mark(vid, items, 2721, diffs);
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
+        }
+        (216, Some("alternate")) => {
+            let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
+            let out = second_prof::on_event(216, &ctx, "virtues", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            let non_mark = strip_expected_mark(vid, items, 3119, diffs);
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
+        }
+        (216, _) => {
+            let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
+            let out = second_prof::on_event(216, &ctx, "bribes", &EmptyNames, &mut rng);
+            let (e, s, a, items) = extract_second_prof_reward(&out);
+            let non_mark = strip_expected_mark(vid, items, 3119, diffs);
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
+        }
+        (303, _) => {
+            let def = l2_quest_core::low_level_defs::find(303)
+                .ok_or_else(|| format!("{vid}: Q303 missing from low_level_defs"))?;
+            let r = def.reward.as_ref().ok_or_else(|| format!("{vid}: Q303 missing RewardDef"))?;
+            check_reward_fields(vid, expected, r.exp, r.sp, r.adena, &r.items, true, diffs)?;
+        }
+        (401, _) => {
+            let ctx = scripted_ctx(5, &[(1142, 1), (1144, 20)]);
+            let out = scripted::on_talk(401, &ctx, 7010, &mut rng);
+            let (e, s, a, items) = extract_scripted_reward(&out);
+            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+        }
+        (402, _) => {
+            let exp_exp = expected
+                .get("exp")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.exp"))?;
+            let exp_sp = expected
+                .get("sp")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.sp"))?;
+            let exp_sp_max = expected
+                .get("spMax")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.spMax"))?;
+            let exp_items = parse_expected_reward_items(vid, expected)?;
+            check_q402_reward_execution(vid, 3, exp_exp, exp_sp, exp_items.as_deref(), diffs);
+            check_q402_reward_execution(vid, 6, exp_exp, exp_sp_max, exp_items.as_deref(), diffs);
+        }
+        (1002, _) | (1003, _) => {
+            let ch = forest_watch::CHAPTERS
+                .iter()
+                .find(|c| c.id == qid)
+                .ok_or_else(|| format!("{vid}: forest_watch chapter {qid} missing"))?;
+            check_reward_fields(
+                vid,
+                expected,
+                ch.reward.exp,
+                ch.reward.sp,
+                ch.reward.adena,
+                &[],
+                true,
+                diffs,
+            )?;
+        }
+        _ => {
+            return Err(format!("{vid}: unhandled quest.authored_reward_data questId={qid} branch={branch:?}"));
+        }
+    }
+    Ok(())
+}
+
+fn dynamic_and_non_giran_bypass_ok(opcode: Option<u8>, needle: &str) -> bool {
+    match needle {
+        "buy" => opcode == Some(0x11),
+        "deposit" => opcode == Some(0x41),
+        "multisell" => opcode == Some(0xd0),
+        "seven-signs-dungeon-teleport" => opcode == Some(0x28),
+        "class" => opcode == Some(0x0f),
+        _ => false,
+    }
+}
+
+struct SpawnCensus {
+    files_including_schema: usize,
+    areas: usize,
+    definitions: usize,
+    instances: usize,
+    missing_templates: usize,
+    quest_content_defs: usize,
+    chest_7989_static_spawn: bool,
+}
+
+struct SkillBindingCensus {
+    files: usize,
+    rows: usize,
+    distinct_triples: usize,
+    duplicate_triples: usize,
+    unique_npcs: usize,
+    unique_skills: usize,
+    template_less_skill_ids: usize,
+    pet_only_npc_ids: Vec<i32>,
+    binding_npc_ids: HashSet<i32>,
+}
+
+fn read_json_file(path: &Path) -> Result<Value, String> {
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("Failed parsing {}: {e}", path.display()))
+}
+
+fn find_vector<'a>(doc: &'a Value, rule_id: &str, vec_id: &str) -> Result<&'a Value, String> {
+    let vecs = doc
+        .get("vectors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("vector file missing 'vectors' array for {rule_id}/{vec_id}"))?;
+    vecs.iter()
+        .find(|v| {
+            v.get("ruleId").and_then(Value::as_str) == Some(rule_id)
+                && v.get("id").and_then(Value::as_str) == Some(vec_id)
+        })
+        .ok_or_else(|| format!("missing vector {rule_id}/{vec_id}"))
+}
+
+fn expected_u64(vec: &Value, field: &str) -> Result<u64, String> {
+    vec.get("expected")
+        .and_then(|e| e.get(field))
+        .and_then(Value::as_u64)
+        .ok_or_else(|| format!("missing expected.{field} u64"))
+}
+
+fn expected_usize(vec: &Value, field: &str) -> Result<usize, String> {
+    let raw = expected_u64(vec, field)?;
+    usize::try_from(raw).map_err(|_| format!("expected.{field} out of usize range: {raw}"))
+}
+
+fn u64_to_usize(val: u64) -> Result<usize, String> {
+    usize::try_from(val).map_err(|_| format!("integer out of usize range: {val}"))
+}
+
+fn compute_spawn_census(data_dir: &Path, templates: &HashSet<i32>) -> Result<SpawnCensus, String> {
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let entries = fs::read_dir(&spawns_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", spawns_dir.display()))?;
+    let mut json_paths = Vec::new();
+    let mut files_including_schema = 0usize;
+    for entry in entries {
+        let entry = entry
+            .map_err(|e| format!("Failed reading dir entry in {}: {e}", spawns_dir.display()))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("json") {
+            files_including_schema += 1;
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !file_name.starts_with('.') {
+                json_paths.push(path);
+            }
+        }
+    }
+    json_paths.sort();
+
+    let mut areas = 0usize;
+    let mut definitions = 0usize;
+    let mut instances = 0usize;
+    let mut missing_templates = 0usize;
+    let mut quest_content_defs = 0usize;
+    let mut chest_7989_static_spawn = false;
+
+    for path in json_paths {
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_quest_content = file_name == "c4_quest_content.json";
+        let val = read_json_file(&path)?;
+        let arr = val
+            .as_array()
+            .ok_or_else(|| format!("{} must be a JSON array", path.display()))?;
+        areas += arr.len();
+        for terr in arr {
+            let Some(spawns) = terr.get("spawns").and_then(Value::as_array) else {
+                continue;
+            };
+            for sp in spawns {
+                definitions += 1;
+                if is_quest_content {
+                    quest_content_defs += 1;
+                }
+                let self_id = json_i32(sp, "selfId")
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                if self_id == 7989 {
+                    chest_7989_static_spawn = true;
+                }
+                if !templates.contains(&self_id) {
+                    missing_templates += 1;
+                }
+                let total = match sp.get("total") {
+                    Some(v) => v
+                        .as_u64()
+                        .ok_or_else(|| format!("{}: non-u64 spawn total", path.display()))?,
+                    None => {
+                        let coords_len = sp
+                            .get("coords")
+                            .and_then(Value::as_array)
+                            .map_or(0, Vec::len);
+                        u64::try_from(coords_len)
+                            .map_err(|_| format!("{}: coords len overflow", path.display()))?
+                    }
+                };
+                let total_usize = usize::try_from(total)
+                    .map_err(|_| format!("{}: spawn total overflow: {total}", path.display()))?;
+                instances = instances
+                    .checked_add(total_usize)
+                    .ok_or_else(|| format!("{}: spawn instances overflow", path.display()))?;
+            }
+        }
+    }
+    Ok(SpawnCensus {
+        files_including_schema,
+        areas,
+        definitions,
+        instances,
+        missing_templates,
+        quest_content_defs,
+        chest_7989_static_spawn,
+    })
+}
+
+fn compute_skill_binding_census(
+    data_dir: &Path,
+    templates: &HashSet<i32>,
+) -> Result<SkillBindingCensus, String> {
+    let skills_dir = data_dir.join("Npcs").join("Skills");
+    let entries = fs::read_dir(&skills_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", skills_dir.display()))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry
+            .map_err(|e| format!("Failed reading dir entry in {}: {e}", skills_dir.display()))?;
+        let path = entry.path();
+        let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if path.extension().and_then(|e| e.to_str()) == Some("json") && !file_name.starts_with('.') {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+
+    let files = paths.len();
+    let mut rows = 0usize;
+    let mut triples = HashSet::new();
+    let mut missing_npc_ids = HashSet::new();
+    let mut binding_npc_ids = HashSet::new();
+    let mut binding_skill_ids = HashSet::new();
+    let mut skill_template_ids = HashSet::new();
+
+    for path in paths {
+        let val = read_json_file(&path)?;
+        if let Some(tpls) = val.get("templates").and_then(Value::as_array) {
+            for tpl in tpls {
+                if let Some(sid_val) = tpl.get("selfId") {
+                    let raw = sid_val
+                        .as_i64()
+                        .ok_or_else(|| format!("{}: template missing integer selfId: {tpl}", path.display()))?;
+                    skill_template_ids.insert(
+                        i32::try_from(raw)
+                            .map_err(|_| format!("{}: template selfId out of i32: {raw}", path.display()))?,
+                    );
+                }
+            }
+        }
+        let Some(arr) = val
+            .as_array()
+            .or_else(|| val.get("rows").and_then(Value::as_array))
+        else {
+            continue;
+        };
+        for item in arr {
+            // Skill template definition files (active.json / *_templates.json) use `selfId` rather than `npcId`.
+            if item.get("npcId").is_none() && item.get("selfId").is_some() {
+                let raw = item
+                    .get("selfId")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| format!("{}: skill template missing integer selfId: {item}", path.display()))?;
+                skill_template_ids.insert(
+                    i32::try_from(raw)
+                        .map_err(|_| format!("{}: skill template selfId out of i32: {raw}", path.display()))?,
+                );
+                continue;
+            }
+            let npc_id = item
+                .get("npcId")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer npcId: {item}", path.display()))?;
+            let skill_id = item
+                .get("skillId")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer skillId: {item}", path.display()))?;
+            let level = item
+                .get("level")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{}: skill binding row missing integer level: {item}", path.display()))?;
+            let nid = i32::try_from(npc_id)
+                .map_err(|_| format!("{}: npcId out of i32: {npc_id}", path.display()))?;
+            let sid = i32::try_from(skill_id)
+                .map_err(|_| format!("{}: skillId out of i32: {skill_id}", path.display()))?;
+            rows += 1;
+            triples.insert((nid, sid, level));
+            binding_npc_ids.insert(nid);
+            binding_skill_ids.insert(sid);
+            if !templates.contains(&nid) {
+                missing_npc_ids.insert(nid);
+            }
+        }
+    }
+    let template_less_skill_ids = binding_skill_ids
+        .iter()
+        .filter(|sid| !skill_template_ids.contains(sid))
+        .count();
+    let mut pet_only_npc_ids: Vec<i32> = missing_npc_ids.into_iter().collect();
+    pet_only_npc_ids.sort_unstable();
+    let distinct_triples = triples.len();
+    let duplicate_triples = rows.saturating_sub(distinct_triples);
+    Ok(SkillBindingCensus {
+        files,
+        rows,
+        distinct_triples,
+        duplicate_triples,
+        unique_npcs: binding_npc_ids.len(),
+        unique_skills: binding_skill_ids.len(),
+        template_less_skill_ids,
+        pet_only_npc_ids,
+        binding_npc_ids,
+    })
+}
+
+fn compute_ai_distribution(data_dir: &Path) -> Result<(usize, BTreeMap<String, usize>), String> {
+    let ai_val = read_json_file(&data_dir.join("Npcs").join("ai.json"))?;
+    let map = ai_val
+        .as_object()
+        .ok_or_else(|| "data/Npcs/ai.json must be a JSON object".to_string())?;
+    let mut dist = BTreeMap::new();
+    for (k, v) in map {
+        let label = v
+            .as_str()
+            .ok_or_else(|| format!("data/Npcs/ai.json entry '{k}' has non-string AI label: {v}"))?
+            .to_string();
+        *dist.entry(label).or_insert(0) += 1;
+    }
+    Ok((map.len(), dist))
+}
+
+fn load_pet_stat_npc_ids(data_dir: &Path) -> Result<HashSet<i32>, String> {
+    let path = data_dir.join("Pets").join("c4-stats.json");
+    let doc = read_json_file(&path)?;
+    let rows = doc
+        .get("rows")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{}: missing 'rows' array", path.display()))?;
+    let mut ids = HashSet::new();
+    for val in rows {
+        let raw_id = val
+            .get("npcId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("{}: row missing integer npcId: {val}", path.display()))?;
+        ids.insert(
+            i32::try_from(raw_id)
+                .map_err(|_| format!("{}: npcId out of i32: {raw_id}", path.display()))?,
+        );
+    }
+    Ok(ids)
+}
+
+fn audit_recipe_source_refs(
+    data_dir: &Path,
+    item_ids: &HashSet<i32>,
+) -> Result<(usize, usize, Vec<i32>), String> {
+    let rq_path = data_dir.join("Recipes").join("c4_high_grade_recipe_quests.json");
+    let arr = read_json_file(&rq_path)?;
+    let quests = arr
+        .as_array()
+        .ok_or_else(|| "c4_high_grade_recipe_quests.json must be a JSON array".to_string())?;
+    let mut refs = HashSet::new();
+    let push_id = |obj: &Value, out: &mut HashSet<i32>| -> Result<(), String> {
+        let raw = obj
+            .get("selfId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| format!("recipe quest ref missing integer selfId: {obj}"))?;
+        let id = i32::try_from(raw).map_err(|_| format!("recipe quest selfId out of i32: {raw}"))?;
+        out.insert(id);
+        Ok(())
+    };
+    for q in quests {
+        if let Some(drops) = q.get("drops").and_then(Value::as_array) {
+            for d in drops {
+                push_id(d, &mut refs)?;
+            }
+        }
+        if let Some(exchanges) = q.get("exchanges").and_then(Value::as_array) {
+            for ex in exchanges {
+                if let Some(gives) = ex.get("give").and_then(Value::as_array) {
+                    for g in gives {
+                        push_id(g, &mut refs)?;
+                    }
+                }
+                if let Some(outcomes) = ex.get("outcomes").and_then(Value::as_array) {
+                    for o in outcomes {
+                        if let Some(items) = o.get("items").and_then(Value::as_array) {
+                            for it in items {
+                                push_id(it, &mut refs)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut missing: Vec<i32> = refs.iter().copied().filter(|id| !item_ids.contains(id)).collect();
+    missing.sort_unstable();
+    Ok((quests.len(), refs.len(), missing))
+}
+
+fn check_quest_npc_reward_items_resolve(
+    quest_npcs_doc: &Value,
+    item_ids: &HashSet<i32>,
+) -> Result<(usize, usize, usize, Vec<i32>), String> {
+    let npcs_len = quest_npcs_doc
+        .get("npcs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'npcs' array".to_string())?
+        .len();
+    let skills_len = quest_npcs_doc
+        .get("skills")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'skills' array".to_string())?
+        .len();
+    let rewards = quest_npcs_doc
+        .get("rewards")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "c4-quest-npcs.json missing 'rewards' array".to_string())?;
+    let mut missing = Vec::new();
+    for entry in rewards {
+        for bucket in ["spoils", "rewards"] {
+            if let Some(groups) = entry.get(bucket).and_then(Value::as_array) {
+                for group in groups {
+                    if let Some(items) = group.get("items").and_then(Value::as_array) {
+                        for it in items {
+                            let raw = it
+                                .get("selfId")
+                                .and_then(Value::as_i64)
+                                .ok_or_else(|| format!("c4-quest-npcs reward item missing selfId: {it}"))?;
+                            let id = i32::try_from(raw)
+                                .map_err(|_| format!("c4-quest-npcs reward selfId out of i32: {raw}"))?;
+                            if !item_ids.contains(&id) {
+                                missing.push(id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    missing.sort_unstable();
+    missing.dedup();
+    Ok((npcs_len, skills_len, rewards.len(), missing))
+}
+
+fn load_item_ids_present(data_dir: &Path) -> Result<HashSet<i32>, String> {
+    let items_dir = data_dir.join("Items");
+    let mut ids = HashSet::new();
+    let mut stack = vec![items_dir];
+    while let Some(dir) = stack.pop() {
+        let entries = fs::read_dir(&dir)
+            .map_err(|e| format!("Failed reading {}: {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|e| format!("Failed reading dir entry in {}: {e}", dir.display()))?;
+            let path = entry.path();
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if file_name.starts_with('.') {
+                continue;
+            }
+            let ftype = entry
+                .file_type()
+                .map_err(|e| format!("Failed reading file type for {}: {e}", path.display()))?;
+            if ftype.is_symlink() {
+                continue;
+            }
+            if ftype.is_dir() {
+                stack.push(path);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                let val = read_json_file(&path)?;
+                if let Some(arr) = val.as_array() {
+                    for row in arr {
+                        if let Some(id_val) = row.get("selfId") {
+                            let raw = id_val
+                                .as_i64()
+                                .ok_or_else(|| format!("{}: non-integer selfId: {id_val}", path.display()))?;
+                            let id32 = i32::try_from(raw)
+                                .map_err(|_| format!("{}: selfId out of i32: {raw}", path.display()))?;
+                            ids.insert(id32);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn audit_static_town_and_quest_vectors(
+    ctx: &mut OracleCtx,
+    config: &OracleConfig,
+    templates: &HashSet<i32>,
+) -> Result<String, String> {
+    let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
+    let spawn_census = compute_spawn_census(&config.data_dir, templates);
+    let skill_census = compute_skill_binding_census(&config.data_dir, templates);
+    let ai_census = compute_ai_distribution(&config.data_dir);
+    let items_res = load_item_ids_present(&config.data_dir);
+
+    // 1. content.audit_coverage
+    match (
+        read_json_file(&vectors_dir.join("content-audit.json"))
+            .and_then(|d| find_vector(&d, "content.audit_coverage", "coverage-metrics").cloned()),
+        &spawn_census,
+        &skill_census,
+    ) {
+        (Ok(vec), Ok(sp), Ok(sk)) => {
+            let parsed = (|| -> Result<(usize, usize, usize, usize), String> {
+                let d = expected_usize(&vec, "spawnDefsReferentialAudit")?;
+                let s = expected_usize(&vec, "skillBindingsCountDuplicateTemplateAudit")?;
+                let gb_raw = vec
+                    .get("expected")
+                    .and_then(|e| e.get("affectedIdsAudited"))
+                    .and_then(|a| a.get("grandBoss"))
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| "missing expected.affectedIdsAudited.grandBoss".to_string())?;
+                let gb_doc = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"))?;
+                let gb_actual = gb_doc
+                    .get("npcs")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "c4_grand_bosses.json missing 'npcs' array".to_string())?
+                    .len();
+                Ok((d, s, u64_to_usize(gb_raw)?, gb_actual))
+            })();
+            match parsed {
+                Err(e) => ctx.fail(
+                    "town_npcs::content_audit_coverage",
+                    GROUP,
+                    None,
+                    Some("content.audit_coverage"),
+                    "Failed validating content-audit.json coverage vector fields",
+                    Some(e),
+                ),
+                Ok((exp_defs, exp_sk_rows, exp_gb, gb_count)) => {
+                    if sp.definitions == exp_defs && gb_count == exp_gb && sk.rows == exp_sk_rows {
+                        ctx.pass_with_rule(
+                            "town_npcs::content_audit_coverage",
+                            GROUP,
+                            "content.audit_coverage",
+                            format!(
+                                "content-audit coverage matched: spawn_defs={}, skill_rows={}, grand_boss={gb_count}",
+                                sp.definitions, sk.rows
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::content_audit_coverage",
+                            GROUP,
+                            None,
+                            Some("content.audit_coverage"),
+                            "Content audit coverage drift between data/ and content-audit.json",
+                            Some(format!(
+                                "spawn_defs={}/{} skill_rows={}/{} grand_boss={gb_count}/{exp_gb}",
+                                sp.definitions, exp_defs, sk.rows, exp_sk_rows
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _, _) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Failed reading content-audit.json coverage vector",
+            Some(e),
+        ),
+        (_, Err(e), _) | (_, _, Err(e)) => ctx.fail(
+            "town_npcs::content_audit_coverage",
+            GROUP,
+            None,
+            Some("content.audit_coverage"),
+            "Failed computing content audit census from data/",
+            Some(e.clone()),
+        ),
+    }
+
+    // 2. content.cross_reference_integrity (incl. recipeSourceRefs)
+    match (
+        read_json_file(&vectors_dir.join("content-audit.json"))
+            .and_then(|d| find_vector(&d, "content.cross_reference_integrity", "audit-summary").cloned()),
+        &items_res,
+    ) {
+        (Ok(vec), Ok(item_ids)) => {
+            let parsed_ids = (|| -> Result<Vec<i32>, String> {
+                let arr = vec
+                    .get("expected")
+                    .and_then(|e| e.get("recipeSourceRefs"))
+                    .and_then(|r| r.get("missingIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.recipeSourceRefs.missingIds array".to_string())?;
+                if arr.is_empty() {
+                    return Err("expected.recipeSourceRefs.missingIds must be non-empty".to_string());
+                }
+                let mut out = Vec::with_capacity(arr.len());
+                for v in arr {
+                    let raw = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer recipeSourceRefs missingId: {v}"))?;
+                    let id = i32::try_from(raw)
+                        .map_err(|_| format!("recipeSourceRefs missingId out of i32: {raw}"))?;
+                    out.push(id);
+                }
+                Ok(out)
+            })();
+            match parsed_ids {
+                Err(e) => ctx.fail(
+                    "town_npcs::content_cross_reference_gap",
+                    GROUP,
+                    None,
+                    Some("content.cross_reference_integrity"),
+                    "Invalid content-audit.json recipeSourceRefs schema",
+                    Some(e),
+                ),
+                Ok(missing_ids) => {
+                    let still_missing: Vec<i32> = missing_ids
+                        .iter()
+                        .copied()
+                        .filter(|id| !item_ids.contains(id))
+                        .collect();
+                    if still_missing.is_empty() {
+                        ctx.pass_with_rule(
+                            "town_npcs::content_cross_reference_gap",
+                            GROUP,
+                            "content.cross_reference_integrity",
+                            format!(
+                                "All {} previously missing recipeSourceRefs are now present in data/Items ({} items)",
+                                missing_ids.len(),
+                                item_ids.len()
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::content_cross_reference_gap",
+                            GROUP,
+                            None,
+                            Some("content.cross_reference_integrity"),
+                            "Unresolved recipeSourceRefs remain missing from data/Items",
+                            Some(format!(
+                                "missing_count={}/{} sample={:?}",
+                                still_missing.len(),
+                                missing_ids.len(),
+                                &still_missing[..still_missing.len().min(10)]
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _) => ctx.fail(
+            "town_npcs::content_cross_reference_gap",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Failed running cross-reference integrity audit",
+            Some(e),
+        ),
+        (_, Err(e)) => ctx.fail(
+            "town_npcs::content_cross_reference_gap",
+            GROUP,
+            None,
+            Some("content.cross_reference_integrity"),
+            "Failed loading data/Items for cross-reference integrity audit",
+            Some(e.clone()),
+        ),
+    }
+
+    // 3. spawn.managed_spawns (catalog + referential integrity; live seal-gating checked in run())
+    let managed_catalog_res: Result<String, String> = match read_json_file(&vectors_dir.join("spawn-respawn.json"))
+        .and_then(|d| find_vector(&d, "spawn.managed_spawns", "special-groups-audit").cloned())
+    {
+        Ok(vec) => {
+            let gb = read_json_file(&config.data_dir.join("RaidBoss").join("c4_grand_bosses.json"));
+            let gl = read_json_file(&config.data_dir.join("Npcs").join("c4_group_leader_minions.json"));
+            let rm = read_json_file(&config.data_dir.join("Npcs").join("c4_raid_boss_minions.json"));
+            let gl_cfg = read_json_file(&config.data_dir.join("Npcs").join("Minions").join("c4_group_leaders.json"));
+            let rm_cfg = read_json_file(&config.data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json"));
+            match (gb, gl, rm, gl_cfg, rm_cfg) {
+                (Ok(gbv), Ok(glv), Ok(rmv), Ok(gl_cfg_v), Ok(rm_cfg_v)) => {
+                    (|| -> Result<String, String> {
+                        let minions = gbv
+                            .get("minions")
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "c4_grand_bosses.json missing 'minions' array".to_string())?;
+                        let ambient = gbv
+                            .get("ambientSpawns")
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "c4_grand_bosses.json missing 'ambientSpawns' array".to_string())?;
+                        let gl_arr = glv
+                            .as_array()
+                            .ok_or_else(|| "c4_group_leader_minions.json must be a JSON array".to_string())?;
+                        let rm_arr = rmv
+                            .as_array()
+                            .ok_or_else(|| "c4_raid_boss_minions.json must be a JSON array".to_string())?;
+                        let gl_cfg_arr = gl_cfg_v
+                            .as_array()
+                            .ok_or_else(|| "Minions/c4_group_leaders.json must be a JSON array".to_string())?;
+                        let rm_cfg_arr = rm_cfg_v
+                            .as_array()
+                            .ok_or_else(|| "Minions/c4_raid_bosses.json must be a JSON array".to_string())?;
+
+                        let exp_minions = expected_usize(&vec, "grandBossMinions")?;
+                        let exp_ambient = expected_usize(&vec, "ambientSpawns")?;
+                        let exp_gl = expected_usize(&vec, "groupLeaderMinionTemplates")?;
+                        let exp_rm = expected_usize(&vec, "raidBossMinionTemplates")?;
+                        let seal_arr = vec
+                            .get("expected")
+                            .and_then(|e| e.get("sealManagedSpawnIds"))
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "missing expected.sealManagedSpawnIds array".to_string())?;
+                        let mut diffs = Vec::new();
+                        if minions.len() != exp_minions {
+                            diffs.push(format!("gb_minions={}/{exp_minions}", minions.len()));
+                        }
+                        if ambient.len() != exp_ambient {
+                            diffs.push(format!("ambient={}/{exp_ambient}", ambient.len()));
+                        }
+                        if gl_arr.len() != exp_gl {
+                            diffs.push(format!("gl={}/{exp_gl}", gl_arr.len()));
+                        }
+                        if rm_arr.len() != exp_rm {
+                            diffs.push(format!("rm={}/{exp_rm}", rm_arr.len()));
+                        }
+                        for v in seal_arr {
+                            let raw_id = v
+                                .as_i64()
+                                .ok_or_else(|| format!("non-integer sealManagedSpawnIds entry: {v}"))?;
+                            let id = i32::try_from(raw_id)
+                                .map_err(|_| format!("sealManagedSpawnIds out of i32: {raw_id}"))?;
+                            if !templates.contains(&id) {
+                                diffs.push(format!("missing_seal_tpl={id}"));
+                            }
+                        }
+                        let mut known_minion_ids: HashSet<i32> = templates.clone();
+                        for (label, arr) in [("gl", gl_arr), ("rm", rm_arr)] {
+                            for entry in arr {
+                                let id = json_i32(entry, "selfId")
+                                    .map_err(|e| format!("{label} minion entry: {e}"))?;
+                                known_minion_ids.insert(id);
+                            }
+                        }
+                        for entry in minions {
+                            let mid = json_i32(entry, "minionId")
+                                .map_err(|e| format!("gb minion entry: {e}"))?;
+                            if !known_minion_ids.contains(&mid) {
+                                diffs.push(format!("unresolved_gb_minion={mid}"));
+                            }
+                        }
+                        for entry in ambient {
+                            let sid = json_i32(entry, "selfId")
+                                .map_err(|e| format!("gb ambient entry: {e}"))?;
+                            if !known_minion_ids.contains(&sid) {
+                                diffs.push(format!("unresolved_gb_ambient={sid}"));
+                            }
+                        }
+                        let audit_doc = read_json_file(&vectors_dir.join("npc-content-audit.json"))?;
+                        let aff_vec = find_vector(&audit_doc, "npc.raid_entity_balance", "affected-templates")?;
+                        let allowed_arr = aff_vec
+                            .get("expected")
+                            .and_then(|e| e.get("unresolvedMinionIds"))
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| "npc.raid_entity_balance affected-templates missing expected.unresolvedMinionIds".to_string())?;
+                        let mut allowed_unresolved_minions = HashSet::new();
+                        for v in allowed_arr {
+                            let n = v
+                                .as_i64()
+                                .ok_or_else(|| format!("unresolvedMinionIds contains non-integer: {v}"))?;
+                            let id = i32::try_from(n)
+                                .map_err(|_| format!("unresolvedMinionIds value out of i32: {n}"))?;
+                            allowed_unresolved_minions.insert(id);
+                        }
+                        for (label, cfg_arr) in [("gl_cfg", gl_cfg_arr), ("rm_cfg", rm_cfg_arr)] {
+                            for entry in cfg_arr {
+                                let boss_id = json_i32(entry, "bossId")
+                                    .map_err(|e| format!("{label} entry: {e}"))?;
+                                let minion_id = json_i32(entry, "minionId")
+                                    .map_err(|e| format!("{label} entry: {e}"))?;
+                                if !templates.contains(&boss_id) {
+                                    diffs.push(format!("{label}_unresolved_boss={boss_id}"));
+                                }
+                                if !known_minion_ids.contains(&minion_id)
+                                    && !allowed_unresolved_minions.contains(&minion_id)
+                                {
+                                    diffs.push(format!("{label}_unresolved_minion={minion_id}"));
+                                }
+                            }
+                        }
+                        if diffs.is_empty() {
+                            Ok(format!(
+                                "gb_minions={} ambient={} gl={} rm={} gl_cfg={} rm_cfg={} seal_tpls={}",
+                                minions.len(),
+                                ambient.len(),
+                                gl_arr.len(),
+                                rm_arr.len(),
+                                gl_cfg_arr.len(),
+                                rm_cfg_arr.len(),
+                                seal_arr.len()
+                            ))
+                        } else {
+                            Err(diffs.join(", "))
+                        }
+                    })()
+                }
+                (g, l, r, gc, rc) => Err(format!(
+                    "Failed loading managed spawn catalog files: gb={:?} gl={:?} rm={:?} gl_cfg={:?} rm_cfg={:?}",
+                    g.err(),
+                    l.err(),
+                    r.err(),
+                    gc.err(),
+                    rc.err()
+                )),
+            }
+        }
+        Err(e) => Err(format!("Failed reading spawn.managed_spawns vector: {e}")),
+    };
+
+    // 4. npc.quest_npc_availability
+    match read_json_file(&vectors_dir.join("npc-content-audit.json"))
+        .and_then(|d| find_vector(&d, "npc.quest_npc_availability", "disabled-reason-closure").cloned())
+    {
+        Ok(vec) => {
+            let parsed_res = (|| -> Result<(usize, Vec<String>), String> {
+                let still = vec
+                    .get("expected")
+                    .and_then(|e| e.get("stillMissing"))
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "missing expected.stillMissing object".to_string())?;
+                if still.is_empty() {
+                    return Err("expected.stillMissing must be non-empty".to_string());
+                }
+                let mut total_refs = 0usize;
+                let mut missing_npcs = Vec::new();
+                for (qid, arr_val) in still {
+                    let arr = arr_val
+                        .as_array()
+                        .ok_or_else(|| format!("stillMissing.{qid} is not an array"))?;
+                    for id_val in arr {
+                        let raw = id_val
+                            .as_i64()
+                            .ok_or_else(|| format!("stillMissing.{qid} contains non-integer {id_val}"))?;
+                        let id = i32::try_from(raw)
+                            .map_err(|_| format!("stillMissing.{qid} id out of i32: {raw}"))?;
+                        total_refs += 1;
+                        if !templates.contains(&id) {
+                            missing_npcs.push(format!("q{qid}:{id}"));
+                        }
+                    }
+                }
+                Ok((total_refs, missing_npcs))
+            })();
+            match parsed_res {
+                Err(e) => ctx.fail(
+                    "town_npcs::quest_npc_availability_gap",
+                    GROUP,
+                    None,
+                    Some("npc.quest_npc_availability"),
+                    "Invalid disabled-reason-closure vector schema",
+                    Some(e),
+                ),
+                Ok((total_refs, missing_npcs)) if missing_npcs.is_empty() => {
+                    ctx.pass_with_rule(
+                        "town_npcs::quest_npc_availability_gap",
+                        GROUP,
+                        "npc.quest_npc_availability",
+                        format!("All {total_refs} quest NPC IDs listed in disabled-reason-closure are now present in data/Npcs"),
+                    );
+                }
+                Ok((total_refs, missing_npcs)) => {
+                    ctx.fail(
+                        "town_npcs::quest_npc_availability_gap",
+                        GROUP,
+                        None,
+                        Some("npc.quest_npc_availability"),
+                        "Disabled quest NPC references remain missing from data/Npcs",
+                        Some(format!(
+                            "missing_count={}/{total_refs} sample={}",
+                            missing_npcs.len(),
+                            missing_npcs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+                        )),
+                    );
+                }
+            }
+        }
+        Err(e) => ctx.fail(
+            "town_npcs::quest_npc_availability_gap",
+            GROUP,
+            None,
+            Some("npc.quest_npc_availability"),
+            "Failed reading npc.quest_npc_availability vector",
+            Some(e),
+        ),
+    }
+
+    // 5. npc.spawn_catalogue_integrity (exact census counts)
+    match (
+        read_json_file(&vectors_dir.join("npc-content-audit.json"))
+            .and_then(|d| find_vector(&d, "npc.spawn_catalogue_integrity", "spawn-census").cloned()),
+        &spawn_census,
+    ) {
+        (Ok(vec), Ok(sp)) => {
+            let exp_res = (|| -> Result<(usize, usize, usize, usize, usize), String> {
+                Ok((
+                    expected_usize(&vec, "files")?,
+                    expected_usize(&vec, "areas")?,
+                    expected_usize(&vec, "definitions")?,
+                    expected_usize(&vec, "instances")?,
+                    expected_usize(&vec, "missingTemplates")?,
+                ))
+            })();
+            match exp_res {
+                Err(e) => ctx.fail(
+                    "town_npcs::spawn_catalogue_full_gap",
+                    GROUP,
+                    None,
+                    Some("npc.spawn_catalogue_integrity"),
+                    "Invalid spawn-census vector fields in npc-content-audit.json",
+                    Some(e),
+                ),
+                Ok((exp_files, exp_areas, exp_defs, exp_inst, exp_miss)) => {
+                    if sp.files_including_schema == exp_files
+                        && sp.areas == exp_areas
+                        && sp.definitions == exp_defs
+                        && sp.instances == exp_inst
+                        && sp.missing_templates == exp_miss
+                    {
+                        ctx.pass_with_rule(
+                            "town_npcs::spawn_catalogue_full_gap",
+                            GROUP,
+                            "npc.spawn_catalogue_integrity",
+                            format!(
+                                "Full spawn census matched npc-content-audit.json: files={} areas={} defs={} instances={} missing={}",
+                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                            ),
+                        );
+                    } else {
+                        ctx.fail(
+                            "town_npcs::spawn_catalogue_full_gap",
+                            GROUP,
+                            None,
+                            Some("npc.spawn_catalogue_integrity"),
+                            "Full spawn census differs from npc-content-audit.json",
+                            Some(format!(
+                                "files={}/{exp_files} areas={}/{exp_areas} defs={}/{exp_defs} instances={}/{exp_inst} missing={}/{exp_miss}",
+                                sp.files_including_schema, sp.areas, sp.definitions, sp.instances, sp.missing_templates
+                            )),
+                        );
+                    }
+                }
+            }
+        }
+        (Err(e), _) => ctx.fail(
+            "town_npcs::spawn_catalogue_full_gap",
+            GROUP,
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Failed reading npc.spawn_catalogue_integrity vector",
+            Some(e),
+        ),
+        (_, Err(e)) => ctx.fail(
+            "town_npcs::spawn_catalogue_full_gap",
+            GROUP,
+            None,
+            Some("npc.spawn_catalogue_integrity"),
+            "Failed computing full spawn census from data/Npcs/Spawns",
+            Some(e.clone()),
+        ),
+    }
+
+    // 7. npc.ai_type_assignment + npc.skill_binding_integrity + npc.skill_catalogue_composition + npc.template_precedence
+    let audit_doc_res = read_json_file(&vectors_dir.join("npc-content-audit.json"));
+    let pet_stat_ids_res = load_pet_stat_npc_ids(&config.data_dir);
+    let catalogue_err: Option<String> = match (
+        &audit_doc_res,
+        &ai_census,
+        &skill_census,
+        &pet_stat_ids_res,
+    ) {
+        (Err(e), _, _, _) => Some(format!("npc-content-audit.json load error: {e}")),
+        (_, Err(e), _, _) => Some(format!("ai.json census error: {e}")),
+        (_, _, Err(e), _) => Some(format!("skill binding census error: {e}")),
+        (_, _, _, Err(e)) => Some(format!("c4-stats.json load error: {e}")),
+        (Ok(audit_doc), Ok((ai_total, ai_dist)), Ok(sk), Ok(pet_stat_ids)) => {
+            let check_res = (|| -> Result<Vec<String>, String> {
+                let ai_vec = find_vector(audit_doc, "npc.ai_type_assignment", "ai-census")?;
+                let sk_vec = find_vector(audit_doc, "npc.skill_binding_integrity", "binding-census")?;
+                let prec_vec = find_vector(audit_doc, "npc.template_precedence", "precedence-census")?;
+                let comp_vec = find_vector(audit_doc, "npc.skill_catalogue_composition", "source-composition")?;
+
+                let mut diffs = Vec::new();
+                // AI distribution (scan unexpected keys unconditionally)
+                let exp_ai = expected_usize(ai_vec, "entries")?;
+                if *ai_total != exp_ai {
+                    diffs.push(format!("ai_entries={ai_total}/{exp_ai}"));
+                }
+                let exp_dist = ai_vec
+                    .get("expected")
+                    .and_then(|e| e.get("distribution"))
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "missing expected.distribution object".to_string())?;
+                for k in ai_dist.keys() {
+                    if !exp_dist.contains_key(k) {
+                        diffs.push(format!("ai_unexpected_key:{k}={}", ai_dist[k]));
+                    }
+                }
+                for (k, v) in exp_dist {
+                    let want = v
+                        .as_u64()
+                        .ok_or_else(|| format!("non-u64 dist {k}"))
+                        .and_then(u64_to_usize)?;
+                    let got = ai_dist.get(k).copied().unwrap_or(0);
+                    if want != got {
+                        diffs.push(format!("ai_{k}={got}/{want}"));
+                    }
+                }
+
+                // Skill binding integrity (incl. unique npcs & skills)
+                let pet_arr = sk_vec
+                    .get("expected")
+                    .and_then(|e| e.get("petOnlyNpcIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.petOnlyNpcIds array".to_string())?;
+                let mut exp_pet = Vec::with_capacity(pet_arr.len());
+                for v in pet_arr {
+                    let raw = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer petOnlyNpcIds entry: {v}"))?;
+                    exp_pet.push(i32::try_from(raw).map_err(|_| format!("petOnlyNpcIds out of i32: {raw}"))?);
+                }
+                exp_pet.sort_unstable();
+                for (label, got, exp_field) in [
+                    ("sk_files", sk.files, "files"),
+                    ("sk_rows", sk.rows, "rows"),
+                    ("sk_distinct", sk.distinct_triples, "distinctTriples"),
+                    ("sk_dupes", sk.duplicate_triples, "duplicateTriples"),
+                    ("sk_npcs", sk.unique_npcs, "npcs"),
+                    ("sk_skills", sk.unique_skills, "skills"),
+                    ("sk_template_less", sk.template_less_skill_ids, "npcTemplateLessSkillIds"),
+                ] {
+                    let want = expected_usize(sk_vec, exp_field)?;
+                    if got != want {
+                        diffs.push(format!("{label}={got}/{want}"));
+                    }
+                }
+                if sk.pet_only_npc_ids != exp_pet {
+                    diffs.push(format!("pet_only={:?}/{exp_pet:?}", sk.pet_only_npc_ids));
+                }
+
+                // Template precedence (unique IDs + service NPCs 8126/90001/90002)
+                let exp_unique_tpl = expected_usize(prec_vec, "dataUniqueIds")?;
+                if templates.len() != exp_unique_tpl {
+                    diffs.push(format!("data_unique_tpl={}/{exp_unique_tpl}", templates.len()));
+                }
+                let svc_arr = prec_vec
+                    .get("expected")
+                    .and_then(|e| e.get("serviceNpcs"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.serviceNpcs array".to_string())?;
+                for svc in svc_arr {
+                    let raw_id = svc
+                        .get("id")
+                        .and_then(Value::as_i64)
+                        .ok_or_else(|| format!("serviceNpcs entry missing id: {svc}"))?;
+                    let id = i32::try_from(raw_id).map_err(|_| format!("serviceNpcs id out of i32: {raw_id}"))?;
+                    let want_present = svc
+                        .get("present")
+                        .and_then(Value::as_bool)
+                        .ok_or_else(|| format!("serviceNpcs entry missing present: {svc}"))?;
+                    let got_present = templates.contains(&id);
+                    if got_present != want_present {
+                        diffs.push(format!("service_npc_{id}={got_present}/{want_present}"));
+                    }
+                }
+
+                // Skill catalogue composition (selected skill templates + specialPetSkillRows)
+                let exp_sel_ids = expected_usize(comp_vec, "preCutoverSelectedSkillIds")?;
+                let exp_sel_tpl = expected_usize(comp_vec, "preCutoverSelectedSkillTemplates")?;
+                let actual_sel_tpl = sk.unique_skills.saturating_sub(sk.template_less_skill_ids);
+                if sk.unique_skills != exp_sel_ids {
+                    diffs.push(format!("comp_skill_ids={}/{exp_sel_ids}", sk.unique_skills));
+                }
+                if actual_sel_tpl != exp_sel_tpl {
+                    diffs.push(format!("comp_skill_templates={actual_sel_tpl}/{exp_sel_tpl}"));
+                }
+                let special_pets = comp_vec
+                    .get("expected")
+                    .and_then(|e| e.get("specialPetSkillRows"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "missing expected.specialPetSkillRows array".to_string())?;
+                for v in special_pets {
+                    let raw_id = v
+                        .as_i64()
+                        .ok_or_else(|| format!("non-integer specialPetSkillRows entry: {v}"))?;
+                    let id = i32::try_from(raw_id)
+                        .map_err(|_| format!("specialPetSkillRows id out of i32: {raw_id}"))?;
+                    if !sk.binding_npc_ids.contains(&id) && !pet_stat_ids.contains(&id) {
+                        diffs.push(format!("missing_special_pet_npc={id}"));
+                    }
+                }
+                Ok(diffs)
+            })();
+            match check_res {
+                Err(e) => Some(e),
+                Ok(diffs) if diffs.is_empty() => None,
+                Ok(diffs) => Some(diffs.join(", ")),
+            }
+        }
+    };
+    if let Some(err) = catalogue_err {
+        ctx.fail(
+            "town_npcs::npc_catalogue_audit",
+            GROUP,
+            None,
+            Some("npc.ai_type_assignment"),
+            "NPC AI, skill-binding, composition, or template-precedence audit failed",
+            Some(err),
+        );
+    } else if let (Ok((ai_total, _)), Ok(sk)) = (&ai_census, &skill_census) {
+        ctx.pass_with_rule(
+            "town_npcs::npc_catalogue_audit",
+            GROUP,
+            "npc.ai_type_assignment",
+            format!(
+                "AI, skill-binding, composition & precedence matched: tpl={} ai_entries={ai_total} skill_files={} rows={} distinct={} dupes={} npcs={} skills={} template_less={}",
+                templates.len(),
+                sk.files,
+                sk.rows,
+                sk.distinct_triples,
+                sk.duplicate_triples,
+                sk.unique_npcs,
+                sk.unique_skills,
+                sk.template_less_skill_ids
+            ),
+        );
+    }
+
+    // 8. npc.quest_content_bindings + recipe-ref resolution audit
+    let qdata_err: Option<String> = match (&audit_doc_res, &spawn_census, &items_res) {
+        (Err(e), _, _) => Some(format!("npc-content-audit.json load error: {e}")),
+        (_, Err(e), _) => Some(format!("spawn census error: {e}")),
+        (_, _, Err(e)) => Some(format!("data/Items load error: {e}")),
+        (Ok(audit_doc), Ok(sp), Ok(item_ids)) => {
+            let check_res = (|| -> Result<Vec<String>, String> {
+                let qc_vec = find_vector(audit_doc, "npc.quest_content_bindings", "quest-content-census")?;
+                let qc_npcs = read_json_file(&config.data_dir.join("Npcs").join("c4_quest_content.json"))?
+                    .as_array()
+                    .ok_or_else(|| "c4_quest_content.json must be a JSON array".to_string())?
+                    .len();
+                let quest_npcs_doc = read_json_file(&config.data_dir.join("Pets").join("c4-quest-npcs.json"))?;
+                let (qn_tpl, qn_sk, qn_rew, qn_missing_items) =
+                    check_quest_npc_reward_items_resolve(&quest_npcs_doc, item_ids)?;
+                let wolf_doc = read_json_file(&config.data_dir.join("Pets").join("c4-wolf-quiz.json"))?;
+                let wolf_q = wolf_doc
+                    .get("questions")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "c4-wolf-quiz.json missing 'questions' array".to_string())?
+                    .len();
+                let wolf_tut = wolf_doc
+                    .get("tutorials")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| "c4-wolf-quiz.json missing 'tutorials' object".to_string())?
+                    .len();
+                let (recipe_q, recipe_refs, missing_recipe_refs) =
+                    audit_recipe_source_refs(&config.data_dir, item_ids)?;
+
+                let mut diffs = Vec::new();
+                for (label, got, exp_field) in [
+                    ("qc_npcs", qc_npcs, "questContentNpcs"),
+                    ("qc_spawns", sp.quest_content_defs, "questContentSpawns"),
+                    ("qn_tpl", qn_tpl, "questNpcTemplates"),
+                    ("qn_skills", qn_sk, "questNpcSkillRows"),
+                    ("qn_rewards", qn_rew, "questNpcRewards"),
+                    ("wolf_q", wolf_q, "wolfQuizQuestions"),
+                    ("wolf_tut", wolf_tut, "wolfQuizTutorials"),
+                    ("recipe_q", recipe_q, "recipeSourceQuests"),
+                    ("recipe_refs", recipe_refs, "recipeSourceRefs"),
+                ] {
+                    let want = expected_usize(qc_vec, exp_field)?;
+                    if got != want {
+                        diffs.push(format!("{label}={got}/{want}"));
+                    }
+                }
+                let exp_chest_static = qc_vec
+                    .get("expected")
+                    .and_then(|e| e.get("chest7989StaticSpawn"))
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| "missing boolean expected.chest7989StaticSpawn".to_string())?;
+                if sp.chest_7989_static_spawn != exp_chest_static {
+                    diffs.push(format!(
+                        "chest_7989_static={}/{exp_chest_static}",
+                        sp.chest_7989_static_spawn
+                    ));
+                }
+                if !qn_missing_items.is_empty() {
+                    diffs.push(format!(
+                        "quest_npc_reward_missing_items={:?}",
+                        &qn_missing_items[..qn_missing_items.len().min(10)]
+                    ));
+                }
+                if !missing_recipe_refs.is_empty() {
+                    diffs.push(format!(
+                        "recipe_missing_refs={}/{recipe_refs} sample={:?}",
+                        missing_recipe_refs.len(),
+                        &missing_recipe_refs[..missing_recipe_refs.len().min(10)]
+                    ));
+                }
+
+                // Co-mapped rule checks inside quest_data_integrity_audit (directly invoking l2-quest-core):
+                // 1) quest.authored_reward_data: handle ALL vectors with zero skips.
+                let qc_doc = read_json_file(&vectors_dir.join("quest-content.json"))?;
+                let qc_vecs = qc_doc
+                    .get("vectors")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "quest-content.json missing 'vectors' array".to_string())?;
+                let mut authored_checked = 0usize;
+                for v in qc_vecs {
+                    if v.get("ruleId").and_then(Value::as_str) != Some("quest.authored_reward_data") {
+                        continue;
+                    }
+                    authored_checked += 1;
+                    let vid = v.get("id").and_then(Value::as_str).unwrap_or("?");
+                    let inputs = v
+                        .get("inputs")
+                        .ok_or_else(|| format!("{vid}: missing inputs"))?;
+                    let expected = v
+                        .get("expected")
+                        .ok_or_else(|| format!("{vid}: missing expected"))?;
+                    if let Some(items) = expected.get("items").and_then(Value::as_array) {
+                        for it in items {
+                            let raw_id = it
+                                .get("id")
+                                .and_then(Value::as_i64)
+                                .ok_or_else(|| format!("{vid}: authored reward item missing id: {it}"))?;
+                            let id = i32::try_from(raw_id)
+                                .map_err(|_| format!("{vid}: authored reward item id out of i32: {raw_id}"))?;
+                            if !item_ids.contains(&id) {
+                                diffs.push(format!("{vid}: authored_reward_missing_item={id}"));
+                            }
+                        }
+                    }
+                    if let Some(arr) = expected.get("itemIds").and_then(Value::as_array) {
+                        for raw in arr {
+                            let raw_id = raw
+                                .as_i64()
+                                .ok_or_else(|| format!("{vid}: itemIds entry not int: {raw}"))?;
+                            let id = i32::try_from(raw_id)
+                                .map_err(|_| format!("{vid}: itemIds entry out of i32: {raw_id}"))?;
+                            if !item_ids.contains(&id) {
+                                diffs.push(format!("{vid}: authored_reward_missing_item_id={id}"));
+                            }
+                        }
+                    }
+                    if vid.starts_with("q402-sp-coins-") {
+                        let coins = inputs
+                            .get("coins")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing inputs.coins"))?;
+                        let exp_exp = expected
+                            .get("exp")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing expected.exp"))?;
+                        let exp_sp = expected
+                            .get("sp")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing expected.sp"))?;
+                        let exp_items = parse_expected_reward_items(vid, expected)?;
+                        check_q402_reward_execution(vid, coins, exp_exp, exp_sp, exp_items.as_deref(), &mut diffs);
+                    } else if vid == "first-profession-family" {
+                        let q_arr = inputs
+                            .get("quests")
+                            .and_then(Value::as_array)
+                            .ok_or_else(|| format!("{vid}: missing inputs.quests"))?;
+                        let mut active_n = 0usize;
+                        for q in q_arr {
+                            let qid = q
+                                .as_i64()
+                                .and_then(|x| i32::try_from(x).ok())
+                                .ok_or_else(|| format!("{vid}: invalid quest id {q}"))?;
+                            if scripted::meta(qid).is_none() {
+                                diffs.push(format!("first_prof_missing_in_scripted={qid}"));
+                            } else if disabled_reason(qid).is_none() {
+                                active_n += 1;
+                            } else {
+                                diffs.push(format!("first_prof_disabled={qid}"));
+                            }
+                        }
+                        let want_family = expected_usize(v, "familyCount")?;
+                        if q_arr.len() != want_family {
+                            diffs.push(format!("first_prof_family_count={}/{want_family}", q_arr.len()));
+                        }
+                        let want_active = expected_usize(v, "activeWithReward")?;
+                        if active_n != want_active {
+                            diffs.push(format!("first_prof_active={active_n}/{want_active}"));
+                        }
+                        let q402_exp = expected
+                            .get("q402Exp")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing q402Exp"))?;
+                        let q402_sp_base = expected
+                            .get("q402SpBase")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing q402SpBase"))?;
+                        let q402_sp_max = expected
+                            .get("q402SpMax")
+                            .and_then(Value::as_i64)
+                            .ok_or_else(|| format!("{vid}: missing q402SpMax"))?;
+                        let exp_items = parse_expected_reward_items(vid, expected)?;
+                        check_q402_reward_execution(vid, 3, q402_exp, q402_sp_base, exp_items.as_deref(), &mut diffs);
+                        check_q402_reward_execution(vid, 6, q402_exp, q402_sp_max, exp_items.as_deref(), &mut diffs);
+                    } else if let Some(qid) = inputs.get("questId").and_then(Value::as_i64).and_then(|x| i32::try_from(x).ok()) {
+                        let branch = inputs.get("branch").and_then(Value::as_str);
+                        verify_authored_quest_reward(vid, qid, branch, expected, &mut diffs)?;
+                    } else if inputs.get("questId").and_then(Value::as_str) == Some("403-418") {
+                        // Execute completion reward paths for ALL 16 first-profession quests (403..=418),
+                        // stripping and strictly asserting each quest's single class-proof mark item, then
+                        // verifying exact reward items (expected `[]`), exp, adena, and positive class-path SP.
+                        let cases: &[(i32, i32, i32, &[(i32, i64)], i32)] = &[
+                            (403, 6, 7379, &[(1186, 1), (1187, 1), (1188, 1), (1189, 1)], 1190),
+                            (404, 13, 7391, &[(1282, 1), (1285, 1), (1288, 1), (1291, 1)], 1292),
+                            (405, 6, 7022, &[(1192, 1), (1200, 1)], 1201),
+                            (406, 6, 7327, &[(1203, 1)], 1204),
+                            (407, 4, 7328, &[(1216, 1)], 1217),
+                            (408, 6, 7414, &[(1220, 1), (1221, 1), (1226, 1), (1229, 1)], 1230),
+                            (409, 6, 7293, &[(1231, 1), (1232, 1), (1233, 1), (1234, 1)], 1235),
+                            (410, 6, 7329, &[(1243, 1)], 1244),
+                            (411, 6, 7416, &[(1251, 1)], 1252),
+                            (412, 6, 7421, &[(1253, 1), (1254, 1), (1255, 1), (1256, 1)], 1261),
+                            (413, 6, 7330, &[(1265, 1), (1269, 1)], 1270),
+                            (414, 6, 7501, &[(1589, 1), (1591, 2)], 1592),
+                            (415, 11, 7501, &[(1603, 1), (1613, 1), (1614, 1)], 1615),
+                            (416, 9, 7502, &[(1630, 1)], 1631),
+                            (417, 10, 7316, &[(1645, 1)], 1642),
+                            (418, 6, 7317, &[(1633, 1), (1634, 1), (1641, 1)], 1635),
+                        ];
+                        let mut rng = || 0.0;
+                        let mut ran = 0usize;
+                        for &(qid, cond, npc_id, held, mark_id) in cases {
+                            if scripted::meta(qid).is_none() {
+                                diffs.push(format!("{vid}: quest_{qid}_missing_from_scripted"));
+                                continue;
+                            }
+                            let ctx = scripted_ctx(cond, held);
+                            let out = scripted::on_talk(qid, &ctx, npc_id, &mut rng);
+                            let (e, s, a, items) = extract_scripted_reward(&out);
+                            let sub_id = format!("{vid}-q{qid}");
+                            let non_mark = strip_expected_mark(&sub_id, items, mark_id, &mut diffs);
+                            if s <= 0 {
+                                diffs.push(format!("{sub_id}: sp={s} expected>0 (class-path)"));
+                            }
+                            check_reward_fields(&sub_id, expected, e, s, a, &non_mark, true, &mut diffs)?;
+                            ran += 1;
+                        }
+                        if ran != 16 {
+                            diffs.push(format!("{vid}: executed_quests={ran}/16"));
+                        }
+                    } else {
+                        return Err(format!("{vid}: unhandled quest.authored_reward_data vector shape"));
+                    }
+                }
+                if authored_checked == 0 {
+                    diffs.push("authored_reward_data_0_vectors".to_string());
+                }
+
+                // 2) quest.third_profession_routes: typed assertions directly on l2_quest_core::third_profession.
+                let route_vec = find_vector(&qc_doc, "quest.third_profession_routes", "route-table")?;
+                let exp_routes = expected_usize(route_vec, "routes")?;
+                let exp_assigns = expected_usize(route_vec, "assignments")?;
+                let exp_min_lvl = route_vec
+                    .get("expected")
+                    .and_then(|e| e.get("minLevel"))
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| "route-table missing expected.minLevel".to_string())?;
+                let exp_qid = route_vec
+                    .get("expected")
+                    .and_then(|e| e.get("questId"))
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| "route-table missing expected.questId".to_string())?;
+                let assigned_classes: Vec<i32> = THIRD_ASSIGNMENTS
+                    .iter()
+                    .flat_map(|a| a.classes.iter().copied())
+                    .collect();
+                let assigned_set: HashSet<i32> = assigned_classes.iter().copied().collect();
+                let routed_set: HashSet<i32> = THIRD_ROUTES.iter().map(|r| r.class_id).collect();
+                let bijective = assigned_set.len() == assigned_classes.len()
+                    && routed_set.len() == THIRD_ROUTES.len()
+                    && assigned_set == routed_set;
+                if THIRD_ROUTES.len() != exp_routes {
+                    diffs.push(format!("third_prof_routes={}/{exp_routes}", THIRD_ROUTES.len()));
+                }
+                if assigned_classes.len() != exp_assigns {
+                    diffs.push(format!("third_prof_assignments={}/{exp_assigns}", assigned_classes.len()));
+                }
+                if i64::from(THIRD_MIN_LEVEL) != exp_min_lvl || i64::from(THIRD_QUEST_ID) != exp_qid {
+                    diffs.push(format!(
+                        "third_prof_meta=({THIRD_QUEST_ID},{THIRD_MIN_LEVEL})/({exp_qid},{exp_min_lvl})"
+                    ));
+                }
+                if !bijective {
+                    diffs.push("third_prof_routes_not_bijective".to_string());
+                }
+                for r in THIRD_ROUTES {
+                    if for_parent_class(r.parent_class_id).map(|x| x.class_id) != Some(r.class_id)
+                        || by_third_class(r.class_id).map(|x| x.parent_class_id) != Some(r.parent_class_id)
+                    {
+                        diffs.push(format!("third_prof_lookup_mismatch={}", r.class_id));
+                    }
+                }
+
+                // 3) quest.registry_activation: exact disabled ID set directly from l2_quest_core::registry.
+                let qrs_doc = read_json_file(&vectors_dir.join("quest-runtime-state.json"))?;
+                let dis_vec = find_vector(&qrs_doc, "quest.registry_activation", "disabled-reason-closure")?;
+                let mut exp_disabled_ids: Vec<i32> = dis_vec
+                    .get("expected")
+                    .and_then(|e| e.get("disabledIds"))
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "disabled-reason-closure missing expected.disabledIds".to_string())?
+                    .iter()
+                    .map(|val| {
+                        val.as_i64()
+                            .and_then(|n| i32::try_from(n).ok())
+                            .ok_or_else(|| format!("invalid disabledIds entry: {val}"))
+                    })
+                    .collect::<Result<Vec<i32>, String>>()?;
+                exp_disabled_ids.sort_unstable();
+                let mut actual_disabled_ids: Vec<i32> =
+                    DISABLED_QUEST_REASONS.iter().map(|&(id, _)| id).collect();
+                actual_disabled_ids.sort_unstable();
+                if actual_disabled_ids != exp_disabled_ids {
+                    diffs.push(format!(
+                        "disabled_quest_ids={actual_disabled_ids:?}/{exp_disabled_ids:?}"
+                    ));
+                }
+                for &(qid, reason) in DISABLED_QUEST_REASONS {
+                    if reason.trim().is_empty() || disabled_reason(qid) != Some(reason) {
+                        diffs.push(format!("disabled_reason_invalid={qid}"));
+                    }
+                }
+
+                // 4) quest.quest_spawn_ownership: execute evaluate_quest_spawn_ownership + verify metadata vectors.
+                let qrs_vecs = qrs_doc
+                    .get("vectors")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| "quest-runtime-state.json missing 'vectors' array".to_string())?;
+                let mut spawn_own_n = 0usize;
+                for v in qrs_vecs {
+                    if v.get("ruleId").and_then(Value::as_str) != Some("quest.quest_spawn_ownership") {
+                        continue;
+                    }
+                    spawn_own_n += 1;
+                    let vid = v.get("id").and_then(Value::as_str).unwrap_or("?");
+                    let inp = v.get("inputs").ok_or_else(|| format!("{vid}: missing inputs"))?;
+                    let exp = v.get("expected").ok_or_else(|| format!("{vid}: missing expected"))?;
+                    if let (Some(oa), Some(ac), Some(oq), Some(q)) = (
+                        inp.get("ownerActor").and_then(Value::as_i64),
+                        inp.get("actor").and_then(Value::as_i64),
+                        inp.get("ownerQuest").and_then(Value::as_i64),
+                        inp.get("quest").and_then(Value::as_i64),
+                    ) {
+                        let dd = inp.get("despawnDelay").and_then(Value::as_i64);
+                        let el = inp.get("elapsed").and_then(Value::as_i64);
+                        let (vis, desp, pers) = evaluate_quest_spawn_ownership(oa, ac, oq, q, dd, el)
+                            .ok_or_else(|| format!("{vid}: evaluate_quest_spawn_ownership returned None"))?;
+                        if exp.get("visible").and_then(Value::as_bool) != Some(vis)
+                            || exp.get("despawned").and_then(Value::as_bool) != Some(desp)
+                            || exp.get("persisted").and_then(Value::as_bool) != Some(pers)
+                        {
+                            diffs.push(format!(
+                                "{vid}: spawn_ownership=({vis},{desp},{pers}) != {exp}"
+                            ));
+                        }
+                    } else if vid == "spawn-radar-session-local" {
+                        // Static DDL sanity check; live all-table PRAGMA table_info inspection runs in `run()`.
+                        let ddl_path = config.repo_root.join("database").join("sql").join("sqlite.sql");
+                        let ddl = fs::read_to_string(&ddl_path)
+                            .map_err(|e| format!("{vid}: read {}: {e}", ddl_path.display()))?;
+                        if ddl.to_ascii_lowercase().contains("radar") {
+                            diffs.push(format!("{vid}: database/sql/sqlite.sql contains unexpected 'radar' identifier"));
+                        }
+                        if exp.get("persisted").and_then(Value::as_bool) != Some(false) {
+                            diffs.push(format!("{vid}: expected.persisted != false ({exp})"));
+                        }
+                    } else if vid == "spawn-q501-chest-template" {
+                        if sp.chest_7989_static_spawn {
+                            diffs.push(format!("{vid}: chest 7989 found in static spawns"));
+                        }
+                    } else {
+                        return Err(format!("{vid}: unhandled quest.quest_spawn_ownership vector shape"));
+                    }
+                }
+                if spawn_own_n == 0 {
+                    diffs.push("quest_spawn_ownership_0_vectors".to_string());
+                }
+
+                // 5) quest.declarative_drop_rules: execute ALL 20 vectors directly via l2_quest_core::declarative.
+                let qd_doc = read_json_file(&vectors_dir.join("quest-declarative.json"))?;
+                let (_drop_n, drop_diffs) = run_declarative_drop_vectors(&qd_doc)?;
+                diffs.extend(drop_diffs);
+                Ok(diffs)
+            })();
+            match check_res {
+                Err(e) => Some(e),
+                Ok(diffs) if diffs.is_empty() => None,
+                Ok(diffs) => Some(diffs.join(", ")),
+            }
+        }
+    };
+    if let Some(err) = qdata_err {
+        ctx.fail(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            None,
+            Some("npc.quest_content_bindings"),
+            "Quest content bindings or recipe source item references failed integrity check",
+            Some(err),
+        );
+    } else {
+        ctx.pass_with_rule(
+            "town_npcs::quest_data_integrity_audit",
+            GROUP,
+            "npc.quest_content_bindings",
+            "All quest content bindings, reward items, wolf quiz, and recipe source refs resolved cleanly",
+        );
+    }
+    managed_catalog_res
 }
 
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
@@ -189,7 +2576,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     };
 
-    match load_npc_template_ids(&config.data_dir) {
+    let templates_res = load_npc_template_ids(&config.data_dir);
+    match &templates_res {
         Err(err) => {
             ctx.fail(
                 "town_npcs::content_cross_reference_integrity",
@@ -197,7 +2585,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 None,
                 Some("content.cross_reference_integrity"),
                 "Failed loading NPC templates from data/Npcs/*.json",
-                Some(err),
+                Some(err.clone()),
             );
         }
         Ok(templates) => {
@@ -277,71 +2665,24 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Honest gaps for deep static/content audits not yet promoted to Rust conformance adapters
-    ctx.gap(
-        "town_npcs::content_audit_coverage",
-        GROUP,
-        None,
-        Some("content.audit_coverage"),
-        "Full cross-catalogue NPC skill/AI/quest content audit not yet promoted to blocking conformance",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::content_cross_reference_gap",
-        GROUP,
-        None,
-        Some("content.cross_reference_integrity"),
-        "Full cross-reference integrity beyond NPC spawn->template remains open (62 missing recipeSourceRefs in content-audit.json)",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::managed_spawns_gap",
-        GROUP,
-        Some("TON14/L2Solo#355"),
-        Some("spawn.managed_spawns"),
-        "Managed spawns (minions, ambient, siege, quest, and seal-managed NPC IDs) remain open in TON14/L2Solo#355",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::quest_npc_availability_gap",
-        GROUP,
-        None,
-        Some("npc.quest_npc_availability"),
-        "Full availability closure across all 41 declarative quests (153 NPC refs + disabled-reason closure) remains unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::spawn_catalogue_full_gap",
-        GROUP,
-        None,
-        Some("npc.spawn_catalogue_integrity"),
-        "Exact spawn census counts, no-respawn definitions, day/night splits, ziggurats, and c4_mobius_monsters.json remain unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::dynamic_service_npcs_gap",
-        GROUP,
-        None,
-        Some("npc.dynamic_service_npcs"),
-        "Dynamic runtime service NPCs beyond Goddard 8275/Rune 8320 (8256, 8300, 28 ziggurats, 8126, 90001, 90002) remain unverified",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::npc_catalogue_audit",
-        GROUP,
-        None,
-        Some("npc.ai_type_assignment"),
-        "NPC AI type assignment, template precedence, and skill binding integrity remain not-executed in conformance",
-        None,
-    );
-    ctx.gap(
-        "town_npcs::quest_data_integrity_audit",
-        GROUP,
-        None,
-        Some("quest.declarative_drop_rules"),
-        "Declarative quest drop rules, authored rewards, spawn ownership, and 3rd profession routes remain unsupported/not-executed",
-        None,
-    );
+    // Executable static vector & catalog audits (replacing previous ctx.gap stubs)
+    let managed_catalog_res: Option<Result<String, String>> = if let Ok(templates) = &templates_res {
+        Some(audit_static_town_and_quest_vectors(&mut ctx, config, templates))
+    } else {
+        let err = "NPC template index failed to load".to_string();
+        for (id, rule) in [
+            ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ("town_npcs::content_cross_reference_gap", "content.cross_reference_integrity"),
+            ("town_npcs::managed_spawns_gap", "spawn.managed_spawns"),
+            ("town_npcs::quest_npc_availability_gap", "npc.quest_npc_availability"),
+            ("town_npcs::spawn_catalogue_full_gap", "npc.spawn_catalogue_integrity"),
+            ("town_npcs::npc_catalogue_audit", "npc.ai_type_assignment"),
+            ("town_npcs::quest_data_integrity_audit", "npc.quest_content_bindings"),
+        ] {
+            ctx.fail(id, GROUP, None, Some(rule), "Static audit blocked by template load error", Some(err.clone()));
+        }
+        None
+    };
 
     // Step B: Live TCP sweep across ALL 15 C4 towns targeting each exact Gatekeeper ID
     let env = oracle_env();
@@ -378,7 +2719,71 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     };
 
     let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
     let timeout = config.timeout;
+
+    // Live SQLite schema check for quest.quest_spawn_ownership (`spawn-radar-session-local`):
+    // positive control confirms `character_quests` exists; negative check inspects ALL table names
+    // and ALL columns via PRAGMA table_info across every table. Narrowly reports schema absence only
+    // (does not rule out schemaless `character_quests.variables` JSON persistence at runtime).
+    let radar_schema_res: Result<String, String> = (|| {
+        let conn = open_db_readonly(&db_path)?;
+        let mut tables_stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .map_err(|e| format!("prepare sqlite_master table query: {e}"))?;
+        let tables: Vec<String> = tables_stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| format!("query sqlite_master tables: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("collect sqlite_master tables: {e}"))?;
+        if !tables.iter().any(|t| t == "character_quests") {
+            return Err(format!("positive control failed: character_quests missing from {tables:?}"));
+        }
+        let mut radar_hits: Vec<String> = Vec::new();
+        let mut cq_cols: Vec<String> = Vec::new();
+        for tbl in &tables {
+            if tbl.to_ascii_lowercase().contains("radar") {
+                radar_hits.push(format!("table:{tbl}"));
+            }
+            let escaped = tbl.replace('"', "\"\"");
+            let mut cols_stmt = conn
+                .prepare(&format!("PRAGMA table_info(\"{escaped}\")"))
+                .map_err(|e| format!("prepare PRAGMA table_info({tbl}): {e}"))?;
+            let cols: Vec<String> = cols_stmt
+                .query_map([], |r| r.get::<_, String>(1))
+                .map_err(|e| format!("query {tbl} cols: {e}"))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| format!("collect {tbl} cols: {e}"))?;
+            for c in &cols {
+                if c.to_ascii_lowercase().contains("radar") {
+                    radar_hits.push(format!("col:{tbl}.{c}"));
+                }
+            }
+            if tbl == "character_quests" {
+                cq_cols = cols;
+            }
+        }
+        if !radar_hits.is_empty() {
+            return Err(format!("unexpected persisted radar schema item(s): {radar_hits:?}"));
+        }
+        Ok(format!("tables={} character_quests_cols={cq_cols:?} radar_hits=0", tables.len()))
+    })();
+    match radar_schema_res {
+        Ok(msg) => ctx.pass_with_rule(
+            "town_npcs::quest_radar_session_local_schema",
+            GROUP,
+            "quest.quest_spawn_ownership",
+            format!("Live SQLite schema has no radar table/column across all tables ({msg}; schemaless variables JSON not tested here)"),
+        ),
+        Err(err) => ctx.fail(
+            "town_npcs::quest_radar_session_local_schema",
+            GROUP,
+            None,
+            Some("quest.quest_spawn_ownership"),
+            "Live SQLite schema check for quest radar table/column absence failed",
+            Some(err),
+        ),
+    }
 
     if let Err(err) = ensure_char(game_port, ACCOUNT, CHAR_NAME, timeout) {
         ctx.fail(
@@ -478,32 +2883,33 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let mut passed_towns = 0usize;
     let mut failed_towns = Vec::new();
     for town in ALL_C4_TOWNS {
-        let seq_tp = client.next_seq();
-        if let Err(err) = client.bypass(&format!("admin-teleport {} {} {}", town.x, town.y, town.z))
-        {
-            failed_towns.push(format!("{}(tp_send:{err})", town.name));
-            continue;
-        }
-        client.pump(Duration::from_millis(250));
-        if let Err(err) = client.send_packet(PacketWriter::new(0x30)) {
-            failed_towns.push(format!("{}(appeared_send:{err})", town.name));
-            continue;
-        }
-        client.pump(Duration::from_millis(350));
+        let seq_tp = match teleport_and_sync_aoi(&mut client, town.x, town.y, town.z, timeout) {
+            Ok(s) => s,
+            Err(err) => {
+                failed_towns.push(format!("{}(tp:{err})", town.name));
+                continue;
+            }
+        };
 
         // Explicitly require each town's verified Gatekeeper NPC template ID.
-        let gk_opt = client
-            .packets_from(seq_tp)
-            .filter(|p| p.opcode == Some(0x16))
-            .filter_map(|p| decode_npc_info_header(&p.body).ok())
-            .filter(|n| {
+        let gk_opt = match find_nearest_npc_strict(
+            &client,
+            seq_tp,
+            town.name,
+            |n| {
                 n.template_id == town.expected_gk_id
                     && n.attackable == 0
                     && dist_2d(n.x, n.y, town.x, town.y) <= 2500.0
-            })
-            .min_by(|a, b| {
-                dist_2d(a.x, a.y, town.x, town.y).total_cmp(&dist_2d(b.x, b.y, town.x, town.y))
-            });
+            },
+            town.x,
+            town.y,
+        ) {
+            Ok(o) => o,
+            Err(err) => {
+                failed_towns.push(format!("{}(decode:{err})", town.name));
+                continue;
+            }
+        };
 
         let Some(npc) = gk_opt else {
             failed_towns.push(format!(
@@ -543,8 +2949,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     failed_towns.push(format!("{}(html_decode:{e:?})", town.name));
                 }
             },
-            Err(_) => {
-                failed_towns.push(format!("{}(gk={} no_html)", town.name, npc.template_id));
+            Err(e) => {
+                failed_towns.push(format!("{}(gk={} no_html:{e})", town.name, npc.template_id));
             }
         }
     }
@@ -567,7 +2973,329 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    let _ = client.logout_and_close(timeout);
+    // Step C: Live TCP sweep of dynamic service NPCs (8256, 8300, ziggurats 8095/8103)
+    // and non-Giran merchants/warehouse/blacksmith/guild master + service NPC templates (8126, 90001, 90002).
+    let mut svc_passed = 0usize;
+    let mut svc_failed = Vec::new();
+    for svc_id in [8126i32, 90001, 90002] {
+        if !templates_res.as_ref().is_ok_and(|t| t.contains(&svc_id)) {
+            svc_failed.push(format!("template_{svc_id}_missing"));
+        }
+    }
+    for svc in DYNAMIC_AND_NON_GIRAN_SERVICES {
+        let seq_tp = match teleport_and_sync_aoi(&mut client, svc.x, svc.y, svc.z, timeout) {
+            Ok(s) => s,
+            Err(err) => {
+                svc_failed.push(format!("{}(tp:{err})", svc.name));
+                continue;
+            }
+        };
+
+        let npc_opt = match find_nearest_npc_strict(
+            &client,
+            seq_tp,
+            svc.name,
+            |n| n.template_id == svc.id && dist_2d(n.x, n.y, svc.x, svc.y) <= 2500.0,
+            svc.x,
+            svc.y,
+        ) {
+            Ok(o) => o,
+            Err(err) => {
+                svc_failed.push(format!("{}(decode:{err})", svc.name));
+                continue;
+            }
+        };
+        let Some(npc) = npc_opt else {
+            svc_failed.push(format!("{}(id_{}_not_in_aoi)", svc.name, svc.id));
+            continue;
+        };
+        let seq_talk = client.next_seq();
+        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout) {
+            svc_failed.push(format!("{}(select:{err})", svc.name));
+            continue;
+        }
+        if let Err(err) = client.action(npc.object_id, npc.x, npc.y, npc.z, false) {
+            svc_failed.push(format!("{}(action:{err})", svc.name));
+            continue;
+        }
+        match client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f)) {
+            Ok(pkt) => match decode_npc_html_message(&pkt.body) {
+                Ok(html) => {
+                    let lower = html.html.to_ascii_lowercase();
+                    if html.npc_object_id != npc.object_id || !lower.contains("<html") {
+                        svc_failed.push(format!("{}(id={} invalid_html)", svc.name, svc.id));
+                        continue;
+                    }
+                    let cmd_opt = extract_bypass_matching(&html.html, svc.expected_bypass_needle);
+                    let Some(cmd) = cmd_opt else {
+                        let snippet: String = html.html.chars().take(180).collect();
+                        svc_failed.push(format!(
+                            "{}(id={} html_missing_{} html={snippet:?})",
+                            svc.name, svc.id, svc.expected_bypass_needle
+                        ));
+                        continue;
+                    };
+                    let seq_bp = client.next_seq();
+                    if let Err(err) = client.bypass(&cmd) {
+                        svc_failed.push(format!("{}(bypass_send:{err})", svc.name));
+                        continue;
+                    }
+                    match client.wait_packet(seq_bp, timeout, |p| {
+                        dynamic_and_non_giran_bypass_ok(p.opcode, svc.expected_bypass_needle)
+                    }) {
+                        Ok(bp_pkt) => {
+                            if svc.expected_bypass_needle == "class" {
+                                match decode_npc_html_message(&bp_pkt.body) {
+                                    Ok(bp_html) => {
+                                        let bp_lower = bp_html.html.to_ascii_lowercase();
+                                        let is_stub = bp_lower.contains("greetings, traveler")
+                                            || !bp_lower.contains("<html");
+                                        if bp_html.npc_object_id == npc.object_id && !is_stub {
+                                            svc_passed += 1;
+                                        } else {
+                                            svc_failed.push(format!(
+                                                "{}(id={} class_reply_stub_or_wrong_obj obj={} vs {})",
+                                                svc.name, svc.id, bp_html.npc_object_id, npc.object_id
+                                            ));
+                                        }
+                                    }
+                                    Err(e) => svc_failed.push(format!(
+                                        "{}(id={} class_reply_decode:{e:?})",
+                                        svc.name, svc.id
+                                    )),
+                                }
+                            } else {
+                                svc_passed += 1;
+                            }
+                        }
+                        Err(e) => svc_failed.push(format!(
+                            "{}(id={} bypass_no_reply:{cmd}:{e})",
+                            svc.name, svc.id
+                        )),
+                    }
+                }
+                Err(e) => svc_failed.push(format!("{}(html_decode:{e:?})", svc.name)),
+            },
+            Err(e) => svc_failed.push(format!("{}(id={} no_html:{e})", svc.name, svc.id)),
+        }
+    }
+    if svc_failed.is_empty() && svc_passed == DYNAMIC_AND_NON_GIRAN_SERVICES.len() {
+        ctx.pass_with_rule(
+            "town_npcs::dynamic_service_npcs_gap",
+            GROUP,
+            "npc.dynamic_service_npcs",
+            format!(
+                "Verified {svc_passed}/{} dynamic & non-Giran service NPCs live over TCP plus templates 8126/90001/90002",
+                DYNAMIC_AND_NON_GIRAN_SERVICES.len()
+            ),
+        );
+    } else {
+        ctx.fail(
+            "town_npcs::dynamic_service_npcs_gap",
+            GROUP,
+            None,
+            Some("npc.dynamic_service_npcs"),
+            format!(
+                "Dynamic/non-Giran service NPC sweep passed {svc_passed}/{}",
+                DYNAMIC_AND_NON_GIRAN_SERVICES.len()
+            ),
+            Some(svc_failed.join(", ")),
+        );
+    }
+
+    // Step D: Live TCP quest NPC probe (positive control: Q325 Guard Curtis 7336; family handler: Q212 Hannavalt 7109)
+    let quest_probes: &[(i32, &str, i32, i32, i32)] = &[
+        (7336, "Curtis (Q325 Grim Collector)", -14005, 126542, -3148),
+        (7109, "Hannavalt (Q212 Trial of Duty)", 85655, 146471, -3399),
+    ];
+    let mut quest_ok = 0usize;
+    let mut quest_failed = Vec::new();
+    for &(qid, label, qx, qy, qz) in quest_probes {
+        let seq_tp = match teleport_and_sync_aoi(&mut client, qx, qy, qz, timeout) {
+            Ok(s) => s,
+            Err(err) => {
+                quest_failed.push(format!("{label}(tp:{err})"));
+                continue;
+            }
+        };
+        let npc_opt = match find_nearest_npc_strict(
+            &client,
+            seq_tp,
+            label,
+            |n| n.template_id == qid && dist_2d(n.x, n.y, qx, qy) <= 2500.0,
+            qx,
+            qy,
+        ) {
+            Ok(o) => o,
+            Err(err) => {
+                quest_failed.push(format!("{label}(decode:{err})"));
+                continue;
+            }
+        };
+        let Some(npc) = npc_opt else {
+            quest_failed.push(format!("{label}(id_{qid}_not_in_aoi)"));
+            continue;
+        };
+        let seq_talk = client.next_seq();
+        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout)
+            .and_then(|()| client.action(npc.object_id, npc.x, npc.y, npc.z, false))
+        {
+            quest_failed.push(format!("{label}(talk:{err})"));
+            continue;
+        }
+        let html = match client
+            .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
+            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+        {
+            Ok(h) => h,
+            Err(e) => {
+                quest_failed.push(format!("{label}(html:{e})"));
+                continue;
+            }
+        };
+        let Some(q_cmd) = extract_bypass_matching(&html.html, "quest") else {
+            let snippet: String = html.html.chars().take(160).collect();
+            quest_failed.push(format!("{label}(missing_quest_bypass html={snippet:?})"));
+            continue;
+        };
+        let seq_q = client.next_seq();
+        if let Err(err) = client.bypass(&q_cmd) {
+            quest_failed.push(format!("{label}(quest_bypass_send:{err})"));
+            continue;
+        }
+        match client
+            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
+            .and_then(|pkt| decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}")))
+        {
+            Ok(q_html) => {
+                let lower = q_html.html.to_ascii_lowercase();
+                if q_html.npc_object_id == npc.object_id
+                    && lower.contains("<html")
+                    && !lower.contains("greetings, traveler")
+                {
+                    quest_ok += 1;
+                } else {
+                    let snippet: String = q_html.html.chars().take(160).collect();
+                    quest_failed.push(format!("{label}(quest_reply_stub html={snippet:?})"));
+                }
+            }
+            Err(e) => quest_failed.push(format!("{label}(quest_reply:{e})")),
+        }
+    }
+    if quest_failed.is_empty() && quest_ok == quest_probes.len() {
+        ctx.pass_with_rule(
+            "town_npcs::quest_live_npc_probe",
+            GROUP,
+            "quest.family_runtime_adapters",
+            format!("Live TCP quest bypasses responded cleanly on {quest_ok}/{} quest NPCs (Q325 & Q212)", quest_probes.len()),
+        );
+    } else {
+        ctx.fail(
+            "town_npcs::quest_live_npc_probe",
+            GROUP,
+            Some("TON14/L2Solo#327"),
+            Some("quest.family_runtime_adapters"),
+            format!("Live TCP quest NPC probe passed {quest_ok}/{}", quest_probes.len()),
+            Some(quest_failed.join(", ")),
+        );
+    }
+
+    // Step E: Live seal-managed spawn suppression check for spawn.managed_spawns (TON14/L2Solo#355).
+    // Uses Goddard Black Marketeer of Mammon (8092) at (144400, -54048, -2976), sharing its AoI
+    // with non-seal-managed positive controls (8291 Terava, 8290 Skahi, 8589 Duda-Mara Totem Spirit).
+    // On a freshly bootstrapped DB Seven Signs starts outside Seal Validation (period != 3), so this
+    // live probe verifies suppression outside Seal Validation (not spawning during Seal Validation).
+    if let Some(catalog_res) = managed_catalog_res {
+        let seal_res: Result<String, String> = (|| {
+            let mut ssq_req = PacketWriter::new(0xc7);
+            ssq_req.write_c(1);
+            let seq_ssq = client.next_seq();
+            client.send_packet(ssq_req)?;
+            let ssq_pkt = client.wait_packet(seq_ssq, timeout, |p| {
+                p.opcode == Some(0xf5) && p.body.len() >= 3 && p.body[1] == 1
+            })?;
+            let period = ssq_pkt.body[2];
+
+            let (tx, ty, tz) = (144_400i32, -54_048i32, -2_976i32);
+            let seq_tp = teleport_and_sync_aoi(&mut client, tx, ty, tz, timeout)?;
+
+            let mut saw_positive_ctrl = false;
+            let mut saw_mammon_8092 = false;
+            for p in client.packets_from(seq_tp) {
+                if p.opcode == Some(0x16) {
+                    let npc = decode_npc_info_header(&p.body)
+                        .map_err(|e| format!("malformed NpcInfo (0x16) in Goddard AoI: {e:?}"))?;
+                    if npc.template_id == 8291 || npc.template_id == 8290 || npc.template_id == 8589 {
+                        saw_positive_ctrl = true;
+                    }
+                    if npc.template_id == 8092 {
+                        saw_mammon_8092 = true;
+                    }
+                }
+            }
+            if !saw_positive_ctrl {
+                return Err(format!(
+                    "AoI positive control missing near ({tx},{ty},{tz}): expected non-seal-managed 8291, 8290, or 8589"
+                ));
+            }
+            if period == 3 {
+                Err(format!(
+                    "unexpected Seal Validation period=3 on fresh DB (mammon_8092={saw_mammon_8092})"
+                ))
+            } else if saw_mammon_8092 {
+                Err(format!(
+                    "seal-managed NPC 8092 spawned live outside Seal Validation (ssq_period={period})"
+                ))
+            } else {
+                Ok(format!(
+                    "ssq_period={period} mammon_8092=false (suppressed outside Seal Validation) goddard_aoi_pos_ctrl=ok"
+                ))
+            }
+        })();
+        match (catalog_res, seal_res) {
+            (Ok(cat_msg), Ok(seal_msg)) => ctx.pass_with_rule(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                "spawn.managed_spawns",
+                format!("Managed spawn catalogs & live seal gating matched: {cat_msg}; {seal_msg}"),
+            ),
+            (Err(cat_err), Ok(seal_msg)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Managed spawn catalog counts or referential integrity failed",
+                Some(format!("{cat_err}; {seal_msg}")),
+            ),
+            (Ok(cat_msg), Err(seal_err)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Live seal-managed spawn gating failed (TON14/L2Solo#355)",
+                Some(format!("{seal_err}; catalog={cat_msg}")),
+            ),
+            (Err(cat_err), Err(seal_err)) => ctx.fail(
+                "town_npcs::managed_spawns_gap",
+                GROUP,
+                Some("TON14/L2Solo#355"),
+                Some("spawn.managed_spawns"),
+                "Managed spawn catalog and live seal-gating checks both failed",
+                Some(format!("{cat_err}; {seal_err}")),
+            ),
+        }
+    }
+
+    if let Err(err) = client.logout_and_close_ack(timeout) {
+        ctx.fail(
+            "town_npcs::logout",
+            GROUP,
+            None,
+            None,
+            "Graceful logout failed after town sweep",
+            Some(err),
+        );
+    }
     let stop = harness.stop_keep_db();
     if !stop.clean || stop.first_error_line.is_some() {
         ctx.fail(
@@ -582,6 +3310,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             )),
         );
         ctx.server_log_tail = Some(harness.log_tail());
+    } else {
+        ctx.pass(
+            "town_npcs::clean_shutdown",
+            GROUP,
+            "Isolated server shut down cleanly (exit 0)",
+        );
     }
     harness.shutdown();
 
@@ -589,4 +3323,212 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         &[GROUP],
         u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn find_vector_and_expected_u64_handle_present_and_missing() {
+        let doc = json!({
+            "vectors": [
+                { "ruleId": "npc.spawn_catalogue_integrity", "id": "spawn-census", "expected": { "files": 10 } }
+            ]
+        });
+        let found = find_vector(&doc, "npc.spawn_catalogue_integrity", "spawn-census").unwrap();
+        assert_eq!(expected_u64(found, "files"), Ok(10));
+        assert!(expected_u64(found, "missing").is_err());
+        assert!(find_vector(&doc, "npc.spawn_catalogue_integrity", "other").is_err());
+    }
+
+    #[test]
+    fn extract_bypass_matching_selects_expected_command() {
+        let html = r#"<html><body><a action="BYPASS -H npc_123_Buy 10">Buy</a> <a action='bypass -h npc_123_DepositP'>Deposit</a></body></html>"#;
+        assert_eq!(
+            extract_bypass_matching(html, "deposit").as_deref(),
+            Some("npc_123_DepositP")
+        );
+        assert_eq!(
+            extract_bypass_matching(html, "buy").as_deref(),
+            Some("npc_123_Buy 10")
+        );
+        assert_eq!(extract_bypass_matching(html, ""), None);
+        assert_eq!(extract_bypass_matching(html, "multisell"), None);
+
+        // Strict bypass opcode checks reject generic NpcHtmlMessage (0x0f) for service actions.
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x11), "buy"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "buy"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x41), "deposit"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "deposit"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0xd0), "multisell"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "multisell"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x28), "seven-signs-dungeon-teleport"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "seven-signs-dungeon-teleport"));
+        assert!(dynamic_and_non_giran_bypass_ok(Some(0x0f), "class"));
+        assert!(!dynamic_and_non_giran_bypass_ok(Some(0x0f), "unknown_service"));
+    }
+
+    #[test]
+    #[ignore = "requires built --no-default-features l2-server binary (set L2_ORACLE_BINARY)"]
+    fn live_lobby_and_towns_oracles() {
+        let bin = std::env::var("L2_ORACLE_BINARY")
+            .map(std::path::PathBuf::from)
+            .expect("set L2_ORACLE_BINARY to built l2-server path");
+        let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(std::path::Path::parent)
+            .expect("repo root")
+            .to_path_buf();
+        let cfg = OracleConfig {
+            data_dir: repo_root.join("data"),
+            repo_root,
+            binary_path: bin,
+            timeout: Duration::from_secs(8),
+        };
+        let lobby = crate::oracles::lobby_relog::run(&cfg);
+        println!("LOBBY: pass={} fail={} gap={}", lobby.pass_count, lobby.fail_count, lobby.gap_count);
+        for c in &lobby.checks {
+            println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
+        }
+        let towns = run(&cfg);
+        println!("TOWNS: pass={} fail={} gap={}", towns.pass_count, towns.fail_count, towns.gap_count);
+        for c in &towns.checks {
+            println!("  [{:?}] {} — {} | {:?}", c.status, c.id, c.message, c.evidence);
+        }
+        assert_eq!(lobby.gap_count, 0);
+        assert_eq!(towns.gap_count, 0);
+        assert!(lobby.pass_count > 0);
+        assert!(towns.pass_count > 0);
+        assert!(
+            lobby
+                .checks
+                .iter()
+                .any(|c| c.id == "lobby_relog::clean_shutdown" && c.status == crate::oracles::OracleStatus::Pass)
+        );
+        assert!(
+            towns
+                .checks
+                .iter()
+                .any(|c| c.id == "town_npcs::clean_shutdown" && c.status == crate::oracles::OracleStatus::Pass)
+        );
+        let allowed_lobby_fails = ["lobby_relog::buff_and_effect_relog_persistence"];
+        let allowed_town_fails = [
+            "town_npcs::content_cross_reference_gap",
+            "town_npcs::managed_spawns_gap",
+            "town_npcs::quest_npc_availability_gap",
+            "town_npcs::dynamic_service_npcs_gap",
+            "town_npcs::quest_data_integrity_audit",
+            "town_npcs::quest_live_npc_probe",
+        ];
+        for c in &lobby.checks {
+            if c.status == crate::oracles::OracleStatus::Fail {
+                assert!(
+                    allowed_lobby_fails.contains(&c.id.as_str()),
+                    "unexpected lobby FAIL: {} ({})",
+                    c.id,
+                    c.message
+                );
+            }
+        }
+        for c in &towns.checks {
+            if c.status == crate::oracles::OracleStatus::Fail {
+                assert!(
+                    allowed_town_fails.contains(&c.id.as_str()),
+                    "unexpected town FAIL: {} ({})",
+                    c.id,
+                    c.message
+                );
+            }
+        }
+    }
+
+    struct TempDirGuard(std::path::PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn load_npc_template_ids_loads_overlay_and_rejects_empty_dir() {
+        let guard = TempDirGuard(std::env::temp_dir().join(format!(
+            "l2-npc-tpl-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )));
+        let npcs = guard.0.join("Npcs");
+        let pets = guard.0.join("Pets");
+        fs::create_dir_all(&npcs).unwrap();
+        fs::create_dir_all(&pets).unwrap();
+        assert!(load_npc_template_ids(&guard.0).is_err());
+
+        fs::write(npcs.join("a.json"), r#"[{"selfId":7001}]"#).unwrap();
+        fs::write(pets.join("c4-quest-npcs.json"), r#"{"npcs":[{"selfId":7989}]}"#).unwrap();
+        let ids = load_npc_template_ids(&guard.0).unwrap();
+        assert!(ids.contains(&7001));
+        assert!(ids.contains(&7989));
+        assert_eq!(ids.len(), 2);
+    }
+
+    #[test]
+    fn census_helpers_reject_malformed_inputs_and_count_accurately() {
+        let guard = TempDirGuard(std::env::temp_dir().join(format!(
+            "l2-town-census-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )));
+        let base = &guard.0;
+        let spawns = base.join("Npcs").join("Spawns");
+        let skills = base.join("Npcs").join("Skills");
+        fs::create_dir_all(&spawns).unwrap();
+        fs::create_dir_all(&skills).unwrap();
+
+        fs::write(
+            spawns.join("c4_quest_content.json"),
+            r#"[{"spawns":[{"selfId":7001,"total":2,"coords":[{"locX":1,"locY":2},{"locX":3,"locY":4}]}]}]"#,
+        )
+        .unwrap();
+        fs::write(
+            skills.join("bindings.json"),
+            r#"[{"npcId":7001,"skillId":10,"level":1},{"npcId":7001,"skillId":10,"level":1},{"npcId":12526,"skillId":99,"level":1}]"#,
+        )
+        .unwrap();
+        fs::write(skills.join("active.json"), r#"[{"selfId":10}]"#).unwrap();
+        fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":"FIGHTER"}"#).unwrap();
+
+        let mut tpl = HashSet::new();
+        tpl.insert(7001);
+        let sp = compute_spawn_census(base, &tpl).unwrap();
+        assert_eq!(sp.files_including_schema, 1);
+        assert_eq!(sp.areas, 1);
+        assert_eq!(sp.definitions, 1);
+        assert_eq!(sp.instances, 2);
+        assert_eq!(sp.quest_content_defs, 1);
+        assert_eq!(sp.missing_templates, 0);
+        assert!(!sp.chest_7989_static_spawn);
+
+        let sk = compute_skill_binding_census(base, &tpl).unwrap();
+        assert_eq!(sk.rows, 3);
+        assert_eq!(sk.distinct_triples, 2);
+        assert_eq!(sk.duplicate_triples, 1);
+        assert_eq!(sk.unique_npcs, 2);
+        assert_eq!(sk.unique_skills, 2);
+        assert_eq!(sk.template_less_skill_ids, 1);
+        assert_eq!(sk.pet_only_npc_ids, vec![12526]);
+
+        let (ai_n, ai_dist) = compute_ai_distribution(base).unwrap();
+        assert_eq!(ai_n, 1);
+        assert_eq!(ai_dist.get("FIGHTER"), Some(&1));
+
+        fs::write(base.join("Npcs").join("ai.json"), r#"{"7001":123}"#).unwrap();
+        assert!(compute_ai_distribution(base).is_err());
+    }
 }
