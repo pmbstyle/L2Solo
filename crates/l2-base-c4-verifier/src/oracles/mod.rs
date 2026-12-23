@@ -1093,10 +1093,12 @@ fn parse_use_tree_items(tree: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
-/// Extracts all `l2_c4_rules_core` item names actually referenced in one `ci_guard`-stripped
-/// Layer 1 `l2-server` source file (either via a direct `l2_c4_rules_core::...::<name>` path
-/// or via a `use l2_c4_rules_core::...;` import whose local identifier appears in non-`use` code).
-fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
+/// Extracts all `crate_name` item names actually referenced in one `ci_guard`-stripped
+/// source file (either via a direct `<crate_name>::...::<name>` path or via a
+/// `use <crate_name>::...;` import whose local identifier appears in non-`use` code),
+/// returning `(referenced_names, non_use_code)`.
+fn extract_crate_refs_with_code(cleaned: &str, crate_name: &str) -> (HashSet<String>, String) {
+    let prefix = format!("{crate_name}::");
     let mut non_use_code = String::with_capacity(cleaned.len());
     let mut imported_pairs: Vec<(String, String)> = Vec::new();
     let mut has_glob_import = false;
@@ -1117,7 +1119,7 @@ fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
                 let stmt_raw = &cleaned[after_use..end];
                 let stmt: String = stmt_raw.split_whitespace().collect::<Vec<_>>().join(" ");
                 let stmt = stmt.replace(" :: ", "::").replace(":: ", "::").replace(" ::", "::");
-                if let Some(rest) = stmt.strip_prefix("l2_c4_rules_core::") {
+                if let Some(rest) = stmt.strip_prefix(&prefix) {
                     if rest.contains('*') {
                         has_glob_import = true;
                     }
@@ -1147,18 +1149,17 @@ fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
         }
     }
 
-    // Walk direct `l2_c4_rules_core::...::<ident>` qualified paths in non-`use` code.
+    // Walk direct `<crate_name>::...::<ident>` qualified paths in non-`use` code.
     let mut search_from = 0usize;
-    let needle = "l2_c4_rules_core::";
     let nc_bytes = non_use_code.as_bytes();
-    while let Some(rel) = non_use_code[search_from..].find(needle) {
+    while let Some(rel) = non_use_code[search_from..].find(&prefix) {
         let idx = search_from + rel;
         let before_ok = idx == 0 || !is_ident_byte(nc_bytes[idx - 1]);
-        search_from = idx + needle.len();
+        search_from = idx + prefix.len();
         if !before_ok {
             continue;
         }
-        let mut cur = idx + needle.len();
+        let mut cur = idx + prefix.len();
         let mut last_ident: Option<&str> = None;
         loop {
             let ident_start = cur;
@@ -1178,14 +1179,52 @@ fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
         if let Some(leaf) = last_ident {
             refs.insert(leaf.to_string());
         }
-        search_from = cur.max(idx + needle.len());
+        search_from = cur.max(idx + prefix.len());
     }
 
     if has_glob_import {
-        // Record sentinel so caller knows this file uses `use l2_c4_rules_core::...::*;`.
+        // Record sentinel so caller knows this file uses `use <crate_name>::...::*;`.
         refs.insert("*".to_string());
     }
-    refs
+    (refs, non_use_code)
+}
+
+/// Extracts all `l2_c4_rules_core` item names actually referenced in one `ci_guard`-stripped
+/// Layer 1 `l2-server` source file.
+fn extract_l2_c4_rules_core_refs(cleaned: &str) -> HashSet<String> {
+    extract_crate_refs_with_code(cleaned, "l2_c4_rules_core").0
+}
+
+/// Returns the subset of `symbols` from `crate_name` that are actually used in non-`use`,
+/// non-test Layer 1 `crates/l2-server/src/` code (excluding `game_server/bots/`).
+pub fn layer1_server_uses_crate_symbols(
+    repo_root: &Path,
+    crate_name: &str,
+    symbols: &[&str],
+) -> Result<HashSet<String>, String> {
+    let server_dir = repo_root.join("crates").join("l2-server").join("src");
+    let mut server_files = Vec::new();
+    collect_rs_files(&server_dir, true, &mut server_files)?;
+    let mut used = HashSet::new();
+    for path in &server_files {
+        let raw = fs::read_to_string(path)
+            .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+        let cleaned = strip_rust_comments_strings_and_tests(&raw);
+        let (file_refs, non_use_code) = extract_crate_refs_with_code(&cleaned, crate_name);
+        let has_glob = file_refs.contains("*");
+        for &sym in symbols {
+            if !used.contains(sym)
+                && (file_refs.contains(sym)
+                    || (has_glob && count_ident_occurrences(&non_use_code, sym) > 0))
+            {
+                used.insert(sym.to_string());
+            }
+        }
+        if used.len() == symbols.len() {
+            break;
+        }
+    }
+    Ok(used)
 }
 
 /// Scans `crates/l2-c4-rules-core/src/` for `pub fn` items and verifies each is referenced
@@ -1290,5 +1329,33 @@ pub fn scan_unwired_rules_core(repo_root: &Path) -> UnwiredRulesScanResult {
         wired_count,
         unwired,
         error: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_crate_refs_distinguishes_used_and_unused_imports() {
+        let src = r#"
+            use l2_clan_core::lifecycle::{used_fn, unused_fn};
+            use l2_siege_core::tax::*;
+            pub fn run() {
+                let _ = used_fn();
+                let _ = glob_called();
+                let _ = l2_clan_core::clan_hall::qualified_fn();
+            }
+        "#;
+        let cleaned = strip_rust_comments_strings_and_tests(src);
+        let (clan_refs, _) = extract_crate_refs_with_code(&cleaned, "l2_clan_core");
+        assert!(clan_refs.contains("used_fn"));
+        assert!(clan_refs.contains("qualified_fn"));
+        assert!(!clan_refs.contains("unused_fn"));
+
+        let (siege_refs, non_use) = extract_crate_refs_with_code(&cleaned, "l2_siege_core");
+        assert!(siege_refs.contains("*"));
+        assert!(count_ident_occurrences(&non_use, "glob_called") > 0);
+        assert_eq!(count_ident_occurrences(&non_use, "unused_fn"), 0);
     }
 }
