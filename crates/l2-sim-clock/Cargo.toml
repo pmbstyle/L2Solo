@@ -2,6 +2,7 @@
 name = "l2-sim-clock"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Deterministic simulation clock, SplitMix64+Xoshiro256** PRNG, and timing wheel scheduler (zero unsafe, zero dependencies)"
 
 [dependencies]

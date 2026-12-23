@@ -1,0 +1,14 @@
+# cargo-nextest configuration for fast, bounded test runs.
+
+[profile.default]
+status-level = "fail"
+final-status-level = "fail"
+failure-output = "immediate-final"
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+[profile.ci]
+fail-fast = false
+status-level = "fail"
+final-status-level = "fail"
+failure-output = "immediate-final"
+slow-timeout = { period = "45s", terminate-after = 4 }

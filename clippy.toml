@@ -1,0 +1,10 @@
+# Repository Clippy configuration for L2Solo.
+# Enforced on modified lines by `l2-base-c4-verifier --clippy-diff` (PR checks).
+
+msrv = "1.100.1"
+
+disallowed-methods = [
+    { path = "std::mem::forget", reason = "Do not leak values or guards with std::mem::forget; use ManuallyDrop or explicit RAII cleanup." },
+    { path = "std::env::set_var", reason = "Mutating process environment variables is unsound across threads (unsafe in Rust 2024); pass explicit config or HashMap env." },
+    { path = "std::env::remove_var", reason = "Mutating process environment variables is unsound across threads (unsafe in Rust 2024); pass explicit config or HashMap env." },
+]

@@ -2,6 +2,7 @@
 name = "l2-wish-verified"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure integer Aeneas/Lean-4-verified discrete invariants for L2Solo WishNetwork"
 
 [lib]

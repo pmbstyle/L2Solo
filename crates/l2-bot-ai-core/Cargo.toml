@@ -2,6 +2,7 @@
 name = "l2-bot-ai-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe zero-dependency bot AI gear planning, combat/rest/danger policy, spot routing, dialogue/chatter policy, and PvP/clan decision kernels"
 
 [dependencies]

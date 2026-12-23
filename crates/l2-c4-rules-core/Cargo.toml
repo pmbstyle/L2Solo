@@ -2,6 +2,7 @@
 name = "l2-c4-rules-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Data-owning pure safe Rust Chronicle 4 combat, stat, enchant, resurrection, and gameplay rules engine for L2Solo"
 
 [lib]

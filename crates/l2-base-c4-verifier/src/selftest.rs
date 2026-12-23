@@ -813,6 +813,54 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         {
             return Err("untouched line 99 must be ignored".to_string());
         }
+        for lint in [
+            "clippy::disallowed_methods",
+            "clippy::disallowed_types",
+            "clippy::mem_forget",
+            "clippy::mut_mutex_lock",
+            "clippy::rc_mutex",
+            "clippy::large_futures",
+            "clippy::lossy_float_literal",
+            "clippy::undocumented_unsafe_blocks",
+        ] {
+            if classify_clippy_diagnostic(
+                lint,
+                "warning",
+                "crates/l2-server/src/foo.rs",
+                11,
+                "l2-server",
+                &changed,
+                &non_prod,
+            ) != Some(ClippyVerdict::Error)
+            {
+                return Err(format!("{lint} on changed prod line must be Error"));
+            }
+            if classify_clippy_diagnostic(
+                lint,
+                "warning",
+                "crates/l2-server/src/foo.rs",
+                28,
+                "l2-server",
+                &changed,
+                &non_prod,
+            ) != Some(ClippyVerdict::Error)
+            {
+                return Err(format!("{lint} inside #[cfg(test)] must still be Error"));
+            }
+            if classify_clippy_diagnostic(
+                lint,
+                "warning",
+                "crates/l2-server/src/foo.rs",
+                99,
+                "l2-server",
+                &changed,
+                &non_prod,
+            )
+            .is_some()
+            {
+                return Err(format!("{lint} on untouched line 99 must be ignored"));
+            }
+        }
 
         Ok(())
     })?;

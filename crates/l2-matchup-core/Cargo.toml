@@ -2,6 +2,7 @@
 name = "l2-matchup-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Data-owning pure safe Rust C4 combat matchup engine for L2Solo (zero napi-rs dependency)"
 
 [dependencies]

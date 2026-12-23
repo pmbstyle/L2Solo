@@ -2,6 +2,7 @@
 name = "l2-stat-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Data-owning pure safe Rust C4 character stat and numbersPass engine for L2Solo"
 
 [lib]

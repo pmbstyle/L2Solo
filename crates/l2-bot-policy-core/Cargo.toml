@@ -2,6 +2,7 @@
 name = "l2-bot-policy-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe Rust kernels for L2Solo bot spot-risk, naming, equipment compatibility, gear hints, pricing, and compact binary framing"
 
 [dependencies]

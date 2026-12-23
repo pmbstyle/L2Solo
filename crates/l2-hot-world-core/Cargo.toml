@@ -2,6 +2,7 @@
 name = "l2-hot-world-core"
 version = "0.1.0"
 edition = "2021"
+publish = false
 description = "Pure-safe AoSoA-16 hot-world simulation, Multi-Rate 32 Hz scheduler, batch aggro & flow steering for L2Solo"
 
 [dependencies]
