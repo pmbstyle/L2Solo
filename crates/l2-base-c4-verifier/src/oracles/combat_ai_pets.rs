@@ -1527,13 +1527,34 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let (ss_dmg, ss_flags) = ss_hit.ok_or_else(|| {
                     "could not observe a clean non-crit/non-miss/non-shield soulshot hit in 5 attempts".to_string()
                 })?;
+                let gs_dir = config
+                    .repo_root
+                    .join("crates")
+                    .join("l2-server")
+                    .join("src")
+                    .join("game_server");
+                let has_dm_core = strip_rust_comments_strings_and_tests(
+                    &fs::read_to_string(gs_dir.join("damage_modifiers.rs"))
+                        .map_err(|e| format!("Failed reading damage_modifiers.rs: {e}"))?,
+                )
+                .contains("target_modifier_from_parts(");
+                let has_dm_call = strip_rust_comments_strings_and_tests(
+                    &fs::read_to_string(gs_dir.join("combat.rs"))
+                        .map_err(|e| format!("Failed reading combat.rs: {e}"))?,
+                )
+                .contains("damage_modifiers::combined_damage_modifier(");
+                if !(has_dm_core && has_dm_call) {
+                    return Err(format!(
+                        "damage_modifiers wiring incomplete: damage_modifiers.rs:target_modifier_from_parts={has_dm_core} combat.rs:combined_damage_modifier={has_dm_call}"
+                    ));
+                }
                 if ss_dmg <= bare_dmg {
                     return Err(format!(
                         "soulshot ({SOULSHOT_NG_ID}) did not increase damage over bare hit: bare_dmg={bare_dmg}(0x{bare_flags:02x}) ss_dmg={ss_dmg}(0x{ss_flags:02x})"
                     ));
                 }
                 Ok(format!(
-                    "target_modifier core_vecs={exec_n}; live Gremlin bare_dmg={bare_dmg}(0x{bare_flags:02x}) < soulshot_dmg={ss_dmg}(0x{ss_flags:02x})"
+                    "target_modifier core_vecs={exec_n} (damage_modifiers.rs + combat.rs wired); live Gremlin bare_dmg={bare_dmg}(0x{bare_flags:02x}) < soulshot_dmg={ss_dmg}(0x{ss_flags:02x})"
                 ))
             })();
             match dmg_res {
@@ -1595,7 +1616,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         "killer HP invalid for regen check ({base_hp}/{max_hp}) after hostile mob hit"
                     ));
                 }
-                // Equal 12s windows over continuous HotWorldEngine::step_vitals integration cleanly separate 1.1x stand vs 1.5x sit.
+                // Equal 12s windows over continuous HotWorldEngine::step_vitals integration; normalize by actual elapsed seconds.
+                let t_stand_start = Instant::now();
                 killer.pump(Duration::from_millis(12_000));
                 let seq_sit = killer.next_seq();
                 send_change_wait_type(&mut killer, 0)?;
@@ -1608,10 +1630,12 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let ui_stand_pkt = killer
                     .wait_packet(sit_toggle.seq.saturating_add(1), Duration::from_secs(3), |p| p.opcode == Some(0x04))
                     .map_err(|e| format!("no UserInfo (0x04) after sitting to read standing HP: {e}"))?;
+                let stand_secs = t_stand_start.elapsed().as_secs_f64().max(1.0);
                 let stand_hp = decode_user_info(&ui_stand_pkt.body)
                     .map_err(|e| format!("decode stand UserInfo: {e:?}"))?
                     .hp;
                 let stand_gain = i64::from(stand_hp) - i64::from(base_hp);
+                let t_sit_start = Instant::now();
                 killer.pump(Duration::from_millis(12_000));
                 let seq_stand = killer.next_seq();
                 send_change_wait_type(&mut killer, 1)?;
@@ -1624,17 +1648,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let ui_sit_pkt = killer
                     .wait_packet(stand_toggle.seq.saturating_add(1), Duration::from_secs(3), |p| p.opcode == Some(0x04))
                     .map_err(|e| format!("no UserInfo (0x04) after standing to read seated HP: {e}"))?;
+                let sit_secs = t_sit_start.elapsed().as_secs_f64().max(1.0);
                 let sit_hp = decode_user_info(&ui_sit_pkt.body)
                     .map_err(|e| format!("decode sit UserInfo: {e:?}"))?
                     .hp;
                 let sit_gain = i64::from(sit_hp) - i64::from(stand_hp);
-                if stand_gain <= 0 || sit_gain <= 0 || sit_gain <= stand_gain {
+                let stand_rate = (stand_gain as f64) / stand_secs;
+                let sit_rate = (sit_gain as f64) / sit_secs;
+                if stand_gain <= 0 || sit_gain <= 0 || sit_rate <= stand_rate {
                     return Err(format!(
-                        "seated HP regen gain ({sit_gain}) did not exceed standing gain ({stand_gain}): hp {base_hp}->{stand_hp}->{sit_hp}/{max_hp}"
+                        "seated HP regen rate ({sit_rate:.2}/s, +{sit_gain} in {sit_secs:.1}s) did not exceed standing rate ({stand_rate:.2}/s, +{stand_gain} in {stand_secs:.1}s): hp {base_hp}->{stand_hp}->{sit_hp}/{max_hp}"
                     ));
                 }
                 Ok(format!(
-                    "regen core_vecs={exec_n} (seated_mul={seated_mul}); 12s hp {base_hp}->{stand_hp}(+{stand_gain})->{sit_hp}(+{sit_gain})/{max_hp}"
+                    "regen core_vecs={exec_n} (seated_mul={seated_mul}); hp {base_hp}->{stand_hp}(+{stand_gain}, {stand_rate:.2}/s)->{sit_hp}(+{sit_gain}, {sit_rate:.2}/s)/{max_hp}"
                 ))
             })();
             match regen_res {
@@ -1660,6 +1687,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let kid = killer_id.ok_or_else(|| "missing killer actor_id".to_string())?;
                 teleport_and_appear(&mut killer, HOSTILE_MOB_SPOT.0, HOSTILE_MOB_SPOT.1, HOSTILE_MOB_SPOT.2, timeout)?;
                 let mob = wait_for_mob(&mut killer, HOSTILE_MOB_ID, true, &killed_ids, 2500.0, timeout)?;
+                teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
                 let seq_eng = killer.next_seq();
                 killer.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
                 // Require strictly MOB-originated MoveToPawn (0x60 src==mob && dst==kid) or Attack (0x05 src==mob && dst==kid).
@@ -1718,13 +1746,19 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             let sa_res: Result<String, String> = (|| {
                 let audit_msg = audit_sa_weapon_catalog(config)?;
                 admin_ok.as_ref().map_err(Clone::clone)?;
-                let before_patk = latest_user_p_atk(&killer).unwrap_or(0);
+                let before_patk = latest_user_p_atk(&killer)
+                    .ok_or_else(|| "missing UserInfo pAtk before equipping SA weapon".to_string())?;
                 admin_shop_buy(&mut killer, "weapon-s", SA_BASALT_HP_DRAIN_ID, 1, timeout)?;
                 let sa_obj_id = query_item_obj_id_ro(&db_path, CHAR_KILLER, SA_BASALT_HP_DRAIN_ID)?;
                 let seq_eq = killer.next_seq();
                 killer.use_item(sa_obj_id)?;
                 killer.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x1b))?;
-                let ui_sa_pkt = killer.wait_packet(seq_eq, timeout, |p| p.opcode == Some(0x04))?;
+                // UserInfo (0x04) is emitted before ItemsList (0x1b); take the latest 0x04 after seq_eq.
+                let ui_sa_pkt = killer
+                    .packets_from(seq_eq)
+                    .filter(|p| p.opcode == Some(0x04))
+                    .last()
+                    .ok_or_else(|| "missing post-equip UserInfo (0x04) after seq_eq".to_string())?;
                 let eq_ids = latest_equipped_ids(&killer)?;
                 let patk_now = decode_user_info(&ui_sa_pkt.body)
                     .map_err(|e| format!("decode post-equip UserInfo: {e:?}"))?
@@ -1743,13 +1777,19 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &fs::read_to_string(gs_dir.join("skills.rs"))
                         .map_err(|e| format!("Failed reading skills.rs: {e}"))?,
                 );
+                let shots_clean = strip_rust_comments_strings_and_tests(
+                    &fs::read_to_string(gs_dir.join("shots.rs"))
+                        .map_err(|e| format!("Failed reading shots.rs: {e}"))?,
+                );
                 let has_oncrit = count_ident_occurrences(&combat_clean, "oncrit") > 0
                     || count_ident_occurrences(&combat_clean, "on_crit") > 0;
                 let has_oncast = count_ident_occurrences(&skills_clean, "oncast") > 0
                     || count_ident_occurrences(&skills_clean, "on_cast") > 0;
                 let has_cheap = count_ident_occurrences(&skills_clean, "cheap_shot") > 0
-                    || count_ident_occurrences(&skills_clean, "cheapShot") > 0;
-                let has_miser = count_ident_occurrences(&combat_clean, "miser") > 0;
+                    || count_ident_occurrences(&skills_clean, "cheapShot") > 0
+                    || count_ident_occurrences(&shots_clean, "cheap_shot") > 0;
+                let has_miser = count_ident_occurrences(&combat_clean, "miser") > 0
+                    || count_ident_occurrences(&shots_clean, "miser") > 0;
                 if !(has_oncrit && has_oncast && has_cheap && has_miser) {
                     return Err(format!(
                         "{audit_msg}; passive equip {SA_BASALT_HP_DRAIN_ID} ok (pAtk={before_patk}->{patk_now}), active SA proc wiring missing (oncrit={has_oncrit} oncast={has_oncast} cheap_shot={has_cheap} miser={has_miser})"
@@ -1855,7 +1895,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let door_seen = killer
                     .packets_from(seq_door)
                     .any(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIN_DOOR_ID));
-                let has_geodata = false; // oracle_env() strips L2NODE_GEODATA_DIR from the isolated server process.
+                let has_geodata = env.iter().any(|(k, _)| k == "L2NODE_GEODATA_DIR");
                 if !has_geodata || !door_seen {
                     return Err(format!(
                         "geodata.los not verified live: geodata_env={has_geodata}, door_{GLUDIN_DOOR_ID}_0x4c={door_seen} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
@@ -1896,8 +1936,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .map_err(|e| format!("strong-type mob {STRONG_MOB_ID} not seen at {STRONG_MOB_SPOT:?}: {e}"))?;
                 teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
                 let seq_sel = killer.next_seq();
+                // Action/select_target already emits StatusUpdate (0x0e) containing ATTR_MAX_HP; do not attack level-41 Blade Stakato at level 5.
                 select_target(&mut killer, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
-                killer.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
                 let su_pkt = killer.wait_packet(seq_sel, timeout, |p| {
                     p.opcode == Some(0x0e)
                         && decode_status_update(&p.body).is_ok_and(|su| {
@@ -1961,7 +2001,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     })
                     .map_err(|e| format!("hostile mob {HOSTILE_MOB_ID} (obj={}) did not kill level-5 player {kid}: {e}", h_mob.object_id))?;
                 killer.pump(Duration::from_millis(200));
-                let dropped = killer.packets_from(seq_die).any(|p| p.opcode == Some(0x0c));
+                // Server ground item drops always emit SpawnItem (0x0b), never 0x0c.
+                let dropped = killer.packets_from(seq_die).any(|p| p.opcode == Some(0x0b));
                 let death_clean = strip_rust_comments_strings_and_tests(
                     &fs::read_to_string(
                         config
@@ -1976,11 +2017,11 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 );
                 if !death_clean.contains("plan_npc_death_drop(") {
                     return Err(format!(
-                        "plan_npc_death_drop core_vecs={exec_n} passed and level-5 player {kid} was killed by NPC {HOSTILE_MOB_ID} (drop_0x0c={dropped}), but stripped crates/l2-server/src/game_server/death.rs does NOT call plan_npc_death_drop("
+                        "plan_npc_death_drop core_vecs={exec_n} passed and level-5 player {kid} was killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}), but stripped crates/l2-server/src/game_server/death.rs does NOT call plan_npc_death_drop("
                     ));
                 }
                 Ok(format!(
-                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 player {kid} killed by NPC {HOSTILE_MOB_ID} (drop_0x0c={dropped}) and death.rs calls plan_npc_death_drop("
+                    "death.npc_kill_item_drop core_vecs={exec_n}; level-5 player {kid} killed by NPC {HOSTILE_MOB_ID} (drop_0x0b={dropped}) and death.rs calls plan_npc_death_drop("
                 ))
             })();
             match drop_res {
@@ -2092,22 +2133,29 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                             decode_delete_object_id(&p.body) == Some(pet_obj_id)
                                 || decode_pet_delete(&p.body) == Some((SUMMON_TYPE_PET, pet_obj_id))
                         })?;
-                        // Now test cubic summoning (`Summon Storm Cubic 10`), matching exact caster_id and skill_id.
+                        // Now test cubic summoning (`Summon Storm Cubic 10`, hitTime=6000ms):
+                        // require SkillStarted (0x48) for caster AND cast completion + UserInfo (0x04) update
+                        // so a cast-start alone can never false-green or leave an in-flight cast racing servitor_lifecycle.
                         let seq_cub = wl.next_seq();
                         wl.skill_use(SUMMON_STORM_CUBIC_SKILL_ID, false, false)?;
-                        let cub_ok = wl
+                        let cub_started = wl
                             .wait_packet(seq_cub, Duration::from_secs(4), |p| {
                                 decode_skill_started_header(&p.body)
                                     == Some((wid, SUMMON_STORM_CUBIC_SKILL_ID))
                             })
                             .is_ok();
-                        if !cub_ok {
+                        if !cub_started {
                             return Err(format!(
                                 "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) summoned & unsummoned ok, but Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) did not emit SkillStarted (0x48) for caster {wid}"
                             ));
                         }
+                        wl.wait_packet(seq_cub, Duration::from_secs(9), |p| {
+                            p.opcode == Some(0x04)
+                                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == wid)
+                        })
+                        .map_err(|e| format!("Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) started but did not complete with UserInfo (0x04): {e}"))?;
                         Ok(format!(
-                            "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) verified live"
+                            "Wolf pet (npc={pet_npc_id}, obj={pet_obj_id}) and Summon Storm Cubic ({SUMMON_STORM_CUBIC_SKILL_ID}) completed live"
                         ))
                     })();
                     match pet_cubic_res {
