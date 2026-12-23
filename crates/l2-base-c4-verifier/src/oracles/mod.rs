@@ -317,7 +317,7 @@ pub fn oracle_env() -> HashMap<String, String> {
 }
 
 // ---------------------------------------------------------------------------
-// Exhaustive 63-rule coverage matrix (48 unsupported + 15 not-executed)
+// Exhaustive 63-rule coverage matrix (54 unsupported + 9 not-executed)
 // ---------------------------------------------------------------------------
 
 /// Pillar assigned to cover a conformance rule that is currently `unsupported` or `not-executed`.
@@ -353,9 +353,9 @@ pub struct RuleCoverageEntry {
     pub issue_ref: Option<&'static str>,
 }
 
-/// Exhaustive matrix covering all 48 `unsupported` and 15 `not-executed` rules.
+/// Exhaustive matrix covering all 54 `unsupported` and 9 `not-executed` rules.
 pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
-    // --- unsupported (48) ---
+    // --- unsupported (54) ---
     RuleCoverageEntry {
         rule_id: "alliance.management",
         group: "clans_wars_alliances_kh_sieges",
@@ -408,7 +408,7 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
         rule_id: "effect.damage_reflection",
         group: "combat_skills_sa_effects",
         target: RuleCoverageTarget::DataAudit("combat_ai_pets::equipment_reflect_catalog_audit"),
-        issue_ref: Some("TON14/L2Solo#293"),
+        issue_ref: Some("TON14/L2Solo#486"),
     },
     RuleCoverageEntry {
         rule_id: "effect.expiry_persistence",
@@ -639,12 +639,48 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
         issue_ref: Some("TON14/L2Solo#344"),
     },
     RuleCoverageEntry {
+        rule_id: "npc.ai_type_assignment",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
+        rule_id: "npc.dynamic_service_npcs",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::LiveOracle("town_npcs::dynamic_service_npcs_gap"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
+        rule_id: "npc.quest_content_bindings",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::DataAudit("town_npcs::quest_data_integrity_audit"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
+        rule_id: "npc.skill_binding_integrity",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
+        rule_id: "npc.spawn_catalogue_integrity",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::DataAudit("town_npcs::spawn_catalogue_full_gap"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
+        rule_id: "npc.template_precedence",
+        group: "npc_dialogs_town_services",
+        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
+        issue_ref: None,
+    },
+    RuleCoverageEntry {
         rule_id: "zone.siege_battlefield",
         group: "clans_wars_alliances_kh_sieges",
         target: RuleCoverageTarget::LeanFsm("formal/c4-spec:C4Spec.Geodata.siegeAreaContains"),
         issue_ref: None,
     },
-    // --- not-executed (15) ---
+    // --- not-executed (9) ---
     RuleCoverageEntry {
         rule_id: "content.audit_coverage",
         group: "npc_dialogs_town_services",
@@ -664,49 +700,13 @@ pub const RULE_COVERAGE_MATRIX: &[RuleCoverageEntry] = &[
         issue_ref: None,
     },
     RuleCoverageEntry {
-        rule_id: "npc.ai_type_assignment",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
-        rule_id: "npc.dynamic_service_npcs",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::LiveOracle("town_npcs::dynamic_service_npcs_gap"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
-        rule_id: "npc.quest_content_bindings",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::DataAudit("town_npcs::quest_data_integrity_audit"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
         rule_id: "npc.quest_npc_availability",
         group: "npc_dialogs_town_services",
         target: RuleCoverageTarget::DataAudit("town_npcs::quest_npc_availability_gap"),
         issue_ref: None,
     },
     RuleCoverageEntry {
-        rule_id: "npc.skill_binding_integrity",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
         rule_id: "npc.skill_catalogue_composition",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
-        rule_id: "npc.spawn_catalogue_integrity",
-        group: "npc_dialogs_town_services",
-        target: RuleCoverageTarget::DataAudit("town_npcs::spawn_catalogue_full_gap"),
-        issue_ref: None,
-    },
-    RuleCoverageEntry {
-        rule_id: "npc.template_precedence",
         group: "npc_dialogs_town_services",
         target: RuleCoverageTarget::DataAudit("town_npcs::npc_catalogue_audit"),
         issue_ref: None,

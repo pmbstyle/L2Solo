@@ -579,7 +579,7 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)"
+            "geodata.barrier_garden_of_eva: data-invariant door table audit vector; runtime geodata.rs still hardcodes garden_closed=false"
                 .to_string(),
         );
     }
@@ -893,7 +893,10 @@ fn zone_siege_battlefield(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported("data-invariant castle catalogue audit vector".to_string());
+        return Outcome::Unsupported(
+            "zone.siege_battlefield: data-invariant castle catalogue audit vector; runtime siege.rs still duplicates zone_contains/siege_side without rules::{contains_area,contains_zone,side}"
+                .to_string(),
+        );
     }
     if inputs.get("activeSiege").is_some() {
         let active = b(inputs, "activeSiege").unwrap_or(false);
@@ -1802,7 +1805,7 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output"
+            "geodata.barrier_siege: data-invariant castle catalogue audit vector; runtime geodata.rs still hardcodes siege_masks=&[]"
                 .to_string(),
         );
     }
@@ -1896,7 +1899,7 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected".to_string());
     }
     Outcome::Unsupported(
-        "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+        "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)"
             .to_string(),
     )
 }
@@ -4116,4 +4119,55 @@ fn npc_ai_wander_return(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("npc.ai.wander_return: unrecognized shape".to_string())
+}
+
+#[cfg(test)]
+mod barrier_zone_audit_tests {
+    use super::*;
+
+    #[test]
+    fn barrier_and_zone_audit_vectors_report_honest_unsupported() {
+        for (rule, vec_json, needle) in [
+            (
+                "geodata.barrier_garden_of_eva",
+                json!({ "inputs": { "source": "data/World/garden_of_eva_doors.json" }, "expected": { "doors": 24 } }),
+                "garden_closed=false",
+            ),
+            (
+                "geodata.barrier_siege",
+                json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
+                "siege_masks",
+            ),
+            (
+                "zone.siege_battlefield",
+                json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
+                "zone_contains/siege_side",
+            ),
+            (
+                "prototype.geodata_model",
+                json!({ "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" }, "expected": { "count": 9 } }),
+                "expected.theorems",
+            ),
+        ] {
+            let f = adapter(rule).expect("adapter registered");
+            match f(&vec_json) {
+                Outcome::Unsupported(msg) => {
+                    assert!(msg.contains(needle), "{rule} missing {needle:?} in {msg:?}");
+                }
+                other => panic!("{rule} must return Unsupported, got {other:?}"),
+            }
+        }
+
+        // Positive control: non-source GoE barrier vector executes and passes.
+        let goe_runtime = json!({
+            "inputs": {
+                "state": 1,
+                "from": { "x": 86024.5, "y": 247061.5, "z": -8589 },
+                "to": { "x": 86424.5, "y": 247061.5, "z": -8589 }
+            },
+            "expected": { "blocked": true }
+        });
+        let f = adapter("geodata.barrier_garden_of_eva").expect("adapter registered");
+        assert_eq!(f(&goe_runtime), Outcome::Pass);
+    }
 }

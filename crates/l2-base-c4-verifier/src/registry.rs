@@ -119,7 +119,7 @@ pub fn base_c4_subsystems() -> Vec<SubsystemEntry> {
                 "Stats/posture/mid-cast mute/mid-leg speed follow-ups (TON14/L2Solo#297)",
                 "Party loot modes/PartySpelled follow-ups (TON14/L2Solo#298)",
                 "Paired ring/earring slot swap (TON14/L2Solo#36)",
-                "Conformance unsupported: sa.weapon_procs, effect.damage_reflection, effect.expiry_persistence, damage.target_modifiers",
+                "Conformance unsupported: sa.weapon_procs, effect.damage_reflection (TON14/L2Solo#486), effect.expiry_persistence, damage.target_modifiers",
             ],
         ),
         entry(
