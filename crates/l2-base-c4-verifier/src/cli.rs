@@ -46,6 +46,38 @@ impl SmokeSuite {
     }
 }
 
+/// Selectable diagnostic Layer 1 oracle module for `--module`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OracleModuleName {
+    LobbyRelog,
+    TownNpcs,
+    CombatAiPets,
+    ClansEconomyEndgame,
+}
+
+impl OracleModuleName {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+            "lobby_relog" => Ok(Self::LobbyRelog),
+            "town_npcs" => Ok(Self::TownNpcs),
+            "combat_ai_pets" => Ok(Self::CombatAiPets),
+            "clans_economy_endgame" => Ok(Self::ClansEconomyEndgame),
+            other => Err(format!(
+                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame)"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LobbyRelog => "lobby_relog",
+            Self::TownNpcs => "town_npcs",
+            Self::CombatAiPets => "combat_ai_pets",
+            Self::ClansEconomyEndgame => "clans_economy_endgame",
+        }
+    }
+}
+
 /// Maximum accepted `--timeout-ms` (5 minutes) to prevent absurd waits or overflow.
 pub const MAX_TIMEOUT_MS: u64 = 300_000;
 
@@ -60,6 +92,7 @@ pub struct CliOptions {
     pub base_ref: String,
     pub ci_smoke: bool,
     pub strict: bool,
+    pub module: Option<OracleModuleName>,
     pub binary: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
     pub timeout_ms: u64,
@@ -81,6 +114,7 @@ impl Default for CliOptions {
             base_ref: "upstream/develop".to_string(),
             ci_smoke: false,
             strict: false,
+            module: None,
             binary: None,
             data_dir: None,
             timeout_ms: 6000,
@@ -164,6 +198,13 @@ where
                 opts.strict = true;
                 opts.mode = "strict".to_string();
             }
+            "--module" => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| "Missing value for --module".to_string())?;
+                opts.module = Some(OracleModuleName::parse(raw.as_ref())?);
+                opts.mode = "module".to_string();
+            }
             "--binary" => {
                 opts.binary = Some(take_non_empty_path(&mut iter, "--binary", cwd)?);
             }
@@ -206,11 +247,12 @@ where
         + usize::from(opts.ci_smoke)
         + usize::from(opts.ci_guard)
         + usize::from(opts.clippy_diff)
-        + usize::from(opts.strict);
+        + usize::from(opts.strict)
+        + usize::from(opts.module.is_some());
     if !opts.help {
         if active_modes > 1 {
             return Err(
-                "--selftest, --ci-smoke, --ci-guard, --clippy-diff, and --strict are mutually exclusive modes"
+                "--selftest, --ci-smoke, --ci-guard, --clippy-diff, --strict, and --module are mutually exclusive modes"
                     .to_string(),
             );
         }
@@ -232,6 +274,12 @@ where
                     .to_string(),
             );
         }
+        if opts.module.is_some() && saw_suite {
+            return Err(
+                "--module runs a single diagnostic oracle module and does not accept --suite <name>"
+                    .to_string(),
+            );
+        }
     }
     Ok(opts)
 }
@@ -247,7 +295,8 @@ pub fn help_text() -> &'static str {
      \x20 --base <git-ref>        Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke              Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
      \x20 --strict                Run strict 4-pillar Base C4 judge incl. all 4 live TCP oracles (exit 1 on any red/skipped)\n\
-     \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke; disallowed with --strict)\n\
+     \x20 --module <name>         Diagnostic single oracle module: lobby_relog|town_npcs|combat_ai_pets|clans_economy_endgame (disallowed with --strict)\n\
+     \x20 --binary <path>         Path to native l2-server binary (required with --ci-smoke; optional with --module; disallowed with --strict)\n\
      \x20 --data-dir <path>       Static C4 data directory (default: <repo>/data)\n\
      \x20 --timeout-ms <ms>       Client packet timeout in ms (default: 6000, range: 500..=300000)\n\
      \x20 --suite <name>          Smoke suite: all|exp|party-trade|no-bots|death-quest|echelon2|e2e|npc-dialog\n\

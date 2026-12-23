@@ -62,6 +62,16 @@ disallowed_methods = "deny"
 mem_forget = "deny"
 await_holding_lock = "deny"
 
+[profile.dev]
+# Line tables keep exact file:line panic backtraces while shrinking 200+ MB debug binaries and target/ caches.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.dev.package.libsqlite3-sys]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "thin"

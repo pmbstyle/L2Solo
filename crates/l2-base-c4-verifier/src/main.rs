@@ -9,6 +9,7 @@ use std::time::Duration;
 use l2_base_c4_verifier::checker::{run_build_and_tree, run_formal_checks, run_pillar1};
 use l2_base_c4_verifier::ci_guard::{run_clippy_diff, run_domain_static_lint};
 use l2_base_c4_verifier::cli::{help_text, parse_args};
+use l2_base_c4_verifier::oracles::{run_oracle_module, OracleConfig, OracleStatus};
 use l2_base_c4_verifier::perf::{run_isolated_perf_probe, LivePerfResult};
 use l2_base_c4_verifier::registry::{base_c4_subsystems, validate_subsystem_registry};
 use l2_base_c4_verifier::report::{
@@ -240,6 +241,73 @@ fn main() -> ExitCode {
             println!("{serialized}");
         }
         return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+
+    if let Some(module) = opts.module {
+        let binary_path = if let Some(explicit_bin) = opts.binary {
+            explicit_bin
+        } else {
+            let build = run_build_and_tree(&repo_root, true);
+            if build.status != "PASS" {
+                eprintln!(
+                    "FAIL: base-game build or bot-crate exclusion check failed before --module {}: {}",
+                    module.as_str(),
+                    build.error.as_deref().unwrap_or("unknown build error")
+                );
+                return ExitCode::FAILURE;
+            }
+            PathBuf::from(build.binary_path)
+        };
+        let data_dir = opts.data_dir.unwrap_or_else(|| repo_root.join("data"));
+        let config = OracleConfig {
+            repo_root,
+            binary_path,
+            data_dir,
+            timeout: Duration::from_millis(opts.timeout_ms),
+        };
+        let result = run_oracle_module(module, &config);
+        let serialized = match serde_json::to_string_pretty(&result) {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("Failed to serialize module report: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if let Some(out_path) = &opts.out {
+            if let Err(err) = write_json_file(out_path, &serialized) {
+                eprintln!("Error: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+        if opts.json {
+            println!("{serialized}");
+        } else {
+            println!(
+                "Diagnostic Oracle Module `{}`: {} ({} pass / {} fail, {} ms)",
+                result.module,
+                if result.fail_count == 0 { "PASS" } else { "FAIL" },
+                result.pass_count,
+                result.fail_count,
+                result.elapsed_ms
+            );
+            for c in result
+                .checks
+                .iter()
+                .filter(|c| c.status == OracleStatus::Fail)
+            {
+                let suffix = c
+                    .evidence
+                    .as_deref()
+                    .map(|e| format!(" | evidence: {e}"))
+                    .unwrap_or_default();
+                println!("  - FAIL [{}] {}: {}{}", c.group, c.id, c.message, suffix);
+            }
+        }
+        return if result.fail_count == 0 {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE

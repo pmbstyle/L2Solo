@@ -94,13 +94,17 @@ if (exists('.github/actions/setup-rust/action.yml')) {
     const pinned = pinMatch[1];
     if (exists('Cargo.toml')) {
       const rvMatch = read('Cargo.toml').match(/^rust-version\s*=\s*"([^"]+)"/m);
-      if (rvMatch && rvMatch[1] !== pinned) {
+      if (!rvMatch) {
+        fail(`Cargo.toml [workspace.package] is missing rust-version (expected ${pinned})`);
+      } else if (rvMatch[1] !== pinned) {
         fail(`Cargo.toml [workspace.package] rust-version (${rvMatch[1]}) drifted from setup-rust pin (${pinned})`);
       }
     }
     if (exists('clippy.toml')) {
       const msrvMatch = read('clippy.toml').match(/^msrv\s*=\s*"([^"]+)"/m);
-      if (msrvMatch && msrvMatch[1] !== pinned) {
+      if (!msrvMatch) {
+        fail(`clippy.toml is missing msrv (expected ${pinned})`);
+      } else if (msrvMatch[1] !== pinned) {
         fail(`clippy.toml msrv (${msrvMatch[1]}) drifted from setup-rust pin (${pinned})`);
       }
     }
