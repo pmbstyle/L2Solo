@@ -13,6 +13,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 const DEFAULT_CMD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// Kani runs 38 CBMC harnesses and 21 `game_requests` mutations sequentially, exceeding 600s.
+const KANI_CMD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 /// All 13 Layer 2 bot crates that must never appear in Base C4 or verifier dependency trees.
 pub const BOT_CRATES: [&str; 13] = [
@@ -1689,7 +1691,7 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
     {
         let script = script_path.to_string_lossy().into_owned();
         let args = vec![script, "crates/l2-c4-protocol".to_string()];
-        let res = run_command_sync("bash", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
+        let res = run_command_sync("bash", &args, repo_root, &runner_env, KANI_CMD_TIMEOUT);
         evaluate_formal_status(&FormalStatusInput {
             name: "kani:crates/l2-c4-protocol",
             skill_dir_exists,
@@ -1735,7 +1737,7 @@ pub fn run_formal_checks(repo_root: &Path, skip_formal: bool) -> FormalChecksRes
                 let script = script_path.to_string_lossy().into_owned();
                 let args = vec![script, mut_file.to_string_lossy().into_owned()];
                 let res =
-                    run_command_sync("python3", &args, repo_root, &runner_env, DEFAULT_CMD_TIMEOUT);
+                    run_command_sync("python3", &args, repo_root, &runner_env, KANI_CMD_TIMEOUT);
                 kani_results.push(evaluate_formal_status(&FormalStatusInput {
                     name: &name,
                     skill_dir_exists,
