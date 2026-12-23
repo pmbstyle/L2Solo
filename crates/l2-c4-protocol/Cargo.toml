@@ -2,7 +2,8 @@
 name = "l2-c4-protocol"
 version = "0.1.0"
 edition.workspace = true
-rust-version.workspace = true
+# Kani 0.68.0 bundles rustc 1.100.0-nightly (Edition 2024 capable); keep workspace root on stable 1.100.1.
+rust-version = "1.100.0"
 publish.workspace = true
 description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-ECB, and C4 XOR cipher"
 

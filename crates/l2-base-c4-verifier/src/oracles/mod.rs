@@ -21,6 +21,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
 use crate::checker::ConformanceReportResult;
+use crate::cli::OracleModuleName;
 
 /// Verdict status for one oracle check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -210,15 +211,55 @@ pub fn open_db_readonly(db_path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
-/// Runs all 4 live TCP & catalog oracle modules without short-circuiting.
+/// Runs one diagnostic live TCP & catalog oracle module without short-circuiting.
+pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> OracleModuleResult {
+    match module {
+        OracleModuleName::LobbyRelog => lobby_relog::run(config),
+        OracleModuleName::TownNpcs => town_npcs::run(config),
+        OracleModuleName::CombatAiPets => combat_ai_pets::run(config),
+        OracleModuleName::ClansEconomyEndgame => clans_economy_endgame::run(config),
+    }
+}
+
+fn panicked_module_result(module: &'static str, elapsed_ms: u64) -> OracleModuleResult {
+    let mut ctx = OracleCtx::new(module);
+    ctx.fail(
+        format!("{module}::worker_thread_panicked"),
+        module,
+        None,
+        None,
+        format!("Oracle worker thread for `{module}` panicked unexpectedly"),
+        None,
+    );
+    ctx.into_result(&[module], elapsed_ms)
+}
+
+/// Runs all 4 isolated ephemeral-port live TCP & catalog oracle modules concurrently
+/// via `std::thread::scope`, preserving deterministic module ordering in the result.
 pub fn run_all_oracles(config: &OracleConfig) -> OracleSuiteResult {
     let start = Instant::now();
-    let modules = vec![
-        lobby_relog::run(config),
-        town_npcs::run(config),
-        combat_ai_pets::run(config),
-        clans_economy_endgame::run(config),
-    ];
+    let modules = std::thread::scope(|s| {
+        let h_lobby = s.spawn(|| lobby_relog::run(config));
+        let h_towns = s.spawn(|| town_npcs::run(config));
+        let h_combat = s.spawn(|| combat_ai_pets::run(config));
+        let h_endgame = s.spawn(|| clans_economy_endgame::run(config));
+
+        let elapsed = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+        vec![
+            h_lobby
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("lobby_relog", elapsed())),
+            h_towns
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("town_npcs", elapsed())),
+            h_combat
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("combat_ai_pets", elapsed())),
+            h_endgame
+                .join()
+                .unwrap_or_else(|_| panicked_module_result("clans_economy_endgame", elapsed())),
+        ]
+    });
 
     let mut pass_count = 0usize;
     let mut fail_count = 0usize;

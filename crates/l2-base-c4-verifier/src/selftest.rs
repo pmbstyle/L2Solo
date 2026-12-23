@@ -19,7 +19,7 @@ use crate::ci_guard::{
     find_non_prod_line_ranges, lex_rust_source, lint_rust_file_source, parse_unified_zero_diff,
     run_domain_static_lint, ClippyVerdict,
 };
-use crate::cli::{parse_args, SmokeSuite, MAX_TIMEOUT_MS};
+use crate::cli::{parse_args, OracleModuleName, SmokeSuite, MAX_TIMEOUT_MS};
 use crate::oracles::{
     check_rule_coverage_with_root, scan_unwired_rules_core, strip_rust_comments_strings_and_tests,
     OracleCheck, OracleModuleResult, OracleStatus, OracleSuiteResult, RuleCoverageAuditResult,
@@ -905,9 +905,28 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             vec!["--selftest", "--ci-smoke", "--binary", "/tmp/l2-server"],
             vec!["--strict", "--binary", "/tmp/l2-server"],
             vec!["--strict", "--suite", "exp"],
+            vec!["--strict", "--module", "town_npcs"],
+            vec!["--module", "town_npcs", "--suite", "exp"],
+            vec!["--module", "town_npcs", "--selftest"],
+            vec!["--module", "nonexistent_module"],
+            vec!["--module"],
         ] {
             if parse_args(bad, cwd).is_ok() {
                 return Err("expected conflicting/disallowed flags to be rejected".to_string());
+            }
+        }
+        for (raw, expected) in [
+            ("lobby_relog", OracleModuleName::LobbyRelog),
+            ("town-npcs", OracleModuleName::TownNpcs),
+            ("combat_ai_pets", OracleModuleName::CombatAiPets),
+            ("clans-economy-endgame", OracleModuleName::ClansEconomyEndgame),
+        ] {
+            let parsed = parse_args(["--module", raw, "--json"], cwd)?;
+            if parsed.module != Some(expected) || parsed.mode != "module" || !parsed.json {
+                return Err(format!("unexpected parsed --module {raw}: {parsed:?}"));
+            }
+            if OracleModuleName::parse(expected.as_str())? != expected {
+                return Err(format!("round-trip mismatch for {}", expected.as_str()));
             }
         }
         Ok(())
