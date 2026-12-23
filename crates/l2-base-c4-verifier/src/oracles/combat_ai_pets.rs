@@ -89,49 +89,49 @@ fn count_infinity_reflect_skill_entries(source: &str) -> usize {
     // Strip // and /* */ comments and #[cfg(test)] tail while preserving string literals
     // ("reflectSkillPhysic" / "reflectSkillMagic").
     let code = source.split("#[cfg(test)]").next().unwrap_or(source);
+    let chars: Vec<char> = code.chars().collect();
     let mut cleaned = String::with_capacity(code.len());
-    let bytes = code.as_bytes();
     let mut i = 0usize;
     let mut in_str = false;
-    while i < bytes.len() {
-        let b = bytes[i];
+    while i < chars.len() {
+        let ch = chars[i];
         if in_str {
-            cleaned.push(b as char);
-            if b == b'\\' && i + 1 < bytes.len() {
-                cleaned.push(bytes[i + 1] as char);
+            cleaned.push(ch);
+            if ch == '\\' && i + 1 < chars.len() {
+                cleaned.push(chars[i + 1]);
                 i += 2;
                 continue;
             }
-            if b == b'"' {
+            if ch == '"' {
                 in_str = false;
             }
             i += 1;
             continue;
         }
-        if b == b'"' {
+        if ch == '"' {
             in_str = true;
             cleaned.push('"');
             i += 1;
             continue;
         }
-        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-            while i < bytes.len() && bytes[i] != b'\n' {
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            while i < chars.len() && chars[i] != '\n' {
                 i += 1;
             }
             continue;
         }
-        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
             i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                if bytes[i] == b'\n' {
+            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
+                if chars[i] == '\n' {
                     cleaned.push('\n');
                 }
                 i += 1;
             }
-            i = (i + 2).min(bytes.len());
+            i = (i + 2).min(chars.len());
             continue;
         }
-        cleaned.push(b as char);
+        cleaned.push(ch);
         i += 1;
     }
     cleaned
@@ -634,6 +634,25 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
     let mut npc_checked = 0usize;
     let mut source_cache: std::collections::BTreeMap<String, Vec<Value>> =
         std::collections::BTreeMap::new();
+    let mut skill_source_cache: std::collections::BTreeMap<String, Vec<Value>> =
+        std::collections::BTreeMap::new();
+    let mut skill_multipliers: std::collections::BTreeMap<i64, f64> =
+        std::collections::BTreeMap::new();
+    for v in &vecs {
+        if v.get("id").and_then(Value::as_str) == Some("data-audit-all-strong-type-npcs") {
+            if let Some(map) = v
+                .get("expected")
+                .and_then(|e| e.get("skillMultipliers"))
+                .and_then(Value::as_object)
+            {
+                for (k, mv) in map {
+                    if let (Ok(sid), Some(mul)) = (k.parse::<i64>(), mv.as_f64()) {
+                        skill_multipliers.insert(sid, mul);
+                    }
+                }
+            }
+        }
+    }
     for v in &vecs {
         let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
         let inp = v.get("inputs").ok_or_else(|| format!("{id}: missing inputs"))?;
@@ -758,6 +777,79 @@ fn audit_strong_type_hp_vectors(config: &OracleConfig) -> Result<usize, String> 
                 .ok_or_else(|| format!("{id}: NPC {self_id} missing from {src_rel}"))?;
             if (found - base).abs() > 0.5 {
                 return Err(format!("{id}: {src_rel} baseMaxHp={found} != vector baseMaxHp={base}"));
+            }
+            let want_skills: Vec<i64> = inp
+                .get("strongTypeSkillIds")
+                .and_then(Value::as_array)
+                .ok_or_else(|| format!("{id}: missing inputs.strongTypeSkillIds"))?
+                .iter()
+                .filter_map(Value::as_i64)
+                .collect();
+            let skill_paths = inp
+                .get("skillSourcePaths")
+                .and_then(Value::as_array)
+                .ok_or_else(|| format!("{id}: missing inputs.skillSourcePaths"))?;
+            let mut bound_skills: HashSet<i64> = HashSet::new();
+            for sp_val in skill_paths {
+                let raw_rel = sp_val
+                    .as_str()
+                    .ok_or_else(|| format!("{id}: non-string skillSourcePaths entry"))?;
+                let sp_rel = raw_rel.split('#').next().unwrap_or(raw_rel);
+                if !skill_source_cache.contains_key(sp_rel) {
+                    let sv = read_json_file(&config.repo_root.join(sp_rel))?;
+                    let arr = sv
+                        .as_array()
+                        .or_else(|| sv.get("skills").and_then(Value::as_array))
+                        .ok_or_else(|| format!("{sp_rel} must be a JSON array or object with 'skills' array"))?
+                        .clone();
+                    skill_source_cache.insert(sp_rel.to_string(), arr);
+                }
+                if let Some(arr) = skill_source_cache.get(sp_rel) {
+                    for row in arr {
+                        if row.get("npcId").and_then(Value::as_i64) == Some(self_id) {
+                            if let Some(sid) = row.get("skillId").and_then(Value::as_i64) {
+                                if want_skills.contains(&sid) {
+                                    bound_skills.insert(sid);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for &sid in &want_skills {
+                if !bound_skills.contains(&sid) {
+                    return Err(format!("{id}: NPC {self_id} missing strong-type skill {sid} in skillSourcePaths"));
+                }
+            }
+            let mul = inp
+                .get("maxHpMul")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing inputs.maxHpMul"))?;
+            let expected_mul_from_skills = want_skills
+                .iter()
+                .filter_map(|sid| skill_multipliers.get(sid).copied())
+                .fold(1.0_f64, |acc, m| acc * m);
+            if !skill_multipliers.is_empty() && (expected_mul_from_skills - mul).abs() > 1e-6 {
+                return Err(format!(
+                    "{id}: maxHpMul={mul} != skillMultipliers product {expected_mul_from_skills} for {want_skills:?}"
+                ));
+            }
+            let add = inp
+                .get("maxHpAdd")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing inputs.maxHpAdd"))?;
+            let exp_eff = exp
+                .get("effectiveMaxHp")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| format!("{id}: missing expected.effectiveMaxHp"))?;
+            let exp_prod = exp
+                .get("product")
+                .and_then(Value::as_f64)
+                .unwrap_or(found * mul);
+            if (exp_prod - found * mul).abs() > 0.5 || ((exp_prod + add).round().max(1.0) - exp_eff).abs() > 0.5 {
+                return Err(format!(
+                    "{id}: data baseMaxHp={found} * mul={mul} + add={add} inconsistent with expected product={exp_prod} effectiveMaxHp={exp_eff}"
+                ));
             }
             npc_checked += 1;
             exec_n += 1;
@@ -1443,9 +1535,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let env = oracle_env();
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        // Set playerRateDrop = 100 on the isolated oracle server so non-karma NPC-kill drops
+        // Set [General] playerRateDrop = 100 on the isolated oracle server so non-karma NPC-kill drops
         // trigger deterministically once the server wires [General] playerRateDrop.
-        ini_content: Some(format!("{}\nplayerRateDrop = 100\n", oracle_base_ini_content())),
+        // oracle_base_ini_content() ends inside [SevenSigns], so an explicit [General] header is required.
+        ini_content: Some(format!("{}\n[General]\nplayerRateDrop = 100\n", oracle_base_ini_content())),
         require_observer: false,
         temp_prefix: "l2-oracle-combat-",
         ..HarnessOptions::default()
@@ -2113,7 +2206,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 let ratio = bl_norm / dag_norm;
                 if ratio < 1.20 {
                     return Err(format!(
-                        "Stone Giant ({STONE_GIANT_ID}) Blunt/Dagger normalized damage ratio={ratio:.2}x < 1.20x (expected ~1.50x from 4274/4273): dagger={dagger_hits:?}@{dagger_patk} blunt={blunt_hits:?}@{blunt_patk}"
+                        "Stone Giant ({STONE_GIANT_ID}) Blunt/Dagger normalized damage ratio={ratio:.2}x < 1.20x (expected ~1.57x from 4274:1/4273:2): dagger={dagger_hits:?}@{dagger_patk} blunt={blunt_hits:?}@{blunt_patk}"
                     ));
                 }
                 Ok(format!(
@@ -2235,9 +2328,33 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         "Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} expected closed (open=false), got {door_open:?}"
                     ));
                 }
-                // Live closed-door barrier probe: attempt to walk across door bounds (y: 113059..113071).
+                // Live closed-door barrier probe paired with an open-ground positive control:
+                // 1) Positive control: walking on the south side (y: 112980 -> 113020) must emit MoveToLocation (0x01).
                 let start_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 112_980, GLUDIO_CASTLE_DOOR_SPOT.2);
+                let open_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_020, GLUDIO_CASTLE_DOOR_SPOT.2);
                 let target_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_180, GLUDIO_CASTLE_DOOR_SPOT.2);
+                let seq_pos = teleport_and_appear(&mut killer, start_pos.0, start_pos.1, start_pos.2, timeout)?;
+                killer.walk(
+                    open_pos.0,
+                    open_pos.1,
+                    open_pos.2,
+                    start_pos.0,
+                    start_pos.1,
+                    start_pos.2,
+                )?;
+                let pos_moved = killer
+                    .wait_packet(seq_pos, Duration::from_secs(3), |p| {
+                        decode_move_to_location_dest(&p.body)
+                            .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > start_pos.1)
+                    })
+                    .is_ok();
+                if !pos_moved {
+                    return Err(format!(
+                        "open-ground walk positive control south of door {GLUDIO_CASTLE_DOOR_ID} emitted no MoveToLocation (0x01)"
+                    ));
+                }
+                // 2) Negative check: attempting to walk across closed door bounds (y: 113059..113071)
+                // must receive either StopMove (0x47) or a clamped MoveToLocation (0x01) with to_y <= GLUDIO_CASTLE_DOOR_MAX_Y.
                 let seq_walk = teleport_and_appear(&mut killer, start_pos.0, start_pos.1, start_pos.2, timeout)?;
                 killer.walk(
                     target_pos.0,
@@ -2252,16 +2369,26 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     decode_move_to_location_dest(&p.body)
                         .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > GLUDIO_CASTLE_DOOR_MAX_Y)
                 });
+                let clamped = killer.packets_from(seq_walk).any(|p| {
+                    decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| {
+                        oid == kid && to_y > start_pos.1 && to_y <= GLUDIO_CASTLE_DOOR_MAX_Y
+                    })
+                });
                 let stopped = killer
                     .packets_from(seq_walk)
                     .any(|p| decode_stop_move_id(&p.body) == Some(kid));
                 if crossed {
                     return Err(format!(
-                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} allowed MoveToLocation past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped})"
+                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} allowed MoveToLocation past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, clamped={clamped})"
+                    ));
+                }
+                if !stopped && !clamped {
+                    return Err(format!(
+                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} walk received neither StopMove (0x47) nor clamped MoveToLocation (0x01) within 1500ms"
                     ));
                 }
                 Ok(format!(
-                    "geodata_files_present=true DoorInfo(0x4c) door={GLUDIO_CASTLE_DOOR_ID} closed blocked movement past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, doors={doors_n}, goe_core_vecs={goe_n})"
+                    "geodata_files_present=true DoorInfo(0x4c) door={GLUDIO_CASTLE_DOOR_ID} closed blocked movement past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, clamped={clamped}, doors={doors_n}, goe_core_vecs={goe_n})"
                 ))
             })();
             match geo_res {
@@ -2931,7 +3058,7 @@ SkillData { key: "reflectSkillMagic" },
         assert_eq!(audit_npc_death_drop_vectors(&vectors_dir).unwrap(), 19);
         assert!(audit_goe_barrier_vectors(&vectors_dir, &cfg.data_dir).unwrap() >= 6);
         assert!(audit_strong_type_hp_vectors(&cfg).unwrap() >= 5);
-        assert!(audit_sa_weapon_catalog(&cfg).is_ok());
+        audit_sa_weapon_catalog(&cfg).expect("weapon_sa.json should match sa-proc-audit");
     }
 
     #[test]
