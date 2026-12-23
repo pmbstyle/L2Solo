@@ -31,7 +31,8 @@ use l2_quest_core::third_profession::{
 use serde_json::Value;
 
 use crate::oracles::{
-    oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult,
+    open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
+    OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
@@ -895,6 +896,7 @@ fn check_reward_fields(
     }
     if check_items_exact {
         if let Some(exp_items) = expected.get("items").and_then(Value::as_array) {
+            let mut want: Vec<(i32, i64)> = Vec::with_capacity(exp_items.len());
             for it in exp_items {
                 let id = i32::try_from(
                     it.get("id").and_then(Value::as_i64).ok_or_else(|| format!("{vid}: item missing id"))?,
@@ -904,9 +906,13 @@ fn check_reward_fields(
                     .get("count")
                     .and_then(Value::as_i64)
                     .ok_or_else(|| format!("{vid}: item missing count"))?;
-                if !got_items.iter().any(|&(gid, gcnt)| gid == id && gcnt == count) {
-                    diffs.push(format!("{vid}: missing_reward_item=({id},{count}) got={got_items:?}"));
-                }
+                want.push((id, count));
+            }
+            want.sort_unstable();
+            let mut got = got_items.to_vec();
+            got.sort_unstable();
+            if got != want {
+                diffs.push(format!("{vid}: reward_items_mismatch got={got:?} expected={want:?}"));
             }
         }
     }
@@ -948,31 +954,35 @@ fn verify_authored_quest_reward(
             let ctx = empty_second_prof_ctx(14, 7106, &[(2672, 1)]);
             let out = second_prof::on_event(213, &ctx, "handin", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 2673).collect();
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (215, _) => {
             let ctx = empty_second_prof_ctx(17, 7648, &[(2722, 1)]);
             let out = second_prof::on_event(215, &ctx, "handin", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 2721).collect();
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (216, Some("alternate")) => {
             let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
             let out = second_prof::on_event(216, &ctx, "virtues", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 3119).collect();
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (216, _) => {
             let ctx = empty_second_prof_ctx(6, 7103, &[(3139, 7), (3122, 1)]);
             let out = second_prof::on_event(216, &ctx, "bribes", &EmptyNames, &mut rng);
             let (e, s, a, items) = extract_second_prof_reward(&out);
-            check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
+            let non_mark: Vec<(i32, i64)> = items.into_iter().filter(|&(id, _)| id != 3119).collect();
+            check_reward_fields(vid, expected, e, s, a, &non_mark, true, diffs)?;
         }
         (303, _) => {
             let def = l2_quest_core::low_level_defs::find(303)
                 .ok_or_else(|| format!("{vid}: Q303 missing from low_level_defs"))?;
             let r = def.reward.as_ref().ok_or_else(|| format!("{vid}: Q303 missing RewardDef"))?;
-            check_reward_fields(vid, expected, r.exp, r.sp, r.adena, &[], true, diffs)?;
+            check_reward_fields(vid, expected, r.exp, r.sp, r.adena, &r.items, true, diffs)?;
         }
         (401, _) => {
             let ctx = scripted_ctx(5, &[(1142, 1), (1144, 20)]);
@@ -981,8 +991,20 @@ fn verify_authored_quest_reward(
             check_reward_fields(vid, expected, e, s, a, &items, true, diffs)?;
         }
         (402, _) => {
-            check_q402_reward_execution(3, 3200, 1500, diffs);
-            check_q402_reward_execution(6, 3200, 7260, diffs);
+            let exp_exp = expected
+                .get("exp")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.exp"))?;
+            let exp_sp = expected
+                .get("sp")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.sp"))?;
+            let exp_sp_max = expected
+                .get("spMax")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| format!("{vid}: missing expected.spMax"))?;
+            check_q402_reward_execution(3, exp_exp, exp_sp, diffs);
+            check_q402_reward_execution(6, exp_exp, exp_sp_max, diffs);
         }
         (1002, _) | (1003, _) => {
             let ch = forest_watch::CHAPTERS
@@ -2237,6 +2259,10 @@ fn audit_static_town_and_quest_vectors(
                                 diffs.push(format!("first_prof_disabled={qid}"));
                             }
                         }
+                        let want_family = expected_usize(v, "familyCount")?;
+                        if q_arr.len() != want_family {
+                            diffs.push(format!("first_prof_family_count={}/{want_family}", q_arr.len()));
+                        }
                         let want_active = expected_usize(v, "activeWithReward")?;
                         if active_n != want_active {
                             diffs.push(format!("first_prof_active={active_n}/{want_active}"));
@@ -2385,26 +2411,9 @@ fn audit_static_town_and_quest_vectors(
                             ));
                         }
                     } else if vid == "spawn-radar-session-local" {
-                        // Verify persistence schema has NO quest_radar table and NO radar column in character_quests.
-                        let persist_src = fs::read_to_string(
-                            config
-                                .repo_root
-                                .join("crates")
-                                .join("l2-server")
-                                .join("src")
-                                .join("persistence.rs"),
-                        )
-                        .map_err(|e| format!("{vid}: failed reading persistence.rs: {e}"))?;
-                        if persist_src.contains("quest_radar")
-                            || persist_src.contains("CREATE TABLE IF NOT EXISTS radar")
-                        {
-                            diffs.push(format!("{vid}: persistence.rs defines radar table"));
-                        }
-                        if persist_src
-                            .lines()
-                            .any(|l| l.contains("character_quests") && l.to_ascii_lowercase().contains("radar"))
-                        {
-                            diffs.push(format!("{vid}: character_quests references radar column"));
+                        // Defer schema verification to live isolated SQLite inspection in `run()` (sqlite_master + PRAGMA table_info).
+                        if !config.repo_root.join("database").join("sql").join("sqlite.sql").exists() {
+                            diffs.push(format!("{vid}: missing database/sql/sqlite.sql"));
                         }
                     } else if vid == "spawn-q501-chest-template" {
                         if sp.chest_7989_static_spawn {
@@ -2617,7 +2626,63 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     };
 
     let game_port = harness.game_port();
+    let db_path = harness.db_path().to_path_buf();
     let timeout = config.timeout;
+
+    // Live SQLite schema check for quest.quest_spawn_ownership (`spawn-radar-session-local`):
+    // positive control confirms `character_quests` exists; negative check ensures no radar table/column.
+    let radar_schema_res: Result<String, String> = (|| {
+        let conn = open_db_readonly(&db_path)?;
+        let cq_exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='character_quests'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("sqlite_master character_quests check: {e}"))?;
+        if cq_exists != 1 {
+            return Err(format!("positive control failed: character_quests count={cq_exists}"));
+        }
+        let mut radar_tables_stmt = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' AND lower(name) LIKE '%radar%'")
+            .map_err(|e| format!("prepare radar table query: {e}"))?;
+        let radar_tables: Vec<String> = radar_tables_stmt
+            .query_map([], |r| r.get(0))
+            .map_err(|e| format!("query radar tables: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("collect radar tables: {e}"))?;
+        if !radar_tables.is_empty() {
+            return Err(format!("unexpected persisted radar table(s): {radar_tables:?}"));
+        }
+        let mut cols_stmt = conn
+            .prepare("PRAGMA table_info(character_quests)")
+            .map_err(|e| format!("prepare PRAGMA table_info(character_quests): {e}"))?;
+        let cols: Vec<String> = cols_stmt
+            .query_map([], |r| r.get::<_, String>(1))
+            .map_err(|e| format!("query character_quests cols: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("collect character_quests cols: {e}"))?;
+        if cols.iter().any(|c| c.to_ascii_lowercase().contains("radar")) {
+            return Err(format!("character_quests persisted radar column: {cols:?}"));
+        }
+        Ok(format!("character_quests cols={cols:?}, radar_tables=0"))
+    })();
+    match radar_schema_res {
+        Ok(msg) => ctx.pass_with_rule(
+            "town_npcs::quest_radar_session_local_schema",
+            GROUP,
+            "quest.quest_spawn_ownership",
+            format!("Live SQLite schema confirmed quest radar is session-local ({msg})"),
+        ),
+        Err(err) => ctx.fail(
+            "town_npcs::quest_radar_session_local_schema",
+            GROUP,
+            None,
+            Some("quest.quest_spawn_ownership"),
+            "Live SQLite schema check for quest radar session-locality failed",
+            Some(err),
+        ),
+    }
 
     if let Err(err) = ensure_char(game_port, ACCOUNT, CHAR_NAME, timeout) {
         ctx.fail(
@@ -3120,7 +3185,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     }
 
-    if let Err(err) = client.logout_and_close(timeout) {
+    if let Err(err) = client.logout_and_close_ack(timeout) {
         ctx.fail(
             "town_npcs::logout",
             GROUP,

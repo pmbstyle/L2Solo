@@ -376,7 +376,15 @@ fn check_buff_expiry_relog_parity(
         .logout_and_close_ack(timeout)
         .map_err(|e| format!("rogue post-expiry logout failed: {e}"))?;
     let post_exp_raw = read_char_effects_ro(db_path, CHAR_BUFF_EXP)?;
-    if post_exp_raw.contains(&format!("\"id\":{DASH_SKILL_ID}")) {
+    let post_exp_val: Value = serde_json::from_str(post_exp_raw.trim())
+        .map_err(|e| format!("invalid post-expiry rogue characters.effects JSON: {e}"))?;
+    let post_exp_arr = post_exp_val
+        .as_array()
+        .ok_or_else(|| format!("expected JSON array in post-expiry characters.effects, got {post_exp_val}"))?;
+    if post_exp_arr
+        .iter()
+        .any(|row| row.get("id").and_then(Value::as_i64) == Some(i64::from(DASH_SKILL_ID)))
+    {
         return Err(format!(
             "expired Dash ({DASH_SKILL_ID}) remained in characters.effects after relogin: {post_exp_raw}"
         ));
@@ -1114,8 +1122,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         }
     };
 
-    // Relog to verify shortcut & macro persistence
-    let _ = client.logout_and_close(timeout);
+    // Relog to verify shortcut & macro persistence (strict LogoutSuccess 0x7e barrier)
+    if let Err(err) = client.logout_and_close_ack(timeout) {
+        ctx.fail(
+            "lobby_relog::relogin_persistence",
+            GROUP,
+            Some("TON14/L2Solo#485"),
+            None,
+            "Logout before shortcut & macro relogin persistence failed",
+            Some(err),
+        );
+        harness.shutdown();
+        return ctx.into_result(
+            &[GROUP],
+            u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
+        );
+    }
     let (mut client, _ui2) = match login_and_read(game_port, ACCOUNT, true, 400, timeout) {
         Ok(pair) => pair,
         Err(err) => {
@@ -1217,14 +1239,21 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     // 4. Buff persistence via real `.admin` -> `admin-full-buff` -> logout -> inspect `characters.effects` -> relogin `0x7f`
     let pre_buff_effects = read_char_effects_ro(&db_path, CHAR_NAME)
         .and_then(|raw| count_effects_json_entries(&raw).map(|n| (raw, n)));
+    let s_adm = client.next_seq();
     let buff_send = client
         .say(".admin", 0, None)
         .and_then(|()| {
-            client.pump(Duration::from_millis(250));
-            client.bypass("admin-full-buff")
+            let _ = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x0f))?;
+            let _ = client.wait_packet(s_adm, timeout, |p| p.opcode == Some(0x25))?;
+            let s_buff = client.next_seq();
+            client.bypass("admin-full-buff")?;
+            let _ = client.wait_packet(s_buff, timeout, |p| p.opcode == Some(0x7f))?;
+            Ok(())
         });
-    client.pump(Duration::from_millis(450));
-    let _ = client.logout_and_close(timeout);
+    let buff_logout_res = client.logout_and_close_ack(timeout);
+    if let Err(err) = buff_logout_res {
+        cleanup_errors.push(format!("logout_and_close_ack before DB read failed: {err}"));
+    }
 
     if shortcut_created {
         match has_shortcut_row_ro(&db_path, CHAR_NAME, 3, 0, 2) {
