@@ -772,7 +772,7 @@ pub fn decode_purchase_list_count(body: &[u8]) -> Result<usize, String> {
     Ok(count)
 }
 
-/// Decodes entry count from `MultiSellList (0xd0)`.
+/// Decodes entry count from `MultiSellList (0xd0)` and validates minimum payload length.
 pub fn decode_multisell_list_count(body: &[u8]) -> Result<usize, String> {
     if body.len() < 21 || body[0] != 0xd0 {
         return Err(format!("invalid MultiSellList (0xd0) frame len={}", body.len()));
@@ -781,6 +781,17 @@ pub fn decode_multisell_list_count(body: &[u8]) -> Result<usize, String> {
     let count_raw = i32::from_le_bytes([body[17], body[18], body[19], body[20]]);
     let count = usize::try_from(count_raw)
         .map_err(|_| format!("negative MultiSellList count: {count_raw}"))?;
+    // Each MultiSell entry header is at least 23 bytes in `encode_multi_sell_list`.
+    let required = count
+        .checked_mul(23)
+        .and_then(|n| 21usize.checked_add(n))
+        .ok_or_else(|| format!("MultiSellList length overflow for count={count}"))?;
+    if required > body.len() {
+        return Err(format!(
+            "truncated MultiSellList (0xd0): need >= {required} bytes for count={count}, got {}",
+            body.len()
+        ));
+    }
     Ok(count)
 }
 
@@ -921,7 +932,7 @@ fn check_single_target(
     bucket: &mut SweepBucket,
 ) {
     let label = npc_label(target);
-    let (_obj_id, html) = match open_npc_dialog(client, target, known_npcs, last_tp, timeout) {
+    let (obj_id, html) = match open_npc_dialog(client, target, known_npcs, last_tp, timeout) {
         Ok(pair) => pair,
         Err(err) => {
             if target.roles.is_merchant {
@@ -1007,7 +1018,7 @@ fn check_single_target(
             let Some(ref q_cmd) = quest_link else {
                 return Err("missing_quest_link".to_string());
             };
-            let q_res = click_quest_link(client, q_cmd, timeout);
+            let q_res = click_quest_link(client, obj_id, q_cmd, timeout);
             cached_quest_reply = Some(q_res.clone());
             q_res
         })();
@@ -1039,24 +1050,37 @@ fn check_single_target(
             };
             let actor_id = client.actor_id();
             let ack_teleport_if_moved =
-                |client: &mut C4WireClient, last_tp: &mut Option<(i32, i32)>, tp_seq: u64| {
+                |client: &mut C4WireClient,
+                 last_tp: &mut Option<(i32, i32)>,
+                 tp_seq: u64|
+                 -> Result<(), String> {
                     *last_tp = None;
-                    let _ = complete_teleport_barrier(client, tp_seq, timeout);
+                    complete_teleport_barrier(client, tp_seq, timeout)
                 };
-            let check_html_reply =
-                |client: &mut C4WireClient, pkt: &crate::wire_client::LoggedPacket, cmd: &str| -> Result<(), String> {
-                    let r_html = decode_npc_html_message(&pkt.body)
-                        .map_err(|e| format!("service_html_decode({cmd}):{e:?}"))?;
-                    let _ = client.wait_packet(
-                        pkt.seq.saturating_add(1),
-                        Duration::from_millis(500),
-                        |p| p.opcode == Some(0x25),
-                    );
-                    if html_is_stub(&r_html.html) {
-                        return Err(format!("service_reply_stub({cmd})"));
-                    }
-                    Ok(())
-                };
+            let check_html_reply = |client: &mut C4WireClient,
+                                    pkt: &crate::wire_client::LoggedPacket,
+                                    cmd: &str|
+             -> Result<(), String> {
+                let r_html = decode_npc_html_message(&pkt.body)
+                    .map_err(|e| format!("service_html_decode({cmd}):{e:?}"))?;
+                // `npc_dialog::send_npc_html` always appends `ActionFailed (0x25)`; ignore timeout
+                // only if a custom handler omits the trailing barrier.
+                let _ = client.wait_packet(
+                    pkt.seq.saturating_add(1),
+                    Duration::from_millis(500),
+                    |p| p.opcode == Some(0x25),
+                );
+                if r_html.npc_object_id != obj_id {
+                    return Err(format!(
+                        "service_reply_wrong_obj({cmd}: {} != {obj_id})",
+                        r_html.npc_object_id
+                    ));
+                }
+                if html_is_stub(&r_html.html) {
+                    return Err(format!("service_reply_stub({cmd})"));
+                }
+                Ok(())
+            };
 
             if target.roles.is_warehouse {
                 let Some(dep_cmd) = all_bypasses
@@ -1096,7 +1120,8 @@ fn check_single_target(
                     })
                     .map_err(|_| format!("ziggurat_no_reply({z_cmd})"))?;
                 if pkt.opcode == Some(0x28) {
-                    ack_teleport_if_moved(client, last_tp, pkt.seq);
+                    // Best-effort barrier sync before returning the Ziggurat violation error.
+                    let _ = ack_teleport_if_moved(client, last_tp, pkt.seq);
                     return Err("ziggurat_allowed_unregistered_teleport_0x28".to_string());
                 }
                 if pkt.opcode == Some(0x0f) {
@@ -1120,9 +1145,9 @@ fn check_single_target(
                     })
                     .map_err(|_| format!("gatekeeper_no_reply({gk_cmd})"))?;
                 match pkt.opcode {
-                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq),
+                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                     Some(0x0f) => check_html_reply(client, &pkt, &gk_cmd)?,
-                    Some(0x25) => {}
+                    Some(0x25) => return Err(format!("gatekeeper_refused_0x25({gk_cmd})")),
                     other => return Err(format!("gatekeeper_unexpected_op({gk_cmd}):{other:?}")),
                 }
             } else if target.roles.is_blacksmith {
@@ -1156,8 +1181,9 @@ fn check_single_target(
                         })
                         .map_err(|_| format!("blacksmith_no_reply({bs_cmd})"))?;
                     match pkt.opcode {
-                        Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq),
+                        Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                         Some(0x0f) => check_html_reply(client, &pkt, &bs_cmd)?,
+                        Some(0x25) => return Err(format!("blacksmith_refused_0x25({bs_cmd})")),
                         _ => {}
                     }
                 }
@@ -1177,8 +1203,9 @@ fn check_single_target(
                     })
                     .map_err(|_| format!("guild_master_no_reply({gm_cmd})"))?;
                 match pkt.opcode {
-                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq),
+                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                     Some(0x0f) => check_html_reply(client, &pkt, &gm_cmd)?,
+                    Some(0x25) => return Err(format!("guild_master_refused_0x25({gm_cmd})")),
                     _ => {}
                 }
             } else {
@@ -1196,8 +1223,9 @@ fn check_single_target(
                     })
                     .map_err(|_| format!("service_no_reply({svc_cmd})"))?;
                 match pkt.opcode {
-                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq),
+                    Some(0x28) => ack_teleport_if_moved(client, last_tp, pkt.seq)?,
                     Some(0x0f) => check_html_reply(client, &pkt, &svc_cmd)?,
+                    Some(0x25) => return Err(format!("service_refused_0x25({svc_cmd})")),
                     _ => {}
                 }
             }
@@ -1224,7 +1252,7 @@ fn check_single_target(
             if let Some(prev) = cached_quest_reply.take() {
                 prev
             } else {
-                click_quest_link(client, q_cmd, timeout)
+                click_quest_link(client, obj_id, q_cmd, timeout)
             }
         })();
         match q_res {
@@ -1234,7 +1262,12 @@ fn check_single_target(
     }
 }
 
-fn click_quest_link(client: &mut C4WireClient, q_cmd: &str, timeout: Duration) -> Result<(), String> {
+fn click_quest_link(
+    client: &mut C4WireClient,
+    expected_obj_id: i32,
+    q_cmd: &str,
+    timeout: Duration,
+) -> Result<(), String> {
     let seq_q = client.next_seq();
     client.bypass(q_cmd)?;
     let pkt = client
@@ -1242,11 +1275,18 @@ fn click_quest_link(client: &mut C4WireClient, q_cmd: &str, timeout: Duration) -
         .map_err(|_| format!("quest_link_no_0x0f({q_cmd})"))?;
     let q_html = decode_npc_html_message(&pkt.body)
         .map_err(|e| format!("quest_html_decode({q_cmd}):{e:?}"))?;
+    // `npc_dialog::send_npc_html` always appends `ActionFailed (0x25)`.
     let _ = client.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
         p.opcode == Some(0x25)
     });
-    if !q_html.html.to_ascii_lowercase().contains("<html") {
-        return Err(format!("quest_reply_invalid_html({q_cmd})"));
+    if q_html.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "quest_reply_wrong_obj({q_cmd}: {} != {expected_obj_id})",
+            q_html.npc_object_id
+        ));
+    }
+    if html_is_stub(&q_html.html) {
+        return Err(format!("quest_reply_stub({q_cmd})"));
     }
     Ok(())
 }
@@ -1551,7 +1591,9 @@ mod tests {
         ms.extend_from_slice(&1i32.to_le_bytes()); // finished
         ms.extend_from_slice(&40i32.to_le_bytes()); // pageSize
         ms.extend_from_slice(&15i32.to_le_bytes()); // entryCount
+        ms.extend_from_slice(&vec![0u8; 15 * 23]);
         assert_eq!(decode_multisell_list_count(&ms), Ok(15));
+        assert!(decode_multisell_list_count(&ms[..21]).is_err());
         assert!(decode_multisell_list_count(&ms[..10]).is_err());
     }
 

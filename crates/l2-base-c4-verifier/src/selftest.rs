@@ -955,12 +955,17 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                 audit.missing_lean_targets
             ));
         }
-        if audit.total_non_pass + audit.promoted_matrix_entries.len() != RULE_COVERAGE_MATRIX.len() {
+        if audit.total_non_pass
+            + audit.promoted_matrix_entries.len()
+            + audit.failed_matrix_entries.len()
+            != RULE_COVERAGE_MATRIX.len()
+        {
             return Err(format!(
-                "expected {} matrix entries to match {} non-pass + {} promoted rules",
+                "expected {} matrix entries to match {} non-pass + {} promoted + {} failed rules",
                 RULE_COVERAGE_MATRIX.len(),
                 audit.total_non_pass,
-                audit.promoted_matrix_entries.len()
+                audit.promoted_matrix_entries.len(),
+                audit.failed_matrix_entries.len()
             ));
         }
         // Positive promotion control: moving one unsupported rule to passed_rules MUST stay ok.
@@ -974,6 +979,22 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             {
                 return Err(format!(
                     "promotion positive control failed for '{moved}': {prom_res:?}"
+                ));
+            }
+            // Fail transition control: moving a matrix rule to failed_rules MUST classify it explicitly.
+            let mut failed_rule = promoted.clone();
+            failed_rule.passed_rules.retain(|r| r != &moved);
+            failed_rule.failed_rules.push(moved.clone());
+            let fail_res = check_rule_coverage_with_root(&failed_rule, repo_root);
+            if !fail_res.ok
+                || !fail_res.failed_matrix_entries.contains(&moved)
+                || fail_res.total_non_pass
+                    + fail_res.promoted_matrix_entries.len()
+                    + fail_res.failed_matrix_entries.len()
+                    != RULE_COVERAGE_MATRIX.len()
+            {
+                return Err(format!(
+                    "fail-transition control failed for '{moved}': {fail_res:?}"
                 ));
             }
             // Negative control 2: removing a matrix rule from both unsupported and passed MUST flag stale.
@@ -1036,6 +1057,9 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
              pub fn wired_via_stat_free() -> i32 { 14 }\n\
              pub fn wired_via_stat_method() -> i32 { 15 }\n\
              pub fn wired_via_reexport() -> i32 { 16 }\n\
+             pub fn wired_via_multiline_alias() -> i32 { 20 }\n\
+             pub fn dead_type_collision_kappa() -> i32 { 21 }\n\
+             pub fn local_var_collision_lambda() -> i32 { 22 }\n\
              pub fn unwired_beta() -> i32 { 2 }\n\
              pub fn test_only_gamma() -> i32 { 3 }\n\
              pub fn comment_only_delta() -> i32 { 4 }\n\
@@ -1065,10 +1089,22 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
 
         fs::write(
             stat_dir.join("lib.rs"),
-            "pub fn stat_entry() -> i32 { l2_c4_rules_core::wired_via_stat_free() }\n\
+            "use l2_c4_rules_core::{\n\
+               wired_via_multiline_alias as ml_alias,\n\
+             };\n\
+             pub fn stat_entry() -> i32 {\n\
+               let local_var_collision_lambda = 42;\n\
+               let _ = local_var_collision_lambda;\n\
+               l2_c4_rules_core::wired_via_stat_free() + ml_alias()\n\
+             }\n\
              pub struct StatCalc;\n\
              impl StatCalc {\n\
                pub fn compute(&self) -> i32 { l2_c4_rules_core::wired_via_stat_method() }\n\
+               pub fn run(&self) -> i32 { 0 }\n\
+             }\n\
+             pub struct DeadCalc;\n\
+             impl DeadCalc {\n\
+               pub fn run(&self) -> i32 { l2_c4_rules_core::dead_type_collision_kappa() }\n\
              }\n",
         )
         .map_err(|e| e.to_string())?;
@@ -1111,6 +1147,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                let _ = l2_stat_core::stat_entry();\n\
                let c = StatCalc;\n\
                let _ = c.compute();\n\
+               let _ = c.run();\n\
                let _ = l2_cold_world_core::wired_via_reexport();\n\
              }\n\
              fn call_unrelated_same_name() { let _ = l2_cold_world_core::clamp_pet_recovery_percent(); }\n\
@@ -1179,9 +1216,9 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected ok=false with no scan error, got {res:?}"));
         }
         let unwired_names: Vec<&str> = res.unwired.iter().map(|u| u.name.as_str()).collect();
-        if res.wired_count != 6 || res.total_pub_fns != 17 {
+        if res.wired_count != 7 || res.total_pub_fns != 20 {
             return Err(format!(
-                "expected 6/17 wired (direct, alias, internal helper, stat free, stat method, reexport), got {res:?}"
+                "expected 7/20 wired (direct, alias, internal helper, stat free, stat method, reexport, multiline alias), got {res:?}"
             ));
         }
         for expected in [
@@ -1195,6 +1232,8 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             "dead_island_helper",
             "bot_crate_only_theta",
             "conf_only_iota",
+            "dead_type_collision_kappa",
+            "local_var_collision_lambda",
             "kept_any_test_fn",
         ] {
             if !unwired_names.contains(&expected) {
@@ -1211,6 +1250,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             "wired_via_stat_free",
             "wired_via_stat_method",
             "wired_via_reexport",
+            "wired_via_multiline_alias",
         ] {
             if unwired_names.contains(&forbidden) {
                 return Err(format!("unexpected fn '{forbidden}' in unwired list: {unwired_names:?}"));
@@ -1282,6 +1322,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             duplicate_matrix_entries: vec![],
             stale_matrix_entries: vec![],
             promoted_matrix_entries: vec![],
+            failed_matrix_entries: vec![],
             missing_lean_targets: vec![],
             by_pillar: std::collections::BTreeMap::new(),
         };

@@ -2314,45 +2314,66 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     let rf = p.join(&gludio_file);
                     rf.is_file() && rf.metadata().is_ok_and(|m| m.len() > 0)
                 });
-                let gludio_geo_loaded = geo_dir.as_deref().is_some_and(|p| {
+                // Validates on-disk `.l2j` region framing strictly (note: does not probe the
+                // server's private in-memory `GeodataWorld` directly — live barrier check below
+                // exercises dynamic castle door 19210001).
+                let gludio_region_file_valid = geo_dir.as_deref().is_some_and(|p| {
                     let rf = p.join(&gludio_file);
-                    fs::read(rf).is_ok_and(|bytes| {
-                        let mut index = vec![0i32; 256 * 256];
-                        let mut offset = 0usize;
-                        let mut block = 0usize;
-                        while offset < bytes.len() && block < 256 * 256 {
-                            index[block] = i32::try_from(offset).unwrap_or(i32::MAX);
-                            let kind = bytes[offset];
-                            offset += 1;
-                            match kind {
-                                0 => offset += 2,
-                                1 => offset += 128,
-                                2 => {
-                                    for _ in 0..64 {
-                                        let Some(&layers) = bytes.get(offset) else {
-                                            break;
-                                        };
-                                        offset += 1 + usize::from(layers) * 2;
-                                    }
-                                }
-                                _ => break,
-                            }
-                            block += 1;
-                        }
-                        if block != 256 * 256 {
+                    let Ok(bytes) = fs::read(rf) else {
+                        return false;
+                    };
+                    let mut index = vec![0i32; 256 * 256];
+                    let mut offset = 0usize;
+                    for slot in &mut index {
+                        let Ok(off_i32) = i32::try_from(offset) else {
                             return false;
+                        };
+                        let Some(&kind) = bytes.get(offset) else {
+                            return false;
+                        };
+                        *slot = off_i32;
+                        offset += 1;
+                        match kind {
+                            0 => {
+                                offset = match offset.checked_add(2) {
+                                    Some(n) if n <= bytes.len() => n,
+                                    _ => return false,
+                                };
+                            }
+                            1 => {
+                                offset = match offset.checked_add(128) {
+                                    Some(n) if n <= bytes.len() => n,
+                                    _ => return false,
+                                };
+                            }
+                            2 => {
+                                for _ in 0..64 {
+                                    let Some(&layers) = bytes.get(offset) else {
+                                        return false;
+                                    };
+                                    let step = 1usize.saturating_add(usize::from(layers) * 2);
+                                    offset = match offset.checked_add(step) {
+                                        Some(n) if n <= bytes.len() => n,
+                                        _ => return false,
+                                    };
+                                }
+                            }
+                            _ => return false,
                         }
-                        let mut gw = GeodataWorld::new();
-                        gw.register_region(gludio_rx, gludio_ry, index, bytes).is_ok()
-                            && gw.has_loaded_region(
-                                GLUDIO_CASTLE_DOOR_SPOT.0,
-                                GLUDIO_CASTLE_DOOR_SPOT.1,
-                            )
-                    })
+                    }
+                    if offset != bytes.len() {
+                        return false;
+                    }
+                    let mut gw = GeodataWorld::new();
+                    gw.register_region(gludio_rx, gludio_ry, index, bytes).is_ok()
+                        && gw.has_loaded_region(
+                            GLUDIO_CASTLE_DOOR_SPOT.0,
+                            GLUDIO_CASTLE_DOOR_SPOT.1,
+                        )
                 });
-                if !has_geodata || !has_gludio_region || !gludio_geo_loaded || !door_seen {
+                if !has_geodata || !has_gludio_region || !gludio_region_file_valid || !door_seen {
                     return Err(format!(
-                        "geodata.los not verified live: geodata_files_present={has_geodata}, region_{gludio_file}={has_gludio_region}, region_loaded={gludio_geo_loaded}, door_{GLUDIO_CASTLE_DOOR_ID}_0x4c={door_seen}, door_open={door_open:?} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
+                        "geodata.los not verified live: geodata_files_present={has_geodata}, region_{gludio_file}={has_gludio_region}, region_file_valid={gludio_region_file_valid}, door_{GLUDIO_CASTLE_DOOR_ID}_0x4c={door_seen}, door_open={door_open:?} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
                     ));
                 }
                 if door_open != Some(false) {
