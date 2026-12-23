@@ -576,6 +576,7 @@ dependencies = [
  "l2-hot-world-core",
  "l2-quest-core",
  "l2-stat-core",
+ "l2-world-data",
  "rusqlite",
  "serde",
  "serde_json",
