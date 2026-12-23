@@ -528,6 +528,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                         advisory_ok: false,
                         advisory_failures: 1,
                         failed_rules: vec!["x.bad".to_string()],
+                        passed_rules: Vec::new(),
                         unsupported_count: 0,
                         not_executed_count: 0,
                         unsupported_rules: Vec::new(),
@@ -954,14 +955,59 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                 audit.missing_lean_targets
             ));
         }
-        if audit.total_non_pass != RULE_COVERAGE_MATRIX.len() {
+        if audit.total_non_pass
+            + audit.promoted_matrix_entries.len()
+            + audit.failed_matrix_entries.len()
+            != RULE_COVERAGE_MATRIX.len()
+        {
             return Err(format!(
-                "expected {} matrix entries to match {} non-pass rules",
+                "expected {} matrix entries to match {} non-pass + {} promoted + {} failed rules",
                 RULE_COVERAGE_MATRIX.len(),
-                audit.total_non_pass
+                audit.total_non_pass,
+                audit.promoted_matrix_entries.len(),
+                audit.failed_matrix_entries.len()
             ));
         }
-        // Negative control: adding an unknown unsupported rule MUST fail coverage check.
+        // Positive promotion control: moving one unsupported rule to passed_rules MUST stay ok.
+        let mut promoted = conf.clone();
+        if let Some(moved) = promoted.unsupported_rules.pop() {
+            promoted.passed_rules.push(moved.clone());
+            let prom_res = check_rule_coverage_with_root(&promoted, repo_root);
+            if !prom_res.ok
+                || !prom_res.promoted_matrix_entries.contains(&moved)
+                || !prom_res.stale_matrix_entries.is_empty()
+            {
+                return Err(format!(
+                    "promotion positive control failed for '{moved}': {prom_res:?}"
+                ));
+            }
+            // Fail transition control: moving a matrix rule to failed_rules MUST classify it explicitly.
+            let mut failed_rule = promoted.clone();
+            failed_rule.passed_rules.retain(|r| r != &moved);
+            failed_rule.failed_rules.push(moved.clone());
+            let fail_res = check_rule_coverage_with_root(&failed_rule, repo_root);
+            if !fail_res.ok
+                || !fail_res.failed_matrix_entries.contains(&moved)
+                || fail_res.total_non_pass
+                    + fail_res.promoted_matrix_entries.len()
+                    + fail_res.failed_matrix_entries.len()
+                    != RULE_COVERAGE_MATRIX.len()
+            {
+                return Err(format!(
+                    "fail-transition control failed for '{moved}': {fail_res:?}"
+                ));
+            }
+            // Negative control 2: removing a matrix rule from both unsupported and passed MUST flag stale.
+            let mut missing = promoted;
+            missing.passed_rules.retain(|r| r != &moved);
+            let stale_res = check_rule_coverage_with_root(&missing, repo_root);
+            if stale_res.ok || !stale_res.stale_matrix_entries.contains(&moved) {
+                return Err(format!(
+                    "stale negative control failed for '{moved}': {stale_res:?}"
+                ));
+            }
+        }
+        // Negative control 1: adding an unknown unsupported rule MUST fail coverage check.
         let mut fake = conf;
         fake.unsupported_rules.push("synthetic.uncovered.rule".to_string());
         let neg = check_rule_coverage_with_root(&fake, repo_root);
@@ -993,21 +1039,37 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         let _guard = TempDirGuard(base.clone());
 
         let rules_dir = base.join("crates/l2-c4-rules-core/src");
+        let stat_dir = base.join("crates/l2-stat-core/src");
+        let cold_dir = base.join("crates/l2-cold-world-core/src");
+        let bot_crate_dir = base.join("crates/l2-bot-ai-core/src");
+        let conf_dir = base.join("crates/l2-c4-conformance/src");
         let server_dir = base.join("crates/l2-server/src");
         let bots_dir = server_dir.join("game_server/bots");
-        fs::create_dir_all(&rules_dir).map_err(|e| e.to_string())?;
-        fs::create_dir_all(&bots_dir).map_err(|e| e.to_string())?;
+        for d in [&rules_dir, &stat_dir, &cold_dir, &bot_crate_dir, &conf_dir, &bots_dir] {
+            fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
 
         fs::write(
             rules_dir.join("lib.rs"),
             "pub fn wired_alpha() -> i32 { 1 }\n\
              pub fn wired_imported_alias() -> i32 { 12 }\n\
+             pub fn wired_internal_helper() -> i32 { 13 }\n\
+             pub fn wired_via_stat_free() -> i32 { 14 }\n\
+             pub fn wired_via_stat_method() -> i32 { 15 }\n\
+             pub fn wired_via_reexport() -> i32 { 16 }\n\
+             pub fn wired_via_multiline_alias() -> i32 { 20 }\n\
+             pub fn dead_type_collision_kappa() -> i32 { 21 }\n\
+             pub fn local_var_collision_lambda() -> i32 { 22 }\n\
              pub fn unwired_beta() -> i32 { 2 }\n\
              pub fn test_only_gamma() -> i32 { 3 }\n\
              pub fn comment_only_delta() -> i32 { 4 }\n\
              pub fn bot_only_epsilon() -> i32 { 5 }\n\
              pub fn clamp_pet_recovery_percent() -> i32 { 6 }\n\
              pub fn unused_import_eta() -> i32 { 7 }\n\
+             pub fn dead_island_pub() -> i32 { dead_island_helper() }\n\
+             pub fn dead_island_helper() -> i32 { 17 }\n\
+             pub fn bot_crate_only_theta() -> i32 { 18 }\n\
+             pub fn conf_only_iota() -> i32 { 19 }\n\
              pub struct Foo;\n\
              impl Foo {\n\
                pub fn as_str(&self) -> &'static str { \"x\" }\n\
@@ -1026,6 +1088,47 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
         .map_err(|e| e.to_string())?;
 
         fs::write(
+            stat_dir.join("lib.rs"),
+            "use l2_c4_rules_core::{\n\
+               wired_via_multiline_alias as ml_alias,\n\
+             };\n\
+             pub fn stat_entry() -> i32 {\n\
+               let local_var_collision_lambda = 42;\n\
+               let _ = local_var_collision_lambda;\n\
+               l2_c4_rules_core::wired_via_stat_free() + ml_alias()\n\
+             }\n\
+             pub struct StatCalc;\n\
+             impl StatCalc {\n\
+               pub fn compute(&self) -> i32 { l2_c4_rules_core::wired_via_stat_method() }\n\
+               pub fn run(&self) -> i32 { 0 }\n\
+             }\n\
+             pub struct DeadCalc;\n\
+             impl DeadCalc {\n\
+               pub fn run(&self) -> i32 { l2_c4_rules_core::dead_type_collision_kappa() }\n\
+             }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            cold_dir.join("lib.rs"),
+            "pub use l2_c4_rules_core::wired_via_reexport;\n\
+             pub fn clamp_pet_recovery_percent() -> i32 { 99 }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            bot_crate_dir.join("lib.rs"),
+            "pub fn bot_core_fn() -> i32 { l2_c4_rules_core::bot_crate_only_theta() }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
+            conf_dir.join("lib.rs"),
+            "pub fn conf_fn() -> i32 { l2_c4_rules_core::conf_only_iota() }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        fs::write(
             bots_dir.join("bot_visibility.rs"),
             "pub fn bot_check() { let _ = l2_c4_rules_core::bot_only_epsilon(); }\n",
         )
@@ -1037,8 +1140,17 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
                wired_imported_alias as my_alias,\n\
                unused_import_eta,\n\
              };\n\
-             fn call_it() { let _ = l2_c4_rules_core::wired_alpha(); let _ = my_alias(); }\n\
-             fn wrong_crate() { let _ = l2_cold_world_core::resurrect::clamp_pet_recovery_percent(); }\n\
+             use l2_stat_core::StatCalc;\n\
+             fn call_it() {\n\
+               let _ = l2_c4_rules_core::wired_alpha();\n\
+               let _ = my_alias();\n\
+               let _ = l2_stat_core::stat_entry();\n\
+               let c = StatCalc;\n\
+               let _ = c.compute();\n\
+               let _ = c.run();\n\
+               let _ = l2_cold_world_core::wired_via_reexport();\n\
+             }\n\
+             fn call_unrelated_same_name() { let _ = l2_cold_world_core::clamp_pet_recovery_percent(); }\n\
              // l2_c4_rules_core::comment_only_delta()\n\
              fn msg() -> &'static str { \"l2_c4_rules_core::comment_only_delta\" }\n\
              fn raw_bytes() -> &'static [u8] { br#\"l2_c4_rules_core::comment_only_delta\"# }\n\
@@ -1047,6 +1159,18 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
              mod tests {\n\
                fn use_test_only() { let _ = l2_c4_rules_core::test_only_gamma(); }\n\
              }\n",
+        )
+        .map_err(|e| e.to_string())?;
+
+        // Wire `wired_internal_helper` from `wired_alpha` inside l2-c4-rules-core.
+        fs::write(
+            rules_dir.join("lib.rs"),
+            fs::read_to_string(rules_dir.join("lib.rs"))
+                .map_err(|e| e.to_string())?
+                .replace(
+                    "pub fn wired_alpha() -> i32 { 1 }",
+                    "pub fn wired_alpha() -> i32 { wired_internal_helper() }",
+                ),
         )
         .map_err(|e| e.to_string())?;
 
@@ -1092,8 +1216,10 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected ok=false with no scan error, got {res:?}"));
         }
         let unwired_names: Vec<&str> = res.unwired.iter().map(|u| u.name.as_str()).collect();
-        if res.wired_count != 2 || res.total_pub_fns != 9 {
-            return Err(format!("expected 2/9 wired (qualified + aliased import; excluded wrong-crate, unused import, bots, impl, cfg(all)), got {res:?}"));
+        if res.wired_count != 7 || res.total_pub_fns != 20 {
+            return Err(format!(
+                "expected 7/20 wired (direct, alias, internal helper, stat free, stat method, reexport, multiline alias), got {res:?}"
+            ));
         }
         for expected in [
             "unwired_beta",
@@ -1102,19 +1228,49 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             "bot_only_epsilon",
             "clamp_pet_recovery_percent",
             "unused_import_eta",
+            "dead_island_pub",
+            "dead_island_helper",
+            "bot_crate_only_theta",
+            "conf_only_iota",
+            "dead_type_collision_kappa",
+            "local_var_collision_lambda",
             "kept_any_test_fn",
         ] {
             if !unwired_names.contains(&expected) {
                 return Err(format!("missing expected unwired fn '{expected}' in {unwired_names:?}"));
             }
         }
-        if unwired_names.contains(&"ignored_test_fn")
-            || unwired_names.contains(&"ignored_all_test_fn")
-            || unwired_names.contains(&"as_str")
-            || unwired_names.contains(&"wired_alpha")
-            || unwired_names.contains(&"wired_imported_alias")
-        {
-            return Err(format!("unexpected fn in unwired list: {unwired_names:?}"));
+        for forbidden in [
+            "ignored_test_fn",
+            "ignored_all_test_fn",
+            "as_str",
+            "wired_alpha",
+            "wired_imported_alias",
+            "wired_internal_helper",
+            "wired_via_stat_free",
+            "wired_via_stat_method",
+            "wired_via_reexport",
+            "wired_via_multiline_alias",
+        ] {
+            if unwired_names.contains(&forbidden) {
+                return Err(format!("unexpected fn '{forbidden}' in unwired list: {unwired_names:?}"));
+            }
+        }
+        // Also verify geodata env helper positive/negative controls on a temp dir.
+        let geo_root = base.join("geo_data");
+        let geo_dir = geo_root.join("Geodata");
+        fs::create_dir_all(&geo_dir).map_err(|e| e.to_string())?;
+        if crate::oracles::oracle_env_with_geodata(&geo_root).contains_key("L2NODE_GEODATA_DIR") {
+            return Err("empty Geodata dir must not set L2NODE_GEODATA_DIR".to_string());
+        }
+        fs::write(geo_dir.join("99_99.l2j"), [1u8; 4]).map_err(|e| e.to_string())?;
+        if crate::oracles::oracle_env_with_geodata(&geo_root).contains_key("L2NODE_GEODATA_DIR") {
+            return Err("out-of-range 99_99.l2j must not set L2NODE_GEODATA_DIR".to_string());
+        }
+        fs::write(geo_dir.join("19_21.l2j"), [1u8; 4]).map_err(|e| e.to_string())?;
+        let env_geo = crate::oracles::oracle_env_with_geodata(&geo_root);
+        if env_geo.get("L2NODE_GEODATA_DIR").map(String::as_str) != geo_dir.to_str() {
+            return Err(format!("valid 19_21.l2j should set L2NODE_GEODATA_DIR={geo_dir:?}, got {env_geo:?}"));
         }
         Ok(())
     })?;
@@ -1165,6 +1321,8 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             uncovered_rules: vec![],
             duplicate_matrix_entries: vec![],
             stale_matrix_entries: vec![],
+            promoted_matrix_entries: vec![],
+            failed_matrix_entries: vec![],
             missing_lean_targets: vec![],
             by_pillar: std::collections::BTreeMap::new(),
         };

@@ -80,6 +80,8 @@ pub struct ConformanceReportResult {
     pub advisory_ok: bool,
     pub advisory_failures: i64,
     pub failed_rules: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passed_rules: Vec<String>,
     pub unsupported_count: i64,
     pub not_executed_count: i64,
     pub unsupported_rules: Vec<String>,
@@ -378,6 +380,7 @@ pub fn parse_conformance_report(
     let mut seen_ids = HashSet::new();
     let mut dup_ids = HashSet::new();
     let mut failed_rules = Vec::new();
+    let mut passed_rules = Vec::new();
     let mut unsupported_rules = Vec::new();
     let mut not_executed_rules = Vec::new();
     let mut pass = 0i64;
@@ -408,7 +411,10 @@ pub fn parse_conformance_report(
             continue;
         }
         match rule.get("status").and_then(Value::as_str) {
-            Some("pass") => pass += 1,
+            Some("pass") => {
+                pass += 1;
+                passed_rules.push(id.to_string());
+            }
             Some("fail") => {
                 fail += 1;
                 failed_rules.push(id.to_string());
@@ -435,6 +441,7 @@ pub fn parse_conformance_report(
     }
 
     failed_rules.sort();
+    passed_rules.sort();
     unsupported_rules.sort();
     not_executed_rules.sort();
 
@@ -587,6 +594,7 @@ pub fn parse_conformance_report(
         advisory_ok: fail == 0,
         advisory_failures: fail,
         failed_rules,
+        passed_rules,
         unsupported_count,
         not_executed_count,
         unsupported_rules,
