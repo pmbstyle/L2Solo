@@ -178,6 +178,7 @@ async function craft(session, crafterId, recipeId, random = Math.random, order =
     const template = productTemplate(recipe);
     if (!consumed || !template) return fail();
     const unitPrice = Number(entry.price), price = unitPrice * batches;
+    if (order.expectedPrice != null && Number(order.expectedPrice) !== unitPrice) return fail();
     if (!Number.isSafeInteger(price) || price < 0 || Number(customer.backpack.fetchTotalAdena?.() || 0) < price) return fail();
 
     const product = {

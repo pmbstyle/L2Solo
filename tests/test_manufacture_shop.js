@@ -80,6 +80,63 @@ const originalUser = World.user;
 const originalOpen = ManufactureShop.open;
 const originalBotSessions = BotManager.sessions;
 
+async function checkConfirmedFees(persisted) {
+    // The third word is the fee the customer confirmed, even for a free attempt.
+    const before = persisted.length;
+    const smith = actor(110, [item(40, 57, 50)], { storeType: 5, mp: 100 });
+    const buyer = actor(210, [item(41, 1864, 4), item(42, 1869, 2), item(43, 57, 1000)]);
+    const smithSession = session(smith);
+    const buyerSession = session(buyer);
+    World.user = { sessions: [smithSession, buyerSession] };
+    const offer = { recipeId: 1, price: 100 };
+    ManufactureShop.shop(smith).entries = [offer];
+    const order = Buffer.alloc(13);
+    order[0] = 0xb6;
+    order.writeInt32LE(110, 1);
+    order.writeInt32LE(1, 5);
+    for (const fee of [99, 101, -1, 0]) {
+        order.writeInt32LE(fee, 9);
+        assert.strictEqual(await recipeShopMakeItem(buyerSession, order), false);
+        assert.strictEqual(buyerSession.packets.at(-2)[0], 0xda);
+        assert.strictEqual(buyerSession.packets.at(-2).readInt32LE(17), 0);
+        assert.strictEqual(buyerSession.packets.at(-1)[0], 0x25);
+        assert.strictEqual(smith.fetchMp(), 100);
+        assert.deepStrictEqual(buyer.backpack.fetchItems().map(row => row.fetchAmount()), [4, 2, 1000]);
+        assert.strictEqual(persisted.length, before);
+    }
+    order.writeInt32LE(100, 9);
+    const persist = Database.craftForCustomer;
+    let reachedTransaction = false;
+    try {
+        Database.craftForCustomer = async (_smith, _buyer, exchange) => {
+            reachedTransaction = true;
+            offer.price = 101;
+            exchange.validate();
+            return persist(_smith, _buyer, exchange);
+        };
+        assert.strictEqual(await recipeShopMakeItem(buyerSession, order), false);
+        assert.strictEqual(smith.fetchMp(), 100);
+        assert.strictEqual(reachedTransaction, true);
+        assert.strictEqual(persisted.length, before, 'Recheck the listing in the transaction');
+    } finally {
+        Database.craftForCustomer = persist;
+    }
+    offer.price = 100;
+    assert.strictEqual(await recipeShopMakeItem(buyerSession, order), true);
+    assert.strictEqual(persisted.at(-1).price, 100);
+    assert.strictEqual(smith.fetchMp(), 70);
+
+    const guest = session(actor(211, [item(44, 1864, 4), item(45, 1869, 2)]));
+    World.user.sessions.push(guest);
+    offer.price = 0;
+    order.writeInt32LE(0, 9);
+    assert.strictEqual(await recipeShopMakeItem(guest, order), true, 'A free recipe accepts a confirmed zero');
+    assert.strictEqual(persisted.at(-1).price, 0);
+    assert.strictEqual(smith.fetchMp(), 40);
+    assert.strictEqual(smith.backpack.fetchTotalAdena(), 150);
+    assert.strictEqual(guest.actor.backpack.fetchTotalAdena(), 0);
+}
+
 async function run() {
     DataCache.items = [
         { selfId: 17, template: { name: 'Wooden Arrow' }, etc: { stackable: true } },
@@ -99,8 +156,8 @@ async function run() {
         return Promise.resolve({
             sources: exchange.materials.map((material) => ({ id: material.id, amount: 0 })),
             product: exchange.product ? { id: 1017, amount: exchange.product.amount } : null,
-            customerAdena: { id: 12, amount: 900 },
-            crafterAdena: { id: 30, amount: 150 }
+            customerAdena: exchange.price ? { id: 12, amount: 900 } : null,
+            crafterAdena: exchange.price ? { id: 30, amount: 150 } : null
         });
     };
 
@@ -129,6 +186,7 @@ async function run() {
     assert.strictEqual(stationCrafter.fetchMp(), 1, 'A public craft station must retain its MP after a customer order');
     assert.strictEqual(persisted.at(-1).crafterMp, 1, 'A public craft station must persist unchanged MP for the order');
 
+    World.user = { sessions: [crafterSession, customerSession] };
     const packet = Buffer.alloc(13);
     packet[0] = 0xb6;
     packet.writeInt32LE(100, 1);
@@ -172,6 +230,7 @@ async function run() {
     BasicAction(actionSession, actionActor, { actionId: 51 });
     assert.deepStrictEqual(opened, ['dwarven', 'common'], 'C4 Actions must dispatch Dwarven and General Manufacture to their matching shops');
 
+    await checkConfirmedFees(persisted);
     console.log('Manufacture shop checks passed');
 }
 
