@@ -216,7 +216,7 @@ pub(super) fn on_player_died(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<l2_cold_world_core::death::DeathPenaltyOutcome> {
-    let ch_before = super::progression::load_actor_record_for_refresh(
+    let mut ch_before = super::progression::load_actor_record_for_refresh(
         store,
         state,
         conn_id,
@@ -225,6 +225,11 @@ pub(super) fn on_player_died(
     let char_id = ch_before.id;
     let epoch_ms = state.epoch_now_ms();
     super::fishing::on_player_died(state, conn_id, outbound);
+    if let Some((kx, ky, kz)) = super::vehicles::on_player_died(store, state, conn_id, outbound) {
+        ch_before.loc_x = kx;
+        ch_before.loc_y = ky;
+        ch_before.loc_z = kz;
+    }
     super::rift::on_player_died(state, char_id);
     super::summon::force_dismount_if_mounted(state, conn_id, outbound);
 

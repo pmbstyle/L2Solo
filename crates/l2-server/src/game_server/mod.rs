@@ -102,6 +102,7 @@ mod summon;
 mod teleport;
 mod timefmt;
 mod toggle_skills;
+mod vehicles;
 mod warehouse;
 mod world_time;
 
@@ -1182,6 +1183,47 @@ impl GameRuntime {
             GameRequest::TrashItem { id, count } => {
                 self.on_trash_item(state, conn_id, id, count, outbound);
             }
+            GameRequest::GetOnVehicle {
+                vehicle_id,
+                loc_x,
+                loc_y,
+                loc_z,
+            } => {
+                self.on_get_on_vehicle(state, conn_id, vehicle_id, loc_x, loc_y, loc_z, outbound);
+            }
+            GameRequest::MoveToLocationInVehicle {
+                vehicle_id,
+                dst_x,
+                dst_y,
+                dst_z,
+                orig_x,
+                orig_y,
+                orig_z,
+            } => {
+                self.on_move_to_location_in_vehicle(
+                    state, conn_id, vehicle_id, dst_x, dst_y, dst_z, orig_x, orig_y, orig_z,
+                    outbound,
+                );
+            }
+            GameRequest::GetOffVehicle {
+                vehicle_id,
+                loc_x,
+                loc_y,
+                loc_z,
+            } => {
+                self.on_get_off_vehicle(state, conn_id, vehicle_id, loc_x, loc_y, loc_z, outbound);
+            }
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id,
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            } => {
+                self.on_cannot_move_anymore_in_vehicle(
+                    state, conn_id, vehicle_id, loc_x, loc_y, loc_z, head, outbound,
+                );
+            }
             GameRequest::FriendInvite { name } => {
                 self.on_friend_invite(state, conn_id, &name, outbound);
             }
@@ -1489,6 +1531,10 @@ impl GameRuntime {
         let mut to_commit: Vec<(i64, i32, i32, i32, i32)> = Vec::new();
         let mut arrived_water_sync: Vec<(u64, i32, i32, i32)> = Vec::new();
         for (char_id, head) in online_chars {
+            // Never persist mid-ocean coordinates for passengers aboard a runtime-only boat.
+            if state.sim.vehicles.boat_id_for_char(char_id) != 0 {
+                continue;
+            }
             let entity_id = char_id as u32;
             let Some(snap) = state.hot_world.get_entity(entity_id) else {
                 continue;
@@ -1596,6 +1642,7 @@ impl GameRuntime {
         trade::tick_trades(&mut state, now_ms, &mut outbound);
         arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
         fishing::tick_fishing(&mut state, now_ms, &mut outbound);
+        any_moved |= vehicles::tick_vehicles(&self.world_data, &self.store, &mut state, now_ms, dt_sec, &mut outbound);
         let rift_now_ms = state.epoch_now_ms();
         rift::tick_rift(
             &mut state,

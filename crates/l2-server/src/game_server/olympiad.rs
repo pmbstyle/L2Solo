@@ -1206,6 +1206,7 @@ fn teleport_olympiad_actor(
         .aoi_grid
         .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
         let old_ch_doors: Vec<u32> = state
             .sessions
             .get_mut(&conn_id)
@@ -1256,12 +1257,22 @@ fn start_match(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let (Some(ret_a), Some(ret_b)) = (
+    let (Some(mut ret_a), Some(mut ret_b)) = (
         player_pos_and_head(state, char_a_id),
         player_pos_and_head(state, char_b_id),
     ) else {
         return;
     };
+    if let Some(&ca) = state.char_to_conn.get(&char_a_id) {
+        if let Some((kx, ky, kz)) = super::vehicles::on_player_teleported(state, ca, outbound) {
+            ret_a = (kx, ky, kz, ret_a.3);
+        }
+    }
+    if let Some(&cb) = state.char_to_conn.get(&char_b_id) {
+        if let Some((kx, ky, kz)) = super::vehicles::on_player_teleported(state, cb, outbound) {
+            ret_b = (kx, ky, kz, ret_b.3);
+        }
+    }
     let cycle = store
         .lock()
         .ok()
@@ -2807,6 +2818,123 @@ mod tests {
         let st = runtime.store.lock().unwrap();
         let hr = st.hero_by_char(h1).unwrap().expect("still hero in standby");
         assert!(hr.stand_by && !hr.abilities_active && hr.weapon_item_id.is_none());
+    }
+
+    #[test]
+    fn olympiad_blocks_queued_boarding_and_detaches_sailing_passenger() {
+        let (_tmp, runtime, mgr_obj, _) = test_runtime("boat_detach");
+        let mut state = runtime.state.lock().unwrap();
+        let a = seed_player(
+            &runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, -96_041.0, 261_133.0, -3_484.0,
+        );
+        let b = seed_player(
+            &runtime, &mut state, 2, "headless_2", "HeadlessChar2", 76, 88, -96_041.0, 261_133.0, -3_484.0,
+        );
+        let outsider = seed_player(
+            &runtime, &mut state, 3, "headless_3", "HeadlessChar3", 76, 88, -96_041.0, 261_133.0, -3_484.0,
+        );
+        let mut out = Vec::new();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 1, 75, true, &mut out).unwrap();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 2, 75, true, &mut out).unwrap();
+        // Move Grand Olympiad Manager near dock so registration passes talk-distance guard.
+        if let Some(npc) = state.npc_world.npcs.get_mut(&mgr_obj) {
+            npc.home_x = -96_041;
+            npc.home_y = 261_133;
+            npc.home_z = -3_484;
+        }
+        let _ = state.hot_world.set_position(mgr_obj, -96_041.0, 261_133.0, -3_484.0);
+        set_talk(&mut state, 1, mgr_obj, GRAND_OLYMPIAD_MANAGER_NPC_ID, "Grand Olympiad Manager");
+        handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "register-nonclassed"], &mut out);
+        assert!(is_queued(&state, a));
+
+        // 1. Queued Noblesse cannot board a docked boat.
+        out.clear();
+        runtime.on_get_on_vehicle(&mut state, 1, super::super::vehicles::BOAT_TI_GLUDIN_ID, 0, 0, 0, &mut out);
+        assert_eq!(action_failed_count(&out), 1, "queued Olympiad player must be rejected from boarding");
+        assert_eq!(state.sim.vehicles.boat_id_for_char(a), 0);
+
+        // Positive control: unqueued outsider can board the same docked boat.
+        out.clear();
+        runtime.on_get_on_vehicle(&mut state, 3, super::super::vehicles::BOAT_TI_GLUDIN_ID, 10, -10, 0, &mut out);
+        assert_eq!(state.sim.vehicles.boat_id_for_char(outsider), super::super::vehicles::BOAT_TI_GLUDIN_ID);
+
+        // 2. Defense-in-depth: if a player with a ticket is already aboard a sailing boat when
+        //    start_match fires, detach them, emit GetOffVehicle (0x5d), save dry-land kick_pos
+        //    as return_a, and ensure subsequent tick_vehicles leaves them inside the stadium.
+        handle_bypass_olympiad(&runtime, &mut state, 1, &["olympiad", "unregister"], &mut out);
+        assert!(!is_queued(&state, a));
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                a,
+                AddItemSpec {
+                    self_id: 1074,
+                    name: "Boat Ticket: Talking Island to Gludin".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        out.clear();
+        runtime.on_get_on_vehicle(&mut state, 1, super::super::vehicles::BOAT_TI_GLUDIN_ID, 25, -15, 0, &mut out);
+        assert_eq!(state.sim.vehicles.boat_id_for_char(a), super::super::vehicles::BOAT_TI_GLUDIN_ID);
+
+        // Advance boat past dock wait and sail westward into mid-ocean.
+        super::super::vehicles::tick_vehicles(&runtime.world_data, &runtime.store, &mut state, 61_000, 0.5, &mut out);
+        for step in 1..=20 {
+            super::super::vehicles::tick_vehicles(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                61_000 + step * 500,
+                0.5,
+                &mut out,
+            );
+        }
+        let sea_snap = state.hot_world.get_entity(a as u32).unwrap();
+        assert!(sea_snap.x < -98_000.0, "expected sailing player westward over ocean, got x={}", sea_snap.x);
+
+        // Queue both fighters directly to exercise start_match even if registration was raced.
+        state.sim.olympiad.non_classed_queue.push(a);
+        state.sim.olympiad.non_classed_queue.push(b);
+        out.clear();
+        tick_olympiad(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            100_000,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert_eq!(state.sim.olympiad.matches.len(), 1);
+        assert_eq!(state.sim.vehicles.boat_id_for_char(a), 0, "Olympiad start_match must detach passenger");
+        let get_off_pkts = find_opcode_payloads(&out, 1, 0x5d);
+        assert_eq!(get_off_pkts.len(), 1, "detached passenger must receive GetOffVehicle (0x5d)");
+        let ret_a = state.sim.olympiad.matches[0].return_a;
+        assert_eq!(
+            (ret_a.0, ret_a.1, ret_a.2),
+            (-96_041, 261_133, -3_484),
+            "return_a must be dry-land TI dock kick_pos, not mid-ocean boat coords"
+        );
+        let (ax, ay, az, _, _, _) = OLYMPIAD_STADIUMS[0];
+        let stad_snap = state.hot_world.get_entity(a as u32).unwrap();
+        assert!((stad_snap.x - ax as f32).abs() < 1.0 && (stad_snap.y - ay as f32).abs() < 1.0 && (stad_snap.z - az as f32).abs() < 1.0);
+
+        // Subsequent boat ticks must NOT pull the Olympiad fighter back over the ocean.
+        out.clear();
+        super::super::vehicles::tick_vehicles(&runtime.world_data, &runtime.store, &mut state, 72_000, 1.0, &mut out);
+        let after_tick = state.hot_world.get_entity(a as u32).unwrap();
+        assert!((after_tick.x - ax as f32).abs() < 1.0 && (after_tick.y - ay as f32).abs() < 1.0, "tick_vehicles moved stadium fighter to ({}, {})", after_tick.x, after_tick.y);
+
+        // Active Olympiad fighter also cannot board even if teleported next to a boat.
+        out.clear();
+        runtime.on_get_on_vehicle(&mut state, 1, super::super::vehicles::BOAT_TI_GLUDIN_ID, 0, 0, 0, &mut out);
+        assert_eq!(action_failed_count(&out), 1, "active Olympiad fighter must be rejected from boarding");
+        assert_eq!(state.sim.vehicles.boat_id_for_char(a), 0);
     }
 
     #[test]

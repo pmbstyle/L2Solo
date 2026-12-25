@@ -72,6 +72,7 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "seven-signs",
     "arena",
     "fisherman",
+    "boat-buy-ticket",
     "rift",
     "olympiad",
     "castle-",
@@ -258,6 +259,8 @@ pub(super) enum BypassCommand {
     BbsFriends,
     AdminGmDuty,
     PetitionGm,
+    BoatBuyTicket,
+    AdminBoat,
     SkillLearn,
     Subclass,
 }
@@ -309,6 +312,8 @@ impl BypassCommand {
         Self::BbsFriends,
         Self::AdminGmDuty,
         Self::PetitionGm,
+        Self::BoatBuyTicket,
+        Self::AdminBoat,
         Self::SkillLearn,
         Self::Subclass,
     ];
@@ -361,6 +366,8 @@ impl BypassCommand {
             "_bbsfriends" => Some(Self::BbsFriends),
             "admin-gm-duty" => Some(Self::AdminGmDuty),
             "petition-gm" => Some(Self::PetitionGm),
+            "boat-buy-ticket" => Some(Self::BoatBuyTicket),
+            "admin-boat" => Some(Self::AdminBoat),
             "skill-learn" => Some(Self::SkillLearn),
             "subclass" => Some(Self::Subclass),
             _ => None,
@@ -416,6 +423,8 @@ impl BypassCommand {
             Self::BbsFriends => "_bbsfriends",
             Self::AdminGmDuty => "admin-gm-duty",
             Self::PetitionGm => "petition-gm",
+            Self::BoatBuyTicket => "boat-buy-ticket",
+            Self::AdminBoat => "admin-boat",
             Self::SkillLearn => "skill-learn",
             Self::Subclass => "subclass",
         }
@@ -471,6 +480,8 @@ impl BypassCommand {
             | Self::BbsFriends => super::client_requests::handle_bypass_bbs,
             Self::AdminGmDuty => super::client_requests::handle_bypass_admin_gm_duty,
             Self::PetitionGm => super::client_requests::handle_bypass_petition_gm,
+            Self::BoatBuyTicket => super::vehicles::handle_bypass_boat_buy_ticket,
+            Self::AdminBoat => super::vehicles::handle_bypass_admin_boat,
             Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
             Self::Subclass => super::subclass::handle_bypass_subclass,
         }
@@ -770,6 +781,10 @@ pub(super) fn on_npc_talk(
     }
 
     if super::fishing::on_npc_talk_fisherman(state, conn_id, npc_object_id, npc_self_id, outbound) {
+        return;
+    }
+
+    if super::vehicles::on_npc_talk_wharf(state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
 
@@ -1563,7 +1578,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 47);
+        assert_eq!(BypassCommand::ALL.len(), 49);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

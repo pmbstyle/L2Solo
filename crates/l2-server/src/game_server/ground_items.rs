@@ -926,6 +926,14 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        if state.sim.vehicles.boat_id_for_char(char_id) != 0 {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.pickup_approach = None;
+            }
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         if already_picking {
             return;
         }

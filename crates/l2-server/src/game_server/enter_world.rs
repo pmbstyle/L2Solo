@@ -544,6 +544,13 @@ impl GameRuntime {
                 outbound,
             );
         }
+        super::vehicles::send_nearby_vehicles_on_enter(
+            state,
+            conn_id,
+            ch.loc_x,
+            ch.loc_y,
+            outbound,
+        );
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
         // Notify online friends that this character entered the world.
         super::interaction::notify_online_friends_presence(

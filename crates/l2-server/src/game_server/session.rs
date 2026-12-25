@@ -47,6 +47,7 @@ pub(super) fn despawn_session_actor(
         super::quests::on_session_removed(state, char_id, outbound);
     }
     super::fishing::cancel_fishing(state, conn_id, "", outbound);
+    super::vehicles::on_session_removed(store, state, conn_id, outbound);
     super::rift::on_session_removed(state, conn_id);
     super::party::on_session_removed(state, conn_id, outbound);
     super::trade::on_session_removed(state, conn_id, outbound);

@@ -1328,6 +1328,11 @@ pub(super) fn refresh_player_after_effect_change(
                 super::stat_sources::expertise_penalty_grade(world_data, ch),
                 weight_penalty,
             ));
+            let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+            let mut ui_pkt = ui_pkt;
+            if boat_id != 0 {
+                super::vehicles::patch_entity_boat_id(&mut ui_pkt, boat_id);
+            }
             user_info_pkt = Some(ui_pkt);
         }
     } else if let Some(s) = state.sessions.get_mut(&conn_id) {

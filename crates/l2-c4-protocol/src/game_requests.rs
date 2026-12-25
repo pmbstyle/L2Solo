@@ -544,6 +544,28 @@ pub enum GameRequest {
     ShowBoard,
     EnchantItem { object_id: i32 },
     TrashItem { id: i32, count: i32 },
+    /// C4 `0x5c` boarding request (17B: opcode + `vehicle_id, loc_x, loc_y, loc_z`).
+    GetOnVehicle { vehicle_id: i32, loc_x: i32, loc_y: i32, loc_z: i32 },
+    /// C4 `0x5c` in-vehicle movement request (29B: opcode + `vehicle_id, dst_x..z, orig_x..z`).
+    MoveToLocationInVehicle {
+        vehicle_id: i32,
+        dst_x: i32,
+        dst_y: i32,
+        dst_z: i32,
+        orig_x: i32,
+        orig_y: i32,
+        orig_z: i32,
+    },
+    /// C4 `0x5d` disembark request (17B: opcode + `vehicle_id, loc_x, loc_y, loc_z`).
+    GetOffVehicle { vehicle_id: i32, loc_x: i32, loc_y: i32, loc_z: i32 },
+    /// C4 `0x5d` stop-in-vehicle request (21B: opcode + `vehicle_id, loc_x, loc_y, loc_z, head`).
+    CannotMoveAnymoreInVehicle {
+        vehicle_id: i32,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+    },
     FriendInvite { name: String },
     AnswerFriendInvite { response: i32 },
     FriendList,
@@ -664,6 +686,10 @@ impl GameRequest {
             Self::ShowBoard => "ShowBoard",
             Self::EnchantItem { .. } => "EnchantItem",
             Self::TrashItem { .. } => "TrashItem",
+            Self::GetOnVehicle { .. } => "GetOnVehicle",
+            Self::MoveToLocationInVehicle { .. } => "MoveToLocationInVehicle",
+            Self::GetOffVehicle { .. } => "GetOffVehicle",
+            Self::CannotMoveAnymoreInVehicle { .. } => "CannotMoveAnymoreInVehicle",
             Self::FriendInvite { .. } => "FriendInvite",
             Self::AnswerFriendInvite { .. } => "AnswerFriendInvite",
             Self::FriendList => "FriendList",
@@ -892,6 +918,48 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             id: r.read_d()?,
             count: r.read_d()?,
         }),
+        0x5c => {
+            if buf.len() >= 29 {
+                Ok(GameRequest::MoveToLocationInVehicle {
+                    vehicle_id: r.read_d()?,
+                    dst_x: r.read_d()?,
+                    dst_y: r.read_d()?,
+                    dst_z: r.read_d()?,
+                    orig_x: r.read_d()?,
+                    orig_y: r.read_d()?,
+                    orig_z: r.read_d()?,
+                })
+            } else {
+                Ok(GameRequest::GetOnVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                })
+            }
+        }
+        0x5d => {
+            // C4 GameServer wire (unpadded or `PacketWriter::finish(false)`):
+            // GetOffVehicle=17B raw / 20B finish(false);
+            // CannotMoveAnymoreInVehicle=21B raw / 24B finish(false) / 32B finish(true).
+            // Never pass `finish(true)` for GetOffVehicle (24B collides with 4-byte-padded stop).
+            if buf.len() >= 21 {
+                Ok(GameRequest::CannotMoveAnymoreInVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                    head: r.read_d()?,
+                })
+            } else {
+                Ok(GameRequest::GetOffVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                })
+            }
+        }
         0x5e => Ok(GameRequest::FriendInvite { name: r.read_s()? }),
         0x5f => Ok(GameRequest::AnswerFriendInvite { response: r.read_d()? }),
         0x60 => Ok(GameRequest::FriendList),
@@ -1349,6 +1417,111 @@ mod tests {
         assert!(decode_game_request(&[0x7f, b'h', 0, 0, 0]).is_err(), "truncated PetitionSubmit");
         assert_eq!(decode_game_request(&[0x80]).unwrap(), GameRequest::PetitionCancel);
         assert_eq!(decode_game_request(&[0x81]).unwrap(), GameRequest::GmList);
+        // Vehicle requests (0x5c/0x5d): length-disjoint GetOn/MoveInVehicle and GetOff/StopInVehicle.
+        let mut get_on = PacketWriter::new(0x5c);
+        get_on.write_d(600_001).write_d(12).write_d(-34).write_d(5);
+        assert_eq!(
+            decode_game_request(&get_on.finish(false)).unwrap(),
+            GameRequest::GetOnVehicle {
+                vehicle_id: 600_001,
+                loc_x: 12,
+                loc_y: -34,
+                loc_z: 5,
+            }
+        );
+        let mut mv_veh = PacketWriter::new(0x5c);
+        mv_veh
+            .write_d(600_001)
+            .write_d(50)
+            .write_d(-60)
+            .write_d(0)
+            .write_d(10)
+            .write_d(-20)
+            .write_d(0);
+        assert_eq!(
+            decode_game_request(&mv_veh.finish(false)).unwrap(),
+            GameRequest::MoveToLocationInVehicle {
+                vehicle_id: 600_001,
+                dst_x: 50,
+                dst_y: -60,
+                dst_z: 0,
+                orig_x: 10,
+                orig_y: -20,
+                orig_z: 0,
+            }
+        );
+        let mut get_off = PacketWriter::new(0x5d);
+        get_off.write_d(600_001).write_d(-95_000).write_d(150_576).write_d(-3_610);
+        assert_eq!(
+            decode_game_request(&get_off.finish(false)).unwrap(),
+            GameRequest::GetOffVehicle {
+                vehicle_id: 600_001,
+                loc_x: -95_000,
+                loc_y: 150_576,
+                loc_z: -3_610,
+            }
+        );
+        let mut raw_get_off = vec![0x5du8];
+        raw_get_off.extend_from_slice(&600_001i32.to_le_bytes());
+        raw_get_off.extend_from_slice(&(-95_000i32).to_le_bytes());
+        raw_get_off.extend_from_slice(&150_576i32.to_le_bytes());
+        raw_get_off.extend_from_slice(&(-3_610i32).to_le_bytes());
+        assert_eq!(raw_get_off.len(), 17);
+        assert_eq!(
+            decode_game_request(&raw_get_off).unwrap(),
+            GameRequest::GetOffVehicle {
+                vehicle_id: 600_001,
+                loc_x: -95_000,
+                loc_y: 150_576,
+                loc_z: -3_610,
+            }
+        );
+        let mut stop_veh_false = PacketWriter::new(0x5d);
+        stop_veh_false.write_d(600_001).write_d(50).write_d(-60).write_d(0).write_d(0);
+        let stop_false_bytes = stop_veh_false.finish(false);
+        assert_eq!(stop_false_bytes.len(), 24);
+        assert_eq!(
+            decode_game_request(&stop_false_bytes).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 0,
+            }
+        );
+        let mut stop_veh = PacketWriter::new(0x5d);
+        stop_veh.write_d(600_001).write_d(50).write_d(-60).write_d(0).write_d(1234);
+        assert_eq!(
+            decode_game_request(&stop_veh.finish(true)).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 1234,
+            }
+        );
+        let mut raw_stop = vec![0x5du8];
+        raw_stop.extend_from_slice(&600_001i32.to_le_bytes());
+        raw_stop.extend_from_slice(&50i32.to_le_bytes());
+        raw_stop.extend_from_slice(&(-60i32).to_le_bytes());
+        raw_stop.extend_from_slice(&0i32.to_le_bytes());
+        raw_stop.extend_from_slice(&1234i32.to_le_bytes());
+        assert_eq!(raw_stop.len(), 21);
+        assert_eq!(
+            decode_game_request(&raw_stop).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 1234,
+            }
+        );
+        assert!(decode_game_request(&[0x5c, 1, 2, 3]).is_err());
+        assert!(decode_game_request(&[0x5d, 1, 2, 3]).is_err());
+
         assert_eq!(
             decode_game_request(&[0x8c, 5, 0, 0, 0, 2, 0, 0, 0]).unwrap(),
             GameRequest::PetWithdrawItem {

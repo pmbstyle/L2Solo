@@ -286,7 +286,12 @@ pub(super) fn refresh_actor_equipment_and_stats(
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
     if send_user_info || view.weight_penalty != prev_weight_penalty {
-        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+        let mut patched_ui = user_info_pkt;
+        if boat_id != 0 {
+            super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
+        }
+        queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
     }
     if broadcast_char_info {
         if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
@@ -518,7 +523,12 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         );
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
     }
-    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+    let mut patched_ui = user_info_pkt;
+    if boat_id != 0 {
+        super::vehicles::patch_entity_boat_id(&mut patched_ui, boat_id);
+    }
+    queue_send(&mut state.sessions, conn_id, &patched_ui, outbound);
     true
 }
 

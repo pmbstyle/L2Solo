@@ -1884,6 +1884,12 @@ fn begin_player_approach(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if state.sim.vehicles.boat_id_for_char(i64::from(player_id)) != 0 {
+        cancel_player_attack_and_approach(state, conn_id);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
