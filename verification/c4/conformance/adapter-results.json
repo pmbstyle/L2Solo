@@ -1586,10 +1586,10 @@
       "executed": 32,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 30,
+      "pass": 31,
       "ruleId": "party.membership_invariants",
-      "supported": 30,
-      "unsupported": 2,
+      "supported": 31,
+      "unsupported": 1,
       "vectors": 32
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7335,
     "fail": 0,
-    "pass": 7209,
+    "pass": 7210,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 295,
-    "supported": 7209,
-    "unsupported": 126,
+    "supported": 7210,
+    "unsupported": 125,
     "vectors": 7442
   },
   "unsupported": [
@@ -3629,12 +3629,6 @@
     },
     {
       "file": "party-state.json",
-      "message": "party.membership_invariants: decline branch is host packet flow (no pure fn)",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "decline-no-roster-change"
-    },
-    {
-      "file": "party-state.json",
       "message": "scenario \"dismiss_0x2d\": not modeled in l2-party-core",
       "ruleId": "party.membership_invariants",
       "vectorId": "dismiss-0x2d-native-extension"
@@ -3785,7 +3779,7 @@
     },
     {
       "file": "seven-signs.json",
-      "message": "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server",
+      "message": "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use",
       "ruleId": "seven_signs.record_item",
       "vectorId": "item-source-audit"
     },

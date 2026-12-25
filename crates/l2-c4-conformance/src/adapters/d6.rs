@@ -2636,7 +2636,7 @@ fn seven_signs_record_item(vector: &Value) -> Outcome {
     };
     if inputs.get("item5707Present").is_some() {
         return Outcome::Unsupported(
-            "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server"
+            "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use"
                 .into(),
         );
     }

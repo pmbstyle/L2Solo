@@ -142,10 +142,10 @@
     },
     "adapter": {
       "handled": 7335,
-      "supported": 7209,
-      "pass": 7209,
+      "supported": 7210,
+      "pass": 7210,
       "fail": 0,
-      "unsupported": 126,
+      "unsupported": 125,
       "rulesWithAdapter": 304,
       "rulesWithAdapterExecution": 295,
       "rulesAllUnsupported": 9
@@ -154,11 +154,11 @@
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7442,
-      "unionPct": 97.58,
-      "adapterSupportedPct": 96.87,
+      "unionPct": 97.59,
+      "adapterSupportedPct": 96.88,
       "adapterHandledPct": 98.56,
-      "unionLower": 7262,
-      "unionUpper": 7262
+      "unionLower": 7263,
+      "unionUpper": 7263
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 253,
+      "rules": 254,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

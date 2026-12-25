@@ -1805,6 +1805,15 @@
         }
       ]
     },
+    "quest.client_journal_condition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "evaluate_journal_entry"
+        }
+      ]
+    },
     "quest.declarative_cashout_bonus": {
       "status": "runtime-wired",
       "calls": [

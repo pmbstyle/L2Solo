@@ -3303,11 +3303,6 @@ pub(super) fn send_record_status(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let cfg = state.sim.config.seven_signs.clone();
-    let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
-    state.sim.seven_signs.hydrate_from_store(store);
-    state.sim.seven_signs.flush_pending_prizes(store);
     let Some(actor_id) = state
         .sessions
         .get(&conn_id)
@@ -3315,7 +3310,35 @@ pub(super) fn send_record_status(
     else {
         return false;
     };
-    let pkt = state.sim.seven_signs.status_packet(actor_id, 1, now);
+    let held_item_id = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(actor_id))
+        .map(|ch| {
+            if held_unequipped_amount(&ch.items, ssq_core::RECORD_OF_SEVEN_SIGNS) > 0 {
+                ssq_core::RECORD_OF_SEVEN_SIGNS
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    let check = ssq_core::check_record_use(held_item_id, 1);
+    if !check.ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+    let Ok(page) = u8::try_from(check.page) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    let cfg = state.sim.config.seven_signs.clone();
+    let now = now_ms(state);
+    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.flush_pending_prizes(store);
+    let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
@@ -3820,12 +3843,38 @@ mod tests {
         assert_eq!(item_count(&rt, char_id, ssq_core::ANCIENT_ADENA), 60);
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 640);
 
+        // Negative: using Record of Seven Signs before owning item 5707 is refused.
+        out.clear();
+        assert!(!send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5)),
+            _ => false,
+        }));
+
         // Positive: buy Record of Seven Signs (500 Adena -> item 5707).
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "record"], &mut out);
         assert!(html_of(&out).contains("Purchased Record of the Seven Signs"));
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 140);
         assert_eq!(item_count(&rt, char_id, ssq_core::RECORD_OF_SEVEN_SIGNS), 1);
+
+        // Positive: using Record of Seven Signs while holding item 5707 emits SsqStatus (0xf5, page 1).
+        out.clear();
+        assert!(send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => {
+                unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5) && b.get(1) == Some(&1))
+            }
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
 
         // Negative: buying another Record with only 140 Adena is refused.
         out.clear();
