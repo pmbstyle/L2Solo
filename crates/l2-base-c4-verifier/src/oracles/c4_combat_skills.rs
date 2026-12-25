@@ -1915,77 +1915,425 @@ fn check_4_11_one_sided_clan_war_exp_quarter(
 }
 
 fn check_4_15_raid_boss_curse(
-    c1: &mut C4WireClient,
+    game_port: u16,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    // Locate Pan Dryad (10019, Lv25) near its spawn and test BOTH negative (+8 = Lv33) and positive (+35 = Lv60).
-    admin_teleport_and_appear(c1, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)
-        .map_err(|e| fail_ev("raid boss curse setup teleport failed", e))?;
     let empty = std::collections::HashSet::new();
-    let Ok(boss) = wait_for_mob(c1, PAN_DRYAD_ID, true, &empty, 3000.0, timeout) else {
-        return Err(fail_ev(
-            "raid boss level-gap curse (4515/4215 at >+8 levels) setup failed",
-            format!("raid_boss_{PAN_DRYAD_ID}_not_visible_near_{PAN_DRYAD_SPOT:?}"),
-        ));
-    };
 
-    // Negative control: Lv33 (boss Lv25 + 8) MUST NOT receive 4515/4215.
-    admin_set_level(c1, 33, timeout).map_err(|e| fail_ev("raid neg level failed", e))?;
-    let seq_neg = c1.next_seq();
-    if select_target(c1, boss.object_id, boss.x, boss.y, boss.z, timeout).is_ok() {
-        c1.attack(boss.object_id, boss.x, boss.y, boss.z, false)
+    // Part A: Physical attack curse (4515 Petrification) on isolated Fighter char.
+    let (mut rc_a, ui_a) = login_or_create_char(game_port, "headless_rb1", "HeadlessRcA", 0, timeout)
+        .map_err(|e| fail_ev("raid curse fighter login failed", e))?;
+    let res_a = (|| -> Result<(), (String, Option<String>)> {
+        let a_id = ui_a.actor_id;
+        admin_give_adena(&mut rc_a, "HeadlessRcA", 50_000, timeout)
+            .map_err(|e| fail_ev("raid curse fighter adena failed", e))?;
+        if let Ok(items) = admin_shop_buy(&mut rc_a, "weapon-none", 1, 1, timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        {
+            let _ = rc_a.use_item(wpn.object_id);
+            rc_a.pump(Duration::from_millis(120));
+        }
+
+        // Negative control (+8 = Lv33 vs Pan Dryad Lv25): MUST land a confirmed >0 dmg hit with NO 4515/4215.
+        admin_set_level(&mut rc_a, 33, timeout).map_err(|e| fail_ev("raid neg level failed", e))?;
+        admin_teleport_and_appear(
+            &mut rc_a,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid boss curse setup teleport failed", e))?;
+        let boss = wait_for_mob(&mut rc_a, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|_| {
+                fail_ev(
+                    "raid boss level-gap curse (4515/4215 at >+8 levels) setup failed",
+                    format!("raid_boss_{PAN_DRYAD_ID}_not_visible_near_{PAN_DRYAD_SPOT:?}"),
+                )
+            })?;
+        select_target(&mut rc_a, boss.object_id, boss.x, boss.y, boss.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv33", e))?;
+        let seq_neg = rc_a.next_seq();
+        rc_a.attack(boss.object_id, boss.x, boss.y, boss.z, false)
             .map_err(|e| fail_ev("raid neg attack send failed", e))?;
-        c1.pump(Duration::from_millis(800));
-        let cursed_at_plus_8 = c1
+        let neg_deadline = Instant::now() + Duration::from_secs(5);
+        let mut confirmed_hit = false;
+        while Instant::now() < neg_deadline {
+            rc_a.pump(Duration::from_millis(250));
+            confirmed_hit = rc_a.packets_from(seq_neg).any(|p| {
+                p.opcode == Some(0x05)
+                    && p.body.len() >= 14
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+                    && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == boss.object_id
+                    && i32::from_le_bytes([p.body[9], p.body[10], p.body[11], p.body[12]]) > 0
+            });
+            if confirmed_hit {
+                break;
+            }
+        }
+        // Stop auto-attack AND teleport BEFORE raising level to 34 so a trailing Lv33 swing
+        // cycle can never race into Lv34 and prematurely apply 4515 before `seq_pos`.
+        let _ = stop_auto_attack(&mut rc_a, PAN_DRYAD_SPOT);
+        rc_a.pump(Duration::from_millis(250));
+        let cursed_at_plus_8 = rc_a
             .packets_from(seq_neg)
             .filter(|p| p.opcode == Some(0x7f))
             .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
             .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        if !confirmed_hit {
+            gaps.push("physical_plus8_negative_control_no_confirmed_hit_on_10019".to_string());
+        }
         if cursed_at_plus_8 {
             gaps.push("attacking_raid_10019_at_lv33_plus8_erroneously_applied_curse".to_string());
         }
-    } else {
-        gaps.push(format!("could_not_select_raid_{PAN_DRYAD_ID}_at_lv33"));
-    }
 
-    // Positive control: Lv60 (> boss Lv25 + 8) MUST receive 4515 (Petrify) on physical attack.
-    // Revive first in case Pan Dryad killed Lv33 c1, then require a fresh boss snapshot.
-    let _ = c1.restart_point(0);
-    c1.pump(Duration::from_millis(250));
-    admin_teleport_and_appear(c1, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)
+        // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
+        // MUST apply 4515 Petrify (120s), block Attack (0x05), and lock out move & attack actions.
+        let _ = rc_a.restart_point(0);
+        rc_a.pump(Duration::from_millis(250));
+        admin_teleport_and_appear(
+            &mut rc_a,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
         .map_err(|e| fail_ev("raid pos teleport failed", e))?;
-    admin_set_level(c1, 60, timeout).map_err(|e| fail_ev("raid pos level failed", e))?;
-    match wait_for_mob(c1, PAN_DRYAD_ID, true, &empty, 3000.0, timeout) {
-        Ok(boss_pos) => {
-            if let Err(e) = select_target(c1, boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, timeout) {
-                gaps.push(format!("could_not_select_raid_{PAN_DRYAD_ID}_at_lv60: {e}"));
-            } else {
-                let seq = c1.next_seq();
-                if let Err(e) = c1.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false) {
-                    gaps.push(format!("raid_{PAN_DRYAD_ID}_attack_send_failed: {e}"));
+        let _ = stop_auto_attack(&mut rc_a, PAN_DRYAD_SPOT);
+        admin_set_level(&mut rc_a, 34, timeout).map_err(|e| fail_ev("raid pos level failed", e))?;
+        let boss_pos = wait_for_mob(&mut rc_a, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv34 for 4515", e))?;
+        select_target(&mut rc_a, boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv34 for 4515", e))?;
+        let seq_pos = rc_a.next_seq();
+        rc_a.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false)
+            .map_err(|e| fail_ev("raid pos attack send failed", e))?;
+        rc_a.pump(Duration::from_millis(1200));
+        let petrify_dur = rc_a
+            .packets_from(seq_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .flat_map(IntoIterator::into_iter)
+            .find(|(sid, _, _)| *sid == 4515)
+            .map(|(_, _, dur)| dur);
+        let atk_leaked = rc_a.packets_from(seq_pos).any(|p| {
+            p.opcode == Some(0x05)
+                && p.body.len() >= 9
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == boss_pos.object_id
+        });
+        match petrify_dur {
+            None => gaps.push(format!("attacking_raid_{PAN_DRYAD_ID}_at_lv34_plus9_did_not_apply_4515_petrify")),
+            Some(dur) if !(100..=120).contains(&dur) => {
+                gaps.push(format!("raid_4515_wrong_duration_sec({dur}, expected 100..=120)"));
+            }
+            Some(_) => {}
+        }
+        if atk_leaked {
+            gaps.push(format!("cursed_physical_attack_on_{PAN_DRYAD_ID}_emitted_Attack_0x05"));
+        }
+        // Behavioral lockout under 4515:
+        // (1) Lower level back to 33 (+8, where raid_curse_applies(33, 25) == false and
+        //     session.effects are preserved) so ActionFailed (0x25) + no Attack (0x05) can
+        //     only come from active 4515 Petrification enforcement, not curse re-entry.
+        let ui_lock_a = admin_set_level(&mut rc_a, 33, timeout)
+            .map_err(|e| fail_ev("raid 4515 lockout level-33 reset failed", e))?;
+        let lock_a_lv_ok = ui_lock_a.level == 33;
+        let seq_lock_a_atk = rc_a.next_seq();
+        rc_a.attack(boss_pos.object_id, boss_pos.x, boss_pos.y, boss_pos.z, false)
+            .map_err(|e| fail_ev("raid 4515 lockout attack send failed", e))?;
+        let lock_a_atk_fail = rc_a
+            .wait_packet(seq_lock_a_atk, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_a.pump(Duration::from_millis(250));
+        let lock_a_atk = rc_a.packets_from(seq_lock_a_atk).any(|p| {
+            p.opcode == Some(0x05)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        let lock_a_reapplied = rc_a
+            .packets_from(seq_lock_a_atk)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        let lock_a_died = rc_a.packets_from(seq_pos).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        // (2) Test walk lockout on flat grounded open terrain (real floor z=-3232) on its own seq
+        //     so walk rejection is genuinely caused by 4515 Petrification (not terrain Z).
+        const GROUNDED_WALK_SPOT: (i32, i32, i32) = (10_000, 150_000, -3_232);
+        admin_teleport_and_appear(
+            &mut rc_a,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid 4515 lockout teleport failed", e))?;
+        let seq_lock_a_walk = rc_a.next_seq();
+        rc_a.walk(
+            GROUNDED_WALK_SPOT.0 + 64,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+        )
+        .map_err(|e| fail_ev("raid 4515 lockout walk send failed", e))?;
+        let lock_a_walk_fail = rc_a
+            .wait_packet(seq_lock_a_walk, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_a.pump(Duration::from_millis(250));
+        let lock_a_moved = rc_a.packets_from(seq_lock_a_walk).any(|p| {
+            p.opcode == Some(0x01)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == a_id
+        });
+        if !lock_a_lv_ok
+            || lock_a_died
+            || lock_a_atk
+            || lock_a_reapplied
+            || !lock_a_atk_fail
+            || lock_a_moved
+            || !lock_a_walk_fail
+        {
+            gaps.push(format!(
+                "raid_4515_behavioral_lockout_failed(lv={},died={lock_a_died},atk={lock_a_atk},reapplied={lock_a_reapplied},atk_fail={lock_a_atk_fail},moved={lock_a_moved},walk_fail={lock_a_walk_fail})",
+                ui_lock_a.level
+            ));
+        }
+        Ok(())
+    })();
+    rc_a.logout_graceful(Duration::from_secs(2));
+    res_a?;
+
+    // Part B: Magic skill curse (4215 Silence) on isolated Human Mystic char (Wind Strike 1177).
+    let (mut rc_b, ui_b) = login_or_create_char(
+        game_port,
+        "headless_rb2",
+        "HeadlessRcB",
+        HUMAN_MYSTIC_CLASS_ID,
+        timeout,
+    )
+    .map_err(|e| fail_ev("raid curse mystic login failed", e))?;
+    let res_b = (|| -> Result<(), (String, Option<String>)> {
+        let b_id = ui_b.actor_id;
+        // Negative control (+8 = Lv33 vs Pan Dryad Lv25): Wind Strike MUST start, launch (0x76),
+        // not cancel (0x49), and deal damage (SysMsg 35) with NO 4515/4215.
+        admin_set_level(&mut rc_b, 33, timeout).map_err(|e| fail_ev("raid magic neg level failed", e))?;
+        admin_teleport_and_appear(
+            &mut rc_b,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid magic neg teleport failed", e))?;
+        let boss_m = wait_for_mob(&mut rc_b, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv33 for magic", e))?;
+        select_target(&mut rc_b, boss_m.object_id, boss_m.x, boss_m.y, boss_m.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv33 for magic", e))?;
+        let seq_m_neg = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid magic neg Wind Strike send failed", e))?;
+        let m_started = rc_b.wait_packet(seq_m_neg, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                    m.actor_id == b_id && m.target_id == boss_m.object_id && m.skill_id == 1177
+                })
+        });
+        let neg_cast_reuse_wait = match m_started {
+            Ok(pkt) => {
+                if let Ok(m) = decode_magic_skill_use(&pkt.body) {
+                    let hit_wait = u64::try_from(m.hit_time_ms.max(1200)).unwrap_or(6_000).min(6_000);
+                    rc_b.pump(Duration::from_millis(hit_wait + 600));
+                    let total_reuse = u64::try_from(m.reuse_ms.max(0)).unwrap_or(0).min(12_000);
+                    total_reuse.saturating_sub(hit_wait)
                 } else {
-                    c1.pump(Duration::from_millis(900));
-                    let saw_4515 = c1
-                        .packets_from(seq)
-                        .filter(|p| p.opcode == Some(0x7f))
-                        .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                        .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515));
-                    if !saw_4515 {
-                        gaps.push(format!("attacking_raid_{PAN_DRYAD_ID}_at_lv60_did_not_apply_4515_petrify"));
-                    }
+                    rc_b.pump(Duration::from_millis(2000));
+                    4500
                 }
             }
+            Err(_) => {
+                gaps.push("magic_plus8_negative_control_no_MagicSkillUse_on_10019".to_string());
+                0
+            }
+        };
+        let m_launched = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x76)
+                && p.body.len() >= 17
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+                && i32::from_le_bytes([p.body[5], p.body[6], p.body[7], p.body[8]]) == 1177
+        });
+        let m_canceled = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x49)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+        });
+        let m_hit_msg = rc_b.packets_from(seq_m_neg).any(|p| {
+            p.opcode == Some(0x64)
+                && decode_system_message(&p.body).is_ok_and(|sm| sm.message_id == 35)
+        });
+        if !m_launched || m_canceled || !m_hit_msg {
+            gaps.push(format!(
+                "magic_plus8_negative_control_incomplete_hit(launched={m_launched},canceled={m_canceled},sysmsg35={m_hit_msg})"
+            ));
         }
-        Err(e) => gaps.push(format!("raid_boss_{PAN_DRYAD_ID}_not_visible_at_lv60: {e}")),
-    }
+        let m_cursed_plus_8 = rc_b
+            .packets_from(seq_m_neg)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4515 || *sid == 4215));
+        if m_cursed_plus_8 {
+            gaps.push("casting_on_raid_10019_at_lv33_plus8_erroneously_applied_curse".to_string());
+        }
+
+        // Exact +9 boundary positive control (Lv34 vs Pan Dryad Lv25):
+        // MUST apply 4215 Silence (3600s), block 0x48, block subsequent skill casts, and still allow movement.
+        let _ = rc_b.restart_point(0);
+        if neg_cast_reuse_wait > 0 {
+            rc_b.pump(Duration::from_millis(neg_cast_reuse_wait + 400));
+        } else {
+            rc_b.pump(Duration::from_millis(250));
+        }
+        admin_teleport_and_appear(
+            &mut rc_b,
+            PAN_DRYAD_SPOT.0,
+            PAN_DRYAD_SPOT.1,
+            PAN_DRYAD_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid magic pos teleport failed", e))?;
+        admin_set_level(&mut rc_b, 34, timeout).map_err(|e| fail_ev("raid magic pos level failed", e))?;
+        let boss_m_pos = wait_for_mob(&mut rc_b, PAN_DRYAD_ID, true, &empty, 3000.0, timeout)
+            .map_err(|e| fail_ev("raid boss not visible at Lv34 for 4215", e))?;
+        select_target(&mut rc_b, boss_m_pos.object_id, boss_m_pos.x, boss_m_pos.y, boss_m_pos.z, timeout)
+            .map_err(|e| fail_ev("could not select raid boss at Lv34 for 4215", e))?;
+        let seq_m_pos = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid magic pos Wind Strike send failed", e))?;
+        let _ = rc_b.wait_packet(seq_m_pos, Duration::from_millis(2000), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|entries| entries.iter().any(|(sid, _, _)| *sid == 4215))
+        });
+        rc_b.pump(Duration::from_millis(250));
+        let silence_dur = rc_b
+            .packets_from(seq_m_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .flat_map(IntoIterator::into_iter)
+            .find(|(sid, _, _)| *sid == 4215)
+            .map(|(_, _, dur)| dur);
+        let cast_leaked = rc_b.packets_from(seq_m_pos).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == b_id && m.target_id == boss_m_pos.object_id)
+        });
+        match silence_dur {
+            None => gaps.push(format!("casting_on_raid_{PAN_DRYAD_ID}_at_lv34_plus9_did_not_apply_4215_silence")),
+            Some(dur) if !(3500..=3600).contains(&dur) => {
+                gaps.push(format!("raid_4215_wrong_duration_sec({dur}, expected 3500..=3600)"));
+            }
+            Some(_) => {}
+        }
+        if cast_leaked {
+            gaps.push(format!("cursed_skill_cast_on_{PAN_DRYAD_ID}_emitted_MagicSkillUse_0x48"));
+        }
+        // Behavioral lockout under 4215:
+        // (1) Lower level back to 33 (+8, where raid_curse_applies(33, 25) == false and
+        //     session.effects are preserved) so ActionFailed (0x25) + no MagicSkillUse (0x48)
+        //     can only come from active 4215 Silence enforcement, not curse re-entry.
+        //     (1177 is off cooldown because the cursed cast aborted before setting reuse.)
+        let ui_lock_b = admin_set_level(&mut rc_b, 33, timeout)
+            .map_err(|e| fail_ev("raid 4215 lockout level-33 reset failed", e))?;
+        let lock_b_lv_ok = ui_lock_b.level == 33;
+        let seq_lock_b_cast = rc_b.next_seq();
+        rc_b.skill_use(1177, false, false)
+            .map_err(|e| fail_ev("raid 4215 lockout skill send failed", e))?;
+        let lock_b_fail = rc_b
+            .wait_packet(seq_lock_b_cast, Duration::from_millis(1200), |p| p.opcode == Some(0x25))
+            .is_ok();
+        rc_b.pump(Duration::from_millis(250));
+        let lock_b_cast = rc_b.packets_from(seq_lock_b_cast).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == b_id)
+        });
+        let lock_b_reapplied = rc_b
+            .packets_from(seq_lock_b_cast)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|(sid, _, _)| *sid == 4215 || *sid == 4515));
+        let lock_b_died = rc_b.packets_from(seq_m_pos).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+        });
+        // (2) Move to flat grounded open terrain (real floor z=-3232) and confirm movement
+        //     remains allowed under 4215 Silence on its own seq.
+        const GROUNDED_WALK_SPOT: (i32, i32, i32) = (10_000, 150_000, -3_232);
+        admin_teleport_and_appear(
+            &mut rc_b,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            timeout,
+        )
+        .map_err(|e| fail_ev("raid 4215 lockout teleport failed", e))?;
+        let seq_lock_b_walk = rc_b.next_seq();
+        rc_b.walk(
+            GROUNDED_WALK_SPOT.0 + 64,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+            GROUNDED_WALK_SPOT.0,
+            GROUNDED_WALK_SPOT.1,
+            GROUNDED_WALK_SPOT.2,
+        )
+        .map_err(|e| fail_ev("raid 4215 lockout walk send failed", e))?;
+        let lock_b_moved = rc_b
+            .wait_packet(seq_lock_b_walk, Duration::from_millis(1500), |p| {
+                p.opcode == Some(0x01)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == b_id
+            })
+            .is_ok();
+        if !lock_b_lv_ok
+            || lock_b_died
+            || lock_b_cast
+            || lock_b_reapplied
+            || !lock_b_fail
+            || !lock_b_moved
+        {
+            let lock_b_ops: Vec<Option<u8>> = rc_b
+                .packets_from(seq_lock_b_cast)
+                .map(|p| p.opcode)
+                .collect();
+            let hp_now = latest_actor_hp(&rc_b, b_id, 0);
+            let abns: Vec<_> = rc_b
+                .packets_from(seq_m_pos)
+                .filter(|p| p.opcode == Some(0x7f))
+                .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                .collect();
+            gaps.push(format!(
+                "raid_4215_behavioral_lockout_failed(lv={},died={lock_b_died},cast={lock_b_cast},reapplied={lock_b_reapplied},fail={lock_b_fail},moved={lock_b_moved},ops={lock_b_ops:?},hp={hp_now:?},abns={abns:?})",
+                ui_lock_b.level
+            ));
+        }
+        Ok(())
+    })();
+    rc_b.logout_graceful(Duration::from_secs(2));
+    res_b?;
+
     if !gaps.is_empty() {
         return Err(fail_ev(
-            "raid boss level-gap curse (4515/4215 at >+8 levels) did not fire",
+            "raid boss level-gap curse (4515/4215 at >+8 levels) failed",
             gaps.join("; "),
         ));
     }
-    Ok("raid boss level-gap curse (none at +8, 4515 at >+8) verified".to_string())
+    Ok("raid boss level-gap curse (confirmed +8 physical/magic hits with no curse; exact +9 applies 4515 Petrify 120s w/ move+attack lockout and 4215 Silence 3600s w/ cast lockout + move allowed) verified".to_string())
 }
 
 fn check_new_1_1_reflect_skill(
@@ -4835,7 +5183,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     &mut sub,
                     "c4_combat_skills::raid_boss_curse_level_gap",
                     GROUP,
-                    check_4_15_raid_boss_curse(&mut c1, timeout),
+                    check_4_15_raid_boss_curse(game_port, timeout),
                 );
             }
             if config.matches_check("c4_combat_skills::resurrect_confirm_dlg_and_offer_guard") {

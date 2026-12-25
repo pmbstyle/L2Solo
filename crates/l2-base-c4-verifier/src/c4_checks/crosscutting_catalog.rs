@@ -491,7 +491,7 @@ fn table_specs() -> &'static [TableSpec] {
         TableSpec {
             path: "data/Skills/Active/active.json",
             consumers: &["resurrect.skill_recovery","resurrect.mass","resurrect.pet","sp.give_sp_skill","progression.level_up_skills"],
-            invariants: &["648 rows with unique selfId", "skill 1016 powers 0/20/30/40/50/55/60/65/70", "skill 1254 powers 0/20/30/40/50/55", "skill 2014/2049/2062/2179 powers 0/100/100/100", "skill 2167 powers 500/5000/100000"],
+            invariants: &["649 rows with unique selfId", "skill 1016 powers 0/20/30/40/50/55/60/65/70", "skill 1254 powers 0/20/30/40/50/55", "skill 2014/2049/2062/2179 powers 0/100/100/100", "skill 2167 powers 500/5000/100000"],
             evidence: &["oracle-vectors/resurrect-mass-pet.json","oracle-vectors/sp-give-sp.json","oracle-vectors/c4-table-schema.json"],
             citation_ids: &["l2solo-js-active-skills-data"],
         },

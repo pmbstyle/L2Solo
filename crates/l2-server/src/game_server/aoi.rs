@@ -29,7 +29,7 @@ pub(super) fn live_char_info_for_session(
 
 /// Vertical window for NPC visibility. Multi-level catacombs sit ~1,700u
 /// below the surface while normal hills/walls stay inside this window.
-const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
+pub(super) const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
 
 pub(super) fn refresh_all_aoi(
     state: &mut WorldState,
@@ -273,6 +273,7 @@ pub(super) fn refresh_all_aoi(
         }
 
         super::siege::sync_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
+        super::clan_hall::sync_clan_hall_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
     }
 }
 

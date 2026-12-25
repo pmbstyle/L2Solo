@@ -1475,20 +1475,23 @@ fn clan_dissolve(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let (Some(in_clan), Some(is_leader), Some(hall)) = (
+    let (Some(in_clan), Some(is_leader), Some(hall), Some(already_dissolving), Some(now_ms)) = (
         b(inputs, "inClan"),
         b(inputs, "isLeader"),
         b(inputs, "hallOwnedOrBid"),
+        b(inputs, "alreadyDissolving"),
+        inputs.get("now").and_then(Value::as_i64),
     ) else {
         return Outcome::Unsupported("clan.dissolve: incomplete inputs".into());
     };
-    let out = evaluate_clan_dissolve(in_clan, is_leader, hall);
+    let out = evaluate_clan_dissolve(in_clan, is_leader, hall, already_dissolving, now_ms);
     if out.ok {
         strict_cmp(
             expected,
             &json!({
                 "ok": true,
                 "code": Value::Null,
+                "dissolvingExpiry": out.dissolving_expiry,
                 "memberClanId": out.member_clan_id,
                 "memberPrivileges": out.member_privileges,
                 "memberTitle": out.member_title,
@@ -2633,7 +2636,7 @@ fn seven_signs_record_item(vector: &Value) -> Outcome {
     };
     if inputs.get("item5707Present").is_some() {
         return Outcome::Unsupported(
-            "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server"
+            "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use"
                 .into(),
         );
     }

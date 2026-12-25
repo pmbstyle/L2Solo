@@ -97,6 +97,7 @@ mod skills;
 mod skills_list;
 mod spoil_sweep;
 mod stat_sources;
+mod subclass;
 mod summon;
 mod teleport;
 mod timefmt;
@@ -288,6 +289,8 @@ struct PlayerActorView {
     /// C4 Noblesse and active Hero aura flags for UserInfo/CharInfo.
     is_noble: bool,
     is_hero: bool,
+    /// Active mount NPC template id (0 = unmounted, 12526..=12528 = Strider, 12621 = Wyvern).
+    mount_npc_id: i32,
 }
 
 impl PlayerActorView {
@@ -331,6 +334,7 @@ struct ConnSession {
     selected_char_id: Option<i64>,
     target_id: Option<i32>,
     active_npc_talk: Option<ActiveNpcTalk>,
+    active_skill_trainer: Option<u32>,
     active_admin_panel: bool,
     /// Whether this session is currently marked on-duty as a visible GM for `0x81` / petitions.
     gm_duty: bool,
@@ -380,6 +384,7 @@ struct ConnSession {
     known_bots: HashSet<i64>,
     known_npcs: HashSet<u32>,
     known_doors: HashSet<u32>,
+    known_ch_doors: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
     /// Last `MacroList` revision sent on this connection (increments per send).
@@ -400,6 +405,10 @@ struct ConnSession {
     last_earring_slot: Option<i32>,
     /// C4 walk/run movement mode toggled through `ActionUse` / `WalkAndRun`.
     walking: bool,
+    /// Mounted pet NPC template id (`0` = unmounted, `12526..=12528` = Strider).
+    mount_npc_id: i32,
+    /// Control item id of the currently mounted pet (cleared on dismount/death/logout).
+    mounted_pet_control_item_id: Option<i64>,
     dwarven_recipes: Vec<i32>,
     common_recipes: Vec<i32>,
     player_approach: Option<PlayerApproachState>,
@@ -430,6 +439,14 @@ struct ConnSession {
     drown_at_ms: Option<u64>,
     /// Wall-clock deadline for the next 1 Hz drowning damage tick.
     next_drown_tick_ms: Option<u64>,
+    /// Active C4 swamp zone movement multiplier (`1.0` outside swamps).
+    env_swamp_move_mul: f64,
+    /// Active C4 Mother Tree / healing sanctuary zone `(zone_id, hp_bonus, mp_bonus, leave_msg_id)`.
+    env_mother_tree: Option<(u32, f64, f64, i32)>,
+    /// Next tick deadline (`now_ms`) per active C4 damage zone ID.
+    env_damage_next_ms: HashMap<u32, u64>,
+    /// Next trigger deadline (`now_ms`) per active C4 poison/effect zone ID.
+    env_poison_next_ms: HashMap<u32, u64>,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -462,6 +479,7 @@ impl ConnSession {
             selected_char_id: None,
             target_id: None,
             active_npc_talk: None,
+            active_skill_trainer: None,
             active_admin_panel: false,
             gm_duty: false,
             active_npc_shop: None,
@@ -498,6 +516,7 @@ impl ConnSession {
             known_bots: HashSet::new(),
             known_npcs: HashSet::new(),
             known_doors: HashSet::new(),
+            known_ch_doors: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
             macro_revision: 0,
@@ -509,6 +528,8 @@ impl ConnSession {
             last_ring_slot: None,
             last_earring_slot: None,
             walking: false,
+            mount_npc_id: 0,
+            mounted_pet_control_item_id: None,
             dwarven_recipes: Vec::new(),
             common_recipes: Vec::new(),
             player_approach: None,
@@ -527,6 +548,10 @@ impl ConnSession {
             in_water: false,
             drown_at_ms: None,
             next_drown_tick_ms: None,
+            env_swamp_move_mul: 1.0,
+            env_mother_tree: None,
+            env_damage_next_ms: HashMap::new(),
+            env_poison_next_ms: HashMap::new(),
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -782,20 +807,22 @@ impl GameRuntime {
                 state.sessions.remove(&conn_id);
             }
         }
-        // Refresh the observer player projection only when the online set
-        // changed (enter-world / logout / connection loss); ordinary packets
-        // must not allocate JSON on the hot path.
+        // Refresh the observer player projection only when an observer client is
+        // active and the online set changed (enter-world / logout / connection loss);
+        // ordinary packets and idle servers must not allocate JSON on the hot path.
         let mut observer_us: Option<u64> = None;
         if !is_packet_event || online_before != state.char_to_conn.len() {
-            if let Some(observer) = state.sim.config.observer.clone() {
-                let t_obs = Instant::now();
-                let players = observer_bridge::build_players(
-                    &state,
-                    &self.world_data,
-                    state.epoch_now_ms() as u64,
-                );
-                observer.update_players(players);
-                observer_us = Some(perf::elapsed_us(t_obs));
+            if let Some(observer) = state.sim.config.observer.as_ref() {
+                if observer.is_live_active() {
+                    let t_obs = Instant::now();
+                    let players = observer_bridge::build_players(
+                        &state,
+                        &self.world_data,
+                        state.epoch_now_ms() as u64,
+                    );
+                    observer.update_players(players);
+                    observer_us = Some(perf::elapsed_us(t_obs));
+                }
             }
         }
         // Dispatch while holding `state` (global lock order `state -> tcp`) so concurrent
@@ -975,8 +1002,8 @@ impl GameRuntime {
                     outbound,
                 );
             }
-            GameRequest::ActionUse { action_id, .. } => {
-                self.on_action_use_request(state, conn_id, action_id, outbound);
+            GameRequest::ActionUse { action_id, ctrl, .. } => {
+                self.on_action_use_request(state, conn_id, action_id, ctrl != 0, outbound);
             }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);
@@ -1117,6 +1144,20 @@ impl GameRuntime {
             }
             GameRequest::SkillsList => {
                 self.on_skills_list(state, conn_id, outbound);
+            }
+            GameRequest::RequestAcquireSkillInfo {
+                id,
+                level,
+                skill_type,
+            } => {
+                self.on_request_acquire_skill_info(state, conn_id, id, level, skill_type, outbound);
+            }
+            GameRequest::RequestAcquireSkill {
+                id,
+                level,
+                skill_type,
+            } => {
+                self.on_request_acquire_skill(state, conn_id, id, level, skill_type, outbound);
             }
             GameRequest::StartRotating => {
                 self.on_start_rotating();
@@ -1390,6 +1431,7 @@ impl GameRuntime {
         }
         let arrived = state.hot_world.step_movement(dt_sec, false);
         let arrived_set: HashSet<u32> = arrived.into_iter().collect();
+        clan_hall::refresh_online_clan_hall_regen_from_cache(&mut state);
         let movement_changed: Vec<u64> = movement_tracked
             .iter()
             .filter_map(|&(conn_id, char_id, was_moving)| {
@@ -1561,8 +1603,26 @@ impl GameRuntime {
                 now_ms,
                 &mut outbound,
             );
+            movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                conn_id,
+                ix,
+                iy,
+                iz,
+                now_ms,
+                &mut outbound,
+            );
         }
         movement::tick_drowning(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        movement::tick_environmental_zones(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            &mut outbound,
+        );
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         let t_combat = Instant::now();
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
@@ -1654,7 +1714,6 @@ impl GameRuntime {
 
         // Base castle/siege/manor/seven-signs tick runs unconditionally;
         // autonomous bot simulation runs inside `bots::tick_living_world`.
-        let now_i64 = now_ms as i64;
         let epoch_now_i64 = state.epoch_now_ms();
         let base_due = !state.sim.sieges_initialized
             || epoch_now_i64.saturating_sub(state.sim.last_siege_tick_ms) >= 1_000;
@@ -1670,9 +1729,13 @@ impl GameRuntime {
                     Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
                 })
                 .collect();
+            let was_uninitialized = !state.sim.sieges_initialized;
             siege::ensure_castles_initialized(&mut state.sim, &self.store, epoch_now_i64);
             let newly_activated =
                 siege::tick_base_siege_start_and_missed(&mut state.sim, epoch_now_i64);
+            if was_uninitialized {
+                siege::reconcile_boot_battle_owners(&self.store, &mut state, epoch_now_i64);
+            }
             state.sim.last_siege_tick_ms = epoch_now_i64;
             let t_bots = bots_enabled.then(Instant::now);
             bots::tick_living_world(
@@ -1689,6 +1752,11 @@ impl GameRuntime {
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
             if !cleared.is_empty() {
                 bots::on_sieges_cleared(&mut state.sim.living, &cleared);
+                for &castle_id in &cleared {
+                    state.npc_world.siege_runtime.former_owners.remove(&castle_id);
+                    state.npc_world.siege_runtime.original_owners.remove(&castle_id);
+                    state.npc_world.siege_runtime.battle_ends_at.remove(&castle_id);
+                }
                 if let Ok(mut st) = self.store.lock() {
                     let t_sql = Instant::now();
                     for castle_id in cleared {
@@ -1697,6 +1765,11 @@ impl GameRuntime {
                         {
                             eprintln!(
                                 "l2-server: failed to clear siege registrations for castle {castle_id}: {err}"
+                            );
+                        }
+                        if let Err(err) = st.clear_castle_battle_owners(i64::from(castle_id)) {
+                            eprintln!(
+                                "l2-server: failed to clear battle owners for castle {castle_id}: {err}"
                             );
                         }
                     }
@@ -1725,9 +1798,8 @@ impl GameRuntime {
                 &mut outbound,
             );
         }
-        let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
-        if observer_due {
-            if let Some(observer) = state.sim.config.observer.clone() {
+        if let Some(observer) = state.sim.config.observer.as_ref() {
+            if observer.should_publish() {
                 let t_obs = Instant::now();
                 let live = observer_bridge::build_live(
                     &state,
@@ -1735,10 +1807,14 @@ impl GameRuntime {
                     epoch_now_i64 as u64,
                     &self.store,
                 );
+                // Record before `set_live` wakes waiting HTTP handlers so
+                // `/observer/api/perf` observes this publish without racing
+                // later tick work (e.g. SQLite WAL checkpoints).
+                let us = perf::elapsed_us(t_obs);
+                self.perf.record_observer_us(us);
                 observer.set_live(live);
-                observer_us = Some(perf::elapsed_us(t_obs));
+                observer_us = Some(us);
             }
-            state.sim.last_observer_publish_ms = now_i64;
         }
         if let Some(status_path) = state.sim.config.status_file.clone() {
             if epoch_now_i64.saturating_sub(state.sim.last_status_write_ms) >= 2_000 {
@@ -1769,7 +1845,15 @@ impl GameRuntime {
             );
         }
 
-        clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64);
+        if clan_hall::tick_clan_halls(&self.world_data, &self.store, &mut state, epoch_now_i64) {
+            clan::tick_clans(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                epoch_now_i64,
+                &mut outbound,
+            );
+        }
         siege::tick_siege_structures(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         if self.opts.checkpoint_interval_ms > 0 {
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
@@ -1792,9 +1876,6 @@ impl GameRuntime {
         self.perf.record_npc_wander_us(npc_wander_us);
         if bots_enabled {
             self.perf.record_bots_us(bots_us);
-        }
-        if let Some(us) = observer_us {
-            self.perf.record_observer_us(us);
         }
         let phases = [
             ("combat_skills_effects", combat_skills_effects_us),
@@ -1867,6 +1948,7 @@ impl GameServer {
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;
         npc_world.aoi_radius = normalized_opts.aoi_radius;
+        npc_world.raid_minion_respawn_sec = sim_config.general.raid_minion_respawn_sec.max(1);
         let epoch_origin_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
@@ -1981,15 +2063,28 @@ impl GameServer {
         if let Ok(mut st) = store.lock() {
             st.set_perf_collector(Arc::clone(&perf));
         }
-        if let Some(observer) = sim_config.observer.as_ref() {
+        let observer_to_attach = sim_config.observer.clone();
+        if let Some(observer) = observer_to_attach.as_ref() {
             observer.set_perf_collector(Arc::clone(&perf), bots_enabled, tick_hz);
         }
         let geodata_dir = sim_config.geodata_dir.clone();
         let mut geodata = geodata::NativeGeodata::new(geodata_dir);
         geodata.set_perf_collector(Arc::clone(&perf));
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
-        bots::set_geodata_cache(&mut sim.living, geodata.shared_cache());
-        siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
+        bots::set_geodata_shared(
+            &mut sim.living,
+            geodata.shared_cache(),
+            geodata.shared_barriers(),
+        );
+        let boot_epoch_ms = sim
+            .epoch_origin_ms
+            .saturating_add(wall_clock.now_ms() as i64);
+        siege::hydrate_castle_ownership_into_runtime(
+            &store,
+            &mut npc_world.siege_runtime,
+            boot_epoch_ms,
+        );
+        clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {
@@ -2000,6 +2095,11 @@ impl GameServer {
                 }
             }
         }
+        clan_hall::hydrate_clan_hall_regen_zones(
+            &world_data,
+            &store,
+            &mut sim.clan_hall_regen_zones,
+        );
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
             world_data,
@@ -2112,6 +2212,12 @@ impl GameServer {
             }
         };
 
+        // Attach only after TCP bind and tick-thread spawn have both succeeded
+        // so early error returns never leave `publisher_attached` stuck `true`.
+        if let Some(observer) = observer_to_attach.as_ref() {
+            observer.attach_publisher();
+        }
+
         Ok(Self {
             runtime,
             local_port,
@@ -2146,6 +2252,11 @@ impl GameServer {
         }
         if let Some(jh) = self.tick_thread.take() {
             let _ = jh.join();
+        }
+        if let Ok(state) = self.runtime.state.lock() {
+            if let Some(observer) = state.sim.config.observer.as_ref() {
+                observer.detach_publisher();
+            }
         }
 
         // Take and drop `tcp` lock BEFORE calling `TcpServerHandle::close()` so Tokio

@@ -72,6 +72,7 @@ pub(super) fn despawn_session_actor(
         session.outgoing_trade_request = None;
         session.active_trade = None;
         session.active_npc_talk = None;
+        session.active_skill_trainer = None;
         session.active_admin_panel = false;
         session.gm_duty = false;
         session.active_npc_shop = None;
@@ -89,6 +90,7 @@ pub(super) fn despawn_session_actor(
         session.known_bots.clear();
         session.known_npcs.clear();
         session.known_doors.clear();
+        session.known_ch_doors.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
         session.skill_reuse_until.clear();
@@ -100,6 +102,8 @@ pub(super) fn despawn_session_actor(
         session.spiritshot_loaded = false;
         session.blessed_spiritshot_loaded = false;
         session.walking = false;
+        session.mount_npc_id = 0;
+        session.mounted_pet_control_item_id = None;
         session.dwarven_recipes.clear();
         session.common_recipes.clear();
         session.player_approach = None;
@@ -121,6 +125,10 @@ pub(super) fn despawn_session_actor(
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
+        session.env_swamp_move_mul = 1.0;
+        session.env_mother_tree = None;
+        session.env_damage_next_ms.clear();
+        session.env_poison_next_ms.clear();
         session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
         session.pvp_flag_wire = 0;
@@ -163,11 +171,16 @@ pub(super) fn despawn_session_actor(
     session.in_water = false;
     session.drown_at_ms = None;
     session.next_drown_tick_ms = None;
+    session.env_swamp_move_mul = 1.0;
+    session.env_mother_tree = None;
+    session.env_damage_next_ms.clear();
+    session.env_poison_next_ms.clear();
     session.pvp_flag_started_ms = 0;
     session.pvp_flag_until_ms = 0;
     session.pvp_flag_wire = 0;
     session.known_npcs.clear();
     session.known_doors.clear();
+    session.known_ch_doors.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
     session.skill_reuse_until.clear();
@@ -179,6 +192,8 @@ pub(super) fn despawn_session_actor(
     session.spiritshot_loaded = false;
     session.blessed_spiritshot_loaded = false;
     session.walking = false;
+    session.mount_npc_id = 0;
+    session.mounted_pet_control_item_id = None;
     session.dwarven_recipes.clear();
     session.common_recipes.clear();
     session.player_approach = None;
@@ -188,6 +203,7 @@ pub(super) fn despawn_session_actor(
     session.combat.reset();
     session.target_id = None;
     session.active_npc_talk = None;
+    session.active_skill_trainer = None;
     session.active_admin_panel = false;
     session.gm_duty = false;
     session.active_npc_shop = None;

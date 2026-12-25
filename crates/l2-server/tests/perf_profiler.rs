@@ -243,7 +243,8 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
     client.send(move_pkt.finish(false));
     let _move_echo = client.recv_until(0x01);
 
-    // Poll until ticks, movement commit, and observer publish populate all expected metrics.
+    // Poll `/observer/api/perf` until ticks, packets, and movement commit populate.
+    // Polling `/perf` alone must keep observer snapshot publishing completely idle.
     let deadline = Instant::now() + Duration::from_secs(5);
     let (mut status, mut json) = http_get_json(observer_port, "/observer/api/perf");
     while Instant::now() < deadline {
@@ -254,8 +255,7 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
             && subs["sqlite_writes"]["count"].as_u64().unwrap_or(0) > 0
             && subs["npc_lifecycle"]["count"].as_u64().unwrap_or(0) > 0
             && subs["npc_day_night_spawns"]["count"].as_u64().unwrap_or(0) > 0
-            && subs["combat_skills_effects"]["count"].as_u64().unwrap_or(0) > 0
-            && subs["observer"]["count"].as_u64().unwrap_or(0) > 0;
+            && subs["combat_skills_effects"]["count"].as_u64().unwrap_or(0) > 0;
         if ready {
             break;
         }
@@ -264,6 +264,35 @@ fn isolated_server_exposes_live_perf_metrics_and_zero_bots() {
         status = next.0;
         json = next.1;
     }
+    assert_eq!(
+        json["subsystems"]["observer"]["count"].as_u64(),
+        Some(0),
+        "idle observer (EnterWorld + ticks + /perf only) must skip snapshot publishing: {}",
+        json["subsystems"]
+    );
+
+    // Positive control: first live HTTP request wakes the publisher and returns full player state.
+    let (snap_status, snap_json) = http_get_json(observer_port, "/observer/api/snapshot");
+    assert_eq!(snap_status, 200, "unexpected snapshot status: {snap_status}");
+    assert_eq!(snap_json["runtime"]["native"], true, "got {snap_json}");
+    assert_eq!(snap_json["runtime"]["players"], 1, "got {snap_json}");
+    assert_eq!(
+        snap_json["players"].as_array().map(Vec::len),
+        Some(1),
+        "connected observer must receive live player projection: {snap_json}"
+    );
+    let perf_deadline = Instant::now() + Duration::from_secs(1);
+    let (mut next_status, mut next_json) = http_get_json(observer_port, "/observer/api/perf");
+    while Instant::now() < perf_deadline
+        && next_json["subsystems"]["observer"]["count"].as_u64().unwrap_or(0) == 0
+    {
+        std::thread::sleep(Duration::from_millis(20));
+        let next = http_get_json(observer_port, "/observer/api/perf");
+        next_status = next.0;
+        next_json = next.1;
+    }
+    status = next_status;
+    json = next_json;
     drop(client);
     let _ = server.shutdown();
 
@@ -370,5 +399,103 @@ fn isolated_server_with_bots_enabled_records_bots_metric() {
         json["subsystems"]["bots"]["count"].as_u64().unwrap_or(0) > 0,
         "expected bots.count > 0 when bot_population.enabled = true, got {}",
         json["subsystems"]
+    );
+}
+
+#[test]
+fn accelerated_100x_observer_idle_skips_and_throttles_real_time() {
+    let tmp = TempDirGuard::new("idle_100x");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("repo root");
+
+    let mut cfg = ServerConfig::default();
+    cfg.runtime.data_dir = tmp.path().join("no_data_builtin");
+    cfg.storage.db_path = tmp.path().join("perf_100x.sqlite");
+    cfg.auth.hostname = "127.0.0.1".to_string();
+    cfg.auth.port = 0;
+    cfg.game.hostname = "127.0.0.1".to_string();
+    cfg.game.port = 0;
+    cfg.observer.enabled = true;
+    cfg.observer.hostname = "127.0.0.1".to_string();
+    cfg.observer.port = 0;
+    cfg.observer.static_dir = repo_root.join("src/WorldObserver/public");
+    cfg.bot_population.enabled = false;
+    cfg.runtime.tick_hz = 32;
+    cfg.runtime.world_time_scale = 100.0;
+
+    let mut server = ServerRuntime::start(cfg).expect("start isolated 100x ServerRuntime");
+    let observer_port = server.observer_port().expect("observer port bound");
+
+    // Let >= 16 ticks (~500ms real = ~50s virtual) run with 0 live observer clients.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (mut status, mut perf) = http_get_json(observer_port, "/observer/api/perf");
+    while Instant::now() < deadline {
+        if status == 200
+            && perf["subsystems"]["tick_total"]["count"].as_u64().unwrap_or(0) >= 16
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let next = http_get_json(observer_port, "/observer/api/perf");
+        status = next.0;
+        perf = next.1;
+    }
+    assert_eq!(status, 200);
+    assert!(
+        perf["subsystems"]["tick_total"]["count"].as_u64().unwrap_or(0) >= 16,
+        "expected >= 16 ticks, got {}",
+        perf["subsystems"]
+    );
+    assert_eq!(
+        perf["subsystems"]["observer"]["count"].as_u64(),
+        Some(0),
+        "100x idle server must skip observer publishing completely: {}",
+        perf["subsystems"]
+    );
+    assert_eq!(perf["subsystems"]["observer"]["avg_ms"].as_f64(), Some(0.0));
+
+    // Positive control: first live request wakes publisher immediately.
+    let (ws_status, ws_json) = http_get_json(observer_port, "/observer/api/world/status");
+    assert_eq!(ws_status, 200);
+    assert_eq!(ws_json["runtime"]["native"], true, "got {ws_json}");
+    let wake_deadline = Instant::now() + Duration::from_secs(1);
+    let (_, mut after_wake) = http_get_json(observer_port, "/observer/api/perf");
+    while Instant::now() < wake_deadline
+        && after_wake["subsystems"]["observer"]["count"].as_u64().unwrap_or(0) == 0
+    {
+        std::thread::sleep(Duration::from_millis(20));
+        after_wake = http_get_json(observer_port, "/observer/api/perf").1;
+    }
+    let count_after_wake = after_wake["subsystems"]["observer"]["count"]
+        .as_u64()
+        .unwrap_or(0);
+    assert!(count_after_wake >= 1, "got {}", after_wake["subsystems"]);
+
+    // While active at 100x, publishing stays throttled to real-time ~500ms cadence
+    // instead of firing every 31.25ms tick (~24 ticks in 750ms).
+    let ticks_before = after_wake["subsystems"]["tick_total"]["count"]
+        .as_u64()
+        .unwrap_or(0);
+    std::thread::sleep(Duration::from_millis(750));
+    let (_, after_wait) = http_get_json(observer_port, "/observer/api/perf");
+    let ticks_delta = after_wait["subsystems"]["tick_total"]["count"]
+        .as_u64()
+        .unwrap_or(0)
+        .saturating_sub(ticks_before);
+    let pub_delta = after_wait["subsystems"]["observer"]["count"]
+        .as_u64()
+        .unwrap_or(0)
+        .saturating_sub(count_after_wake);
+    let _ = server.shutdown();
+
+    assert!(
+        ticks_delta >= 12,
+        "expected >= 12 ticks during 750ms wait, got {ticks_delta}"
+    );
+    assert!(
+        (1..=4).contains(&pub_delta),
+        "expected real-time 500ms cadence (1..=4 publishes in 750ms), got pub_delta={pub_delta} across ticks_delta={ticks_delta}"
     );
 }

@@ -1,0 +1,191 @@
+[
+  {
+    "selfId": 6529,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Baby Duck Rod",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 30000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6530,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Albatross Rod",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 100000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "d",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6531,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Pelican Rod",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 400000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "c",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6532,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "KingFisher Rod",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 1200000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "b",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6533,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Cygnus Pole",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 4000000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 6534,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Triton Pole",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 10000000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "s",
+      "cristals": 0
+    }
+  },
+  {
+    "selfId": 7560,
+    "template": {
+      "kind": "Weapon.FishingRod",
+      "name": "Monster Only (Fishing Rod)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1000,
+      "price": 30000
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 1,
+      "mAtk": 1,
+      "atkSpd": 325,
+      "crit": 0,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0
+    }
+  }
+]

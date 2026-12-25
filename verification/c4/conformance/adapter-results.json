@@ -153,14 +153,14 @@
       "vectors": 10
     },
     {
-      "executed": 4,
+      "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 5,
       "ruleId": "clan.dissolve",
-      "supported": 4,
+      "supported": 5,
       "unsupported": 0,
-      "vectors": 4
+      "vectors": 5
     },
     {
       "executed": 8,
@@ -253,14 +253,14 @@
       "vectors": 8
     },
     {
-      "executed": 12,
+      "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 13,
       "ruleId": "clan.title_and_crest",
-      "supported": 12,
+      "supported": 13,
       "unsupported": 0,
-      "vectors": 12
+      "vectors": 13
     },
     {
       "executed": 40,
@@ -596,10 +596,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 18,
+      "pass": 19,
       "ruleId": "death.npc_kill_item_drop",
-      "supported": 18,
-      "unsupported": 1,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
@@ -696,10 +696,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 9,
       "ruleId": "effect.damage_reflection",
-      "supported": 8,
-      "unsupported": 1,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
@@ -996,10 +996,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 17,
       "ruleId": "geodata.los",
-      "supported": 16,
-      "unsupported": 2,
+      "supported": 17,
+      "unsupported": 1,
       "vectors": 18
     },
     {
@@ -1586,10 +1586,10 @@
       "executed": 32,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 30,
+      "pass": 31,
       "ruleId": "party.membership_invariants",
-      "supported": 30,
-      "unsupported": 2,
+      "supported": 31,
+      "unsupported": 1,
       "vectors": 32
     },
     {
@@ -3166,15 +3166,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7333,
+    "executed": 7335,
     "fail": 0,
-    "pass": 7204,
+    "pass": 7210,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 295,
-    "supported": 7204,
-    "unsupported": 129,
-    "vectors": 7440
+    "supported": 7210,
+    "unsupported": 125,
+    "vectors": 7442
   },
   "unsupported": [
     {
@@ -3358,34 +3358,22 @@
       "vectorId": "restore-before-userinfo-order"
     },
     {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: armorSet3551ReflectDam/infinityReflectDam/infinityReflectSkill checked; equipmentReflectSkillEntryCount=5 vs expected Some(6) (TON14/L2Solo#486, verified dynamically in l2-base-c4-verifier) and raidBossExcluded remain unsupported",
-      "ruleId": "effect.damage_reflection",
-      "vectorId": "reflect-source-audit"
-    },
-    {
       "file": "geodata-barriers.json",
-      "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; runtime geodata.rs still hardcodes garden_closed=false",
+      "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server",
       "ruleId": "geodata.barrier_garden_of_eva",
       "vectorId": "garden-door-table-audit"
     },
     {
       "file": "geodata-barriers.json",
-      "message": "geodata.barrier_siege: data-invariant castle catalogue audit vector; runtime geodata.rs still hardcodes siege_masks=&[]",
+      "message": "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)",
       "ruleId": "geodata.barrier_siege",
       "vectorId": "castle-catalog-audit"
     },
     {
       "file": "geodata-codec-step.json",
-      "message": "geodata.los: abstract barrier branch without door/castle coordinates",
+      "message": "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server",
       "ruleId": "geodata.los",
       "vectorId": "garden-barrier-blocks"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "geodata.los: abstract barrier branch without door/castle coordinates",
-      "ruleId": "geodata.los",
-      "vectorId": "siege-barrier-blocks"
     },
     {
       "file": "karma-pk.json",
@@ -3494,12 +3482,6 @@
       "message": "npc.dynamic_service_npcs: 'service-overlay-census' requires synthetic runtime overlay totals (zigguratSynthetic, nativeTotal) from data_loader.rs",
       "ruleId": "npc.dynamic_service_npcs",
       "vectorId": "service-overlay-census"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "death.npc_kill_item_drop: static config-defaults audit vector",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "lisvus-config-defaults"
     },
     {
       "file": "npc-template-content.json",
@@ -3644,12 +3626,6 @@
       "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-items-and-runtime-census'",
       "ruleId": "noblesse.grant_and_status",
       "vectorId": "noblesse-items-and-runtime-census"
-    },
-    {
-      "file": "party-state.json",
-      "message": "party.membership_invariants: decline branch is host packet flow (no pure fn)",
-      "ruleId": "party.membership_invariants",
-      "vectorId": "decline-no-roster-change"
     },
     {
       "file": "party-state.json",
@@ -3803,7 +3779,7 @@
     },
     {
       "file": "seven-signs.json",
-      "message": "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server",
+      "message": "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use",
       "ruleId": "seven_signs.record_item",
       "vectorId": "item-source-audit"
     },
@@ -3947,7 +3923,7 @@
     },
     {
       "file": "zones-water.json",
-      "message": "zone.siege_battlefield: data-invariant castle catalogue audit vector; runtime siege.rs still duplicates zone_contains/siege_side without rules::{contains_area,contains_zone,side}",
+      "message": "zone.siege_battlefield: castle catalog audit vector contains prose battlefieldFields/sideRules/dataAuthority fields (live siege_side and zero-alloc zone_contains are wired via l2_siege_core::rules)",
       "ruleId": "zone.siege_battlefield",
       "vectorId": "castle-catalog-audit"
     }

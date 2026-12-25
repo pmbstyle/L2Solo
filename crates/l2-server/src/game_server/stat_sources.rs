@@ -78,6 +78,9 @@ pub(super) struct StatSourceAdditions {
     /// C4 Weight Penalty (skill 4270) grade 0..4 derived from carried load vs
     /// effective max load; reported through `EtcStatusUpdate`.
     pub weight_penalty: i32,
+    /// Gear/passive-only skill reflection values isolated from active timed effects.
+    pub gear_reflect_skill_magic: f64,
+    pub gear_reflect_skill_physic: f64,
 }
 
 /// Gear view derived from worn items (`EffectStats.GearContext`).
@@ -103,10 +106,20 @@ pub(super) fn compute_stat_additions(
     let gear = build_gear_context(world_data, ch);
     let armor_bonus_mp = armor_bonus_mp(world_data, ch);
     let mut mods = *base_mods;
+    let effect_reflect_magic = base_mods.reflect_skill_magic.max(0.0);
+    let effect_reflect_physic = base_mods.reflect_skill_physic.max(0.0);
+    mods.reflect_skill_magic = 0.0;
+    mods.reflect_skill_physic = 0.0;
 
     apply_equipment_item_skills(&mut mods, world_data, ch, situation);
     apply_armor_sets(&mut mods, &gear);
     apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    let gear_reflect_skill_magic = mods.reflect_skill_magic.max(0.0);
+    let gear_reflect_skill_physic = mods.reflect_skill_physic.max(0.0);
+    // Keep active-effect skill reflection buffs (e.g. Riposte 340, Mirror 350/351)
+    // from being overwritten downward by Infinity weapons (10%).
+    mods.reflect_skill_magic = effect_reflect_magic.max(gear_reflect_skill_magic);
+    mods.reflect_skill_physic = effect_reflect_physic.max(gear_reflect_skill_physic);
     apply_effect_conditional_stats(&mut mods, effects, now_ms, &gear, situation);
     apply_grade_penalty(&mut mods, world_data, ch);
     let weight_penalty = apply_weight_penalty(&mut mods, world_data, ch);
@@ -115,6 +128,8 @@ pub(super) fn compute_stat_additions(
         mods,
         armor_bonus_mp,
         weight_penalty,
+        gear_reflect_skill_magic,
+        gear_reflect_skill_physic,
     }
 }
 
@@ -180,8 +195,9 @@ pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord
 
 /// C4 v2.1 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
 /// 50% / 66.6% / 80% / 100% thresholds.
+#[cfg(test)]
 pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
-    l2_c4_rules_core::weight_penalty_grade_f64(load, max_load) as i32
+    i32::from(l2_c4_rules_core::canonical_weight_penalty_grade_f64(load, max_load))
 }
 
 /// C4 v2.1 Weight Penalty does not block combat (attacks/skills remain usable).
@@ -223,19 +239,14 @@ fn apply_weight_penalty(
     let (eff_con, _) = effective_con_men(world_data, ch, mods);
     let max_load = (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add;
     let load = total_item_load(world_data, ch);
-    let grade = weight_penalty_grade_for(load, max_load);
-    if grade <= 0 {
+    // Canonical C4 v2.1 (skill 4270) thresholds and multipliers shared with
+    // l2-c4-conformance (`C4Spec.Stats.weightGrade`, 333/500 = 66.6%):
+    // grades 1-3 use 50% regen, grade 4 uses 10%; grades 2-3 use 50% speed, grade 4 uses 0%.
+    let (grade, run_spd_pct, regen_pct, _, _) =
+        l2_c4_rules_core::canonical_weight_penalty_effects(load, max_load);
+    if grade == 0 {
         return 0;
     }
-    // Canonical C4 v2.1 (skill 4270) multipliers derived from the single
-    // resolved grade (documented in C4Spec/Proofs/Stats.lean
-    // `weight_canonical_parity_divergence`): grades 1-3 use 50% regen, grade 4
-    // uses 10% regen; grades 2-3 use 50% run speed, grade 4 uses 0%.
-    let (run_spd_pct, regen_pct) = match grade {
-        1 => (100u32, 50u32),
-        2 | 3 => (50, 50),
-        _ => (0, 10),
-    };
     let regen = f64::from(regen_pct) / 100.0;
     mods.apply_stat("regHp", regen);
     mods.apply_stat("regMp", regen);
@@ -243,7 +254,7 @@ fn apply_weight_penalty(
     if run_spd_pct < 100 {
         mods.apply_stat("runSpdMul", f64::from(run_spd_pct) / 100.0);
     }
-    grade
+    i32::from(grade)
 }
 
 /// Resolves stat sources without active effects (tests only; runtime callers use
@@ -1986,11 +1997,12 @@ mod source_tests {
 
     #[test]
     fn weight_penalty_grades_and_block_helpers_match_c4_thresholds() {
-        // C4 Weight Penalty 4270 thresholds: 50% / 66.67% / 80% / 100%.
+        // C4 v2.1 Weight Penalty 4270 thresholds: 50% / 66.6% (333/500) / 80% / 100%.
         assert_eq!(weight_penalty_grade_for(0.0, 100.0), 0);
         assert_eq!(weight_penalty_grade_for(49.0, 100.0), 0);
         assert_eq!(weight_penalty_grade_for(50.0, 100.0), 1);
         assert_eq!(weight_penalty_grade_for(66.0, 100.0), 1);
+        assert_eq!(weight_penalty_grade_for(66.6, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(66.7, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(79.0, 100.0), 2);
         assert_eq!(weight_penalty_grade_for(80.0, 100.0), 3);
@@ -2000,9 +2012,12 @@ mod source_tests {
         // No max load (or no load) never penalizes.
         assert_eq!(weight_penalty_grade_for(500.0, 0.0), 0);
         assert_eq!(weight_penalty_grade_for(0.0, 0.0), 0);
-        // Fractional boundaries match c4_weight_penalty_effects consistently.
+        // Exact 333/500 boundary matches canonical C4Spec.Stats.weightGrade.
         assert_eq!(weight_penalty_grade_for(49.6, 100.0), 0);
-        assert_eq!(weight_penalty_grade_for(666.0, 1000.0), 1);
+        assert_eq!(weight_penalty_grade_for(665.9, 1000.0), 1);
+        assert_eq!(weight_penalty_grade_for(666.0, 1000.0), 2);
+        assert_eq!(weight_penalty_grade_for(7505.0 * 6.0, 67620.0), 1);
+        assert_eq!(weight_penalty_grade_for(7506.0 * 6.0, 67620.0), 2);
         assert_eq!(weight_penalty_grade_for(99.6, 100.0), 3);
 
         // C4 v2.1 Weight Penalty does not block combat; Lv4 blocks movement.

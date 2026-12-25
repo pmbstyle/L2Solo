@@ -709,9 +709,13 @@ def applyHallFunction (code : HallSetCode) (kind : HallFunctionKind) (level : Na
          else (st.functions.filter (fun f => f.1 ≠ kind)) ++ [(kind, level)]) }
   else st
 
-/-- Hall regen multiplier in permille: `1000 * (1 + fee / 100) = 1000 + 10 * fee`.
-The rational value is `hallRegenPermille fee / 1000`; f64 presentation is pinned by vectors. -/
-def hallRegenPermille (fee : Nat) : Nat := 1000 + 10 * fee
+/-- Hall regen multiplier in permille for C4 managed functions:
+`hp` and `mp` grant `1 + level / 100` (`1000 + 10 * level` permille);
+`exp` (lost-EXP restoration on CH restart) and `support` leave regen at `1.0x` (`1000`). -/
+def hallRegenPermille (kind : HallFunctionKind) (level : Nat) : Nat :=
+  match kind with
+  | .hp | .mp => 1000 + 10 * level
+  | .exp | .support => 1000
 
 /-- EXP restoration level for the exp function; other functions restore no EXP. -/
 def hallExpRestore (kind : HallFunctionKind) (level : Nat) : Nat :=

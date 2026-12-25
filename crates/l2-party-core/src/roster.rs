@@ -251,6 +251,23 @@ impl PartyRoster {
     }
 }
 
+/// Outcome of declining a pending party invitation (`party.membership_invariants`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartyDeclineOutcome {
+    pub roster_changed: bool,
+    pub response_to_requester: i32,
+}
+
+/// Evaluates the non-accept branch of `RequestAnswerJoinParty` (`0x2a`):
+/// preserves the roster unchanged and maps `-1` (busy/auto-refuse) or `0` (decline).
+#[inline]
+pub const fn evaluate_party_decline(answer: i32) -> PartyDeclineOutcome {
+    PartyDeclineOutcome {
+        roster_changed: false,
+        response_to_requester: if answer == -1 { -1 } else { 0 },
+    }
+}
+
 /// Pending party-invite TTL in milliseconds (`party.membership_invariants`).
 pub const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
 
@@ -431,6 +448,14 @@ mod tests {
         assert!(roster.is_empty());
         let mut solo = party(&[5]);
         assert_eq!(solo.dismiss(5), DismissOutcome::Disbanded { members: vec![5] });
+        assert_eq!(
+            evaluate_party_decline(0),
+            PartyDeclineOutcome { roster_changed: false, response_to_requester: 0 }
+        );
+        assert_eq!(
+            evaluate_party_decline(-1),
+            PartyDeclineOutcome { roster_changed: false, response_to_requester: -1 }
+        );
     }
 
     #[test]

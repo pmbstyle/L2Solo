@@ -39,8 +39,8 @@ def memberLimit (level : Int) : Nat :=
   if level ≤ 0 then 10 else if level = 1 then 15 else if level = 2 then 20
   else if level = 3 then 30 else 40
 
-/-- Wall-clock clan join cooldown: 24 real hours in milliseconds. -/
-def joinCooldownMs : Nat := 86400000
+/-- Wall-clock clan join cooldown: 5 days (120 real hours) in milliseconds (pre-C5 C4). -/
+def joinCooldownMs : Nat := 432000000
 
 /-- C4 clan privilege bits. -/
 def cpJoinClan : Nat := 1
@@ -421,21 +421,32 @@ def applyExit (code : ExitCode) (now : Int) (m : MemberRecord) : Option MemberRe
 
 /-- Ordered dissolve result codes. -/
 inductive DissolveCode
-  | ok | noClan | notLeader | hallOwnedOrBid
+  | ok | noClan | notLeader | hallOwnedOrBid | alreadyDissolving
   deriving DecidableEq, Repr
 
-/-- Only the leader may dissolve, and only while the clan neither owns nor bids on
-a clan hall. -/
-def dissolveCheck (inClan isLeader hallOwnedOrBid : Bool) : DissolveCode :=
+/-- C4 pending clan dissolution window: 7 days in milliseconds. -/
+def dissolvePendingMs : Nat := 604800000
+
+/-- C4 leader clan-creation cooldown after initiating dissolution: 10 days in milliseconds. -/
+def clanCreatePenaltyMs : Nat := 864000000
+
+/-- `(dissolvingExpiry, leaderCreateExpiry) = (now + 7d, now + 10d)` when dissolution starts. -/
+def dissolveExpiries (now : Int) : Int × Int :=
+  (now + (dissolvePendingMs : Int), now + (clanCreatePenaltyMs : Int))
+
+/-- Only the leader may dissolve, only while the clan neither owns nor bids on a clan hall,
+and only when dissolution is not already pending (`dissolvingExpiryTime > 0`). -/
+def dissolveCheck (inClan isLeader hallOwnedOrBid alreadyDissolving : Bool) : DissolveCode :=
   if !inClan then .noClan
   else if !isLeader then .notLeader
   else if hallOwnedOrBid then .hallOwnedOrBid
+  else if alreadyDissolving then .alreadyDissolving
   else .ok
 
-/-- Member state after dissolve: clan/privileges/title cleared and both expiries
-reset (no penalty, name reusable). -/
+/-- Member state after finalization of a 7-day pending dissolve: clan/privileges/title/joinExpiry
+are cleared while `createExpiry` is preserved so the leader's 10-day create cooldown survives. -/
 def dissolvedMember (m : MemberRecord) : MemberRecord :=
-  { m with clanId := 0, privileges := 0, title := [], joinExpiry := 0, createExpiry := 0 }
+  { m with clanId := 0, privileges := 0, title := [], joinExpiry := 0 }
 
 /-- Minimal world state for dissolve invariants. -/
 structure ClanWorld where
@@ -530,14 +541,14 @@ inductive CrestCode
   deriving DecidableEq, Repr
 
 /-- Crest gate: `CP_CL_MANAGE_CREST`, not dissolving; an empty payload clears the
-crest, otherwise the payload is <= 256 bytes and the clan level is >= 3. -/
+crest, otherwise the payload is <= 3072 bytes and the clan level is >= 3. -/
 def crestCheck (inClan : Bool) (privileges : Nat) (dissolving : Bool) (clanLevel : Nat)
     (byteLen : Nat) : CrestCode :=
   if !inClan then .noClan
   else if !bitSet privileges cpManageCrest then .noPrivilege
   else if dissolving then .clanDissolving
   else if byteLen = 0 then .deleted
-  else if 256 < byteLen then .crestTooLarge
+  else if 3072 < byteLen then .crestTooLarge
   else if clanLevel < 3 then .levelTooLow
   else .ok
 
@@ -545,7 +556,7 @@ def crestCheck (inClan : Bool) (privileges : Nat) (dissolving : Bool) (clanLevel
 def crestAllowed (inClan : Bool) (privileges : Nat) (dissolving : Bool) (clanLevel : Nat)
     (byteLen : Nat) : Bool :=
   inClan && bitSet privileges cpManageCrest && !dissolving && byteLen ≠ 0 &&
-  decide (byteLen ≤ 256) && decide (3 ≤ clanLevel)
+  decide (byteLen ≤ 3072) && decide (3 ≤ clanLevel)
 
 /-- Boolean empty-crest clear admission corresponding to `crestCheck = .deleted`. -/
 def crestClearAllowed (inClan : Bool) (privileges : Nat) (dissolving : Bool) (byteLen : Nat) : Bool :=

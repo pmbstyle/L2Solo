@@ -555,4 +555,43 @@ mod tests {
         tmp_os.push(format!(".tmp.{}", std::process::id()));
         assert!(!PathBuf::from(tmp_os).exists());
     }
+
+    #[test]
+    fn failed_game_bind_leaves_observer_detached() {
+        let occupied = std::net::TcpListener::bind("127.0.0.1:0").expect("occupy port");
+        let port = occupied.local_addr().expect("local addr").port();
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (store, _) = WorldStore::open(Path::new(":memory:")).expect("in-memory store");
+        let store = Arc::new(Mutex::new(store));
+        let shared = ObserverShared::new(
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            crate::config::ObserverConfig::default(),
+            1_000,
+        );
+        let mut opts = GameServerOptions::default();
+        opts.hostname = "127.0.0.1".to_string();
+        opts.port = port;
+        let mut sim_cfg = SimulationConfig::default();
+        sim_cfg.observer = Some(Arc::clone(&shared));
+        let err = GameServer::start_with_sim(
+            opts,
+            world_data,
+            store,
+            SessionAdmissionBook::new(),
+            sim_cfg,
+        );
+        assert!(err.is_err(), "bind on occupied port must fail");
+        assert!(
+            !shared.is_publisher_attached_for_test(),
+            "failed start_with_sim must leave observer detached"
+        );
+        let start = std::time::Instant::now();
+        let _ = shared.live_snapshot_for_request();
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(100),
+            "detached observer must not stall waiting for wakeup"
+        );
+        drop(occupied);
+    }
 }

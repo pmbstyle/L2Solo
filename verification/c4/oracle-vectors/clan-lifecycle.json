@@ -1357,11 +1357,11 @@
         "now": 1000
       },
       "expected": {
-        "joinExpiry": 86401000,
-        "remainingMs": 86400000,
+        "joinExpiry": 432001000,
+        "remainingMs": 432000000,
         "canJoin": false,
         "canCreate": false,
-        "remainingText": "24h 0m"
+        "remainingText": "120h 0m"
       },
       "provenance": {
         "method": "reference_formula",
@@ -1390,10 +1390,10 @@
       "arithmetic": "integer+time",
       "inputs": {
         "removedAt": 1000,
-        "now": 86400999
+        "now": 432000999
       },
       "expected": {
-        "joinExpiry": 86401000,
+        "joinExpiry": 432001000,
         "remainingMs": 1,
         "canJoin": false,
         "canCreate": false,
@@ -1426,10 +1426,10 @@
       "arithmetic": "integer+time",
       "inputs": {
         "removedAt": 1000,
-        "now": 86401000
+        "now": 432001000
       },
       "expected": {
-        "joinExpiry": 86401000,
+        "joinExpiry": 432001000,
         "remainingMs": 0,
         "canJoin": true,
         "canCreate": true,
@@ -1462,10 +1462,10 @@
       "arithmetic": "integer+time",
       "inputs": {
         "removedAt": 1000,
-        "now": 86401001
+        "now": 432001001
       },
       "expected": {
-        "joinExpiry": 86401000,
+        "joinExpiry": 432001000,
         "remainingMs": 0,
         "canJoin": true,
         "canCreate": true,
@@ -1842,7 +1842,7 @@
         "clanId": 0,
         "privileges": 0,
         "title": "",
-        "joinExpiry": 86405000
+        "joinExpiry": 432005000
       },
       "provenance": {
         "method": "reference_formula",
@@ -1922,7 +1922,7 @@
         "clanId": 0,
         "privileges": 0,
         "title": "",
-        "joinExpiry": 86405000
+        "joinExpiry": 432005000
       },
       "provenance": {
         "method": "reference_formula",
@@ -2066,16 +2066,19 @@
       "inputs": {
         "inClan": true,
         "isLeader": true,
-        "hallOwnedOrBid": false
+        "hallOwnedOrBid": false,
+        "alreadyDissolving": false,
+        "now": 1000
       },
       "expected": {
         "ok": true,
         "code": null,
+        "dissolvingExpiry": 604801000,
         "memberClanId": 0,
         "memberPrivileges": 0,
         "memberTitle": "",
         "memberJoinExpiry": 0,
-        "memberCreateExpiry": 0,
+        "memberCreateExpiry": 864001000,
         "nameReusable": true
       },
       "provenance": {
@@ -2106,7 +2109,9 @@
       "inputs": {
         "inClan": true,
         "isLeader": false,
-        "hallOwnedOrBid": false
+        "hallOwnedOrBid": false,
+        "alreadyDissolving": false,
+        "now": 1000
       },
       "expected": {
         "ok": false,
@@ -2140,7 +2145,9 @@
       "inputs": {
         "inClan": false,
         "isLeader": true,
-        "hallOwnedOrBid": false
+        "hallOwnedOrBid": false,
+        "alreadyDissolving": false,
+        "now": 1000
       },
       "expected": {
         "ok": false,
@@ -2174,11 +2181,49 @@
       "inputs": {
         "inClan": true,
         "isLeader": true,
-        "hallOwnedOrBid": true
+        "hallOwnedOrBid": true,
+        "alreadyDissolving": false,
+        "now": 1000
       },
       "expected": {
         "ok": false,
         "code": "clan_hall_owned_or_bid"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
+      "id": "dissolve-already-pending",
+      "ruleId": "clan.dissolve",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "inClan": true,
+        "isLeader": true,
+        "hallOwnedOrBid": false,
+        "alreadyDissolving": true,
+        "now": 1000
+      },
+      "expected": {
+        "ok": false,
+        "code": "already_dissolving"
       },
       "provenance": {
         "method": "reference_formula",
@@ -2748,6 +2793,44 @@
       }
     },
     {
+      "id": "crest-ok-3072",
+      "ruleId": "clan.title_and_crest",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "inClan": true,
+        "privileges": 8,
+        "dissolving": false,
+        "clanLevel": 3,
+        "length": 3072
+      },
+      "expected": {
+        "ok": true,
+        "deleted": false,
+        "highRange": true,
+        "byteLength": 3072
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-rules",
+          "l2solo-js-clan-service",
+          "l2solo-js-clan-invite",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-clan-request-join",
+          "l2solo-js-clan-request-answer",
+          "l2solo-js-clan-request-withdraw",
+          "l2solo-js-clan-request-oust",
+          "l2solo-js-clan-request-crest",
+          "l2solo-js-clan-request-title",
+          "l2solo-js-clan-request-power",
+          "l2solo-js-clan-level-sp",
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-rust-c4-rules-core",
+          "lisvus-npc-sql"
+        ]
+      }
+    },
+    {
       "id": "crest-empty-clear",
       "ruleId": "clan.title_and_crest",
       "arithmetic": "integer+boolean",
@@ -2821,7 +2904,7 @@
       }
     },
     {
-      "id": "crest-oversize-257",
+      "id": "crest-oversize-3073",
       "ruleId": "clan.title_and_crest",
       "arithmetic": "integer+boolean",
       "inputs": {
@@ -2829,7 +2912,7 @@
         "privileges": 8,
         "dissolving": false,
         "clanLevel": 3,
-        "length": 257
+        "length": 3073
       },
       "expected": {
         "ok": false,

@@ -61,6 +61,8 @@ const SERVICE_BYPASS_PREFIXES: &[&str] = &[
     "warehouse",
     "clan",
     "change-class",
+    "skill-learn",
+    "subclass",
     "gatekeeper-",
     "diamond-exchange",
     "cruma-tower-teleport",
@@ -226,6 +228,7 @@ pub(super) enum BypassCommand {
     AdminSetLevel,
     AdminGiveAdena,
     AdminTeleport,
+    AdminSpawn,
     AdminTeleportRandom,
     AdminSavedLocations,
     AdminShop,
@@ -258,6 +261,8 @@ pub(super) enum BypassCommand {
     PetitionGm,
     BoatBuyTicket,
     AdminBoat,
+    SkillLearn,
+    Subclass,
 }
 
 impl BypassCommand {
@@ -276,6 +281,7 @@ impl BypassCommand {
         Self::AdminSetLevel,
         Self::AdminGiveAdena,
         Self::AdminTeleport,
+        Self::AdminSpawn,
         Self::AdminTeleportRandom,
         Self::AdminSavedLocations,
         Self::AdminShop,
@@ -308,6 +314,8 @@ impl BypassCommand {
         Self::PetitionGm,
         Self::BoatBuyTicket,
         Self::AdminBoat,
+        Self::SkillLearn,
+        Self::Subclass,
     ];
 
     #[inline]
@@ -327,6 +335,7 @@ impl BypassCommand {
             "admin-set-level" => Some(Self::AdminSetLevel),
             "admin-give-adena" => Some(Self::AdminGiveAdena),
             "admin-teleport" => Some(Self::AdminTeleport),
+            "admin-spawn" => Some(Self::AdminSpawn),
             "admin-teleport-random" => Some(Self::AdminTeleportRandom),
             "admin-saved-locations" => Some(Self::AdminSavedLocations),
             "admin-shop" => Some(Self::AdminShop),
@@ -359,6 +368,8 @@ impl BypassCommand {
             "petition-gm" => Some(Self::PetitionGm),
             "boat-buy-ticket" => Some(Self::BoatBuyTicket),
             "admin-boat" => Some(Self::AdminBoat),
+            "skill-learn" => Some(Self::SkillLearn),
+            "subclass" => Some(Self::Subclass),
             _ => None,
         }
     }
@@ -381,6 +392,7 @@ impl BypassCommand {
             Self::AdminSetLevel => "admin-set-level",
             Self::AdminGiveAdena => "admin-give-adena",
             Self::AdminTeleport => "admin-teleport",
+            Self::AdminSpawn => "admin-spawn",
             Self::AdminTeleportRandom => "admin-teleport-random",
             Self::AdminSavedLocations => "admin-saved-locations",
             Self::AdminShop => "admin-shop",
@@ -413,6 +425,8 @@ impl BypassCommand {
             Self::PetitionGm => "petition-gm",
             Self::BoatBuyTicket => "boat-buy-ticket",
             Self::AdminBoat => "admin-boat",
+            Self::SkillLearn => "skill-learn",
+            Self::Subclass => "subclass",
         }
     }
 
@@ -435,6 +449,7 @@ impl BypassCommand {
             Self::AdminSetLevel => super::admin::handle_bypass_admin_set_level,
             Self::AdminGiveAdena => super::admin::handle_bypass_admin_give_adena,
             Self::AdminTeleport => super::admin::handle_bypass_admin_teleport,
+            Self::AdminSpawn => super::admin::handle_bypass_admin_spawn,
             Self::AdminTeleportRandom => super::admin::handle_bypass_admin_teleport_random,
             Self::AdminSavedLocations => super::admin::handle_bypass_admin_saved_locations,
             Self::AdminShop => super::admin::handle_bypass_admin_shop,
@@ -467,6 +482,8 @@ impl BypassCommand {
             Self::PetitionGm => super::client_requests::handle_bypass_petition_gm,
             Self::BoatBuyTicket => super::vehicles::handle_bypass_boat_buy_ticket,
             Self::AdminBoat => super::vehicles::handle_bypass_admin_boat,
+            Self::SkillLearn => super::skills_list::handle_bypass_skill_learn,
+            Self::Subclass => super::subclass::handle_bypass_subclass,
         }
     }
 }
@@ -674,6 +691,7 @@ pub(super) fn send_npc_html(
 }
 
 fn clear_active_windows(session: &mut ConnSession) {
+    session.active_skill_trainer = None;
     session.active_admin_panel = false;
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
@@ -733,6 +751,18 @@ pub(super) fn on_npc_talk(
         return;
     }
 
+    if super::siege::castle_service_npc_talk(
+        world_data,
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
+        return;
+    }
+
     if super::seven_signs::seven_signs_npc_talk(
         world_data,
         store,
@@ -774,18 +804,6 @@ pub(super) fn on_npc_talk(
     }
 
     if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
-        return;
-    }
-
-    if super::siege::castle_service_npc_talk(
-        world_data,
-        store,
-        state,
-        conn_id,
-        npc_object_id,
-        npc_self_id,
-        outbound,
-    ) {
         return;
     }
 
@@ -1014,6 +1032,23 @@ fn show_default_talk(
         html = inject_before_body_end(
             &html,
             r#"<br><a action="bypass -h change-class menu">Listen to information about class transfer</a><br><a action="bypass -h clan menu">Clan</a><br></body>"#,
+        );
+    }
+
+    let is_trainer = super::admin::is_skill_trainer_npc(npc_kind, npc_title)
+        || super::admin::is_temple_priest(npc_self_id);
+    if is_trainer && !html.to_ascii_lowercase().contains("bypass -h skill-learn") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h skill-learn">Learn skills</a><br></body>"#,
+        );
+    }
+
+    let is_sub_master = super::admin::is_subclass_master_npc(npc_self_id, npc_kind, npc_title);
+    if is_sub_master && !html.to_ascii_lowercase().contains("bypass -h subclass") {
+        html = inject_before_body_end(
+            &html,
+            r#"<br><a action="bypass -h subclass menu">Sub Class</a><br></body>"#,
         );
     }
 
@@ -1543,7 +1578,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 46);
+        assert_eq!(BypassCommand::ALL.len(), 49);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

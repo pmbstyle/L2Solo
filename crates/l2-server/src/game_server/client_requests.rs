@@ -22,11 +22,10 @@ use l2_c4_protocol::game_responses::{
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_hot_combat_core::shots::{self as shot_rules, ShotKind};
 
-use crate::persistence::{ConsumeItemOutcome, PetitionError, RecommendError, MAX_PETITIONS_PER_DAY};
+use crate::persistence::{PetitionError, RecommendError, MAX_PETITIONS_PER_DAY};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::html_esc;
-use super::skills_list::{armor_set_skill_ids_for_items, build_skills_list_packet};
 use super::*;
 
 const SHOW_MAP_ID: i32 = 1665;
@@ -110,16 +109,6 @@ pub(super) fn send_self_load_status_update(
     }
 }
 
-enum TrashOutcome {
-    Done {
-        outcome: ConsumeItemOutcome,
-        before_armor_set_ids: Vec<i32>,
-        after_items: Vec<crate::persistence::ItemRecord>,
-        learned_skills: Vec<(i32, i32, bool)>,
-    },
-    Failed,
-}
-
 impl GameRuntime {
     /// Handles `ActionUse` (`0x45`): C4 basic-action ids (0x00 sit/stand toggle,
     /// 0x01 walk/run toggle), documented guards for pet/mount/manufacture/recommend
@@ -129,6 +118,7 @@ impl GameRuntime {
         state: &mut WorldState,
         conn_id: u64,
         action_id: i32,
+        ctrl: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         // JS `actor.isDead()` emits `ActionFailed` before `BasicAction` returns,
@@ -156,18 +146,19 @@ impl GameRuntime {
         match action_id {
             0x00 => self.on_basic_sit_stand(state, conn_id, outbound),
             0x01 => self.on_basic_walk_run(state, conn_id, outbound),
-            0x10 | 0x16 => {
-                // Pet attack (legacy 0x10 / modern 0x16): no native pet attack
-                // command exists; answer like a missing pet.
-                send_action_failed_in_world(state, conn_id, outbound);
-            }
             0x13 => {
                 // Pet unsummon to control item: native summons have no control item.
                 send_action_failed_in_world(state, conn_id, outbound);
             }
             0x26 => {
-                // Strider mount/dismount: no native mount state yet.
-                send_action_failed_in_world(state, conn_id, outbound);
+                super::summon::toggle_mount_strider(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    now_ms,
+                    outbound,
+                );
             }
             0x25 => {
                 // Dwarven manufacture opens RecipeShopManageList in dwarven mode.
@@ -191,6 +182,7 @@ impl GameRuntime {
                 state,
                 conn_id,
                 action_id,
+                ctrl,
                 Some(&self.store),
                 outbound,
             ),
@@ -467,8 +459,10 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
-    /// Handles `TrashItem` (`0x59`): deletes `count` units from item `id`, refreshes
-    /// stats/equipment when a worn item disappears, and always refreshes `ItemsList`.
+    /// Handles `TrashItem` (`0x59`): enforces C4 actor/item destroy guards
+    /// (dead, private store, enchant, merchant/P2P trade, warehouse, manufacture
+    /// shop, equipped, pet-locked, hero weapons, castle regalia), deletes
+    /// `count` units atomically, and refreshes `ItemsList` + load `StatusUpdate`.
     pub(super) fn on_trash_item(
         &self,
         state: &mut WorldState,
@@ -478,117 +472,89 @@ impl GameRuntime {
         outbound: &mut Vec<OutboundCmd>,
     ) {
         let fail = encode_action_failed();
-        let Some((char_id, is_alive, blocked)) = state
+        let Some((char_id, blocked)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
             .and_then(|session| {
                 let actor = session.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-                let blocked = actor.private_store_type != 0
-                    || session.active_enchant_item.is_some()
-                    || session.active_merchant_trade.is_some();
-                Some((actor.char_id, (snap.flags & FLAG_ALIVE) != 0, blocked))
+                let blocked = l2_items_core::eligibility::is_destroy_actor_blocked(
+                    (snap.flags & FLAG_ALIVE) == 0,
+                    actor.private_store_type != 0,
+                    session.active_enchant_item.is_some(),
+                    session.active_merchant_trade.is_some(),
+                    session.active_trade.is_some(),
+                    session.active_warehouse.is_some(),
+                    session.manufacture_shop.is_some(),
+                );
+                Some((actor.char_id, blocked))
             })
         else {
             return;
         };
-        if !is_alive || blocked || count < 1 || id <= 0 {
+        if blocked || count < 1 || id <= 0 {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
 
         let item_id = i64::from(id);
-        let outcome = {
+        let destroyed = {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
-            if let Some(character) = store.character_by_id(char_id) {
-                let before_armor_set_ids = armor_set_skill_ids_for_items(&character.items);
-                match character.items.iter().find(|it| it.id == item_id && it.amount > 0) {
-                    None => TrashOutcome::Failed,
-                    Some(item) => {
-                        if super::olympiad::is_hero_weapon_indestructible(item.self_id) {
-                            TrashOutcome::Failed
-                        } else {
-                            let stackable = self
-                                .world_data
-                                .item_wire
-                                .get(&item.self_id)
-                                .is_some_and(|wire| wire.stackable);
-                            match store.consume_item(char_id, item_id, i64::from(count), stackable) {
-                                Ok(consume_outcome) => {
-                                    let after_items = store
-                                        .character_by_id(char_id)
-                                        .map(|ch| ch.items)
-                                        .unwrap_or_default();
-                                    let learned_skills = store.skills_for_character(char_id);
-                                    TrashOutcome::Done {
-                                        outcome: consume_outcome,
-                                        before_armor_set_ids,
-                                        after_items,
-                                        learned_skills,
-                                    }
-                                }
-                                Err(_) => TrashOutcome::Failed,
-                            }
-                        }
+            let pet_locked =
+                super::summon::is_pet_control_item_locked(state, &store, char_id, item_id);
+            match store
+                .character_by_id(char_id)
+                .and_then(|ch| ch.items.into_iter().find(|it| it.id == item_id && it.amount > 0))
+            {
+                None => false,
+                Some(item) => {
+                    let hero_indestructible =
+                        super::olympiad::is_hero_weapon_indestructible(item.self_id);
+                    if !l2_items_core::eligibility::is_destroyable_item(
+                        item.self_id,
+                        item.amount,
+                        item.equipped,
+                        pet_locked,
+                        hero_indestructible,
+                    ) {
+                        false
+                    } else {
+                        let stackable = self
+                            .world_data
+                            .item_wire
+                            .get(&item.self_id)
+                            .is_some_and(|wire| wire.stackable);
+                        store
+                            .consume_item_taking_pet_data(
+                                char_id,
+                                item_id,
+                                i64::from(count),
+                                stackable,
+                            )
+                            .is_ok()
                     }
                 }
-            } else {
-                TrashOutcome::Failed
             }
         };
-        let TrashOutcome::Done {
-            outcome,
-            before_armor_set_ids,
-            after_items,
-            learned_skills,
-        } = outcome
-        else {
+        if !destroyed {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
-        };
-
-        match outcome {
-            ConsumeItemOutcome::Deleted { was_equipped, .. } => {
-                if was_equipped {
-                    let after_armor_set_ids = armor_set_skill_ids_for_items(&after_items);
-                    if after_armor_set_ids != before_armor_set_ids {
-                        let skills_pkt =
-                            build_skills_list_packet(&learned_skills, &after_armor_set_ids);
-                        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
-                    }
-                }
-                let _ = refresh_actor_equipment_and_stats(
-                    &self.world_data,
-                    &self.store,
-                    state,
-                    conn_id,
-                    was_equipped,
-                    was_equipped,
-                    true,
-                    outbound,
-                );
-                if !was_equipped {
-                    // JS deleteItem: ItemsList then syncActorLoad -> StatusUpdate.
-                    send_self_load_status_update(state, conn_id, outbound);
-                }
-            }
-            ConsumeItemOutcome::Updated(_) => {
-                let _ = refresh_actor_equipment_and_stats(
-                    &self.world_data,
-                    &self.store,
-                    state,
-                    conn_id,
-                    false,
-                    false,
-                    true,
-                    outbound,
-                );
-                send_self_load_status_update(state, conn_id, outbound);
-            }
         }
+
+        let _ = refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        send_self_load_status_update(state, conn_id, outbound);
     }
 
     /// Handles `ExtendedAutoSoulShot` (`0xd0` sub-opcode 5): toggles auto-shot state
@@ -622,11 +588,18 @@ impl GameRuntime {
         if !alive || (enabled != 0 && enabled != 1) || item_id <= 0 {
             return;
         }
-        let Some(kind) = ShotKind::from_item_id(item_id) else {
-            return;
-        };
-        if !shot_rules::is_compatible(kind, item_id, weapon_rank.as_str()) {
-            return;
+        let is_beast_shot = ShotKind::from_beast_item_id(item_id).is_some();
+        if is_beast_shot {
+            if enabled == 1 && state.npc_world.active_summon_for_owner(char_id).is_none() {
+                return;
+            }
+        } else {
+            let Some(kind) = ShotKind::from_item_id(item_id) else {
+                return;
+            };
+            if !shot_rules::is_compatible(kind, item_id, weapon_rank.as_str()) {
+                return;
+            }
         }
         let owns = {
             let Ok(store) = self.store.lock() else {
@@ -653,14 +626,25 @@ impl GameRuntime {
         let pkt = encode_auto_soul_shot(item_id, enabled == 1);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         if enabled == 1 {
-            super::shots::charge_first_shot(
-                &self.world_data,
-                &self.store,
-                state,
-                conn_id,
-                item_id,
-                outbound,
-            );
+            if is_beast_shot {
+                super::shots::charge_first_beast_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id,
+                    outbound,
+                );
+            } else {
+                super::shots::charge_first_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id,
+                    outbound,
+                );
+            }
         }
     }
 
@@ -668,8 +652,9 @@ impl GameRuntime {
     /// the reference server ignores them, so this is an explicit no-op.
     pub(super) fn on_extended_other(&self) {}
 
-    /// Handles `UserCommand` (`0xaa`): C4 clan-war list commands `88/89/90` answer
-    /// with the system line; other commands are ignored like the reference handler.
+    /// Handles `UserCommand` (`0xaa`): C4 `/unstuck` (`52`) starts recall skill
+    /// `2099` (`Escape: 5 minutes`), clan-war list commands `88/89/90` answer
+    /// with the system line; other commands are ignored.
     pub(super) fn on_user_command(
         &self,
         state: &mut WorldState,
@@ -677,6 +662,22 @@ impl GameRuntime {
         command: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        if command == 52 {
+            let started = super::skills::start_recall_cast(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                2099,
+                1,
+                || true,
+                outbound,
+            );
+            if !started {
+                send_action_failed_in_world(state, conn_id, outbound);
+            }
+            return;
+        }
         if !matches!(command, 88..=90) {
             return;
         }
@@ -952,62 +953,93 @@ impl GameRuntime {
         }
     }
 
-    /// Handles `CrystallizeItem` (`0x72`): crystallize has no native domain yet.
+    /// Handles `CrystallizeItem` (`0x72`).
     pub(super) fn on_crystallize_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
-        _count: i32,
+        object_id: i32,
+        count: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::items::handle_crystallize_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            count,
+            outbound,
+        );
     }
 
-    /// Handles `PetRename` (`0x89`): pet inventory/rename has no native domain yet.
+    /// Handles `PetRename` (`0x89`).
     pub(super) fn on_pet_rename(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _name: &str,
+        name: &str,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_rename(&self.world_data, &self.store, state, conn_id, name, outbound);
     }
 
-    /// Handles `PetUseItem` (`0x8a`): pet item use has no native domain yet.
+    /// Handles `PetUseItem` (`0x8a`).
     pub(super) fn on_pet_use_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
+        object_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_use_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            outbound,
+        );
     }
 
-    /// Handles `PetDepositItem` (`0x8b`): pet inventory transfer has no native domain yet.
+    /// Handles `PetDepositItem` (`0x8b`).
     pub(super) fn on_pet_deposit_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
-        _amount: i32,
+        object_id: i32,
+        amount: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_deposit_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            amount,
+            outbound,
+        );
     }
 
-    /// Handles `PetWithdrawItem` (`0x8c`): pet inventory transfer has no native domain yet.
+    /// Handles `PetWithdrawItem` (`0x8c`).
     pub(super) fn on_pet_withdraw_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
-        _amount: i32,
+        object_id: i32,
+        amount: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_withdraw_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            amount,
+            outbound,
+        );
     }
 
     /// Handles `HennaList` (`0xba`).

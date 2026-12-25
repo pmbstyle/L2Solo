@@ -200,20 +200,45 @@ impl GameRuntime {
         };
         let dwarven = recipe.recipe_type == "dwarven";
 
-        let Some((char_id, should_register)) = state.sessions.get(&conn_id).and_then(|s| {
-            let actor = s.actor.as_ref()?;
-            let already = has_recipe(s, recipe.recipe_id);
-            let craft_lv = craft_level_for(&self.world_data, s, actor, dwarven);
-            let outcome = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
-                already,
-                craft_lv,
-                recipe.level,
-                1,
-            )?;
-            Some((actor.char_id, outcome.learnable))
-        }) else {
+        let Some((char_id, can_learn, should_register)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                let alive = (snap.flags & FLAG_ALIVE) != 0;
+                let in_combat = (snap.flags & FLAG_COMBAT) != 0;
+                let busy = s.active_enchant_item.is_some()
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.fishing.is_some()
+                    || actor.private_store_type != 0
+                    || s.combat.is_active()
+                    || s.skill_approach.is_some()
+                    || in_combat;
+                if !alive || busy {
+                    return Some((actor.char_id, false, false));
+                }
+                let already = has_recipe(s, recipe.recipe_id);
+                let craft_lv = craft_level_for(&self.world_data, s, actor, dwarven);
+                let outcome = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
+                    already,
+                    craft_lv,
+                    recipe.level,
+                    1,
+                )?;
+                Some((actor.char_id, true, outcome.learnable))
+            })
+        else {
             return;
         };
+
+        if !can_learn {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
 
         if should_register {
             let persisted = {
@@ -363,6 +388,10 @@ impl GameRuntime {
                 let alive = (snap.flags & FLAG_ALIVE) != 0;
                 let in_combat = (snap.flags & FLAG_COMBAT) != 0;
                 let busy = s.active_enchant_item.is_some()
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.fishing.is_some()
+                    || actor.private_store_type != 0
                     || s.combat.is_active()
                     || s.skill_approach.is_some()
                     || in_combat;
@@ -1664,6 +1693,69 @@ mod tests {
                 .amount,
             4
         );
+    }
+
+    #[test]
+    fn recipe_learn_and_craft_reject_busy_fishing_trade_and_store() {
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_crafter("busy_guards", 10, true);
+        let rec_item_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1666)
+            .unwrap()
+            .id;
+
+        let mp_before = state.hot_world.get_entity(char_id as u32).unwrap().mp;
+        let busy_cases: [&str; 4] = ["trade", "merchant", "fishing", "store"];
+        for case in busy_cases {
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                match case {
+                    "trade" => s.active_trade = Some(trade::ActiveTrade { partner_char_id: 2, items: Vec::new(), confirmed: false }),
+                    "merchant" => s.active_merchant_trade = Some(ActiveMerchantTrade { merchant_char_id: 2, revision: 1, package_sale: false }),
+                    "fishing" => s.fishing = Some(super::fishing::ActiveFishingSession {
+                        fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
+                        rod_grade: l2_items_core::fishing::FishingGrade::D,
+                        is_beginner_lure: false,
+                        next_tick_ms: 1_000,
+                    }),
+                    "store" => s.actor.as_mut().unwrap().private_store_type = 1,
+                    _ => unreachable!(),
+                }
+            }
+            let mut out = Vec::new();
+            rt.on_use_recipe_item(&mut state, 1, rec_item_id, 1666, &mut out);
+            assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "use_recipe must fail while {case}");
+            assert!(state.sessions[&1].dwarven_recipes.is_empty(), "recipe must not register while {case}");
+
+            // Pretend recipe 1 is already known so make_self exercises the busy guard directly.
+            state.sessions.get_mut(&1).unwrap().dwarven_recipes.push(1);
+            out.clear();
+            rt.on_recipe_item_make_self(&mut state, 1, 1, &mut out);
+            assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "make_self must fail while {case}");
+            state.sessions.get_mut(&1).unwrap().dwarven_recipes.clear();
+
+            {
+                let s = state.sessions.get_mut(&1).unwrap();
+                s.active_trade = None;
+                s.active_merchant_trade = None;
+                s.fishing = None;
+                s.actor.as_mut().unwrap().private_store_type = 0;
+            }
+        }
+
+        // Positive control: once idle, recipe scroll still exists and registers cleanly, MP untouched.
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().any(|i| i.id == rec_item_id && i.amount == 1));
+        assert_eq!(ch.items.iter().find(|i| i.self_id == 1864).unwrap().amount, 4);
+        assert_eq!(state.hot_world.get_entity(char_id as u32).unwrap().mp, mp_before);
+        let mut out = Vec::new();
+        rt.on_use_recipe_item(&mut state, 1, rec_item_id, 1666, &mut out);
+        assert_eq!(state.sessions[&1].dwarven_recipes, vec![1]);
     }
 
     const GOLDEN_CRAFT_JSON: &str =
