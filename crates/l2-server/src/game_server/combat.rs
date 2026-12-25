@@ -3,8 +3,8 @@
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_attack, encode_auto_attack_start, encode_auto_attack_stop,
-    encode_die, encode_magic_skill_launched, encode_move_to_pawn, encode_skill_started,
-    encode_stop_move, encode_walk_and_run,
+    encode_console_text, encode_die, encode_magic_skill_launched, encode_move_to_location,
+    encode_move_to_pawn, encode_skill_started, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
     action_stop_coords, attack_times, critical_anger_proc, distance_2d,
@@ -33,6 +33,8 @@ pub(super) const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
 pub(super) const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
 /// `NpcAggro` runs once per second at the 1 Hz C4 AI cadence.
 const AGGRO_SWEEP_INTERVAL_MS: u64 = 1000;
+/// C4 `SystemMessageId::CANT_SEE_TARGET` ("Cannot see target.").
+const SYSMSG_CANT_SEE_TARGET: i32 = 181;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerApproachState {
@@ -1921,8 +1923,52 @@ fn begin_player_approach(
 
     let eff_range = l2_hot_combat_core::effective_range(player_radius, target_radius, attack_range);
     let move_radius = movement_stop_radius(eff_range);
-    let (stop_x, stop_y, stop_z) =
+    let (mut stop_x, mut stop_y, mut stop_z) =
         action_stop_coords(px, py, pz, tx, ty, tz, move_radius, true);
+
+    let px_i = f64_to_i32(px);
+    let py_i = f64_to_i32(py);
+    let pz_i = f64_to_i32(pz);
+    let mut clamped_to_wall = false;
+    if state.geodata.has_region_for(px_i, py_i) {
+        let scz = state.geodata.floor_z(px_i, py_i, pz_i).unwrap_or(pz_i);
+        let dcz = state.geodata.floor_z(stop_x, stop_y, stop_z).unwrap_or(stop_z);
+        let (reached, (cx, cy, cz)) =
+            state.geodata.walk_straight_end((px_i, py_i, scz), (stop_x, stop_y, dcz));
+        if !reached {
+            let step_dist = (f64::from(cx) - px).hypot(f64::from(cy) - py);
+            if step_dist < 16.0 || state.geodata.is_in_virtual_obstacle(cx, cy) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.player_approach = None;
+                    session.combat.auto_target_id = None;
+                    session.combat.repeat_target_id = None;
+                }
+                let was_moving = (psnap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
+                let _ = state.hot_world.stop_movement(player_id);
+                if was_moving {
+                    let stop = encode_stop_move(
+                        player_id as i32,
+                        px_i,
+                        py_i,
+                        pz_i,
+                        prev_head,
+                    );
+                    broadcast_to_player_and_viewers(state, conn_id, &stop, outbound);
+                }
+                if !talk {
+                    let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+                    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            stop_x = cx;
+            stop_y = cy;
+            stop_z = cz;
+            clamped_to_wall = true;
+        }
+    }
 
     let new_head = compute_l2_heading(tx - px, ty - py, prev_head);
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -1945,17 +1991,29 @@ fn begin_player_approach(
         if walking { walk_speed } else { run_speed } as f32,
     );
 
-    let move_pkt = encode_move_to_pawn(
-        player_id as i32,
-        target_id as i32,
-        move_radius.round() as i32,
-        f64_to_i32(px),
-        f64_to_i32(py),
-        f64_to_i32(pz),
-        f64_to_i32(tx),
-        f64_to_i32(ty),
-        f64_to_i32(tz),
-    );
+    let move_pkt = if clamped_to_wall {
+        encode_move_to_location(
+            player_id as i32,
+            stop_x,
+            stop_y,
+            stop_z,
+            px_i,
+            py_i,
+            pz_i,
+        )
+    } else {
+        encode_move_to_pawn(
+            player_id as i32,
+            target_id as i32,
+            f64_to_i32(move_radius),
+            px_i,
+            py_i,
+            pz_i,
+            f64_to_i32(tx),
+            f64_to_i32(ty),
+            f64_to_i32(tz),
+        )
+    };
     broadcast_to_player_and_viewers(state, conn_id, &move_pkt, outbound);
 }
 
@@ -2197,6 +2255,57 @@ pub(super) fn start_player_melee_swing(
     if target_dead || (psnap.flags & FLAG_ALIVE) == 0 {
         return;
     }
+    if target_id != player_id {
+        let from_pos = (
+            f64_to_i32(f64::from(psnap.x)),
+            f64_to_i32(f64::from(psnap.y)),
+            f64_to_i32(f64::from(psnap.z)),
+        );
+        let to_pos = (
+            f64_to_i32(f64::from(tsnap.x)),
+            f64_to_i32(f64::from(tsnap.y)),
+            f64_to_i32(f64::from(tsnap.z)),
+        );
+        if !state.geodata.has_line_of_sight(from_pos, to_pos) {
+            if let Some(s) = state.sessions.get_mut(&conn_id) {
+                s.combat.auto_target_id = None;
+                s.combat.repeat_target_id = None;
+            }
+            let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+    }
+    // C4 Raid Curse (4515 Petrification) when attacking a Raid Boss > 8 levels below.
+    if let Some((boss_level, true)) = state
+        .npc_world
+        .npcs
+        .get(&target_id)
+        .map(|n| (n.template.level, n.template.raid_boss))
+    {
+        let attacker_level = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref().map(|a| a.level))
+            .unwrap_or(0);
+        if l2_c4_rules_core::raid_curse_applies(attacker_level, boss_level) {
+            super::effects::apply_raid_curse(
+                world_data,
+                store,
+                state,
+                conn_id,
+                target_id,
+                false,
+                now_ms,
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+    }
     // Attack.hitModifier(attacker, target) * C4WeaponSA.pvpMultiplier(...):
     // the player's full stat snapshot supplies undead/race bonuses and PvP
     // stats; the target supplies weapon/element weaknesses, race and undead.
@@ -2381,6 +2490,12 @@ pub(super) fn start_player_melee_swing(
                 if !l2_hot_combat_core::attack_angle_facing(angle_deg, offset_deg) {
                     continue;
                 }
+                if !state.geodata.has_line_of_sight(
+                    (f64_to_i32(px), f64_to_i32(py), f64_to_i32(pz)),
+                    (f64_to_i32(cx), f64_to_i32(cy), f64_to_i32(cz)),
+                ) {
+                    continue;
+                }
                 let d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py);
                 chosen.push((d2, cand_id));
             }
@@ -2390,6 +2505,33 @@ pub(super) fn start_player_melee_swing(
                     .then_with(|| a.1.cmp(&b.1))
             });
             chosen.truncate(max_extras);
+            // Enforce Raid Boss level-gap curse (4515) on LOS-clear secondary cleave targets.
+            let attacker_level = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.level))
+                .unwrap_or(0);
+            if let Some(&(_, boss_id)) = chosen.iter().find(|&&(_, cid)| {
+                state.npc_world.npcs.get(&cid).is_some_and(|n| {
+                    !n.dead
+                        && n.template.raid_boss
+                        && l2_c4_rules_core::raid_curse_applies(attacker_level, n.template.level)
+                })
+            }) {
+                super::effects::apply_raid_curse(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    boss_id,
+                    false,
+                    now_ms,
+                    outbound,
+                );
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             for (_, cand_id) in chosen {
                 let Some(csnap) = state.hot_world.get_entity(cand_id) else {
                     continue;
@@ -8299,6 +8441,131 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         assert!(
             super::effects::caster_land_stats_for_test(&state, 999_999_999).is_none(),
             "unknown caster returns None"
+        );
+    }
+
+    #[test]
+    fn player_attack_checks_geodata_los_and_applies_raid_curse_4515() {
+        let (world_data, store, mut state, player_id, npc_id, _) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let (idx, bytes) =
+            super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
+        state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+        let now_ms = state.wall_clock.now_ms();
+
+        // 1. Blocked LOS across wall rejects attack with SysMsg 181 + ActionFailed (0x25), no Attack (0x05).
+        state.hot_world.set_position(player_id, 100.0, 100.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 100.0, -200.0);
+        let mut out_blocked = Vec::new();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, npc_id, now_ms, &mut out_blocked,
+        );
+        let ops_blocked = out_blocked
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            ops_blocked.contains(&0x64) && ops_blocked.contains(&0x25) && !ops_blocked.contains(&0x05),
+            "LOS-blocked attack must emit SysMsg 181 + ActionFailed and no Attack, got {ops_blocked:?}"
+        );
+        let saw_181 = out_blocked.iter().any(|cmd| {
+            let OutboundCmd::Send(_, frame) = cmd else { return false };
+            l2_c4_protocol::unframe_body(frame).ok().is_some_and(|b| {
+                b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 181
+            })
+        });
+        assert!(saw_181, "LOS-blocked attack must emit SystemMessage 181");
+
+        // Positive control: clear LOS on y=400 emits Attack (0x05).
+        state.hot_world.set_position(player_id, 100.0, 400.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 400.0, -200.0);
+        let mut out_clear = Vec::new();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, npc_id, now_ms + 1000, &mut out_clear,
+        );
+        let saw_atk = out_clear.iter().any(|cmd| {
+            let OutboundCmd::Send(_, frame) = cmd else { return false };
+            l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x05)
+        });
+        assert!(saw_atk, "clear-LOS attack must emit Attack (0x05)");
+
+        // 2. Raid boss curse 4515: == +8 level gap succeeds; +9 applies 4515 Petrification and blocks Attack.
+        let mut tmpl = (*state.npc_world.npcs.get(&npc_id).unwrap().template).clone();
+        tmpl.raid_boss = true;
+        tmpl.level = 25;
+        state.npc_world.npcs.get_mut(&npc_id).unwrap().template = Arc::new(tmpl);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 33; // +8
+        let mut out_eq8 = Vec::new();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, npc_id, now_ms + 2000, &mut out_eq8,
+        );
+        assert!(
+            !state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e.id == super::effects::RAID_PETRIFICATION_SKILL_ID),
+            "level gap == 8 must not apply 4515"
+        );
+        assert!(
+            out_eq8.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x05)
+            }),
+            "level gap == 8 must emit Attack (0x05)"
+        );
+
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 34; // +9
+        let mut out_gt8 = Vec::new();
+        start_player_melee_swing(
+            &world_data, &store, &mut state, 1, player_id, npc_id, now_ms + 3000, &mut out_gt8,
+        );
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e.id == super::effects::RAID_PETRIFICATION_SKILL_ID),
+            "level gap > 8 must apply 4515 Petrification"
+        );
+        assert!(
+            !out_gt8.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x05)
+            }),
+            "cursed attack must not emit Attack (0x05)"
+        );
+
+        // 3. Auto-approach across geodata wall clamps before x=256 instead of MoveToPawn through wall.
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 25;
+        state.hot_world.set_position(player_id, 100.0, 100.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 100.0, -200.0);
+        let mut out_appr = Vec::new();
+        begin_player_approach(
+            &mut state, 1, player_id, npc_id, 40.0, false, now_ms + 4000, &mut out_appr,
+        );
+        let appr_snap = state.hot_world.get_entity(player_id).unwrap();
+        assert!(
+            appr_snap.dest_x < 256.0,
+            "begin_player_approach must clamp destination before wall x=256, got {}",
+            appr_snap.dest_x
+        );
+        assert!(
+            !out_appr.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x60)
+            }),
+            "wall-clamped approach must not emit MoveToPawn (0x60) through wall"
         );
     }
 

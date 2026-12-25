@@ -32,6 +32,10 @@ const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 pub(super) const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
+pub(super) const RAID_CURSE_SKILL_ID: u32 = 4215;
+pub(super) const RAID_PETRIFICATION_SKILL_ID: u32 = 4515;
+const RAID_CURSE_DURATION_MS: u64 = 60 * 60 * 1000;
+const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
 
 pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 
@@ -1485,6 +1489,100 @@ fn interrupt_npc_on_effect(
             broadcast_to_npc_viewers(state, npc_id, Some(caster_id), &stop, outbound);
         }
     }
+}
+
+/// Applies a C4 Raid Boss level-gap guardian curse directly to a player session.
+///
+/// Matches the C4/reference `RaidCurse` contract:
+/// - `is_skill == true`: skill `4215` (Silence, 60 min, undispellable, blocks physical & magic skills)
+/// - `is_skill == false`: skill `4515` (Petrification, 120 s, undispellable, blocks actions)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_raid_curse(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    boss_id: u32,
+    is_skill: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(player_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().and_then(|a| u32::try_from(a.char_id).ok()))
+    else {
+        return false;
+    };
+    let (id, key, name, category, bool_stats, duration_ms) = if is_skill {
+        (
+            RAID_CURSE_SKILL_ID,
+            "raid_curse",
+            "Raid Curse",
+            "silence",
+            vec![
+                ("physicalMute".to_string(), true),
+                ("magicMute".to_string(), true),
+            ],
+            RAID_CURSE_DURATION_MS,
+        )
+    } else {
+        (
+            RAID_PETRIFICATION_SKILL_ID,
+            "raid_petrification",
+            "Petrification",
+            "paralyze",
+            Vec::new(),
+            RAID_PETRIFICATION_DURATION_MS,
+        )
+    };
+    let effect = ActiveEffect {
+        key: key.to_string(),
+        id,
+        level: 1,
+        name: name.to_string(),
+        kind: EffectKind::Debuff,
+        category: category.to_string(),
+        stack_family: None,
+        stack_order: 0.0,
+        dispellable: false,
+        toggle: false,
+        stats: Vec::new(),
+        conditional_stats: Vec::new(),
+        bool_stats,
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: boss_id,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 0,
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, conn_id, player_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        conn_id,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
 }
 
 /// Applies a pre-constructed non-resistable effect (e.g. Raid Anti-Strider Slow `4258:1`)

@@ -3,8 +3,9 @@
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_confirm_dlg, encode_console_text, encode_magic_skill_canceld,
-    encode_magic_skill_launched, encode_move_to_pawn, encode_revive, encode_skill_duration_bar,
-    encode_skill_started, encode_social_action, encode_stop_move, ConsoleParam,
+    encode_magic_skill_launched, encode_move_to_location, encode_move_to_pawn, encode_revive,
+    encode_skill_duration_bar, encode_skill_started, encode_social_action, encode_stop_move,
+    ConsoleParam,
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
@@ -46,6 +47,8 @@ const CONSOLE_ACTOR_HIT: i32 = 35;
 const CONSOLE_USED_SKILL: i32 = 46;
 const CONSOLE_INCORRECT_TARGET: i32 = 109;
 const SYSMSG_S1_S2: i32 = 614;
+/// C4 `SystemMessageId::CANT_SEE_TARGET` ("Cannot see target.").
+const SYSMSG_CANT_SEE_TARGET: i32 = 181;
 const MAGIC_LAUNCH_LEAD_THRESHOLD_MS: u64 = 420;
 const MAGIC_LAUNCH_LEAD_MS: u64 = 400;
 
@@ -613,7 +616,48 @@ fn begin_skill_approach(
     let tz = f64::from(tsnap.z);
 
     let move_radius = movement_stop_radius(cast_range);
-    let (stop_x, stop_y, stop_z) = action_stop_coords(px, py, pz, tx, ty, tz, move_radius, true);
+    let (mut stop_x, mut stop_y, mut stop_z) =
+        action_stop_coords(px, py, pz, tx, ty, tz, move_radius, true);
+
+    let px_i = f64_to_i32(px);
+    let py_i = f64_to_i32(py);
+    let pz_i = f64_to_i32(pz);
+    let mut clamped_to_wall = false;
+    if state.geodata.has_region_for(px_i, py_i) {
+        let scz = state.geodata.floor_z(px_i, py_i, pz_i).unwrap_or(pz_i);
+        let dcz = state.geodata.floor_z(stop_x, stop_y, stop_z).unwrap_or(stop_z);
+        let (reached, (cx, cy, cz)) =
+            state.geodata.walk_straight_end((px_i, py_i, scz), (stop_x, stop_y, dcz));
+        if !reached {
+            let step_dist = (f64::from(cx) - px).hypot(f64::from(cy) - py);
+            if step_dist < 16.0 || state.geodata.is_in_virtual_obstacle(cx, cy) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.skill_approach = None;
+                }
+                let was_moving = (psnap.flags & FLAG_MOVING) != 0;
+                let _ = state.hot_world.stop_movement(player_id);
+                if was_moving {
+                    let stop = encode_stop_move(
+                        player_id as i32,
+                        px_i,
+                        py_i,
+                        pz_i,
+                        prev_head,
+                    );
+                    broadcast_to_player_and_viewers(state, conn_id, &stop, outbound);
+                }
+                let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            stop_x = cx;
+            stop_y = cy;
+            stop_z = cz;
+            clamped_to_wall = true;
+        }
+    }
 
     let new_head = compute_l2_heading(tx - px, ty - py, prev_head);
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -637,17 +681,29 @@ fn begin_skill_approach(
         if walking { walk_speed } else { run_speed } as f32,
     );
 
-    let move_pkt = encode_move_to_pawn(
-        player_id as i32,
-        target_id as i32,
-        move_radius.round() as i32,
-        f64_to_i32(px),
-        f64_to_i32(py),
-        f64_to_i32(pz),
-        f64_to_i32(tx),
-        f64_to_i32(ty),
-        f64_to_i32(tz),
-    );
+    let move_pkt = if clamped_to_wall {
+        encode_move_to_location(
+            player_id as i32,
+            stop_x,
+            stop_y,
+            stop_z,
+            px_i,
+            py_i,
+            pz_i,
+        )
+    } else {
+        encode_move_to_pawn(
+            player_id as i32,
+            target_id as i32,
+            f64_to_i32(move_radius),
+            px_i,
+            py_i,
+            pz_i,
+            f64_to_i32(tx),
+            f64_to_i32(ty),
+            f64_to_i32(tz),
+        )
+    };
     broadcast_to_player_and_viewers(state, conn_id, &move_pkt, outbound);
 }
 
@@ -671,14 +727,42 @@ fn begin_skill_cast(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
-    let Some((actor_name, cast_spd, atk_spd, caster_wit, mods)) =
+    let Some((actor_name, actor_level, cast_spd, atk_spd, caster_wit, mods)) =
         state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let mods = super::effects::compute_modifiers(&s.effects, now_ms);
-        Some((a.name.clone(), a.cast_spd, a.combat.atk_spd, a.combat.wit, mods))
+        Some((
+            a.name.clone(),
+            a.level,
+            a.cast_spd,
+            a.combat.atk_spd,
+            a.combat.wit,
+            mods,
+        ))
     }) else {
         return;
     };
+
+    // C4 Raid Curse (4215 Silence) when casting on an alive Raid Boss > 8 levels below,
+    // casting a non-offensive support/party/ally skill on an actor engaged with such a boss,
+    // or casting an aura/area offensive skill overlapping such a boss.
+    if let Some(boss_id) =
+        raid_curse_boss_for_skill(state, conn_id, player_id, target_id, actor_level, semantic)
+    {
+        super::effects::apply_raid_curse(
+            world_data,
+            store,
+            state,
+            conn_id,
+            boss_id,
+            true,
+            now_ms,
+            outbound,
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
     let base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
     let magic_skill = semantic.is_magic.unwrap_or(def.spell);
@@ -1152,6 +1236,106 @@ pub(super) fn start_recall_cast(
 /// Interrupts an in-flight cast (JS `Attack.abortCast`): clears the cast and
 /// queued action state, broadcasts `MagicSkillCanceled` (0x49) and sends
 /// `ActionFailed` to the caster. Returns `true` when a cast was in flight.
+fn raid_curse_boss_for_skill(
+    state: &WorldState,
+    conn_id: u64,
+    player_id: u32,
+    target_id: u32,
+    attacker_level: i32,
+    semantic: &SkillSemantic,
+) -> Option<u32> {
+    if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        if !npc.dead
+            && npc.template.raid_boss
+            && l2_c4_rules_core::raid_curse_applies(attacker_level, npc.template.level)
+        {
+            return Some(target_id);
+        }
+    }
+    let offensive = matches!(
+        semantic.target.as_str(),
+        "enemy" | "unlockable" | "corpse_mob"
+    ) && semantic.effect_type.as_deref() != Some("buff");
+    if offensive {
+        if matches!(semantic.source_target.as_deref(), Some("aura" | "area")) {
+            let center_id = if semantic.source_target.as_deref() == Some("aura") {
+                player_id
+            } else {
+                target_id
+            };
+            let radius = if semantic.radius > 0.0 {
+                semantic.radius
+            } else {
+                200.0
+            };
+            if let Some(csnap) = state.hot_world.get_entity(center_id) {
+                let cx = f64::from(csnap.x);
+                let cy = f64::from(csnap.y);
+                let cz = f64::from(csnap.z);
+                for nid in state.aoi_grid.query_radius(cx, cy, radius) {
+                    if let Some(boss) = state.npc_world.npcs.get(&nid) {
+                        let Some(bsnap) = state.hot_world.get_entity(nid) else {
+                            continue;
+                        };
+                        if (f64::from(bsnap.z) - cz).abs() > super::aoi::NPC_VISIBILITY_MAX_Z_DELTA {
+                            continue;
+                        }
+                        if !boss.dead
+                            && boss.template.raid_boss
+                            && boss.template.is_attackable()
+                            && l2_c4_rules_core::raid_curse_applies(
+                                attacker_level,
+                                boss.template.level,
+                            )
+                        {
+                            return Some(nid);
+                        }
+                    }
+                }
+            }
+        }
+        return None;
+    }
+
+    let mut recipient_keys: Vec<String> = vec![target_id.to_string()];
+    if semantic.target == "corpse_ally" {
+        for dead_ally_id in collect_mass_resurrect_targets(
+            state,
+            player_id,
+            l2_cold_world_core::resurrect::MASS_RESURRECTION_RADIUS,
+        ) {
+            if dead_ally_id != target_id {
+                recipient_keys.push(dead_ally_id.to_string());
+            }
+        }
+    } else if matches!(semantic.target.as_str(), "party" | "ally") {
+        let radius = if semantic.radius > 0.0 {
+            semantic.radius
+        } else {
+            400.0
+        };
+        for (member_id, _) in party_member_targets(state, conn_id, player_id, radius) {
+            if member_id != target_id {
+                recipient_keys.push(member_id.to_string());
+            }
+        }
+    }
+    for (&boss_id, entries) in &state.npc_world.npc_hate {
+        if !entries.iter().any(|(k, _)| recipient_keys.iter().any(|rk| rk == k)) {
+            continue;
+        }
+        if let Some(boss) = state.npc_world.npcs.get(&boss_id) {
+            if !boss.dead
+                && boss.template.raid_boss
+                && l2_c4_rules_core::raid_curse_applies(attacker_level, boss.template.level)
+            {
+                return Some(boss_id);
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn interrupt_player_cast(
     state: &mut WorldState,
     conn_id: u64,
@@ -1525,8 +1709,23 @@ pub(super) fn handle_skill_use_request(
         }
     }
 
-    // Geodata LOS decision: `l2-geodata-core` has no `.l2j` directory/file loader,
-    // so when no geodata is loaded, JS `GeodataEngine.hasLineOfSight` returns `true`.
+    if !self_centered && target_u32 != player_id && !super::siege::is_siege_skill(skill_u32) {
+        if let Some(psnap) = state.hot_world.get_entity(player_id) {
+            let from_pos = (
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+            );
+            let to_pos = (f64_to_i32(tx), f64_to_i32(ty), f64_to_i32(tz));
+            if !state.geodata.has_line_of_sight(from_pos, to_pos) {
+                let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        }
+    }
     begin_skill_cast(
         world_data,
         store,
@@ -1623,7 +1822,7 @@ pub(super) fn handle_resurrection_item_use(
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
     };
-    let (tx, ty, _tz, _target_radius) =
+    let (tx, ty, tz, _target_radius) =
         match target_is_valid(state, conn_id, player_id, target_u32, semantic, false) {
             Ok(coords) => coords,
             Err(Some(caption_id)) => {
@@ -1646,6 +1845,41 @@ pub(super) fn handle_resurrection_item_use(
         .unwrap_or(f64::from(def.distance))
         .max(0.0);
     if distance_2d(f64::from(psnap.x), f64::from(psnap.y), tx, ty) > cast_range {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    if target_u32 != player_id {
+        let from_pos = (
+            f64_to_i32(f64::from(psnap.x)),
+            f64_to_i32(f64::from(psnap.y)),
+            f64_to_i32(f64::from(psnap.z)),
+        );
+        let to_pos = (f64_to_i32(tx), f64_to_i32(ty), f64_to_i32(tz));
+        if !state.geodata.has_line_of_sight(from_pos, to_pos) {
+            let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+    }
+    let actor_level = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.level))
+        .unwrap_or(0);
+    if let Some(boss_id) =
+        raid_curse_boss_for_skill(state, conn_id, player_id, target_u32, actor_level, semantic)
+    {
+        super::effects::apply_raid_curse(
+            world_data,
+            store,
+            state,
+            conn_id,
+            boss_id,
+            true,
+            now_ms,
+            outbound,
+        );
         queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
         return;
     }
@@ -1731,7 +1965,7 @@ pub(super) fn tick_player_skill_approach(
         return;
     };
 
-    let Ok((tx, ty, _tz, _)) = target_is_valid(
+    let Ok((tx, ty, tz, _)) = target_is_valid(
         state,
         conn_id,
         player_id,
@@ -1794,6 +2028,24 @@ pub(super) fn tick_player_skill_approach(
                         return;
                     }
                 }
+            }
+        }
+        if !is_self_centered_skill(&semantic)
+            && approach.target_id != player_id
+            && !u32::try_from(approach.skill_id).is_ok_and(super::siege::is_siege_skill)
+        {
+            let from_pos = (
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+            );
+            let to_pos = (f64_to_i32(tx), f64_to_i32(ty), f64_to_i32(tz));
+            if !state.geodata.has_line_of_sight(from_pos, to_pos) {
+                let msg = encode_console_text(SYSMSG_CANT_SEE_TARGET, &[]);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
             }
         }
         begin_skill_cast(
@@ -2837,6 +3089,9 @@ fn apply_skill_cleanse(
         return false;
     }
     let matches = |eff: &super::effects::ActiveEffect| -> bool {
+        if !eff.dispellable {
+            return false;
+        }
         semantic.cleanse.iter().any(|entry| {
             l2_skills_core::lifecycle::cleanse_matches(
                 &eff.key,
@@ -4608,54 +4863,9 @@ fn apply_resurrection_skill(
         cast.resurrect_percent,
     );
     if cast.skill_id == 1254 {
-        let Some(&caster_conn) = state.char_to_conn.get(&i64::from(player_id)) else {
-            return;
-        };
-        let Some(caster_snap) = state.hot_world.get_entity(player_id) else {
-            return;
-        };
-        let Some(caster) = state.sessions.get(&caster_conn).and_then(|s| {
-            let actor = s.actor.as_ref()?;
-            Some(l2_cold_world_core::resurrect::MassResurrectCaster {
-                id: player_id,
-                clan_id: actor.clan_id,
-                ally_id: actor.clan_ally_id,
-                party_id: s
-                    .party_id
-                    .map(|id| id.min(i64::MAX as u64) as i64)
-                    .unwrap_or(0),
-                x: f64::from(caster_snap.x),
-                y: f64::from(caster_snap.y),
-            })
-        }) else {
-            return;
-        };
-        let mut candidates: Vec<l2_cold_world_core::resurrect::MassResurrectCandidate> = state
-            .sessions
-            .values()
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .filter_map(|s| {
-                let actor = s.actor.as_ref()?;
-                let id = u32::try_from(actor.char_id).ok()?;
-                let snap = state.hot_world.get_entity(id)?;
-                Some(l2_cold_world_core::resurrect::MassResurrectCandidate {
-                    id,
-                    clan_id: actor.clan_id,
-                    ally_id: actor.clan_ally_id,
-                    party_id: s
-                        .party_id
-                        .map(|pid| pid.min(i64::MAX as u64) as i64)
-                        .unwrap_or(0),
-                    dead: (snap.flags & FLAG_ALIVE) == 0,
-                    x: f64::from(snap.x),
-                    y: f64::from(snap.y),
-                })
-            })
-            .collect();
-        candidates.sort_by_key(|c| c.id);
-        let targets = l2_cold_world_core::resurrect::mass_resurrect_targets(
-            caster,
-            &candidates,
+        let targets = collect_mass_resurrect_targets(
+            state,
+            player_id,
             l2_cold_world_core::resurrect::MASS_RESURRECTION_RADIUS,
         );
         for target_id in targets {
@@ -4735,6 +4945,59 @@ pub(super) fn maybe_interrupt_player_cast_on_damage(
 }
 
 /// Emits `ConfirmDlg (0xed)` for a resurrection offer when allowed by the better-offer guard.
+fn collect_mass_resurrect_targets(
+    state: &WorldState,
+    player_id: u32,
+    radius: f64,
+) -> Vec<u32> {
+    let Some(&caster_conn) = state.char_to_conn.get(&i64::from(player_id)) else {
+        return Vec::new();
+    };
+    let Some(caster_snap) = state.hot_world.get_entity(player_id) else {
+        return Vec::new();
+    };
+    let Some(caster) = state.sessions.get(&caster_conn).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        Some(l2_cold_world_core::resurrect::MassResurrectCaster {
+            id: player_id,
+            clan_id: actor.clan_id,
+            ally_id: actor.clan_ally_id,
+            party_id: s
+                .party_id
+                .map(|id| id.min(i64::MAX as u64) as i64)
+                .unwrap_or(0),
+            x: f64::from(caster_snap.x),
+            y: f64::from(caster_snap.y),
+        })
+    }) else {
+        return Vec::new();
+    };
+    let mut candidates: Vec<l2_cold_world_core::resurrect::MassResurrectCandidate> = state
+        .sessions
+        .values()
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .filter_map(|s| {
+            let actor = s.actor.as_ref()?;
+            let id = u32::try_from(actor.char_id).ok()?;
+            let snap = state.hot_world.get_entity(id)?;
+            Some(l2_cold_world_core::resurrect::MassResurrectCandidate {
+                id,
+                clan_id: actor.clan_id,
+                ally_id: actor.clan_ally_id,
+                party_id: s
+                    .party_id
+                    .map(|pid| pid.min(i64::MAX as u64) as i64)
+                    .unwrap_or(0),
+                dead: (snap.flags & FLAG_ALIVE) == 0,
+                x: f64::from(snap.x),
+                y: f64::from(snap.y),
+            })
+        })
+        .collect();
+    candidates.sort_by_key(|c| c.id);
+    l2_cold_world_core::resurrect::mass_resurrect_targets(caster, &candidates, radius)
+}
+
 fn offer_resurrection_confirm_dlg(
     state: &mut WorldState,
     caster_id: u32,
@@ -7477,6 +7740,318 @@ mod tests {
         assert!(
             !state.sessions.get(&ally_conn).unwrap().effects.iter().any(|e| e.key == "haste_test"),
             "Mass Warrior Bane must dispel nearby enemy pAtkSpeedUp"
+        );
+    }
+
+    #[test]
+    fn skill_use_checks_geodata_los_and_applies_raid_curse_4215() {
+        let (_wd, store, mut state, player_id, npc_id) = mystic_test_world(1000.0, 50);
+        let real_data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            LoadedWorldData::load_from_dir(&real_data_dir).expect("load real data dir");
+        let ally_id: u32 = 999_001;
+        let (idx, bytes) =
+            super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
+        state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(1177, (1, false));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(npc_id as i32);
+        state
+            .hot_world
+            .set_vitals(player_id, 500.0, 500.0, 500.0, 500.0, 0.0, 0.0);
+
+        // 1. Wall-blocked Wind Strike (1177) rejects with SysMsg 181 + ActionFailed (0x25), no 0x48, no MP drop.
+        state.hot_world.set_position(player_id, 100.0, 100.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 100.0, -200.0);
+        let mp_before = state.hot_world.get_entity(player_id).unwrap().mp;
+        let mut out_blocked = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, true, &mut out_blocked);
+        let ops_blocked = out_blocked
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            ops_blocked.contains(&0x64) && ops_blocked.contains(&0x25) && !ops_blocked.contains(&0x48),
+            "LOS-blocked skill must emit SysMsg 181 + ActionFailed and no MagicSkillUse, got {ops_blocked:?}"
+        );
+        let saw_181 = out_blocked.iter().any(|cmd| {
+            let OutboundCmd::Send(_, frame) = cmd else { return false };
+            l2_c4_protocol::unframe_body(frame).ok().is_some_and(|b| {
+                b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 181
+            })
+        });
+        assert!(saw_181, "LOS-blocked skill must emit SystemMessage 181");
+        assert!(
+            (state.hot_world.get_entity(player_id).unwrap().mp - mp_before).abs() < 0.01,
+            "LOS-blocked skill must not deduct MP"
+        );
+
+        // Positive control: clear LOS on y=400 emits MagicSkillUse (0x48).
+        state.hot_world.set_position(player_id, 100.0, 400.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 400.0, -200.0);
+        let mut out_clear = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, true, &mut out_clear);
+        assert!(
+            out_clear.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x48)
+            }),
+            "clear-LOS skill must emit MagicSkillUse (0x48)"
+        );
+
+        // 2. Raid boss curse 4215: == +8 succeeds; +9 applies 4215 Silence (no 0x48, no MP drop).
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.combat.active_cast = None;
+            s.skill_reuse_until.clear();
+        }
+        let mut tmpl = (*state.npc_world.npcs.get(&npc_id).unwrap().template).clone();
+        tmpl.raid_boss = true;
+        tmpl.level = 25;
+        state.npc_world.npcs.get_mut(&npc_id).unwrap().template = Arc::new(tmpl);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 33; // +8
+        let mut out_eq8 = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, true, &mut out_eq8);
+        assert!(
+            !state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e.id == super::effects::RAID_CURSE_SKILL_ID),
+            "level gap == 8 must not apply 4215"
+        );
+        assert!(
+            out_eq8.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x48)
+            }),
+            "level gap == 8 must emit MagicSkillUse (0x48)"
+        );
+
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.combat.active_cast = None;
+            s.skill_reuse_until.clear();
+        }
+        state
+            .hot_world
+            .set_vitals(player_id, 500.0, 500.0, 20.0, 500.0, 0.0, 0.0);
+        let mp_before_curse = state.hot_world.get_entity(player_id).unwrap().mp;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 34; // +9
+        let mut out_gt8 = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, true, &mut out_gt8);
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .effects
+                .iter()
+                .any(|e| e.id == super::effects::RAID_CURSE_SKILL_ID),
+            "level gap > 8 must apply 4215 Silence"
+        );
+        assert!(
+            !out_gt8.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x48)
+            }),
+            "cursed skill must not emit MagicSkillUse (0x48)"
+        );
+        let mp_after_curse = state.hot_world.get_entity(player_id).unwrap().mp;
+        assert!(
+            (mp_after_curse - mp_before_curse).abs() < 0.01,
+            "cursed skill must not deduct MP (before={mp_before_curse}, after={mp_after_curse})"
+        );
+
+        // 3. Support-on-engaged-ally helper returns boss_id for non-offensive skill only.
+        state.npc_world.record_npc_hate(npc_id, ally_id, 10.0);
+        let heal_sem = resolve_rule(1011, 1, "Heal", 50.0, 0.0, true, 600.0);
+        let nuke_sem = resolve_rule(1177, 1, "Wind Strike", 12.0, 0.0, true, 600.0);
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, ally_id, 34, &heal_sem), Some(npc_id));
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, ally_id, 33, &heal_sem), None);
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, ally_id, 34, &nuke_sem), None);
+
+        // 4. Dead raid boss corpse does not trigger 4215 Silence on direct cast.
+        let mut dead_tmpl = (*state.npc_world.npcs.get(&npc_id).unwrap().template).clone();
+        dead_tmpl.raid_boss = true;
+        dead_tmpl.level = 25;
+        let dead_npc = state.npc_world.npcs.get_mut(&npc_id).unwrap();
+        dead_npc.template = Arc::new(dead_tmpl);
+        dead_npc.dead = true;
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, npc_id, 34, &nuke_sem), None);
+        state.npc_world.npcs.get_mut(&npc_id).unwrap().dead = false;
+
+        // 5. Aura/area offensive skill overlapping an alive raid boss triggers 4215.
+        state.aoi_grid.upsert(npc_id, 500.0, 400.0);
+        let mut aura_sem = nuke_sem;
+        aura_sem.source_target = Some("aura".to_string());
+        aura_sem.radius = 600.0;
+        state.hot_world.set_position(npc_id, 500.0, 400.0, -200.0 - 1_500.0);
+        assert_eq!(
+            raid_curse_boss_for_skill(&state, 1, player_id, player_id, 34, &aura_sem),
+            None,
+            "aura/area skill must not trigger 4215 from raid boss on a distant Z floor"
+        );
+        state.hot_world.set_position(npc_id, 500.0, 400.0, -200.0);
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, player_id, 34, &aura_sem), Some(npc_id));
+        assert_eq!(raid_curse_boss_for_skill(&state, 1, player_id, player_id, 33, &aura_sem), None);
+
+        // 6. Purify (1018) must NOT cleanse undispellable Raid Petrification (4515),
+        //    but MUST cleanse a dispellable paralyze effect (positive control).
+        let now = state.wall_clock.now_ms();
+        let make_paralyze = |id: u32, key: &str, dispellable: bool, seq: u64| super::super::effects::ActiveEffect {
+            key: key.to_string(),
+            id,
+            level: 1,
+            name: key.to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "paralyze".to_string(),
+            stack_family: None,
+            stack_order: 0.0,
+            dispellable,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: npc_id,
+            expires_at_ms: Some(now + 120_000),
+            sequence: seq,
+        };
+        let sess = state.sessions.get_mut(&1).unwrap();
+        sess.effects.retain(|e| e.id != super::effects::RAID_PETRIFICATION_SKILL_ID && e.id != 9991);
+        sess.effects.push(make_paralyze(super::effects::RAID_PETRIFICATION_SKILL_ID, "raid_petrification", false, 50));
+        sess.effects.push(make_paralyze(9991, "paralyze", true, 51));
+        let purify_cast = PlayerActiveCast {
+            skill_id: 1018,
+            skill_level: 3,
+            target_id: player_id,
+            magic_skill: true,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power: 0.0,
+            base_crit_rate: 0.0,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: false,
+            is_damage_skill: false,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            is_sow: false,
+            is_harvest: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: true,
+            is_create_item_skill: false,
+            landing_kind: CastLandingKind::None,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            effect_range: 0.0,
+            lethal: None,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: now,
+            cool_end_ms: now,
+            landed: false,
+        };
+        let mut out_purify = Vec::new();
+        assert!(apply_skill_cleanse(&world_data, &store, &mut state, &purify_cast, now, &mut out_purify));
+        let effs_after = &state.sessions.get(&1).unwrap().effects;
+        assert!(
+            effs_after.iter().any(|e| e.id == super::effects::RAID_PETRIFICATION_SKILL_ID),
+            "undispellable 4515 must survive Purify (1018)"
+        );
+        assert!(
+            !effs_after.iter().any(|e| e.id == 9991),
+            "dispellable paralyze must be cleansed by Purify (1018)"
+        );
+
+        // 7. begin_skill_approach clamps across a solid geodata wall (no MoveToPawn 0x60)
+        //    and emits MoveToPawn (0x60) on open terrain (positive control).
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+        state.sessions.get_mut(&1).unwrap().skill_approach = None;
+        state.hot_world.set_position(player_id, 100.0, 100.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 100.0, -200.0);
+        let mut out_sk_wall = Vec::new();
+        begin_skill_approach(&mut state, 1, player_id, 1177, npc_id, 40.0, false, now + 100, &mut out_sk_wall);
+        let sk_wall_snap = state.hot_world.get_entity(player_id).unwrap();
+        assert!(
+            sk_wall_snap.dest_x > 100.0 && sk_wall_snap.dest_x < 256.0,
+            "begin_skill_approach must clamp destination before wall x=256, got {}",
+            sk_wall_snap.dest_x
+        );
+        assert!(
+            !out_sk_wall.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x60)
+            }),
+            "wall-clamped skill approach must not emit MoveToPawn (0x60)"
+        );
+        assert!(
+            out_sk_wall.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x01)
+            }),
+            "wall-clamped skill approach must emit clamped MoveToLocation (0x01)"
+        );
+        state.hot_world.set_position(player_id, 100.0, 400.0, -200.0);
+        state.hot_world.set_position(npc_id, 500.0, 400.0, -200.0);
+        let mut out_sk_open = Vec::new();
+        begin_skill_approach(&mut state, 1, player_id, 1177, npc_id, 40.0, false, now + 200, &mut out_sk_open);
+        assert!(
+            out_sk_open.iter().any(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else { return false };
+                l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x60)
+            }),
+            "open-LOS skill approach must emit MoveToPawn (0x60)"
+        );
+
+        // 8. corpse_ally (Mass Resurrection 1254) checks dead clan/party allies in npc_hate.
+        let dead_conn: u64 = 2;
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 77;
+        let dead_clan_id = add_second_player(&mut state, &store, &world_data, dead_conn, "HeadlessDead", 500.0, 0.0);
+        state.sessions.get_mut(&dead_conn).unwrap().actor.as_mut().unwrap().clan_id = 77;
+        state.sessions.get_mut(&dead_conn).unwrap().party_id = None;
+        let _ = state.hot_world.set_position(dead_clan_id, 150.0, 400.0, -200.0);
+        let dflags = state.hot_world.get_entity(dead_clan_id).unwrap().flags;
+        let _ = state.hot_world.set_flags(dead_clan_id, dflags & !FLAG_ALIVE);
+        state.npc_world.record_npc_hate(npc_id, dead_clan_id, 50.0);
+        let mass_res_sem = resolve_rule(1254, 1, "Mass Resurrection", 0.0, 0.0, true, 0.0);
+        assert_eq!(
+            raid_curse_boss_for_skill(&state, 1, player_id, player_id, 34, &mass_res_sem),
+            Some(npc_id),
+            "Mass Resurrection (1254) covering a dead clanmate engaged with low-level raid boss must trigger 4215"
+        );
+        assert_eq!(
+            raid_curse_boss_for_skill(&state, 1, player_id, player_id, 33, &mass_res_sem),
+            None,
+            "Mass Resurrection (1254) at exact +8 level gap must not trigger 4215"
         );
     }
 
