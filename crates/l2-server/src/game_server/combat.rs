@@ -636,10 +636,21 @@ fn apply_damage_to_npc(
                 if let Some((world_data, _)) = refresh {
                     if let Some(stats) = world_data.pet_catalog.stats_for(npc_self_id, new_level) {
                         let collision = world_data.pet_catalog.collision_for(npc_self_id);
+                        let inv_snapshot = state
+                            .npc_world
+                            .summons
+                            .get(&npc_id)
+                            .map(|s| s.pet_inventory.clone())
+                            .unwrap_or_default();
                         if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
                             let mut tmpl = (*npc.template).clone();
                             super::summon::apply_pet_stats_to_template(
                                 &mut tmpl, stats, collision,
+                            );
+                            super::summon::apply_equipped_pet_gear_to_template(
+                                &mut tmpl,
+                                npc_self_id,
+                                &inv_snapshot,
                             );
                             npc.template = Arc::new(tmpl);
                         }

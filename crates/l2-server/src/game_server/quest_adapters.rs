@@ -1294,7 +1294,8 @@ impl MidQuestHandler {
                         fed: 100,
                         dead: false,
                         lost_exp: 0,
-                        name: "Wolf".to_string(),
+                        name: String::new(),
+                        inventory: Vec::new(),
                     };
                     let max_load = actor_or_class_max_load(world_data, store, state, conn_id, char_id);
                     let takes: Vec<(i32, i64)> = self

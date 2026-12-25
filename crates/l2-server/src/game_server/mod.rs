@@ -993,8 +993,8 @@ impl GameRuntime {
                     outbound,
                 );
             }
-            GameRequest::ActionUse { action_id, .. } => {
-                self.on_action_use_request(state, conn_id, action_id, outbound);
+            GameRequest::ActionUse { action_id, ctrl, .. } => {
+                self.on_action_use_request(state, conn_id, action_id, ctrl != 0, outbound);
             }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);

@@ -118,6 +118,7 @@ impl GameRuntime {
         state: &mut WorldState,
         conn_id: u64,
         action_id: i32,
+        ctrl: bool,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         // JS `actor.isDead()` emits `ActionFailed` before `BasicAction` returns,
@@ -145,11 +146,6 @@ impl GameRuntime {
         match action_id {
             0x00 => self.on_basic_sit_stand(state, conn_id, outbound),
             0x01 => self.on_basic_walk_run(state, conn_id, outbound),
-            0x10 | 0x16 => {
-                // Pet attack (legacy 0x10 / modern 0x16): no native pet attack
-                // command exists; answer like a missing pet.
-                send_action_failed_in_world(state, conn_id, outbound);
-            }
             0x13 => {
                 // Pet unsummon to control item: native summons have no control item.
                 send_action_failed_in_world(state, conn_id, outbound);
@@ -180,6 +176,7 @@ impl GameRuntime {
                 state,
                 conn_id,
                 action_id,
+                ctrl,
                 Some(&self.store),
                 outbound,
             ),
@@ -585,11 +582,18 @@ impl GameRuntime {
         if !alive || (enabled != 0 && enabled != 1) || item_id <= 0 {
             return;
         }
-        let Some(kind) = ShotKind::from_item_id(item_id) else {
-            return;
-        };
-        if !shot_rules::is_compatible(kind, item_id, weapon_rank.as_str()) {
-            return;
+        let is_beast_shot = ShotKind::from_beast_item_id(item_id).is_some();
+        if is_beast_shot {
+            if enabled == 1 && state.npc_world.active_summon_for_owner(char_id).is_none() {
+                return;
+            }
+        } else {
+            let Some(kind) = ShotKind::from_item_id(item_id) else {
+                return;
+            };
+            if !shot_rules::is_compatible(kind, item_id, weapon_rank.as_str()) {
+                return;
+            }
         }
         let owns = {
             let Ok(store) = self.store.lock() else {
@@ -616,14 +620,25 @@ impl GameRuntime {
         let pkt = encode_auto_soul_shot(item_id, enabled == 1);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         if enabled == 1 {
-            super::shots::charge_first_shot(
-                &self.world_data,
-                &self.store,
-                state,
-                conn_id,
-                item_id,
-                outbound,
-            );
+            if is_beast_shot {
+                super::shots::charge_first_beast_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id,
+                    outbound,
+                );
+            } else {
+                super::shots::charge_first_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id,
+                    outbound,
+                );
+            }
         }
     }
 
@@ -952,50 +967,73 @@ impl GameRuntime {
         );
     }
 
-    /// Handles `PetRename` (`0x89`): pet inventory/rename has no native domain yet.
+    /// Handles `PetRename` (`0x89`).
     pub(super) fn on_pet_rename(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _name: &str,
+        name: &str,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_rename(&self.world_data, &self.store, state, conn_id, name, outbound);
     }
 
-    /// Handles `PetUseItem` (`0x8a`): pet item use has no native domain yet.
+    /// Handles `PetUseItem` (`0x8a`).
     pub(super) fn on_pet_use_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
+        object_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_use_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            outbound,
+        );
     }
 
-    /// Handles `PetDepositItem` (`0x8b`): pet inventory transfer has no native domain yet.
+    /// Handles `PetDepositItem` (`0x8b`).
     pub(super) fn on_pet_deposit_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
-        _amount: i32,
+        object_id: i32,
+        amount: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_deposit_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            amount,
+            outbound,
+        );
     }
 
-    /// Handles `PetWithdrawItem` (`0x8c`): pet inventory transfer has no native domain yet.
+    /// Handles `PetWithdrawItem` (`0x8c`).
     pub(super) fn on_pet_withdraw_item(
         &self,
         state: &mut WorldState,
         conn_id: u64,
-        _object_id: i32,
-        _amount: i32,
+        object_id: i32,
+        amount: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        send_action_failed_in_world(state, conn_id, outbound);
+        super::summon::on_pet_withdraw_item(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            object_id,
+            amount,
+            outbound,
+        );
     }
 
     /// Handles `HennaList` (`0xba`).

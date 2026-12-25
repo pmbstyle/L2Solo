@@ -203,6 +203,10 @@ pub struct GeneralConfig {
     /// `[General] autoClassMaster`: temporary opt-in shortcut exposing `.class` and the
     /// `auto-class-master` menu at Lv 20/40/76 without quests (default `false` = canonical C4).
     pub auto_class_master: bool,
+    /// `[General] petFeedIntervalMs`: C4 pet hunger tick cadence (default `10_000` ms).
+    pub pet_feed_interval_ms: u64,
+    /// `[General] petStarvationGraceMs`: grace duration at `fed == 0` before pet leaves (default `60_000` ms).
+    pub pet_starvation_grace_ms: u64,
 }
 
 impl Default for GeneralConfig {
@@ -228,6 +232,8 @@ impl Default for GeneralConfig {
             raid_boss_balance: false,
             auto_learn_skills: false,
             auto_class_master: false,
+            pet_feed_interval_ms: 10_000,
+            pet_starvation_grace_ms: 60_000,
         }
     }
 }
@@ -985,6 +991,12 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "playerDropLimit") {
         cfg.general.player_drop_limit = parse_u32("General", "playerDropLimit", v)? as usize;
+    }
+    if let Some(v) = get_opt(ini, "General", "petFeedIntervalMs") {
+        cfg.general.pet_feed_interval_ms = u64::from(parse_u32("General", "petFeedIntervalMs", v)?).max(10);
+    }
+    if let Some(v) = get_opt(ini, "General", "petStarvationGraceMs") {
+        cfg.general.pet_starvation_grace_ms = u64::from(parse_u32("General", "petStarvationGraceMs", v)?);
     }
     if let Some(v) = get_opt(ini, "General", "autoLearnSkills")
         .or_else(|| get_opt(ini, "General", "auto_learn_skills"))

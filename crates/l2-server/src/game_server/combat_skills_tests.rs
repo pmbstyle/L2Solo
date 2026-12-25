@@ -1848,17 +1848,17 @@ fn basic_actions_gated_by_fake_death_and_stun() {
     // Positive controls: an unimpaired actor can sit/stand, toggle gait, use
     // ChangeWaitType, social action, select a target and pick up a ground item.
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert!(change_wait_types(&packets_of(&out)).contains(&0), "normal sit");
     assert!(w.session().actor.as_ref().unwrap().seated);
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert!(change_wait_types(&packets_of(&out)).contains(&1), "normal stand");
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x01, false, &mut out);
     assert!(packets_of(&out).iter().any(|p| p[0] == 0x2e), "normal walk/run toggle");
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x01, false, &mut out);
     let mut out = Vec::new();
     rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
     assert!(change_wait_types(&packets_of(&out)).contains(&0), "normal ChangeWaitType sit");
@@ -1885,11 +1885,11 @@ fn basic_actions_gated_by_fake_death_and_stun() {
     assert!(has_toggle_effect(&w, 60), "Fake Death active: {:?}", opcodes(&pkts));
     let selected = w.session().target_id;
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead sit rejected");
     assert!(!w.session().actor.as_ref().unwrap().seated);
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x01, false, &mut out);
     assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead walk/run rejected");
     let mut out = Vec::new();
     rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
@@ -1914,10 +1914,10 @@ fn basic_actions_gated_by_fake_death_and_stun() {
     assert!(!has_toggle_effect(&w, 60));
     assert!(revive_ids(&pkts).contains(&(w.player_id as i32)));
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert!(change_wait_types(&packets_of(&out)).contains(&0), "sit works after Fake Death OFF");
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     let mut out = Vec::new();
     rt.on_dest_cancel(&mut w.state, 1, &mut out);
     let mut out = Vec::new();
@@ -1961,10 +1961,10 @@ fn basic_actions_gated_by_fake_death_and_stun() {
     };
     w.state.sessions.get_mut(&1).unwrap().effects.push(stun);
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned sit rejected");
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x01, false, &mut out);
     assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned walk/run rejected");
     let mut out = Vec::new();
     rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
@@ -1988,14 +1988,14 @@ fn basic_actions_gated_by_fake_death_and_stun() {
     // Positive control: after the stun ends, the same actions are accepted.
     w.state.sessions.get_mut(&1).unwrap().effects.clear();
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert!(change_wait_types(&packets_of(&out)).contains(&0), "sit works after stun expires");
     let mut out = Vec::new();
     rt.on_action(&mut w.state, 1, ground as i32, &mut out);
     assert!(!w.state.ground_items.contains(ground), "pickup works after stun expires");
     // Stand up again: movement from a seated posture is rejected by the posture guard.
     let mut out = Vec::new();
-    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    rt.on_action_use_request(&mut w.state, 1, 0x00, false, &mut out);
     assert!(!w.session().actor.as_ref().unwrap().seated);
     let mut out = Vec::new();
     rt.on_move_to_location(&mut w.state, 1, MOB_X + 100, WORLD_Y, WORLD_Z, &mut out);

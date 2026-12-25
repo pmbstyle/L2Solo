@@ -4492,11 +4492,22 @@ fn revive_dead_pet(
             }
         }
     }
+    let inv_snapshot = state
+        .npc_world
+        .summons
+        .get(&pet_npc_id)
+        .map(|s| s.pet_inventory.clone())
+        .unwrap_or_default();
     let max_hp = if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, new_level) {
         let collision = world_data.pet_catalog.collision_for(pet_self_id);
         if let Some(npc) = state.npc_world.npcs.get_mut(&pet_npc_id) {
             let mut tmpl = (*npc.template).clone();
             super::summon::apply_pet_stats_to_template(&mut tmpl, stats, collision);
+            super::summon::apply_equipped_pet_gear_to_template(
+                &mut tmpl,
+                pet_self_id,
+                &inv_snapshot,
+            );
             npc.template = Arc::new(tmpl);
             npc.dead = false;
         }

@@ -346,6 +346,57 @@ pub struct SavedLocationRecord {
     pub head: i32,
 }
 
+/// Single item stored inside a persistent pet inventory (`pet_data.inventory_json`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PetInventoryItemRecord {
+    pub id: i64,
+    pub self_id: u32,
+    pub name: String,
+    pub amount: i64,
+    pub enchant: i16,
+    pub equipped: bool,
+}
+
+/// Atomic operation executed by [`WorldStore::transfer_pet_inventory`].
+#[derive(Clone, Debug)]
+pub enum PetInventoryTransfer<'a> {
+    Deposit {
+        source_item_id: i64,
+        amount: i64,
+        stackable: bool,
+        item_mass: f64,
+        is_restricted: bool,
+        max_pet_load: f64,
+        max_pet_slots: usize,
+    },
+    Withdraw {
+        pet_item_id: i64,
+        amount: i64,
+        stackable: bool,
+        item_mass: f64,
+        max_player_load: Option<f64>,
+    },
+    ToggleEquip {
+        pet_item_id: i64,
+        same_slot_self_ids: &'a [u32],
+    },
+    ConsumeFood {
+        pet_item_id: i64,
+        amount: i64,
+        feed_gain: i32,
+        max_feed: i32,
+    },
+}
+
+/// Result returned by [`WorldStore::transfer_pet_inventory`].
+#[derive(Clone, Debug)]
+pub struct PetInventoryTransferResult {
+    pub pet: PetDataRecord,
+    pub moved_self_id: u32,
+    pub equipped_after: bool,
+    pub consumed_feed_gain: i32,
+}
+
 /// Persisted state for a pet control item (collar/flute/horn) in `pet_data`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PetDataRecord {
@@ -360,6 +411,7 @@ pub struct PetDataRecord {
     pub dead: bool,
     pub lost_exp: i64,
     pub name: String,
+    pub inventory: Vec<PetInventoryItemRecord>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -993,7 +1045,8 @@ impl WorldStore {
                 fed INTEGER NOT NULL DEFAULT 0,
                 dead INTEGER NOT NULL DEFAULT 0,
                 lost_exp INTEGER NOT NULL DEFAULT 0,
-                name TEXT NOT NULL DEFAULT ''
+                name TEXT NOT NULL DEFAULT '',
+                inventory_json TEXT NOT NULL DEFAULT '[]'
             );
             CREATE TABLE IF NOT EXISTS seven_signs_certificates (
                 castleId INTEGER NOT NULL,
@@ -1264,6 +1317,11 @@ impl WorldStore {
             "pet_data",
             "lost_exp",
             "ALTER TABLE pet_data ADD COLUMN lost_exp INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "pet_data",
+            "inventory_json",
+            "ALTER TABLE pet_data ADD COLUMN inventory_json TEXT NOT NULL DEFAULT '[]'",
         )?;
         for (col, fallback) in [
             ("evalScore", 0),
@@ -4214,6 +4272,316 @@ impl WorldStore {
         Ok(has_row)
     }
 
+    /// Atomically executes a pet inventory deposit, withdraw, equip toggle, or food
+    /// consumption inside ONE `IMMEDIATE` SQLite transaction, enforcing strict
+    /// owner verification (`items.characterId == owner_char_id`), capacity/weight
+    /// caps, and checked `i32::MAX` stack bounds.
+    pub fn transfer_pet_inventory(
+        &mut self,
+        owner_char_id: i64,
+        control_item_id: i64,
+        op: PetInventoryTransfer<'_>,
+    ) -> io::Result<PetInventoryTransferResult> {
+        let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[owner_char_id])?;
+
+        // Foreign-owner guard at the persistence layer: control item must exist and belong to owner.
+        let control_owner: Option<i64> = tx
+            .query_row(
+                "SELECT characterId FROM items WHERE id = ?1 AND amount > 0",
+                params![control_item_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if control_owner != Some(owner_char_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "pet control item not owned by character",
+            ));
+        }
+        let Some(mut pet) = tx_load_pet_data(&tx, control_item_id)? else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "pet_data row missing for control item",
+            ));
+        };
+        if pet.dead {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "pet inventory unavailable while pet is dead",
+            ));
+        }
+
+        let moved_self_id;
+        let mut equipped_after = false;
+        let mut consumed_feed_gain = 0i32;
+
+        match op {
+            PetInventoryTransfer::Deposit {
+                source_item_id,
+                amount,
+                stackable,
+                item_mass,
+                is_restricted,
+                max_pet_load,
+                max_pet_slots,
+            } => {
+                if amount <= 0 || amount > i64::from(i32::MAX) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid deposit amount"));
+                }
+                if is_restricted || source_item_id == control_item_id {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "item cannot be deposited into pet"));
+                }
+                let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                    .query_row(
+                        "SELECT selfId, name, amount, enchant, equipped, petData \
+                         FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                        params![source_item_id, owner_char_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                    )
+                    .optional()
+                    .map_err(sql_err)?;
+                let Some((self_id_i64, name, cur_amount, enchant_i64, equipped_i64, pet_data_col)) = row else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "source item not owned by character"));
+                };
+                if equipped_i64 != 0 || pet_data_col.is_some() || cur_amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "source item cannot be transferred"));
+                }
+                if !stackable && (cur_amount != 1 || amount != 1) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "non-stackable deposit must be 1"));
+                }
+                let has_pet_row: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pet_data WHERE object_id = ?1)",
+                        params![source_item_id],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .map_err(sql_err)?
+                    != 0;
+                if has_pet_row {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet control item cannot be deposited"));
+                }
+                let cur_pet_load: f64 = pet
+                    .inventory
+                    .iter()
+                    .map(|it| {
+                        let m = world_data
+                            .as_deref()
+                            .and_then(|wd| {
+                                wd.item_wire
+                                    .get(&it.self_id)
+                                    .map(|w| w.mass.max(0.0))
+                                    .or_else(|| {
+                                        wd.static_world
+                                            .get_item(it.self_id)
+                                            .map(|t| t.mass.max(0.0))
+                                    })
+                            })
+                            .unwrap_or(0.0);
+                        m * (it.amount.max(0) as f64)
+                    })
+                    .sum();
+                let added_load = item_mass.max(0.0) * (amount as f64);
+                if max_pet_load.is_finite() && max_pet_load > 0.0 && cur_pet_load + added_load > max_pet_load {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet weight limit exceeded"));
+                }
+                let self_id = u32::try_from(self_id_i64)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid selfId"))?;
+                let enchant = if stackable { 0 } else { enchant_i64.clamp(0, i64::from(i16::MAX)) as i16 };
+                moved_self_id = self_id;
+
+                if stackable {
+                    if let Some(target) = pet.inventory.iter_mut().find(|it| it.self_id == self_id && !it.equipped) {
+                        let next_amt = target
+                            .amount
+                            .checked_add(amount)
+                            .filter(|&v| v <= i64::from(i32::MAX))
+                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "pet stack overflow"))?;
+                        target.amount = next_amt;
+                    } else {
+                        if pet.inventory.len() >= max_pet_slots {
+                            return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet inventory full"));
+                        }
+                        tx.execute(
+                            "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+                             VALUES (?1, ?2, 0, 0, 0, 0, ?3)",
+                            params![self_id_i64, name, owner_char_id],
+                        )
+                        .map_err(sql_err)?;
+                        let reserved_id = tx.last_insert_rowid();
+                        tx.execute("DELETE FROM items WHERE id = ?1", params![reserved_id])
+                            .map_err(sql_err)?;
+                        pet.inventory.push(PetInventoryItemRecord {
+                            id: reserved_id,
+                            self_id,
+                            name,
+                            amount,
+                            enchant: 0,
+                            equipped: false,
+                        });
+                    }
+                } else {
+                    if pet.inventory.len() >= max_pet_slots {
+                        return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet inventory full"));
+                    }
+                    tx.execute(
+                        "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+                         VALUES (?1, ?2, 0, 0, 0, 0, ?3)",
+                        params![self_id_i64, name, owner_char_id],
+                    )
+                    .map_err(sql_err)?;
+                    let reserved_id = tx.last_insert_rowid();
+                    tx.execute("DELETE FROM items WHERE id = ?1", params![reserved_id])
+                        .map_err(sql_err)?;
+                    pet.inventory.push(PetInventoryItemRecord {
+                        id: reserved_id,
+                        self_id,
+                        name,
+                        amount: 1,
+                        enchant,
+                        equipped: false,
+                    });
+                }
+
+                let _ = tx_consume_item(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    source_item_id,
+                    amount,
+                    stackable,
+                )?;
+            }
+            PetInventoryTransfer::Withdraw {
+                pet_item_id,
+                amount,
+                stackable,
+                item_mass,
+                max_player_load,
+            } => {
+                if amount <= 0 || amount > i64::from(i32::MAX) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid withdraw amount"));
+                }
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet item missing"));
+                };
+                if pet.inventory[idx].equipped {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "unequip pet item first"));
+                }
+                if pet.inventory[idx].amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "insufficient pet item amount"));
+                }
+                if !stackable && amount != 1 {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "non-stackable withdraw must be 1"));
+                }
+                let race: i64 = tx
+                    .query_row(
+                        "SELECT race FROM characters WHERE id = ?1",
+                        params![owner_char_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(sql_err)?;
+                let self_id = pet.inventory[idx].self_id;
+                let item_name = pet.inventory[idx].name.clone();
+                let item_enchant = if stackable { 0 } else { pet.inventory[idx].enchant };
+                let max_load = max_player_load.unwrap_or(0.0);
+                tx_check_reward_capacity(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    race as i32,
+                    self_id,
+                    amount,
+                    stackable,
+                    item_mass,
+                    max_load,
+                )?;
+                let _ = tx_add_item(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    AddItemSpec {
+                        self_id,
+                        name: item_name,
+                        amount,
+                        enchant: item_enchant,
+                        slot: 0,
+                        stackable,
+                    },
+                )?;
+                pet.inventory[idx].amount -= amount;
+                if pet.inventory[idx].amount <= 0 {
+                    pet.inventory.remove(idx);
+                }
+                moved_self_id = self_id;
+            }
+            PetInventoryTransfer::ToggleEquip {
+                pet_item_id,
+                same_slot_self_ids,
+            } => {
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet item missing"));
+                };
+                let next_equipped = !pet.inventory[idx].equipped;
+                moved_self_id = pet.inventory[idx].self_id;
+                if next_equipped {
+                    for it in &mut pet.inventory {
+                        if same_slot_self_ids.contains(&it.self_id) {
+                            it.equipped = false;
+                        }
+                    }
+                }
+                if let Some(target) = pet.inventory.iter_mut().find(|it| it.id == pet_item_id) {
+                    target.equipped = next_equipped;
+                }
+                equipped_after = next_equipped;
+            }
+            PetInventoryTransfer::ConsumeFood {
+                pet_item_id,
+                amount,
+                feed_gain,
+                max_feed,
+            } => {
+                if amount <= 0 || feed_gain <= 0 {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid food consumption"));
+                }
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet food missing"));
+                };
+                if pet.inventory[idx].equipped || pet.inventory[idx].amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet food unavailable"));
+                }
+                moved_self_id = pet.inventory[idx].self_id;
+                pet.inventory[idx].amount -= amount;
+                if pet.inventory[idx].amount <= 0 {
+                    pet.inventory.remove(idx);
+                }
+                let next_fed = i64::from(pet.fed.max(0))
+                    .saturating_add(i64::from(feed_gain).saturating_mul(amount))
+                    .clamp(0, i64::from(max_feed.max(0))) as i32;
+                pet.fed = next_fed;
+                consumed_feed_gain = feed_gain;
+            }
+        }
+
+        tx_save_pet_data(&tx, &pet)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&owner_char_id);
+        self.finish_sqlite_write(t0);
+        Ok(PetInventoryTransferResult {
+            pet,
+            moved_self_id,
+            equipped_after,
+            consumed_feed_gain,
+        })
+    }
+
     /// Deletes a persistent pet state row keyed by control item `object_id`.
     pub fn delete_pet_data(&mut self, object_id: i64) -> io::Result<()> {
         let t0 = self.sqlite_write_start();
@@ -6374,34 +6742,83 @@ fn tx_set_item_enchant(
 }
 
 fn tx_load_pet_data(conn: &Connection, object_id: i64) -> io::Result<Option<PetDataRecord>> {
-    conn.query_row(
-        "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
-         FROM pet_data WHERE object_id = ?1",
-        params![object_id],
-        |r| {
-            Ok(PetDataRecord {
-                object_id: r.get(0)?,
-                npc_id: r.get::<_, i64>(1)?.max(0) as u32,
-                level: r.get::<_, i64>(2)?.max(1) as i32,
-                exp: r.get(3)?,
-                sp: r.get(4)?,
-                hp: r.get(5)?,
-                mp: r.get(6)?,
-                fed: r.get::<_, i64>(7)? as i32,
-                dead: r.get::<_, i64>(8)? != 0,
-                lost_exp: r.get::<_, i64>(9)?.max(0),
-                name: r.get(10)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(sql_err)
+    let raw = conn
+        .query_row(
+            "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name, inventory_json \
+             FROM pet_data WHERE object_id = ?1",
+            params![object_id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, f64>(5)?,
+                    r.get::<_, f64>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, i64>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, String>(10)?,
+                    r.get::<_, String>(11)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let Some((
+        object_id,
+        npc_id,
+        level,
+        exp,
+        sp,
+        hp,
+        mp,
+        fed,
+        dead,
+        lost_exp,
+        name,
+        inv_json,
+    )) = raw
+    else {
+        return Ok(None);
+    };
+    let inventory: Vec<PetInventoryItemRecord> = if inv_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(&inv_json).map_err(|err| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("corrupt pet_data.inventory_json for object_id {object_id}: {err}"),
+            )
+        })?
+    };
+    Ok(Some(PetDataRecord {
+        object_id,
+        npc_id: npc_id.max(0) as u32,
+        level: level.max(1) as i32,
+        exp,
+        sp,
+        hp,
+        mp,
+        fed: fed as i32,
+        dead: dead != 0,
+        lost_exp: lost_exp.max(0),
+        name,
+        inventory,
+    }))
 }
 
 fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()> {
+    let inv_json = serde_json::to_string(&record.inventory).map_err(|err| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("serialize pet_data.inventory_json failed: {err}"),
+        )
+    })?;
     conn.execute(
-        "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+        "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name, inventory_json) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
          ON CONFLICT(object_id) DO UPDATE SET \
              npc_id = excluded.npc_id, \
              level = excluded.level, \
@@ -6412,7 +6829,8 @@ fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()>
              fed = excluded.fed, \
              dead = excluded.dead, \
              lost_exp = excluded.lost_exp, \
-             name = excluded.name",
+             name = excluded.name, \
+             inventory_json = excluded.inventory_json",
         params![
             record.object_id,
             i64::from(record.npc_id),
@@ -6425,6 +6843,7 @@ fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()>
             i64::from(record.dead),
             record.lost_exp.max(0),
             record.name,
+            inv_json,
         ],
     )
     .map_err(sql_err)?;
@@ -15988,9 +16407,29 @@ impl WorldStore {
                 dead: false,
                 lost_exp: 0,
                 name: old_pet
-                    .map(|p| p.name)
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| "Strider".to_string()),
+                    .as_ref()
+                    .map(|p| p.name.trim())
+                    .filter(|n| {
+                        !n.is_empty()
+                            && !n.eq_ignore_ascii_case("Hatchling")
+                            && !n.eq_ignore_ascii_case("Hatchling of Wind")
+                            && !n.eq_ignore_ascii_case("Hatchling of Star")
+                            && !n.eq_ignore_ascii_case("Hatchling of Twilight")
+                            && !n.eq_ignore_ascii_case("Strider")
+                    })
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+                inventory: old_pet
+                    .map(|p| {
+                        p.inventory
+                            .into_iter()
+                            .map(|mut it| {
+                                it.equipped = false;
+                                it
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             };
             tx_save_pet_data(&tx, &evolved_pet)?;
             items_changed = true;

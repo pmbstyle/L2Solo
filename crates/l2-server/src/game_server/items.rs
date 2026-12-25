@@ -589,6 +589,7 @@ impl GameRuntime {
         let mut recipe_item_use: Option<(i64, u32)> = None;
         let mut extractable_item_use: Option<(i64, u32)> = None;
         let mut shot_item_use: Option<u32> = None;
+        let mut beast_shot_item_use: Option<u32> = None;
         let mut pet_control_item_use: Option<(i64, u32)> = None;
         let mut seed_item_use: Option<u32> = None;
         let mut consumable_skill_use: Option<(i64, l2_items_core::item_skills::ItemSkillDef)> = None;
@@ -648,6 +649,13 @@ impl GameRuntime {
                 // manual UseItem; the compatibility/loaded/cost checks run in
                 // `shots::try_load_shot`.
                 shot_item_use = Some(target.self_id);
+                Vec::new()
+            } else if i32::try_from(target.self_id)
+                .ok()
+                .and_then(ShotKind::from_beast_item_id)
+                .is_some()
+            {
+                beast_shot_item_use = Some(target.self_id);
                 Vec::new()
             } else if let Some(pet_npc_id) = i32::try_from(target.self_id)
                 .ok()
@@ -788,6 +796,23 @@ impl GameRuntime {
                     true,
                     outbound,
                 );
+            }
+            return;
+        }
+        if let Some(shot_self_id) = beast_shot_item_use {
+            if let Ok(item_id_i32) = i32::try_from(shot_self_id) {
+                let outcome = super::shots::try_load_beast_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id_i32,
+                    outbound,
+                );
+                if !outcome.is_some_and(|o| o.charged) {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                }
             }
             return;
         }

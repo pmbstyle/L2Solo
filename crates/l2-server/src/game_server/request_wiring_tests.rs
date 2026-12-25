@@ -1556,6 +1556,7 @@ fn trash_item_deletes_unsummoned_alive_pet_data_and_refuses_dead_pet_collar() {
                 dead: false,
                 lost_exp: 0,
                 name: "AliveWolf".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
         store
@@ -1571,6 +1572,7 @@ fn trash_item_deletes_unsummoned_alive_pet_data_and_refuses_dead_pet_collar() {
                 dead: true,
                 lost_exp: 0,
                 name: "DeadHatch".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
         (alive, dead)
