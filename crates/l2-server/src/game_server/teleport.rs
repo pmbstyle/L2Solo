@@ -866,6 +866,17 @@ pub(super) fn teleport_to_with_deps(
         now_ms,
         outbound,
     );
+    super::movement::sync_environmental_zones(
+        world_data,
+        store,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        now_ms,
+        outbound,
+    );
 
     true
 }

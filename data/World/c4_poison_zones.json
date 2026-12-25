@@ -1,0 +1,319 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/effectZones.xml",
+  "secondarySource": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/tree/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/zones/devil_isle.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "zones": [
+    {
+      "id": 1,
+      "name": "spore_boss_poison_zone",
+      "minZ": -4468,
+      "maxZ": -4118,
+      "skillId": 4070,
+      "skillLevel": 1,
+      "chance": 100,
+      "initialDelayMs": 0,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "durationMs": 120000,
+      "tickMs": 0,
+      "dmgPerTick": 0.0,
+      "pAtkSpdMul": 0.77,
+      "abnormal": null,
+      "outline": [
+        {
+          "x": 43084,
+          "y": 15944
+        },
+        {
+          "x": 45140,
+          "y": 15816
+        },
+        {
+          "x": 45748,
+          "y": 17200
+        },
+        {
+          "x": 44504,
+          "y": 18780
+        },
+        {
+          "x": 43284,
+          "y": 18952
+        },
+        {
+          "x": 42476,
+          "y": 18164
+        },
+        {
+          "x": 42480,
+          "y": 16448
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "conquerors_poison",
+      "minZ": -7260,
+      "maxZ": -7010,
+      "skillId": 4148,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 49.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 186739,
+          "y": -86322
+        },
+        {
+          "x": 190108,
+          "y": -86335
+        },
+        {
+          "x": 190110,
+          "y": -84794
+        },
+        {
+          "x": 186736,
+          "y": -84786
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "lords_poison",
+      "minZ": -7265,
+      "maxZ": -7015,
+      "skillId": 4148,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 49.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 185028,
+          "y": -89729
+        },
+        {
+          "x": 188398,
+          "y": -89741
+        },
+        {
+          "x": 188400,
+          "y": -88200
+        },
+        {
+          "x": 185026,
+          "y": -88192
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "savants_poison",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4148,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 49.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 172411,
+          "y": -81083
+        },
+        {
+          "x": 173942,
+          "y": -81073
+        },
+        {
+          "x": 173931,
+          "y": -77639
+        },
+        {
+          "x": 172418,
+          "y": -77644
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "magistrates_poison",
+      "minZ": -7262,
+      "maxZ": -7012,
+      "skillId": 4148,
+      "skillLevel": 9,
+      "chance": 70,
+      "initialDelayMs": 0,
+      "reuseMs": 5000,
+      "defaultEnabled": false,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 49.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 174822,
+          "y": -77261
+        },
+        {
+          "x": 176354,
+          "y": -77251
+        },
+        {
+          "x": 176342,
+          "y": -73817
+        },
+        {
+          "x": 174829,
+          "y": -73822
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "devil_poison_001",
+      "minZ": -3752,
+      "maxZ": -3552,
+      "skillId": 4148,
+      "skillLevel": 4,
+      "chance": 30,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 31.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 41707,
+          "y": 211982
+        },
+        {
+          "x": 42025,
+          "y": 211917
+        },
+        {
+          "x": 42463,
+          "y": 212012
+        },
+        {
+          "x": 42702,
+          "y": 212346
+        },
+        {
+          "x": 42593,
+          "y": 212977
+        },
+        {
+          "x": 42301,
+          "y": 213144
+        },
+        {
+          "x": 41821,
+          "y": 213081
+        },
+        {
+          "x": 41600,
+          "y": 212602
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "devil_poison_002",
+      "minZ": -3800,
+      "maxZ": -3600,
+      "skillId": 4148,
+      "skillLevel": 4,
+      "chance": 30,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 31.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 45296,
+          "y": 213219
+        },
+        {
+          "x": 46136,
+          "y": 213081
+        },
+        {
+          "x": 46289,
+          "y": 213374
+        },
+        {
+          "x": 46158,
+          "y": 213669
+        },
+        {
+          "x": 45105,
+          "y": 213668
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "devil_poison_003",
+      "minZ": -3628,
+      "maxZ": -3428,
+      "skillId": 4148,
+      "skillLevel": 4,
+      "chance": 30,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "durationMs": 6000,
+      "tickMs": 3000,
+      "dmgPerTick": 31.0,
+      "pAtkSpdMul": null,
+      "abnormal": "poison",
+      "outline": [
+        {
+          "x": 47790,
+          "y": 220792
+        },
+        {
+          "x": 48632,
+          "y": 220818
+        },
+        {
+          "x": 48683,
+          "y": 220992
+        },
+        {
+          "x": 47828,
+          "y": 220980
+        }
+      ]
+    }
+  ]
+}

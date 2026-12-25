@@ -89,7 +89,12 @@ pub(super) fn refresh_actor_equipment_and_stats(
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            session.env_swamp_move_mul,
+            session.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = super::pvp::session_pvp_flag_wire(session, now_ms);
         let moving = state
@@ -322,7 +327,12 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            session.env_swamp_move_mul,
+            session.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = super::pvp::session_pvp_flag_wire(session, now_ms);
         let moving = (snap.flags & FLAG_MOVING) != 0;

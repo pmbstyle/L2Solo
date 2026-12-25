@@ -599,10 +599,14 @@ pub struct LoadedWorldData {
     pub zones: l2_world_data::zones::ZoneIndex,
     /// C4 water zone volumes (`data/World/c4_water_zones.json`).
     pub water_zones: Vec<l2_world_data::zones::WaterZone>,
+    /// C4 environmental zones (`data/World/c4_{damage,poison,swamp,mother_tree}_zones.json`).
+    pub env_zones: l2_world_data::zones::EnvironmentalZones,
     /// C4 clan hall catalog (`data/ClanHalls/catalog.json`).
     pub clan_halls: Vec<ClanHallDef>,
     /// C4 clan hall doors catalog (`data/ClanHalls/doors.json`).
     pub clan_hall_doors: Vec<ClanHallDoorDef>,
+    /// C4 non-castle world doors (`data/World/{cruma,sepulcher,colosseum,valakas}_doors.json`).
+    pub world_doors: Vec<WorldDoorDef>,
     /// C4 castle services catalog (`data/World/c4_castle_services.json`).
     pub castle_services: CastleServicesCatalog,
     /// C4 pet stats and collision catalog (`data/Pets/c4-stats.json`, `c4-collision.json`).
@@ -699,6 +703,17 @@ pub struct ClanHallDoorDef {
     pub max_hp: i64,
 }
 
+/// Non-castle C4 world door entry (`data/World/{cruma,sepulcher,colosseum,valakas}_doors.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorldDoorDef {
+    pub id: u32,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub max_hp: i64,
+    pub open_by_default: bool,
+}
+
 /// C4 Clan Hall catalog entry loaded from `data/ClanHalls/catalog.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClanHallDef {
@@ -728,6 +743,8 @@ impl fmt::Debug for LoadedWorldData {
             .field("npc_spawns_len", &self.npc_spawns.len())
             .field("weapon_sa_len", &self.weapon_sa.len())
             .field("water_zones_len", &self.water_zones.len())
+            .field("env_zones_len", &self.env_zones.total_len())
+            .field("world_doors_len", &self.world_doors.len())
             .field("pet_catalog_npcs_len", &self.pet_catalog.stats_by_npc.len())
             .field("henna_symbols_len", &self.henna_by_symbol.len())
             .field("henna_trees_len", &self.henna_trees_by_class.len())
@@ -833,6 +850,8 @@ impl LoadedWorldData {
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
         let clan_hall_doors = load_clan_hall_doors(data_dir)?;
+        let world_doors = load_world_doors(data_dir)?;
+        let env_zones = load_environmental_zones(data_dir)?;
         let castle_services = load_castle_services(data_dir)?;
 
         let fingerprint = compute_fingerprint(
@@ -889,8 +908,10 @@ impl LoadedWorldData {
             grand_boss_ambient_spawns,
             zones,
             water_zones,
+            env_zones,
             clan_halls,
             clan_hall_doors,
+            world_doors,
             castle_services,
             pet_catalog,
             henna_by_symbol,
@@ -1414,8 +1435,10 @@ impl LoadedWorldData {
             grand_boss_ambient_spawns: Vec::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
+            env_zones: l2_world_data::zones::EnvironmentalZones::default(),
             clan_halls: Vec::new(),
             clan_hall_doors: Vec::new(),
+            world_doors: Vec::new(),
             castle_services: CastleServicesCatalog::default(),
             pet_catalog: PetCatalog::default(),
             henna_by_symbol: HashMap::new(),
@@ -3378,6 +3401,354 @@ fn load_clan_hall_doors(data_dir: &Path) -> Result<Vec<ClanHallDoorDef>, DataLoa
         });
     }
     Ok(out)
+}
+
+fn load_world_doors(data_dir: &Path) -> Result<Vec<WorldDoorDef>, DataLoadError> {
+    let mut out = Vec::new();
+    for filename in [
+        "cruma_doors.json",
+        "sepulcher_doors.json",
+        "colosseum_doors.json",
+        "valakas_doors.json",
+    ] {
+        let path = data_dir.join("World").join(filename);
+        if !path.exists() {
+            continue;
+        }
+        let root = read_json_file(&path)?;
+        let Some(rows) = root.get("doors").and_then(JsonValue::as_array) else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: "expected JSON object with doors[] array".to_string(),
+            });
+        };
+        for raw in rows {
+            let (Some(id_i64), Some(loc_x), Some(loc_y), Some(loc_z), Some(max_hp)) = (
+                raw.get("id").and_then(JsonValue::as_i64),
+                raw.get("locX").and_then(JsonValue::as_i64),
+                raw.get("locY").and_then(JsonValue::as_i64),
+                raw.get("locZ").and_then(JsonValue::as_i64),
+                raw.get("maxHp").and_then(JsonValue::as_i64),
+            ) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: "world door missing id, coords, or maxHp".to_string(),
+                });
+            };
+            let Ok(id) = u32::try_from(id_i64) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!("world door id out of range: {id_i64}"),
+                });
+            };
+            if max_hp <= 0 {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!("world door {id} maxHp must be > 0"),
+                });
+            }
+            let open_by_default = raw
+                .get("openByDefault")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            out.push(WorldDoorDef {
+                id,
+                loc_x: loc_x as i32,
+                loc_y: loc_y as i32,
+                loc_z: loc_z as i32,
+                max_hp,
+                open_by_default,
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn parse_polygon_zone(
+    path: &Path,
+    raw: &JsonValue,
+) -> Result<l2_world_data::zones::PolygonZone, DataLoadError> {
+    let (Some(min_z), Some(max_z), Some(pts_raw)) = (
+        raw.get("minZ").and_then(JsonValue::as_i64),
+        raw.get("maxZ").and_then(JsonValue::as_i64),
+        raw.get("outline").and_then(JsonValue::as_array),
+    ) else {
+        return Err(DataLoadError::InvalidSchema {
+            path: path.to_path_buf(),
+            message: "zone missing minZ, maxZ, or outline[]".to_string(),
+        });
+    };
+    if pts_raw.len() < 3 {
+        return Err(DataLoadError::InvalidSchema {
+            path: path.to_path_buf(),
+            message: "zone outline must have at least 3 vertices".to_string(),
+        });
+    }
+    let mut outline = Vec::with_capacity(pts_raw.len());
+    for pt in pts_raw {
+        let (Some(x), Some(y)) = (
+            pt.get("x").and_then(JsonValue::as_i64),
+            pt.get("y").and_then(JsonValue::as_i64),
+        ) else {
+            return Err(DataLoadError::InvalidSchema {
+                path: path.to_path_buf(),
+                message: "zone outline vertex missing integer x/y".to_string(),
+            });
+        };
+        outline.push(l2_world_data::zones::ZonePoint {
+            x: x as i32,
+            y: y as i32,
+        });
+    }
+    Ok(l2_world_data::zones::PolygonZone::new(
+        min_z as i32,
+        max_z as i32,
+        outline,
+    ))
+}
+
+fn load_env_zone_array(path: &Path) -> Result<Vec<JsonValue>, DataLoadError> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let root = read_json_file(path)?;
+    let Some(rows) = root.get("zones").and_then(JsonValue::as_array) else {
+        return Err(DataLoadError::InvalidSchema {
+            path: path.to_path_buf(),
+            message: "expected JSON object with zones[] array".to_string(),
+        });
+    };
+    Ok(rows.to_vec())
+}
+
+fn load_environmental_zones(
+    data_dir: &Path,
+) -> Result<l2_world_data::zones::EnvironmentalZones, DataLoadError> {
+    let world_dir = data_dir.join("World");
+    let mut env = l2_world_data::zones::EnvironmentalZones::default();
+
+    let dmg_path = world_dir.join("c4_damage_zones.json");
+    for raw in load_env_zone_array(&dmg_path)? {
+        let id = raw
+            .get("id")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| DataLoadError::InvalidSchema {
+                path: dmg_path.clone(),
+                message: "damage zone missing valid u32 id".to_string(),
+            })?;
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let shape = parse_polygon_zone(&dmg_path, &raw)?;
+        let dmg_hp_per_sec = raw
+            .get("dmgHpSec")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0);
+        let dmg_mp_per_sec = raw
+            .get("dmgMpSec")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0);
+        let initial_delay_ms = raw
+            .get("initialDelayMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(10)
+            .max(0) as u64;
+        let reuse_ms = raw
+            .get("reuseMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(5_000)
+            .max(100) as u64;
+        let default_enabled = raw
+            .get("defaultEnabled")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
+        env.damage.push(l2_world_data::zones::DamageZoneDef {
+            id,
+            name,
+            shape,
+            dmg_hp_per_sec,
+            dmg_mp_per_sec,
+            initial_delay_ms,
+            reuse_ms,
+            default_enabled,
+        });
+    }
+
+    let poison_path = world_dir.join("c4_poison_zones.json");
+    for raw in load_env_zone_array(&poison_path)? {
+        let id = raw
+            .get("id")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| DataLoadError::InvalidSchema {
+                path: poison_path.clone(),
+                message: "poison zone missing valid u32 id".to_string(),
+            })?;
+        let skill_id = raw
+            .get("skillId")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| DataLoadError::InvalidSchema {
+                path: poison_path.clone(),
+                message: format!("poison zone {id} missing valid skillId"),
+            })?;
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let shape = parse_polygon_zone(&poison_path, &raw)?;
+        let skill_level = raw
+            .get("skillLevel")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(1)
+            .max(1) as i32;
+        let chance_pct = raw
+            .get("chance")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(100)
+            .clamp(0, 100) as u32;
+        let initial_delay_ms = raw
+            .get("initialDelayMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0)
+            .max(0) as u64;
+        let reuse_ms = raw
+            .get("reuseMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(5_000)
+            .max(100) as u64;
+        let default_enabled = raw
+            .get("defaultEnabled")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(true);
+        let duration_ms = raw
+            .get("durationMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(6_000)
+            .max(1_000) as u64;
+        let tick_ms = raw
+            .get("tickMs")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0)
+            .max(0) as u64;
+        let dmg_per_tick = raw
+            .get("dmgPerTick")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(0.0);
+        let p_atk_spd_mul = raw
+            .get("pAtkSpdMul")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0);
+        let abnormal = raw
+            .get("abnormal")
+            .and_then(JsonValue::as_str)
+            .map(str::to_string);
+        env.poison.push(l2_world_data::zones::PoisonZoneDef {
+            id,
+            name,
+            shape,
+            skill_id,
+            skill_level,
+            chance_pct,
+            initial_delay_ms,
+            reuse_ms,
+            default_enabled,
+            duration_ms,
+            tick_ms,
+            dmg_per_tick,
+            p_atk_spd_mul,
+            abnormal,
+        });
+    }
+
+    let swamp_path = world_dir.join("c4_swamp_zones.json");
+    for raw in load_env_zone_array(&swamp_path)? {
+        let id = raw
+            .get("id")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| DataLoadError::InvalidSchema {
+                path: swamp_path.clone(),
+                message: "swamp zone missing valid u32 id".to_string(),
+            })?;
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let shape = parse_polygon_zone(&swamp_path, &raw)?;
+        let move_bonus = raw
+            .get("moveBonus")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+            .unwrap_or(0.5);
+        env.swamp.push(l2_world_data::zones::SwampZoneDef {
+            id,
+            name,
+            shape,
+            move_bonus,
+        });
+    }
+
+    let mt_path = world_dir.join("c4_mother_tree_zones.json");
+    for raw in load_env_zone_array(&mt_path)? {
+        let id = raw
+            .get("id")
+            .and_then(JsonValue::as_i64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or_else(|| DataLoadError::InvalidSchema {
+                path: mt_path.clone(),
+                message: "mother tree zone missing valid u32 id".to_string(),
+            })?;
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let shape = parse_polygon_zone(&mt_path, &raw)?;
+        let affected_race = raw
+            .get("affectedRace")
+            .and_then(JsonValue::as_i64)
+            .map(|v| v as i32);
+        let hp_regen_bonus = raw
+            .get("hpRegenBonus")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(2.0);
+        let mp_regen_bonus = raw
+            .get("mpRegenBonus")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(1.0);
+        let enter_msg_id = raw
+            .get("enterMsgId")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(114) as i32;
+        let leave_msg_id = raw
+            .get("leaveMsgId")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(115) as i32;
+        env.mother_tree
+            .push(l2_world_data::zones::MotherTreeZoneDef {
+                id,
+                name,
+                shape,
+                affected_race,
+                hp_regen_bonus,
+                mp_regen_bonus,
+                enter_msg_id,
+                leave_msg_id,
+            });
+    }
+
+    Ok(env)
 }
 
 fn load_castle_services(data_dir: &Path) -> Result<CastleServicesCatalog, DataLoadError> {

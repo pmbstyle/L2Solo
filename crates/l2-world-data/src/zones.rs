@@ -463,6 +463,165 @@ pub fn is_in_other_arena(x: f64, y: f64, z: f64) -> bool {
         || is_in_colosseum_arena(x, y, z)
 }
 
+/// Closed 2D polygon with vertical Z bounds for C4 environmental zones.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PolygonZone {
+    pub outline: Vec<ZonePoint>,
+    pub min_x: f64,
+    pub max_x: f64,
+    pub min_y: f64,
+    pub max_y: f64,
+    pub min_z: f64,
+    pub max_z: f64,
+}
+
+impl PolygonZone {
+    /// Builds a polygon zone and precomputes its XY bounding box.
+    pub fn new(min_z: i32, max_z: i32, outline: Vec<ZonePoint>) -> Self {
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for pt in &outline {
+            let x = f64::from(pt.x);
+            let y = f64::from(pt.y);
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        Self {
+            outline,
+            min_x,
+            max_x,
+            min_y,
+            max_y,
+            min_z: f64::from(min_z.min(max_z)),
+            max_z: f64::from(min_z.max(max_z)),
+        }
+    }
+
+    /// Returns whether finite `(x, y, z)` lies inside this polygon and Z range.
+    #[inline]
+    pub fn contains(&self, x: f64, y: f64, z: f64) -> bool {
+        if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+            return false;
+        }
+        if x < self.min_x
+            || x > self.max_x
+            || y < self.min_y
+            || y > self.max_y
+            || z < self.min_z
+            || z > self.max_z
+        {
+            return false;
+        }
+        inside_outline(&self.outline, x, y)
+    }
+}
+
+/// C4 periodic HP/MP hazard zone (`data/World/c4_damage_zones.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DamageZoneDef {
+    pub id: u32,
+    pub name: String,
+    pub shape: PolygonZone,
+    pub dmg_hp_per_sec: f64,
+    pub dmg_mp_per_sec: f64,
+    pub initial_delay_ms: u64,
+    pub reuse_ms: u64,
+    pub default_enabled: bool,
+}
+
+/// C4 periodic effect/poison zone (`data/World/c4_poison_zones.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoisonZoneDef {
+    pub id: u32,
+    pub name: String,
+    pub shape: PolygonZone,
+    pub skill_id: u32,
+    pub skill_level: i32,
+    pub chance_pct: u32,
+    pub initial_delay_ms: u64,
+    pub reuse_ms: u64,
+    pub default_enabled: bool,
+    pub duration_ms: u64,
+    pub tick_ms: u64,
+    pub dmg_per_tick: f64,
+    pub p_atk_spd_mul: Option<f64>,
+    pub abnormal: Option<String>,
+}
+
+/// C4 movement-slowing swamp zone (`data/World/c4_swamp_zones.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SwampZoneDef {
+    pub id: u32,
+    pub name: String,
+    pub shape: PolygonZone,
+    pub move_bonus: f64,
+}
+
+/// C4 Mother Tree / healing sanctuary zone (`data/World/c4_mother_tree_zones.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MotherTreeZoneDef {
+    pub id: u32,
+    pub name: String,
+    pub shape: PolygonZone,
+    pub affected_race: Option<i32>,
+    pub hp_regen_bonus: f64,
+    pub mp_regen_bonus: f64,
+    pub enter_msg_id: i32,
+    pub leave_msg_id: i32,
+}
+
+/// Aggregated C4 environmental zone catalogs loaded at startup.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EnvironmentalZones {
+    pub damage: Vec<DamageZoneDef>,
+    pub poison: Vec<PoisonZoneDef>,
+    pub swamp: Vec<SwampZoneDef>,
+    pub mother_tree: Vec<MotherTreeZoneDef>,
+}
+
+impl EnvironmentalZones {
+    /// Total count across all four environmental zone kinds.
+    pub fn total_len(&self) -> usize {
+        self.damage.len() + self.poison.len() + self.swamp.len() + self.mother_tree.len()
+    }
+
+    /// Returns the strongest swamp speed multiplier active at `(x, y, z)`, or `1.0`.
+    pub fn swamp_move_mul_at(&self, x: f64, y: f64, z: f64) -> f64 {
+        let mut mul = 1.0_f64;
+        for zone in &self.swamp {
+            if zone.shape.contains(x, y, z) && zone.move_bonus.is_finite() {
+                mul = mul.min(zone.move_bonus.clamp(0.05, 1.0));
+            }
+        }
+        mul
+    }
+
+    /// Returns the first Mother Tree zone matching `(x, y, z)` and character `race`.
+    pub fn mother_tree_at(&self, x: f64, y: f64, z: f64, race: i32) -> Option<&MotherTreeZoneDef> {
+        self.mother_tree.iter().find(|zone| {
+            zone.affected_race.is_none_or(|r| r == race) && zone.shape.contains(x, y, z)
+        })
+    }
+
+    /// Iterates enabled damage zones containing `(x, y, z)`.
+    pub fn active_damage_zones_at(&self, x: f64, y: f64, z: f64) -> impl Iterator<Item = &DamageZoneDef> {
+        self.damage
+            .iter()
+            .filter(move |zone| zone.default_enabled && zone.shape.contains(x, y, z))
+    }
+
+    /// Iterates enabled poison/effect zones containing `(x, y, z)`.
+    pub fn active_poison_zones_at(&self, x: f64, y: f64, z: f64) -> impl Iterator<Item = &PoisonZoneDef> {
+        self.poison
+            .iter()
+            .filter(move |zone| zone.default_enabled && zone.shape.contains(x, y, z))
+    }
+}
+
 #[cfg(test)]
 mod arena_tests {
     use super::*;
@@ -504,5 +663,109 @@ mod arena_tests {
         assert!(!is_in_giran_arena(-88_000.0, 142_000.0, -3_640.0));
         assert!(!is_in_giran_arena(12_661.0, 183_400.0, -3_560.0));
         assert!(!is_in_giran_arena(149_460.0, 46_725.0, -3_413.0));
+    }
+
+    #[test]
+    fn environmental_zones_filter_enabled_race_and_strongest_swamp() {
+        let sq = |min_x, max_x, min_y, max_y| {
+            vec![
+                ZonePoint { x: min_x, y: min_y },
+                ZonePoint { x: max_x, y: min_y },
+                ZonePoint { x: max_x, y: max_y },
+                ZonePoint { x: min_x, y: max_y },
+            ]
+        };
+        let zones = EnvironmentalZones {
+            damage: vec![
+                DamageZoneDef {
+                    id: 1,
+                    name: "enabled_dmg".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                    dmg_hp_per_sec: 18.0,
+                    dmg_mp_per_sec: 0.0,
+                    initial_delay_ms: 10,
+                    reuse_ms: 5000,
+                    default_enabled: true,
+                },
+                DamageZoneDef {
+                    id: 2,
+                    name: "disabled_dmg".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                    dmg_hp_per_sec: 500.0,
+                    dmg_mp_per_sec: 0.0,
+                    initial_delay_ms: 10,
+                    reuse_ms: 5000,
+                    default_enabled: false,
+                },
+            ],
+            poison: vec![
+                PoisonZoneDef {
+                    id: 1,
+                    name: "enabled_poison".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                    skill_id: 4070,
+                    skill_level: 1,
+                    chance_pct: 100,
+                    initial_delay_ms: 0,
+                    reuse_ms: 6000,
+                    default_enabled: true,
+                    duration_ms: 120_000,
+                    tick_ms: 0,
+                    dmg_per_tick: 0.0,
+                    p_atk_spd_mul: Some(0.77),
+                    abnormal: None,
+                },
+                PoisonZoneDef {
+                    id: 2,
+                    name: "disabled_poison".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                    skill_id: 4148,
+                    skill_level: 9,
+                    chance_pct: 70,
+                    initial_delay_ms: 0,
+                    reuse_ms: 5000,
+                    default_enabled: false,
+                    duration_ms: 6000,
+                    tick_ms: 3000,
+                    dmg_per_tick: 49.0,
+                    p_atk_spd_mul: None,
+                    abnormal: Some("poison".to_string()),
+                },
+            ],
+            swamp: vec![
+                SwampZoneDef {
+                    id: 1,
+                    name: "swamp_half".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                    move_bonus: 0.5,
+                },
+                SwampZoneDef {
+                    id: 2,
+                    name: "swamp_heavy".to_string(),
+                    shape: PolygonZone::new(-100, 100, sq(40, 80, 40, 80)),
+                    move_bonus: 0.2,
+                },
+            ],
+            mother_tree: vec![MotherTreeZoneDef {
+                id: 1,
+                name: "elf_mt".to_string(),
+                shape: PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+                affected_race: Some(1),
+                hp_regen_bonus: 2.0,
+                mp_regen_bonus: 1.0,
+                enter_msg_id: 114,
+                leave_msg_id: 115,
+            }],
+        };
+        assert_eq!(zones.total_len(), 7);
+        assert_eq!(zones.active_damage_zones_at(50.0, 50.0, 0.0).count(), 1);
+        assert_eq!(zones.active_damage_zones_at(50.0, 50.0, 200.0).count(), 0);
+        assert_eq!(zones.active_damage_zones_at(f64::NAN, 50.0, 0.0).count(), 0);
+        assert_eq!(zones.active_poison_zones_at(50.0, 50.0, 0.0).count(), 1);
+        assert_eq!(zones.swamp_move_mul_at(20.0, 20.0, 0.0), 0.5);
+        assert_eq!(zones.swamp_move_mul_at(50.0, 50.0, 0.0), 0.2);
+        assert_eq!(zones.swamp_move_mul_at(200.0, 200.0, 0.0), 1.0);
+        assert!(zones.mother_tree_at(50.0, 50.0, 0.0, 1).is_some());
+        assert!(zones.mother_tree_at(50.0, 50.0, 0.0, 0).is_none());
     }
 }

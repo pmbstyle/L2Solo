@@ -25,6 +25,8 @@ use super::*;
 pub(super) const AUCTIONEER_NPC_ID: u32 = 7767;
 const INITIAL_CLAN_HALL_DOOR_OBJECT_ID: u32 = 600_000;
 const MAX_CLAN_HALL_DOOR_OBJECT_ID: u32 = 699_999;
+const INITIAL_WORLD_DOOR_OBJECT_ID: u32 = 700_000;
+const MAX_WORLD_DOOR_OBJECT_ID: u32 = 799_999;
 const DAY_SEC: i64 = 86_400;
 const WEEK_SEC: i64 = 604_800;
 const CH_TICK_INTERVAL_MS: i64 = 60_000;
@@ -32,12 +34,12 @@ const AUCTION_LIST_PAGE_SIZE: usize = 10;
 const MIN_AUCTION_DAYS: i64 = 1;
 const MAX_AUCTION_DAYS: i64 = 30;
 
-/// Live runtime state for a C4 clan hall door (`data/ClanHalls/doors.json`).
+/// Live runtime state for a C4 clan hall or non-castle world door.
 #[derive(Clone, Debug)]
 pub(super) struct ClanHallDoorState {
     pub object_id: u32,
     pub door_id: u32,
-    pub hall_id: i64,
+    pub hall_id: Option<i64>,
     pub x: f64,
     pub y: f64,
     pub z: f64,
@@ -45,8 +47,9 @@ pub(super) struct ClanHallDoorState {
     pub open: bool,
 }
 
-/// Populates `npc_world.clan_hall_doors` from `world_data.clan_hall_doors`,
-/// initializing each door's open state from the persisted `clan_halls` row.
+/// Populates `npc_world.clan_hall_doors` from `world_data.clan_hall_doors`
+/// (`600_000..=699_999`) and `world_data.world_doors` (`700_000..=799_999`),
+/// initializing clan hall doors from the persisted `clan_halls` rows.
 pub(super) fn hydrate_clan_hall_doors(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -76,12 +79,34 @@ pub(super) fn hydrate_clan_hall_doors(
             ClanHallDoorState {
                 object_id: oid,
                 door_id: def.id,
-                hall_id: def.hall_id,
+                hall_id: Some(def.hall_id),
                 x: f64::from(def.loc_x),
                 y: f64::from(def.loc_y),
                 z: f64::from(def.loc_z),
                 max_hp: def.max_hp,
                 open,
+            },
+        );
+    }
+    let mut next_world_oid = INITIAL_WORLD_DOOR_OBJECT_ID;
+    for def in &world_data.world_doors {
+        if next_world_oid > MAX_WORLD_DOOR_OBJECT_ID {
+            eprintln!("world_doors: object ID pool exhausted at {next_world_oid}");
+            break;
+        }
+        let oid = next_world_oid;
+        next_world_oid = next_world_oid.saturating_add(1);
+        npc_world.clan_hall_doors.insert(
+            oid,
+            ClanHallDoorState {
+                object_id: oid,
+                door_id: def.id,
+                hall_id: None,
+                x: f64::from(def.loc_x),
+                y: f64::from(def.loc_y),
+                z: f64::from(def.loc_z),
+                max_hp: def.max_hp,
+                open: def.open_by_default,
             },
         );
     }
@@ -152,7 +177,7 @@ fn broadcast_clan_hall_door_status(
 ) {
     let mut packets = Vec::new();
     for door in state.npc_world.clan_hall_doors.values_mut() {
-        if door.hall_id != hall_id {
+        if door.hall_id != Some(hall_id) {
             continue;
         }
         door.open = open;

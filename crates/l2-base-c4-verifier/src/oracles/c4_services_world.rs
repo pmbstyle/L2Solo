@@ -32,7 +32,7 @@ use crate::oracles::parity_helpers::{
 use crate::oracles::{OracleConfig, OracleCtx, OracleModuleResult};
 use crate::smokes::{dist_2d, select_target};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_door_info, decode_door_status_update,
+    decode_abnormal_status_entries, decode_door_info,
     decode_items_list, decode_magic_skill_use, decode_multi_sell_list, decode_npc_html_message,
     decode_purchase_list, decode_quest_list, decode_skills_list, decode_system_message,
     decode_teleport_to_location, decode_user_info, C4WireClient,
@@ -87,9 +87,17 @@ const OPEN_FIELD_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
 const GIRAN_CH_DOOR_ID: i32 = 22_220_012;
 const GIRAN_CH_HALL_ID: i32 = 44;
 const GIRAN_CH_DOOR_SPOT: (i32, i32, i32) = (83_618, 145_382, -3_360);
-const SWAMP_SPOT: (i32, i32, i32) = (17_144, 114_152, -3_420);
-const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (178_000, -115_000, -3_700);
-const MOTHER_TREE_SPOT: (i32, i32, i32) = (46_934, 51_467, -2_977);
+const CRUMA_DOOR_ID: i32 = 20_210_001;
+const CRUMA_DOOR_SPOT: (i32, i32, i32) = (17_624, 112_427, -6_456);
+const COLOSSEUM_DOOR_ID: i32 = 24_190_001;
+const COLOSSEUM_DOOR_SPOT: (i32, i32, i32) = (147_086, 46_721, -3_289);
+const SEPULCHER_DOOR_ID: i32 = 25_150_001;
+const SEPULCHER_DOOR_SPOT: (i32, i32, i32) = (179_516, -88_988, -7_068);
+const VALAKAS_DOOR_ID: i32 = 24_210_004;
+const VALAKAS_DOOR_SPOT: (i32, i32, i32) = (190_918, -115_529, -1_529);
+const SWAMP_SPOT: (i32, i32, i32) = (43_817, 17_329, -4_293);
+const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (51_413, 205_551, -3_948);
+const MOTHER_TREE_SPOT: (i32, i32, i32) = (45_366, 49_529, -3_021);
 
 const GREATER_HEALING_POTION_ID: i32 = 1539;
 const HEALING_POTION_ID: i32 = 1061;
@@ -1131,17 +1139,27 @@ fn check_4_16_clan_hall_doors_and_catalog(
         }
     }
     // Negative control: talk to the real Giran CH 44 doorman NPC, then try toggling as non-owner.
-    let _ = talk_to_npc_at(c1, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout);
-    let seq_tog = c1.next_seq();
-    c1.bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}")).map_err(fail_msg)?;
-    c1.pump(Duration::from_millis(300));
-    let opened_for_non_owner = c1
-        .packets_from(seq_tog)
-        .filter(|p| p.opcode == Some(0x4d))
-        .filter_map(|p| decode_door_status_update(&p.body).ok())
-        .any(|d| d.is_open);
-    if opened_for_non_owner {
-        gaps.push("non_owner_clan_hall_door_toggle_emitted_0x4d_open".to_string());
+    if let Err(e) = talk_to_npc_at(c1, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout) {
+        gaps.push(format!("giran_ch_doorman_talk_failed:{e}"));
+    } else {
+        let seq_tog = c1.next_seq();
+        c1.bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}")).map_err(fail_msg)?;
+        c1.pump(Duration::from_millis(300));
+        let denied_0x4d = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x4d));
+        if denied_0x4d {
+            gaps.push("non_owner_clan_hall_door_toggle_emitted_0x4d".to_string());
+        }
+        let saw_owner_denial_html = c1
+            .packets_from(seq_tog)
+            .filter(|p| p.opcode == Some(0x0f))
+            .filter_map(|p| decode_npc_html_message(&p.body).ok())
+            .any(|m| m.html.contains("Only authorized members of the owning clan"));
+        let saw_action_failed = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x25));
+        if !saw_owner_denial_html || !saw_action_failed {
+            gaps.push(format!(
+                "non_owner_clan_hall_door_toggle_missing_denial(html={saw_owner_denial_html},action_failed={saw_action_failed})"
+            ));
+        }
     }
 
     let ch_doors_path = data_dir.join("ClanHalls/doors.json");
@@ -1189,11 +1207,53 @@ fn check_4_16_clan_hall_doors_and_catalog(
     }
     non_castle_files.sort();
     for needed in ["cruma", "sepulcher", "colosseum", "valakas"] {
-        if !non_castle_files
+        match non_castle_files
             .iter()
-            .any(|n| n.to_ascii_lowercase().contains(needed))
+            .find(|n| n.to_ascii_lowercase().contains(needed))
         {
-            gaps.push(format!("non_castle_door_catalog_missing_{needed}"));
+            None => gaps.push(format!("non_castle_door_catalog_missing_{needed}")),
+            Some(fname) => {
+                let p = data_dir.join("World").join(fname);
+                let valid = fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                    .and_then(|v| v.get("doors").and_then(Value::as_array).cloned())
+                    .is_some_and(|arr| {
+                        !arr.is_empty()
+                            && arr.iter().all(|d| {
+                                d.get("id").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                                    && d.get("maxHp").and_then(Value::as_i64).is_some_and(|v| v > 0)
+                            })
+                    });
+                if !valid {
+                    gaps.push(format!("non_castle_door_catalog_invalid_{needed}"));
+                }
+            }
+        }
+    }
+    // Live TCP DoorInfo (0x4c) checks for Cruma, Colosseum (open by default), Sepulcher, and Valakas doors.
+    for &(label, door_id, spot, want_open, want_hp) in &[
+        ("cruma", CRUMA_DOOR_ID, CRUMA_DOOR_SPOT, false, 150_000),
+        ("colosseum", COLOSSEUM_DOOR_ID, COLOSSEUM_DOOR_SPOT, true, 687_500),
+        ("sepulcher", SEPULCHER_DOOR_ID, SEPULCHER_DOOR_SPOT, false, 158_250),
+        ("valakas", VALAKAS_DOOR_ID, VALAKAS_DOOR_SPOT, false, 158_250),
+    ] {
+        let seq = admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+        let info = c1
+            .packets_from(seq)
+            .filter(|p| p.opcode == Some(0x4c))
+            .filter_map(|p| decode_door_info(&p.body).ok())
+            .find(|d| d.door_id == door_id);
+        match info {
+            None => gaps.push(format!("live_{label}_door_{door_id}_missing_DoorInfo_0x4c")),
+            Some(d) => {
+                if d.is_open != Some(want_open) || d.max_hp != Some(want_hp) || d.hp != Some(want_hp) {
+                    gaps.push(format!(
+                        "live_{label}_door_{door_id}_unexpected_state(open={:?},max_hp={:?},hp={:?},want_open={want_open},want_hp={want_hp})",
+                        d.is_open, d.max_hp, d.hp
+                    ));
+                }
+            }
         }
     }
     if !gaps.is_empty() {
@@ -1202,7 +1262,7 @@ fn check_4_16_clan_hall_doors_and_catalog(
             gaps.join("; "),
         ));
     }
-    Ok(format!("clan hall door 0x4c/0x4d live check and {ch_door_count} door catalogs verified"))
+    Ok(format!("clan hall + cruma/colosseum/sepulcher/valakas DoorInfo 0x4c, non-owner guard, and {ch_door_count} CH door catalogs verified"))
 }
 
 fn check_4_17_environmental_zones_and_arenas(
@@ -1339,10 +1399,14 @@ fn check_4_17_environmental_zones_and_arenas(
     // Environmental zone probes run on isolated character so shared c1 is never touched.
     if let Some(aid) = c_arena_k.actor_id() {
         let seq_town = admin_teleport_and_appear(&mut c_arena_k, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
-        let spd_outside = latest_user_info_for(&c_arena_k, aid, seq_town).map(|ui| ui.run_spd);
+        let eff_run_spd = |ui: &crate::wire_client::UserInfoPacket| -> i32 {
+            (f64::from(ui.run_spd) * ui.move_speed_mul).round() as i32
+        };
+        let spd_outside = latest_user_info_for(&c_arena_k, aid, seq_town).map(|ui| eff_run_spd(&ui));
+        // Sea of Spores center lies inside both spore_boss_swamp_zone (0.5x) and spore_boss_poison_zone (4070-1, 100%).
         let seq_swamp = admin_teleport_and_appear(&mut c_arena_k, SWAMP_SPOT.0, SWAMP_SPOT.1, SWAMP_SPOT.2, timeout).map_err(fail_msg)?;
-        c_arena_k.pump(Duration::from_millis(600));
-        let spd_swamp = latest_user_info_for(&c_arena_k, aid, seq_swamp).map(|ui| ui.run_spd);
+        c_arena_k.pump(Duration::from_millis(800));
+        let spd_swamp = latest_user_info_for(&c_arena_k, aid, seq_swamp).map(|ui| eff_run_spd(&ui));
         if let (Some(out_s), Some(in_s)) = (spd_outside, spd_swamp)
             && in_s >= out_s
         {
@@ -1350,13 +1414,31 @@ fn check_4_17_environmental_zones_and_arenas(
         } else if spd_outside.is_none() || spd_swamp.is_none() {
             gaps.push(format!("swamp_zone_missing_user_info(out={spd_outside:?},in={spd_swamp:?})"));
         }
+        let saw_poison_4070 = c_arena_k
+            .packets_from(seq_swamp)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .any(|entries| entries.iter().any(|&(sid, lvl, _)| sid == 4070 && lvl == 1));
+        if !saw_poison_4070 {
+            gaps.push("poison_zone_missing_skill_4070_lv1_abnormal_0x7f".to_string());
+        }
 
-        let hp_enter = latest_hp_mp_for(&c_arena_k, aid, seq_swamp)
+        // Return to Giran town: swamp speed slow must clear back to outside speed, and capture clean pre-damage HP.
+        let seq_restore = admin_teleport_and_appear(&mut c_arena_k, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
+        c_arena_k.pump(Duration::from_millis(250));
+        let spd_restored = latest_user_info_for(&c_arena_k, aid, seq_restore).map(|ui| eff_run_spd(&ui));
+        if let (Some(out_s), Some(res_s)) = (spd_outside, spd_restored)
+            && res_s != out_s
+        {
+            gaps.push(format!("swamp_zone_did_not_restore_run_spd({out_s}->{res_s})"));
+        }
+        let hp_enter = latest_hp_mp_for(&c_arena_k, aid, seq_restore)
             .0
-            .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_swamp).and_then(|ui| u32::try_from(ui.hp).ok()));
+            .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_restore).and_then(|ui| u32::try_from(ui.hp).ok()));
         let seq_dmg = admin_teleport_and_appear(&mut c_arena_k, DAMAGE_ZONE_SPOT.0, DAMAGE_ZONE_SPOT.1, DAMAGE_ZONE_SPOT.2, timeout)
             .map_err(fail_msg)?;
-        c_arena_k.pump(Duration::from_millis(2500));
+        // devil_damage_001 fires at initialDelay=1000ms for 200 HP.
+        c_arena_k.pump(Duration::from_millis(1800));
         let hp_after = latest_hp_mp_for(&c_arena_k, aid, seq_dmg)
             .0
             .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_dmg).and_then(|ui| u32::try_from(ui.hp).ok()));
@@ -1372,7 +1454,7 @@ fn check_4_17_environmental_zones_and_arenas(
 
         let seq_mt_human = admin_teleport_and_appear(&mut c_arena_k, MOTHER_TREE_SPOT.0, MOTHER_TREE_SPOT.1, MOTHER_TREE_SPOT.2, timeout)
             .map_err(fail_msg)?;
-        c_arena_k.pump(Duration::from_millis(1500));
+        c_arena_k.pump(Duration::from_millis(600));
         let human_new_mt_effect = c_arena_k
             .packets_from(seq_mt_human)
             .filter(|p| p.opcode == Some(0x7f))
@@ -1404,7 +1486,7 @@ fn check_4_17_environmental_zones_and_arenas(
                     timeout,
                 ) {
                     Ok(seq_mt_elf) => {
-                        c_elf.pump(Duration::from_millis(1500));
+                        c_elf.pump(Duration::from_millis(600));
                         let saw_new_mt_effect = c_elf
                             .packets_from(seq_mt_elf)
                             .filter(|p| p.opcode == Some(0x7f))
@@ -1418,6 +1500,18 @@ fn check_4_17_environmental_zones_and_arenas(
                             gaps.push(format!(
                                 "mother_tree_no_regen_effect_on_elf(new_0x7f={saw_new_mt_effect},sysmsg_114={saw_mt_sysmsg})"
                             ));
+                        }
+                        if let Ok(seq_exit) = admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
+                            c_elf.pump(Duration::from_millis(400));
+                            let saw_exit_sysmsg = c_elf.packets_from(seq_exit).any(|p| {
+                                p.opcode == Some(0x64)
+                                    && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 115)
+                            });
+                            if !saw_exit_sysmsg {
+                                gaps.push("mother_tree_missing_exit_sysmsg_115_on_elf".to_string());
+                            }
+                        } else {
+                            gaps.push("mother_tree_elf_exit_teleport_failed".to_string());
                         }
                     }
                     Err(e) => gaps.push(format!("mother_tree_elf_teleport_failed:{e}")),
@@ -1439,7 +1533,7 @@ fn check_4_17_environmental_zones_and_arenas(
             gaps.join("; "),
         ));
     }
-    Ok("all 4 arenas protected and environmental zone catalogs valid".to_string())
+    Ok("all 4 arenas (plus Giran outside contrast) and damage/poison/swamp/mother_tree zones verified live".to_string())
 }
 
 fn check_4_18_gatekeeper_teleport_execution(
@@ -1821,6 +1915,8 @@ fn check_4_19_escape_soe_bsoe_unstuck(
         if ek_karma <= 0 {
             issues.push(format!("escape_killer_expected_positive_karma_got_{ek_karma}"));
         } else {
+            // Wait past the killing blow's melee swing cycle so start_recall_cast isn't mid-swing.
+            c_ek.pump(Duration::from_millis(1600));
             let seq_pk_bsoe = c_ek.next_seq();
             c_ek.use_item(ek_bsoe).map_err(fail_msg)?;
             match c_ek.wait_packet(seq_pk_bsoe, Duration::from_secs(4), |p| {
@@ -1833,7 +1929,10 @@ fn check_4_19_escape_soe_bsoe_unstuck(
                         issues.push(format!("karma_bsoe_escaped_into_giran_town(got=({},{},{}))", tp.x, tp.y, tp.z));
                     }
                 }
-                Err(e) => issues.push(format!("karma_bsoe_missing_0x28:{e}")),
+                Err(e) => {
+                    let ops: Vec<Option<u8>> = c_ek.packets_from(seq_pk_bsoe).map(|p| p.opcode).collect();
+                    issues.push(format!("karma_bsoe_missing_0x28:{e} (ops={ops:?})"));
+                }
             }
         }
     }

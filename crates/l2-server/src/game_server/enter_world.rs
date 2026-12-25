@@ -480,6 +480,17 @@ impl GameRuntime {
                 now_ms,
                 outbound,
             );
+            super::movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                ch.loc_x,
+                ch.loc_y,
+                ch.loc_z,
+                now_ms,
+                outbound,
+            );
         }
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
         if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {

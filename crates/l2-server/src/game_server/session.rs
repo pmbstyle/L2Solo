@@ -114,6 +114,10 @@ pub(super) fn despawn_session_actor(
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
+        session.env_swamp_move_mul = 1.0;
+        session.env_mother_tree = None;
+        session.env_damage_next_ms.clear();
+        session.env_poison_next_ms.clear();
         session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
         session.pvp_flag_wire = 0;
@@ -150,6 +154,10 @@ pub(super) fn despawn_session_actor(
     session.in_water = false;
     session.drown_at_ms = None;
     session.next_drown_tick_ms = None;
+    session.env_swamp_move_mul = 1.0;
+    session.env_mother_tree = None;
+    session.env_damage_next_ms.clear();
+    session.env_poison_next_ms.clear();
     session.pvp_flag_started_ms = 0;
     session.pvp_flag_until_ms = 0;
     session.pvp_flag_wire = 0;
