@@ -1955,7 +1955,15 @@
           "6534": "s",
           "7560": "none"
         },
-        "itemTemplatesPresent": []
+        "itemTemplatesPresent": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ]
       },
       "expected": {
         "grades": {
@@ -1967,15 +1975,7 @@
           "6534": "s",
           "7560": "none"
         },
-        "missingRodItemTemplates": [
-          6529,
-          6530,
-          6531,
-          6532,
-          6533,
-          6534,
-          7560
-        ]
+        "missingRodItemTemplates": []
       },
       "provenance": {
         "method": "reference_formula",
@@ -2619,7 +2619,15 @@
         "fishingSkillTypes": 0,
         "catchTableRows": 0,
         "zoneRows": 0,
-        "rodItemTemplates": []
+        "rodItemTemplates": [
+          6529,
+          6530,
+          6531,
+          6532,
+          6533,
+          6534,
+          7560
+        ]
       },
       "expected": {
         "implemented": false,

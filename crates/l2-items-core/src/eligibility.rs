@@ -168,6 +168,46 @@ pub fn is_droppable_item(self_id: u32, pet_locked: bool, otherwise_eligible: boo
     otherwise_eligible && !pet_locked && !is_drop_restricted(self_id)
 }
 
+/// Returns `true` when an actor's live state blocks destroying an inventory item (`0x59`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn is_destroy_actor_blocked(
+    dead: bool,
+    private_store: bool,
+    active_enchant: bool,
+    active_merchant_trade: bool,
+    active_trade: bool,
+    active_warehouse: bool,
+    manufacture_shop: bool,
+) -> bool {
+    dead || private_store
+        || active_enchant
+        || active_merchant_trade
+        || active_trade
+        || active_warehouse
+        || manufacture_shop
+}
+
+/// Returns `true` when an inventory item may be destroyed via `RequestDestroyItem` (`0x59`).
+///
+/// Quest items remain destroyable in C4 so players can clear stuck quests, while
+/// equipped items, locked pet control items, hero weapons, and castle regalia
+/// are refused.
+#[inline]
+pub fn is_destroyable_item(
+    self_id: u32,
+    amount: i64,
+    equipped: bool,
+    pet_locked: bool,
+    hero_indestructible: bool,
+) -> bool {
+    amount > 0
+        && !equipped
+        && !pet_locked
+        && !hero_indestructible
+        && !is_castle_regalia(self_id)
+}
+
 /// Returns `true` when a pet collar item is locked by active summon/death/expiry state.
 #[inline]
 pub fn is_pet_locked(in_use: bool, dead: bool, expired: bool) -> bool {
@@ -214,6 +254,27 @@ mod tests {
         assert_eq!(validate_trade_offer_line(0, false, false, 2, 2), Some("non-stackable-count"));
         assert_eq!(validate_trade_offer_line(1, true, false, 1, 1), Some("duplicate-object"));
         assert_eq!(validate_trade_offer_line(64, false, true, 1, 10), Some("line-limit"));
+    }
+
+    #[test]
+    fn destroy_actor_and_item_guards() {
+        assert!(!is_destroy_actor_blocked(false, false, false, false, false, false, false));
+        assert!(is_destroy_actor_blocked(true, false, false, false, false, false, false));
+        assert!(is_destroy_actor_blocked(false, true, false, false, false, false, false));
+        assert!(is_destroy_actor_blocked(false, false, true, false, false, false, false));
+        assert!(is_destroy_actor_blocked(false, false, false, true, false, false, false));
+        assert!(is_destroy_actor_blocked(false, false, false, false, true, false, false));
+        assert!(is_destroy_actor_blocked(false, false, false, false, false, true, false));
+        assert!(is_destroy_actor_blocked(false, false, false, false, false, false, true));
+
+        assert!(is_destroyable_item(1, 1, false, false, false));
+        assert!(is_destroyable_item(17, 10, false, false, false));
+        assert!(!is_destroyable_item(1, 0, false, false, false));
+        assert!(!is_destroyable_item(1, -1, false, false, false));
+        assert!(!is_destroyable_item(1, 1, true, false, false));
+        assert!(!is_destroyable_item(2375, 1, false, true, false));
+        assert!(!is_destroyable_item(6611, 1, false, false, true));
+        assert!(!is_destroyable_item(6834, 1, false, false, false));
     }
 
     #[test]

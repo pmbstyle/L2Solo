@@ -197,12 +197,19 @@ pub struct GeneralConfig {
     /// `[General] raidBossBalance`: optional 0.75x scaling for raid boss and minion templates
     /// (default `false` preserves raw C4 overlay stats).
     pub raid_boss_balance: bool,
+    /// `[General] raidMinionRespawnSec`: respawn delay (seconds) for slain raid-boss minions
+    /// while their boss stays alive (default `300` seconds = 5 minutes).
+    pub raid_minion_respawn_sec: u32,
     /// `[General] autoLearnSkills`: temporary opt-in shortcut that auto-grants eligible C4
     /// class skills on level-up, class change, and EnterWorld (default `false` = canonical C4).
     pub auto_learn_skills: bool,
     /// `[General] autoClassMaster`: temporary opt-in shortcut exposing `.class` and the
     /// `auto-class-master` menu at Lv 20/40/76 without quests (default `false` = canonical C4).
     pub auto_class_master: bool,
+    /// `[General] petFeedIntervalMs`: C4 pet hunger tick cadence (default `10_000` ms).
+    pub pet_feed_interval_ms: u64,
+    /// `[General] petStarvationGraceMs`: grace duration at `fed == 0` before pet leaves (default `60_000` ms).
+    pub pet_starvation_grace_ms: u64,
 }
 
 impl Default for GeneralConfig {
@@ -221,13 +228,16 @@ impl Default for GeneralConfig {
             quest_sp_rate: None,
             quest_adena_rate: None,
             pk_death_drop_chance: 0.7,
-            player_rate_drop: 5.0,
-            player_drop_limit: 3,
+            player_rate_drop: l2_c4_rules_core::NPC_DEATH_DROP_RATE_PCT as f64,
+            player_drop_limit: l2_c4_rules_core::NPC_DEATH_DROP_LIMIT,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
             raid_boss_balance: false,
+            raid_minion_respawn_sec: 300,
             auto_learn_skills: false,
             auto_class_master: false,
+            pet_feed_interval_ms: 10_000,
+            pet_starvation_grace_ms: 60_000,
         }
     }
 }
@@ -416,7 +426,7 @@ impl Default for SiegesConfig {
             enabled: true,
             bot_sieges: true,
             first_start_at: String::new(),
-            interval_days: 7.0,
+            interval_days: 14.0,
             registration_lead_minutes: 1440.0,
             duration_minutes: 120.0,
             castle_first_start_at: BTreeMap::new(),
@@ -980,11 +990,21 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "raidBossBalance") {
         cfg.general.raid_boss_balance = parse_bool("General", "raidBossBalance", v)?;
     }
+    if let Some(v) = get_opt(ini, "General", "raidMinionRespawnSec") {
+        let secs = parse_u64("General", "raidMinionRespawnSec", v)?;
+        cfg.general.raid_minion_respawn_sec = secs.clamp(1, u64::from(u32::MAX)) as u32;
+    }
     if let Some(v) = get_opt(ini, "General", "playerRateDrop") {
         cfg.general.player_rate_drop = parse_nonneg_f64("General", "playerRateDrop", v)?.clamp(0.0, 100.0);
     }
     if let Some(v) = get_opt(ini, "General", "playerDropLimit") {
         cfg.general.player_drop_limit = parse_u32("General", "playerDropLimit", v)? as usize;
+    }
+    if let Some(v) = get_opt(ini, "General", "petFeedIntervalMs") {
+        cfg.general.pet_feed_interval_ms = u64::from(parse_u32("General", "petFeedIntervalMs", v)?).max(10);
+    }
+    if let Some(v) = get_opt(ini, "General", "petStarvationGraceMs") {
+        cfg.general.pet_starvation_grace_ms = u64::from(parse_u32("General", "petStarvationGraceMs", v)?);
     }
     if let Some(v) = get_opt(ini, "General", "autoLearnSkills")
         .or_else(|| get_opt(ini, "General", "auto_learn_skills"))
@@ -1938,6 +1958,26 @@ mod native_section_tests {
         std::fs::write(&path, "[General]\nplayerRateDrop = 250\n").unwrap();
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
         assert_eq!(cfg.general.player_rate_drop, 100.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn raid_minion_respawn_sec_defaults_and_clamps() {
+        let dir = std::env::temp_dir().join(format!("l2_cfg_raid_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+        std::fs::write(&path, "[General]\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 300);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 3\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 3);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 0\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

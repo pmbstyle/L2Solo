@@ -746,6 +746,12 @@ pub const STACK_FAMILY_ORDER_STATS: [(&str, &str); 6] = [
     ("mAtk", "mAtkMul"),
 ];
 
+/// Whether a target may reflect incoming skills (`effect.damage_reflection`): raid bosses never reflect skills.
+#[inline]
+pub fn skill_reflect_allowed(is_raid_boss: bool) -> bool {
+    !is_raid_boss
+}
+
 /// Pure C4 skill-reflection probability check (`effect.damage_reflection`).
 #[inline]
 pub fn skill_reflects(chance_pct: f64, roll: f64) -> bool {

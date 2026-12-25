@@ -1059,7 +1059,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
                 queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
             } else if state.npc_world.is_owned_summon(npc_u32, self_char_id) {
-                super::summon::show_status_window(state, conn_id, npc_u32, outbound);
+                super::summon::show_status_window(&self.world_data, state, conn_id, npc_u32, outbound);
             } else if click_action == l2_hot_world_core::PlayerClickAction::AttackRequest {
                 self.on_attack_request(state, conn_id, target_id, false, outbound);
             }
@@ -1335,15 +1335,6 @@ impl GameRuntime {
             return;
         }
 
-        // Non-resurrection restart resolves the pending death entitlement without
-        // restoring EXP (`Revive` -> `DeathExperience.clearPendingRestoration`).
-        super::death::clear_pending_restoration_on_restart(
-            &self.store,
-            state,
-            char_id,
-            restart_decision.reason.unwrap_or("restart_to_town"),
-        );
-
         let (dest_x, dest_y, dest_z) = if restart_decision.release_arena {
             super::arena::release_on_restart(state, entity_id, outbound);
             l2_world_data::restart::GIRAN_ARENA_RESTART
@@ -1408,10 +1399,135 @@ impl GameRuntime {
             (destination.loc_x, destination.loc_y, destination.loc_z)
         };
 
+        // Non-resurrection restart resolves the pending death entitlement without
+        // restoring EXP, except at an owned clan hall (non-arena) with an active
+        // EXP recovery function. Run restoration only after destination validation
+        // so arena releases never trigger CH EXP restore, and without sending a
+        // premature hp=0 UserInfo at the death coordinates.
+        let ch_exp_restore_pct = if location == 1 && !restart_decision.release_arena && clan_id > 0
+        {
+            self.store
+                .lock()
+                .ok()
+                .map(|st| super::clan_hall::clan_hall_exp_restore_pct(&st, clan_id))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let restored_exp_outcome = if ch_exp_restore_pct > 0 {
+            let resolved_at = state.epoch_now_ms();
+            let max_level = state.sim.config.effective_max_level().max(1);
+            self.store.lock().ok().and_then(|mut st| {
+                st.restore_character_death_experience(
+                    char_id,
+                    ch_exp_restore_pct as f64,
+                    resolved_at,
+                    max_level,
+                )
+                .ok()
+                .flatten()
+            })
+        } else {
+            super::death::clear_pending_restoration_on_restart(
+                &self.store,
+                state,
+                char_id,
+                restart_decision.reason.unwrap_or("restart_to_town"),
+            );
+            None
+        };
+
+        let _ = state
+            .hot_world
+            .set_position(entity_id, dest_x as f32, dest_y as f32, dest_z as f32);
+        state
+            .aoi_grid
+            .upsert(entity_id, f64::from(dest_x), f64::from(dest_y));
+
+        // If CH EXP recovery restored EXP/level, recompute max vitals and regen
+        // rates from the updated character record so hot_world, SQLite, and the
+        // single post-revive UserInfo never overwrite them with stale pre-restore caps.
+        let now_ms = state.wall_clock.now_ms();
+        let (snap_hp_r, snap_mp_r, snap_cp_r) = state
+            .hot_world
+            .get_regen(entity_id)
+            .unwrap_or((0.0, 0.0, 0.0));
+        let (eff_max_hp, eff_max_mp, eff_max_cp, eff_mp, eff_cp, base_hp_r, base_mp_r, base_cp_r) =
+            if restored_exp_outcome.is_some() {
+                if let Some(mut ch) = super::progression::load_actor_record_for_refresh(
+                    &self.store,
+                    state,
+                    conn_id,
+                    char_id,
+                ) {
+                    ch.loc_x = dest_x;
+                    ch.loc_y = dest_y;
+                    ch.loc_z = dest_z;
+                    ch.head = head;
+                    if let Some((_, view, new_max_hp, new_max_mp, new_max_cp)) =
+                        super::progression::build_actor_user_info_with_effects(
+                            state,
+                            conn_id,
+                            &self.world_data,
+                            &ch,
+                            now_ms,
+                        )
+                    {
+                        let mx_hp = new_max_hp as f32;
+                        let mx_mp = new_max_mp as f32;
+                        let mx_cp = new_max_cp as f32;
+                        (
+                            mx_hp,
+                            mx_mp,
+                            mx_cp,
+                            snap.mp.min(mx_mp),
+                            snap.cp.min(mx_cp),
+                            view.hp_regen_per_s,
+                            view.mp_regen_per_s,
+                            view.cp_regen_per_s,
+                        )
+                    } else {
+                        (
+                            snap.max_hp,
+                            snap.max_mp,
+                            snap.max_cp,
+                            snap.mp,
+                            snap.cp,
+                            f64::from(snap_hp_r),
+                            f64::from(snap_mp_r),
+                            f64::from(snap_cp_r),
+                        )
+                    }
+                } else {
+                    (
+                        snap.max_hp,
+                        snap.max_mp,
+                        snap.max_cp,
+                        snap.mp,
+                        snap.cp,
+                        f64::from(snap_hp_r),
+                        f64::from(snap_mp_r),
+                        f64::from(snap_cp_r),
+                    )
+                }
+            } else {
+                let (hp_r, mp_r, cp_r) = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref())
+                    .map(|a| (a.hp_regen_per_s, a.mp_regen_per_s, a.cp_regen_per_s))
+                    .unwrap_or((
+                        f64::from(snap_hp_r),
+                        f64::from(snap_mp_r),
+                        f64::from(snap_cp_r),
+                    ));
+                (snap.max_hp, snap.max_mp, snap.max_cp, snap.mp, snap.cp, hp_r, mp_r, cp_r)
+            };
+
         // Runtime reuses the stacked M2-3 resurrection helper; the D4 pure helper
         // l2_world_data::restart::respawn_hp is oracle-tested for parity.
         let respawn_hp =
-            l2_cold_world_core::resurrect::respawn_hp(f64::from(snap.max_hp)) as f32;
+            l2_cold_world_core::resurrect::respawn_hp(f64::from(eff_max_hp)) as f32;
 
         let _ = state
             .hot_world
@@ -1419,21 +1535,20 @@ impl GameRuntime {
         let _ = state.hot_world.set_vitals(
             entity_id,
             respawn_hp,
-            snap.max_hp,
-            snap.mp,
-            snap.max_mp,
-            snap.cp,
-            snap.max_cp,
+            eff_max_hp,
+            eff_mp,
+            eff_max_mp,
+            eff_cp,
+            eff_max_cp,
         );
-        let _ = state.hot_world.set_position(
-            entity_id,
-            dest_x as f32,
-            dest_y as f32,
-            dest_z as f32,
+        super::clan_hall::sync_actor_clan_hall_regen_from_cache(
+            state,
+            char_id,
+            clan_id,
+            base_hp_r,
+            base_mp_r,
+            base_cp_r,
         );
-        state
-            .aoi_grid
-            .upsert(entity_id, f64::from(dest_x), f64::from(dest_y));
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.target_id = None;
@@ -1459,10 +1574,10 @@ impl GameRuntime {
             let _ = st.record_vitals(
                 char_id,
                 f64::from(respawn_hp),
-                f64::from(snap.max_hp),
-                f64::from(snap.mp),
-                f64::from(snap.max_mp),
-                f64::from(snap.cp),
+                f64::from(eff_max_hp),
+                f64::from(eff_mp),
+                f64::from(eff_max_mp),
+                f64::from(eff_cp),
                 true,
             );
         }
@@ -1474,11 +1589,11 @@ impl GameRuntime {
         let status_pkt = build_vitals_status_update(
             char_id as i32,
             f64::from(respawn_hp),
-            f64::from(snap.max_hp),
-            f64::from(snap.mp),
-            f64::from(snap.max_mp),
-            f64::from(snap.cp),
-            f64::from(snap.max_cp),
+            f64::from(eff_max_hp),
+            f64::from(eff_mp),
+            f64::from(eff_max_mp),
+            f64::from(eff_cp),
+            f64::from(eff_max_cp),
         );
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
         let _ = super::items::refresh_player_conditional_stats_after_hp_change(
@@ -1516,16 +1631,15 @@ impl GameRuntime {
             super::progression::load_actor_record_for_refresh(&self.store, state, conn_id, char_id)
         {
             ch.hp = f64::from(respawn_hp);
-            ch.max_hp = f64::from(snap.max_hp);
-            ch.mp = f64::from(snap.mp);
-            ch.max_mp = f64::from(snap.max_mp);
-            ch.cp = f64::from(snap.cp);
-            ch.max_cp = f64::from(snap.max_cp);
+            ch.max_hp = f64::from(eff_max_hp);
+            ch.mp = f64::from(eff_mp);
+            ch.max_mp = f64::from(eff_max_mp);
+            ch.cp = f64::from(eff_cp);
+            ch.max_cp = f64::from(eff_max_cp);
             ch.loc_x = dest_x;
             ch.loc_y = dest_y;
             ch.loc_z = dest_z;
             ch.head = head;
-            let now_ms = state.wall_clock.now_ms();
             if let Some((user_info_pkt, view, _, _, _)) =
                 super::progression::build_actor_user_info_with_effects(
                     state,
@@ -1535,6 +1649,21 @@ impl GameRuntime {
                     now_ms,
                 )
             {
+                let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    char_id,
+                    view.clan_id,
+                    view.hp_regen_per_s,
+                    view.mp_regen_per_s,
+                );
+                let _ = state.hot_world.set_regen(
+                    entity_id,
+                    ch_hp_regen as f32,
+                    ch_mp_regen as f32,
+                    view.cp_regen_per_s as f32,
+                );
                 queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.actor = Some(view);
@@ -1551,10 +1680,32 @@ impl GameRuntime {
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
+        let old_ch_doors: Vec<u32> = state
+            .sessions
+            .get_mut(&conn_id)
+            .map(|s| s.known_ch_doors.drain().collect())
+            .unwrap_or_default();
+        for door_id in old_ch_doors {
+            let del_door = encode_delete_ob(door_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+        }
+
         refresh_all_aoi(
             state,
             self.opts.aoi_radius,
             self.opts.show_monster_level,
+            outbound,
+        );
+        let now_ms = state.wall_clock.now_ms();
+        super::movement::sync_environmental_zones(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            dest_x,
+            dest_y,
+            dest_z,
+            now_ms,
             outbound,
         );
     }

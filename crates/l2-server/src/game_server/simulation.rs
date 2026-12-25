@@ -141,7 +141,6 @@ pub(super) struct WorldSim {
     pub last_siege_tick_ms: i64,
     pub cleared_siege_registrations: Vec<u32>,
     pub living: BotsRuntime,
-    pub last_observer_publish_ms: i64,
     pub last_status_write_ms: i64,
     pub last_manor_tick_ms: i64,
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
@@ -154,6 +153,19 @@ pub(super) struct WorldSim {
     /// Active persisted player clan wars `(attacker_clan_id, defender_clan_id)`.
     pub player_clan_wars: std::collections::HashSet<(i64, i64)>,
     pub next_clan_hall_tick_ms: i64,
+    /// Owned clan-hall HP/MP regen zones keyed by `owner_clan_id` for lock-free
+    /// movement/restart regen updates.
+    pub clan_hall_regen_zones: std::collections::HashMap<i64, ClanHallRegenZone>,
+}
+
+/// Cached owned clan-hall bounds and HP/MP regen multipliers for one owning clan.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ClanHallRegenZone {
+    pub hall_id: i64,
+    pub spawn: (i32, i32, i32),
+    pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
+    pub hp_mul: f64,
+    pub mp_mul: f64,
 }
 
 impl WorldSim {
@@ -172,7 +184,6 @@ impl WorldSim {
             last_siege_tick_ms: 0,
             cleared_siege_registrations: Vec::new(),
             living: BotsRuntime::default(),
-            last_observer_publish_ms: 0,
             last_status_write_ms: 0,
             last_manor_tick_ms: 0,
             epoch_origin_ms,
@@ -180,6 +191,7 @@ impl WorldSim {
             rift: Default::default(),
             player_clan_wars: std::collections::HashSet::new(),
             next_clan_hall_tick_ms: 0,
+            clan_hall_regen_zones: std::collections::HashMap::new(),
         }
     }
 }

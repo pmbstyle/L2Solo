@@ -148,6 +148,7 @@ pub struct AllianceRecord {
     pub leader_clan_id: i64,
     pub crest_id: i32,
     pub created_at: i64,
+    pub oust_penalty_expiry: i64,
 }
 
 /// One row of the `clan_halls` table.
@@ -200,6 +201,8 @@ pub struct CastleOwnershipRow {
     pub castle_id: i64,
     pub owner_clan_id: i64,
     pub former_owners: Vec<i64>,
+    pub original_owner: Option<i64>,
+    pub battle_ends_at: Option<i64>,
 }
 
 /// One clan member in `PledgeShowMemberListAll` order.
@@ -295,6 +298,43 @@ pub struct NewSkillSpec {
     pub level: i32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubclassRecord {
+    pub class_index: i32,
+    pub class_id: i32,
+    pub level: i32,
+    pub exp: i64,
+    pub sp: i64,
+    pub hp: f64,
+    pub mp: f64,
+    pub cp: f64,
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AcquireSkillError {
+    InsufficientSp,
+    MissingItem,
+    InvalidInput(&'static str),
+    Io(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AcquireSkillOutcome {
+    pub new_sp: i64,
+    pub consumed_book: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubclassError {
+    LevelTooLow,
+    MaxSubclasses,
+    SlotNotFound,
+    AlreadyActive,
+    InvalidSlot,
+    Io(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SavedLocationRecord {
     pub id: i64,
@@ -304,6 +344,57 @@ pub struct SavedLocationRecord {
     pub loc_y: i32,
     pub loc_z: i32,
     pub head: i32,
+}
+
+/// Single item stored inside a persistent pet inventory (`pet_data.inventory_json`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PetInventoryItemRecord {
+    pub id: i64,
+    pub self_id: u32,
+    pub name: String,
+    pub amount: i64,
+    pub enchant: i16,
+    pub equipped: bool,
+}
+
+/// Atomic operation executed by [`WorldStore::transfer_pet_inventory`].
+#[derive(Clone, Debug)]
+pub enum PetInventoryTransfer<'a> {
+    Deposit {
+        source_item_id: i64,
+        amount: i64,
+        stackable: bool,
+        item_mass: f64,
+        is_restricted: bool,
+        max_pet_load: f64,
+        max_pet_slots: usize,
+    },
+    Withdraw {
+        pet_item_id: i64,
+        amount: i64,
+        stackable: bool,
+        item_mass: f64,
+        max_player_load: Option<f64>,
+    },
+    ToggleEquip {
+        pet_item_id: i64,
+        same_slot_self_ids: &'a [u32],
+    },
+    ConsumeFood {
+        pet_item_id: i64,
+        amount: i64,
+        feed_gain: i32,
+        max_feed: i32,
+    },
+}
+
+/// Result returned by [`WorldStore::transfer_pet_inventory`].
+#[derive(Clone, Debug)]
+pub struct PetInventoryTransferResult {
+    pub pet: PetDataRecord,
+    pub moved_self_id: u32,
+    pub equipped_after: bool,
+    pub consumed_feed_gain: i32,
 }
 
 /// Persisted state for a pet control item (collar/flute/horn) in `pet_data`.
@@ -320,6 +411,7 @@ pub struct PetDataRecord {
     pub dead: bool,
     pub lost_exp: i64,
     pub name: String,
+    pub inventory: Vec<PetInventoryItemRecord>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -352,6 +444,102 @@ pub struct MacroRecord {
 }
 
 /// One row of the `clan_crests` table.
+/// Maximum Community Board memos stored per character.
+pub const MAX_BBS_MEMOS_PER_CHAR: usize = 50;
+/// Maximum Community Board favorites stored per character.
+pub const MAX_BBS_FAVORITES_PER_CHAR: usize = 12;
+/// Maximum petitions a character may submit per UTC day (C4 limit).
+pub const MAX_PETITIONS_PER_DAY: i32 = 5;
+
+
+/// Maximum Community Board inbox mail messages stored per recipient.
+pub const MAX_BBS_MAIL_INBOX: usize = 50;
+
+/// One row of the `bbs_mail` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BbsMailRecord {
+    pub id: i64,
+    pub sender_id: i64,
+    pub sender_name: String,
+    pub recipient_id: i64,
+    pub recipient_name: String,
+    pub title: String,
+    pub body: String,
+    pub is_read: bool,
+    pub created_at: i64,
+}
+
+/// Typed failure reasons for Community Board mail sending.
+#[derive(Debug, PartialEq, Eq)]
+pub enum BbsMailError {
+    InvalidInput,
+    RecipientNotFound,
+    InboxFull,
+    Io(String),
+}
+
+/// One row of the `bbs_memos` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BbsMemoRecord {
+    pub id: i64,
+    pub char_id: i64,
+    pub title: String,
+    pub body: String,
+    pub created_at: i64,
+}
+
+/// One row of the `bbs_clan_notices` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BbsClanNoticeRecord {
+    pub clan_id: i64,
+    pub notice: String,
+    pub enabled: bool,
+    pub updated_at: i64,
+}
+
+/// One row of the `bbs_favorites` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BbsFavoriteRecord {
+    pub slot: i32,
+    pub title: String,
+    pub bypass: String,
+}
+
+/// One row of the `petitions` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PetitionRecord {
+    pub id: i32,
+    pub char_id: i64,
+    pub char_name: String,
+    pub kind: i32,
+    pub content: String,
+    pub status: String,
+    pub day: i64,
+    pub handler_char_id: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Result of submitting a new petition into the persistent GM queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PetitionSubmitOutcome {
+    pub petition_id: i32,
+    pub queue_len: i32,
+    pub remaining_today: i32,
+}
+
+/// Typed failure reasons for petition lifecycle operations.
+#[derive(Debug)]
+pub enum PetitionError {
+    InvalidInput,
+    AlreadyActive,
+    DailyLimitReached,
+    NotFound,
+    InvalidTransition,
+    Overflow,
+    Io(io::Error),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanCrestRecord {
     pub id: i32,
@@ -815,7 +1003,8 @@ impl WorldStore {
                 name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 leaderClanId INTEGER NOT NULL,
                 crestId INTEGER NOT NULL DEFAULT 0,
-                createdAt INTEGER NOT NULL DEFAULT 0
+                createdAt INTEGER NOT NULL DEFAULT 0,
+                oustPenaltyExpiry INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS clan_halls (
                 hallId INTEGER PRIMARY KEY,
@@ -856,7 +1045,8 @@ impl WorldStore {
                 fed INTEGER NOT NULL DEFAULT 0,
                 dead INTEGER NOT NULL DEFAULT 0,
                 lost_exp INTEGER NOT NULL DEFAULT 0,
-                name TEXT NOT NULL DEFAULT ''
+                name TEXT NOT NULL DEFAULT '',
+                inventory_json TEXT NOT NULL DEFAULT '[]'
             );
             CREATE TABLE IF NOT EXISTS seven_signs_certificates (
                 castleId INTEGER NOT NULL,
@@ -1006,6 +1196,79 @@ impl WorldStore {
                 reason TEXT NOT NULL,
                 createdAt INTEGER NOT NULL,
                 UNIQUE(day, sourceId, targetId)
+            );
+            CREATE TABLE IF NOT EXISTS bbs_memos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                char_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS bbs_memos_owner
+                ON bbs_memos(char_id, id DESC);
+            CREATE TABLE IF NOT EXISTS bbs_mail (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                sender_name TEXT NOT NULL,
+                recipient_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                recipient_name TEXT NOT NULL,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS bbs_mail_recipient
+                ON bbs_mail(recipient_id, id DESC);
+            CREATE TABLE IF NOT EXISTS bbs_clan_notices (
+                clan_id INTEGER PRIMARY KEY REFERENCES clans(id) ON DELETE CASCADE,
+                notice TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS bbs_favorites (
+                char_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                slot INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                bypass TEXT NOT NULL,
+                PRIMARY KEY (char_id, slot)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS petitions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                char_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                char_name TEXT NOT NULL,
+                kind INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                status TEXT NOT NULL,
+                day INTEGER NOT NULL,
+                handler_char_id INTEGER,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS petitions_char_day
+                ON petitions(char_id, day);
+            CREATE INDEX IF NOT EXISTS petitions_status_id
+                ON petitions(status, id ASC);
+            CREATE TABLE IF NOT EXISTS character_subclasses (
+                characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                classIndex INTEGER NOT NULL,
+                classId INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                exp INTEGER NOT NULL,
+                sp INTEGER NOT NULL,
+                hp REAL NOT NULL,
+                mp REAL NOT NULL,
+                cp REAL NOT NULL,
+                active INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(characterId, classIndex)
+            );
+            CREATE TABLE IF NOT EXISTS character_subclass_skills (
+                characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                classIndex INTEGER NOT NULL,
+                selfId INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                passive INTEGER NOT NULL,
+                level INTEGER NOT NULL,
+                PRIMARY KEY(characterId, classIndex, selfId)
             );",
         )
         .map_err(sql_err)?;
@@ -1041,6 +1304,11 @@ impl WorldStore {
             "ALTER TABLE clans ADD COLUMN allyOustAt INTEGER NOT NULL DEFAULT 0",
         )?;
         ensure_column(
+            "alliances",
+            "oustPenaltyExpiry",
+            "ALTER TABLE alliances ADD COLUMN oustPenaltyExpiry INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
             "clan_halls",
             "nextRentRetryAt",
             "ALTER TABLE clan_halls ADD COLUMN nextRentRetryAt INTEGER NOT NULL DEFAULT 0",
@@ -1049,6 +1317,11 @@ impl WorldStore {
             "pet_data",
             "lost_exp",
             "ALTER TABLE pet_data ADD COLUMN lost_exp INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "pet_data",
+            "inventory_json",
+            "ALTER TABLE pet_data ADD COLUMN inventory_json TEXT NOT NULL DEFAULT '[]'",
         )?;
         for (col, fallback) in [
             ("evalScore", 0),
@@ -1551,6 +1824,489 @@ impl WorldStore {
         Ok(new_sp)
     }
 
+    /// Atomically debits `sp_cost`, optionally consumes 1 unequipped non-pet spellbook,
+    /// and upserts `skill` inside a single `IMMEDIATE` transaction.
+    /// Rolls back completely on insufficient SP, missing spellbook, or any SQLite error.
+    #[must_use = "check the returned acquire result; discarding it risks silent SP/book desync"]
+    pub fn acquire_skill_atomic(
+        &mut self,
+        character_id: i64,
+        sp_cost: i64,
+        book_item_id: Option<u32>,
+        skill: &NewSkillSpec,
+    ) -> Result<AcquireSkillOutcome, AcquireSkillError> {
+        if sp_cost < 0 {
+            return Err(AcquireSkillError::InvalidInput("negative_sp_cost"));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        tx_require_character(&tx, character_id)
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        let updated = tx
+            .execute(
+                "UPDATE characters SET sp = sp - ?1 WHERE id = ?2 AND sp >= ?1",
+                params![sp_cost, character_id],
+            )
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        if updated != 1 {
+            return Err(AcquireSkillError::InsufficientSp);
+        }
+        let mut consumed_book = false;
+        if let Some(book_self_id) = book_item_id {
+            let row: Option<(i64, i64)> = tx
+                .query_row(
+                    "SELECT id, amount FROM items                      WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1",
+                    params![character_id, i64::from(book_self_id)],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+            let Some((row_id, amount)) = row else {
+                return Err(AcquireSkillError::MissingItem);
+            };
+            if amount == 1 {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2 AND amount = 1",
+                    params![row_id, character_id],
+                )
+                .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+            } else {
+                let changed = tx
+                    .execute(
+                        "UPDATE items SET amount = amount - 1 WHERE id = ?1 AND characterId = ?2 AND amount >= 1",
+                        params![row_id, character_id],
+                    )
+                    .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+                if changed != 1 {
+                    return Err(AcquireSkillError::MissingItem);
+                }
+            }
+            consumed_book = true;
+        }
+        tx.execute(
+            "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)              ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+            params![
+                i64::from(skill.self_id),
+                skill.name,
+                i64::from(skill.passive),
+                skill.level,
+                character_id
+            ],
+        )
+        .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        let new_sp: i64 = tx
+            .query_row(
+                "SELECT sp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        tx.commit().map_err(|e| AcquireSkillError::Io(e.to_string()))?;
+        self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
+        Ok(AcquireSkillOutcome {
+            new_sp,
+            consumed_book,
+        })
+    }
+
+    /// Returns all subclass rows (including base class `classIndex = 0` once initialized), ordered by slot.
+    pub fn fetch_subclasses(&self, character_id: i64) -> Vec<SubclassRecord> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT classIndex, classId, level, exp, sp, hp, mp, cp, active              FROM character_subclasses WHERE characterId = ?1 ORDER BY classIndex",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok(SubclassRecord {
+                class_index: r.get(0)?,
+                class_id: r.get(1)?,
+                level: r.get(2)?,
+                exp: r.get(3)?,
+                sp: r.get(4)?,
+                hp: r.get(5)?,
+                mp: r.get(6)?,
+                cp: r.get(7)?,
+                active: r.get::<_, i64>(8)? != 0,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
+    /// Active subclass slot index (`0` = base class, `1..=3` = subclass).
+    pub fn active_subclass_index(&self, character_id: i64) -> i32 {
+        self.conn
+            .query_row(
+                "SELECT classIndex FROM character_subclasses WHERE characterId = ?1 AND active != 0 LIMIT 1",
+                params![character_id],
+                |r| r.get::<_, i32>(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+    }
+
+    /// Atomically snapshots the currently active class + skills, inserts a new subclass row
+    /// in the lowest free slot `1..=max_subclasses`, and activates it on `characters` + `skills`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_subclass_atomic(
+        &mut self,
+        character_id: i64,
+        min_level: i32,
+        max_subclasses: usize,
+        new_class_id: i32,
+        start_level: i32,
+        start_exp: i64,
+        start_hp: f64,
+        start_mp: f64,
+        start_cp: f64,
+        effects_json: &str,
+        initial_skills: &[NewSkillSpec],
+    ) -> Result<i32, SubclassError> {
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx_require_character(&tx, character_id)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let (cur_class, cur_level, cur_exp, cur_sp, cur_hp, cur_mp, cur_cp): (
+            i32,
+            i32,
+            i64,
+            i64,
+            f64,
+            f64,
+            f64,
+        ) = tx
+            .query_row(
+                "SELECT classId, level, exp, sp, hp, mp, COALESCE(cp, 0.0)                  FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        if cur_level < min_level {
+            return Err(SubclassError::LevelTooLow);
+        }
+        let existing_slots: Vec<(i32, i32, bool)> = {
+            let mut stmt = tx
+                .prepare("SELECT classIndex, level, active FROM character_subclasses WHERE characterId = ?1 ORDER BY classIndex")
+                .map_err(|e| SubclassError::Io(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)))
+                .map_err(|e| SubclassError::Io(e.to_string()))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| SubclassError::Io(e.to_string()))?
+        };
+        let cur_idx = existing_slots
+            .iter()
+            .find(|(_, _, active)| *active)
+            .map_or(0, |(idx, _, _)| *idx);
+        // C4 rule: every existing subclass must also have reached min_level (75) before adding another.
+        if existing_slots
+            .iter()
+            .filter(|(idx, _, _)| *idx > 0)
+            .any(|(_, lv, active)| (if *active { cur_level } else { *lv }) < min_level)
+        {
+            return Err(SubclassError::LevelTooLow);
+        }
+        let sub_count = existing_slots.iter().filter(|(idx, _, _)| *idx > 0).count();
+        if sub_count >= max_subclasses {
+            return Err(SubclassError::MaxSubclasses);
+        }
+        let mut new_slot = None;
+        for cand in 1..=(max_subclasses as i32) {
+            if !existing_slots.iter().any(|(idx, _, _)| *idx == cand) {
+                new_slot = Some(cand);
+                break;
+            }
+        }
+        let Some(new_slot) = new_slot else {
+            return Err(SubclassError::MaxSubclasses);
+        };
+        // Snapshot currently active class (creates base slot 0 row on first subclass add).
+        tx.execute(
+            "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active)              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)              ON CONFLICT(characterId, classIndex) DO UPDATE SET                classId = excluded.classId, level = excluded.level, exp = excluded.exp, sp = excluded.sp,                hp = excluded.hp, mp = excluded.mp, cp = excluded.cp, active = 0",
+            params![character_id, cur_idx, cur_class, cur_level, cur_exp, cur_sp, cur_hp, cur_mp, cur_cp],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "UPDATE character_subclasses SET active = 0 WHERE characterId = ?1",
+            params![character_id],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, cur_idx],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level)              SELECT characterId, ?2, selfId, name, passive, level FROM skills WHERE characterId = ?1",
+            params![character_id, cur_idx],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        // Insert and activate new subclass slot.
+        tx.execute(
+            "INSERT INTO character_subclasses (characterId, classIndex, classId, level, exp, sp, hp, mp, cp, active)              VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, ?8, 1)",
+            params![character_id, new_slot, new_class_id, start_level, start_exp, start_hp, start_mp, start_cp],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, new_slot],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute("DELETE FROM skills WHERE characterId = ?1", params![character_id])
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        for sk in initial_skills {
+            tx.execute(
+                "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![i64::from(sk.self_id), sk.name, i64::from(sk.passive), sk.level, character_id],
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+            tx.execute(
+                "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level)                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![character_id, new_slot, i64::from(sk.self_id), sk.name, i64::from(sk.passive), sk.level],
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        }
+        tx.execute(
+            "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = 0,              hp = ?4, maxHp = ?4, mp = ?5, maxMp = ?5, cp = ?6, effects = ?7 WHERE id = ?8",
+            params![new_class_id, start_level, start_exp, start_hp, start_mp, start_cp, effects_json, character_id],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.commit().map_err(|e| SubclassError::Io(e.to_string()))?;
+        self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
+        Ok(new_slot)
+    }
+
+    /// Atomically swaps active class + skills between the current slot and `target_index`.
+    pub fn switch_subclass_atomic(
+        &mut self,
+        character_id: i64,
+        target_index: i32,
+        effects_json: &str,
+    ) -> Result<SubclassRecord, SubclassError> {
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx_require_character(&tx, character_id)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let cur_idx: Option<i32> = tx
+            .query_row(
+                "SELECT classIndex FROM character_subclasses WHERE characterId = ?1 AND active != 0 LIMIT 1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let Some(cur_idx) = cur_idx else {
+            return Err(SubclassError::SlotNotFound);
+        };
+        if cur_idx == target_index {
+            return Err(SubclassError::AlreadyActive);
+        }
+        let target: Option<SubclassRecord> = tx
+            .query_row(
+                "SELECT classIndex, classId, level, exp, sp, hp, mp, cp, active                  FROM character_subclasses WHERE characterId = ?1 AND classIndex = ?2",
+                params![character_id, target_index],
+                |r| {
+                    Ok(SubclassRecord {
+                        class_index: r.get(0)?,
+                        class_id: r.get(1)?,
+                        level: r.get(2)?,
+                        exp: r.get(3)?,
+                        sp: r.get(4)?,
+                        hp: r.get(5)?,
+                        mp: r.get(6)?,
+                        cp: r.get(7)?,
+                        active: r.get::<_, i64>(8)? != 0,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let Some(mut target) = target else {
+            return Err(SubclassError::SlotNotFound);
+        };
+        let (cur_class, cur_level, cur_exp, cur_sp, cur_hp, cur_mp, cur_cp): (
+            i32,
+            i32,
+            i64,
+            i64,
+            f64,
+            f64,
+            f64,
+        ) = tx
+            .query_row(
+                "SELECT classId, level, exp, sp, hp, mp, COALESCE(cp, 0.0)                  FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "UPDATE character_subclasses SET classId = ?1, level = ?2, exp = ?3, sp = ?4,              hp = ?5, mp = ?6, cp = ?7, active = 0 WHERE characterId = ?8 AND classIndex = ?9",
+            params![cur_class, cur_level, cur_exp, cur_sp, cur_hp, cur_mp, cur_cp, character_id, cur_idx],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, cur_idx],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level)              SELECT characterId, ?2, selfId, name, passive, level FROM skills WHERE characterId = ?1",
+            params![character_id, cur_idx],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "UPDATE character_subclasses SET active = 1 WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, target_index],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = ?4,              hp = ?5, maxHp = ?5, mp = ?6, maxMp = ?6, cp = ?7, effects = ?8 WHERE id = ?9",
+            params![
+                target.class_id,
+                target.level,
+                target.exp,
+                target.sp,
+                target.hp,
+                target.mp,
+                target.cp,
+                effects_json,
+                character_id
+            ],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute("DELETE FROM skills WHERE characterId = ?1", params![character_id])
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO skills (selfId, name, passive, level, characterId)              SELECT selfId, name, passive, level, characterId FROM character_subclass_skills              WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, target_index],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.commit().map_err(|e| SubclassError::Io(e.to_string()))?;
+        self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
+        target.active = true;
+        Ok(target)
+    }
+
+    /// Atomically replaces subclass slot `target_index` (must be `>= 1`) with a fresh Lv40 class.
+    /// If `target_index` is currently active, updates `characters`, `skills`, and `effects` in lockstep.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cancel_and_replace_subclass_atomic(
+        &mut self,
+        character_id: i64,
+        target_index: i32,
+        new_class_id: i32,
+        start_level: i32,
+        start_exp: i64,
+        start_hp: f64,
+        start_mp: f64,
+        start_cp: f64,
+        effects_json: &str,
+        initial_skills: &[NewSkillSpec],
+    ) -> Result<bool, SubclassError> {
+        if target_index <= 0 {
+            return Err(SubclassError::InvalidSlot);
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx_require_character(&tx, character_id)
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let active_flag: Option<i64> = tx
+            .query_row(
+                "SELECT active FROM character_subclasses WHERE characterId = ?1 AND classIndex = ?2",
+                params![character_id, target_index],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        let Some(active_flag) = active_flag else {
+            return Err(SubclassError::SlotNotFound);
+        };
+        let was_active = active_flag != 0;
+        tx.execute(
+            "UPDATE character_subclasses SET classId = ?1, level = ?2, exp = ?3, sp = 0,              hp = ?4, mp = ?5, cp = ?6 WHERE characterId = ?7 AND classIndex = ?8",
+            params![new_class_id, start_level, start_exp, start_hp, start_mp, start_cp, character_id, target_index],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        tx.execute(
+            "DELETE FROM character_subclass_skills WHERE characterId = ?1 AND classIndex = ?2",
+            params![character_id, target_index],
+        )
+        .map_err(|e| SubclassError::Io(e.to_string()))?;
+        for sk in initial_skills {
+            tx.execute(
+                "INSERT INTO character_subclass_skills (characterId, classIndex, selfId, name, passive, level)                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![character_id, target_index, i64::from(sk.self_id), sk.name, i64::from(sk.passive), sk.level],
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        }
+        if was_active {
+            tx.execute("DELETE FROM skills WHERE characterId = ?1", params![character_id])
+                .map_err(|e| SubclassError::Io(e.to_string()))?;
+            for sk in initial_skills {
+                tx.execute(
+                    "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![i64::from(sk.self_id), sk.name, i64::from(sk.passive), sk.level, character_id],
+                )
+                .map_err(|e| SubclassError::Io(e.to_string()))?;
+            }
+            tx.execute(
+                "UPDATE characters SET classId = ?1, level = ?2, exp = ?3, sp = 0,                  hp = ?4, maxHp = ?4, mp = ?5, maxMp = ?5, cp = ?6, effects = ?7 WHERE id = ?8",
+                params![new_class_id, start_level, start_exp, start_hp, start_mp, start_cp, effects_json, character_id],
+            )
+            .map_err(|e| SubclassError::Io(e.to_string()))?;
+        }
+        tx.commit().map_err(|e| SubclassError::Io(e.to_string()))?;
+        self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
+        Ok(was_active)
+    }
+
     /// Shortcut rows of the `shortcuts` table for `character_id`, ordered by slot.
     pub fn shortcuts_for_character(&self, character_id: i64) -> Vec<NewShortcutSpec> {
         let Ok(mut stmt) = self.conn.prepare_cached(
@@ -1682,6 +2438,34 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         Ok(removed)
+    }
+
+    /// Atomically removes a macro and any `kind = 4` shortcuts referencing it.
+    pub fn delete_macro_and_shortcuts(
+        &mut self,
+        character_id: i64,
+        macro_id: i32,
+    ) -> io::Result<(bool, usize)> {
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let macro_removed = tx
+            .execute(
+                "DELETE FROM macros WHERE characterId = ?1 AND id = ?2",
+                params![character_id, macro_id],
+            )
+            .map_err(sql_err)?;
+        let shortcuts_removed = tx
+            .execute(
+                "DELETE FROM shortcuts WHERE characterId = ?1 AND kind = 4 AND id = ?2",
+                params![character_id, macro_id],
+            )
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok((macro_removed > 0, shortcuts_removed))
     }
 
     /// Updates a character's title; returns whether the character exists.
@@ -2230,7 +3014,7 @@ impl WorldStore {
         }
         self.conn
             .query_row(
-                "SELECT id, name, leaderClanId, crestId, createdAt FROM alliances WHERE id = ?1",
+                "SELECT id, name, leaderClanId, crestId, createdAt, oustPenaltyExpiry FROM alliances WHERE id = ?1",
                 params![ally_id],
                 |r| {
                     Ok(AllianceRecord {
@@ -2239,6 +3023,7 @@ impl WorldStore {
                         leader_clan_id: r.get(2)?,
                         crest_id: r.get(3)?,
                         created_at: r.get(4)?,
+                        oust_penalty_expiry: r.get(5)?,
                     })
                 },
             )
@@ -2248,7 +3033,7 @@ impl WorldStore {
     pub fn alliance_by_name(&self, name: &str) -> Option<AllianceRecord> {
         self.conn
             .query_row(
-                "SELECT id, name, leaderClanId, crestId, createdAt FROM alliances WHERE name = ?1 COLLATE NOCASE",
+                "SELECT id, name, leaderClanId, crestId, createdAt, oustPenaltyExpiry FROM alliances WHERE name = ?1 COLLATE NOCASE",
                 params![name.trim()],
                 |r| {
                     Ok(AllianceRecord {
@@ -2257,6 +3042,7 @@ impl WorldStore {
                         leader_clan_id: r.get(2)?,
                         crest_id: r.get(3)?,
                         created_at: r.get(4)?,
+                        oust_penalty_expiry: r.get(5)?,
                     })
                 },
             )
@@ -2290,7 +3076,7 @@ impl WorldStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         tx.execute(
-            "INSERT INTO alliances (name, leaderClanId, crestId, createdAt) VALUES (?1, ?2, 0, ?3)",
+            "INSERT INTO alliances (name, leaderClanId, crestId, createdAt, oustPenaltyExpiry) VALUES (?1, ?2, 0, ?3, 0)",
             params![name, leader_clan_id, now_ms],
         )
         .map_err(sql_err)?;
@@ -2314,6 +3100,7 @@ impl WorldStore {
             leader_clan_id,
             crest_id: 0,
             created_at: now_ms,
+            oust_penalty_expiry: 0,
         })
     }
 
@@ -2342,6 +3129,7 @@ impl WorldStore {
         ally_id: i64,
         clan_id: i64,
         now_ms: i64,
+        oust_penalty_expiry: i64,
     ) -> io::Result<bool> {
         let tx = self
             .conn
@@ -2357,6 +3145,11 @@ impl WorldStore {
             tx.execute(
                 "UPDATE clans SET allyOustAt = ?1 WHERE allyId = ?2 AND id = (SELECT leaderClanId FROM alliances WHERE id = ?2)",
                 params![now_ms, ally_id],
+            )
+            .map_err(sql_err)?;
+            tx.execute(
+                "UPDATE alliances SET oustPenaltyExpiry = ?1 WHERE id = ?2",
+                params![oust_penalty_expiry, ally_id],
             )
             .map_err(sql_err)?;
         }
@@ -3018,7 +3811,7 @@ impl WorldStore {
         sp_cost: i64,
         adena_cost: i64,
         proof_item_self_id: Option<u32>,
-        now_ms: i64,
+        _now_ms: i64,
     ) -> io::Result<Result<(i64, i64), &'static str>> {
         if sp_cost < 0 || adena_cost < 0 {
             return Ok(Err("invalid_cost"));
@@ -3050,7 +3843,7 @@ impl WorldStore {
         if db_leader != leader_id {
             return Ok(Err("not_leader"));
         }
-        if dissolving_expiry > now_ms {
+        if dissolving_expiry > 0 {
             return Ok(Err("clan_dissolving"));
         }
         if db_level != expected_level {
@@ -3166,23 +3959,170 @@ impl WorldStore {
         character_id: i64,
         join_expiry_time: i64,
     ) -> io::Result<bool> {
-        let updated = self
+        self.remove_clan_member_with_penalty(character_id, 0, join_expiry_time, None)
+    }
+
+    /// Removes one character from its clan atomically, optionally recording the
+    /// clan-side `charPenaltyExpiryTime` lockout (set on leader oust, not voluntary leave).
+    pub fn remove_clan_member_with_penalty(
+        &mut self,
+        character_id: i64,
+        expected_clan_id: i64,
+        join_expiry_time: i64,
+        char_penalty_expiry: Option<i64>,
+    ) -> io::Result<bool> {
+        let tx = self
             .conn
-            .execute(
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let updated = if expected_clan_id > 0 {
+            tx.execute(
+                "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
+                 clanJoinExpiryTime = ?2 WHERE id = ?1 AND clanId = ?3",
+                params![character_id, join_expiry_time, expected_clan_id],
+            )
+            .map_err(sql_err)?
+        } else {
+            tx.execute(
                 "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
                  clanJoinExpiryTime = ?2 WHERE id = ?1 AND clanId != 0",
                 params![character_id, join_expiry_time],
             )
-            .map_err(sql_err)?;
+            .map_err(sql_err)?
+        };
+        if updated > 0 {
+            if let (true, Some(penalty_exp)) = (expected_clan_id > 0, char_penalty_expiry) {
+                tx.execute(
+                    "UPDATE clans SET charPenaltyExpiryTime = ?2 WHERE id = ?1",
+                    params![expected_clan_id, penalty_exp],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+        tx.commit().map_err(sql_err)?;
         Ok(updated > 0)
     }
 
-    /// Dissolves the clan when `leader_id` leads it; returns the released member ids.
+    /// Schedules a C4 7-day pending clan dissolution and records the leader's
+    /// 10-day `clanCreateExpiryTime` penalty atomically.
+    pub fn schedule_clan_dissolve(
+        &mut self,
+        clan_id: i64,
+        leader_id: i64,
+        _now_ms: i64,
+        dissolving_expiry: i64,
+        create_expiry: i64,
+    ) -> io::Result<Result<(), &'static str>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let row: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT leaderId, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader, existing_expiry)) = row else {
+            return Ok(Err("no_clan"));
+        };
+        if db_leader != leader_id {
+            return Ok(Err("not_leader"));
+        }
+        if existing_expiry > 0 {
+            return Ok(Err("already_dissolving"));
+        }
+        let owns_hall: bool = tx
+            .query_row(
+                "SELECT 1 FROM clan_halls WHERE ownerClanId = ?1 LIMIT 1",
+                params![clan_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        let has_bid: bool = tx
+            .query_row(
+                "SELECT 1 FROM clan_hall_bids WHERE clanId = ?1 LIMIT 1",
+                params![clan_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if owns_hall || has_bid {
+            return Ok(Err("clan_hall_owned_or_bid"));
+        }
+        tx.execute(
+            "UPDATE clans SET dissolvingExpiryTime = ?2 WHERE id = ?1",
+            params![clan_id, dissolving_expiry],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE characters SET clanCreateExpiryTime = ?2 WHERE id = ?1",
+            params![leader_id, create_expiry],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(Ok(()))
+    }
+
+    /// Finalizes every clan whose 7-day pending dissolution expiry has elapsed,
+    /// clearing member links while preserving the leader's 10-day `clanCreateExpiryTime`.
+    pub fn finalize_expired_dissolving_clans(
+        &mut self,
+        now_ms: i64,
+    ) -> io::Result<Vec<FinalizedClanDissolve>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let due_ids: Vec<i64> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id FROM clans WHERE dissolvingExpiryTime > 0 AND dissolvingExpiryTime <= ?1 ORDER BY id",
+                )
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![now_ms], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.filter_map(Result::ok).collect()
+        };
+        let world_data = self.world_data.clone();
+        let mut finalized = Vec::with_capacity(due_ids.len());
+        let mut touched_chars = Vec::new();
+        for clan_id in due_ids {
+            let (members, detached_ally_clans, touched) = tx_finalize_clan_dissolve(
+                &tx,
+                &self.pending,
+                world_data.as_deref(),
+                clan_id,
+                now_ms,
+                false,
+            )?;
+            touched_chars.extend(touched);
+            finalized.push(FinalizedClanDissolve {
+                clan_id,
+                member_ids: members,
+                detached_ally_clan_ids: detached_ally_clans,
+            });
+        }
+        tx.commit().map_err(sql_err)?;
+        for char_id in touched_chars {
+            self.pending.remove(&char_id);
+        }
+        Ok(finalized)
+    }
+
+    /// Dissolves the clan immediately when `leader_id` leads it; returns the released member ids.
     pub fn dissolve_clan(
         &mut self,
         clan_id: i64,
         leader_id: i64,
     ) -> io::Result<Option<Vec<i64>>> {
+        let world_data = self.world_data.clone();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -3198,64 +4138,22 @@ impl WorldStore {
         if leader != Some(leader_id) {
             return Ok(None);
         }
-        let mut stmt = tx
-            .prepare("SELECT id FROM characters WHERE clanId = ?1 ORDER BY id")
-            .map_err(sql_err)?;
-        let member_ids: Vec<i64> = stmt
-            .query_map(params![clan_id], |r| r.get(0))
-            .map_err(sql_err)?
-            .filter_map(Result::ok)
-            .collect();
-        drop(stmt);
-        tx.execute(
-            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
-             clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 WHERE clanId = ?1",
-            params![clan_id],
-        )
-        .map_err(sql_err)?;
-        tx.execute(
-            "DELETE FROM clan_wars WHERE attackerClanId = ?1 OR defenderClanId = ?1",
-            params![clan_id],
-        )
-        .map_err(sql_err)?;
-        // If this clan leads an alliance, dissolve the alliance atomically so no
-        // member clans remain attached to a deleted leader clan.
-        let led_alliances: Vec<i64> = {
-            let mut stmt = tx
-                .prepare("SELECT id FROM alliances WHERE leaderClanId = ?1")
-                .map_err(sql_err)?;
-            let rows = stmt
-                .query_map(params![clan_id], |r| r.get::<_, i64>(0))
-                .map_err(sql_err)?;
-            rows.filter_map(Result::ok).collect()
-        };
-        for ally_id in led_alliances {
-            let crest_id: Option<i32> = tx
-                .query_row(
-                    "SELECT crestId FROM alliances WHERE id = ?1",
-                    params![ally_id],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(sql_err)?;
-            if let Some(cid) = crest_id.filter(|&c| c != 0) {
-                tx.execute(
-                    "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
-                    params![cid],
-                )
-                .map_err(sql_err)?;
-            }
-            tx.execute(
-                "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0 WHERE allyId = ?1",
-                params![ally_id],
-            )
-            .map_err(sql_err)?;
-            tx.execute("DELETE FROM alliances WHERE id = ?1", params![ally_id])
-                .map_err(sql_err)?;
-        }
-        tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
-            .map_err(sql_err)?;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let (member_ids, _detached_ally_clans, touched_chars) = tx_finalize_clan_dissolve(
+            &tx,
+            &self.pending,
+            world_data.as_deref(),
+            clan_id,
+            now_ms,
+            true,
+        )?;
         tx.commit().map_err(sql_err)?;
+        for char_id in touched_chars {
+            self.pending.remove(&char_id);
+        }
         Ok(Some(member_ids))
     }
 
@@ -3372,6 +4270,316 @@ impl WorldStore {
             .map_err(sql_err)?
             != 0;
         Ok(has_row)
+    }
+
+    /// Atomically executes a pet inventory deposit, withdraw, equip toggle, or food
+    /// consumption inside ONE `IMMEDIATE` SQLite transaction, enforcing strict
+    /// owner verification (`items.characterId == owner_char_id`), capacity/weight
+    /// caps, and checked `i32::MAX` stack bounds.
+    pub fn transfer_pet_inventory(
+        &mut self,
+        owner_char_id: i64,
+        control_item_id: i64,
+        op: PetInventoryTransfer<'_>,
+    ) -> io::Result<PetInventoryTransferResult> {
+        let world_data = self.world_data.clone();
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[owner_char_id])?;
+
+        // Foreign-owner guard at the persistence layer: control item must exist and belong to owner.
+        let control_owner: Option<i64> = tx
+            .query_row(
+                "SELECT characterId FROM items WHERE id = ?1 AND amount > 0",
+                params![control_item_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if control_owner != Some(owner_char_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "pet control item not owned by character",
+            ));
+        }
+        let Some(mut pet) = tx_load_pet_data(&tx, control_item_id)? else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "pet_data row missing for control item",
+            ));
+        };
+        if pet.dead {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "pet inventory unavailable while pet is dead",
+            ));
+        }
+
+        let moved_self_id;
+        let mut equipped_after = false;
+        let mut consumed_feed_gain = 0i32;
+
+        match op {
+            PetInventoryTransfer::Deposit {
+                source_item_id,
+                amount,
+                stackable,
+                item_mass,
+                is_restricted,
+                max_pet_load,
+                max_pet_slots,
+            } => {
+                if amount <= 0 || amount > i64::from(i32::MAX) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid deposit amount"));
+                }
+                if is_restricted || source_item_id == control_item_id {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "item cannot be deposited into pet"));
+                }
+                let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                    .query_row(
+                        "SELECT selfId, name, amount, enchant, equipped, petData \
+                         FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                        params![source_item_id, owner_char_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+                    )
+                    .optional()
+                    .map_err(sql_err)?;
+                let Some((self_id_i64, name, cur_amount, enchant_i64, equipped_i64, pet_data_col)) = row else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "source item not owned by character"));
+                };
+                if equipped_i64 != 0 || pet_data_col.is_some() || cur_amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "source item cannot be transferred"));
+                }
+                if !stackable && (cur_amount != 1 || amount != 1) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "non-stackable deposit must be 1"));
+                }
+                let has_pet_row: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pet_data WHERE object_id = ?1)",
+                        params![source_item_id],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .map_err(sql_err)?
+                    != 0;
+                if has_pet_row {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet control item cannot be deposited"));
+                }
+                let cur_pet_load: f64 = pet
+                    .inventory
+                    .iter()
+                    .map(|it| {
+                        let m = world_data
+                            .as_deref()
+                            .and_then(|wd| {
+                                wd.item_wire
+                                    .get(&it.self_id)
+                                    .map(|w| w.mass.max(0.0))
+                                    .or_else(|| {
+                                        wd.static_world
+                                            .get_item(it.self_id)
+                                            .map(|t| t.mass.max(0.0))
+                                    })
+                            })
+                            .unwrap_or(0.0);
+                        m * (it.amount.max(0) as f64)
+                    })
+                    .sum();
+                let added_load = item_mass.max(0.0) * (amount as f64);
+                if max_pet_load.is_finite() && max_pet_load > 0.0 && cur_pet_load + added_load > max_pet_load {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet weight limit exceeded"));
+                }
+                let self_id = u32::try_from(self_id_i64)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid selfId"))?;
+                let enchant = if stackable { 0 } else { enchant_i64.clamp(0, i64::from(i16::MAX)) as i16 };
+                moved_self_id = self_id;
+
+                if stackable {
+                    if let Some(target) = pet.inventory.iter_mut().find(|it| it.self_id == self_id && !it.equipped) {
+                        let next_amt = target
+                            .amount
+                            .checked_add(amount)
+                            .filter(|&v| v <= i64::from(i32::MAX))
+                            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "pet stack overflow"))?;
+                        target.amount = next_amt;
+                    } else {
+                        if pet.inventory.len() >= max_pet_slots {
+                            return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet inventory full"));
+                        }
+                        tx.execute(
+                            "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+                             VALUES (?1, ?2, 0, 0, 0, 0, ?3)",
+                            params![self_id_i64, name, owner_char_id],
+                        )
+                        .map_err(sql_err)?;
+                        let reserved_id = tx.last_insert_rowid();
+                        tx.execute("DELETE FROM items WHERE id = ?1", params![reserved_id])
+                            .map_err(sql_err)?;
+                        pet.inventory.push(PetInventoryItemRecord {
+                            id: reserved_id,
+                            self_id,
+                            name,
+                            amount,
+                            enchant: 0,
+                            equipped: false,
+                        });
+                    }
+                } else {
+                    if pet.inventory.len() >= max_pet_slots {
+                        return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet inventory full"));
+                    }
+                    tx.execute(
+                        "INSERT INTO items (selfId, name, amount, enchant, equipped, slot, characterId) \
+                         VALUES (?1, ?2, 0, 0, 0, 0, ?3)",
+                        params![self_id_i64, name, owner_char_id],
+                    )
+                    .map_err(sql_err)?;
+                    let reserved_id = tx.last_insert_rowid();
+                    tx.execute("DELETE FROM items WHERE id = ?1", params![reserved_id])
+                        .map_err(sql_err)?;
+                    pet.inventory.push(PetInventoryItemRecord {
+                        id: reserved_id,
+                        self_id,
+                        name,
+                        amount: 1,
+                        enchant,
+                        equipped: false,
+                    });
+                }
+
+                let _ = tx_consume_item(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    source_item_id,
+                    amount,
+                    stackable,
+                )?;
+            }
+            PetInventoryTransfer::Withdraw {
+                pet_item_id,
+                amount,
+                stackable,
+                item_mass,
+                max_player_load,
+            } => {
+                if amount <= 0 || amount > i64::from(i32::MAX) {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid withdraw amount"));
+                }
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet item missing"));
+                };
+                if pet.inventory[idx].equipped {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "unequip pet item first"));
+                }
+                if pet.inventory[idx].amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "insufficient pet item amount"));
+                }
+                if !stackable && amount != 1 {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "non-stackable withdraw must be 1"));
+                }
+                let race: i64 = tx
+                    .query_row(
+                        "SELECT race FROM characters WHERE id = ?1",
+                        params![owner_char_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(sql_err)?;
+                let self_id = pet.inventory[idx].self_id;
+                let item_name = pet.inventory[idx].name.clone();
+                let item_enchant = if stackable { 0 } else { pet.inventory[idx].enchant };
+                let max_load = max_player_load.unwrap_or(0.0);
+                tx_check_reward_capacity(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    race as i32,
+                    self_id,
+                    amount,
+                    stackable,
+                    item_mass,
+                    max_load,
+                )?;
+                let _ = tx_add_item(
+                    &tx,
+                    world_data.as_deref(),
+                    owner_char_id,
+                    AddItemSpec {
+                        self_id,
+                        name: item_name,
+                        amount,
+                        enchant: item_enchant,
+                        slot: 0,
+                        stackable,
+                    },
+                )?;
+                pet.inventory[idx].amount -= amount;
+                if pet.inventory[idx].amount <= 0 {
+                    pet.inventory.remove(idx);
+                }
+                moved_self_id = self_id;
+            }
+            PetInventoryTransfer::ToggleEquip {
+                pet_item_id,
+                same_slot_self_ids,
+            } => {
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet item missing"));
+                };
+                let next_equipped = !pet.inventory[idx].equipped;
+                moved_self_id = pet.inventory[idx].self_id;
+                if next_equipped {
+                    for it in &mut pet.inventory {
+                        if same_slot_self_ids.contains(&it.self_id) {
+                            it.equipped = false;
+                        }
+                    }
+                }
+                if let Some(target) = pet.inventory.iter_mut().find(|it| it.id == pet_item_id) {
+                    target.equipped = next_equipped;
+                }
+                equipped_after = next_equipped;
+            }
+            PetInventoryTransfer::ConsumeFood {
+                pet_item_id,
+                amount,
+                feed_gain,
+                max_feed,
+            } => {
+                if amount <= 0 || feed_gain <= 0 {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid food consumption"));
+                }
+                let Some(idx) = pet.inventory.iter().position(|it| it.id == pet_item_id) else {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "pet food missing"));
+                };
+                if pet.inventory[idx].equipped || pet.inventory[idx].amount < amount {
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, "pet food unavailable"));
+                }
+                moved_self_id = pet.inventory[idx].self_id;
+                pet.inventory[idx].amount -= amount;
+                if pet.inventory[idx].amount <= 0 {
+                    pet.inventory.remove(idx);
+                }
+                let next_fed = i64::from(pet.fed.max(0))
+                    .saturating_add(i64::from(feed_gain).saturating_mul(amount))
+                    .clamp(0, i64::from(max_feed.max(0))) as i32;
+                pet.fed = next_fed;
+                consumed_feed_gain = feed_gain;
+            }
+        }
+
+        tx_save_pet_data(&tx, &pet)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&owner_char_id);
+        self.finish_sqlite_write(t0);
+        Ok(PetInventoryTransferResult {
+            pet,
+            moved_self_id,
+            equipped_after,
+            consumed_feed_gain,
+        })
     }
 
     /// Deletes a persistent pet state row keyed by control item `object_id`.
@@ -4020,6 +5228,12 @@ impl WorldStore {
             "UPDATE characters SET classId = ?1, hp = ?2, maxHp = ?3, mp = ?4, maxMp = ?5 \
              WHERE id = ?6",
             params![class_id, hp, max_hp, mp, max_mp, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE character_subclasses SET classId = ?1, hp = ?2, mp = ?3 \
+             WHERE characterId = ?4 AND active != 0",
+            params![class_id, hp, mp, character_id],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -5173,6 +6387,134 @@ fn tx_clan_hall_bids(tx: &Connection, hall_id: i64) -> io::Result<Vec<ClanHallBi
     Ok(out)
 }
 
+/// Summary returned by `WorldStore::finalize_expired_dissolving_clans`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinalizedClanDissolve {
+    pub clan_id: i64,
+    pub member_ids: Vec<i64>,
+    pub detached_ally_clan_ids: Vec<i64>,
+}
+
+fn tx_finalize_clan_dissolve(
+    tx: &Transaction<'_>,
+    pending: &HashMap<i64, PendingHot>,
+    world_data: Option<&LoadedWorldData>,
+    clan_id: i64,
+    now_ms: i64,
+    reset_create_expiry: bool,
+) -> io::Result<(Vec<i64>, Vec<i64>, Vec<i64>)> {
+    let mut touched_chars = Vec::new();
+    // Defensively refund and clear any residual clan-hall bids before deleting
+    // the clan row so bid Adena can never be destroyed or orphaned.
+    let residual_bid_total: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM clan_hall_bids WHERE clanId = ?1 AND amount > 0",
+            params![clan_id],
+            |r| r.get(0),
+        )
+        .map_err(sql_err)?;
+    if residual_bid_total > 0 {
+        if let Some(leader_id) = tx_clan_leader_id(tx, clan_id)? {
+            flush_pending_chars_in_tx(tx, pending, &[leader_id])?;
+            tx_credit_adena(tx, world_data, leader_id, residual_bid_total)?;
+            touched_chars.push(leader_id);
+        }
+    }
+    tx.execute(
+        "DELETE FROM clan_hall_bids WHERE clanId = ?1",
+        params![clan_id],
+    )
+    .map_err(sql_err)?;
+    // Defensively release any owned clan halls back to unowned open auction so
+    // no hall ever points at a deleted clan ID.
+    let auction_end_sec = (now_ms / 1000).saturating_add(7 * 86_400);
+    tx.execute(
+        "UPDATE clan_halls SET ownerClanId = 0, state = 1, auctionEndAt = ?2, \
+         deposit = 0, costFail = 0, hpLevel = 0, mpLevel = 0, expLevel = 0, \
+         supportLevel = 0, nextRentRetryAt = 0 WHERE ownerClanId = ?1",
+        params![clan_id, auction_end_sec],
+    )
+    .map_err(sql_err)?;
+    let mut stmt = tx
+        .prepare("SELECT id FROM characters WHERE clanId = ?1 ORDER BY id")
+        .map_err(sql_err)?;
+    let member_ids: Vec<i64> = stmt
+        .query_map(params![clan_id], |r| r.get(0))
+        .map_err(sql_err)?
+        .filter_map(Result::ok)
+        .collect();
+    drop(stmt);
+    if reset_create_expiry {
+        tx.execute(
+            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
+             clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 WHERE clanId = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
+    } else {
+        tx.execute(
+            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
+             clanJoinExpiryTime = 0 WHERE clanId = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
+    }
+    tx.execute(
+        "DELETE FROM clan_wars WHERE attackerClanId = ?1 OR defenderClanId = ?1",
+        params![clan_id],
+    )
+    .map_err(sql_err)?;
+    // If this clan leads an alliance, dissolve the alliance atomically so no
+    // member clans remain attached to a deleted leader clan.
+    let led_alliances: Vec<i64> = {
+        let mut stmt = tx
+            .prepare("SELECT id FROM alliances WHERE leaderClanId = ?1")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![clan_id], |r| r.get::<_, i64>(0))
+            .map_err(sql_err)?;
+        rows.filter_map(Result::ok).collect()
+    };
+    let mut detached_ally_clan_ids = Vec::new();
+    for ally_id in led_alliances {
+        let sibling_ids: Vec<i64> = {
+            let mut stmt = tx
+                .prepare("SELECT id FROM clans WHERE allyId = ?1 AND id != ?2 ORDER BY id")
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![ally_id, clan_id], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.filter_map(Result::ok).collect()
+        };
+        detached_ally_clan_ids.extend(sibling_ids);
+        let crest_id: Option<i32> = tx
+            .query_row(
+                "SELECT crestId FROM alliances WHERE id = ?1",
+                params![ally_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if let Some(cid) = crest_id.filter(|&c| c != 0) {
+            tx.execute(
+                "DELETE FROM clan_crests WHERE id = ?1 AND kind = 'ally'",
+                params![cid],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.execute(
+            "UPDATE clans SET allyId = 0, allyName = '', allyCrestId = 0 WHERE allyId = ?1",
+            params![ally_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute("DELETE FROM alliances WHERE id = ?1", params![ally_id])
+            .map_err(sql_err)?;
+    }
+    tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
+        .map_err(sql_err)?;
+    Ok((member_ids, detached_ally_clan_ids, touched_chars))
+}
+
 fn tx_upsert_clan_hall(conn: &Connection, row: &ClanHallRow) -> io::Result<()> {
     conn.execute(
         "INSERT INTO clan_halls (
@@ -5400,34 +6742,83 @@ fn tx_set_item_enchant(
 }
 
 fn tx_load_pet_data(conn: &Connection, object_id: i64) -> io::Result<Option<PetDataRecord>> {
-    conn.query_row(
-        "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name \
-         FROM pet_data WHERE object_id = ?1",
-        params![object_id],
-        |r| {
-            Ok(PetDataRecord {
-                object_id: r.get(0)?,
-                npc_id: r.get::<_, i64>(1)?.max(0) as u32,
-                level: r.get::<_, i64>(2)?.max(1) as i32,
-                exp: r.get(3)?,
-                sp: r.get(4)?,
-                hp: r.get(5)?,
-                mp: r.get(6)?,
-                fed: r.get::<_, i64>(7)? as i32,
-                dead: r.get::<_, i64>(8)? != 0,
-                lost_exp: r.get::<_, i64>(9)?.max(0),
-                name: r.get(10)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(sql_err)
+    let raw = conn
+        .query_row(
+            "SELECT object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name, inventory_json \
+             FROM pet_data WHERE object_id = ?1",
+            params![object_id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, f64>(5)?,
+                    r.get::<_, f64>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, i64>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, String>(10)?,
+                    r.get::<_, String>(11)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let Some((
+        object_id,
+        npc_id,
+        level,
+        exp,
+        sp,
+        hp,
+        mp,
+        fed,
+        dead,
+        lost_exp,
+        name,
+        inv_json,
+    )) = raw
+    else {
+        return Ok(None);
+    };
+    let inventory: Vec<PetInventoryItemRecord> = if inv_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(&inv_json).map_err(|err| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("corrupt pet_data.inventory_json for object_id {object_id}: {err}"),
+            )
+        })?
+    };
+    Ok(Some(PetDataRecord {
+        object_id,
+        npc_id: npc_id.max(0) as u32,
+        level: level.max(1) as i32,
+        exp,
+        sp,
+        hp,
+        mp,
+        fed: fed as i32,
+        dead: dead != 0,
+        lost_exp: lost_exp.max(0),
+        name,
+        inventory,
+    }))
 }
 
 fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()> {
+    let inv_json = serde_json::to_string(&record.inventory).map_err(|err| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("serialize pet_data.inventory_json failed: {err}"),
+        )
+    })?;
     conn.execute(
-        "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+        "INSERT INTO pet_data (object_id, npc_id, level, exp, sp, hp, mp, fed, dead, lost_exp, name, inventory_json) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
          ON CONFLICT(object_id) DO UPDATE SET \
              npc_id = excluded.npc_id, \
              level = excluded.level, \
@@ -5438,7 +6829,8 @@ fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()>
              fed = excluded.fed, \
              dead = excluded.dead, \
              lost_exp = excluded.lost_exp, \
-             name = excluded.name",
+             name = excluded.name, \
+             inventory_json = excluded.inventory_json",
         params![
             record.object_id,
             i64::from(record.npc_id),
@@ -5451,6 +6843,7 @@ fn tx_save_pet_data(conn: &Connection, record: &PetDataRecord) -> io::Result<()>
             i64::from(record.dead),
             record.lost_exp.max(0),
             record.name,
+            inv_json,
         ],
     )
     .map_err(sql_err)?;
@@ -5814,6 +7207,55 @@ fn tx_save_manor_state(tx: &Transaction<'_>, row: &ManorStateRow) -> io::Result<
     )
     .map_err(sql_err)?;
     Ok(())
+}
+
+fn tx_sum_manor_crop_cost(
+    tx: &Transaction<'_>,
+    castle_id: i64,
+    period: i64,
+    exclude_crop_id: Option<i64>,
+) -> io::Result<i64> {
+    let mut stmt = match exclude_crop_id {
+        Some(_) => tx.prepare(
+            "SELECT startBuy, price FROM castle_manor_procure \
+             WHERE castleId = ?1 AND period = ?2 AND cropId <> ?3",
+        ),
+        None => tx.prepare(
+            "SELECT startBuy, price FROM castle_manor_procure \
+             WHERE castleId = ?1 AND period = ?2",
+        ),
+    }
+    .map_err(sql_err)?;
+    let rows: Vec<(i64, i64)> = match exclude_crop_id {
+        Some(excluded) => stmt
+            .query_map(params![castle_id, period, excluded], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?,
+        None => stmt
+            .query_map(params![castle_id, period], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?,
+    };
+    let mut total: i64 = 0;
+    for (qty, price) in rows {
+        if qty < 0 || price < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "negative manor crop order values",
+            ));
+        }
+        let line = qty.checked_mul(price).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "manor crop budget overflow")
+        })?;
+        total = total.checked_add(line).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "manor crop budget overflow")
+        })?;
+    }
+    Ok(total)
 }
 
 fn tx_load_castle_tax_treasury(tx: &Transaction<'_>, castle_id: i64) -> io::Result<(i64, i64)> {
@@ -8994,6 +10436,95 @@ impl WorldStore {
         })
     }
 
+    /// Atomically crystallizes a single unequipped inventory item row into `crystal_amount`
+    /// stackable crystals inside one `IMMEDIATE` transaction. Rolls back on any identity,
+    /// enchant, lock, ownership, or `i32::MAX` stack-overflow error.
+    #[allow(clippy::too_many_arguments)]
+    pub fn crystallize_inventory_item(
+        &mut self,
+        character_id: i64,
+        source_id: i64,
+        source_self_id: u32,
+        expected_enchant: i32,
+        crystal_id: u32,
+        crystal_name: &str,
+        crystal_amount: i64,
+    ) -> io::Result<Vec<ItemRecord>> {
+        if crystal_amount <= 0 || crystal_amount > i64::from(i32::MAX) || expected_enchant < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid crystallize parameters",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let resolved_name = if crystal_name.is_empty() {
+            self.item_default_name(crystal_id)
+        } else {
+            crystal_name.to_string()
+        };
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let row: Option<(i64, i64, i64, i64, Option<String>)> = tx
+            .query_row(
+                "SELECT selfId, amount, equipped, enchant, petData \
+                 FROM items WHERE id = ?1 AND characterId = ?2",
+                params![source_id, character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_self_id, db_amount, db_equipped, db_enchant, pet_data)) = row else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "crystallize source missing",
+            ));
+        };
+        if u32::try_from(db_self_id).ok() != Some(source_self_id)
+            || db_amount != 1
+            || db_equipped != 0
+            || db_enchant != i64::from(expected_enchant)
+            || pet_data.is_some()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "crystallize source changed",
+            ));
+        }
+        let deleted = tx
+            .execute(
+                "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                params![source_id, character_id],
+            )
+            .map_err(sql_err)?;
+        if deleted != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "crystallize source delete failed",
+            ));
+        }
+        let created = tx_add_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            AddItemSpec {
+                self_id: crystal_id,
+                name: resolved_name,
+                amount: crystal_amount,
+                enchant: 0,
+                slot: 0,
+                stackable: true,
+            },
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
+    }
+
     /// Atomically consumes one recipe scroll item and inserts `(character_id, recipe_id, recipe_type)`
     /// into `character_recipes`.
     pub fn register_recipe_from_item(
@@ -11312,8 +12843,10 @@ impl WorldStore {
     }
 
     /// Configures a next-period (period 1) seed production order gated by
-    /// `manor_configure_allowed_at`. Seeds are paid for by players in Adena,
-    /// so they do not require reserving castle treasury budget.
+    /// `manor_configure_allowed_at` (which keeps 20:00 open to match canonical
+    /// `manor.order_and_trade` vectors). The NPC bypass layer (`manor.rs`)
+    /// additionally enforces the live 6-min lockout and `0.6x..10x` `base_price`
+    /// bounds from `item_wire`. Seeds are paid for by players in Adena.
     pub fn manor_configure_seed(
         &mut self,
         castle_id: i64,
@@ -11354,6 +12887,8 @@ impl WorldStore {
 
     /// Configures a next-period (period 1) crop procurement order gated by
     /// `manor_configure_allowed_at` and `evaluate_manor_reserve` (crop budget only).
+    /// The NPC bypass layer (`manor.rs`) additionally enforces the live 6-min
+    /// lockout and `0.6x..10x` `base_price` bounds from `item_wire`.
     pub fn manor_configure_crop(
         &mut self,
         castle_id: i64,
@@ -11384,16 +12919,13 @@ impl WorldStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         let (_, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
-        let other_crop_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
-                 WHERE castleId = ?1 AND period = 1 AND cropId <> ?2",
-                params![castle_id, i64::from(crop_id)],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
-        let this_cost = quantity.saturating_mul(price);
-        let crop_cost = other_crop_cost.saturating_add(this_cost);
+        let other_crop_cost = tx_sum_manor_crop_cost(&tx, castle_id, 1, Some(i64::from(crop_id)))?;
+        let this_cost = quantity.checked_mul(price).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "manor crop budget overflow")
+        })?;
+        let crop_cost = other_crop_cost.checked_add(this_cost).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "manor crop budget overflow")
+        })?;
         let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, 0, crop_cost);
         if !ok {
             return Err(io::Error::new(
@@ -11430,14 +12962,7 @@ impl WorldStore {
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         let (_, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
-        let crop_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
-                 WHERE castleId = ?1 AND period = 1",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
+        let crop_cost = tx_sum_manor_crop_cost(&tx, castle_id, 1, None)?;
         let (ok, _, _) = l2_siege_core::manor::evaluate_manor_reserve(treasury, 0, crop_cost);
         if !ok {
             return Err(io::Error::new(
@@ -11481,14 +13006,7 @@ impl WorldStore {
         if reserved_existing > 0 {
             return Ok(None);
         }
-        let crop_cost: i64 = tx
-            .query_row(
-                "SELECT COALESCE(SUM(startBuy * price), 0) FROM castle_manor_procure \
-                 WHERE castleId = ?1 AND period = 0",
-                params![castle_id],
-                |r| r.get(0),
-            )
-            .map_err(sql_err)?;
+        let crop_cost = tx_sum_manor_crop_cost(&tx, castle_id, 0, None)?;
         let remaining_to_reserve = crop_cost.saturating_sub(spent_existing).max(0);
         if remaining_to_reserve == 0 {
             return Ok(None);
@@ -11510,7 +13028,9 @@ impl WorldStore {
                 treasury: after,
             },
         )?;
-        let total_reserved = spent_existing.saturating_add(res_amt);
+        let total_reserved = spent_existing.checked_add(res_amt).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "manor reserved budget overflow")
+        })?;
         let next_turnover = next_manor_turnover_ms(now_ms);
         tx.execute(
             "INSERT INTO castle_manor_state (castleId, nextTurnoverMs, lastTurnoverMs, approved, reservedBudget, spentBudget) \
@@ -11871,7 +13391,9 @@ impl WorldStore {
                 let Some(side) = entry.get("side").and_then(serde_json::Value::as_str) else {
                     continue;
                 };
-                if clan_id > 0 && (side == "attacker" || side == "defender") {
+                if clan_id > 0
+                    && matches!(side, "attacker" | "defender" | "defender_pending")
+                {
                     regs.push((clan_id, side.to_string()));
                 }
             }
@@ -11931,7 +13453,9 @@ impl WorldStore {
         })?;
         let serialized_regs: Vec<serde_json::Value> = registrations
             .iter()
-            .filter(|(clan_id, side)| *clan_id > 0 && (side == "attacker" || side == "defender"))
+            .filter(|(clan_id, side)| {
+                *clan_id > 0 && matches!(side.as_str(), "attacker" | "defender" | "defender_pending")
+            })
             .map(|(clan_id, side)| {
                 serde_json::json!({
                     "clanId": clan_id,
@@ -11956,13 +13480,16 @@ impl WorldStore {
         Ok(())
     }
 
-    /// Atomically persists castle `ownerClanId` and `formerOwners` inside `castle_sieges.state`
-    /// (preserving `residence` tax/treasury fields) and optionally clears `castle_functions`.
+    /// Atomically persists castle `ownerClanId`, `formerOwners`, and optional battle-scoped
+    /// `originalOwner` / `battleEndsAt` inside `castle_sieges.state` (preserving `residence`
+    /// tax/treasury fields) and optionally clears `castle_functions`.
     pub fn save_castle_ownership_atomic(
         &mut self,
         castle_id: i64,
         owner_clan_id: i64,
         former_owners: &[i64],
+        original_owner: Option<i64>,
+        battle_ends_at: Option<i64>,
         clear_functions: bool,
     ) -> io::Result<()> {
         if castle_id <= 0 || owner_clan_id < 0 {
@@ -12018,6 +13545,22 @@ impl WorldStore {
                     .collect(),
             ),
         );
+        if let Some(orig) = original_owner.filter(|&id| id > 0) {
+            root_obj.insert(
+                "originalOwner".to_string(),
+                serde_json::Value::from(orig),
+            );
+        } else {
+            root_obj.remove("originalOwner");
+        }
+        if let Some(ends_at) = battle_ends_at.filter(|&ts| ts > 0) {
+            root_obj.insert(
+                "battleEndsAt".to_string(),
+                serde_json::Value::from(ends_at),
+            );
+        } else {
+            root_obj.remove("battleEndsAt");
+        }
         let state_json = serde_json::to_string(&root)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
         tx.execute(
@@ -12033,6 +13576,66 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Clears battle-scoped `formerOwners`, `originalOwner`, and `battleEndsAt` from
+    /// `castle_sieges.state` when a siege ends or boots stale/peacetime, preserving
+    /// `ownerClanId`, `residence`, and `registrations`.
+    pub fn clear_castle_battle_owners(&mut self, castle_id: i64) -> io::Result<()> {
+        if castle_id <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle id for battle owner cleanup",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(raw) = existing.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(());
+        };
+        let mut root: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+            )
+        })?;
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+            )
+        })?;
+        let had_former = root_obj
+            .get("formerOwners")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        let had_orig = root_obj.contains_key("originalOwner");
+        let had_battle_ends = root_obj.contains_key("battleEndsAt");
+        if !had_former && !had_orig && !had_battle_ends {
+            return Ok(());
+        }
+        root_obj.insert("formerOwners".to_string(), serde_json::Value::Array(Vec::new()));
+        root_obj.remove("originalOwner");
+        root_obj.remove("battleEndsAt");
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "UPDATE castle_sieges SET state = ?2 WHERE castleId = ?1",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
@@ -12065,10 +13668,20 @@ impl WorldStore {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
+            let original_owner = root
+                .get("originalOwner")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|&id| id > 0);
+            let battle_ends_at = root
+                .get("battleEndsAt")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|&ts| ts > 0);
             out.push(CastleOwnershipRow {
                 castle_id,
                 owner_clan_id,
                 former_owners,
+                original_owner,
+                battle_ends_at,
             });
         }
         Ok(out)
@@ -14794,9 +16407,29 @@ impl WorldStore {
                 dead: false,
                 lost_exp: 0,
                 name: old_pet
-                    .map(|p| p.name)
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| "Strider".to_string()),
+                    .as_ref()
+                    .map(|p| p.name.trim())
+                    .filter(|n| {
+                        !n.is_empty()
+                            && !n.eq_ignore_ascii_case("Hatchling")
+                            && !n.eq_ignore_ascii_case("Hatchling of Wind")
+                            && !n.eq_ignore_ascii_case("Hatchling of Star")
+                            && !n.eq_ignore_ascii_case("Hatchling of Twilight")
+                            && !n.eq_ignore_ascii_case("Strider")
+                    })
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+                inventory: old_pet
+                    .map(|p| {
+                        p.inventory
+                            .into_iter()
+                            .map(|mut it| {
+                                it.equipped = false;
+                                it
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             };
             tx_save_pet_data(&tx, &evolved_pet)?;
             items_changed = true;
@@ -15286,6 +16919,563 @@ impl WorldStore {
             target_rec_remain: tgt.rec_remain,
         })
     }
+
+    /// Lists Community Board memos owned by `char_id`, newest first.
+    pub fn fetch_bbs_memos(&self, char_id: i64) -> io::Result<Vec<BbsMemoRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, char_id, title, body, created_at FROM bbs_memos \
+                 WHERE char_id = ?1 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![char_id, MAX_BBS_MEMOS_PER_CHAR as i64], |r| {
+                Ok(BbsMemoRecord {
+                    id: r.get(0)?,
+                    char_id: r.get(1)?,
+                    title: r.get(2)?,
+                    body: r.get(3)?,
+                    created_at: r.get(4)?,
+                })
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Reads one Community Board memo strictly scoped to `char_id`.
+    pub fn get_bbs_memo(&self, char_id: i64, memo_id: i64) -> io::Result<Option<BbsMemoRecord>> {
+        self.conn
+            .query_row(
+                "SELECT id, char_id, title, body, created_at FROM bbs_memos \
+                 WHERE id = ?1 AND char_id = ?2",
+                params![memo_id, char_id],
+                |r| {
+                    Ok(BbsMemoRecord {
+                        id: r.get(0)?,
+                        char_id: r.get(1)?,
+                        title: r.get(2)?,
+                        body: r.get(3)?,
+                        created_at: r.get(4)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Atomically inserts a memo for `char_id` if under `MAX_BBS_MEMOS_PER_CHAR`.
+    /// Returns `Ok(None)` when the character has already reached the cap.
+    pub fn create_bbs_memo(
+        &mut self,
+        char_id: i64,
+        title: &str,
+        body: &str,
+        now_ms: i64,
+    ) -> io::Result<Option<i64>> {
+        if char_id <= 0 || title.is_empty() || body.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid memo input",
+            ));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM bbs_memos WHERE char_id = ?1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if count >= MAX_BBS_MEMOS_PER_CHAR as i64 {
+            return Ok(None);
+        }
+        tx.execute(
+            "INSERT INTO bbs_memos (char_id, title, body, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![char_id, title, body, now_ms],
+        )
+        .map_err(sql_err)?;
+        let id = tx.last_insert_rowid();
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(Some(id))
+    }
+
+    /// Deletes one memo strictly scoped to `char_id`.
+    pub fn delete_bbs_memo(&mut self, char_id: i64, memo_id: i64) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
+        let deleted = self
+            .conn
+            .execute(
+                "DELETE FROM bbs_memos WHERE id = ?1 AND char_id = ?2",
+                params![memo_id, char_id],
+            )
+            .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(deleted > 0)
+    }
+
+
+    /// Atomically sends a Community Board mail to `recipient_name` (enforcing inbox cap).
+    pub fn send_bbs_mail_atomic(
+        &mut self,
+        sender_id: i64,
+        sender_name: &str,
+        recipient_name: &str,
+        title: &str,
+        body: &str,
+        now_ms: i64,
+    ) -> Result<(i64, i64, String), BbsMailError> {
+        if sender_id <= 0
+            || sender_name.is_empty()
+            || recipient_name.is_empty()
+            || title.is_empty()
+            || body.is_empty()
+        {
+            return Err(BbsMailError::InvalidInput);
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| BbsMailError::Io(e.to_string()))?;
+        let recipient: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT id, name FROM characters WHERE name = ?1 LIMIT 1",
+                params![recipient_name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| BbsMailError::Io(e.to_string()))?;
+        let Some((recipient_id, canonical_name)) = recipient else {
+            return Err(BbsMailError::RecipientNotFound);
+        };
+        let count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM bbs_mail WHERE recipient_id = ?1",
+                params![recipient_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| BbsMailError::Io(e.to_string()))?;
+        if count >= MAX_BBS_MAIL_INBOX as i64 {
+            return Err(BbsMailError::InboxFull);
+        }
+        tx.execute(
+            "INSERT INTO bbs_mail \
+             (sender_id, sender_name, recipient_id, recipient_name, title, body, is_read, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+            params![sender_id, sender_name, recipient_id, canonical_name, title, body, now_ms],
+        )
+        .map_err(|e| BbsMailError::Io(e.to_string()))?;
+        let mail_id = tx.last_insert_rowid();
+        tx.commit().map_err(|e| BbsMailError::Io(e.to_string()))?;
+        self.finish_sqlite_write(t0);
+        Ok((mail_id, recipient_id, canonical_name))
+    }
+
+    /// Lists inbox mail rows owned by `char_id`, newest first.
+    pub fn fetch_bbs_mail_inbox(&self, char_id: i64) -> io::Result<Vec<BbsMailRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, sender_id, sender_name, recipient_id, recipient_name, title, body, is_read, created_at \
+                 FROM bbs_mail WHERE recipient_id = ?1 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![char_id, MAX_BBS_MAIL_INBOX as i64], |r| {
+                Ok(BbsMailRecord {
+                    id: r.get(0)?,
+                    sender_id: r.get(1)?,
+                    sender_name: r.get(2)?,
+                    recipient_id: r.get(3)?,
+                    recipient_name: r.get(4)?,
+                    title: r.get(5)?,
+                    body: r.get(6)?,
+                    is_read: r.get::<_, i64>(7)? != 0,
+                    created_at: r.get(8)?,
+                })
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Reads one Community Board mail visible to `char_id` (recipient or sender),
+    /// atomically marking it read when opened by the recipient.
+    pub fn get_bbs_mail_and_mark_read(
+        &mut self,
+        char_id: i64,
+        mail_id: i64,
+    ) -> io::Result<Option<BbsMailRecord>> {
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let row = tx
+            .query_row(
+                "SELECT id, sender_id, sender_name, recipient_id, recipient_name, title, body, is_read, created_at \
+                 FROM bbs_mail WHERE id = ?1 AND (recipient_id = ?2 OR sender_id = ?2)",
+                params![mail_id, char_id],
+                |r| {
+                    Ok(BbsMailRecord {
+                        id: r.get(0)?,
+                        sender_id: r.get(1)?,
+                        sender_name: r.get(2)?,
+                        recipient_id: r.get(3)?,
+                        recipient_name: r.get(4)?,
+                        title: r.get(5)?,
+                        body: r.get(6)?,
+                        is_read: r.get::<_, i64>(7)? != 0,
+                        created_at: r.get(8)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(mut mail) = row else {
+            return Ok(None);
+        };
+        if mail.recipient_id == char_id && !mail.is_read {
+            tx.execute(
+                "UPDATE bbs_mail SET is_read = 1 WHERE id = ?1 AND recipient_id = ?2",
+                params![mail_id, char_id],
+            )
+            .map_err(sql_err)?;
+            mail.is_read = true;
+            tx.commit().map_err(sql_err)?;
+            self.finish_sqlite_write(t0);
+        }
+        Ok(Some(mail))
+    }
+
+    /// Deletes one mail strictly scoped to its recipient inbox.
+    pub fn delete_bbs_mail(&mut self, char_id: i64, mail_id: i64) -> io::Result<bool> {
+        let t0 = self.sqlite_write_start();
+        let deleted = self
+            .conn
+            .execute(
+                "DELETE FROM bbs_mail WHERE id = ?1 AND recipient_id = ?2",
+                params![mail_id, char_id],
+            )
+            .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(deleted > 0)
+    }
+
+    /// Loads the Community Board notice for `clan_id`, if any.
+    pub fn get_clan_notice(&self, clan_id: i64) -> io::Result<Option<BbsClanNoticeRecord>> {
+        self.conn
+            .query_row(
+                "SELECT clan_id, notice, enabled, updated_at FROM bbs_clan_notices WHERE clan_id = ?1",
+                params![clan_id],
+                |r| {
+                    Ok(BbsClanNoticeRecord {
+                        clan_id: r.get(0)?,
+                        notice: r.get(1)?,
+                        enabled: r.get::<_, i64>(2)? != 0,
+                        updated_at: r.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    /// Upserts a clan Community Board notice row.
+    pub fn set_clan_notice(
+        &mut self,
+        clan_id: i64,
+        notice: &str,
+        enabled: bool,
+        now_ms: i64,
+    ) -> io::Result<()> {
+        let t0 = self.sqlite_write_start();
+        self.conn
+            .execute(
+                "INSERT INTO bbs_clan_notices (clan_id, notice, enabled, updated_at) \
+                 VALUES (?1, ?2, ?3, ?4) \
+                 ON CONFLICT(clan_id) DO UPDATE SET notice = excluded.notice, \
+                     enabled = excluded.enabled, updated_at = excluded.updated_at",
+                params![clan_id, notice, i64::from(enabled), now_ms],
+            )
+            .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(())
+    }
+
+    /// Lists Community Board favorites for `char_id` ordered by slot.
+    pub fn fetch_bbs_favorites(&self, char_id: i64) -> io::Result<Vec<BbsFavoriteRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT slot, title, bypass FROM bbs_favorites WHERE char_id = ?1 ORDER BY slot ASC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![char_id], |r| {
+                Ok(BbsFavoriteRecord {
+                    slot: r.get(0)?,
+                    title: r.get(1)?,
+                    bypass: r.get(2)?,
+                })
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Atomically adds a favorite (or updates if the same bypass exists), capped at `MAX_BBS_FAVORITES_PER_CHAR`.
+    pub fn add_bbs_favorite(
+        &mut self,
+        char_id: i64,
+        title: &str,
+        bypass: &str,
+    ) -> io::Result<Option<i32>> {
+        if char_id <= 0 || title.is_empty() || bypass.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid favorite input",
+            ));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing_slot: Option<i32> = tx
+            .query_row(
+                "SELECT slot FROM bbs_favorites WHERE char_id = ?1 AND bypass = ?2 LIMIT 1",
+                params![char_id, bypass],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let slot = if let Some(s) = existing_slot {
+            tx.execute(
+                "UPDATE bbs_favorites SET title = ?1 WHERE char_id = ?2 AND slot = ?3",
+                params![title, char_id, s],
+            )
+            .map_err(sql_err)?;
+            s
+        } else {
+            let used: Vec<i32> = {
+                let mut stmt = tx
+                    .prepare("SELECT slot FROM bbs_favorites WHERE char_id = ?1 ORDER BY slot ASC")
+                    .map_err(sql_err)?;
+                let rows = stmt
+                    .query_map(params![char_id], |r| r.get::<_, i32>(0))
+                    .map_err(sql_err)?;
+                rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)?
+            };
+            let Some(next_slot) = (0..MAX_BBS_FAVORITES_PER_CHAR as i32)
+                .find(|candidate| !used.contains(candidate))
+            else {
+                return Ok(None);
+            };
+            tx.execute(
+                "INSERT INTO bbs_favorites (char_id, slot, title, bypass) VALUES (?1, ?2, ?3, ?4)",
+                params![char_id, next_slot, title, bypass],
+            )
+            .map_err(sql_err)?;
+            next_slot
+        };
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(Some(slot))
+    }
+
+    /// Atomically submits a petition into the persistent GM queue enforcing:
+    /// - valid type (`1..=9`) and non-empty content
+    /// - at most 1 active (`pending`/`in_progress`) petition per character
+    /// - at most `MAX_PETITIONS_PER_DAY` petitions submitted per character per UTC day
+    pub fn submit_petition_atomic(
+        &mut self,
+        char_id: i64,
+        char_name: &str,
+        kind: i32,
+        content: &str,
+        epoch_now_ms: i64,
+    ) -> Result<PetitionSubmitOutcome, PetitionError> {
+        if char_id <= 0 || char_name.is_empty() || !(1..=9).contains(&kind) || content.is_empty() {
+            return Err(PetitionError::InvalidInput);
+        }
+        let day = rec_day(epoch_now_ms);
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let has_active: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM petitions WHERE char_id = ?1 AND status IN ('pending', 'in_progress'))",
+                params![char_id],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(|e| PetitionError::Io(sql_err(e)))?
+            != 0;
+        if has_active {
+            return Err(PetitionError::AlreadyActive);
+        }
+        let used_today: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM petitions WHERE char_id = ?1 AND day = ?2",
+                params![char_id, day],
+                |r| r.get(0),
+            )
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        if used_today >= i64::from(MAX_PETITIONS_PER_DAY) {
+            return Err(PetitionError::DailyLimitReached);
+        }
+        tx.execute(
+            "INSERT INTO petitions (char_id, char_name, kind, content, status, day, handler_char_id, created_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, 'pending', ?5, NULL, ?6, ?6)",
+            params![char_id, char_name, kind, content, day, epoch_now_ms],
+        )
+        .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let row_id = tx.last_insert_rowid();
+        let petition_id = i32::try_from(row_id).map_err(|_| PetitionError::Overflow)?;
+        let queue_len_i64: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM petitions WHERE status IN ('pending', 'in_progress')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let queue_len = i32::try_from(queue_len_i64).unwrap_or(i32::MAX);
+        let remaining_today = MAX_PETITIONS_PER_DAY
+            .saturating_sub(i32::try_from(used_today.saturating_add(1)).unwrap_or(MAX_PETITIONS_PER_DAY));
+        tx.commit().map_err(|e| PetitionError::Io(sql_err(e)))?;
+        self.finish_sqlite_write(t0);
+        Ok(PetitionSubmitOutcome {
+            petition_id,
+            queue_len,
+            remaining_today,
+        })
+    }
+
+    /// Atomically cancels `char_id`'s active petition and returns the remaining daily quota.
+    pub fn cancel_petition_atomic(
+        &mut self,
+        char_id: i64,
+        epoch_now_ms: i64,
+    ) -> Result<(i32, i32), PetitionError> {
+        let day = rec_day(epoch_now_ms);
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let active_id: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM petitions WHERE char_id = ?1 AND status IN ('pending', 'in_progress') \
+                 ORDER BY id DESC LIMIT 1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let Some(row_id) = active_id else {
+            return Err(PetitionError::NotFound);
+        };
+        let petition_id = i32::try_from(row_id).map_err(|_| PetitionError::Overflow)?;
+        tx.execute(
+            "UPDATE petitions SET status = 'cancelled', updated_at = ?1 WHERE id = ?2",
+            params![epoch_now_ms, row_id],
+        )
+        .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let used_today: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM petitions WHERE char_id = ?1 AND day = ?2",
+                params![char_id, day],
+                |r| r.get(0),
+            )
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let remaining_today = MAX_PETITIONS_PER_DAY
+            .saturating_sub(i32::try_from(used_today).unwrap_or(MAX_PETITIONS_PER_DAY));
+        tx.commit().map_err(|e| PetitionError::Io(sql_err(e)))?;
+        self.finish_sqlite_write(t0);
+        Ok((petition_id, remaining_today))
+    }
+
+    /// Lists active (`pending` or `in_progress`) petitions ordered oldest-first.
+    pub fn list_active_petitions(&self, limit: usize) -> io::Result<Vec<PetitionRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, char_id, char_name, kind, content, status, day, handler_char_id, created_at, updated_at \
+                 FROM petitions WHERE status IN ('pending', 'in_progress') ORDER BY id ASC LIMIT ?1",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![limit.max(1) as i64], |r| {
+                let id_i64: i64 = r.get(0)?;
+                Ok(PetitionRecord {
+                    id: i32::try_from(id_i64).unwrap_or(i32::MAX),
+                    char_id: r.get(1)?,
+                    char_name: r.get(2)?,
+                    kind: r.get(3)?,
+                    content: r.get(4)?,
+                    status: r.get(5)?,
+                    day: r.get(6)?,
+                    handler_char_id: r.get(7)?,
+                    created_at: r.get(8)?,
+                    updated_at: r.get(9)?,
+                })
+            })
+            .map_err(sql_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_err)
+    }
+
+    /// Atomically transitions a petition (`pending -> in_progress | closed`, `in_progress -> closed`).
+    /// Returns the petitioner's `(char_id, char_name)` so the server can notify them online.
+    pub fn transition_petition_status(
+        &mut self,
+        petition_id: i32,
+        handler_char_id: i64,
+        target_status: &str,
+        epoch_now_ms: i64,
+    ) -> Result<(i64, String), PetitionError> {
+        if petition_id <= 0 || handler_char_id <= 0 {
+            return Err(PetitionError::InvalidInput);
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let row: Option<(String, i64, String)> = tx
+            .query_row(
+                "SELECT status, char_id, char_name FROM petitions WHERE id = ?1",
+                params![i64::from(petition_id)],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        let Some((current, petitioner_id, petitioner_name)) = row else {
+            return Err(PetitionError::NotFound);
+        };
+        let allowed = matches!(
+            (current.as_str(), target_status),
+            ("pending", "in_progress")
+                | ("pending", "closed")
+                | ("in_progress", "closed")
+        );
+        if !allowed {
+            return Err(PetitionError::InvalidTransition);
+        }
+        tx.execute(
+            "UPDATE petitions SET status = ?1, handler_char_id = ?2, updated_at = ?3 WHERE id = ?4",
+            params![target_status, handler_char_id, epoch_now_ms, i64::from(petition_id)],
+        )
+        .map_err(|e| PetitionError::Io(sql_err(e)))?;
+        tx.commit().map_err(|e| PetitionError::Io(sql_err(e)))?;
+        self.finish_sqlite_write(t0);
+        Ok((petitioner_id, petitioner_name))
+    }
 }
 
 pub const REC_DAY_MS: i64 = 86_400_000;
@@ -15559,6 +17749,125 @@ mod tests {
         }
         assert_eq!(s.skills_for_character(a.id), vec![(194, 1, true), (1322, 1, false)]);
         assert!(s.skills_for_character(b.id).is_empty());
+    }
+
+    #[test]
+    fn bbs_memos_clan_notices_favorites_and_petitions_atomic_roundtrip() {
+        let dir = TempDirGuard::new("bbs-petitions");
+        let (mut s, _) = WorldStore::open(&dir.path.join("world.sqlite")).unwrap();
+        s.ensure_account("headless_1", "pw").unwrap();
+        s.ensure_account("headless_2", "pw").unwrap();
+        let alice = s.create_character(spec("headless_1", "AliceBbs")).unwrap();
+        let bob = s.create_character(spec("headless_2", "BobBbs")).unwrap();
+        let clan = s.create_clan("BbsClan", alice.id).unwrap();
+
+        // Atomic macro + kind=4 shortcut delete.
+        let m = MacroRecord {
+            id: 1000,
+            icon: 1,
+            name: "Ping".to_string(),
+            descr: String::new(),
+            acronym: String::new(),
+            commands: vec![],
+        };
+        s.set_macro(alice.id, &m).unwrap();
+        s.set_shortcut(alice.id, &NewShortcutSpec { id: 1000, kind: 4, slot: 2, unknown: 0 }).unwrap();
+        s.set_shortcut(alice.id, &NewShortcutSpec { id: 2, kind: 3, slot: 0, unknown: 0 }).unwrap();
+        assert_eq!(s.delete_macro_and_shortcuts(alice.id, 1000).unwrap(), (true, 1));
+        assert!(s.fetch_macros(alice.id).is_empty());
+        assert_eq!(s.shortcuts_for_character(alice.id).len(), 1);
+
+        // BBS memos: owner isolation + cap 50.
+        let m1 = s.create_bbs_memo(alice.id, "T1", "Body1", 100).unwrap().unwrap();
+        assert!(s.get_bbs_memo(alice.id, m1).unwrap().is_some());
+        assert!(s.get_bbs_memo(bob.id, m1).unwrap().is_none());
+        assert!(!s.delete_bbs_memo(bob.id, m1).unwrap());
+        assert!(s.delete_bbs_memo(alice.id, m1).unwrap());
+        for i in 0..MAX_BBS_MEMOS_PER_CHAR {
+            assert!(s.create_bbs_memo(alice.id, &format!("M{i}"), "B", 200).unwrap().is_some());
+        }
+        assert!(s.create_bbs_memo(alice.id, "Over", "B", 200).unwrap().is_none());
+
+
+        // BBS mail: missing recipient, inbox cap 50, read flag, sender vs recipient delete ACL.
+        assert_eq!(
+            s.send_bbs_mail_atomic(alice.id, "AliceBbs", "GhostChar", "Hi", "B", 400),
+            Err(BbsMailError::RecipientNotFound)
+        );
+        let (mail_id, rec_id, rec_name) = s
+            .send_bbs_mail_atomic(alice.id, "AliceBbs", "BobBbs", "Meet", "At Giran", 400)
+            .unwrap();
+        assert_eq!((rec_id, rec_name.as_str()), (bob.id, "BobBbs"));
+        assert!(!s.fetch_bbs_mail_inbox(bob.id).unwrap()[0].is_read);
+        assert!(s.get_bbs_mail_and_mark_read(alice.id, mail_id).unwrap().is_some());
+        assert!(!s.fetch_bbs_mail_inbox(bob.id).unwrap()[0].is_read, "sender view must not mark read");
+        assert!(s.get_bbs_mail_and_mark_read(bob.id, mail_id).unwrap().unwrap().is_read);
+        assert!(s.fetch_bbs_mail_inbox(bob.id).unwrap()[0].is_read);
+        assert!(!s.delete_bbs_mail(alice.id, mail_id).unwrap(), "sender cannot delete recipient copy");
+        assert!(s.delete_bbs_mail(bob.id, mail_id).unwrap());
+        for i in 0..MAX_BBS_MAIL_INBOX {
+            s.send_bbs_mail_atomic(alice.id, "AliceBbs", "BobBbs", &format!("S{i}"), "Body", 500).unwrap();
+        }
+        assert_eq!(
+            s.send_bbs_mail_atomic(alice.id, "AliceBbs", "BobBbs", "Over", "Body", 500),
+            Err(BbsMailError::InboxFull)
+        );
+
+        // Clan notice upsert.
+        s.set_clan_notice(clan.id, "Raid 20:00", true, 300).unwrap();
+        let cn = s.get_clan_notice(clan.id).unwrap().unwrap();
+        assert_eq!((cn.notice.as_str(), cn.enabled), ("Raid 20:00", true));
+
+        // Favorites cap 12 + upsert by bypass.
+        assert_eq!(s.add_bbs_favorite(alice.id, "Home", "_bbshome").unwrap(), Some(0));
+        assert_eq!(s.add_bbs_favorite(alice.id, "Home2", "_bbshome").unwrap(), Some(0));
+        for i in 1..MAX_BBS_FAVORITES_PER_CHAR {
+            assert!(s.add_bbs_favorite(alice.id, &format!("F{i}"), &format!("_bbsloc {i}")).unwrap().is_some());
+        }
+        assert_eq!(s.add_bbs_favorite(alice.id, "Over", "_bbsmemo").unwrap(), None);
+
+        // Petitions: duplicate guard, cancel quota, daily cap 5, GM transitions.
+        let day0 = 1_700_000_000_000i64;
+        assert!(matches!(
+            s.submit_petition_atomic(alice.id, "AliceBbs", 0, "bad kind", day0),
+            Err(PetitionError::InvalidInput)
+        ));
+        let p1 = s.submit_petition_atomic(alice.id, "AliceBbs", 3, "Bug 1", day0).unwrap();
+        assert_eq!(p1.remaining_today, 4);
+        assert!(matches!(
+            s.submit_petition_atomic(alice.id, "AliceBbs", 3, "Dup", day0),
+            Err(PetitionError::AlreadyActive)
+        ));
+        assert_eq!(s.list_active_petitions(10).unwrap().len(), 1);
+        assert_eq!(
+            s.transition_petition_status(p1.petition_id, bob.id, "in_progress", day0 + 1).unwrap().0,
+            alice.id
+        );
+        assert!(matches!(
+            s.transition_petition_status(p1.petition_id, bob.id, "in_progress", day0 + 2),
+            Err(PetitionError::InvalidTransition)
+        ));
+        assert_eq!(s.cancel_petition_atomic(alice.id, day0 + 3).unwrap(), (p1.petition_id, 4));
+        assert!(matches!(
+            s.cancel_petition_atomic(alice.id, day0 + 4),
+            Err(PetitionError::NotFound)
+        ));
+        for idx in 2..=MAX_PETITIONS_PER_DAY {
+            let p = s.submit_petition_atomic(alice.id, "AliceBbs", 1, &format!("P{idx}"), day0).unwrap();
+            assert_eq!(p.remaining_today, MAX_PETITIONS_PER_DAY - idx);
+            if idx < MAX_PETITIONS_PER_DAY {
+                s.cancel_petition_atomic(alice.id, day0).unwrap();
+            } else {
+                s.transition_petition_status(p.petition_id, bob.id, "closed", day0).unwrap();
+            }
+        }
+        assert!(matches!(
+            s.submit_petition_atomic(alice.id, "AliceBbs", 1, "P6", day0),
+            Err(PetitionError::DailyLimitReached)
+        ));
+        // Positive control: next UTC day resets quota.
+        let p_next = s.submit_petition_atomic(alice.id, "AliceBbs", 1, "NextDay", day0 + REC_DAY_MS).unwrap();
+        assert_eq!(p_next.remaining_today, 4);
     }
 
     #[test]
@@ -19618,7 +21927,7 @@ mod native_persistence_tests {
         let _ = fs::remove_file(&db);
         let (mut store, _) = WorldStore::open(&db).unwrap();
         store
-            .save_castle_ownership_atomic(1, 77, &[11, 22], false)
+            .save_castle_ownership_atomic(1, 77, &[11, 22], Some(11), Some(999_000), false)
             .unwrap();
         store
             .save_castle_finance(&[CastleFinanceUpdate {
@@ -19627,7 +21936,11 @@ mod native_persistence_tests {
                 treasury: 5000,
             }])
             .unwrap();
-        let regs = vec![(101i64, "attacker".to_string()), (102i64, "defender".to_string())];
+        let regs = vec![
+            (101i64, "attacker".to_string()),
+            (102i64, "defender".to_string()),
+            (103i64, "defender_pending".to_string()),
+        ];
         store.save_castle_siege_registrations(1, &regs).unwrap();
         let loaded = store.load_castle_siege_registrations().unwrap();
         assert_eq!(loaded.get(&1), Some(&regs));
@@ -19636,6 +21949,16 @@ mod native_persistence_tests {
         let own = ownership.iter().find(|r| r.castle_id == 1).unwrap();
         assert_eq!(own.owner_clan_id, 77);
         assert_eq!(own.former_owners, vec![11, 22]);
+        assert_eq!(own.original_owner, Some(11));
+        assert_eq!(own.battle_ends_at, Some(999_000));
+        store.clear_castle_battle_owners(1).unwrap();
+        let after_clear = store.load_castle_ownership().unwrap();
+        let cleared = after_clear.iter().find(|r| r.castle_id == 1).unwrap();
+        assert_eq!(cleared.owner_clan_id, 77);
+        assert!(cleared.former_owners.is_empty());
+        assert_eq!(cleared.original_owner, None);
+        assert_eq!(cleared.battle_ends_at, None);
+        assert_eq!(store.load_castle_siege_registrations().unwrap().get(&1), Some(&regs));
         let finance = store.load_castle_finance().unwrap();
         let fin = finance.iter().find(|r| r.castle_id == 1).unwrap();
         assert_eq!(fin.tax_percent, 12);
@@ -20928,4 +23251,5 @@ mod native_persistence_tests {
 
         let _ = std::fs::remove_file(&db_path);
     }
+
 }

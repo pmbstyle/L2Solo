@@ -9,6 +9,21 @@ pub const NPC_COMBAT_START_DELAY_MS: u64 = 1_000;
 /// 2D chase distance beyond which an NPC gives up on its current target.
 pub const NPC_CHASE_GIVEUP_RANGE: f64 = 1_500.0;
 
+/// 2D leash radius between a raid-boss minion and its living leader.
+pub const RAID_MINION_LEASH_RANGE: f64 = 500.0;
+
+/// 2D leash radius from spawn home for an engaged raid boss.
+pub const RAID_BOSS_LEASH_RANGE: f64 = 1_500.0;
+
+/// Boss HP ratio strictly below which raid healer minions cast heals (`< 50%`).
+pub const RAID_HEALER_HP_THRESHOLD: f64 = 0.50;
+
+/// Elevation gap above which a target without line of sight is treated as unreachable.
+pub const RAID_UNREACHABLE_MAX_DZ: f64 = 250.0;
+
+/// Duration (ms) a raid boss tolerates an unreachable target before teleporting home.
+pub const RAID_UNREACHABLE_RESET_MS: u64 = 5_000;
+
 /// Elapsed combat duration without completion after which an NPC times out (ms).
 pub const NPC_ATTACK_TIMEOUT_MS: u64 = 120_000;
 
@@ -51,6 +66,26 @@ fn js_round(x: f64) -> f64 {
 #[inline]
 pub fn npc_should_forget_target(distance_2d: f64) -> bool {
     !distance_2d.is_finite() || distance_2d >= NPC_CHASE_GIVEUP_RANGE
+}
+
+/// Whether a raid-boss minion has exceeded its `500u` leash to its living leader.
+#[inline]
+pub fn raid_minion_exceeds_leash(distance_from_leader_2d: f64) -> bool {
+    !distance_from_leader_2d.is_finite() || distance_from_leader_2d > RAID_MINION_LEASH_RANGE
+}
+
+/// Whether an engaged raid boss has exceeded its spawn-home leash radius (`1500u`).
+#[inline]
+pub fn raid_boss_exceeds_leash(distance_from_home_2d: f64) -> bool {
+    !distance_from_home_2d.is_finite() || distance_from_home_2d > RAID_BOSS_LEASH_RANGE
+}
+
+/// Whether a raid boss target is unreachable (no LOS or excessive elevation gap
+/// sustained for at least `RAID_UNREACHABLE_RESET_MS`).
+#[inline]
+pub fn raid_target_unreachable(has_los: bool, dz: f64, elapsed_unreachable_ms: u64) -> bool {
+    let blocked = !has_los || !dz.is_finite() || dz.abs() > RAID_UNREACHABLE_MAX_DZ;
+    blocked && elapsed_unreachable_ms >= RAID_UNREACHABLE_RESET_MS
 }
 
 /// Whether an NPC combat engagement has exceeded `NPC_ATTACK_TIMEOUT_MS`.
@@ -365,5 +400,23 @@ mod tests {
         assert_eq!(weaken_raid_stat(f64::MAX, 1.0), None);
         assert_eq!(weaken_raid_stat(f64::NAN, 0.75), None);
         assert_eq!(weaken_raid_stat(100.0, 0.0), None);
+    }
+
+    #[test]
+    fn raid_leash_and_unreachable_boundaries() {
+        assert!(!raid_minion_exceeds_leash(500.0));
+        assert!(raid_minion_exceeds_leash(500.1));
+        assert!(raid_minion_exceeds_leash(f64::NAN));
+
+        assert!(!raid_boss_exceeds_leash(1500.0));
+        assert!(raid_boss_exceeds_leash(1500.1));
+        assert!(raid_boss_exceeds_leash(f64::INFINITY));
+
+        assert!(!raid_target_unreachable(true, 250.0, 5_000));
+        assert!(!raid_target_unreachable(true, 250.1, 4_999));
+        assert!(raid_target_unreachable(true, 250.1, 5_000));
+        assert!(raid_target_unreachable(false, 0.0, 5_000));
+        assert!(!raid_target_unreachable(false, 0.0, 4_999));
+        assert!(raid_target_unreachable(true, f64::NAN, 5_000));
     }
 }

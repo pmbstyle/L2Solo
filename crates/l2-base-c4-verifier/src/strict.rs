@@ -15,7 +15,7 @@ use serde::Serialize;
 use crate::c4_map::{build_completeness_map_summary, CompletenessMapSummary};
 use crate::checker::{
     run_build_and_tree, run_formal_checks, run_pillar1, BuildCheckResult, FormalChecksResult,
-    Pillar1Result, BOT_CRATES,
+    Pillar1Result, AENEAS_PROMOTED_KEYS, BOT_CRATES,
 };
 use crate::oracles::{
     check_rule_coverage_with_root, oracle_env, run_all_oracles, scan_unwired_rules_core,
@@ -281,7 +281,8 @@ pub fn evaluate_strict_outcome(
         });
     }
 
-    // Pillar 1 Lean + Pillar 2 Kani + Pillar 4 TLA+: in --strict, SKIPPED/UNAVAILABLE == FAILURE!
+    // Pillar 1 Lean (c4-spec, c4-refinement, 8 Aeneas cores) + Pillar 2 Kani + Pillar 4 TLA+:
+    // in --strict, SKIPPED/UNAVAILABLE == FAILURE!
     if pillar1.lean.status != "PASS" {
         red_bugs.push(RedBugEntry {
             id: format!("formal::{}", pillar1.lean.name),
@@ -297,6 +298,70 @@ pub fn evaluate_strict_outcome(
             ),
             evidence: Some(pillar1.lean.reason.clone()),
         });
+    }
+    if pillar1.refinement.status != "PASS" {
+        red_bugs.push(RedBugEntry {
+            id: format!("formal::{}", pillar1.refinement.name),
+            group: "formal_lean".to_string(),
+            pillar: "pillar1_lean_refinement".to_string(),
+            severity: "high".to_string(),
+            status: pillar1.refinement.status.to_ascii_lowercase(),
+            issue_ref: None,
+            rule_id: None,
+            message: format!(
+                "Strict mode requires Lean `{}` PASS, got {}",
+                pillar1.refinement.name, pillar1.refinement.status
+            ),
+            evidence: Some(pillar1.refinement.reason.clone()),
+        });
+    }
+    if pillar1.aeneas.is_empty() {
+        red_bugs.push(RedBugEntry {
+            id: "formal::aeneas_empty".to_string(),
+            group: "formal_lean".to_string(),
+            pillar: "pillar1_aeneas".to_string(),
+            severity: "high".to_string(),
+            status: "fail".to_string(),
+            issue_ref: None,
+            rule_id: None,
+            message: "Strict mode requires all 8 promoted Aeneas core proof results".to_string(),
+            evidence: None,
+        });
+    } else {
+        for key in AENEAS_PROMOTED_KEYS {
+            let expected = format!("lean-aeneas-{key}");
+            if !pillar1.aeneas.iter().any(|c| c.name == expected) {
+                red_bugs.push(RedBugEntry {
+                    id: format!("formal::{expected}_missing"),
+                    group: "formal_lean".to_string(),
+                    pillar: "pillar1_aeneas".to_string(),
+                    severity: "high".to_string(),
+                    status: "fail".to_string(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: format!("Strict mode missing required Aeneas core check `{expected}`"),
+                    evidence: None,
+                });
+            }
+        }
+        for item in &pillar1.aeneas {
+            if item.status != "PASS" {
+                red_bugs.push(RedBugEntry {
+                    id: format!("formal::{}", item.name),
+                    group: "formal_lean".to_string(),
+                    pillar: "pillar1_aeneas".to_string(),
+                    severity: "high".to_string(),
+                    status: item.status.to_ascii_lowercase(),
+                    issue_ref: None,
+                    rule_id: None,
+                    message: format!(
+                        "Strict mode requires Aeneas `{}` PASS, got {}",
+                        item.name, item.status
+                    ),
+                    evidence: Some(item.reason.clone()),
+                });
+            }
+        }
     }
     if formal.kani.is_empty() {
         red_bugs.push(RedBugEntry {
@@ -638,6 +703,16 @@ pub fn format_strict_human_report(report: &StrictReport) -> String {
         format!(
             "Pillar 1 (Lean c4-spec): {}",
             report.pillar1.lean.status
+        ),
+        format!(
+            "Pillar 1 (Lean c4-ref):  {}",
+            report.pillar1.refinement.status
+        ),
+        format!(
+            "Pillar 1 (Lean Aeneas):  {} ({}/{} pass)",
+            summarize_formal_group(&report.pillar1.aeneas),
+            report.pillar1.aeneas.iter().filter(|c| c.status == "PASS").count(),
+            report.pillar1.aeneas.len()
         ),
         format!(
             "Pillar 2 (Kani):         {}",

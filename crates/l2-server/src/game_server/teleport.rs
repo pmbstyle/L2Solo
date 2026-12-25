@@ -822,6 +822,7 @@ pub(super) fn teleport_to_with_deps(
             actor.seated = false;
         }
     }
+    super::trade::cancel_active_trade_for_char(state, char_id, outbound);
 
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
@@ -829,20 +830,26 @@ pub(super) fn teleport_to_with_deps(
     let moved_summon = begin_summon_travel(state, char_id, outbound);
 
     // Clear all origin visibility sets before relocating so both departing viewers and
-    // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
-    let (old_actors, old_bots, old_npcs, old_ground): (Vec<i64>, Vec<i64>, Vec<u32>, Vec<u32>) =
-        state
-            .sessions
-            .get_mut(&conn_id)
-            .map(|s| {
-                (
-                    s.known_actors.drain().collect(),
-                    s.known_bots.drain().collect(),
-                    s.known_npcs.drain().collect(),
-                    s.known_ground_items.drain().collect(),
-                )
-            })
-            .unwrap_or_default();
+    // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
+    let (old_actors, old_bots, old_npcs, old_ground, old_ch_doors): (
+        Vec<i64>,
+        Vec<i64>,
+        Vec<u32>,
+        Vec<u32>,
+        Vec<u32>,
+    ) = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|s| {
+            (
+                s.known_actors.drain().collect(),
+                s.known_bots.drain().collect(),
+                s.known_npcs.drain().collect(),
+                s.known_ground_items.drain().collect(),
+                s.known_ch_doors.drain().collect(),
+            )
+        })
+        .unwrap_or_default();
 
     let del_self = encode_delete_ob(char_id as i32);
     for other_id in old_actors {
@@ -869,6 +876,10 @@ pub(super) fn teleport_to_with_deps(
     for ground_id in old_ground {
         let del_ground = encode_delete_ob(ground_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+    for door_id in old_ch_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
 
     let _ = state
@@ -914,6 +925,17 @@ pub(super) fn teleport_to_with_deps(
     let now_ms = state.wall_clock.now_ms();
     super::movement::sync_water_state(
         world_data,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        now_ms,
+        outbound,
+    );
+    super::movement::sync_environmental_zones(
+        world_data,
+        store,
         state,
         conn_id,
         loc_x,
@@ -1065,6 +1087,12 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     };
 
+    if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if dest.price > 0 {
         let charged = {
             let Ok(mut st) = runtime.store.lock() else {
@@ -1115,6 +1143,36 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         false,
         outbound,
     ) {
+        if dest.price > 0 {
+            match runtime.store.lock() {
+                Ok(mut st) => {
+                    let refund = crate::persistence::AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: dest.price,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    };
+                    if let Err(err) = st.add_item(char_id, refund) {
+                        eprintln!("gatekeeper teleport refund failed for char {char_id} ({} adena): {err}", dest.price);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("gatekeeper teleport refund lock poisoned for char {char_id} ({} adena): {err}", dest.price);
+                }
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
+        }
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
     }
@@ -2582,5 +2640,75 @@ pub(super) mod tests {
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
         assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (173_826, 115_333, -7_708));
+    }
+
+    #[test]
+    fn teleport_drains_known_ch_doors_and_cancels_active_trade() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "DoorTp1", 83_500, 145_400, -3_360, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "DoorTp2", 83_520, 145_400, -3_360, 0);
+        let door_oid = 600_044u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: 22_220_012,
+                hall_id: Some(44),
+                x: 83_618.0,
+                y: 145_382.0,
+                z: -3_360.0,
+                max_hp: 126_600,
+                open: false,
+            },
+        );
+        let mut init_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut init_out);
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid));
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p2,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        state.sessions.get_mut(&2).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p1,
+            items: Vec::new(),
+            confirmed: false,
+        });
+
+        // Short-range teleport staying well within AOI of Giran CH door 22220012.
+        let mut out = Vec::new();
+        let ok = teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            145_400,
+            -3_360,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert!(ok);
+        assert!(state.sessions[&1].active_trade.is_none(), "teleported player trade must clear");
+        assert!(state.sessions[&2].active_trade.is_none(), "partner trade must clear on teleport");
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must be re-added after AOI refresh");
+        let p1_pkts = packets_for(&out, 1);
+        let p2_pkts = packets_for(&out, 2);
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must emit DeleteObject (0x12) for previously known CH door"
+        );
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must re-emit DoorInfo (0x4c) for CH door at destination"
+        );
+        assert!(
+            p2_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x22 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
+            "trade partner must receive TradeDone(false) (0x22)"
+        );
     }
 }
