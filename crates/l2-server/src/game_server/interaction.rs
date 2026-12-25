@@ -830,6 +830,12 @@ impl GameRuntime {
                     now_ms,
                 )
             {
+                let _ = state.hot_world.set_regen(
+                    entity_id,
+                    view.hp_regen_per_s as f32,
+                    view.mp_regen_per_s as f32,
+                    view.cp_regen_per_s as f32,
+                );
                 queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.actor = Some(view);

@@ -1467,12 +1467,6 @@ fn check_4_17_environmental_zones_and_arenas(
         let hp_after = latest_hp_mp_for(&c_arena_k, aid, seq_dmg)
             .0
             .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_dmg).and_then(|ui| u32::try_from(ui.hp).ok()));
-        let pre_mt_effects: std::collections::BTreeSet<i32> = c_arena_k
-            .packets_from(0)
-            .filter(|p| p.opcode == Some(0x7f))
-            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-            .flat_map(|v| v.into_iter().map(|(sid, _, _)| sid))
-            .collect();
         if hp_after.zip(hp_enter).is_none_or(|(a, b)| a >= b) {
             gaps.push(format!("damage_zone_no_hp_loss(hp={hp_enter:?}->{hp_after:?})"));
         }
@@ -1533,10 +1527,9 @@ fn check_4_17_environmental_zones_and_arenas(
                         ui_poison.as_ref().map(|ui| ui.abnormal_mask)
                     ));
                 }
-                let hp_poison_start = latest_hp_mp_for(&c_arena_k, aid, seq_p)
-                    .0
-                    .or_else(|| ui_poison.as_ref().and_then(|ui| u32::try_from(ui.hp).ok()));
-                // Move immediately outside all poison/damage zones and observe the 3s poison DoT tick.
+                // Move immediately to mob-free Giran town and anchor baseline HP strictly from
+                // the post-teleport UserInfo (0x04) emitted by teleport_to_with_deps so no prior
+                // arrow hit in Devil's Isle can spoof the DoT HP drop.
                 let seq_out = admin_teleport_and_appear(
                     &mut c_arena_k,
                     DEVIL_POISON_OUTSIDE_SPOT.0,
@@ -1545,35 +1538,55 @@ fn check_4_17_environmental_zones_and_arenas(
                     timeout,
                 )
                 .map_err(fail_msg)?;
-                c_arena_k.pump(Duration::from_millis(3600));
-                let mut prev_hp = hp_poison_start;
-                let mut max_drop: i64 = 0;
-                for pkt in c_arena_k.packets_from(seq_out) {
-                    if pkt.opcode == Some(0x0e)
-                        && let Ok(su) = decode_status_update(&pkt.body)
-                        && su.object_id == aid
-                    {
-                        for (attr, val) in su.attrs {
-                            if attr == ATTR_CUR_HP {
-                                if let Some(p) = prev_hp {
-                                    let drop_hp = i64::from(p) - i64::from(val);
-                                    if drop_hp > max_drop {
-                                        max_drop = drop_hp;
+                let town_ui = c_arena_k
+                    .packets_from(seq_out)
+                    .filter(|p| p.opcode == Some(0x04))
+                    .filter_map(|p| decode_user_info(&p.body).ok().map(|ui| (p.seq, ui)))
+                    .find(|(_, ui)| ui.actor_id == aid);
+                match town_ui {
+                    None => gaps.push("devil_poison_4148_missing_post_teleport_user_info_0x04".to_string()),
+                    Some((ui_seq, ui_town)) => {
+                        let hp_town_start = u32::try_from(ui_town.hp).ok();
+                        c_arena_k.pump(Duration::from_millis(3600));
+                        let mut prev_hp = hp_town_start;
+                        let mut max_drop: i64 = 0;
+                        for pkt in c_arena_k.packets_from(ui_seq.saturating_add(1)) {
+                            if pkt.opcode == Some(0x0e)
+                                && let Ok(su) = decode_status_update(&pkt.body)
+                                && su.object_id == aid
+                            {
+                                for (attr, val) in su.attrs {
+                                    if attr == ATTR_CUR_HP {
+                                        if let Some(p) = prev_hp {
+                                            let drop_hp = i64::from(p) - i64::from(val);
+                                            if drop_hp > max_drop {
+                                                max_drop = drop_hp;
+                                            }
+                                        }
+                                        prev_hp = Some(val);
                                     }
                                 }
-                                prev_hp = Some(val);
                             }
                         }
+                        if max_drop < 20 {
+                            gaps.push(format!(
+                                "devil_poison_4148_no_dot_hp_drop(town_start={hp_town_start:?},end={prev_hp:?},max_drop={max_drop})"
+                            ));
+                        }
                     }
-                }
-                if max_drop < 20 {
-                    gaps.push(format!(
-                        "devil_poison_4148_no_dot_hp_drop(start={hp_poison_start:?},end={prev_hp:?},max_drop={max_drop})"
-                    ));
                 }
             }
         }
 
+        // Capture the latest 0x7f set immediately before entering Mother Tree so active
+        // skill 4148 from the poison probe is never misclassified as a Mother Tree effect.
+        let pre_mt_effects: BTreeSet<i32> = c_arena_k
+            .packets_from(0)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|v| v.into_iter().map(|(sid, _, _)| sid).collect())
+            .unwrap_or_default();
         let seq_mt_human = admin_teleport_and_appear(&mut c_arena_k, MOTHER_TREE_SPOT.0, MOTHER_TREE_SPOT.1, MOTHER_TREE_SPOT.2, timeout)
             .map_err(fail_msg)?;
         c_arena_k.pump(Duration::from_millis(600));

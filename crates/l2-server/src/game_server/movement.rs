@@ -246,6 +246,8 @@ fn apply_lethal_env_damage(
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
+        let had_env_mods = (session.env_swamp_move_mul - 1.0).abs() > 1e-6
+            || session.env_mother_tree.is_some();
         session.env_swamp_move_mul = 1.0;
         session.env_mother_tree = None;
         session.env_damage_next_ms.clear();
@@ -256,6 +258,8 @@ fn apply_lethal_env_damage(
             session.next_effect_expiry_ms = None;
             session.pending_death_effect_recompute = true;
             had_effects = true;
+        } else if had_env_mods {
+            session.pending_death_effect_recompute = true;
         }
     }
     if had_water {
@@ -548,26 +552,78 @@ pub(super) fn tick_environmental_zones(
                         next_at_ms: now_ms.saturating_add(zone.tick_ms),
                     }
                 });
+                let (def_name, def_power, def_buff, def_spell, def_dist) = world_data
+                    .skill_def(zone.skill_id)
+                    .map(|d| {
+                        let power = d
+                            .resolve_level_def(zone.skill_level)
+                            .map_or(0.0, |lv| lv.power);
+                        (
+                            d.name.as_str(),
+                            power,
+                            f64::from(d.buff),
+                            d.spell,
+                            f64::from(d.distance),
+                        )
+                    })
+                    .unwrap_or((
+                        if zone.skill_id == 4070 {
+                            "Decrease Atk. Spd."
+                        } else {
+                            "Poison"
+                        },
+                        0.0,
+                        zone.duration_ms as f64,
+                        true,
+                        0.0,
+                    ));
+                let semantic = l2_skills_core::skill_rules::resolve_rule(
+                    zone.skill_id as i32,
+                    zone.skill_level,
+                    def_name,
+                    def_power,
+                    def_buff,
+                    def_spell,
+                    def_dist,
+                );
                 let key = zone
                     .abnormal
                     .as_deref()
+                    .or(semantic.effect.as_deref())
                     .unwrap_or("area_debuff")
                     .to_string();
-                let name = if zone.skill_id == 4070 {
-                    "Decrease Atk. Spd."
+                let category = if semantic.effect.is_some() {
+                    let raw = semantic
+                        .effect_trait
+                        .as_deref()
+                        .unwrap_or(semantic.trait_name.as_str());
+                    if !raw.is_empty() && raw != "none" {
+                        raw.to_string()
+                    } else {
+                        key.clone()
+                    }
                 } else {
-                    "Poison"
-                }
-                .to_string();
+                    key.clone()
+                };
+                let stack_family = semantic.stack_family.clone();
+                let stats_refs: Vec<(&str, f64)> =
+                    stats.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                let stack_order = l2_hot_combat_core::effects::resolve_effect_stack_order(
+                    semantic.stack_order,
+                    stack_family.as_deref(),
+                    &stats_refs,
+                    zone.skill_level,
+                );
+                let name = def_name.to_string();
                 let incoming = super::effects::ActiveEffect {
-                    key: key.clone(),
+                    key,
                     id: zone.skill_id,
                     level: zone.skill_level,
                     name,
                     kind: l2_hot_combat_core::EffectKind::Debuff,
-                    category: key,
-                    stack_family: None,
-                    stack_order: f64::from(zone.skill_level),
+                    category,
+                    stack_family,
+                    stack_order,
                     dispellable: true,
                     toggle: false,
                     stats,
@@ -1929,5 +1985,93 @@ mod tests {
         assert!(state.sessions[&1].env_damage_next_ms.is_empty());
         assert!(state.sessions[&1].env_poison_next_ms.is_empty());
         assert!(die_out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x06)))));
+
+        // 6. Skill 4070 resolves via skill_rules to stack_family=pAtkSpdDown and category=debuff,
+        //    so it never double-stacks with Wind Shackle (1206).
+        let mut wd2 = LoadedWorldData::minimal_builtin();
+        wd2.env_zones.poison.push(l2_world_data::zones::PoisonZoneDef {
+            id: 99,
+            name: "test_spore_4070".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(800, 900, 0, 100)),
+            skill_id: 4070,
+            skill_level: 1,
+            chance_pct: 100,
+            initial_delay_ms: 10,
+            reuse_ms: 6000,
+            default_enabled: true,
+            duration_ms: 120_000,
+            tick_ms: 0,
+            dmg_per_tick: 0.0,
+            p_atk_spd_mul: Some(0.77),
+            abnormal: None,
+        });
+        let wd2 = Arc::new(wd2);
+        let prev_flags = state.hot_world.get_entity(elf_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(elf_id as u32, prev_flags | FLAG_ALIVE);
+        let _ = state.hot_world.set_vitals(elf_id as u32, 100.0, 100.0, 50.0, 50.0, 40.0, 40.0);
+        let _ = state.hot_world.set_position(elf_id as u32, 850.0, 50.0, 0.0);
+        let ws_existing = super::effects::ActiveEffect {
+            key: "decrease_atk_spd".to_string(),
+            id: 1206,
+            level: 1,
+            name: "Wind Shackle".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "debuff".to_string(),
+            stack_family: Some("pAtkSpdDown".to_string()),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("pAtkSpdMul".to_string(), 0.83)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(start_ms + 200_000),
+            sequence: 500,
+        };
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects = vec![ws_existing];
+            s.env_poison_next_ms.clear();
+            s.env_damage_next_ms.clear();
+        }
+        sync_environmental_zones(&wd2, &store, &mut state, 1, 850, 50, 0, start_ms + 200, &mut out);
+        tick_environmental_zones(&wd2, &store, &mut state, start_ms + 220, &mut out);
+        let effs_4070 = &state.sessions[&1].effects;
+        assert_eq!(effs_4070.len(), 1, "4070 must not stack alongside Wind Shackle 1206 (pAtkSpdDown)");
+        assert_eq!(effs_4070[0].id, 4070);
+        assert_eq!(effs_4070[0].stack_family.as_deref(), Some("pAtkSpdDown"));
+        assert_eq!(effs_4070[0].category, "debuff");
+        assert_eq!(effs_4070[0].key, "decrease_atk_spd");
+
+        // 7. Dying inside Mother Tree with zero dispellable effects still marks pending_death_effect_recompute.
+        let mut wd_mt = LoadedWorldData::minimal_builtin();
+        wd_mt.env_zones.damage.push(l2_world_data::zones::DamageZoneDef {
+            id: 77,
+            name: "test_lethal".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(-100, 100, sq(0, 100, 0, 100)),
+            dmg_hp_per_sec: 500.0,
+            dmg_mp_per_sec: 0.0,
+            initial_delay_ms: 0,
+            reuse_ms: 1000,
+            default_enabled: true,
+        });
+        let wd_mt = Arc::new(wd_mt);
+        let _ = state.hot_world.set_position(elf_id as u32, 50.0, 50.0, 0.0);
+        let _ = state.hot_world.set_vitals(elf_id as u32, 10.0, 100.0, 50.0, 50.0, 40.0, 40.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects.clear();
+            s.pending_death_effect_recompute = false;
+            s.env_mother_tree = Some((1, 2.0, 1.0, 115));
+            s.env_damage_next_ms.insert(77, start_ms + 300);
+        }
+        tick_environmental_zones(&wd_mt, &store, &mut state, start_ms + 300, &mut out);
+        assert!(state.sessions[&1].env_mother_tree.is_none());
+        assert!(
+            state.sessions[&1].pending_death_effect_recompute,
+            "lethal env damage inside Mother Tree with no effects must set pending_death_effect_recompute"
+        );
     }
 }

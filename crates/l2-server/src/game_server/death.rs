@@ -3407,4 +3407,74 @@ mod tests {
             "restart_point must emit SystemMessage 114 on entering Mother Tree"
         );
     }
+
+    #[test]
+    fn restart_point_after_death_in_healing_zone_restores_baseline_hot_world_regen() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 6,
+            name: "test_devil_healing_zone".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -3000,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: -72000, y: 258000 },
+                    l2_world_data::zones::ZonePoint { x: -70000, y: 258000 },
+                    l2_world_data::zones::ZonePoint { x: -70000, y: 259000 },
+                    l2_world_data::zones::ZonePoint { x: -72000, y: 259000 },
+                ],
+            ),
+            affected_race: None,
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 1054,
+            leave_msg_id: 1055,
+        });
+        let world_data = Arc::new(world_data);
+        runtime.store.lock().unwrap().set_world_data(Arc::clone(&world_data));
+        let inner_state = runtime.state.into_inner().unwrap();
+        let runtime = GameRuntime {
+            opts: runtime.opts,
+            world_data,
+            store: runtime.store,
+            admissions: runtime.admissions,
+            state: Mutex::new(inner_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        // Enter healing zone with zero dispellable effects -> boosted hot_world regen.
+        let mut out = Vec::new();
+        super::super::movement::sync_environmental_zones(
+            &runtime.world_data, &runtime.store, &mut state, conn_id, -71338, 258271, -3500, now_ms, &mut out,
+        );
+        assert_eq!(state.sessions[&conn_id].env_mother_tree, Some((6, 2.0, 1.0, 1055)));
+        let boosted_hp_per_s = state.sessions[&conn_id].actor.as_ref().unwrap().hp_regen_per_s;
+        // Simulate lethal env death clearing env_mother_tree with zero effects.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&conn_id).unwrap().env_mother_tree = None;
+        mark_dead(&mut state, char_id as u32);
+        // Restart to non-healing TI village (-84058, 244604, -3728).
+        out.clear();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        assert!(state.sessions[&conn_id].env_mother_tree.is_none());
+        let baseline_hp_per_s = state.sessions[&conn_id].actor.as_ref().unwrap().hp_regen_per_s;
+        assert!(
+            boosted_hp_per_s - baseline_hp_per_s > 0.6,
+            "expected boosted ({boosted_hp_per_s}) > baseline ({baseline_hp_per_s}) + 0.6"
+        );
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(char_id as u32, 10.0, snap.max_hp, 10.0, snap.max_mp, 0.0, snap.max_cp);
+        let _ = state.hot_world.step_vitals(3.0, false);
+        let after = state.hot_world.get_entity(char_id as u32).unwrap();
+        let gained = f64::from(after.hp) - 10.0;
+        let expected_base = baseline_hp_per_s * 3.0 * 1.1;
+        assert!(
+            (gained - expected_base).abs() < 0.05,
+            "hot_world leaked boosted regen after restart: gained={gained:.3}, expected_base={expected_base:.3}"
+        );
+    }
 }
