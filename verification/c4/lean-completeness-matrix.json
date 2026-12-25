@@ -82,7 +82,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7440
+      "oracleVectorCount": 7442
     },
     "bridgeCoverage": {
       "totalRules": 316,
@@ -580,7 +580,7 @@
       "unsupported": 0
     },
     "oracleVectorFiles": 103,
-    "oracleVectorCount": 7440
+    "oracleVectorCount": 7442
   },
   "bridgeCoverage": {
     "totalRules": 316,
@@ -37604,7 +37604,7 @@
     {
       "ruleId": "clan.join_cooldown",
       "domain": "D6",
-      "title": "24h clan join cooldown on leave/oust",
+      "title": "5-day clan join cooldown on leave/oust",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",

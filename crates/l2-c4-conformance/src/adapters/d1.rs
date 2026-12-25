@@ -1916,9 +1916,21 @@ fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "lisvus-config-defaults" {
-        return Outcome::Unsupported(
-            "death.npc_kill_item_drop: static config-defaults audit vector".into(),
-        );
+        use l2_c4_rules_core::{
+            NPC_DEATH_DROP_EQUIP_PCT, NPC_DEATH_DROP_EQUIP_WEAPON_PCT, NPC_DEATH_DROP_ITEM_PCT,
+            NPC_DEATH_DROP_LIMIT, NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE, NPC_DEATH_DROP_RATE_PCT,
+        };
+        let actual = json!({
+            "playerRateDropPct": NPC_DEATH_DROP_RATE_PCT,
+            "playerRateDropItemPct": NPC_DEATH_DROP_ITEM_PCT,
+            "playerRateDropEquipPct": NPC_DEATH_DROP_EQUIP_PCT,
+            "playerRateDropEquipWeaponPct": NPC_DEATH_DROP_EQUIP_WEAPON_PCT,
+            "playerDropLimit": NPC_DEATH_DROP_LIMIT,
+            "minLevelExclusive": NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE,
+        });
+        let mut diffs = Vec::new();
+        cmp_val("out", expected, &actual, &mut diffs);
+        return finish(diffs);
     }
     let (Some(killer_kind), Some(level)) = (
         inputs.get("killerKind").and_then(Value::as_str),

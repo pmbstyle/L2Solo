@@ -29,8 +29,8 @@ theorem memberLimit_bounds (level : Int) : 10 ≤ memberLimit level ∧ memberLi
       · omega
       · split <;> omega
 
-theorem joinCooldownMs_eq : joinCooldownMs = 86400000 := rfl
-theorem joinCooldownMs_hours : joinCooldownMs = 24 * 60 * 60 * 1000 := rfl
+theorem joinCooldownMs_eq : joinCooldownMs = 432000000 := rfl
+theorem joinCooldownMs_hours : joinCooldownMs = 120 * 60 * 60 * 1000 := rfl
 
 theorem cpAll_eq : cpAll = 2047 := rfl
 theorem cpAll_eq_pow : cpAll = 2 ^ 11 - 1 := by decide
@@ -323,7 +323,7 @@ theorem initialClanState_expiries :
     initialClanState.joinExpiry = 0 ∧ initialClanState.createExpiry = 0 := by decide
 
 theorem joinExpiryAfterRemoval_eq (now : Int) :
-    joinExpiryAfterRemoval now = now + 86400000 := by
+    joinExpiryAfterRemoval now = now + 432000000 := by
   unfold joinExpiryAfterRemoval joinCooldownMs
   simp
 
@@ -333,15 +333,15 @@ theorem joinCooldownActive_iff (expiry now : Int) :
 
 theorem joinCooldownActive_just_removed :
     joinCooldownActive (joinExpiryAfterRemoval 1000) 1000 = true := by decide
-theorem joinCooldownActive_23h59m59s : joinCooldownActive 86401000 86400999 = true := by decide
-theorem joinCooldownActive_exact_24h : joinCooldownActive 86401000 86401000 = false := by decide
-theorem joinCooldownActive_after : joinCooldownActive 86401000 86401001 = false := by decide
+theorem joinCooldownActive_23h59m59s : joinCooldownActive 432001000 432000999 = true := by decide
+theorem joinCooldownActive_exact_24h : joinCooldownActive 432001000 432001000 = false := by decide
+theorem joinCooldownActive_after : joinCooldownActive 432001000 432001001 = false := by decide
 
 theorem joinCooldownRemaining_just_removed :
-    joinCooldownRemaining (joinExpiryAfterRemoval 1000) 1000 = 86400000 := by decide
-theorem joinCooldownRemaining_one_ms : joinCooldownRemaining 86401000 86400999 = 1 := by decide
-theorem joinCooldownRemaining_exact : joinCooldownRemaining 86401000 86401000 = 0 := by decide
-theorem joinCooldownRemaining_after : joinCooldownRemaining 86401000 86401001 = 0 := by decide
+    joinCooldownRemaining (joinExpiryAfterRemoval 1000) 1000 = 432000000 := by decide
+theorem joinCooldownRemaining_one_ms : joinCooldownRemaining 432001000 432000999 = 1 := by decide
+theorem joinCooldownRemaining_exact : joinCooldownRemaining 432001000 432001000 = 0 := by decide
+theorem joinCooldownRemaining_after : joinCooldownRemaining 432001000 432001001 = 0 := by decide
 theorem joinCooldownRemaining_nonneg (expiry now : Int) :
     0 ≤ joinCooldownRemaining expiry now := by
   unfold joinCooldownRemaining; exact Int.le_max_left _ _
@@ -618,19 +618,24 @@ theorem oustCheck_code_iff (inClan isLeader targetFound targetSelf : Bool) (c : 
       (c = .ok ∧ inClan = true ∧ isLeader = true ∧ targetFound = true ∧ targetSelf = false) := by
   unfold oustCheck
   cases inClan <;> cases isLeader <;> cases targetFound <;> cases targetSelf <;> cases c <;> simp
-theorem dissolveCheck_code_iff (inClan isLeader hallOwnedOrBid : Bool) (c : DissolveCode) :
-    dissolveCheck inClan isLeader hallOwnedOrBid = c ↔
+theorem dissolveCheck_code_iff (inClan isLeader hallOwnedOrBid alreadyDissolving : Bool)
+    (c : DissolveCode) :
+    dissolveCheck inClan isLeader hallOwnedOrBid alreadyDissolving = c ↔
       (c = .noClan ∧ inClan = false) ∨
       (c = .notLeader ∧ inClan = true ∧ isLeader = false) ∨
       (c = .hallOwnedOrBid ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = true) ∨
-      (c = .ok ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = false) := by
+      (c = .alreadyDissolving ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = false ∧
+        alreadyDissolving = true) ∨
+      (c = .ok ∧ inClan = true ∧ isLeader = true ∧ hallOwnedOrBid = false ∧
+        alreadyDissolving = false) := by
   unfold dissolveCheck
-  cases inClan <;> cases isLeader <;> cases hallOwnedOrBid <;> cases c <;> simp
+  cases inClan <;> cases isLeader <;> cases hallOwnedOrBid <;> cases alreadyDissolving <;>
+    cases c <;> simp
 
 theorem removedMember_fields (now : Int) (m : MemberRecord) :
     (removedMember now m).clanId = 0 ∧ (removedMember now m).privileges = 0 ∧
     (removedMember now m).title = [] ∧
-    (removedMember now m).joinExpiry = now + 86400000 := by
+    (removedMember now m).joinExpiry = now + 432000000 := by
   unfold removedMember joinExpiryAfterRemoval joinCooldownMs
   simp
 
@@ -655,15 +660,18 @@ theorem applyExit_oust_ok (now : Int) (m : MemberRecord) :
 /-! ## Dissolve and clan-hall block -/
 
 theorem dissolveCheck_known :
-    dissolveCheck true true false = .ok ∧ dissolveCheck false true false = .noClan ∧
-    dissolveCheck true false false = .notLeader ∧
-    dissolveCheck true true true = .hallOwnedOrBid := by decide
+    dissolveCheck true true false false = .ok ∧
+    dissolveCheck false true false false = .noClan ∧
+    dissolveCheck true false false false = .notLeader ∧
+    dissolveCheck true true true false = .hallOwnedOrBid ∧
+    dissolveCheck true true false true = .alreadyDissolving ∧
+    dissolveExpiries 1000 = (604801000, 864001000) := by decide
 
 theorem dissolvedMember_fields (m : MemberRecord) :
     (dissolvedMember m).clanId = 0 ∧ (dissolvedMember m).privileges = 0 ∧
     (dissolvedMember m).title = [] ∧ (dissolvedMember m).joinExpiry = 0 ∧
-    (dissolvedMember m).createExpiry = 0 := by
-  unfold dissolvedMember; decide
+    (dissolvedMember m).createExpiry = m.createExpiry := by
+  unfold dissolvedMember; simp
 
 theorem dissolveWorld_clan_removed (w : ClanWorld) :
     (dissolveWorld .ok w).clanExists = false := rfl
@@ -674,18 +682,19 @@ theorem dissolveWorld_member_count (w : ClanWorld) :
   simp [dissolveWorld]
 theorem dissolveWorld_members_cleared (w : ClanWorld) :
     ∀ m ∈ (dissolveWorld .ok w).members,
-      m.clanId = 0 ∧ m.privileges = 0 ∧ m.title = [] ∧ m.joinExpiry = 0 ∧
-      m.createExpiry = 0 := by
+      m.clanId = 0 ∧ m.privileges = 0 ∧ m.title = [] ∧ m.joinExpiry = 0 := by
   intro m hm
   simp only [dissolveWorld, if_true, List.mem_map] at hm
   rcases hm with ⟨origin, _, rfl⟩
-  exact dissolvedMember_fields origin
+  have h := dissolvedMember_fields origin
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 theorem dissolveWorld_rejected (code : DissolveCode) (h : code ≠ .ok) (w : ClanWorld) :
     dissolveWorld code w = w := by
   unfold dissolveWorld; simp [h]
-theorem dissolveWorld_hall_block_unchanged (w : ClanWorld) (h : w.hallOwnedOrBid = true) :
-    dissolveWorld (dissolveCheck w.clanExists true w.hallOwnedOrBid) w = w := by
-  cases w.clanExists <;> simp [dissolveCheck, dissolveWorld, h]
+theorem dissolveWorld_hall_block_unchanged (w : ClanWorld) (already : Bool)
+    (h : w.hallOwnedOrBid = true) :
+    dissolveWorld (dissolveCheck w.clanExists true w.hallOwnedOrBid already) w = w := by
+  cases w.clanExists <;> cases already <;> simp [dissolveCheck, dissolveWorld, h]
 
 /-! ## Clan level-up costs and atomic spending -/
 
@@ -919,13 +928,13 @@ theorem crestCheck_ok_iff (inClan : Bool) (privileges : Nat) (dissolving : Bool)
       · by_cases hz : byteLen = 0
         · simp [hb, hz]
         · have hnz : byteLen ≠ 0 := hz
-          by_cases hbig : 256 < byteLen
-          · have hdl : decide (byteLen ≤ 256) = false := by
-              have : ¬ (byteLen ≤ 256) := by omega
+          by_cases hbig : 3072 < byteLen
+          · have hdl : decide (byteLen ≤ 3072) = false := by
+              have : ¬ (byteLen ≤ 3072) := by omega
               simp [this]
             simp [hb, hz, hnz, hbig, hdl]
-          · have hdl0 : byteLen ≤ 256 := by omega
-            have hdl : decide (byteLen ≤ 256) = true := by simp [hdl0]
+          · have hdl0 : byteLen ≤ 3072 := by omega
+            have hdl : decide (byteLen ≤ 3072) = true := by simp [hdl0]
             by_cases hl : clanLevel < 3
             · have hge : decide (3 ≤ clanLevel) = false := by
                 have : ¬ (3 ≤ clanLevel) := by omega
@@ -948,15 +957,16 @@ theorem crestCheck_deleted_iff (inClan : Bool) (privileges : Nat) (dissolving : 
     · cases dissolving
       · by_cases hz : byteLen = 0
         · simp [hb, hz]
-        · by_cases hbig : 256 < byteLen <;> by_cases hl : clanLevel < 3 <;>
+        · by_cases hbig : 3072 < byteLen <;> by_cases hl : clanLevel < 3 <;>
             simp [hb, hz, hbig, hl]
       · simp
 
 theorem crestCheck_known :
     crestCheck true 8 false 3 256 = .ok ∧
+    crestCheck true 8 false 3 3072 = .ok ∧
     crestCheck true 8 false 0 0 = .deleted ∧
     crestCheck true 8 false 2 100 = .levelTooLow ∧
-    crestCheck true 8 false 3 257 = .crestTooLarge ∧
+    crestCheck true 8 false 3 3073 = .crestTooLarge ∧
     crestCheck true 8 true 3 100 = .clanDissolving ∧
     crestCheck true 0 false 3 100 = .noPrivilege ∧
     crestCheck false 8 false 3 100 = .noClan := by decide

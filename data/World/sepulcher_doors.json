@@ -1,0 +1,414 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "doors": [
+    {
+      "id": 25150001,
+      "name": "ent_ruler",
+      "locX": 179516,
+      "locY": -88988,
+      "locZ": -7068,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 179567,
+        "maxY": -88805,
+        "maxZ": -6997,
+        "minX": 179505,
+        "minY": -89155,
+        "minZ": -7253
+      }
+    },
+    {
+      "id": 25150002,
+      "name": "vs_hall_2",
+      "locX": 181251,
+      "locY": -88979,
+      "locZ": -7069,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 181304,
+        "maxY": -88804,
+        "maxZ": -6998,
+        "minX": 181240,
+        "minY": -89155,
+        "minZ": -7254
+      }
+    },
+    {
+      "id": 25150003,
+      "name": "ct_ahll_2",
+      "locX": 183055,
+      "locY": -88979,
+      "locZ": -7065,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 183120,
+        "maxY": -88796,
+        "maxZ": -7005,
+        "minX": 183038,
+        "minY": -89166,
+        "minZ": -7261
+      }
+    },
+    {
+      "id": 25150004,
+      "name": "mr_hall_2",
+      "locX": 184881,
+      "locY": -88969,
+      "locZ": -7068,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 184946,
+        "maxY": -88790,
+        "maxZ": -6987,
+        "minX": 184871,
+        "minY": -89148,
+        "minZ": -7243
+      }
+    },
+    {
+      "id": 25150005,
+      "name": "dk_hall_2",
+      "locX": 186685,
+      "locY": -88965,
+      "locZ": -7064,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 186742,
+        "maxY": -88788,
+        "maxZ": -7005,
+        "minX": 186678,
+        "minY": -89151,
+        "minZ": -7261
+      }
+    },
+    {
+      "id": 25150006,
+      "name": "em_grav_2",
+      "locX": 188474,
+      "locY": -88968,
+      "locZ": -7066,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 188527,
+        "maxY": -88793,
+        "maxZ": -7005,
+        "minX": 188463,
+        "minY": -89147,
+        "minZ": -7261
+      }
+    },
+    {
+      "id": 25150011,
+      "name": "conq_mos",
+      "locX": 181195,
+      "locY": -85594,
+      "locZ": -7064,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 181256,
+        "maxY": -85412,
+        "maxZ": -7005,
+        "minX": 181184,
+        "minY": -85775,
+        "minZ": -7261
+      }
+    },
+    {
+      "id": 25150012,
+      "name": "visc_hall_gate",
+      "locX": 182981,
+      "locY": -85580,
+      "locZ": -7067,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 183045,
+        "maxY": -85399,
+        "maxZ": -7003,
+        "minX": 182970,
+        "minY": -85759,
+        "minZ": -7259
+      }
+    },
+    {
+      "id": 25150013,
+      "name": "count_hall_gate",
+      "locX": 184798,
+      "locY": -85582,
+      "locZ": -7064,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 184857,
+        "maxY": -85401,
+        "maxZ": -7003,
+        "minX": 184787,
+        "minY": -85759,
+        "minZ": -7259
+      }
+    },
+    {
+      "id": 25150014,
+      "name": "marquis_hall_gate",
+      "locX": 186575,
+      "locY": -85576,
+      "locZ": -7066,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 186643,
+        "maxY": -85390,
+        "maxZ": -7009,
+        "minX": 186560,
+        "minY": -85758,
+        "minZ": -7265
+      }
+    },
+    {
+      "id": 25150015,
+      "name": "duke_hall_gate",
+      "locX": 188361,
+      "locY": -85576,
+      "locZ": -7066,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 188426,
+        "maxY": -85383,
+        "maxZ": -7003,
+        "minX": 188344,
+        "minY": -85772,
+        "minZ": -7259
+      }
+    },
+    {
+      "id": 25150016,
+      "name": "imp_grave_gate",
+      "locX": 190191,
+      "locY": -85576,
+      "locZ": -7064,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 190232,
+        "maxY": -85393,
+        "maxZ": -7009,
+        "minX": 190151,
+        "minY": -85760,
+        "minZ": -7265
+      }
+    },
+    {
+      "id": 25150021,
+      "name": "ent_judge",
+      "locX": 175610,
+      "locY": -82701,
+      "locZ": -7057,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175790,
+        "maxY": -82691,
+        "maxZ": -6995,
+        "minX": 175429,
+        "minY": -82761,
+        "minZ": -7251
+      }
+    },
+    {
+      "id": 25150022,
+      "name": "vs_hall_4",
+      "locX": 175606,
+      "locY": -80956,
+      "locZ": -7075,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175805,
+        "maxY": -80937,
+        "maxZ": -7004,
+        "minX": 175421,
+        "minY": -81024,
+        "minZ": -7260
+      }
+    },
+    {
+      "id": 25150023,
+      "name": "ct_ahll_4",
+      "locX": 175602,
+      "locY": -79162,
+      "locZ": -7071,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175777,
+        "maxY": -79155,
+        "maxZ": -7003,
+        "minX": 175426,
+        "minY": -79217,
+        "minZ": -7259
+      }
+    },
+    {
+      "id": 25150024,
+      "name": "mr_hall_4",
+      "locX": 175602,
+      "locY": -77330,
+      "locZ": -7074,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175778,
+        "maxY": -77319,
+        "maxZ": -7009,
+        "minX": 175425,
+        "minY": -77387,
+        "minZ": -7265
+      }
+    },
+    {
+      "id": 25150025,
+      "name": "dk_hall_4",
+      "locX": 175597,
+      "locY": -75538,
+      "locZ": -7061,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175777,
+        "maxY": -75529,
+        "maxZ": -7002,
+        "minX": 175415,
+        "minY": -75595,
+        "minZ": -7258
+      }
+    },
+    {
+      "id": 25150026,
+      "name": "em_grav_4",
+      "locX": 175592,
+      "locY": -73721,
+      "locZ": -7063,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 175767,
+        "maxY": -73712,
+        "maxZ": -7001,
+        "minX": 175401,
+        "minY": -73781,
+        "minZ": -7257
+      }
+    },
+    {
+      "id": 25150031,
+      "name": "ent_grtsage",
+      "locX": 173218,
+      "locY": -86614,
+      "locZ": -7076,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173400,
+        "maxY": -86604,
+        "maxZ": -7012,
+        "minX": 173033,
+        "minY": -86673,
+        "minZ": -7268
+      }
+    },
+    {
+      "id": 25150032,
+      "name": "vs_hall_3",
+      "locX": 173218,
+      "locY": -84780,
+      "locZ": -7072,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173404,
+        "maxY": -84768,
+        "maxZ": -7012,
+        "minX": 173032,
+        "minY": -84846,
+        "minZ": -7268
+      }
+    },
+    {
+      "id": 25150033,
+      "name": "ct_ahll_3",
+      "locX": 173214,
+      "locY": -82974,
+      "locZ": -7072,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173388,
+        "maxY": -82966,
+        "maxZ": -7003,
+        "minX": 173034,
+        "minY": -83033,
+        "minZ": -7259
+      }
+    },
+    {
+      "id": 25150034,
+      "name": "mr_hall_3",
+      "locX": 173212,
+      "locY": -81165,
+      "locZ": -7066,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173388,
+        "maxY": -81152,
+        "maxZ": -6998,
+        "minX": 173034,
+        "minY": -81221,
+        "minZ": -7254
+      }
+    },
+    {
+      "id": 25150035,
+      "name": "dk_hall_3",
+      "locX": 173208,
+      "locY": -79393,
+      "locZ": -7061,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173391,
+        "maxY": -79384,
+        "maxZ": -6997,
+        "minX": 173035,
+        "minY": -79450,
+        "minZ": -7253
+      }
+    },
+    {
+      "id": 25150036,
+      "name": "em_grav_3",
+      "locX": 173198,
+      "locY": -77563,
+      "locZ": -7063,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 173369,
+        "maxY": -77558,
+        "maxZ": -6997,
+        "minX": 173019,
+        "minY": -77621,
+        "minZ": -7253
+      }
+    }
+  ]
+}

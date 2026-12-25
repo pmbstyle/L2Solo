@@ -1556,6 +1556,7 @@ fn trash_item_deletes_unsummoned_alive_pet_data_and_refuses_dead_pet_collar() {
                 dead: false,
                 lost_exp: 0,
                 name: "AliveWolf".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
         store
@@ -1571,6 +1572,7 @@ fn trash_item_deletes_unsummoned_alive_pet_data_and_refuses_dead_pet_collar() {
                 dead: true,
                 lost_exp: 0,
                 name: "DeadHatch".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
         (alive, dead)
@@ -2283,10 +2285,28 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     assert_eq!(sr.read_d().unwrap(), 5);
     assert_eq!(&short_pkt[9..14], b"short");
 
-    // Invalid size upload is rejected.
+    // Max valid C4 crest upload (3072 bytes) succeeds and broadcasts info update.
+    let max_bytes = l2_clan_core::lifecycle::MAX_CLAN_CREST_BYTES;
+    let mut max_upload = vec![0x53];
+    push_d(&mut max_upload, max_bytes as i32);
+    max_upload.resize(5 + max_bytes, 0x42);
+    leader.send_packet(max_upload);
+    let max_leader = leader.recv_until_opcode(0x88);
+    let mut mlr = PacketReader::new(&max_leader);
+    let _ = mlr.read_d().unwrap();
+    assert!(
+        mlr.read_d().unwrap() >= 0x1000_0000,
+        "3072-byte crest upload must be accepted in C4"
+    );
+    let _ = member.recv_until_opcode(0x88);
+    drain_client(&mut leader);
+    drain_client(&mut member);
+
+    // Invalid size upload (> 3072 bytes) is rejected.
+    let too_large = max_bytes + 1;
     let mut oversized = vec![0x53];
-    push_d(&mut oversized, 300);
-    oversized.resize(5 + 300, 0);
+    push_d(&mut oversized, too_large as i32);
+    oversized.resize(5 + too_large, 0);
     send_expect_action_failed(&mut leader, oversized);
 
     // Empty crest upload clears crestId and broadcasts info update.

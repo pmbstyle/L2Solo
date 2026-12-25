@@ -275,6 +275,76 @@ pub fn encode_enchant_result(result: i32) -> Vec<u8> {
     encode_single_d(0x81, result)
 }
 
+pub fn encode_ex_fishing_start(
+    char_obj_id: i32,
+    fish_type: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    is_night_lure: bool,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 32);
+    w.write_h(0x13)
+        .write_d(char_obj_id)
+        .write_d(fish_type)
+        .write_d(x)
+        .write_d(y)
+        .write_d(z)
+        .write_c(u8::from(is_night_lure));
+    w.finish(true)
+}
+
+pub fn encode_ex_fishing_end(char_obj_id: i32, is_win: bool) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 16);
+    w.write_h(0x14)
+        .write_d(char_obj_id)
+        .write_c(u8::from(is_win));
+    w.finish(true)
+}
+
+pub fn encode_ex_fishing_start_combat(
+    char_obj_id: i32,
+    time_sec: i32,
+    hp: i32,
+    mode: u8,
+    lure_type: u8,
+    is_deceptive: bool,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 24);
+    w.write_h(0x15)
+        .write_d(char_obj_id)
+        .write_d(time_sec)
+        .write_d(hp)
+        .write_c(mode)
+        .write_c(lure_type)
+        .write_c(u8::from(is_deceptive));
+    w.finish(true)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_ex_fishing_hp_regen(
+    char_obj_id: i32,
+    time_sec: i32,
+    fish_hp: i32,
+    hp_mode: u8,
+    good_use: u8,
+    anim: u8,
+    penalty: i32,
+    hp_bar_color: u8,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 32);
+    w.write_h(0x16)
+        .write_d(char_obj_id)
+        .write_d(time_sec)
+        .write_d(fish_hp)
+        .write_c(hp_mode)
+        .write_c(good_use)
+        .write_c(anim)
+        .write_d(penalty)
+        .write_c(hp_bar_color);
+    w.finish(true)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn encode_ex_storage_max_count(
     inventory: i32,
@@ -954,6 +1024,52 @@ mod tests {
         assert_eq!(done[0], 0x22);
         assert_eq!(PacketReader::new(&done).read_d().unwrap(), 0);
         let done_ok = encode_trade_done(true);
+        assert_eq!(done_ok[0], 0x22);
         assert_eq!(PacketReader::new(&done_ok).read_d().unwrap(), 1);
+    }
+
+    #[test]
+    fn ex_fishing_packets_match_c4_extended_layouts() {
+        let start = encode_ex_fishing_start(101, 0, -82_000, 248_000, -3_850, true);
+        let mut r = PacketReader::new(&start);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x13);
+        assert_eq!(r.read_d().unwrap(), 101);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), -82_000);
+        assert_eq!(r.read_d().unwrap(), 248_000);
+        assert_eq!(r.read_d().unwrap(), -3_850);
+        assert_eq!(r.read_c().unwrap(), 1);
+
+        let end = encode_ex_fishing_end(101, true);
+        let mut er = PacketReader::new(&end);
+        assert_eq!(er.opcode(), Some(0xfe));
+        assert_eq!(er.read_h().unwrap(), 0x14);
+        assert_eq!(er.read_d().unwrap(), 101);
+        assert_eq!(er.read_c().unwrap(), 1);
+
+        let combat = encode_ex_fishing_start_combat(101, 60, 300, 1, 0, false);
+        let mut cr = PacketReader::new(&combat);
+        assert_eq!(cr.opcode(), Some(0xfe));
+        assert_eq!(cr.read_h().unwrap(), 0x15);
+        assert_eq!(cr.read_d().unwrap(), 101);
+        assert_eq!(cr.read_d().unwrap(), 60);
+        assert_eq!(cr.read_d().unwrap(), 300);
+        assert_eq!(cr.read_c().unwrap(), 1);
+        assert_eq!(cr.read_c().unwrap(), 0);
+        assert_eq!(cr.read_c().unwrap(), 0);
+
+        let regen = encode_ex_fishing_hp_regen(101, 58, 220, 1, 2, 1, 14, 1);
+        let mut rr = PacketReader::new(&regen);
+        assert_eq!(rr.opcode(), Some(0xfe));
+        assert_eq!(rr.read_h().unwrap(), 0x16);
+        assert_eq!(rr.read_d().unwrap(), 101);
+        assert_eq!(rr.read_d().unwrap(), 58);
+        assert_eq!(rr.read_d().unwrap(), 220);
+        assert_eq!(rr.read_c().unwrap(), 1);
+        assert_eq!(rr.read_c().unwrap(), 2);
+        assert_eq!(rr.read_c().unwrap(), 1);
+        assert_eq!(rr.read_d().unwrap(), 14);
+        assert_eq!(rr.read_c().unwrap(), 1);
     }
 }

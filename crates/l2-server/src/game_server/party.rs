@@ -25,7 +25,10 @@ use l2_party_core::command_channel::{
     evaluate_cc_activation, remove_party_from_cc, try_add_party_to_cc, try_oust_party_from_cc,
     CC_MIN_ACTIVATION_PARTIES,
 };
-use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster, PARTY_REWARD_RADIUS};
+use l2_party_core::{
+    allocate_party_loot, evaluate_party_decline, DismissOutcome, LeaveOutcome, PartyRoster,
+    PARTY_REWARD_RADIUS,
+};
 
 use super::*;
 
@@ -758,13 +761,15 @@ fn release_bot_companion(state: &mut WorldState, char_id: i64) {
 
 /// Ends a party: every member receives `PartySmallWindowDeleteAll` and loses its
 /// party pointer; the group is removed from the registry (and any command channel).
-fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
-    let Some(group) = state.sim.parties.groups.remove(&group_id) else {
-        return;
-    };
+fn disband_party_members(
+    state: &mut WorldState,
+    group_id: u64,
+    members: &[i64],
+    outbound: &mut Vec<OutboundCmd>,
+) {
     let _ = state.sim.parties.remove_party_from_command_channel(group_id);
     let del_all = encode_party_small_window_delete_all();
-    for &char_id in group.roster.members() {
+    for &char_id in members {
         release_bot_companion(state, char_id);
         send_to_char(state, char_id, &del_all, outbound);
         clear_pending_invites_for_char(state, char_id);
@@ -1788,9 +1793,10 @@ impl GameRuntime {
                 && s.actor.as_ref().is_some_and(|a| a.char_id == pending.requestor_char_id)
         });
         if answer != 1 {
+            let outcome = evaluate_party_decline(answer);
+            debug_assert!(!outcome.roster_changed);
             if requester_online {
-                let response = if answer == -1 { -1 } else { 0 };
-                let pkt = encode_join_party(response);
+                let pkt = encode_join_party(outcome.response_to_requester);
                 queue_send(&mut state.sessions, requester_conn, &pkt, outbound);
             }
             return;
@@ -1969,17 +1975,19 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        let is_leader = state
+        let dismissed_members = state
             .sim
             .parties
             .groups
-            .get(&party_id)
-            .is_some_and(|group| group.roster.is_leader(char_id));
-        if !is_leader {
-            send_action_failed(state, conn_id, outbound);
-            return;
+            .get_mut(&party_id)
+            .map(|group| group.roster.dismiss(char_id));
+        match dismissed_members {
+            Some(DismissOutcome::Disbanded { members }) => {
+                state.sim.parties.groups.remove(&party_id);
+                disband_party_members(state, party_id, &members, outbound);
+            }
+            _ => send_action_failed(state, conn_id, outbound),
         }
-        disband_party(state, party_id, outbound);
     }
 
     /// Handles `RequestOustPartyMember` (`0x2c`): only the leader may oust

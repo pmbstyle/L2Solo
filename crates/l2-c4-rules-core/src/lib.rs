@@ -745,6 +745,19 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
+/// Default non-karma NPC-killer death drop rate percent (`death.npc_kill_item_drop`).
+pub const NPC_DEATH_DROP_RATE_PCT: i64 = 5;
+/// Default unequipped item drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_ITEM_PCT: i64 = 70;
+/// Default equipped non-weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_PCT: i64 = 25;
+/// Default equipped weapon drop chance percent when an NPC-kill drop triggers.
+pub const NPC_DEATH_DROP_EQUIP_WEAPON_PCT: i64 = 5;
+/// Default maximum items dropped per non-karma NPC-kill death.
+pub const NPC_DEATH_DROP_LIMIT: usize = 3;
+/// Maximum protected player level (`level <= 4` is exempt from non-karma NPC-kill drop).
+pub const NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE: i64 = 4;
+
 /// Candidate item for non-karma NPC-killer death drop (`death.npc_kill_item_drop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcDeathDropCandidate {
@@ -806,7 +819,10 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
     if input.killer_kind != "npc" {
         return base;
     }
-    if input.level <= 4 || input.festival || input.lucky_vs_raid {
+    if i64::from(input.level) <= NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE
+        || input.festival
+        || input.lucky_vs_raid
+    {
         return base;
     }
     if !input.player_rate_drop_pct.is_finite()
@@ -840,12 +856,12 @@ pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome
         }
         let chance_pct = if cand.equipped {
             if cand.is_weapon {
-                5.0
+                NPC_DEATH_DROP_EQUIP_WEAPON_PCT as f64
             } else {
-                25.0
+                NPC_DEATH_DROP_EQUIP_PCT as f64
             }
         } else {
-            70.0
+            NPC_DEATH_DROP_ITEM_PCT as f64
         };
         let roll = draw();
         rng_draws += 1;

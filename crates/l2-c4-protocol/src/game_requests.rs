@@ -385,6 +385,9 @@ pub fn decode_pledge_crest(buf: &[u8]) -> Result<(i32, i32), RequestDecodeError>
     Ok((crest_id, clan_id))
 }
 
+/// C4 `RequestSetPledgeCrest` (`0x53`) maximum payload size in bytes (matches `MAX_CLAN_CREST_BYTES`).
+pub const MAX_SET_PLEDGE_CREST_BYTES: usize = 3072;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetPledgeCrestOutcome {
     TruncatedHeader,
@@ -549,6 +552,8 @@ pub enum GameRequest {
     QuestAbort { quest_id: i32 },
     RequestPledgeInfo { clan_id: i32 },
     RequestPledgeCrest { crest_id: i32, clan_id: i32 },
+    RequestAcquireSkillInfo { id: i32, level: i32, skill_type: i32 },
+    RequestAcquireSkill { id: i32, level: i32, skill_type: i32 },
     RestartPoint { location: i32 },
     CrystallizeItem { object_id: i32, count: i32 },
     PrivateStoreManageSell,
@@ -667,6 +672,8 @@ impl GameRequest {
             Self::QuestAbort { .. } => "QuestAbort",
             Self::RequestPledgeInfo { .. } => "RequestPledgeInfo",
             Self::RequestPledgeCrest { .. } => "RequestPledgeCrest",
+            Self::RequestAcquireSkillInfo { .. } => "RequestAcquireSkillInfo",
+            Self::RequestAcquireSkill { .. } => "RequestAcquireSkill",
             Self::RestartPoint { .. } => "RestartPoint",
             Self::CrystallizeItem { .. } => "CrystallizeItem",
             Self::PrivateStoreManageSell => "PrivateStoreManageSell",
@@ -871,7 +878,10 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0x4f => Ok(GameRequest::ClanWarWithdraw {
             name: decode_clan_war_name(buf)?,
         }),
-        0x53 => Ok(GameRequest::RequestSetPledgeCrest(decode_set_pledge_crest(buf, 256))),
+        0x53 => Ok(GameRequest::RequestSetPledgeCrest(decode_set_pledge_crest(
+            buf,
+            MAX_SET_PLEDGE_CREST_BYTES,
+        ))),
         0x55 => Ok(GameRequest::RequestGiveNickName {
             name: r.read_s()?,
             title: r.read_s()?,
@@ -893,6 +903,16 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             let (crest_id, clan_id) = decode_pledge_crest(buf)?;
             Ok(GameRequest::RequestPledgeCrest { crest_id, clan_id })
         }
+        0x6b => Ok(GameRequest::RequestAcquireSkillInfo {
+            id: r.read_d()?,
+            level: r.read_d()?,
+            skill_type: r.read_d()?,
+        }),
+        0x6c => Ok(GameRequest::RequestAcquireSkill {
+            id: r.read_d()?,
+            level: r.read_d()?,
+            skill_type: r.read_d()?,
+        }),
         0x6d => Ok(GameRequest::RestartPoint { location: r.read_d()? }),
         0x72 => Ok(GameRequest::CrystallizeItem {
             object_id: r.read_d()?,
@@ -1149,19 +1169,36 @@ mod tests {
         pp.extend_from_slice(&0x1ffi32.to_le_bytes());
         assert_eq!(decode_pledge_power(&pp).unwrap(), Some((55, 3, 0x1ff)));
 
-        // SetPledgeCrest outcomes
-        assert_eq!(decode_set_pledge_crest(&[0x53, 0, 0], 256), SetPledgeCrestOutcome::TruncatedHeader);
+        // SetPledgeCrest outcomes (C4 accepts up to 3072 bytes for BMP/DXT1 DDS crests).
+        assert_eq!(
+            decode_set_pledge_crest(&[0x53, 0, 0], MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::TruncatedHeader
+        );
         let mut bad_sz = vec![0x53u8];
-        bad_sz.extend_from_slice(&500i32.to_le_bytes());
-        assert_eq!(decode_set_pledge_crest(&bad_sz, 256), SetPledgeCrestOutcome::InvalidSize(500));
+        bad_sz.extend_from_slice(&(MAX_SET_PLEDGE_CREST_BYTES as i32 + 1).to_le_bytes());
+        assert_eq!(
+            decode_set_pledge_crest(&bad_sz, MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::InvalidSize(MAX_SET_PLEDGE_CREST_BYTES as i32 + 1)
+        );
         let mut ok_crest = vec![0x53u8];
         ok_crest.extend_from_slice(&4i32.to_le_bytes());
         ok_crest.extend_from_slice(b"DDS ");
         assert_eq!(
-            decode_set_pledge_crest(&ok_crest, 256),
+            decode_set_pledge_crest(&ok_crest, MAX_SET_PLEDGE_CREST_BYTES),
             SetPledgeCrestOutcome::Valid {
                 length: 4,
                 data: b"DDS ".to_vec()
+            }
+        );
+        let max_payload = vec![0x42u8; MAX_SET_PLEDGE_CREST_BYTES];
+        let mut max_crest = vec![0x53u8];
+        max_crest.extend_from_slice(&(MAX_SET_PLEDGE_CREST_BYTES as i32).to_le_bytes());
+        max_crest.extend_from_slice(&max_payload);
+        assert_eq!(
+            decode_set_pledge_crest(&max_crest, MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::Valid {
+                length: MAX_SET_PLEDGE_CREST_BYTES as i32,
+                data: max_payload,
             }
         );
 
@@ -1328,6 +1365,28 @@ mod tests {
                 "registered no-payload opcode 0x{op:02x} must decode cleanly"
             );
         }
+
+        // Skill trainer requests (0x6b, 0x6c).
+        let mut req_info = PacketWriter::new(0x6b);
+        req_info.write_d(70).write_d(1).write_d(0);
+        assert_eq!(
+            decode_game_request(&req_info.finish(false)).unwrap(),
+            GameRequest::RequestAcquireSkillInfo {
+                id: 70,
+                level: 1,
+                skill_type: 0,
+            }
+        );
+        let mut req_acq = PacketWriter::new(0x6c);
+        req_acq.write_d(70).write_d(1).write_d(0);
+        assert_eq!(
+            decode_game_request(&req_acq.finish(false)).unwrap(),
+            GameRequest::RequestAcquireSkill {
+                id: 70,
+                level: 1,
+                skill_type: 0,
+            }
+        );
 
         // Enchant & Craft single-dword requests (0x58, 0xac, 0xae, 0xaf).
         let mut ench = PacketWriter::new(0x58);

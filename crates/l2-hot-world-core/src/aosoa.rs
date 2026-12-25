@@ -602,6 +602,15 @@ impl HotWorldEngine {
         true
     }
 
+    /// Reads the current `(hp_regen, mp_regen, cp_regen)` per-second rates for `entity_id`.
+    #[inline]
+    pub fn get_regen(&self, entity_id: u32) -> Option<(f32, f32, f32)> {
+        let &slot = self.id_to_slot.get(&entity_id)?;
+        let blk = &self.blocks[slot / LANES];
+        let l = slot % LANES;
+        Some((blk.hp_regen[l], blk.mp_regen[l], blk.cp_regen[l]))
+    }
+
     pub fn set_aggro_state(
         &mut self,
         entity_id: u32,

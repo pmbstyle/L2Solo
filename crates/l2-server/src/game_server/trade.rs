@@ -236,6 +236,21 @@ fn cancel_trade_pair(
     send_to_char(state, b_char, &pkt, outbound);
 }
 
+/// Cancels any active P2P trade involving `char_id` (e.g. before a forced teleport).
+pub(super) fn cancel_active_trade_for_char(
+    state: &mut WorldState,
+    char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let partner = in_world_conn(state, char_id)
+        .and_then(|conn_id| state.sessions.get(&conn_id))
+        .and_then(|s| s.active_trade.as_ref())
+        .map(|t| t.partner_char_id);
+    if let Some(partner_char) = partner {
+        cancel_trade_pair(state, char_id, partner_char, outbound);
+    }
+}
+
 fn clear_trade_requests_for_char(state: &mut WorldState, char_id: i64) {
     let conns: Vec<u64> = state.sessions.keys().copied().collect();
     for conn_id in conns {

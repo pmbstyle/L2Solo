@@ -1,0 +1,57 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/doors.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "doors": [
+    {
+      "id": 24210004,
+      "name": "godad_DCDoor_001",
+      "locX": 190918,
+      "locY": -115529,
+      "locZ": -1529,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 190944,
+        "maxY": -115430,
+        "maxZ": -1363,
+        "minX": 190891,
+        "minY": -115626,
+        "minZ": -1619
+      }
+    },
+    {
+      "id": 24210005,
+      "name": "godad_DCDoor1F_002a",
+      "locX": 189480,
+      "locY": -108511,
+      "locZ": -964,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 189579,
+        "maxY": -108473,
+        "maxZ": -800,
+        "minX": 189380,
+        "minY": -108551,
+        "minZ": -1056
+      }
+    },
+    {
+      "id": 24210006,
+      "name": "godad_DCDoor2F_003a",
+      "locX": 191458,
+      "locY": -108107,
+      "locZ": -962,
+      "maxHp": 158250,
+      "openByDefault": false,
+      "bounds": {
+        "maxX": 191557,
+        "maxY": -108058,
+        "maxZ": -802,
+        "minX": 191357,
+        "minY": -108153,
+        "minZ": -1058
+      }
+    }
+  ]
+}
