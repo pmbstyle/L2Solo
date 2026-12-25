@@ -29,7 +29,7 @@ const AUTH_PROTOCOL: i32 = 0x0000_C621;
 const CHAT_TELL: i32 = 2;
 const CHAT_ALL: i32 = 0;
 const TEST_PASSWORD: &str = "secret123";
-const IO_TIMEOUT: Duration = Duration::from_secs(15);
+const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(10);
 
