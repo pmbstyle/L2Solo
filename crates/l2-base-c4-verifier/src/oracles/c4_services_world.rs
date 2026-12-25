@@ -100,7 +100,7 @@ const VALAKAS_DOOR_SPOT: (i32, i32, i32) = (190_918, -115_529, -1_529);
 const SWAMP_SPOT: (i32, i32, i32) = (43_817, 17_329, -4_293);
 const DEVIL_POISON_SPOT: (i32, i32, i32) = (48_233, 220_895, -3_528);
 const DEVIL_POISON_OUTSIDE_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
-const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (51_413, 205_551, -3_948);
+const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (172_328, -115_430, -4_378);
 const MOTHER_TREE_SPOT: (i32, i32, i32) = (45_366, 49_529, -3_021);
 
 const GREATER_HEALING_POTION_ID: i32 = 1539;
@@ -1462,7 +1462,7 @@ fn check_4_17_environmental_zones_and_arenas(
             .or_else(|| latest_user_info_for(&c_arena_k, aid, seq_restore).and_then(|ui| u32::try_from(ui.hp).ok()));
         let seq_dmg = admin_teleport_and_appear(&mut c_arena_k, DAMAGE_ZONE_SPOT.0, DAMAGE_ZONE_SPOT.1, DAMAGE_ZONE_SPOT.2, timeout)
             .map_err(fail_msg)?;
-        // devil_damage_001 fires at initialDelay=1000ms for 200 HP.
+        // godad_fire_zone3 fires at initialDelay=1000ms (reuse=5000ms) for 51 HP with zero nearby mobs.
         c_arena_k.pump(Duration::from_millis(1800));
         let hp_after = latest_hp_mp_for(&c_arena_k, aid, seq_dmg)
             .0
@@ -1595,14 +1595,16 @@ fn check_4_17_environmental_zones_and_arenas(
         match login_or_create_char(game_port, ACCOUNT_3, CHAR_3, ELVEN_FIGHTER_CLASS_ID, timeout) {
             Ok((mut c_elf, _)) => {
                 let elf_id = c_elf.actor_id();
-                if let Err(e) = admin_set_level(&mut c_elf, 70, timeout) {
+                if let Err(e) = admin_set_level(&mut c_elf, 40, timeout) {
                     gaps.push(format!("mother_tree_elf_set_level_failed:{e}"));
                 } else if let Some(eid) = elf_id {
-                    // Ensure c_elf has substantial missing HP without SQL writes (or risking a lethal 200-HP tick on Lv1 HP).
+                    // Damage c_elf via mob-free godad_fire_zone3 (51 HP every 5s, 0 nearby mobs)
+                    // until >= 110 HP below max_hp so both 9s regen windows stay safely uncapped.
                     let elf_ui = latest_user_info_for(&c_elf, eid, 0);
+                    let elf_max_hp = elf_ui.as_ref().map(|u| u.max_hp).unwrap_or(0);
                     let need_dmg = elf_ui
                         .as_ref()
-                        .is_some_and(|ui| ui.hp > 450 && ui.max_hp - ui.hp < 150);
+                        .is_some_and(|ui| ui.max_hp - ui.hp < 110);
                     if need_dmg {
                         if let Err(e) = admin_teleport_and_appear(
                             &mut c_elf,
@@ -1613,7 +1615,16 @@ fn check_4_17_environmental_zones_and_arenas(
                         ) {
                             gaps.push(format!("mother_tree_elf_damage_zone_tp_failed:{e}"));
                         } else {
-                            c_elf.pump(Duration::from_millis(1600));
+                            let deadline = Instant::now() + Duration::from_secs(18);
+                            while Instant::now() < deadline {
+                                c_elf.pump(Duration::from_millis(500));
+                                let cur = latest_actor_hp(&c_elf, eid, 0)
+                                    .and_then(|v| i32::try_from(v).ok())
+                                    .unwrap_or(elf_max_hp);
+                                if elf_max_hp - cur >= 110 {
+                                    break;
+                                }
+                            }
                         }
                     }
                     let elf_ui_post = latest_user_info_for(&c_elf, eid, 0).map(|u| (u.hp, u.max_hp, u.x, u.y, u.z));
