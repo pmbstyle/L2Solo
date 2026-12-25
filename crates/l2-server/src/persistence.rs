@@ -1188,6 +1188,10 @@ impl WorldStore {
                 char_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
                 all_block INTEGER NOT NULL DEFAULT 0
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS character_saved_cubics (
+                char_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
+                cubics_json TEXT NOT NULL
+            ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS character_recommendations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 day INTEGER NOT NULL,
@@ -16773,6 +16777,82 @@ impl WorldStore {
                 "INSERT INTO character_block_settings (char_id, all_block) VALUES (?1, ?2) \
                  ON CONFLICT(char_id) DO UPDATE SET all_block = excluded.all_block",
                 params![char_id, i64::from(all_block)],
+            )
+            .map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(())
+    }
+
+    /// Saves serialized `saveCubicOnExit` cubics for `char_id` (or deletes row when empty).
+    pub fn save_character_saved_cubics(
+        &mut self,
+        char_id: i64,
+        cubics_json: &str,
+    ) -> io::Result<()> {
+        if char_id <= 0 {
+            return Ok(());
+        }
+        let t0 = self.sqlite_write_start();
+        if cubics_json.is_empty() || cubics_json == "[]" {
+            self.conn
+                .execute(
+                    "DELETE FROM character_saved_cubics WHERE char_id = ?1",
+                    params![char_id],
+                )
+                .map_err(sql_err)?;
+        } else {
+            self.conn
+                .execute(
+                    "INSERT INTO character_saved_cubics (char_id, cubics_json) VALUES (?1, ?2) \
+                     ON CONFLICT(char_id) DO UPDATE SET cubics_json = excluded.cubics_json",
+                    params![char_id, cubics_json],
+                )
+                .map_err(sql_err)?;
+        }
+        self.finish_sqlite_write(t0);
+        Ok(())
+    }
+
+    /// Reads and atomically deletes persisted `saveCubicOnExit` cubics for `char_id`.
+    pub fn take_character_saved_cubics(&mut self, char_id: i64) -> io::Result<Option<String>> {
+        if char_id <= 0 {
+            return Ok(None);
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self.conn.transaction().map_err(sql_err)?;
+        let json: Option<String> = tx
+            .query_row(
+                "SELECT cubics_json FROM character_saved_cubics WHERE char_id = ?1",
+                params![char_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let deleted = json.is_some();
+        if deleted {
+            tx.execute(
+                "DELETE FROM character_saved_cubics WHERE char_id = ?1",
+                params![char_id],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        if deleted {
+            self.finish_sqlite_write(t0);
+        }
+        Ok(json)
+    }
+
+    /// Deletes any persisted `saveCubicOnExit` cubics for `char_id`.
+    pub fn delete_character_saved_cubics(&mut self, char_id: i64) -> io::Result<()> {
+        if char_id <= 0 {
+            return Ok(());
+        }
+        let t0 = self.sqlite_write_start();
+        self.conn
+            .execute(
+                "DELETE FROM character_saved_cubics WHERE char_id = ?1",
+                params![char_id],
             )
             .map_err(sql_err)?;
         self.finish_sqlite_write(t0);

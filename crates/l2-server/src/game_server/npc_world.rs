@@ -246,6 +246,8 @@ pub(super) struct NpcWorld {
     pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
     /// Per-NPC damage dealt by persistent pets: `npc_id -> (pet_runtime_id -> total_damage)`.
     pub npc_pet_damage: HashMap<u32, HashMap<u32, f64>>,
+    /// Per-character `saveCubicOnExit` cubics stashed on logout/restart (cleared on enter or Olympiad).
+    pub saved_cubics: HashMap<i64, Vec<super::summon::PersistedCubic>>,
     /// Per-NPC C4 hate table entries (`aggro.hate_table`). Preserved across Fake
     /// Death / control suspend and cleared on death or corpse decay.
     pub npc_hate: HashMap<u32, Vec<(String, f64)>>,
@@ -309,6 +311,7 @@ impl NpcWorld {
             active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
             npc_pet_damage: HashMap::new(),
+            saved_cubics: HashMap::new(),
             npc_hate: HashMap::new(),
             npc_skill_cooldowns: HashMap::new(),
             npc_last_debuff_at_ms: HashMap::new(),
@@ -333,6 +336,7 @@ impl NpcWorld {
         self.drop_attacker_levels.clear();
         self.npc_damage_contrib.clear();
         self.npc_pet_damage.clear();
+        self.saved_cubics.clear();
         self.npc_hate.clear();
         self.npc_skill_cooldowns.clear();
         self.npc_last_debuff_at_ms.clear();

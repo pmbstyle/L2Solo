@@ -263,26 +263,33 @@ pub(super) fn grant_party_kill_experience(
     let preset = progression_preset_multiplier(&general.progression_preset);
     let exp_rate = preset * general.exp_rate;
     let sp_rate = preset * general.sp_rate;
-    let npc_max_hp = state
-        .hot_world
-        .get_entity(npc_id)
-        .map(|s| f64::from(s.max_hp))
+    // C4 party -> pet order: compute party member shares FIRST across the full
+    // kill pool, then apply each member's owner/pet split using the real pet
+    // damage contribution and party average member damage (`C4Spec.Pet.partyOwnerShare`).
+    let pet_dmg_map = state.npc_world.npc_pet_damage.remove(&npc_id).unwrap_or_default();
+    let total_party_dmg: f64 = state
+        .npc_world
+        .npc_damage_contrib
+        .get(&npc_id)
+        .map(|contrib| {
+            participants
+                .iter()
+                .map(|(_, member_char, _)| {
+                    u32::try_from(*member_char)
+                        .ok()
+                        .and_then(|eid| contrib.get(&eid))
+                        .map(|&(dmg, _)| dmg.max(0.0))
+                        .unwrap_or(0.0)
+                })
+                .sum()
+        })
         .unwrap_or(0.0);
-    let (rem_exp, rem_sp) = super::progression::award_pet_damage_shares(
-        world_data,
-        store,
-        state,
-        npc_id,
-        npc_max_hp,
-        npc_level,
-        base_exp,
-        base_sp,
-        exp_rate,
-        sp_rate,
-        now_ms,
-        outbound,
-    );
-    let shares = shares_for_levels_with_rate_and_rng(&levels, rem_exp, rem_sp, 1.0, |n| {
+    let avg_member_damage = if !participants.is_empty() && total_party_dmg > 0.0 {
+        total_party_dmg / (participants.len() as f64)
+    } else {
+        0.0
+    };
+    let shares = shares_for_levels_with_rate_and_rng(&levels, base_exp, base_sp, 1.0, |n| {
         if n <= 1 {
             0
         } else {
@@ -324,14 +331,23 @@ pub(super) fn grant_party_kill_experience(
         let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
+        let member_pet_damage = state
+            .npc_world
+            .active_summon_for_owner(member_char)
+            .and_then(|sid| pet_dmg_map.get(&sid).copied())
+            .unwrap_or(0.0)
+            .max(0.0);
         let (share_exp, share_sp) = super::progression::apply_owner_pet_share_for_member(
             world_data,
             store,
             state,
             member_char,
+            npc_id,
             npc_level,
             overhit_exp,
             gapped_sp,
+            member_pet_damage,
+            avg_member_damage,
             exp_rate,
             sp_rate,
             exp_mul,
@@ -1539,5 +1555,105 @@ mod tests {
         assert_eq!(sp_got.iter().sum::<i64>(), 30);
         let nonzero = sp_got.iter().filter(|&&sp| sp > 0).count();
         assert!(nonzero >= 2, "SP remainder must spread across members: {sp_got:?}");
+    }
+
+    #[test]
+    fn party_kill_damage_share_pet_uses_party_then_pet_order_and_avg_member_damage() {
+        let mut f = fixture(&[20, 20], &[0, 0], crate::config::C4_MAX_LEVEL);
+        let p1 = f.chars[0];
+        let p2 = f.chars[1];
+        // Attach a living Wolf (12077, exp_type_pct = None -> damage-share pet) to p1.
+        let wolf_id = f.state.npc_world.allocate_id();
+        let mut wolf_tmpl = test_mob(20, 0.0, 0);
+        wolf_tmpl.self_id = 12077;
+        f.state.npc_world.npcs.insert(
+            wolf_id,
+            NpcInstance {
+                id: wolf_id,
+                template: Arc::new(wolf_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let mut wolf_state = super::super::summon::SummonState::new_servitor(
+            p1,
+            0,
+            super::super::summon::SummonControlMode::Follow,
+            true,
+            60_000,
+            60_000,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        );
+        wolf_state.is_pet = true;
+        wolf_state.pet_level = 20;
+        f.world_data = Arc::new(crate::data_loader::LoadedWorldData::load_from_dir(&std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")).expect("load world_data"));
+        wolf_state.pet_exp = f.world_data.pet_catalog.stats_for(12077, 20).unwrap().exp;
+        f.state.npc_world.summons.insert(wolf_id, wolf_state);
+        f.state.npc_world.owner_to_summon.insert(p1, wolf_id);
+        f.state.hot_world.upsert_entity(EntitySpec {
+            entity_id: wolf_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 0.0,
+            max_mp: 0.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: -71300.0,
+            y: 258271.0,
+            z: -3104.0,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+        // Give mob ample EXP and record damage: p1=100 (incl. wolf=40), p2=100 -> avg=100, wolf_share=0.4, owner_share=0.6.
+        let mut mob_t = (*f.state.npc_world.npcs.get(&f.mob_id).unwrap().template).clone();
+        mob_t.level = 20;
+        mob_t.exp = 1000.0;
+        mob_t.sp = 100;
+        f.state.npc_world.npcs.get_mut(&f.mob_id).unwrap().template = Arc::new(mob_t);
+        f.state.npc_world.record_npc_damage_contrib(f.mob_id, p1 as u32, 20.0, 100.0);
+        f.state.npc_world.record_npc_damage_contrib(f.mob_id, p2 as u32, 20.0, 100.0);
+        f.state.npc_world.npc_pet_damage.entry(f.mob_id).or_default().insert(wolf_id, 40.0);
+        let wolf_exp_before = f.state.npc_world.summons.get(&wolf_id).unwrap().pet_exp;
+        let now_ms = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            p1 as u32,
+            f.mob_id,
+            now_ms,
+            &mut out,
+        );
+        let (_, p1_exp, _) = exp_state(&f.store, p1);
+        let (_, p2_exp, _) = exp_state(&f.store, p2);
+        let wolf_gain = f.state.npc_world.summons.get(&wolf_id).unwrap().pet_exp - wolf_exp_before;
+        assert!(wolf_gain > 0, "damage-share Wolf must earn EXP (p1={p1_exp}, p2={p2_exp}, wolf={wolf_gain})");
+        assert!(p1_exp > 0 && p2_exp > 0 && p1_exp < p2_exp, "party->pet order: p1 ({p1_exp}) pays Wolf ({wolf_gain}), p2 ({p2_exp}) keeps full party share");
+        let ratio = wolf_gain as f64 / (p2_exp as f64);
+        assert!((ratio - 0.4).abs() < 0.05, "expected Wolf share ~40% of equal party share, got ratio={ratio:.3}");
     }
 }

@@ -577,6 +577,41 @@ pub(crate) fn read_char_adena_ro(db_path: &Path, char_name: &str) -> Result<i64,
     .map_err(|e| format!("read-only adena query '{char_name}': {e}"))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PetRoRow {
+    pub object_id: i64,
+    pub level: i64,
+    pub exp: i64,
+    pub sp: i64,
+    pub fed: i64,
+    pub dead: i64,
+    pub lost_exp: i64,
+}
+
+pub(crate) fn read_pet_row_ro(db_path: &Path, npc_id: i32) -> Result<Option<PetRoRow>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let res = conn.query_row(
+        "SELECT object_id, level, exp, sp, fed, dead, lost_exp FROM pet_data WHERE npc_id = ?1 ORDER BY object_id DESC LIMIT 1",
+        rusqlite::params![npc_id],
+        |r| {
+            Ok(PetRoRow {
+                object_id: r.get(0)?,
+                level: r.get(1)?,
+                exp: r.get(2)?,
+                sp: r.get(3)?,
+                fed: r.get(4)?,
+                dead: r.get(5)?,
+                lost_exp: r.get(6)?,
+            })
+        },
+    );
+    match res {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read-only pet_data row query npc_id={npc_id}: {e}")),
+    }
+}
+
 pub(crate) fn read_pet_fed_ro(db_path: &Path, npc_id: i32) -> Result<Option<i64>, String> {
     let conn = open_db_readonly(db_path)?;
     let res = conn.query_row(

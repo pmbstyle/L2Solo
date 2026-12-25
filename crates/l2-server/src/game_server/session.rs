@@ -45,6 +45,8 @@ pub(super) fn despawn_session_actor(
     {
         super::seven_signs::on_festival_member_exit(state, char_id, outbound);
         super::quests::on_session_removed(state, char_id, outbound);
+        let now_ms = state.wall_clock.now_ms();
+        let _ = super::summon::clear_cubics_for_char(Some(store), state, char_id, true, now_ms);
     }
     super::fishing::cancel_fishing(state, conn_id, "", outbound);
     super::vehicles::on_session_removed(store, state, conn_id, outbound);
@@ -116,6 +118,7 @@ pub(super) fn despawn_session_actor(
         session.charges = 0;
         session.charges_expire_at_ms = 0;
         session.toggle_states.clear();
+        session.cubics.clear();
         session.pending_resurrect = None;
         session.henna_symbols.clear();
         session.fishing = None;
@@ -226,6 +229,7 @@ pub(super) fn despawn_session_actor(
     session.pending_trade_request = None;
     session.outgoing_trade_request = None;
     session.active_trade = None;
+    session.cubics.clear();
 
     let live_state = state.hot_world.get_entity(entity_id).map(|snap| {
         (

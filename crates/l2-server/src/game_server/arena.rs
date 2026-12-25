@@ -1131,6 +1131,7 @@ fn build_opponent_view(duel: &ActiveArenaDuel) -> PlayerActorView {
         is_noble: false,
         is_hero: false,
         mount_npc_id: 0,
+        cubics: Vec::new(),
     }
 }
 
@@ -1574,6 +1575,7 @@ mod tests {
             is_noble: false,
             is_hero: false,
             mount_npc_id: 0,
+            cubics: Vec::new(),
         });
         state.sessions.insert(conn_id, session);
         state.char_to_conn.insert(char_id, conn_id);

@@ -117,6 +117,42 @@ pub(super) fn is_playable_death_source(
 /// `(outgoing, incoming)` clan-war declarations between two clans: checks both
 /// the autonomous bot model (`SimClan.at_war_with`) and persisted player clan
 /// wars (`WorldSim.player_clan_wars`).
+/// Returns `(clan_war, active_siege_battlefield)` for a persistent pet death.
+/// Chronicle 4 grants the 1/4 pet death EXP-loss reduction ONLY in an active
+/// clan war or active siege battlefield, never on ordinary PvP flag kills.
+pub(super) fn pet_death_war_and_siege(
+    state: &WorldState,
+    pet_npc_id: u32,
+    owner_char_id: i64,
+    attacker_id: u32,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> (bool, bool) {
+    let owner_clan_id = acting_clan_id(state, owner_char_id);
+    if owner_clan_id <= 0 {
+        return (false, false);
+    }
+    let active_siege =
+        super::siege::active_siege_participant(state, owner_clan_id, x, y, z).is_some();
+    let (source, killer_char_id) = resolve_death_source(state, pet_npc_id, attacker_id);
+    let clan_war = if source.killer_playable()
+        && killer_char_id > 0
+        && killer_char_id != owner_char_id
+    {
+        let killer_clan_id = acting_clan_id(state, killer_char_id);
+        if killer_clan_id > 0 && killer_clan_id != owner_clan_id {
+            let (out_war, in_war) = clan_war_between(state, killer_clan_id, owner_clan_id);
+            out_war || in_war
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    (clan_war, active_siege)
+}
+
 pub(super) fn clan_war_between(
     state: &WorldState,
     killer_clan_id: i64,

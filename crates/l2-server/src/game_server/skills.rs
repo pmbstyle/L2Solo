@@ -2303,7 +2303,10 @@ pub(super) fn tick_player_skill_cast(
                 );
             } else if cast.is_summon_skill {
                 let char_id = i64::from(player_id);
-                if state.npc_world.active_summon_for_owner(char_id).is_some()
+                let is_cubic = world_data
+                    .skill_def(cast.skill_id)
+                    .is_some_and(|d| d.summon_is_cubic);
+                if (!is_cubic && state.npc_world.active_summon_for_owner(char_id).is_some())
                     || !super::summon::consume_summon_items(
                         world_data,
                         store,
@@ -2443,18 +2446,34 @@ pub(super) fn tick_player_skill_cast(
                     .and_then(|d| d.resolve_level_def(cast.skill_level).map(|ld| (d, ld)))
                 {
                     let aoi_radius = state.npc_world.aoi_radius;
-                    let placed = super::summon::place_summon(
-                        world_data,
-                        state,
-                        conn_id,
-                        i64::from(player_id),
-                        def,
-                        level_def,
-                        cast.summon_npc_template_id,
-                        now_ms,
-                        aoi_radius,
-                        outbound,
-                    );
+                    let placed = if def.summon_is_cubic {
+                        super::summon::place_cubic(
+                            world_data,
+                            store,
+                            state,
+                            conn_id,
+                            i64::from(player_id),
+                            def,
+                            level_def,
+                            cast.summon_npc_template_id,
+                            now_ms,
+                            outbound,
+                        )
+                        .then_some(cast.summon_npc_template_id)
+                    } else {
+                        super::summon::place_summon(
+                            world_data,
+                            state,
+                            conn_id,
+                            i64::from(player_id),
+                            def,
+                            level_def,
+                            cast.summon_npc_template_id,
+                            now_ms,
+                            aoi_radius,
+                            outbound,
+                        )
+                    };
                     if placed.is_some() && cast.is_corpse_target {
                         super::summon::consume_npc_corpse(state, cast.target_id, outbound);
                     }
@@ -5594,6 +5613,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![SkillLevelDef {
                 level: 1,

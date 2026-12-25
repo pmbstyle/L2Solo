@@ -1727,7 +1727,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Pet death EXP penalty reduction in war or siege only",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::pet_death_exp_penalty_war_or_siege_only"],
-        gap_reason: "Negative-only check for pvp_flag; deleting the 1/4 war/siege branch completely still passes.",
+        gap_reason: "Live TCP covers non-war PvP Wolf full neutral EXP loss (negative control); active clan war and siege battlefield 1/4 branches are unit-tested only because base-game TCP has no unseeded Lv3 15-member clan war or siege-start trigger.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1745,7 +1745,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Pet 3D EXP share radius (1500) & party->pet order",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::pet_exp_share_3d_radius_1500_and_party_order"],
-        gap_reason: "Pure constant plus unwired functions; omits 3D dZ distance and party-before-pet execution order.",
+        gap_reason: "Live TCP covers owner-share Baby Buffalo near (dZ=0) party->pet order and far (dZ=+1800) 3D 1500 exclusion; damage-share Wolf party->pet order and dynamic pet_damage/avg_member_damage split are unit-tested only because native pet attack (ActionUse 0x10/0x16) is not yet implemented (see d5.pet_live_combat).",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1772,7 +1772,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         title: "Cubic cap (3), heal thresholds & Olympiad cleanse",
         status: ContractStatus::StubBypassable,
         linked_checks: &["c4_party_pets_ai::cubics_limit_3_heal_threshold_and_olympiad_clean"],
-        gap_reason: "Single 0x48 cast only; omits 4-cubic cap enforcement, cubic tick/heal thresholds, and Olympiad cleanse.",
+        gap_reason: "Live TCP covers SK Lv49 Mastery Lv1 2-slot eviction ([5,2]->[2,4]), SK Lv55 Mastery Lv2 3-slot cap ([5,2,4]), and live TK Life Cubic (4051) heal tick (1x 0x48); Olympiad match-start cleanse is unit-tested only (no unseeded base-game Noblesse/Olympiad-start TCP trigger) and exact 13/33/53% thresholds are pure/unit-tested.",
         temporary_shortcut: None,
     },
     C4Contract {

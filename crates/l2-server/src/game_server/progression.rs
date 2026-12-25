@@ -322,7 +322,7 @@ pub(super) fn award_pet_damage_shares(
     let npc_pos = state
         .hot_world
         .get_entity(npc_id)
-        .map(|s| (f64::from(s.x), f64::from(s.y)));
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
     let mut pet_ids: Vec<u32> = dmg_map.keys().copied().collect();
     pet_ids.sort_unstable();
     let mut active_ids = Vec::with_capacity(pet_ids.len());
@@ -344,9 +344,21 @@ pub(super) fn award_pet_damage_shares(
         if dead {
             continue;
         }
-        let dist = match (npc_pos, state.hot_world.get_entity(pet_id)) {
-            (Some((nx, ny)), Some(ps)) => distance_2d(f64::from(ps.x), f64::from(ps.y), nx, ny),
+        let dist_3d = match (npc_pos, state.hot_world.get_entity(pet_id)) {
+            (Some((nx, ny, nz)), Some(ps)) => {
+                let dx = f64::from(ps.x) - nx;
+                let dy = f64::from(ps.y) - ny;
+                let dz = f64::from(ps.z) - nz;
+                (dx * dx + dy * dy + dz * dz).sqrt()
+            }
             _ => f64::INFINITY,
+        };
+        // Enforce Chronicle 4 strict 3D radius (1500.0) while leaving `PET_DAMAGE_SHARE_MAX_DISTANCE`
+        // (2500.0) untouched for legacy DEC-7 `pet.damage_share` blocking conformance vectors.
+        let effective_distance = if dist_3d <= l2_c4_rules_core::pet_rules::PET_EXP_SHARE_RADIUS_3D {
+            dist_3d
+        } else {
+            f64::INFINITY
         };
         active_ids.push(pet_id);
         entries.push(l2_c4_rules_core::pet_rules::PetDamageShareEntry {
@@ -354,7 +366,7 @@ pub(super) fn award_pet_damage_shares(
             pet_level: i64::from(pet_level),
             damage: dmg,
             recorded_hp: Some(npc_max_hp),
-            distance: dist,
+            distance: effective_distance,
         });
     }
     if entries.is_empty() {
@@ -396,15 +408,22 @@ pub(super) fn apply_owner_pet_share_for_member(
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     member_char: i64,
+    npc_id: u32,
     npc_level: i32,
     member_exp_base: f64,
     member_sp_base: f64,
+    pet_damage: f64,
+    avg_member_damage: f64,
     exp_rate: f64,
     sp_rate: f64,
     exp_mul: f64,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> (f64, f64) {
+    let npc_pos = state
+        .hot_world
+        .get_entity(npc_id)
+        .map(|s| (f64::from(s.x), f64::from(s.y), f64::from(s.z)));
     let pet_info = state
         .npc_world
         .active_summon_for_owner(member_char)
@@ -413,12 +432,19 @@ pub(super) fn apply_owner_pet_share_for_member(
             if !s.is_pet || s.pet_dead {
                 return None;
             }
-            let alive = state
-                .hot_world
-                .get_entity(summon_id)
-                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
-            if !alive {
+            let snap = state.hot_world.get_entity(summon_id)?;
+            if (snap.flags & FLAG_ALIVE) == 0 {
                 return None;
+            }
+            if let Some((nx, ny, nz)) = npc_pos {
+                let dx = f64::from(snap.x) - nx;
+                let dy = f64::from(snap.y) - ny;
+                let dz = f64::from(snap.z) - nz;
+                if (dx * dx + dy * dy + dz * dz).sqrt()
+                    > l2_c4_rules_core::pet_rules::PET_EXP_SHARE_RADIUS_3D
+                {
+                    return None;
+                }
             }
             let npc = state.npc_world.npcs.get(&summon_id)?;
             Some((summon_id, npc.template.self_id, s.pet_level))
@@ -429,20 +455,40 @@ pub(super) fn apply_owner_pet_share_for_member(
             member_sp_base,
         );
     };
-    let (_exp_type_pct, _owner_share, pet_share) =
+    let (exp_type_pct, _owner_share_pct, _pet_share_pct) =
         l2_c4_rules_core::pet_rules::pet_owner_share_pct(
             i64::from(pet_self_id),
             i64::from(pet_level),
         );
-    let split = l2_c4_rules_core::pet_rules::pet_owner_split_with_pet_share(
-        member_exp_base,
-        member_sp_base,
-        pet_share,
-        0.0,
-        exp_rate,
-        sp_rate,
-        exp_mul,
+    let (owner_share, pet_share) = l2_c4_rules_core::pet_rules::pet_party_owner_share(
+        exp_type_pct.map(|p| p as f64),
+        pet_damage,
+        avg_member_damage,
     );
+    let split = if exp_type_pct.is_some() {
+        l2_c4_rules_core::pet_rules::pet_owner_split_with_pet_share(
+            member_exp_base,
+            member_sp_base,
+            pet_share,
+            0.0,
+            exp_rate,
+            sp_rate,
+            exp_mul,
+        )
+    } else {
+        l2_c4_rules_core::pet_rules::pet_owner_split(
+            l2_c4_rules_core::pet_rules::PetOwnerSplitInput {
+                exp: member_exp_base,
+                sp: member_sp_base,
+                pet_present: true,
+                owner_share,
+                servitor_penalty: 0.0,
+                exp_rate,
+                sp_rate,
+                exp_mul,
+            },
+        )
+    };
     if split.pet_exp_base > 0.0 || split.pet_sp_base > 0.0 {
         let penalty = l2_c4_rules_core::pet_rules::pet_owner_share_level_penalty(
             i64::from(pet_level),
@@ -598,9 +644,12 @@ pub(super) fn grant_kill_experience(
         store,
         state,
         char_id,
+        npc_id,
         npc_level,
         js_round(rem_exp.max(0.0)),
         js_round(rem_sp.max(0.0)),
+        0.0,
+        0.0,
         exp_rate,
         sp_rate,
         exp_mul,
@@ -960,6 +1009,7 @@ pub(super) fn build_actor_user_info_with_effects(
         })
         .unwrap_or(0);
     let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
+    let cubics = super::summon::active_cubic_ids(state, conn_id);
     let ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -976,6 +1026,7 @@ pub(super) fn build_actor_user_info_with_effects(
         is_noble,
         is_hero,
         mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
+        cubics: &cubics,
     };
     let (mut ui_pkt, view, max_hp, max_mp, max_cp) =
         super::packets::build_user_info_and_view_with_context(ch, world_data, &ctx);

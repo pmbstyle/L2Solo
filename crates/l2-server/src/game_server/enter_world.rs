@@ -223,6 +223,13 @@ impl GameRuntime {
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
         super::olympiad::sync_char_caches_from_store(&self.store, state, ch.id);
         let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
+        let restored_cubics = super::summon::restore_saved_cubics_for_char(
+            &self.store,
+            state,
+            ch.id,
+            now_ms,
+        );
+        let restored_cubic_ids: Vec<i16> = restored_cubics.iter().map(|c| c.cubic_id).collect();
         let stat_ctx = PlayerStatContext {
             expand_inventory_level: expand_inv_level,
             use_computed_stats: true,
@@ -246,6 +253,7 @@ impl GameRuntime {
             is_noble,
             is_hero,
             mount_npc_id: 0,
+            cubics: &restored_cubic_ids,
         };
         let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
             build_user_info_and_view_with_context(&ch, &self.world_data, &stat_ctx);
@@ -374,6 +382,7 @@ impl GameRuntime {
             session.expertise_penalty = expertise_penalty;
             session.weight_penalty = weight_penalty;
             session.pending_death_effect_recompute = false;
+            session.cubics = restored_cubics;
             session.combat.reset();
             session.actor = Some(view);
         }

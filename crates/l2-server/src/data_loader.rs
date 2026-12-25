@@ -109,6 +109,9 @@ pub struct SkillDef {
     pub summon_item_id_ot: i32,
     pub summon_item_consume_steps: u32,
     pub summon_is_cubic: bool,
+    pub summon_activation_time_s: u32,
+    pub summon_activation_chance: u32,
+    pub summon_save_cubic_on_exit: bool,
     pub levels: Vec<i32>,
     pub level_defs: Vec<SkillLevelDef>,
 }
@@ -2260,6 +2263,26 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                 .and_then(|s| s.get("isCubic"))
                 .and_then(JsonValue::as_bool)
                 .unwrap_or(false);
+            let summon_activation_time_s = u32::try_from(
+                summon
+                    .and_then(|s| s.get("activationTime"))
+                    .and_then(JsonValue::as_i64)
+                    .unwrap_or(0)
+                    .max(0),
+            )
+            .unwrap_or(u32::MAX);
+            let summon_activation_chance = u32::try_from(
+                summon
+                    .and_then(|s| s.get("activationChance"))
+                    .and_then(JsonValue::as_i64)
+                    .unwrap_or(0)
+                    .clamp(0, 100),
+            )
+            .unwrap_or(0);
+            let summon_save_cubic_on_exit = summon
+                .and_then(|s| s.get("saveCubicOnExit"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
             let level_defs: Vec<SkillLevelDef> = raw
                 .get("levels")
                 .and_then(JsonValue::as_array)
@@ -2304,6 +2327,9 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                     summon_item_id_ot,
                     summon_item_consume_steps,
                     summon_is_cubic,
+                    summon_activation_time_s,
+                    summon_activation_chance,
+                    summon_save_cubic_on_exit,
                     levels,
                     level_defs,
                 },
@@ -2362,6 +2388,9 @@ fn builtin_skills_and_shortcuts() -> (
                 summon_item_id_ot: 0,
                 summon_item_consume_steps: 0,
                 summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
                 levels: levels.to_vec(),
                 level_defs,
             },

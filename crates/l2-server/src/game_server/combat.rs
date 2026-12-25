@@ -609,7 +609,21 @@ fn apply_damage_to_npc(
                     Some(snap.z.round() as i32),
                 )
             });
-            let pvp_flag = super::death::is_playable_death_source(state, npc_id, attacker_id);
+            let (clan_war, siege_battlefield) = super::death::pet_death_war_and_siege(
+                state,
+                npc_id,
+                owner_char_id,
+                attacker_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+            );
+            let quarter_flag = l2_c4_rules_core::pet_rules::pet_death_war_or_siege_applies(
+                peace_zone,
+                false,
+                clan_war,
+                siege_battlefield,
+            );
             let death_out = refresh.and_then(|(world_data, _)| {
                 let table = world_data.pet_catalog.exp_table(npc_self_id)?;
                 l2_c4_rules_core::pet_rules::compute_pet_death_loss(
@@ -618,7 +632,7 @@ fn apply_damage_to_npc(
                         level: i64::from(pet_level),
                         exp_before: pet_exp,
                         peace_zone,
-                        pvp_flag,
+                        pvp_flag: quarter_flag,
                         safe_cell: false,
                         recovery: 0.0,
                     },
@@ -6843,6 +6857,9 @@ pub(super) mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![SkillLevelDef {
                 level: 1,
@@ -8965,5 +8982,177 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         }
         assert!(saw_hit, "expected landed blow sequence [0x48, 0x76, 0x0e]");
         assert!(saw_miss, "expected missed blow sequence [0x48, 0x05] without 0x76");
+    }
+
+    #[test]
+    fn pet_death_loss_quarter_only_on_war_or_siege() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).unwrap();
+        let (_minimal, store, mut state, owner_real, mob_id, _npc_helper) =
+            test_world_state(500.0);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let owner_char = i64::from(owner_real);
+        if let Some(sess) = state.sessions.get_mut(&1) {
+            if let Some(actor) = sess.actor.as_mut() {
+                actor.clan_id = 10;
+            }
+        }
+        let attacker_real = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_pw2", "pw").unwrap();
+            let ch = st
+                .create_character(crate::persistence::NewCharacterSpec {
+                    username: "headless_pw2".to_string(),
+                    name: "HeadlessPw2".to_string(),
+                    class_id: 0, race: 0, sex: 0, face: 0, hair: 0, hair_color: 0,
+                    level: 20, hp: 500.0, max_hp: 500.0, mp: 200.0, max_mp: 200.0,
+                    cp: 0.0, max_cp: 0.0,
+                    loc_x: 116_500, loc_y: 145_000, loc_z: -2500,
+                    starter_items: vec![], starter_skills: vec![], starter_shortcuts: vec![],
+                })
+                .unwrap();
+            let rid = ch.id as u32;
+            let mut actor = super::packets::build_user_info_and_view(&ch, &world_data, 0).1;
+            actor.clan_id = 20;
+            let mut sess = ConnSession::new([0u8; 8]);
+            sess.phase = ConnPhase::InWorld;
+            sess.username = Some("headless_pw2".to_string());
+            sess.actor = Some(actor);
+            sess.pvp_flag_until_ms = now_ms + 60_000;
+            state.sessions.insert(2, sess);
+            state.char_to_conn.insert(ch.id, 2);
+            let _ = state.hot_world.upsert_entity(EntitySpec {
+                entity_id: rid, flags: FLAG_ALIVE,
+                hp: 500.0, max_hp: 500.0, mp: 200.0, max_mp: 200.0, cp: 0.0, max_cp: 0.0,
+                hp_regen: 1.0, mp_regen: 1.0, cp_regen: 0.0,
+                x: 116_500.0, y: 145_000.0, z: -2500.0, move_speed: 120.0,
+                aggro_radius: 0.0, aggro_eligible_at_ms: 0, lod_tier: 0,
+            });
+            rid
+        };
+        let table = world_data.pet_catalog.exp_table(12077).unwrap();
+        let exp_before = world_data.pet_catalog.stats_for(12077, 20).unwrap().exp + 20_000;
+        let neutral_expected = l2_c4_rules_core::pet_rules::compute_pet_death_loss(
+            table,
+            l2_c4_rules_core::pet_rules::PetDeathLossInput {
+                level: 20,
+                exp_before,
+                peace_zone: false,
+                pvp_flag: false,
+                safe_cell: false,
+                recovery: 0.0,
+            },
+        )
+        .unwrap();
+        let quarter_expected = l2_c4_rules_core::pet_rules::compute_pet_death_loss(
+            table,
+            l2_c4_rules_core::pet_rules::PetDeathLossInput {
+                level: 20,
+                exp_before,
+                peace_zone: false,
+                pvp_flag: true,
+                safe_cell: false,
+                recovery: 0.0,
+            },
+        )
+        .unwrap();
+        assert!(quarter_expected.death_loss * 4 <= neutral_expected.death_loss + 1);
+        assert_ne!(quarter_expected.lost_exp, neutral_expected.lost_exp);
+
+        let spawn_wolf = |st: &mut WorldState, x: f32, y: f32, z: f32| -> u32 {
+            let wid = st.npc_world.allocate_id();
+            let tmpl = Arc::clone(world_data.npc_templates.get(&12077).unwrap());
+            let _ = st.hot_world.upsert_entity(EntitySpec {
+                entity_id: wid,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x,
+                y,
+                z,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            st.npc_world.npcs.insert(
+                wid,
+                NpcInstance {
+                    id: wid,
+                    template: tmpl,
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    show_summon_animation: false,
+                    state_attack: false,
+                    combat: None,
+                    spoil: None,
+                    sown: None,
+                    home_x: x as i32,
+                    home_y: y as i32,
+                    home_z: z as i32,
+                },
+            );
+            let mut ss = super::summon::SummonState::new_servitor(
+                owner_char, 2046, super::summon::SummonControlMode::Idle, false,
+                0, 0, 0, 0, 0, 0, 0, -1, 0, 0,
+            );
+            ss.is_pet = true;
+            ss.pet_level = 20;
+            ss.pet_exp = exp_before;
+            st.npc_world.summons.insert(wid, ss);
+            st.npc_world.owner_to_summon.insert(owner_char, wid);
+            wid
+        };
+
+        let mut out = Vec::new();
+        // 1. Neutral mob kill -> FULL neutral loss.
+        let w_mob = spawn_wolf(&mut state, 116_500.0, 145_000.0, -2500.0);
+        apply_damage_with_stats(&world_data, &store, &mut state, mob_id, w_mob, 500, now_ms, &mut out);
+        assert_eq!(state.npc_world.summons[&w_mob].pet_lost_exp, neutral_expected.lost_exp, "mob kill must take full loss");
+
+        // 2. Ordinary PvP-flagged non-war player kill -> FULL neutral loss (NOT 1/4!).
+        let w_ord = spawn_wolf(&mut state, 116_500.0, 145_000.0, -2500.0);
+        apply_damage_with_stats(&world_data, &store, &mut state, attacker_real, w_ord, 500, now_ms + 50, &mut out);
+        assert_eq!(state.npc_world.summons[&w_ord].pet_lost_exp, neutral_expected.lost_exp, "ordinary PvP kill must NOT apply 1/4 reduction");
+
+        // 3. Active clan war kill -> EXACT 1/4 loss.
+        state.sim.player_clan_wars.insert((20, 10));
+        let w_war = spawn_wolf(&mut state, 116_500.0, 145_000.0, -2500.0);
+        apply_damage_with_stats(&world_data, &store, &mut state, attacker_real, w_war, 500, now_ms + 100, &mut out);
+        assert_eq!(state.npc_world.summons[&w_war].pet_lost_exp, quarter_expected.lost_exp, "clan war kill must apply 1/4 reduction");
+        state.sim.player_clan_wars.clear();
+
+        // 4. Active siege battlefield participant -> EXACT 1/4 loss.
+        let epoch_ms = state.epoch_now_ms();
+        super::siege::ensure_castles_initialized(&mut state.sim, &store, epoch_ms);
+        let b = l2_siege_core::catalog_data::GLUDIO_DEF.battlefield.bounds;
+        let sx = ((b[0] + b[3]) / 2.0) as f32;
+        let sy = ((b[1] + b[4]) / 2.0) as f32;
+        let sz = ((b[2] + b[5]) / 2.0) as f32;
+        if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == l2_siege_core::catalog_data::GLUDIO_DEF.id) {
+            castle.active = true;
+            castle.registrations.push((10, "attacker".to_string()));
+        } else {
+            panic!("GLUDIO castle missing in default WorldState");
+        }
+        let w_siege = spawn_wolf(&mut state, sx, sy, sz);
+        apply_damage_with_stats(&world_data, &store, &mut state, attacker_real, w_siege, 500, now_ms + 200, &mut out);
+        assert_eq!(state.npc_world.summons[&w_siege].pet_lost_exp, quarter_expected.lost_exp, "active siege kill must apply 1/4 reduction");
+        // Clean siege flag; peace zone (Giran town center 83400, 147943, -3404) -> 0 EXP loss.
+        if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == l2_siege_core::catalog_data::GLUDIO_DEF.id) {
+            castle.active = false;
+        }
+        let w_peace = spawn_wolf(&mut state, 83_400.0, 147_943.0, -3404.0);
+        apply_damage_with_stats(&world_data, &store, &mut state, mob_id, w_peace, 500, now_ms + 300, &mut out);
+        assert_eq!(state.npc_world.summons[&w_peace].pet_lost_exp, 0, "peace zone kill must take 0 loss");
     }
 }

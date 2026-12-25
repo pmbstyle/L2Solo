@@ -1070,27 +1070,30 @@ pub(super) fn validate_summon_use(
     level_def: &SkillLevelDef,
     semantic: &SkillSemantic,
 ) -> Result<ValidatedSummonCast, &'static str> {
-    if def.summon_is_cubic {
-        return Err("Cubic summoning is not supported.");
-    }
     let npc_template_id = semantic
         .npc_id
         .map(|v| v.round().max(0.0) as u32)
         .filter(|&id| id > 0)
         .unwrap_or(level_def.npc_id);
-    if npc_template_id == 0 || !world_data.npc_templates.contains_key(&npc_template_id) {
-        return Err("Summon template is missing.");
-    }
-    if state
-        .char_to_conn
-        .get(&char_id)
-        .and_then(|conn| state.sessions.get(conn))
-        .is_some_and(|s| s.mount_npc_id != 0)
-    {
-        return Err("You cannot summon a servitor while mounted.");
-    }
-    if state.npc_world.active_summon_for_owner(char_id).is_some() {
-        return Err("You already have a servitor.");
+    if def.summon_is_cubic {
+        if !(1..=8).contains(&npc_template_id) {
+            return Err("Cubic template is missing.");
+        }
+    } else {
+        if npc_template_id == 0 || !world_data.npc_templates.contains_key(&npc_template_id) {
+            return Err("Summon template is missing.");
+        }
+        if state
+            .char_to_conn
+            .get(&char_id)
+            .and_then(|conn| state.sessions.get(conn))
+            .is_some_and(|s| s.mount_npc_id != 0)
+        {
+            return Err("You cannot summon a servitor while mounted.");
+        }
+        if state.npc_world.active_summon_for_owner(char_id).is_some() {
+            return Err("You already have a servitor.");
+        }
     }
     let item_id = semantic
         .item_consume_id
@@ -4167,6 +4170,811 @@ pub(super) fn tick_summons(
     }
 }
 
+
+/// Maximum 3D distance for cubic heals and offensive cubic procs.
+const CUBIC_ACTION_RANGE: f64 = 900.0;
+const CUBIC_ACTION_RANGE_SQ: f64 = CUBIC_ACTION_RANGE * CUBIC_ACTION_RANGE;
+const CUBIC_HEAL_SKILL_ID: i32 = l2_hot_combat_core::CUBIC_HEAL_SKILL_ID;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ActiveCubic {
+    pub cubic_id: i16,
+    pub skill_id: u32,
+    pub skill_level: i32,
+    pub power: f64,
+    pub m_atk: f64,
+    pub activation_time_ms: u64,
+    pub activation_chance: u32,
+    pub save_on_exit: bool,
+    pub expires_at_ms: u64,
+    pub next_action_ms: u64,
+    pub seq: u64,
+}
+
+/// Serializable snapshot of a `saveCubicOnExit` cubic (stores `remaining_ms`
+/// so expiry remains accurate across monotonic clock resets and restarts).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct PersistedCubic {
+    pub cubic_id: i16,
+    pub skill_id: u32,
+    pub skill_level: i32,
+    pub power: f64,
+    #[serde(default)]
+    pub m_atk: f64,
+    pub activation_time_ms: u64,
+    pub activation_chance: u32,
+    pub save_on_exit: bool,
+    pub remaining_ms: u64,
+}
+
+/// Active cubic type ids (`1..=8`) for `conn_id` for `UserInfo` / `CharInfo`.
+pub(super) fn active_cubic_ids(state: &WorldState, conn_id: u64) -> Vec<i16> {
+    state
+        .sessions
+        .get(&conn_id)
+        .map(|s| s.cubics.iter().map(|c| c.cubic_id).collect())
+        .unwrap_or_default()
+}
+
+/// Clears active cubics for `char_id`.
+/// - When `keep_saved` is `true` (logout/restart), cubics flagged `saveCubicOnExit`
+///   (e.g. skill 4338) are stashed per `char_id` in `state.npc_world.saved_cubics`
+///   and persisted to SQLite, while `session.cubics` is ALWAYS cleared so another
+///   character logging in on the same connection never inherits them.
+/// - When `keep_saved` is `false` (Olympiad match start), active AND saved/persisted
+///   cubics for `char_id` are removed completely.
+/// Returns `true` if at least one active or saved cubic was removed.
+pub(super) fn clear_cubics_for_char(
+    store: Option<&Arc<Mutex<WorldStore>>>,
+    state: &mut WorldState,
+    char_id: i64,
+    keep_saved: bool,
+    now_ms: u64,
+) -> bool {
+    let mut removed = false;
+    let mut to_save: Vec<PersistedCubic> = Vec::new();
+    if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if !session.cubics.is_empty() {
+                removed = true;
+                if keep_saved {
+                    for c in session.cubics.drain(..) {
+                        if c.save_on_exit && now_ms < c.expires_at_ms {
+                            to_save.push(PersistedCubic {
+                                cubic_id: c.cubic_id,
+                                skill_id: c.skill_id,
+                                skill_level: c.skill_level,
+                                power: c.power,
+                                m_atk: c.m_atk,
+                                activation_time_ms: c.activation_time_ms,
+                                activation_chance: c.activation_chance,
+                                save_on_exit: true,
+                                remaining_ms: c.expires_at_ms.saturating_sub(now_ms),
+                            });
+                        }
+                    }
+                } else {
+                    session.cubics.clear();
+                }
+                if let Some(actor) = session.actor.as_mut() {
+                    actor.cubics.clear();
+                }
+            }
+        }
+    }
+    if keep_saved {
+        if to_save.is_empty() {
+            state.npc_world.saved_cubics.remove(&char_id);
+        } else {
+            state.npc_world.saved_cubics.insert(char_id, to_save.clone());
+        }
+        if let Some(store) = store {
+            if let Ok(mut st) = store.lock() {
+                let json = if to_save.is_empty() {
+                    String::new()
+                } else {
+                    serde_json::to_string(&to_save).unwrap_or_default()
+                };
+                let _ = st.save_character_saved_cubics(char_id, &json);
+            }
+        }
+    } else {
+        if state.npc_world.saved_cubics.remove(&char_id).is_some() {
+            removed = true;
+        }
+        if let Some(store) = store {
+            if let Ok(mut st) = store.lock() {
+                let _ = st.delete_character_saved_cubics(char_id);
+            }
+        }
+    }
+    removed
+}
+
+/// Restores and clears any `saveCubicOnExit` cubics persisted for `char_id`.
+pub(super) fn restore_saved_cubics_for_char(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    char_id: i64,
+    now_ms: u64,
+) -> Vec<ActiveCubic> {
+    let mem_saved = state.npc_world.saved_cubics.remove(&char_id);
+    let db_json = store
+        .lock()
+        .ok()
+        .and_then(|mut st| st.take_character_saved_cubics(char_id).ok().flatten());
+    let persisted = mem_saved.or_else(|| {
+        db_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Vec<PersistedCubic>>(raw).ok())
+    });
+    let Some(list) = persisted else {
+        return Vec::new();
+    };
+    list.into_iter()
+        .enumerate()
+        .filter(|(_, c)| (1..=8).contains(&c.cubic_id) && c.remaining_ms > 0)
+        .map(|(idx, c)| ActiveCubic {
+            cubic_id: c.cubic_id,
+            skill_id: c.skill_id,
+            skill_level: c.skill_level,
+            power: c.power,
+            m_atk: c.m_atk.max(1.0),
+            activation_time_ms: c.activation_time_ms.max(1000),
+            activation_chance: c.activation_chance.min(100),
+            save_on_exit: c.save_on_exit,
+            expires_at_ms: now_ms.saturating_add(c.remaining_ms),
+            next_action_ms: now_ms.saturating_add(c.activation_time_ms.max(1000)),
+            seq: (idx as u64).saturating_add(1),
+        })
+        .collect()
+}
+
+/// Places a summoned cubic (`1..=8`) on `conn_id`, enforcing C4's Cubic Mastery
+/// slot cap (`cubic_slots_capped(mastery_143_level)`, hard-capped at 3). Re-summoning
+/// an existing cubic type refreshes it in place; exceeding the slot cap evicts
+/// the oldest active cubic. Emits refreshed `UserInfo` and nearby `CharInfo`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn place_cubic(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    _char_id: i64,
+    def: &SkillDef,
+    level_def: &SkillLevelDef,
+    cubic_npc_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Ok(cubic_id) = i16::try_from(cubic_npc_id) else {
+        return false;
+    };
+    if !(1..=8).contains(&cubic_id) {
+        return false;
+    }
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return false;
+    };
+    let mastery_143_level = session
+        .known_skills
+        .get(&143)
+        .map(|&(lv, _)| lv)
+        .unwrap_or(0);
+    let max_slots = usize::try_from(l2_hot_combat_core::cubic_slots_capped(mastery_143_level).max(1)).unwrap_or(1);
+    let lifetime_ms = if def.summon_total_life_time > 0 {
+        def.summon_total_life_time
+    } else {
+        900_000
+    };
+    let activation_time_ms = u64::from(def.summon_activation_time_s.max(1)).saturating_mul(1000);
+    let next_seq = session
+        .cubics
+        .iter()
+        .map(|c| c.seq)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1);
+    let power = l2_hot_combat_core::cubic_action_spec(cubic_id, level_def.level, 0)
+        .map(|sp| sp.power)
+        .unwrap_or(level_def.power);
+    let m_atk = level_def.power.max(1.0);
+    let entry = ActiveCubic {
+        cubic_id,
+        skill_id: def.self_id,
+        skill_level: level_def.level,
+        power,
+        m_atk,
+        activation_time_ms,
+        activation_chance: def.summon_activation_chance.min(100),
+        save_on_exit: def.summon_save_cubic_on_exit,
+        expires_at_ms: now_ms.saturating_add(lifetime_ms),
+        next_action_ms: now_ms.saturating_add(activation_time_ms),
+        seq: next_seq,
+    };
+    if let Some(existing) = session.cubics.iter_mut().find(|c| c.cubic_id == cubic_id) {
+        *existing = entry;
+    } else {
+        while session.cubics.len() >= max_slots {
+            if let Some((oldest_idx, _)) = session
+                .cubics
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, c)| c.seq)
+            {
+                session.cubics.remove(oldest_idx);
+            } else {
+                break;
+            }
+        }
+        session.cubics.push(entry);
+    }
+    if let Some(actor) = session.actor.as_mut() {
+        actor.cubics = session.cubics.iter().map(|c| c.cubic_id).collect();
+    }
+    super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, true, false, outbound,
+    );
+    true
+}
+
+fn dist_3d_sq(ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32) -> f64 {
+    let dx = f64::from(ax) - f64::from(bx);
+    let dy = f64::from(ay) - f64::from(by);
+    let dz = f64::from(az) - f64::from(bz);
+    dx * dx + dy * dy + dz * dz
+}
+
+fn broadcast_cubic_skill_cast(
+    state: &mut WorldState,
+    owner_conn: u64,
+    owner_id: u32,
+    target_id: u32,
+    skill_id: i32,
+    skill_level: i32,
+    ox: i32,
+    oy: i32,
+    oz: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let pkt = encode_skill_started(
+        owner_id as i32,
+        target_id as i32,
+        skill_id,
+        skill_level,
+        0,
+        0,
+        ox,
+        oy,
+        oz,
+    );
+    // `broadcast_to_player_and_viewers` delivers to `owner_conn` and every player
+    // in `known_actors` exactly once; only queue directly to `target_id` if it is
+    // a distinct player not already present in `owner_conn.known_actors`.
+    if target_id != owner_id {
+        let owner_knows_target = state
+            .sessions
+            .get(&owner_conn)
+            .is_some_and(|s| s.known_actors.contains(&i64::from(target_id)));
+        if !owner_knows_target {
+            if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+                if tconn != owner_conn {
+                    queue_send(&mut state.sessions, tconn, &pkt, outbound);
+                }
+            }
+        }
+    }
+    broadcast_to_player_and_viewers(state, owner_conn, &pkt, outbound);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_cubic_npc_debuff(
+    state: &mut WorldState,
+    owner_id: u32,
+    cubic_id: i16,
+    skill_id: i32,
+    level: i32,
+    m_atk: f64,
+    base_land_rate: f64,
+    buff_ms: u64,
+    target_npc_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if buff_ms == 0 {
+        return;
+    }
+    let Some((target_level, target_m_def, is_alive)) = state
+        .npc_world
+        .npcs
+        .get(&target_npc_id)
+        .map(|n| (n.template.level, n.template.m_def, !n.dead))
+    else {
+        return;
+    };
+    if !is_alive
+        || state
+            .hot_world
+            .get_entity(target_npc_id)
+            .is_none_or(|s| (s.flags & FLAG_ALIVE) == 0)
+    {
+        return;
+    }
+    // Roll C4 debuff land rate against target NPC M.Def and level.
+    let eff_m_def = target_m_def.max(1.0);
+    let land_chance = l2_c4_rules_core::calc_skill_effect_success_rate(
+        base_land_rate.clamp(1.0, 100.0),
+        true,
+        m_atk.max(1.0),
+        eff_m_def,
+        false,
+        false,
+        false,
+        f64::from(target_level),
+        f64::from(target_level),
+        f64::from(target_level),
+        1.0,
+        1.0,
+        l2_c4_rules_core::STAT_NONE,
+        20,
+    );
+    let roll = state.npc_world.rng.next_f64() * 100.0;
+    if !(land_chance > 0.0 && roll < land_chance) {
+        return;
+    }
+    let (key, name, stats, bool_stats, dot) = match cubic_id {
+        4 => (
+            "poison",
+            "Poison",
+            vec![],
+            vec![],
+            Some(l2_hot_combat_core::effects::PeriodicTick {
+                interval_ms: 3_000,
+                remaining: u32::try_from((buff_ms / 3_000).max(1)).unwrap_or(u32::MAX),
+                amount: 12.0 + f64::from(level.max(1)) * 4.0,
+                next_at_ms: now_ms.saturating_add(3_000),
+            }),
+        ),
+        5 if skill_id == 4053 => (
+            "p_atk_down",
+            "Decrease P. Atk.",
+            vec![("pAtkMul".to_string(), 0.77)],
+            vec![],
+            None,
+        ),
+        5 if skill_id == 4054 => (
+            "p_def_down",
+            "Decrease P. Def.",
+            vec![("pDefMul".to_string(), 0.77)],
+            vec![],
+            None,
+        ),
+        5 => (
+            "atk_spd_down",
+            "Decrease Atk. Spd.",
+            vec![("pAtkSpdMul".to_string(), 0.77)],
+            vec![],
+            None,
+        ),
+        6 => (
+            "root",
+            "Paralysis",
+            vec![],
+            vec![("immobile".to_string(), true)],
+            None,
+        ),
+        7 => (
+            "dot",
+            "Icy Air",
+            vec![],
+            vec![],
+            Some(l2_hot_combat_core::effects::PeriodicTick {
+                interval_ms: 3_000,
+                remaining: u32::try_from((buff_ms / 3_000).max(1)).unwrap_or(u32::MAX),
+                amount: 15.0 + f64::from(level.max(1)) * 5.0,
+                next_at_ms: now_ms.saturating_add(3_000),
+            }),
+        ),
+        8 => (
+            "stun",
+            "Shock",
+            vec![],
+            vec![("stunned".to_string(), true)],
+            None,
+        ),
+        _ => return,
+    };
+    let eff = super::effects::ActiveEffect {
+        key: key.to_string(),
+        id: u32::try_from(skill_id.max(0)).unwrap_or(0),
+        level: level.max(1),
+        name: name.to_string(),
+        kind: l2_hot_combat_core::EffectKind::Debuff,
+        category: key.to_string(),
+        stack_family: Some(format!("cubic_{skill_id}")),
+        stack_order: f64::from(level.max(1)),
+        dispellable: true,
+        toggle: false,
+        stats,
+        conditional_stats: Vec::new(),
+        bool_stats,
+        dot,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: owner_id,
+        expires_at_ms: Some(now_ms.saturating_add(buff_ms)),
+        sequence: state.npc_world.next_effect_seq,
+    };
+    state.npc_world.next_effect_seq = state.npc_world.next_effect_seq.saturating_add(1);
+    let list = state.npc_world.npc_effects.entry(target_npc_id).or_default();
+    list.retain(|e| e.id != eff.id);
+    list.push(eff);
+    state
+        .npc_world
+        .pending_effect_expiries
+        .push(std::cmp::Reverse(super::npc_world::ScheduledDecay {
+            at_ms: now_ms.saturating_add(buff_ms),
+            npc_id: target_npc_id,
+            retry_count: 0,
+        }));
+    super::effects::interrupt_npc_on_effect(state, target_npc_id, owner_id, now_ms, outbound);
+    let show_monster_level = state.npc_world.show_monster_level;
+    if let (Some(npc), Some(snap)) = (
+        state.npc_world.npcs.get(&target_npc_id),
+        state.hot_world.get_entity(target_npc_id),
+    ) {
+        let effs = state
+            .npc_world
+            .npc_effects
+            .get(&target_npc_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let npc_pkt = super::packets::build_npc_info_packet_with_effects(
+            npc,
+            &snap,
+            show_monster_level,
+            effs,
+            now_ms,
+        );
+        broadcast_to_npc_viewers(state, target_npc_id, Some(owner_id), &npc_pkt, outbound);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::cast_possible_truncation)]
+fn bounded_hp_f32(hp: f64, max_hp: f32) -> f32 {
+    if !hp.is_finite() || !max_hp.is_finite() || max_hp <= 0.0 {
+        return 0.0;
+    }
+    hp.clamp(0.0, f64::from(max_hp)) as f32
+}
+
+fn try_fire_life_cubic(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    owner_conn: u64,
+    owner_char_id: i64,
+    skill_level: i32,
+    power: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Ok(owner_id) = u32::try_from(owner_char_id) else {
+        return;
+    };
+    let Some(owner_snap) = state.hot_world.get_entity(owner_id) else {
+        return;
+    };
+    if (owner_snap.flags & FLAG_ALIVE) == 0 {
+        return;
+    }
+    let mut candidates: Vec<i64> = match state.sim.parties.group_for_char(owner_char_id) {
+        Some((_, group)) => group.roster.members().to_vec(),
+        None => vec![owner_char_id],
+    };
+    if !candidates.contains(&owner_char_id) {
+        candidates.push(owner_char_id);
+    }
+    let mut best: Option<(u32, f32, f32, f32, f32, f32, f32, f64)> = None;
+    for cid in candidates {
+        if !state.char_to_conn.contains_key(&cid) {
+            continue;
+        }
+        let Ok(eid) = u32::try_from(cid) else {
+            continue;
+        };
+        let Some(snap) = state.hot_world.get_entity(eid) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 || snap.max_hp <= 0.0 || snap.hp >= snap.max_hp {
+            continue;
+        }
+        if dist_3d_sq(owner_snap.x, owner_snap.y, owner_snap.z, snap.x, snap.y, snap.z)
+            > CUBIC_ACTION_RANGE_SQ
+        {
+            continue;
+        }
+        let ratio = f64::from(snap.hp) / f64::from(snap.max_hp);
+        if best.is_none_or(|b| ratio < b.7) {
+            best = Some((eid, snap.hp, snap.max_hp, snap.mp, snap.max_mp, snap.cp, snap.max_cp, ratio));
+        }
+    }
+    let Some((target_id, hp, max_hp, mp, max_mp, cp, max_cp, hp_ratio)) = best else {
+        return;
+    };
+    let chance = l2_hot_combat_core::life_cubic_heal_chance_pct(hp_ratio);
+    if chance == 0 {
+        return;
+    }
+    let roll = state.npc_world.rng.next_f64() * 100.0;
+    if roll >= f64::from(chance) {
+        return;
+    }
+    let new_hp = (f64::from(hp) + power).min(f64::from(max_hp));
+    if !state
+        .hot_world
+        .set_vitals(target_id, bounded_hp_f32(new_hp, max_hp), max_hp, mp, max_mp, cp, max_cp)
+    {
+        return;
+    }
+    broadcast_cubic_skill_cast(
+        state,
+        owner_conn,
+        owner_id,
+        target_id,
+        CUBIC_HEAL_SKILL_ID,
+        skill_level,
+        super::f64_to_i32(f64::from(owner_snap.x)),
+        super::f64_to_i32(f64::from(owner_snap.y)),
+        super::f64_to_i32(f64::from(owner_snap.z)),
+        outbound,
+    );
+    let su = encode_status_update(
+        target_id as i32,
+        &[0x09, 0x0a],
+        &[new_hp, f64::from(max_hp)],
+    );
+    if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        queue_send(&mut state.sessions, tconn, &su, outbound);
+        let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+            world_data,
+            store,
+            state,
+            tconn,
+            super::items::HpRefreshChange {
+                old_hp: f64::from(hp),
+                new_hp,
+                send_status_update: false,
+            },
+            outbound,
+        );
+    }
+    if target_id != owner_id {
+        queue_send(&mut state.sessions, owner_conn, &su, outbound);
+    }
+}
+
+/// Ticks all active player cubics deterministically (sorted by `conn_id`):
+/// removes expired entries (refreshing `UserInfo`/`CharInfo`) and executes
+/// Life Cubic heals and offensive cubic procs on living attackable combat
+/// targets within 3D range `900.0` (skipped during Olympiad prep).
+pub(super) fn tick_cubics(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let mut active_conns: Vec<(u64, i64)> = state
+        .sessions
+        .iter()
+        .filter(|(_, s)| s.phase == ConnPhase::InWorld && !s.cubics.is_empty())
+        .filter_map(|(&conn_id, s)| s.actor.as_ref().map(|a| (conn_id, a.char_id)))
+        .collect();
+    if active_conns.is_empty() {
+        return;
+    }
+    active_conns.sort_unstable_by_key(|(conn_id, _)| *conn_id);
+    for (conn_id, char_id) in active_conns {
+        let mut expired = false;
+        let mut due: Vec<(i16, i32, f64, f64, u32)> = Vec::new();
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            let before = session.cubics.len();
+            session.cubics.retain(|c| now_ms < c.expires_at_ms);
+            expired = session.cubics.len() != before;
+            if expired {
+                if let Some(actor) = session.actor.as_mut() {
+                    actor.cubics = session.cubics.iter().map(|c| c.cubic_id).collect();
+                }
+            }
+            for c in &mut session.cubics {
+                if now_ms >= c.next_action_ms {
+                    c.next_action_ms = now_ms.saturating_add(c.activation_time_ms.max(1000));
+                    due.push((c.cubic_id, c.skill_level, c.power, c.m_atk, c.activation_chance));
+                }
+            }
+        }
+        if expired {
+            super::items::refresh_actor_equipment_and_stats(
+                world_data, store, state, conn_id, true, true, false, outbound,
+            );
+        }
+        if super::olympiad::is_in_olympiad_prep(state, char_id) {
+            continue;
+        }
+        for (cubic_id, skill_level, power, m_atk, chance_pct) in due {
+            if cubic_id == 3 {
+                try_fire_life_cubic(
+                    world_data, store, state, conn_id, char_id, skill_level, power, outbound,
+                );
+                continue;
+            }
+            if chance_pct == 0 {
+                continue;
+            }
+            let Ok(owner_id) = u32::try_from(char_id) else {
+                continue;
+            };
+            let Some(owner_snap) = state.hot_world.get_entity(owner_id) else {
+                continue;
+            };
+            if (owner_snap.flags & FLAG_ALIVE) == 0 {
+                continue;
+            }
+            let owner_in_combat = (owner_snap.flags & l2_hot_world_core::FLAG_COMBAT) != 0;
+            let candidate_target = state.sessions.get(&conn_id).and_then(|s| {
+                s.combat.auto_target_id.or(if owner_in_combat {
+                    s.target_id.and_then(|id| u32::try_from(id).ok())
+                } else {
+                    None
+                })
+            });
+            let Some(target_npc_id) = candidate_target else {
+                continue;
+            };
+            if state.npc_world.summons.contains_key(&target_npc_id) {
+                continue;
+            }
+            let Some(target_m_def) = state
+                .npc_world
+                .npcs
+                .get(&target_npc_id)
+                .filter(|n| !n.dead && n.template.is_attackable())
+                .map(|n| n.template.m_def.max(1.0))
+            else {
+                continue;
+            };
+            let Some(tsnap) = state.hot_world.get_entity(target_npc_id) else {
+                continue;
+            };
+            if (tsnap.flags & FLAG_ALIVE) == 0
+                || dist_3d_sq(owner_snap.x, owner_snap.y, owner_snap.z, tsnap.x, tsnap.y, tsnap.z)
+                    > CUBIC_ACTION_RANGE_SQ
+            {
+                continue;
+            }
+            if world_data.zones.is_in_peace_zone(
+                f64::from(tsnap.x),
+                f64::from(tsnap.y),
+                Some(super::f64_to_i32(f64::from(tsnap.z))),
+            ) {
+                continue;
+            }
+            let roll = state.npc_world.rng.next_f64() * 100.0;
+            if roll >= f64::from(chance_pct) {
+                continue;
+            }
+            let spec_roll = state.npc_world.rng.next_f64();
+            let roll_idx = if spec_roll < 1.0 / 3.0 {
+                0
+            } else if spec_roll < 2.0 / 3.0 {
+                1
+            } else {
+                2
+            };
+            let Some(spec) = l2_hot_combat_core::cubic_action_spec(cubic_id, skill_level, roll_idx)
+            else {
+                continue;
+            };
+            let eff_power = if spec.power > 0.0 { spec.power } else { power };
+            broadcast_cubic_skill_cast(
+                state,
+                conn_id,
+                owner_id,
+                target_npc_id,
+                spec.action_skill_id,
+                skill_level,
+                super::f64_to_i32(f64::from(owner_snap.x)),
+                super::f64_to_i32(f64::from(owner_snap.y)),
+                super::f64_to_i32(f64::from(owner_snap.z)),
+                outbound,
+            );
+            match cubic_id {
+                1 | 2 => {
+                    let dmg = super::f64_to_i32(
+                        l2_hot_combat_core::c4_magic_raw_damage(
+                            m_atk.max(1.0),
+                            eff_power,
+                            target_m_def,
+                        )
+                        .max(1.0),
+                    );
+                    let dealt = super::combat::apply_damage_with_stats_flags(
+                        world_data,
+                        store,
+                        state,
+                        owner_id,
+                        target_npc_id,
+                        dmg,
+                        now_ms,
+                        false,
+                        true,
+                        outbound,
+                    );
+                    if cubic_id == 2 && dealt > 0 {
+                        if let Some(osnap) = state
+                            .hot_world
+                            .get_entity(owner_id)
+                            .filter(|s| (s.flags & FLAG_ALIVE) != 0)
+                        {
+                            let old_hp = f64::from(osnap.hp);
+                            let heal = (f64::from(dealt) * 0.8).round();
+                            let new_hp = (old_hp + heal).min(f64::from(osnap.max_hp));
+                            let _ = state.hot_world.set_vitals(
+                                owner_id,
+                                bounded_hp_f32(new_hp, osnap.max_hp),
+                                osnap.max_hp,
+                                osnap.mp,
+                                osnap.max_mp,
+                                osnap.cp,
+                                osnap.max_cp,
+                            );
+                            let su = encode_status_update(
+                                owner_id as i32,
+                                &[0x09, 0x0a],
+                                &[new_hp, f64::from(osnap.max_hp)],
+                            );
+                            queue_send(&mut state.sessions, conn_id, &su, outbound);
+                            let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+                                world_data,
+                                store,
+                                state,
+                                conn_id,
+                                super::items::HpRefreshChange {
+                                    old_hp,
+                                    new_hp,
+                                    send_status_update: false,
+                                },
+                                outbound,
+                            );
+                        }
+                    }
+                }
+                4 | 5 | 6 | 7 | 8 => {
+                    // C4 Poison (4052), Icy Air (4165), Phantom (4053-4055), Binding (4164),
+                    // and Spark (4166) apply resisted debuffs/DoTs without raw instant nukes.
+                    let base_land = if cubic_id == 7 { 80.0 } else { eff_power };
+                    apply_cubic_npc_debuff(
+                        state,
+                        owner_id,
+                        cubic_id,
+                        spec.action_skill_id,
+                        skill_level,
+                        m_atk,
+                        base_land,
+                        spec.buff_duration_ms,
+                        target_npc_id,
+                        now_ms,
+                        outbound,
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4257,6 +5065,9 @@ mod tests {
             summon_item_id_ot: 1458,
             summon_item_consume_steps: 1,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![SkillLevelDef {
                 level: 1,
@@ -4288,6 +5099,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![SkillLevelDef {
                 level: 1,
@@ -5365,6 +6179,16 @@ mod tests {
         // 2. Negative control: pet >= 9 levels above mob gets 0 EXP/SP (`pet.level_penalty`).
         let wolf_exp_mid = wolf_after_far.pet_exp;
         let wolf_sp_mid = wolf_after_far.pet_sp;
+
+        // 1c. Negative control: pet at 2D=0 / dZ=+1700 (3D=1700 > 1500) gets 0 damage share EXP/SP.
+        let dz_mob = insert_test_monster(&mut state, 20005, 15, 100.0, 20.0, 10, px, py, pz + 1700);
+        out.clear();
+        super::super::combat::apply_damage_with_stats(
+            &world_data, &store, &mut state, wolf_id, dz_mob, 100, now_ms + 175, &mut out,
+        );
+        let wolf_after_dz = state.npc_world.summons.get(&wolf_id).unwrap();
+        assert_eq!(wolf_after_dz.pet_exp, wolf_exp_mid, "dZ=1700 pet (3D>1500) gets 0 EXP");
+        assert_eq!(wolf_after_dz.pet_sp, wolf_sp_mid, "dZ=1700 pet (3D>1500) gets 0 SP");
         let low_mob = insert_test_monster(&mut state, 20002, 1, 100.0, 20.0, 10, px + 10, py, pz);
         out.clear();
         super::super::combat::apply_damage_with_stats(
@@ -5415,9 +6239,12 @@ mod tests {
             &store,
             &mut state,
             char_id,
+            mob_id,
             15,
             100.0,
             10.0,
+            0.0,
+            0.0,
             1.0,
             1.0,
             1.0,
@@ -5448,9 +6275,12 @@ mod tests {
                 &store,
                 &mut state,
                 char_id,
+                mob_id,
                 25,
                 100.0,
                 10.0,
+                0.0,
+                0.0,
                 1.0,
                 1.0,
                 1.0,
@@ -6284,6 +7114,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+            summon_activation_time_s: 0,
+            summon_activation_chance: 0,
+            summon_save_cubic_on_exit: false,
             levels: vec![1],
             level_defs: vec![dummy_lv.clone()],
         };
@@ -7681,5 +8514,224 @@ mod tests {
             assert_eq!(ch.items.iter().filter(|i| i.self_id == 6647).map(|i| i.amount).sum::<i64>(), 1);
         }
         let _ = std::fs::remove_file(db_path);
+    }
+
+    #[test]
+    fn cubic_slots_cap_3_evicts_oldest_refreshes_same_and_cleanses() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        // Grant Cubic Mastery (143) Lv 5 -> C4 still caps at 3 slots!
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(143, (5, true));
+        for (sid, cid) in [(10u32, 1u32), (22, 2), (67, 3)] {
+            let def = world_data.skill_def(sid).unwrap();
+            let ld = def.resolve_level_def(1).unwrap();
+            assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def, ld, cid, now_ms, &mut out));
+        }
+        assert_eq!(active_cubic_ids(&state, 1), vec![1, 2, 3]);
+        // Re-summoning Life Cubic (67 -> id 3) refreshes in place without evicting 1 or 2.
+        let def67 = world_data.skill_def(67).unwrap();
+        let ld67 = def67.resolve_level_def(2).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def67, ld67, 3, now_ms + 500, &mut out));
+        assert_eq!(active_cubic_ids(&state, 1), vec![1, 2, 3]);
+        // 4th distinct cubic (Viper 278 -> id 4) evicts oldest (Storm 1).
+        let def278 = world_data.skill_def(278).unwrap();
+        let ld278 = def278.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def278, ld278, 4, now_ms + 1000, &mut out));
+        assert_eq!(active_cubic_ids(&state, 1), vec![2, 3, 4]);
+        // Verify UserInfo (0x04) carries [2, 3, 4].
+        assert!(packets_of(&out).iter().any(|p| p[0] == 0x04));
+        // Save-on-exit cubic (4338 -> id 3) survives logout cleanse (`keep_saved = true`)
+        // but is removed by Olympiad cleanse (`keep_saved = false`).
+        let def4338 = world_data.skill_def(4338).unwrap();
+        let ld4338 = def4338.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def4338, ld4338, 3, now_ms + 1500, &mut out));
+        assert!(clear_cubics_for_char(Some(&store), &mut state, i64::from(player_id), true, now_ms + 2_000));
+        // Restart/logout ALWAYS empties session.cubics so Char B on same conn_id cannot inherit it!
+        assert!(active_cubic_ids(&state, 1).is_empty());
+        // Restoring Char A recovers [3] (even from SQLite after clearing in-memory map).
+        state.npc_world.saved_cubics.clear();
+        let restored = restore_saved_cubics_for_char(&store, &mut state, i64::from(player_id), now_ms + 3_000);
+        assert_eq!(restored.iter().map(|c| c.cubic_id).collect::<Vec<_>>(), vec![3]);
+        state.sessions.get_mut(&1).unwrap().cubics = restored;
+        // Olympiad cleanse clears BOTH active and persisted cubics.
+        assert!(clear_cubics_for_char(Some(&store), &mut state, i64::from(player_id), false, now_ms + 3_500));
+        assert!(active_cubic_ids(&state, 1).is_empty());
+        assert!(restore_saved_cubics_for_char(&store, &mut state, i64::from(player_id), now_ms + 4_000).is_empty());
+    }
+
+    #[test]
+    fn life_cubic_heals_injured_owner_and_skips_full_hp_and_offensive_cubic_drains() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        state.sessions.get_mut(&1).unwrap().known_skills.insert(143, (2, true));
+        let def67 = world_data.skill_def(67).unwrap();
+        let ld67 = def67.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def67, ld67, 3, now_ms, &mut out));
+        // Full HP: Life Cubic never fires.
+        let p_snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(player_id, 1000.0, 1000.0, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        out.clear();
+        tick_cubics(&world_data, &store, &mut state, now_ms + 14_000, &mut out);
+        assert!(!packets_of(&out).iter().any(|p| p[0] == 0x48));
+        // Injured below 30% HP (53% chance): ticks eventually heal owner with skill 4051.
+        let _ = state.hot_world.set_vitals(player_id, 200.0, 1000.0, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        let mut healed = false;
+        for step in 1..=30u64 {
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, now_ms + 14_000 * (step + 1), &mut out);
+            if state.hot_world.get_entity(player_id).unwrap().hp > 200.0 {
+                healed = true;
+                let h48 = packets_of(&out).into_iter().filter(|p| p[0] == 0x48).count();
+                assert_eq!(h48, 1, "Life Cubic must emit exactly 1 MagicSkillUse (0x48), got {h48}");
+                break;
+            }
+        }
+        assert!(healed, "Life Cubic must heal owner below 30% HP within 30 ticks");
+
+        // Offensive Vampiric Cubic (22 -> id 2) damages target NPC and drains HP back to owner.
+        let def22 = world_data.skill_def(22).unwrap();
+        let ld22 = def22.resolve_level_def(1).unwrap();
+        // Move player and target mob outside Talking Island peace zone.
+        let _ = state.hot_world.set_position(player_id, 116_500.0, 145_000.0, -2500.0);
+        let t_vamp = now_ms + 500_000;
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def22, ld22, 2, t_vamp, &mut out));
+        let mob_id = insert_test_monster(
+            &mut state,
+            20001,
+            20,
+            500.0,
+            20.0,
+            10,
+            116_550,
+            145_000,
+            -2500,
+        );
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(mob_id);
+        let _ = state.hot_world.set_vitals(player_id, 400.0, 1000.0, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        let mut drained = false;
+        // Use 100% chance on the test instance's active cubic? No, test real 8% rate with up to 120 ticks via fresh expiry, OR deterministic 100% check:
+        if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 2) {
+            c.expires_at_ms = t_vamp + 10_000_000;
+            c.activation_chance = 100;
+        }
+        for step in 1..=3u64 {
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, t_vamp + 16_000 * step, &mut out);
+            if state.hot_world.get_entity(mob_id).unwrap().hp < 500.0 {
+                drained = state.hot_world.get_entity(player_id).unwrap().hp > 400.0;
+                break;
+            }
+        }
+        assert!(drained, "Vampiric Cubic must damage mob and drain HP to owner");
+    }
+
+    #[test]
+    fn cubic_debuffs_skip_dead_corpse_no_instant_nuke_and_olympiad_prep_skips_life_cubic() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let _ = state.hot_world.set_position(player_id, 116_500.0, 145_000.0, -2500.0);
+        // Viper Cubic (278 -> id 4): NO raw instant HP nuke, only Poison DoT debuff (4052).
+        let def278 = world_data.skill_def(278).unwrap();
+        let ld278 = def278.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def278, ld278, 4, now_ms, &mut out));
+        if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 4) {
+            c.activation_chance = 100;
+            c.m_atk = 10_000.0;
+        }
+        let mob_id = insert_test_monster(&mut state, 20001, 20, 500.0, 20.0, 10, 116_550, 145_000, -2500);
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(mob_id);
+        let mut debuffed = false;
+        for step in 1..=20u64 {
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, now_ms + 21_000 * step, &mut out);
+            if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 4) {
+                c.expires_at_ms = now_ms + 10_000_000;
+            }
+            if state.npc_world.npc_effects.get(&mob_id).is_some_and(|v| v.iter().any(|e| e.id == 4052)) {
+                debuffed = true;
+                assert_eq!(state.hot_world.get_entity(mob_id).unwrap().hp, 500.0, "Viper 4052 must not deal instant nuke damage");
+                assert!(packets_of(&out).iter().any(|p| p[0] == 0x16), "cubic debuff must broadcast updated NpcInfo (0x16)");
+                let h48 = packets_of(&out).into_iter().filter(|p| p[0] == 0x48).count();
+                assert_eq!(h48, 1, "cubic cast must emit exactly one 0x48 packet");
+                break;
+            }
+        }
+        assert!(debuffed, "Viper cubic must land Poison 4052 DoT on living mob");
+
+        // Dead corpse guard: apply_cubic_npc_debuff must never insert effects onto dead NPCs.
+        state.npc_world.npc_effects.remove(&mob_id);
+        if let Some(npc) = state.npc_world.npcs.get_mut(&mob_id) {
+            npc.dead = true;
+        }
+        out.clear();
+        apply_cubic_npc_debuff(&mut state, player_id, 4, 4052, 1, 10_000.0, 100.0, 30_000, mob_id, now_ms + 50_000, &mut out);
+        assert!(state.npc_world.npc_effects.get(&mob_id).is_none_or(Vec::is_empty));
+
+        // Olympiad prep guard blocks Life Cubic (id 3) even when owner is below 30% HP.
+        state.sessions.get_mut(&1).unwrap().cubics.clear();
+        let def67 = world_data.skill_def(67).unwrap();
+        let ld67 = def67.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def67, ld67, 3, now_ms, &mut out));
+        let p_snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(player_id, 100.0, 1000.0, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        state.sim.olympiad.matches.push(super::super::olympiad::OlympiadMatch {
+            id: 1,
+            cycle: 1,
+            fight_type: "non_classed",
+            stadium_idx: 0,
+            char_a_id: i64::from(player_id),
+            char_b_id: 999_999,
+            return_a: (0, 0, 0, 0),
+            return_b: (0, 0, 0, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: now_ms,
+            started_epoch_ms: state.epoch_now_ms(),
+            phase: super::super::olympiad::OlympiadMatchPhase::Prep,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+        });
+        for step in 1..=10u64 {
+            out.clear();
+            tick_cubics(&world_data, &store, &mut state, now_ms + 14_000 * step, &mut out);
+        }
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 100.0, "Life Cubic must not heal during Olympiad prep");
+    }
+
+    #[test]
+    fn vampiric_cubic_scales_with_m_def_and_skips_dead_owner_heal() {
+        let (world_data, store, mut state, player_id) = pet_test_world();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let _ = state.hot_world.set_position(player_id, 116_500.0, 145_000.0, -2500.0);
+        let def22 = world_data.skill_def(22).unwrap();
+        let ld22 = def22.resolve_level_def(1).unwrap();
+        assert!(place_cubic(&world_data, &store, &mut state, 1, i64::from(player_id), def22, ld22, 2, now_ms, &mut out));
+        if let Some(c) = state.sessions.get_mut(&1).unwrap().cubics.iter_mut().find(|c| c.cubic_id == 2) {
+            c.activation_chance = 100;
+        }
+        let low_mdef = insert_test_monster(&mut state, 20001, 20, 5000.0, 10.0, 10, 116_550, 145_000, -2500);
+        let high_mdef = insert_test_monster(&mut state, 20001, 20, 5000.0, 10.0, 10, 116_550, 145_000, -2500);
+        Arc::make_mut(&mut state.npc_world.npcs.get_mut(&low_mdef).unwrap().template).m_def = 100.0;
+        Arc::make_mut(&mut state.npc_world.npcs.get_mut(&high_mdef).unwrap().template).m_def = 1000.0;
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(low_mdef);
+        tick_cubics(&world_data, &store, &mut state, now_ms + 16_000, &mut out);
+        let dmg_low = 5000.0 - state.hot_world.get_entity(low_mdef).unwrap().hp;
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(high_mdef);
+        tick_cubics(&world_data, &store, &mut state, now_ms + 32_000, &mut out);
+        let dmg_high = 5000.0 - state.hot_world.get_entity(high_mdef).unwrap().hp;
+        assert!(dmg_low > dmg_high * 5.0, "Vampiric cubic damage must scale inversely with M.Def (low={dmg_low}, high={dmg_high})");
+        // Dead owner must never be healed by Vampiric cubic tick.
+        let p_snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_vitals(player_id, 0.0, p_snap.max_hp, p_snap.mp, p_snap.max_mp, 0.0, 0.0);
+        let _ = state.hot_world.set_flags(player_id, l2_hot_world_core::FLAG_REAL_PLAYER);
+        let hp_before_dead = state.hot_world.get_entity(low_mdef).unwrap().hp;
+        state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(low_mdef);
+        tick_cubics(&world_data, &store, &mut state, now_ms + 48_000, &mut out);
+        assert_eq!(state.hot_world.get_entity(low_mdef).unwrap().hp, hp_before_dead);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 0.0);
     }
 }
