@@ -135,6 +135,13 @@ fn is_player_auto_attackable_inner(
     };
     let attacker_id = attacker.char_id as u32;
     let target_id = target.char_id as u32;
+    if attacker_id != target_id {
+        if let Some((can_interact, _)) =
+            super::olympiad::check_olympiad_interaction(state, attacker_id, target_id)
+        {
+            return can_interact;
+        }
+    }
     let attacker_pos = state
         .hot_world
         .get_entity(attacker_id)

@@ -2698,6 +2698,7 @@ pub fn decode_validate_location(buf: &[u8]) -> Result<ValidateLocationPacket, De
     })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TeleportToLocationPacket {
     pub target_id: i32,
     pub x: i32,

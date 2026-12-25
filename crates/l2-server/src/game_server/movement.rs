@@ -701,6 +701,7 @@ pub(super) fn start_player_move_to(
     };
     if (snap.flags & FLAG_ALIVE) == 0
         || super::olympiad::is_in_olympiad_prep(state, char_id)
+        || super::olympiad::is_spectator(state, char_id)
     {
         return false;
     }
@@ -927,7 +928,7 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
-        if (snap.flags & FLAG_ALIVE) == 0 {
+        if (snap.flags & FLAG_ALIVE) == 0 || super::olympiad::is_spectator(state, char_id) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -1043,7 +1044,7 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
-        if (snap.flags & FLAG_ALIVE) == 0 {
+        if (snap.flags & FLAG_ALIVE) == 0 || super::olympiad::is_spectator(state, char_id) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -1163,6 +1164,12 @@ impl GameRuntime {
         else {
             return;
         };
+
+        // Olympiad spectators stay pinned at their stadium viewpoint without
+        // mutating position or persisting stadium coordinates into SQLite.
+        if super::olympiad::is_spectator(state, char_id) {
+            return;
+        }
 
         if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
             let fail = encode_action_failed();

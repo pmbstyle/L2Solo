@@ -3,7 +3,7 @@
 //! `WorldSim` inside `WorldState`.
 
 use crate::config::{
-    BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, SevenSignsConfig,
+    BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, OlympiadConfig, RiftConfig, SevenSignsConfig,
     SiegesConfig, ServerConfig, ProgressionConfig,
 };
 use crate::observer::ObserverShared;
@@ -20,6 +20,8 @@ pub struct SimulationConfig {
     pub general: GeneralConfig,
     pub progression: ProgressionConfig,
     pub seven_signs: SevenSignsConfig,
+    pub olympiad: OlympiadConfig,
+    pub rift: RiftConfig,
     pub bot_population: BotPopulationConfig,
     pub clan_simulation: ClanSimulationConfig,
     pub sieges: SiegesConfig,
@@ -73,6 +75,8 @@ impl Default for SimulationConfig {
                 enabled: false,
                 ..SevenSignsConfig::default()
             },
+            olympiad: OlympiadConfig::default(),
+            rift: RiftConfig::default(),
             bot_population: BotPopulationConfig {
                 enabled: false,
                 ..BotPopulationConfig::default()
@@ -104,6 +108,8 @@ impl SimulationConfig {
             general: config.general.clone(),
             progression: config.progression.clone(),
             seven_signs: config.seven_signs.clone(),
+            olympiad: config.olympiad.clone(),
+            rift: config.rift.clone(),
             bot_population: config.bot_population.clone(),
             clan_simulation: config.clan_simulation.clone(),
             sieges: config.sieges.clone(),

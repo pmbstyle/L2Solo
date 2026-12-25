@@ -7859,6 +7859,8 @@ mod tests {
             phase: super::olympiad::OlympiadMatchPhase::Fighting,
             defeated_char_id: None,
             disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
         });
         // Negative: outsider cannot damage participant's summon during Olympiad match.
         assert_eq!(super::combat::apply_damage(&mut state, 888_888, cm_oid, 100, now_ms, &mut out), 0);
@@ -8693,6 +8695,8 @@ mod tests {
             phase: super::super::olympiad::OlympiadMatchPhase::Prep,
             defeated_char_id: None,
             disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
         });
         for step in 1..=10u64 {
             out.clear();

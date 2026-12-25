@@ -383,6 +383,10 @@ fn target_is_valid(
     semantic: &SkillSemantic,
     ctrl: bool,
 ) -> Result<(f64, f64, f64, f64), Option<i32>> {
+    // Olympiad spectators cannot cast self-skills or any targeted skills (incl. Return / Party Return).
+    if super::olympiad::is_spectator(state, i64::from(player_id)) {
+        return Err(None);
+    }
     if target_id == player_id {
         if (semantic.target == "enemy" && semantic.source_target.as_deref() != Some("aura"))
             || (is_corpse_target_kind(&semantic.target) && semantic.target != "corpse_ally")
@@ -4676,7 +4680,7 @@ fn apply_skill_recall(
                 has_session: true,
                 alive,
                 private_store: private_store_type != 0,
-                olympiad: super::olympiad::is_in_active_olympiad_match(state, i64::from(tid)),
+                olympiad: super::olympiad::is_olympiad_locked(state, i64::from(tid)),
                 has_clan_hall: clan_hall_coords.is_some(),
                 has_castle: castle_id > 0,
                 karma: i64::from(karma),
@@ -7075,6 +7079,50 @@ mod tests {
         assert!(
             out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x64))),
             "refused recall must send system message"
+        );
+
+        // Negative control: Olympiad spectator cannot cast self-skills or be recalled (Return / Party Return)
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+        let self_sem = l2_skills_core::skill_rules::resolve_rule(1050, 1, "Return", 1.0, 0.0, false, -1.0);
+        assert_eq!(self_sem.target, "self", "Return (1050) must be self-targeted");
+        assert!(
+            target_is_valid(&state, 1, p1, p1, &self_sem, false).is_ok(),
+            "positive control: non-spectator self skill target must be valid"
+        );
+        state.sim.olympiad.spectators.push(super::olympiad::OlympiadSpectator {
+            char_id: i64::from(p1),
+            match_id: 1,
+            return_pos: (147_472, -55_232, -2_728, 0),
+        });
+        assert_eq!(
+            target_is_valid(&state, 1, p1, p1, &self_sem, false),
+            Err(None),
+            "spectator must be blocked from self-skills"
+        );
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(recall_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        let after_spec = state.hot_world.get_entity(p1).unwrap();
+        assert_eq!(after_spec.x, orig.x, "spectator must not be recalled out of stadium");
+        assert_eq!(after_spec.y, orig.y, "spectator must not be recalled out of stadium");
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x64))),
+            "refused spectator recall must send system message"
+        );
+        // Party Return (1255) targeting spectator must also skip teleporting the spectator.
+        let mut party_spec_recall = recall_cast;
+        party_spec_recall.skill_id = 1255;
+        party_spec_recall.target_is_party = true;
+        party_spec_recall.area_radius = 1000.0;
+        out.clear();
+        apply_skill_recall(&world_data, &store, &mut state, 1, p1, &party_spec_recall, &mut out);
+        let after_party_spec = state.hot_world.get_entity(p1).unwrap();
+        assert_eq!(after_party_spec.x, orig.x, "party recall must not pull spectator out of stadium");
+        assert_eq!(after_party_spec.y, orig.y, "party recall must not pull spectator out of stadium");
+        state.sim.olympiad.spectators.clear();
+        assert!(
+            target_is_valid(&state, 1, p1, p1, &self_sem, false).is_ok(),
+            "cleared spectator must regain self skill validity"
         );
 
         // Positive control: normal Town recall teleports to town_dest

@@ -1079,6 +1079,170 @@ fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Opt
     }
 }
 
+/// Handles `bypass -h admin-give-item <targetName> <selfId> <amount>` (requires open `.admin` panel).
+pub(super) fn handle_bypass_admin_give_item(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(self_id) = parts.get(2).and_then(|s| s.parse::<u32>().ok()).filter(|&id| id > 0) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(amount) = parse_positive_int32(parts.get(3).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let item_name = wire.name.clone();
+    let stackable = wire.stackable;
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let granted = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let held: i64 = ch
+            .items
+            .iter()
+            .filter(|i| i.self_id == self_id)
+            .fold(0i64, |acc, i| acc.saturating_add(i.amount.max(0)));
+        if stackable && held.checked_add(amount).is_none_or(|sum| sum > i64::from(i32::MAX)) {
+            false
+        } else if !stackable && amount != 1 {
+            false
+        } else {
+            st.add_item(
+                target_char_id,
+                AddItemSpec {
+                    self_id,
+                    name: item_name.clone(),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .is_ok()
+        }
+    };
+    if !granted {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        false,
+        false,
+        true,
+        outbound,
+    );
+    let msg = encode_speak(
+        admin_char_id as i32,
+        10,
+        "Admin",
+        &format!("Granted {amount}x {item_name} (#{self_id}) to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
+/// Handles `bypass -h admin-grant-noblesse <targetName>` (requires open `.admin` panel).
+/// Delegates to `olympiad::grant_noblesse_if_eligible` with GM path-quest override.
+pub(super) fn handle_bypass_admin_grant_noblesse(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.level, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_level, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    match super::olympiad::grant_noblesse_if_eligible(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        i64::from(target_level),
+        true,
+        outbound,
+    ) {
+        Ok((true, true)) => {
+            let msg = encode_speak(
+                admin_char_id as i32,
+                10,
+                "Admin",
+                &format!("Granted Noblesse status to {target_real_name}."),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        _ => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
 /// Handles `bypass -h admin-shop <category>` (`AdminShop.js`).
 pub(super) fn handle_bypass_admin_shop(
     runtime: &GameRuntime,

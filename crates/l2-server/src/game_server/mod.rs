@@ -1551,6 +1551,10 @@ impl GameRuntime {
                 .aoi_grid
                 .upsert(entity_id, f64::from(snap.x), f64::from(snap.y));
 
+            if olympiad::is_spectator(&state, char_id) {
+                continue;
+            }
+
             let just_arrived = arrived_set.contains(&entity_id);
             if just_arrived {
                 if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
@@ -1650,6 +1654,7 @@ impl GameRuntime {
         any_moved |= vehicles::tick_vehicles(&self.world_data, &self.store, &mut state, now_ms, dt_sec, &mut outbound);
         let rift_now_ms = state.epoch_now_ms();
         rift::tick_rift(
+            &self.world_data,
             &mut state,
             rift_now_ms,
             self.opts.aoi_radius,

@@ -186,7 +186,7 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
                 && is_alive(state, a_char)
                 && !in_store_mode(state, player_conn)
                 && !has_active_enchant(state, player_conn)
-                && !super::olympiad::is_in_active_olympiad_match(state, a_char)
+                && !super::olympiad::is_olympiad_locked(state, a_char)
                 && in_trade_range(state, a_char, b_char);
         }
         (None, Some(player_conn)) => {
@@ -195,7 +195,7 @@ fn trade_pair_live(state: &WorldState, a_char: i64, b_char: i64) -> bool {
                 && is_alive(state, b_char)
                 && !in_store_mode(state, player_conn)
                 && !has_active_enchant(state, player_conn)
-                && !super::olympiad::is_in_active_olympiad_match(state, b_char)
+                && !super::olympiad::is_olympiad_locked(state, b_char)
                 && in_trade_range(state, b_char, a_char);
         }
         (None, None) => return false,
@@ -526,7 +526,7 @@ impl GameRuntime {
                 || !is_alive(state, requester_char)
                 || in_store_mode(state, conn_id)
                 || has_active_enchant(state, conn_id)
-                || super::olympiad::is_in_active_olympiad_match(state, requester_char)
+                || super::olympiad::is_olympiad_locked(state, requester_char)
                 || !in_trade_range(state, requester_char, target_char)
             {
                 fail(state, outbound);
@@ -574,8 +574,8 @@ impl GameRuntime {
             || in_store_mode(state, target_conn)
             || has_active_enchant(state, conn_id)
             || has_active_enchant(state, target_conn)
-            || super::olympiad::is_in_active_olympiad_match(state, requester_char)
-            || super::olympiad::is_in_active_olympiad_match(state, target_char)
+            || super::olympiad::is_olympiad_locked(state, requester_char)
+            || super::olympiad::is_olympiad_locked(state, target_char)
             || !in_trade_range(state, requester_char, target_char)
         {
             fail(state, outbound);
@@ -864,7 +864,7 @@ impl GameRuntime {
                 || !is_alive(state, char_id)
                 || in_store_mode(state, conn_id)
                 || has_active_enchant(state, conn_id)
-                || super::olympiad::is_in_active_olympiad_match(state, char_id)
+                || super::olympiad::is_olympiad_locked(state, char_id)
                 || !in_trade_range(state, char_id, partner_char)
             {
                 cancel_trade_pair(state, char_id, partner_char, outbound);

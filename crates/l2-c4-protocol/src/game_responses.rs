@@ -751,10 +751,136 @@ pub fn encode_walk_and_run(creature_id: i32, movement: i32) -> Vec<u8> {
     encode_three_d(0x2e, creature_id, movement, 0)
 }
 
+/// C4 `ExOlympiadUserInfo` (`0xfe:0x29`).
+#[allow(clippy::too_many_arguments)]
+pub fn encode_ex_olympiad_user_info(
+    side: u8,
+    object_id: i32,
+    name: &str,
+    class_id: i32,
+    cur_hp: i32,
+    max_hp: i32,
+    cur_cp: i32,
+    max_cp: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 48 + name.len() * 2);
+    w.write_h(0x29)
+        .write_c(side)
+        .write_d(object_id)
+        .write_s(name)
+        .write_d(class_id)
+        .write_d(cur_hp)
+        .write_d(max_hp)
+        .write_d(cur_cp)
+        .write_d(max_cp);
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadSpelledInfo` (`0xfe:0x2a`).
+/// Each effect tuple is `(skill_id, level, duration_seconds)`.
+pub fn encode_ex_olympiad_spelled_info(object_id: i32, effects: &[(i32, i16, i32)]) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 16 + effects.len() * 10);
+    w.write_h(0x2a)
+        .write_d(object_id)
+        .write_d(effects.len() as i32);
+    for &(skill_id, level, duration_secs) in effects {
+        w.write_d(skill_id)
+            .write_h(level)
+            .write_d(duration_secs);
+    }
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadMode` (`0xfe:0x2b`): `0` exit, `1` fighter, `2` non-classed, `3` observer.
+pub fn encode_ex_olympiad_mode(mode: u8) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 8);
+    w.write_h(0x2b).write_c(mode);
+    w.finish(true)
+}
+
+/// C4 `ExOlympiadMatchEnd` (`0xfe:0x2c`).
+pub fn encode_ex_olympiad_match_end() -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xfe, 8);
+    w.write_h(0x2c);
+    w.finish(true)
+}
+
+/// C4 `ObservationMode` (`0xdf`).
+pub fn encode_observation_mode(x: i32, y: i32, z: i32) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0xdf, 40);
+    w.write_d(x)
+        .write_d(y)
+        .write_d(z)
+        .write_c(0x00)
+        .write_d(0xc0)
+        .write_d(0xc0)
+        .write_d(0x00)
+        .write_d(0x00)
+        .write_d(0x00)
+        .write_d(0x00);
+    w.finish(true)
+}
+
+/// C4 `ObservationReturn` (`0xe0`).
+pub fn encode_observation_return(x: i32, y: i32, z: i32) -> Vec<u8> {
+    encode_three_d(0xe0, x, y, z)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::wire::PacketReader;
+
+    #[test]
+    fn encode_olympiad_and_observation_exact_layouts() {
+        let info = encode_ex_olympiad_user_info(1, 42, "HeroA", 88, 1500, 2000, 500, 800);
+        let mut r = PacketReader::new(&info);
+        assert_eq!(r.opcode(), Some(0xfe));
+        assert_eq!(r.read_h().unwrap(), 0x29);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 42);
+        assert_eq!(r.read_s().unwrap(), "HeroA");
+        assert_eq!(r.read_d().unwrap(), 88);
+        assert_eq!(r.read_d().unwrap(), 1500);
+        assert_eq!(r.read_d().unwrap(), 2000);
+        assert_eq!(r.read_d().unwrap(), 500);
+        assert_eq!(r.read_d().unwrap(), 800);
+
+        let spelled = encode_ex_olympiad_spelled_info(42, &[(1204, 2, 120)]);
+        let mut sr = PacketReader::new(&spelled);
+        assert_eq!(sr.opcode(), Some(0xfe));
+        assert_eq!(sr.read_h().unwrap(), 0x2a);
+        assert_eq!(sr.read_d().unwrap(), 42);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 1204);
+        assert_eq!(sr.read_h().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 120);
+
+        let mode = encode_ex_olympiad_mode(3);
+        let mut mr = PacketReader::new(&mode);
+        assert_eq!(mr.opcode(), Some(0xfe));
+        assert_eq!(mr.read_h().unwrap(), 0x2b);
+        assert_eq!(mr.read_c().unwrap(), 3);
+
+        let end = encode_ex_olympiad_match_end();
+        let mut er = PacketReader::new(&end);
+        assert_eq!(er.opcode(), Some(0xfe));
+        assert_eq!(er.read_h().unwrap(), 0x2c);
+
+        let obs = encode_observation_mode(-20814, -21439, -2990);
+        let mut or_ = PacketReader::new(&obs);
+        assert_eq!(or_.opcode(), Some(0xdf));
+        assert_eq!(or_.read_d().unwrap(), -20814);
+        assert_eq!(or_.read_d().unwrap(), -21439);
+        assert_eq!(or_.read_d().unwrap(), -2990);
+
+        let ret = encode_observation_return(147472, -55232, -2728);
+        let mut rr = PacketReader::new(&ret);
+        assert_eq!(rr.opcode(), Some(0xe0));
+        assert_eq!(rr.read_d().unwrap(), 147472);
+        assert_eq!(rr.read_d().unwrap(), -55232);
+        assert_eq!(rr.read_d().unwrap(), -2728);
+    }
 
     #[test]
     fn encode_attack_and_status_update_exact_layouts() {

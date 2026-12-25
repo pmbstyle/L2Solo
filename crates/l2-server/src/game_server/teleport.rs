@@ -1043,7 +1043,7 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         .hot_world
         .get_entity(char_id as u32)
         .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-    if !is_alive || super::olympiad::is_in_active_olympiad_match(state, char_id) {
+    if !is_alive || super::olympiad::is_olympiad_locked(state, char_id) {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
@@ -1549,7 +1549,8 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
         let actor = s.actor.as_ref()?;
         let busy = actor.private_store_type != 0
             || s.active_merchant_trade.is_some()
-            || s.active_enchant_item.is_some();
+            || s.active_enchant_item.is_some()
+            || super::olympiad::is_olympiad_locked(state, actor.char_id);
         Some((actor.head, busy, s.active_npc_talk.clone()))
     }) else {
         return;

@@ -1520,6 +1520,9 @@ pub(super) fn spawn_extra_npc_areas(
     for area in areas {
         let bounds: Arc<[NpcTerritoryBound]> = Arc::from(area.bounds.as_slice());
         for spawn_def in &area.spawns {
+            if l2_world_data::spawn::is_seal_managed_spawn(spawn_def.self_id) {
+                continue;
+            }
             let Some(tmpl) = world_data.npc_templates.get(&spawn_def.self_id) else {
                 continue;
             };
@@ -3474,6 +3477,26 @@ mod tests {
         assert!(
             !st.npc_world.npcs.values().any(|n| n.template.self_id == 8126),
             "synthetic 8126 must not spawn via sync_day_night_spawns"
+        );
+
+        // Extra Seven Signs areas must skip seal-managed Mammon NPCs (8092, 8113, 8126)
+        // while still spawning regular priests (positive control: 8692).
+        let mut nw3 = NpcWorld::new(1);
+        let mut hw3 = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut g3 = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let extra_spawned = spawn_extra_npc_areas(&wd.seven_signs_npcs, &wd, &mut nw3, &mut hw3, &mut g3);
+        assert!(extra_spawned > 0, "regular Seven Signs NPCs must spawn");
+        assert!(
+            wd.seven_signs_npcs.iter().any(|a| a.spawns.iter().any(|s| s.self_id == 8113)),
+            "precondition: seven_signs_npcs must carry 8113 coordinates for dynamic spawning"
+        );
+        assert!(
+            nw3.npcs.values().any(|n| n.template.self_id == 8131),
+            "positive control: Festival Guide 8131 must spawn from seven_signs_npcs"
+        );
+        assert!(
+            !nw3.npcs.values().any(|n| matches!(n.template.self_id, 8092 | 8113 | 8126)),
+            "seal-managed Mammon NPCs (8092, 8113, 8126) must not spawn unconditionally at boot"
         );
         let control_after_sync = st
             .npc_world
