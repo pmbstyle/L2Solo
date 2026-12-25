@@ -101,6 +101,8 @@ pub(super) fn despawn_session_actor(
         session.spiritshot_loaded = false;
         session.blessed_spiritshot_loaded = false;
         session.walking = false;
+        session.mount_npc_id = 0;
+        session.mounted_pet_control_item_id = None;
         session.dwarven_recipes.clear();
         session.common_recipes.clear();
         session.player_approach = None;
@@ -189,6 +191,8 @@ pub(super) fn despawn_session_actor(
     session.spiritshot_loaded = false;
     session.blessed_spiritshot_loaded = false;
     session.walking = false;
+    session.mount_npc_id = 0;
+    session.mounted_pet_control_item_id = None;
     session.dwarven_recipes.clear();
     session.common_recipes.clear();
     session.player_approach = None;

@@ -63,6 +63,7 @@ pub(super) struct NpcCombatState {
     pub combat_active_at_ms: u64,
     pub swing_end_ms: u64,
     pub pending_hit: Option<NpcPendingHit>,
+    pub unreachable_since_ms: Option<u64>,
 }
 
 /// Spoil/Sweeper state recorded on an NPC by a successful Spoil cast
@@ -225,6 +226,8 @@ pub(super) struct NpcWorld {
     pub next_effect_seq: u64,
     pub show_monster_level: bool,
     pub aoi_radius: f64,
+    /// Configured respawn delay (seconds) for slain raid-boss minions while their boss is alive.
+    pub raid_minion_respawn_sec: u32,
     pub rng: CombatRng,
     /// Wall-clock timestamp used to arm the spawn aggro grace for initial
     /// spawns (0 at boot; respawns overwrite it with the respawn time).
@@ -297,6 +300,7 @@ impl NpcWorld {
             next_effect_seq: 0,
             show_monster_level: true,
             aoi_radius: DEFAULT_AOI_RADIUS,
+            raid_minion_respawn_sec: 300,
             rng: CombatRng::new(seed),
             aggro_spawn_at_ms: 0,
             next_aggro_sweep_ms: 0,
@@ -655,7 +659,19 @@ impl NpcWorld {
             if blueprint.respawn_sec == 0 {
                 return None;
             }
-            respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
+            let is_regular_raid_minion = npc_id
+                .and_then(|nid| self.minion_leader_by_npc.get(&nid).copied())
+                .and_then(|lid| self.npcs.get(&lid))
+                .is_some_and(|leader| {
+                    leader.template.raid_boss
+                        && l2_world_data::spawn::grand_boss_respawn_hours(leader.template.self_id)
+                            .is_none()
+                });
+            if is_regular_raid_minion {
+                u64::from(self.raid_minion_respawn_sec.max(1)).saturating_mul(1_000)
+            } else {
+                respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
+            }
         };
         self.respawn_seq = self.respawn_seq.wrapping_add(1);
         let seq = self.respawn_seq;
@@ -2058,6 +2074,187 @@ fn start_npc_walk(
     true
 }
 
+/// Teleports an NPC immediately to `(x, y, z)` and notifies viewers with `TeleportToLocation (0x28)`.
+pub(super) fn teleport_npc_to(
+    state: &mut WorldState,
+    npc_id: u32,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let _ = state.hot_world.stop_movement(npc_id);
+    let _ = state.hot_world.set_position(npc_id, x as f32, y as f32, z as f32);
+    state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+    if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+        npc.head = head;
+    }
+    let tp_pkt = l2_c4_protocol::game_responses::encode_teleport_to_location(
+        npc_id as i32,
+        x,
+        y,
+        z,
+        head,
+    );
+    broadcast_to_npc_viewers(state, npc_id, None, &tp_pkt, outbound);
+}
+
+/// Resets a living raid boss (and its surviving linked minions) back to spawn home
+/// with 100% HP/MP, cleared hate/combat, `TeleportToLocation (0x28)`, and `StatusUpdate (0x0e)`.
+pub(super) fn raid_boss_leash_reset_home(
+    state: &mut WorldState,
+    boss_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((home_x, home_y, home_z, head, max_hp, max_mp)) = state
+        .npc_world
+        .npcs
+        .get(&boss_id)
+        .filter(|n| !n.dead)
+        .map(|n| (n.home_x, n.home_y, n.home_z, n.head, n.template.effective_max_hp().max(1.0) as f32, n.template.max_mp.max(0.0) as f32))
+    else {
+        return;
+    };
+    let reset_one = |state: &mut WorldState, id: u32, x: i32, y: i32, z: i32, h: i32, mhp: f32, mmp: f32, outbound: &mut Vec<OutboundCmd>| {
+        teleport_npc_to(state, id, x, y, z, h, outbound);
+        let _ = state.hot_world.set_vitals(id, mhp, mhp, mmp, mmp, 0.0, 0.0);
+        if let Some(snap) = state.hot_world.get_entity(id) {
+            let _ = state.hot_world.set_flags(id, snap.flags & !FLAG_COMBAT);
+        }
+        state.npc_world.npc_hate.remove(&id);
+        state.npc_world.npc_effects.remove(&id);
+        state.npc_world.npc_last_debuff_at_ms.remove(&id);
+        if let Some(n) = state.npc_world.npcs.get_mut(&id) {
+            n.combat = None;
+            n.state_attack = false;
+            n.state_run = false;
+        }
+        let su_pkt = l2_c4_protocol::game_responses::encode_status_update(
+            id as i32,
+            &[9, 10, 11, 12],
+            &[
+                f64::from(mhp.round()),
+                f64::from(mhp.round()),
+                f64::from(mmp.round()),
+                f64::from(mmp.round()),
+            ],
+        );
+        let stop_stance = l2_c4_protocol::game_responses::encode_auto_attack_stop(id as i32);
+        let walk_pkt = l2_c4_protocol::game_responses::encode_walk_and_run(id as i32, 0);
+        broadcast_to_npc_viewers(state, id, None, &su_pkt, outbound);
+        broadcast_to_npc_viewers(state, id, None, &stop_stance, outbound);
+        broadcast_to_npc_viewers(state, id, None, &walk_pkt, outbound);
+    };
+
+    reset_one(state, boss_id, home_x, home_y, home_z, head, max_hp, max_mp, outbound);
+
+    let minion_ids = state
+        .npc_world
+        .minions_by_leader
+        .get(&boss_id)
+        .cloned()
+        .unwrap_or_default();
+    let count = minion_ids.len().max(1) as f64;
+    for (idx, mid) in minion_ids.into_iter().enumerate() {
+        let Some((m_head, m_max_hp, m_max_mp)) = state
+            .npc_world
+            .npcs
+            .get(&mid)
+            .filter(|n| !n.dead)
+            .map(|n| (n.head, n.template.effective_max_hp().max(1.0) as f32, n.template.max_mp.max(0.0) as f32))
+        else {
+            continue;
+        };
+        let angle = (idx as f64 / count) * std::f64::consts::TAU;
+        let mx = home_x.saturating_add((angle.cos() * 70.0).round() as i32);
+        let my = home_y.saturating_add((angle.sin() * 70.0).round() as i32);
+        reset_one(state, mid, mx, my, home_z, m_head, m_max_hp, m_max_mp, outbound);
+    }
+}
+
+/// Spawns an NPC template (including any linked raid minions) at `(x, y, z)` for GM `.admin`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_admin_npc(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    template_id: u32,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<u32> {
+    let tmpl = world_data.npc_templates.get(&template_id)?;
+    let aggro_radius = world_data
+        .npc_aggro_ranges
+        .get(&template_id)
+        .copied()
+        .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+    let (clan_name, help_radius) = world_data
+        .npc_clans
+        .get(&template_id)
+        .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+        .unwrap_or_else(|| (Arc::from(""), 0.0));
+    let bp = Arc::new(SpawnBlueprint {
+        template: Arc::clone(tmpl),
+        fixed_coord: Some(NpcSpawnCoord {
+            loc_x: x,
+            loc_y: y,
+            loc_z: z,
+            head,
+        }),
+        bounds: Arc::from([]),
+        respawn_sec: 0,
+        bias_sec: 0,
+        period: SpawnPeriod::Always,
+        aggro_radius,
+        clan_name,
+        help_radius,
+        has_spoils: npc_has_spoils(world_data, template_id),
+    });
+    let (npc_id, sx, sy, sz) = spawn_instance_from_blueprint(
+        &mut state.npc_world,
+        &mut state.hot_world,
+        &mut state.aoi_grid,
+        &bp,
+    )?;
+    let aoi_radius = state.npc_world.aoi_radius;
+    let show_monster_level = state.npc_world.show_monster_level;
+    notify_npc_spawned_to_nearby(
+        state,
+        npc_id,
+        f64::from(sx),
+        f64::from(sy),
+        aoi_radius,
+        show_monster_level,
+        outbound,
+    );
+    let minions = spawn_minions_for_leader(
+        npc_id,
+        template_id,
+        sx,
+        sy,
+        sz,
+        SpawnPeriod::Always,
+        &mut state.npc_world,
+        &mut state.hot_world,
+        &mut state.aoi_grid,
+    );
+    for (mid, mx, my) in minions {
+        notify_npc_spawned_to_nearby(
+            state,
+            mid,
+            f64::from(mx),
+            f64::from(my),
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+    }
+    Some(npc_id)
+}
+
 /// Checks if a post-combat living NPC is away from its spawn home and starts a
 /// walk back toward `(home_x, home_y, home_z)` (`npc.ai.wander_return`).
 pub(super) fn npc_return_home_step(
@@ -2078,11 +2275,12 @@ pub(super) fn npc_return_home_step(
     let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
         return false;
     };
+    let is_regular_raid_boss = npc.template.raid_boss
+        && l2_world_data::spawn::grand_boss_respawn_hours(npc.template.self_id).is_none();
     if npc.dead
         || npc.combat.is_some()
         || npc.blueprint.is_none()
-        || npc.template.kind != "Monster"
-        || npc.template.raid_boss
+        || (!is_regular_raid_boss && (npc.template.kind != "Monster" || npc.template.raid_boss))
         || npc.template.walk_spd <= 0
     {
         return false;
@@ -2901,6 +3099,7 @@ mod tests {
             combat_active_at_ms: 0,
             combat_start_at_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
         let mut out = Vec::new();
         sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out);
@@ -2930,6 +3129,7 @@ mod tests {
             combat_active_at_ms: 0,
             combat_start_at_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
         sync_day_night_spawns(&world_data, &mut state, false, 3200.0, true, &mut out);
         assert_eq!(
@@ -3185,6 +3385,7 @@ mod tests {
             combat_active_at_ms: 0,
             swing_end_ms: 0,
             pending_hit: None,
+            unreachable_since_ms: None,
         });
         st.npc_world.last_is_night = Some(false);
         sync_day_night_spawns(&wd, &mut st, true, 3200.0, true, &mut out);

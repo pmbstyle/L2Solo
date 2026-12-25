@@ -1256,6 +1256,7 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
+                mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
             };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
                 build_user_info_and_view_with_context(ch, world_data, &ctx);
@@ -1484,6 +1485,47 @@ fn interrupt_npc_on_effect(
             broadcast_to_npc_viewers(state, npc_id, Some(caster_id), &stop, outbound);
         }
     }
+}
+
+/// Applies a pre-constructed non-resistable effect (e.g. Raid Anti-Strider Slow `4258:1`)
+/// directly to an online player, emitting `AbnormalStatusUpdate` and refreshing stats.
+pub(super) fn apply_direct_effect_to_player(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    effect: ActiveEffect,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
+        return false;
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&target_conn)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&target_conn) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, target_conn, target_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        target_conn,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
 }
 
 /// Applies a skill's abnormal effect to `target_id` (player or NPC/summon).

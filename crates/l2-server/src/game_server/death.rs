@@ -226,6 +226,7 @@ pub(super) fn on_player_died(
     let epoch_ms = state.epoch_now_ms();
     super::fishing::on_player_died(state, conn_id, outbound);
     super::rift::on_player_died(state, char_id);
+    super::summon::force_dismount_if_mounted(state, conn_id, outbound);
 
     // 1. Derive the C4/JS death-penalty context from live state (`arena` uses
     // Giran Arena bounds). Duel, event, festival, PvP-zone, killer-siege-NPC

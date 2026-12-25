@@ -975,6 +975,7 @@ pub(super) fn build_actor_user_info_with_effects(
         siege_relation,
         is_noble,
         is_hero,
+        mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
     };
     Some(super::packets::build_user_info_and_view_with_context(ch, world_data, &ctx))
 }

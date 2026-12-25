@@ -2158,15 +2158,34 @@ fn load_skill_books(path: &Path) -> HashMap<u32, u32> {
 }
 
 fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadError> {
-    let files = [
+    let mut files = vec![
         data_dir.join("Skills").join("Active").join("active.json"),
         data_dir.join("Skills").join("Passive").join("passive.json"),
         data_dir.join("Skills").join("Switch").join("switch.json"),
         data_dir.join("Npcs").join("Skills").join("active.json"),
     ];
-    let mut defs = HashMap::with_capacity(1536);
+    let npc_skills_dir = data_dir.join("Npcs").join("Skills");
+    if npc_skills_dir.is_dir() {
+        let mut template_files: Vec<PathBuf> = fs::read_dir(&npc_skills_dir)
+            .map_err(|err| DataLoadError::Io {
+                path: npc_skills_dir.clone(),
+                message: err.to_string(),
+            })?
+            .filter_map(|entry| entry.ok().map(|e| e.path()))
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.ends_with("_templates.json"))
+            })
+            .collect();
+        template_files.sort();
+        files.extend(template_files);
+    }
+    let mut defs = HashMap::with_capacity(2048);
     for (idx, file_path) in files.iter().enumerate() {
-        if idx == 3 && !file_path.is_file() {
+        if idx >= 3 && !file_path.is_file() {
             continue;
         }
         let root = read_json_file(file_path)?;
@@ -4609,10 +4628,10 @@ fn load_npc_combat_skills(
     skill_defs: &HashMap<u32, SkillDef>,
 ) -> Result<HashMap<u32, Arc<[l2_world_data::NpcCombatSkill]>>, DataLoadError> {
     use l2_world_data::{
-        NpcCombatSkill, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_DAMAGE_EFFECT,
+        NpcCombatSkill, NPC_SKILL_FLAG_BLOW, NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_DAMAGE_EFFECT,
         NPC_SKILL_FLAG_HAS_DOT, NPC_SKILL_FLAG_HAS_EFFECT, NPC_SKILL_FLAG_SPELL, SKILL_CAT_DAMAGE,
-        SKILL_CAT_DEBUFF, SKILL_CAT_HARD_CONTROL, SKILL_CAT_MUTE, SKILL_CAT_ROOT, SKILL_CAT_SLEEP,
-        SKILL_TARGET_ENEMY, SKILL_TARGET_SELF,
+        SKILL_CAT_DEBUFF, SKILL_CAT_HARD_CONTROL, SKILL_CAT_HEAL, SKILL_CAT_MUTE, SKILL_CAT_ROOT,
+        SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY, SKILL_TARGET_FRIENDLY, SKILL_TARGET_SELF,
     };
     let mut per_npc: HashMap<u32, Vec<NpcCombatSkill>> = HashMap::new();
     let mut seen: HashSet<(u32, i32)> = HashSet::new();
@@ -4643,6 +4662,8 @@ fn load_npc_combat_skills(
         }
         let target_kind = if sem.target == "self" {
             SKILL_TARGET_SELF
+        } else if sem.target == "friendly" || sem.target == "clan" {
+            SKILL_TARGET_FRIENDLY
         } else if sem.target == "enemy" || sem.target == "area" || sem.target == "enemy_only" {
             SKILL_TARGET_ENEMY
         } else {
@@ -4664,6 +4685,9 @@ fn load_npc_combat_skills(
         if !effect_name.is_empty() {
             flags |= NPC_SKILL_FLAG_HAS_EFFECT;
         }
+        if sem.skill_type == "blow" {
+            flags |= NPC_SKILL_FLAG_BLOW;
+        }
         if sem.effect_type.as_deref() == Some("buff") {
             flags |= NPC_SKILL_FLAG_BUFF_EFFECT;
         }
@@ -4679,7 +4703,17 @@ fn load_npc_combat_skills(
             "sleep" => SKILL_CAT_SLEEP,
             "root" => SKILL_CAT_ROOT,
             "silence" | "physical_mute" | "magic_mute" | "mute" => SKILL_CAT_MUTE,
-            _ if sem.skill_type == "damage" || sem.skill_type == "drain" => SKILL_CAT_DAMAGE,
+            _ if sem.skill_type == "heal"
+                && (target_kind == SKILL_TARGET_FRIENDLY || target_kind == SKILL_TARGET_SELF) =>
+            {
+                SKILL_CAT_HEAL
+            }
+            _ if sem.skill_type == "damage"
+                || sem.skill_type == "drain"
+                || sem.skill_type == "blow" =>
+            {
+                SKILL_CAT_DAMAGE
+            }
             _ if sem.effect_type.as_deref() == Some("debuff") => SKILL_CAT_DEBUFF,
             _ if target_kind == SKILL_TARGET_SELF && (flags & NPC_SKILL_FLAG_BUFF_EFFECT) != 0 => {
                 SKILL_CAT_DEBUFF
@@ -5802,7 +5836,7 @@ fn load_minion_groups_and_ambient(
             }
         }
     }
-    push_simple_file(&["Npcs", "Minions", "c4_raid_bosses.json"], 360_000, &mut groups)?;
+    push_simple_file(&["Npcs", "Minions", "c4_raid_bosses.json"], 300_000, &mut groups)?;
     push_simple_file(&["Npcs", "Minions", "c4_group_leaders.json"], 120_000, &mut groups)?;
     Ok((groups, ambient))
 }
@@ -6942,5 +6976,26 @@ mod tests {
         assert_eq!(minion_scaled, (minion_raw * 0.75).round().max(1.0));
         assert_eq!(gb_minion_scaled, (gb_minion_raw * 0.75).round().max(1.0));
         assert!((normal_after - normal_raw).abs() < 1e-6, "normal mob must not be scaled");
+    }
+
+    #[test]
+    fn raid_skill_templates_load_blow_strike_and_heal() {
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let skill_defs = load_skill_defs(&data_dir).expect("load_skill_defs");
+        for sid in [4733u32, 4743, 4783] {
+            assert!(skill_defs.contains_key(&sid), "missing raid skill template {sid}");
+        }
+        let bindings = vec![(10358u32, 4733, 2), (10359, 4783, 2), (10376, 4743, 1)];
+        let map = load_npc_combat_skills(&bindings, &skill_defs).expect("load_npc_combat_skills");
+        let guard = map.get(&10358).expect("10358 combat skills");
+        assert_eq!(guard[0].self_id, 4733);
+        assert_eq!(guard[0].category, l2_world_data::SKILL_CAT_DAMAGE);
+        let priest = map.get(&10359).expect("10359 combat skills");
+        assert_eq!(priest[0].self_id, 4783);
+        assert_eq!(priest[0].category, l2_world_data::SKILL_CAT_HEAL);
+        assert_eq!(priest[0].target_kind, l2_world_data::SKILL_TARGET_FRIENDLY);
+        let warrior = map.get(&10376).expect("10376 combat skills");
+        assert_eq!(warrior[0].self_id, 4743);
+        assert_eq!(warrior[0].category, l2_world_data::SKILL_CAT_DAMAGE);
     }
 }

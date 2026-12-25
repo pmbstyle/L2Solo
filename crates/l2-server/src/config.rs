@@ -197,6 +197,9 @@ pub struct GeneralConfig {
     /// `[General] raidBossBalance`: optional 0.75x scaling for raid boss and minion templates
     /// (default `false` preserves raw C4 overlay stats).
     pub raid_boss_balance: bool,
+    /// `[General] raidMinionRespawnSec`: respawn delay (seconds) for slain raid-boss minions
+    /// while their boss stays alive (default `300` seconds = 5 minutes).
+    pub raid_minion_respawn_sec: u32,
     /// `[General] autoLearnSkills`: temporary opt-in shortcut that auto-grants eligible C4
     /// class skills on level-up, class change, and EnterWorld (default `false` = canonical C4).
     pub auto_learn_skills: bool,
@@ -230,6 +233,7 @@ impl Default for GeneralConfig {
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
             raid_boss_balance: false,
+            raid_minion_respawn_sec: 300,
             auto_learn_skills: false,
             auto_class_master: false,
             pet_feed_interval_ms: 10_000,
@@ -985,6 +989,10 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "raidBossBalance") {
         cfg.general.raid_boss_balance = parse_bool("General", "raidBossBalance", v)?;
+    }
+    if let Some(v) = get_opt(ini, "General", "raidMinionRespawnSec") {
+        let secs = parse_u64("General", "raidMinionRespawnSec", v)?;
+        cfg.general.raid_minion_respawn_sec = secs.clamp(1, u64::from(u32::MAX)) as u32;
     }
     if let Some(v) = get_opt(ini, "General", "playerRateDrop") {
         cfg.general.player_rate_drop = parse_nonneg_f64("General", "playerRateDrop", v)?.clamp(0.0, 100.0);
@@ -1950,6 +1958,26 @@ mod native_section_tests {
         std::fs::write(&path, "[General]\nplayerRateDrop = 250\n").unwrap();
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
         assert_eq!(cfg.general.player_rate_drop, 100.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn raid_minion_respawn_sec_defaults_and_clamps() {
+        let dir = std::env::temp_dir().join(format!("l2_cfg_raid_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+        std::fs::write(&path, "[General]\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 300);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 3\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 3);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 0\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

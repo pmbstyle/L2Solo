@@ -1424,6 +1424,7 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
             combat_start_at_ms: now_forced,
             combat_active_at_ms: now_forced,
             swing_end_ms: 0,
+            unreachable_since_ms: None,
             pending_hit: Some(super::npc_world::NpcPendingHit {
                 target_id: w.player_id,
                 hit_at_ms: now_forced + 1_500,

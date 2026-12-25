@@ -269,6 +269,8 @@ pub(super) struct PlayerStatContext<'a> {
     /// C4 Noblesse and active Hero aura flags encoded into UserInfo/CharInfo.
     pub is_noble: bool,
     pub is_hero: bool,
+    /// Mounted NPC template id (`0` = unmounted, `12526..=12528` = Strider, `12621` = Wyvern).
+    pub mount_npc_id: i32,
 }
 
 /// Backwards-compatible wrapper for static callers without active effects.
@@ -328,6 +330,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         siege_relation: 0,
         is_noble: false,
         is_hero: false,
+        mount_npc_id: 0,
     };
     build_user_info_and_view_with_context(ch, world_data, &ctx)
 }
@@ -827,7 +830,13 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
     ints[75] = ch.clan_ally_crest_id; // ally crest id
     ints[76] = clan_relation | ctx.siege_relation; // leader/siege relation flags
-    ints[77] = 0; // mount_type
+    ints[77] = if ctx.mount_npc_id == 12621 {
+        2
+    } else if ctx.mount_npc_id > 0 {
+        1
+    } else {
+        0
+    }; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
     ints[80] = ch.pk;
@@ -840,7 +849,7 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[83] = ch.clan_privileges; // clan privileges
     ints[84] = ch.rec_remain.clamp(0, i16::MAX as i32); // rec_remain
     ints[85] = ch.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[86] = 0; // mount_npc_id
+    ints[86] = ctx.mount_npc_id; // mount_npc_id
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
@@ -910,6 +919,7 @@ pub(super) fn build_user_info_and_view_with_context(
         weight_penalty: additions.weight_penalty,
         is_noble: ctx.is_noble,
         is_hero: ctx.is_hero,
+        mount_npc_id: ctx.mount_npc_id,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
@@ -963,12 +973,18 @@ pub(super) fn build_char_info_packet(
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
-    ints[34] = 0; // mount_type
+    ints[34] = if view.mount_npc_id == 12621 {
+        2
+    } else if view.mount_npc_id > 0 {
+        1
+    } else {
+        0
+    }; // mount_type
     ints[35] = i32::from(view.private_store_type); // private_store_type
     ints[36] = view.abnormal_mask as i32; // abnormal_mask
     ints[37] = 0; // swimming
     ints[38] = view.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[39] = 0; // mount_npc_id
+    ints[39] = view.mount_npc_id; // mount_npc_id
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = view.clan_large_crest_id;
     ints[42] = i32::from(view.is_noble);

@@ -2712,6 +2712,24 @@ pub fn decode_teleport_to_location(buf: &[u8]) -> Result<TeleportToLocationPacke
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RidePacket {
+    pub actor_id: i32,
+    pub mounted: i32,
+    pub ride_type: i32,
+    pub npc_id: i32,
+}
+
+pub fn decode_ride(buf: &[u8]) -> Result<RidePacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x86)?;
+    Ok(RidePacket {
+        actor_id: r.read_d()?,
+        mounted: r.read_d()?,
+        ride_type: r.read_d()?,
+        npc_id: r.read_d()?,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NpcInfoHeader {
     pub object_id: i32,
     pub disp_self_id: u32,
@@ -3560,6 +3578,40 @@ pub fn decode_magic_skill_use(buf: &[u8]) -> Result<MagicSkillUsePacket, DecodeE
 pub fn decode_magic_skill_canceld(buf: &[u8]) -> Result<i32, DecodeError> {
     let mut r = begin_decode(buf, 0x49)?;
     Ok(r.read_d()?)
+}
+
+/// Decoded `MagicSkillLaunched` (`0x76`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MagicSkillLaunchedPacket {
+    pub actor_id: i32,
+    pub skill_id: i32,
+    pub skill_level: i32,
+    pub target_ids: Vec<i32>,
+}
+
+/// Decodes `MagicSkillLaunched` (`0x76`).
+pub fn decode_magic_skill_launched(buf: &[u8]) -> Result<MagicSkillLaunchedPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x76)?;
+    let actor_id = r.read_d()?;
+    let skill_id = r.read_d()?;
+    let skill_level = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(
+        raw_count,
+        "MagicSkillLaunched.target_ids",
+        buf.len().saturating_sub(17),
+        4,
+    )?;
+    let mut target_ids = Vec::with_capacity(count);
+    for _ in 0..count {
+        target_ids.push(r.read_d()?);
+    }
+    Ok(MagicSkillLaunchedPacket {
+        actor_id,
+        skill_id,
+        skill_level,
+        target_ids,
+    })
 }
 
 /// Decoded `DropItem` (`0x0c`).
@@ -4807,5 +4859,45 @@ mod tests {
         assert_eq!(db.adena, 4000);
         assert_eq!(db.items, vec![(404, 1835, 5, 150)]);
         assert!(decode_private_store_list_buy(&ps_buy[..20]).is_err());
+
+        let ride_on = l2_c4_protocol::game_responses::encode_ride(42, true, 12_526);
+        assert_eq!(
+            decode_ride(&ride_on).expect("valid Ride mount 0x86"),
+            RidePacket {
+                actor_id: 42,
+                mounted: 1,
+                ride_type: 1,
+                npc_id: 1_012_526,
+            }
+        );
+        let ride_off = l2_c4_protocol::game_responses::encode_ride(42, false, 0);
+        assert_eq!(
+            decode_ride(&ride_off).expect("valid Ride dismount 0x86"),
+            RidePacket {
+                actor_id: 42,
+                mounted: 0,
+                ride_type: 0,
+                npc_id: 1_000_000,
+            }
+        );
+        assert!(decode_ride(&ride_on[..10]).is_err());
+
+        let msl = l2_c4_protocol::game_responses::encode_magic_skill_launched(77, 4733, 2, &[99]);
+        assert_eq!(
+            decode_magic_skill_launched(&msl).expect("valid MagicSkillLaunched 0x76"),
+            MagicSkillLaunchedPacket {
+                actor_id: 77,
+                skill_id: 4733,
+                skill_level: 2,
+                target_ids: vec![99],
+            }
+        );
+        assert!(decode_magic_skill_launched(&msl[..12]).is_err());
+        let mut neg_cnt = msl.clone();
+        neg_cnt[13..17].copy_from_slice(&(-1i32).to_le_bytes());
+        assert!(decode_magic_skill_launched(&neg_cnt).is_err());
+        let mut huge_cnt = msl;
+        huge_cnt[13..17].copy_from_slice(&999i32.to_le_bytes());
+        assert!(decode_magic_skill_launched(&huge_cnt).is_err());
     }
 }

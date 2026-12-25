@@ -288,6 +288,8 @@ struct PlayerActorView {
     /// C4 Noblesse and active Hero aura flags for UserInfo/CharInfo.
     is_noble: bool,
     is_hero: bool,
+    /// Active mount NPC template id (0 = unmounted, 12526..=12528 = Strider, 12621 = Wyvern).
+    mount_npc_id: i32,
 }
 
 impl PlayerActorView {
@@ -402,6 +404,10 @@ struct ConnSession {
     last_earring_slot: Option<i32>,
     /// C4 walk/run movement mode toggled through `ActionUse` / `WalkAndRun`.
     walking: bool,
+    /// Mounted pet NPC template id (`0` = unmounted, `12526..=12528` = Strider).
+    mount_npc_id: i32,
+    /// Control item id of the currently mounted pet (cleared on dismount/death/logout).
+    mounted_pet_control_item_id: Option<i64>,
     dwarven_recipes: Vec<i32>,
     common_recipes: Vec<i32>,
     player_approach: Option<PlayerApproachState>,
@@ -521,6 +527,8 @@ impl ConnSession {
             last_ring_slot: None,
             last_earring_slot: None,
             walking: false,
+            mount_npc_id: 0,
+            mounted_pet_control_item_id: None,
             dwarven_recipes: Vec::new(),
             common_recipes: Vec::new(),
             player_approach: None,
@@ -1893,6 +1901,7 @@ impl GameServer {
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;
         npc_world.aoi_radius = normalized_opts.aoi_radius;
+        npc_world.raid_minion_respawn_sec = sim_config.general.raid_minion_respawn_sec.max(1);
         let epoch_origin_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)

@@ -1140,7 +1140,7 @@ trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/nu
 trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/null || true; kill -KILL 0 2>/dev/null; exit 131' QUIT
 \"$@\" </dev/null &
 child_pid=$!
-wait \"$child_pid\"
+wait \"$child_pid\" 2>/dev/null
 rc=$?
 kill -KILL \"$wd_pid\" 2>/dev/null || true
 wait \"$wd_pid\" 2>/dev/null || true

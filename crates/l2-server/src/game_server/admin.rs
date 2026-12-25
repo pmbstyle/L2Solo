@@ -637,6 +637,75 @@ fn point_in_polygon(px: f64, py: f64, poly: &[(i32, i32)]) -> bool {
 }
 
 /// Handles `bypass admin-teleport-random` (`AdminTeleportRandom.js`).
+pub(super) fn handle_bypass_admin_spawn(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((px, py, pz, head)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(a.char_id as u32)?;
+            Some((
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                a.head,
+            ))
+        })
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(npc_id) = parts
+        .get(1)
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|&id| id > 0)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let parse_coord = |idx: usize, fallback: i32| -> Option<i32> {
+        match parts.get(idx) {
+            None => Some(fallback),
+            Some(v) => v.trim().parse::<i32>().ok(),
+        }
+    };
+    let (Some(x), Some(y), Some(z)) = (parse_coord(2, px), parse_coord(3, py), parse_coord(4, pz))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !super::coords_within_world_bounds(x, y, z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::npc_world::spawn_admin_npc(
+        &runtime.world_data,
+        state,
+        npc_id,
+        x,
+        y,
+        z,
+        head,
+        outbound,
+    )
+    .is_none()
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
 pub(super) fn handle_bypass_admin_teleport_random(
     runtime: &GameRuntime,
     state: &mut WorldState,
