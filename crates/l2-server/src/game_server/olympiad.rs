@@ -1190,6 +1190,8 @@ fn restore_full_vitals_and_revive(
 }
 
 fn teleport_olympiad_actor(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     char_id: i64,
     dest: (i32, i32, i32, i32),
@@ -1204,23 +1206,45 @@ fn teleport_olympiad_actor(
         .aoi_grid
         .upsert(entity_id, f64::from(dest.0), f64::from(dest.1));
     if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
-        if let Some(session) = state.sessions.get_mut(&conn_id) {
-            if let Some(actor) = session.actor.as_mut() {
-                actor.head = dest.3;
-            }
-            session.target_id = None;
-            session.player_approach = None;
-            session.skill_approach = None;
-            session.pickup_approach = None;
-            session.combat.reset();
-        }
+        let old_ch_doors: Vec<u32> = state
+            .sessions
+            .get_mut(&conn_id)
+            .map(|session| {
+                if let Some(actor) = session.actor.as_mut() {
+                    actor.head = dest.3;
+                }
+                session.target_id = None;
+                session.player_approach = None;
+                session.skill_approach = None;
+                session.pickup_approach = None;
+                session.combat.reset();
+                session.known_ch_doors.drain().collect()
+            })
+            .unwrap_or_default();
         let pkt = encode_teleport_to_location(entity_id as i32, dest.0, dest.1, dest.2, dest.3);
         broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+        for door_id in old_ch_doors {
+            let del_door = super::encode_delete_ob(door_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+        }
+        let wall_now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
+        super::movement::sync_environmental_zones(
+            world_data,
+            store,
+            state,
+            conn_id,
+            dest.0,
+            dest.1,
+            dest.2,
+            wall_now_ms,
+            outbound,
+        );
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn start_match(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     fight_type: &'static str,
@@ -1266,8 +1290,8 @@ fn start_match(
     });
     restore_full_vitals_and_revive(state, char_a_id, outbound);
     restore_full_vitals_and_revive(state, char_b_id, outbound);
-    teleport_olympiad_actor(state, char_a_id, (ax, ay, az, 0), outbound);
-    teleport_olympiad_actor(state, char_b_id, (bx, by, bz, 32768), outbound);
+    teleport_olympiad_actor(world_data, store, state, char_a_id, (ax, ay, az, 0), outbound);
+    teleport_olympiad_actor(world_data, store, state, char_b_id, (bx, by, bz, 32768), outbound);
     refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
     let notice = format!(
         "Olympiad match begins! You have {OLYMPIAD_PREP_SECONDS} seconds to prepare."
@@ -1281,6 +1305,7 @@ fn start_match(
 }
 
 fn settle_and_return_matches(
+    world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     finished: Vec<(OlympiadMatch, Option<i64>, &'static str)>,
@@ -1328,7 +1353,7 @@ fn settle_and_return_matches(
         for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
             if state.char_to_conn.contains_key(&cid) {
                 restore_full_vitals_and_revive(state, cid, outbound);
-                teleport_olympiad_actor(state, cid, ret, outbound);
+                teleport_olympiad_actor(world_data, store, state, cid, ret, outbound);
                 teleported = true;
                 if let Some(&conn_id) = state.char_to_conn.get(&cid) {
                     send_system_text(state, conn_id, &summary, outbound);
@@ -1422,6 +1447,7 @@ pub(super) fn tick_olympiad(
         while let Some(stadium_idx) = first_free_stadium(&state.sim.olympiad.matches) {
             if let Some((a, b)) = pop_classed_pair(&mut state.sim.olympiad.classed_queue) {
                 start_match(
+                    world_data,
                     store,
                     state,
                     "classed",
@@ -1437,6 +1463,7 @@ pub(super) fn tick_olympiad(
                 let a = state.sim.olympiad.non_classed_queue.remove(0);
                 let b = state.sim.olympiad.non_classed_queue.remove(0);
                 start_match(
+                    world_data,
                     store,
                     state,
                     "non_classed",
@@ -1508,6 +1535,7 @@ pub(super) fn tick_olympiad(
     }
 
     settle_and_return_matches(
+        world_data,
         store,
         state,
         finished,
@@ -1551,6 +1579,7 @@ pub(super) fn settle_olympiad_cycle(
             })
             .collect();
         settle_and_return_matches(
+            world_data,
             store,
             state,
             concluding,
@@ -2777,5 +2806,66 @@ mod tests {
         let st = runtime.store.lock().unwrap();
         let hr = st.hero_by_char(h1).unwrap().expect("still hero in standby");
         assert!(hr.stand_by && !hr.abilities_active && hr.weapon_item_id.is_none());
+    }
+
+    #[test]
+    fn teleport_olympiad_actor_drains_ch_doors_and_syncs_env_zones() {
+        let (_tmp, runtime, _, _) = test_runtime("env_sync");
+        let mut wd = LoadedWorldData::minimal_builtin();
+        wd.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 1,
+            name: "test_oly_mt".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -2000,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: 147_000, y: -56_000 },
+                    l2_world_data::zones::ZonePoint { x: 148_000, y: -56_000 },
+                    l2_world_data::zones::ZonePoint { x: 148_000, y: -54_000 },
+                    l2_world_data::zones::ZonePoint { x: 147_000, y: -54_000 },
+                ],
+            ),
+            affected_race: None,
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 114,
+            leave_msg_id: 115,
+        });
+        let wd = Arc::new(wd);
+        runtime.store.lock().unwrap().set_world_data(Arc::clone(&wd));
+        let mut state = runtime.state.lock().unwrap();
+        let a = seed_player(
+            &runtime, &mut state, 1, "headless_1", "OlyEnvA", 76, 88, 147_472.0, -55_232.0, -2_728.0,
+        );
+        let door_oid = 600_044u32;
+        state.sessions.get_mut(&1).unwrap().known_ch_doors.insert(door_oid);
+        let now_ms = l2_sim_clock::SimClock::now_ms(&state.wall_clock);
+        let mut out = Vec::new();
+        super::super::movement::sync_environmental_zones(
+            &wd, &runtime.store, &mut state, 1, 147_472, -55_232, -2_728, now_ms, &mut out,
+        );
+        assert_eq!(state.sessions[&1].env_mother_tree, Some((1, 2.0, 1.0, 115)));
+        state.sessions.get_mut(&1).unwrap().env_swamp_move_mul = 0.5;
+
+        // Teleport into Olympiad stadium: clears CH doors, Mother Tree, and swamp slow.
+        out.clear();
+        let (ax, ay, az, _, _, _) = OLYMPIAD_STADIUMS[0];
+        teleport_olympiad_actor(&wd, &runtime.store, &mut state, a, (ax, ay, az, 0), &mut out);
+        assert!(state.sessions[&1].known_ch_doors.is_empty(), "known_ch_doors must drain on Olympiad teleport");
+        assert!(state.sessions[&1].env_mother_tree.is_none(), "env_mother_tree must clear entering stadium");
+        assert_eq!(state.sessions[&1].env_swamp_move_mul, 1.0, "env_swamp_move_mul must clear entering stadium");
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32))),
+            "expected DeleteObject (0x12) for drained CH door"
+        );
+
+        // Return to Mother Tree town: re-syncs Mother Tree and emits SystemMessage 114.
+        out.clear();
+        teleport_olympiad_actor(&wd, &runtime.store, &mut state, a, (147_472, -55_232, -2_728, 0), &mut out);
+        assert_eq!(state.sessions[&1].env_mother_tree, Some((1, 2.0, 1.0, 115)));
+        assert!(
+            out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114))),
+            "expected SystemMessage 114 on return to Mother Tree"
+        );
     }
 }

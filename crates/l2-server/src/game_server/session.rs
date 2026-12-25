@@ -89,6 +89,7 @@ pub(super) fn despawn_session_actor(
         session.known_bots.clear();
         session.known_npcs.clear();
         session.known_doors.clear();
+        session.known_ch_doors.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
         session.skill_reuse_until.clear();
@@ -121,6 +122,10 @@ pub(super) fn despawn_session_actor(
         session.in_water = false;
         session.drown_at_ms = None;
         session.next_drown_tick_ms = None;
+        session.env_swamp_move_mul = 1.0;
+        session.env_mother_tree = None;
+        session.env_damage_next_ms.clear();
+        session.env_poison_next_ms.clear();
         session.pvp_flag_started_ms = 0;
         session.pvp_flag_until_ms = 0;
         session.pvp_flag_wire = 0;
@@ -163,11 +168,16 @@ pub(super) fn despawn_session_actor(
     session.in_water = false;
     session.drown_at_ms = None;
     session.next_drown_tick_ms = None;
+    session.env_swamp_move_mul = 1.0;
+    session.env_mother_tree = None;
+    session.env_damage_next_ms.clear();
+    session.env_poison_next_ms.clear();
     session.pvp_flag_started_ms = 0;
     session.pvp_flag_until_ms = 0;
     session.pvp_flag_wire = 0;
     session.known_npcs.clear();
     session.known_doors.clear();
+    session.known_ch_doors.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
     session.skill_reuse_until.clear();

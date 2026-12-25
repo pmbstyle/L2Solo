@@ -1172,7 +1172,12 @@ pub(super) fn refresh_player_after_effect_change(
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = compute_modifiers(&s.effects, now_ms);
+        let mut mods = compute_modifiers(&s.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            s.env_swamp_move_mul,
+            s.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = compute_abnormal_mask(&s.effects, now_ms);
         let abn = build_abnormal_status_update_packet(&s.effects, now_ms);
         let sb = build_short_buff_status_update_packet(&s.effects, now_ms);

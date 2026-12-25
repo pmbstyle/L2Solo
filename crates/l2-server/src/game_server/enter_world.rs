@@ -531,6 +531,17 @@ impl GameRuntime {
                 now_ms,
                 outbound,
             );
+            super::movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                ch.loc_x,
+                ch.loc_y,
+                ch.loc_z,
+                now_ms,
+                outbound,
+            );
         }
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
         // Notify online friends that this character entered the world.

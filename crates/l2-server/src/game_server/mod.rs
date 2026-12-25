@@ -381,6 +381,7 @@ struct ConnSession {
     known_bots: HashSet<i64>,
     known_npcs: HashSet<u32>,
     known_doors: HashSet<u32>,
+    known_ch_doors: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
     /// Last `MacroList` revision sent on this connection (increments per send).
@@ -431,6 +432,14 @@ struct ConnSession {
     drown_at_ms: Option<u64>,
     /// Wall-clock deadline for the next 1 Hz drowning damage tick.
     next_drown_tick_ms: Option<u64>,
+    /// Active C4 swamp zone movement multiplier (`1.0` outside swamps).
+    env_swamp_move_mul: f64,
+    /// Active C4 Mother Tree / healing sanctuary zone `(zone_id, hp_bonus, mp_bonus, leave_msg_id)`.
+    env_mother_tree: Option<(u32, f64, f64, i32)>,
+    /// Next tick deadline (`now_ms`) per active C4 damage zone ID.
+    env_damage_next_ms: HashMap<u32, u64>,
+    /// Next trigger deadline (`now_ms`) per active C4 poison/effect zone ID.
+    env_poison_next_ms: HashMap<u32, u64>,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -500,6 +509,7 @@ impl ConnSession {
             known_bots: HashSet::new(),
             known_npcs: HashSet::new(),
             known_doors: HashSet::new(),
+            known_ch_doors: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
             macro_revision: 0,
@@ -529,6 +539,10 @@ impl ConnSession {
             in_water: false,
             drown_at_ms: None,
             next_drown_tick_ms: None,
+            env_swamp_move_mul: 1.0,
+            env_mother_tree: None,
+            env_damage_next_ms: HashMap::new(),
+            env_poison_next_ms: HashMap::new(),
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -1535,8 +1549,26 @@ impl GameRuntime {
                 now_ms,
                 &mut outbound,
             );
+            movement::sync_environmental_zones(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                conn_id,
+                ix,
+                iy,
+                iz,
+                now_ms,
+                &mut outbound,
+            );
         }
         movement::tick_drowning(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        movement::tick_environmental_zones(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            &mut outbound,
+        );
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         let t_combat = Instant::now();
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
@@ -1971,6 +2003,7 @@ impl GameServer {
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
         bots::set_geodata_cache(&mut sim.living, geodata.shared_cache());
         siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
+        clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {

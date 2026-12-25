@@ -631,8 +631,9 @@ impl GameRuntime {
     /// the reference server ignores them, so this is an explicit no-op.
     pub(super) fn on_extended_other(&self) {}
 
-    /// Handles `UserCommand` (`0xaa`): C4 clan-war list commands `88/89/90` answer
-    /// with the system line; other commands are ignored like the reference handler.
+    /// Handles `UserCommand` (`0xaa`): C4 `/unstuck` (`52`) starts recall skill
+    /// `2099` (`Escape: 5 minutes`), clan-war list commands `88/89/90` answer
+    /// with the system line; other commands are ignored.
     pub(super) fn on_user_command(
         &self,
         state: &mut WorldState,
@@ -640,6 +641,22 @@ impl GameRuntime {
         command: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        if command == 52 {
+            let started = super::skills::start_recall_cast(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                2099,
+                1,
+                || true,
+                outbound,
+            );
+            if !started {
+                send_action_failed_in_world(state, conn_id, outbound);
+            }
+            return;
+        }
         if !matches!(command, 88..=90) {
             return;
         }

@@ -3,7 +3,8 @@
 //!
 //! All pure decision logic lives in `l2_clan_core::clan_hall`.
 
-use l2_c4_protocol::game_responses::encode_action_failed;
+use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_delete_ob};
 use l2_clan_core::clan_hall::{
     clan_hall_auction_end, clan_hall_auto_sale_triggered, clan_hall_bid_allowed,
     clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_deposit_outcome,
@@ -23,12 +24,189 @@ use super::npc_dialog::send_npc_html;
 use super::*;
 
 pub(super) const AUCTIONEER_NPC_ID: u32 = 7767;
+const INITIAL_CLAN_HALL_DOOR_OBJECT_ID: u32 = 600_000;
+const MAX_CLAN_HALL_DOOR_OBJECT_ID: u32 = 699_999;
+const INITIAL_WORLD_DOOR_OBJECT_ID: u32 = 700_000;
+const MAX_WORLD_DOOR_OBJECT_ID: u32 = 799_999;
 const DAY_SEC: i64 = 86_400;
 const WEEK_SEC: i64 = 604_800;
 const CH_TICK_INTERVAL_MS: i64 = 60_000;
 const AUCTION_LIST_PAGE_SIZE: usize = 10;
 const MIN_AUCTION_DAYS: i64 = 1;
 const MAX_AUCTION_DAYS: i64 = 30;
+
+/// Live runtime state for a C4 clan hall or non-castle world door.
+#[derive(Clone, Debug)]
+pub(super) struct ClanHallDoorState {
+    pub object_id: u32,
+    pub door_id: u32,
+    pub hall_id: Option<i64>,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub max_hp: i64,
+    pub open: bool,
+}
+
+/// Populates `npc_world.clan_hall_doors` from `world_data.clan_hall_doors`
+/// (`600_000..=699_999`) and `world_data.world_doors` (`700_000..=799_999`),
+/// initializing clan hall doors from the persisted `clan_halls` rows.
+pub(super) fn hydrate_clan_hall_doors(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    npc_world: &mut NpcWorld,
+) {
+    let open_by_hall: HashMap<i64, bool> = store
+        .lock()
+        .map(|st| {
+            st.fetch_clan_halls()
+                .into_iter()
+                .map(|r| (r.hall_id, r.door_open))
+                .collect()
+        })
+        .unwrap_or_default();
+    npc_world.clan_hall_doors.clear();
+    let mut next_oid = INITIAL_CLAN_HALL_DOOR_OBJECT_ID;
+    for def in &world_data.clan_hall_doors {
+        if next_oid > MAX_CLAN_HALL_DOOR_OBJECT_ID {
+            eprintln!("clan_hall_doors: object ID pool exhausted at {next_oid}");
+            break;
+        }
+        let oid = next_oid;
+        next_oid = next_oid.saturating_add(1);
+        let open = open_by_hall.get(&def.hall_id).copied().unwrap_or(false);
+        npc_world.clan_hall_doors.insert(
+            oid,
+            ClanHallDoorState {
+                object_id: oid,
+                door_id: def.id,
+                hall_id: Some(def.hall_id),
+                x: f64::from(def.loc_x),
+                y: f64::from(def.loc_y),
+                z: f64::from(def.loc_z),
+                max_hp: def.max_hp,
+                open,
+            },
+        );
+    }
+    let mut next_world_oid = INITIAL_WORLD_DOOR_OBJECT_ID;
+    for def in &world_data.world_doors {
+        if next_world_oid > MAX_WORLD_DOOR_OBJECT_ID {
+            eprintln!("world_doors: object ID pool exhausted at {next_world_oid}");
+            break;
+        }
+        let oid = next_world_oid;
+        next_world_oid = next_world_oid.saturating_add(1);
+        npc_world.clan_hall_doors.insert(
+            oid,
+            ClanHallDoorState {
+                object_id: oid,
+                door_id: def.id,
+                hall_id: None,
+                x: f64::from(def.loc_x),
+                y: f64::from(def.loc_y),
+                z: f64::from(def.loc_z),
+                max_hp: def.max_hp,
+                open: def.open_by_default,
+            },
+        );
+    }
+}
+
+/// Syncs clan hall doors into/out of a player's AOI via `DoorInfo` (`0x4c`)
+/// and `DeleteObject` (`0x12`), kept separate from siege castle doors.
+pub(super) fn sync_clan_hall_door_aoi(
+    state: &mut WorldState,
+    conn_id: u64,
+    px: f64,
+    py: f64,
+    pz: f64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.npc_world.clan_hall_doors.is_empty() {
+        return;
+    }
+    let radius_sq = aoi_radius * aoi_radius;
+    let mut arrived = Vec::new();
+    let mut departed = Vec::new();
+    let Some(session) = state.sessions.get(&conn_id) else {
+        return;
+    };
+    for door in state.npc_world.clan_hall_doors.values() {
+        let dx = door.x - px;
+        let dy = door.y - py;
+        let dz = (door.z - pz).abs();
+        let in_range = dx * dx + dy * dy <= radius_sq && dz <= 1200.0;
+        let known = session.known_ch_doors.contains(&door.object_id);
+        if in_range && !known {
+            arrived.push(door.clone());
+        } else if !in_range && known {
+            departed.push(door.object_id);
+        }
+    }
+    for door in arrived {
+        let max_hp = door.max_hp.clamp(0, i64::from(i32::MAX)) as i32;
+        let pkt = encode_door_info(
+            door.object_id as i32,
+            door.door_id as i32,
+            true,
+            door.open,
+            max_hp,
+            max_hp,
+        );
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_ch_doors.insert(door.object_id);
+        }
+    }
+    for oid in departed {
+        let del = encode_delete_ob(oid as i32);
+        queue_send(&mut state.sessions, conn_id, &del, outbound);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_ch_doors.remove(&oid);
+        }
+    }
+}
+
+fn broadcast_clan_hall_door_status(
+    state: &mut WorldState,
+    hall_id: i64,
+    open: bool,
+    extra_conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let mut packets = Vec::new();
+    for door in state.npc_world.clan_hall_doors.values_mut() {
+        if door.hall_id != Some(hall_id) {
+            continue;
+        }
+        door.open = open;
+        let max_hp = door.max_hp.clamp(0, i64::from(i32::MAX)) as i32;
+        let pkt = encode_door_status_update(
+            door.object_id as i32,
+            open,
+            0,
+            false,
+            door.door_id as i32,
+            max_hp,
+            max_hp,
+        );
+        packets.push((door.object_id, pkt));
+    }
+    for (oid, pkt) in packets {
+        for (&cid, session) in state.sessions.iter_mut() {
+            if session.phase != ConnPhase::InWorld {
+                continue;
+            }
+            if session.known_ch_doors.contains(&oid) || cid == extra_conn_id {
+                if let Some(framed) = session.frame_outbound(&pkt) {
+                    outbound.push(OutboundCmd::Send(cid, framed));
+                }
+            }
+        }
+    }
+}
 
 fn hall_def<'a>(world_data: &'a LoadedWorldData, hall_id: i64) -> Option<&'a ClanHallDef> {
     world_data.clan_halls.iter().find(|h| h.id == hall_id)
@@ -1061,12 +1239,15 @@ pub(super) fn toggle_door(
         }
     };
     match result {
-        Ok(open) => ch_html(
-            state,
-            conn_id,
-            &format!("Clan hall door is now {}.", if open { "open" } else { "closed" }),
-            outbound,
-        ),
+        Ok(open) => {
+            broadcast_clan_hall_door_status(state, hall_id, open, conn_id, outbound);
+            ch_html(
+                state,
+                conn_id,
+                &format!("Clan hall door is now {}.", if open { "open" } else { "closed" }),
+                outbound,
+            );
+        }
         Err(msg) => ch_fail(state, conn_id, msg, outbound),
     }
 }
@@ -2186,5 +2367,101 @@ mod tests {
             })
             .collect();
         assert_eq!(user_infos.len(), 1, "must emit exactly one post-revive UserInfo (no premature hp=0 UserInfo)");
+    }
+
+    #[test]
+    fn clan_hall_door_aoi_emits_0x4c_and_owner_toggle_emits_0x4d() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("clan_hall_doors");
+        let def = runtime
+            .world_data
+            .clan_halls
+            .iter()
+            .find(|h| h.id == 44)
+            .expect("Giran hall 44 present")
+            .clone();
+        let manager_npc_id = def.manager_ids[0];
+        let mut state = runtime.state.lock().unwrap();
+        let mgr_oid = 900_444u32;
+        spawn_talk_npc(&runtime, &mut state, mgr_oid, manager_npc_id);
+        hydrate_clan_hall_doors(&runtime.world_data, &runtime.store, &mut state.npc_world);
+        assert!(!state.npc_world.clan_hall_doors.is_empty());
+
+        let owner_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless-ch-own",
+            "HeadlessChOwn",
+            50,
+        );
+        let non_owner_id = super::super::clan::tests::spawn_clan_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless-ch-no",
+            "HeadlessChNo",
+            50,
+        );
+        let owner_clan = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("DoorClan", owner_id).unwrap();
+            st.set_clan_level(clan.id, 3).unwrap();
+            let mut row = ensure_hall_row(&mut st, &def).unwrap();
+            row.owner_clan_id = clan.id;
+            row.state = 0;
+            row.door_open = false;
+            st.upsert_clan_hall(&row).unwrap();
+            clan.id
+        };
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = owner_clan;
+        }
+        let _ = non_owner_id;
+        set_talk(&mut state, 1, mgr_oid, manager_npc_id);
+        set_talk(&mut state, 2, mgr_oid, manager_npc_id);
+
+        // AOI enter emits DoorInfo (0x4c) for Giran CH door 22220012.
+        let mut mgr_out = Vec::new();
+        sync_clan_hall_door_aoi(&mut state, 1, 83_618.0, 145_382.0, -3_360.0, 3200.0, &mut mgr_out);
+        let saw_door_info = mgr_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 11 => {
+                raw[2] == 0x4c && i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]) == 22_220_012
+            }
+            _ => false,
+        });
+        assert!(saw_door_info, "expected DoorInfo 0x4c for Giran CH door 22220012");
+
+        // Non-owner toggle must NOT emit DoorStatusUpdate (0x4d).
+        let mut deny_out = Vec::new();
+        toggle_door(&runtime, &mut state, 2, def.id, &mut deny_out);
+        assert!(
+            !deny_out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, raw) if raw.len() >= 3 && raw[2] == 0x4d)),
+            "non-owner toggle must not emit 0x4d"
+        );
+
+        // Owner toggle emits DoorStatusUpdate (0x4d) open=true (wire 0), then open=false (wire 1).
+        let mut open_out = Vec::new();
+        toggle_door(&runtime, &mut state, 1, def.id, &mut open_out);
+        let saw_open = open_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 && raw[2] == 0x4d => {
+                let open_wire = i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]);
+                let door_id = i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]);
+                door_id == 22_220_012 && open_wire == 0
+            }
+            _ => false,
+        });
+        assert!(saw_open, "owner toggle must emit 0x4d open (wire 0) for 22220012");
+
+        let mut close_out = Vec::new();
+        toggle_door(&runtime, &mut state, 1, def.id, &mut close_out);
+        let saw_closed = close_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 && raw[2] == 0x4d => {
+                let open_wire = i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]);
+                let door_id = i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]);
+                door_id == 22_220_012 && open_wire == 1
+            }
+            _ => false,
+        });
+        assert!(saw_closed, "second owner toggle must emit 0x4d closed (wire 1) for 22220012");
     }
 }

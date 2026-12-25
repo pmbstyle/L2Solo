@@ -1649,6 +1649,12 @@ impl GameRuntime {
                     now_ms,
                 )
             {
+                let _ = state.hot_world.set_regen(
+                    entity_id,
+                    view.hp_regen_per_s as f32,
+                    view.mp_regen_per_s as f32,
+                    view.cp_regen_per_s as f32,
+                );
                 queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.actor = Some(view);
@@ -1665,10 +1671,32 @@ impl GameRuntime {
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
 
+        let old_ch_doors: Vec<u32> = state
+            .sessions
+            .get_mut(&conn_id)
+            .map(|s| s.known_ch_doors.drain().collect())
+            .unwrap_or_default();
+        for door_id in old_ch_doors {
+            let del_door = encode_delete_ob(door_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+        }
+
         refresh_all_aoi(
             state,
             self.opts.aoi_radius,
             self.opts.show_monster_level,
+            outbound,
+        );
+        let now_ms = state.wall_clock.now_ms();
+        super::movement::sync_environmental_zones(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            dest_x,
+            dest_y,
+            dest_z,
+            now_ms,
             outbound,
         );
     }

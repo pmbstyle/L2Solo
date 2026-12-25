@@ -271,6 +271,7 @@ pub(super) fn refresh_all_aoi(
         }
 
         super::siege::sync_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
+        super::clan_hall::sync_clan_hall_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
     }
 }
 

@@ -252,6 +252,8 @@ pub(super) struct NpcWorld {
     pub npc_last_debuff_at_ms: HashMap<u32, u64>,
     /// Live castle siege structures (doors, towers, HQ flags, holy artifacts, guards).
     pub siege_runtime: super::siege::SiegeRuntimeState,
+    /// Live clan hall doors keyed by runtime object ID (`600_000..=699_999`).
+    pub clan_hall_doors: HashMap<u32, super::clan_hall::ClanHallDoorState>,
     /// Last observed game day/night flag for dynamic Day/Night spawn switching.
     pub last_is_night: Option<bool>,
     /// Grand Boss template IDs currently on persisted respawn cooldown at startup.
@@ -307,6 +309,7 @@ impl NpcWorld {
             npc_skill_cooldowns: HashMap::new(),
             npc_last_debuff_at_ms: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
+            clan_hall_doors: HashMap::new(),
             last_is_night: None,
             suppressed_boss_spawns: HashSet::new(),
             respawned_boss_ids: Vec::new(),

@@ -915,10 +915,18 @@ fn apply_damage_to_player(
                 session.drown_at_ms = None;
                 session.next_drown_tick_ms = None;
             }
+            let had_env_mods = (session.env_swamp_move_mul - 1.0).abs() > 1e-6
+                || session.env_mother_tree.is_some();
+            session.env_swamp_move_mul = 1.0;
+            session.env_mother_tree = None;
+            session.env_damage_next_ms.clear();
+            session.env_poison_next_ms.clear();
             if super::effects::clear_effects_preserving_henna(&mut session.effects) {
                 session.next_effect_expiry_ms = None;
                 session.pending_death_effect_recompute = true;
                 had_effects = true;
+            } else if had_env_mods {
+                session.pending_death_effect_recompute = true;
             }
         }
         if was_in_water {

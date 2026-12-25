@@ -932,7 +932,12 @@ pub(super) fn build_actor_user_info_with_effects(
         .known_skills
         .get(&EXPAND_INVENTORY_SKILL_ID)
         .map_or(0, |&(lv, _)| lv);
-    let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+    let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
+    super::movement::apply_env_zone_mods(
+        &mut mods,
+        session.env_swamp_move_mul,
+        session.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+    );
     let abnormal_mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
     let pvp_flag = super::pvp::session_pvp_flag_wire(session, now_ms);
     let moving = state
