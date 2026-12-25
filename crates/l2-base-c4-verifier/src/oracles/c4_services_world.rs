@@ -25,7 +25,8 @@ use serde_json::Value;
 
 use crate::oracles::parity_helpers::{
     admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy, admin_teleport_and_appear,
-    fail_ev, fail_msg, finalize_harness, latest_hp_mp_for, latest_user_info_for,
+    fail_ev, fail_msg, finalize_harness, latest_actor_hp, latest_hp_mp_for, latest_user_info_for,
+    ATTR_CUR_HP,
     login_or_create_char, read_char_adena_ro, read_char_ro, record_check, spawn_parity_harness,
     talk_to_npc_at,
 };
@@ -34,7 +35,8 @@ use crate::smokes::{dist_2d, select_target};
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_door_info,
     decode_items_list, decode_magic_skill_use, decode_multi_sell_list, decode_npc_html_message,
-    decode_purchase_list, decode_quest_list, decode_skills_list, decode_system_message,
+    decode_purchase_list, decode_quest_list, decode_skills_list, decode_status_update,
+    decode_system_message,
     decode_teleport_to_location, decode_user_info, C4WireClient,
 };
 
@@ -96,6 +98,8 @@ const SEPULCHER_DOOR_SPOT: (i32, i32, i32) = (179_516, -88_988, -7_068);
 const VALAKAS_DOOR_ID: i32 = 24_210_004;
 const VALAKAS_DOOR_SPOT: (i32, i32, i32) = (190_918, -115_529, -1_529);
 const SWAMP_SPOT: (i32, i32, i32) = (43_817, 17_329, -4_293);
+const DEVIL_POISON_SPOT: (i32, i32, i32) = (48_233, 220_895, -3_528);
+const DEVIL_POISON_OUTSIDE_SPOT: (i32, i32, i32) = (83_400, 147_943, -3_404);
 const DAMAGE_ZONE_SPOT: (i32, i32, i32) = (51_413, 205_551, -3_948);
 const MOTHER_TREE_SPOT: (i32, i32, i32) = (45_366, 49_529, -3_021);
 
@@ -1402,11 +1406,15 @@ fn check_4_17_environmental_zones_and_arenas(
         let eff_run_spd = |ui: &crate::wire_client::UserInfoPacket| -> i32 {
             (f64::from(ui.run_spd) * ui.move_speed_mul).round() as i32
         };
-        let spd_outside = latest_user_info_for(&c_arena_k, aid, seq_town).map(|ui| eff_run_spd(&ui));
-        // Sea of Spores center lies inside both spore_boss_swamp_zone (0.5x) and spore_boss_poison_zone (4070-1, 100%).
+        let ui_outside = latest_user_info_for(&c_arena_k, aid, seq_town);
+        let spd_outside = ui_outside.as_ref().map(eff_run_spd);
+        let atk_spd_outside = ui_outside.as_ref().map(|ui| ui.atk_spd);
+        // Sea of Spores center lies inside both spore_boss_swamp_zone (0.5x) and spore_boss_poison_zone (4070-1, 100%, pAtkSpdMul=0.77).
         let seq_swamp = admin_teleport_and_appear(&mut c_arena_k, SWAMP_SPOT.0, SWAMP_SPOT.1, SWAMP_SPOT.2, timeout).map_err(fail_msg)?;
         c_arena_k.pump(Duration::from_millis(800));
-        let spd_swamp = latest_user_info_for(&c_arena_k, aid, seq_swamp).map(|ui| eff_run_spd(&ui));
+        let ui_swamp = latest_user_info_for(&c_arena_k, aid, seq_swamp);
+        let spd_swamp = ui_swamp.as_ref().map(eff_run_spd);
+        let atk_spd_swamp = ui_swamp.as_ref().map(|ui| ui.atk_spd);
         if let (Some(out_s), Some(in_s)) = (spd_outside, spd_swamp)
             && in_s >= out_s
         {
@@ -1421,6 +1429,23 @@ fn check_4_17_environmental_zones_and_arenas(
             .any(|entries| entries.iter().any(|&(sid, lvl, _)| sid == 4070 && lvl == 1));
         if !saw_poison_4070 {
             gaps.push("poison_zone_missing_skill_4070_lv1_abnormal_0x7f".to_string());
+        }
+        let latest_0x7f_swamp_len = c_arena_k
+            .packets_from(seq_swamp)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|entries| entries.len());
+        if let Some(len) = latest_0x7f_swamp_len
+            && len > 20
+        {
+            gaps.push(format!("poison_zone_4070_exceeded_20_slot_pool(len={len})"));
+        }
+        match (atk_spd_outside, atk_spd_swamp) {
+            (Some(out_a), Some(in_a)) if out_a > 0 && in_a < out_a && in_a * 100 <= out_a * 82 => {}
+            (out_a, in_a) => gaps.push(format!(
+                "poison_zone_4070_did_not_lower_p_atk_spd({out_a:?}->{in_a:?})"
+            )),
         }
 
         // Return to Giran town: swamp speed slow must clear back to outside speed, and capture clean pre-damage HP.
@@ -1452,6 +1477,103 @@ fn check_4_17_environmental_zones_and_arenas(
             gaps.push(format!("damage_zone_no_hp_loss(hp={hp_enter:?}->{hp_after:?})"));
         }
 
+        // Actual poison DoT/abnormal zone probe: devil_poison_003 (4148 lv4, 30% chance,
+        // initialDelay=1000ms, tickMs=3000ms, dmgPerTick=31, abnormal="poison" bit 0x0002).
+        // Exit to safe Giran town (0 mobs) resets initialDelay to 1000ms and prevents mob hits
+        // from killing c_arena_k or spoofing the DoT tick; 30 attempts -> 0.002% miss rate.
+        let mut landed_4148_seq = None;
+        for attempt in 0..30 {
+            if attempt > 0 {
+                admin_teleport_and_appear(
+                    &mut c_arena_k,
+                    DEVIL_POISON_OUTSIDE_SPOT.0,
+                    DEVIL_POISON_OUTSIDE_SPOT.1,
+                    DEVIL_POISON_OUTSIDE_SPOT.2,
+                    timeout,
+                )
+                .map_err(fail_msg)?;
+            }
+            let seq_p = admin_teleport_and_appear(
+                &mut c_arena_k,
+                DEVIL_POISON_SPOT.0,
+                DEVIL_POISON_SPOT.1,
+                DEVIL_POISON_SPOT.2,
+                timeout,
+            )
+            .map_err(fail_msg)?;
+            c_arena_k.pump(Duration::from_millis(1350));
+            let hit = c_arena_k
+                .packets_from(seq_p)
+                .filter(|p| p.opcode == Some(0x7f))
+                .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                .any(|entries| entries.iter().any(|&(sid, lvl, _)| sid == 4148 && lvl == 4));
+            if hit {
+                landed_4148_seq = Some(seq_p);
+                break;
+            }
+        }
+        match landed_4148_seq {
+            None => gaps.push("devil_poison_003_4148_lv4_never_landed_in_30_entries".to_string()),
+            Some(seq_p) => {
+                let latest_0x7f_len = c_arena_k
+                    .packets_from(seq_p)
+                    .filter(|p| p.opcode == Some(0x7f))
+                    .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+                    .last()
+                    .map(|entries| entries.len());
+                if let Some(len) = latest_0x7f_len
+                    && len > 20
+                {
+                    gaps.push(format!("devil_poison_4148_exceeded_20_slot_pool(len={len})"));
+                }
+                let ui_poison = latest_user_info_for(&c_arena_k, aid, seq_p);
+                if !ui_poison.as_ref().is_some_and(|ui| (ui.abnormal_mask & 0x0002) != 0) {
+                    gaps.push(format!(
+                        "devil_poison_4148_missing_poison_abnormal_mask(mask={:?})",
+                        ui_poison.as_ref().map(|ui| ui.abnormal_mask)
+                    ));
+                }
+                let hp_poison_start = latest_hp_mp_for(&c_arena_k, aid, seq_p)
+                    .0
+                    .or_else(|| ui_poison.as_ref().and_then(|ui| u32::try_from(ui.hp).ok()));
+                // Move immediately outside all poison/damage zones and observe the 3s poison DoT tick.
+                let seq_out = admin_teleport_and_appear(
+                    &mut c_arena_k,
+                    DEVIL_POISON_OUTSIDE_SPOT.0,
+                    DEVIL_POISON_OUTSIDE_SPOT.1,
+                    DEVIL_POISON_OUTSIDE_SPOT.2,
+                    timeout,
+                )
+                .map_err(fail_msg)?;
+                c_arena_k.pump(Duration::from_millis(3600));
+                let mut prev_hp = hp_poison_start;
+                let mut max_drop: i64 = 0;
+                for pkt in c_arena_k.packets_from(seq_out) {
+                    if pkt.opcode == Some(0x0e)
+                        && let Ok(su) = decode_status_update(&pkt.body)
+                        && su.object_id == aid
+                    {
+                        for (attr, val) in su.attrs {
+                            if attr == ATTR_CUR_HP {
+                                if let Some(p) = prev_hp {
+                                    let drop_hp = i64::from(p) - i64::from(val);
+                                    if drop_hp > max_drop {
+                                        max_drop = drop_hp;
+                                    }
+                                }
+                                prev_hp = Some(val);
+                            }
+                        }
+                    }
+                }
+                if max_drop < 20 {
+                    gaps.push(format!(
+                        "devil_poison_4148_no_dot_hp_drop(start={hp_poison_start:?},end={prev_hp:?},max_drop={max_drop})"
+                    ));
+                }
+            }
+        }
+
         let seq_mt_human = admin_teleport_and_appear(&mut c_arena_k, MOTHER_TREE_SPOT.0, MOTHER_TREE_SPOT.1, MOTHER_TREE_SPOT.2, timeout)
             .map_err(fail_msg)?;
         c_arena_k.pump(Duration::from_millis(600));
@@ -1472,49 +1594,122 @@ fn check_4_17_environmental_zones_and_arenas(
 
         match login_or_create_char(game_port, ACCOUNT_3, CHAR_3, ELVEN_FIGHTER_CLASS_ID, timeout) {
             Ok((mut c_elf, _)) => {
-                let elf_pre_effects: std::collections::BTreeSet<i32> = c_elf
-                    .packets_from(0)
-                    .filter(|p| p.opcode == Some(0x7f))
-                    .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                    .flat_map(|v| v.into_iter().map(|(sid, _, _)| sid))
-                    .collect();
-                match admin_teleport_and_appear(
-                    &mut c_elf,
-                    MOTHER_TREE_SPOT.0,
-                    MOTHER_TREE_SPOT.1,
-                    MOTHER_TREE_SPOT.2,
-                    timeout,
-                ) {
-                    Ok(seq_mt_elf) => {
-                        c_elf.pump(Duration::from_millis(600));
-                        let saw_new_mt_effect = c_elf
-                            .packets_from(seq_mt_elf)
-                            .filter(|p| p.opcode == Some(0x7f))
-                            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
-                            .any(|v| v.iter().any(|(sid, _, _)| !elf_pre_effects.contains(sid)));
-                        let saw_mt_sysmsg = c_elf.packets_from(seq_mt_elf).any(|p| {
-                            p.opcode == Some(0x64)
-                                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
-                        });
-                        if !saw_new_mt_effect && !saw_mt_sysmsg {
-                            gaps.push(format!(
-                                "mother_tree_no_regen_effect_on_elf(new_0x7f={saw_new_mt_effect},sysmsg_114={saw_mt_sysmsg})"
-                            ));
-                        }
-                        if let Ok(seq_exit) = admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
-                            c_elf.pump(Duration::from_millis(400));
-                            let saw_exit_sysmsg = c_elf.packets_from(seq_exit).any(|p| {
-                                p.opcode == Some(0x64)
-                                    && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 115)
-                            });
-                            if !saw_exit_sysmsg {
-                                gaps.push("mother_tree_missing_exit_sysmsg_115_on_elf".to_string());
-                            }
+                let elf_id = c_elf.actor_id();
+                if let Err(e) = admin_set_level(&mut c_elf, 70, timeout) {
+                    gaps.push(format!("mother_tree_elf_set_level_failed:{e}"));
+                } else if let Some(eid) = elf_id {
+                    // Ensure c_elf has substantial missing HP without SQL writes (or risking a lethal 200-HP tick on Lv1 HP).
+                    let elf_ui = latest_user_info_for(&c_elf, eid, 0);
+                    let need_dmg = elf_ui
+                        .as_ref()
+                        .is_some_and(|ui| ui.hp > 450 && ui.max_hp - ui.hp < 150);
+                    if need_dmg {
+                        if let Err(e) = admin_teleport_and_appear(
+                            &mut c_elf,
+                            DAMAGE_ZONE_SPOT.0,
+                            DAMAGE_ZONE_SPOT.1,
+                            DAMAGE_ZONE_SPOT.2,
+                            timeout,
+                        ) {
+                            gaps.push(format!("mother_tree_elf_damage_zone_tp_failed:{e}"));
                         } else {
-                            gaps.push("mother_tree_elf_exit_teleport_failed".to_string());
+                            c_elf.pump(Duration::from_millis(1600));
                         }
                     }
-                    Err(e) => gaps.push(format!("mother_tree_elf_teleport_failed:{e}")),
+                    let elf_ui_post = latest_user_info_for(&c_elf, eid, 0).map(|u| (u.hp, u.max_hp, u.x, u.y, u.z));
+                    let elf_hp_post = latest_actor_hp(&c_elf, eid, 0);
+                    let sample_hp_regen_rate = |client: &mut C4WireClient| -> Result<(u32, u32, f64), String> {
+                        let wait_hp_tick = |c: &mut C4WireClient| -> Result<(Instant, u32), String> {
+                            let s = c.next_seq();
+                            let pkt = c.wait_packet(s, Duration::from_secs(6), |p| {
+                                p.opcode == Some(0x0e)
+                                    && decode_status_update(&p.body).is_ok_and(|su| {
+                                        su.object_id == eid
+                                            && su.attrs.iter().any(|&(a, _)| a == ATTR_CUR_HP)
+                                    })
+                            })?;
+                            let su = decode_status_update(&pkt.body)
+                                .map_err(|e| format!("decode 0x0e: {e}"))?;
+                            let hp = su
+                                .attrs
+                                .iter()
+                                .find_map(|&(a, v)| (a == ATTR_CUR_HP).then_some(v))
+                                .ok_or_else(|| "missing ATTR_CUR_HP".to_string())?;
+                            Ok((Instant::now(), hp))
+                        };
+                        // Regen StatusUpdate (0x0e) is throttled to 3s ticks; anchor on one fresh
+                        // tick and measure through a tick >= 9s later to eliminate quantization noise.
+                        let (t0, hp0) = wait_hp_tick(client)?;
+                        let (mut t1, mut hp1) = (t0, hp0);
+                        while t1.duration_since(t0) < Duration::from_millis(8800) {
+                            let next = wait_hp_tick(client)?;
+                            t1 = next.0;
+                            hp1 = next.1;
+                        }
+                        let dt_s = t1.duration_since(t0).as_secs_f64();
+                        Ok((hp0, hp1, (f64::from(hp1) - f64::from(hp0)) / dt_s))
+                    };
+                    // Baseline HP regen outside Mother Tree (standing in Giran town).
+                    match admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
+                        Ok(_seq_out_base) => {
+                            let max_hp = latest_user_info_for(&c_elf, eid, 0)
+                                .and_then(|ui| u32::try_from(ui.max_hp).ok());
+                            let out_rate = sample_hp_regen_rate(&mut c_elf);
+
+                            match admin_teleport_and_appear(
+                                &mut c_elf,
+                                MOTHER_TREE_SPOT.0,
+                                MOTHER_TREE_SPOT.1,
+                                MOTHER_TREE_SPOT.2,
+                                timeout,
+                            ) {
+                                Ok(seq_mt_elf) => {
+                                    let saw_mt_sysmsg = c_elf.packets_from(seq_mt_elf).any(|p| {
+                                        p.opcode == Some(0x64)
+                                            && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 114)
+                                    });
+                                    if !saw_mt_sysmsg {
+                                        gaps.push("mother_tree_missing_enter_sysmsg_114_on_elf".to_string());
+                                    }
+                                    let in_rate = sample_hp_regen_rate(&mut c_elf);
+
+                                    match (out_rate, in_rate, max_hp) {
+                                        (Ok((o0, o1, r_out)), Ok((i0, i1, r_in)), Some(mhp)) => {
+                                            if o1 >= mhp || i1 >= mhp {
+                                                gaps.push(format!(
+                                                    "mother_tree_elf_hp_capped_during_regen_probe(out={o0}->{o1},in={i0}->{i1},max={mhp})"
+                                                ));
+                                            } else if r_in - r_out < 0.3 {
+                                                gaps.push(format!(
+                                                    "mother_tree_did_not_boost_elf_hp_regen(out={o0}->{o1} [{r_out:.3}/s],in={i0}->{i1} [{r_in:.3}/s],delta={:.3}/s,max={mhp})",
+                                                    r_in - r_out
+                                                ));
+                                            }
+                                        }
+                                        (o, i, m) => gaps.push(format!(
+                                            "mother_tree_missing_hp_regen_samples(out={o:?},in={i:?},max={m:?})"
+                                        )),
+                                    }
+                                    if let Ok(seq_exit) = admin_teleport_and_appear(&mut c_elf, 83_400, 147_943, -3_404, timeout) {
+                                        c_elf.pump(Duration::from_millis(400));
+                                        let saw_exit_sysmsg = c_elf.packets_from(seq_exit).any(|p| {
+                                            p.opcode == Some(0x64)
+                                                && decode_system_message(&p.body).is_ok_and(|m| m.message_id == 115)
+                                        });
+                                        if !saw_exit_sysmsg {
+                                            gaps.push("mother_tree_missing_exit_sysmsg_115_on_elf".to_string());
+                                        }
+                                    } else {
+                                        gaps.push("mother_tree_elf_exit_teleport_failed".to_string());
+                                    }
+                                }
+                                Err(e) => gaps.push(format!("mother_tree_elf_teleport_failed:{e}")),
+                            }
+                        }
+                        Err(e) => gaps.push(format!("mother_tree_elf_baseline_tp_failed:{e}(ui_pre={:?},ui_post={elf_ui_post:?},hp_post={elf_hp_post:?})", elf_ui.as_ref().map(|u| (u.hp, u.max_hp)))),
+                    }
+                } else {
+                    gaps.push("mother_tree_missing_elf_actor_id".to_string());
                 }
                 c_elf.logout_graceful(Duration::from_secs(2));
             }
@@ -1533,7 +1728,7 @@ fn check_4_17_environmental_zones_and_arenas(
             gaps.join("; "),
         ));
     }
-    Ok("all 4 arenas (plus Giran outside contrast) and damage/poison/swamp/mother_tree zones verified live".to_string())
+    Ok("all 4 arenas (plus Giran outside contrast) and damage/poison (4070 pAtkSpd + 4148 DoT/abnormal/20-slot pool)/swamp/mother_tree (HP regen delta) zones verified live".to_string())
 }
 
 fn check_4_18_gatekeeper_teleport_execution(
@@ -1637,6 +1832,8 @@ fn check_4_18_gatekeeper_teleport_execution(
 
     // 4. Forged destination ID belonging to another gatekeeper (59 at Clarissa 7080) must fail.
     talk_to_npc_at(&mut c_gk, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_gk.pump(Duration::from_millis(150));
     let adena_before_forged = read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)?;
     let seq_forged = c_gk.next_seq();
     c_gk.bypass("gatekeeper-teleport 59").map_err(fail_msg)?;
@@ -1652,21 +1849,59 @@ fn check_4_18_gatekeeper_teleport_execution(
         issues.push(format!("forged_dest_59_changed_adena({adena_before_forged}->{adena_after_forged})"));
     }
 
-    // 5. Out-of-range check: talk to Clarissa, move away (>250u) without closing dialog, request teleport.
+    // 5. Out-of-range check: talk to Clarissa, WALK away (>250u) keeping active_npc_talk open, request teleport.
+    // Using MoveBackwardToLocation (0x01) instead of admin-teleport keeps active_npc_talk set so the
+    // bypass reaches has_nearby_talk_npc rather than exiting early on active_talk == None.
     talk_to_npc_at(&mut c_gk, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
-    admin_teleport_and_appear(
-        &mut c_gk,
-        GATEKEEPER_CLARISSA_SPOT.0 + 600,
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_gk.pump(Duration::from_millis(150));
+    // Walk west (-450u) into open Giran town plaza (exceeds 250u NEARBY_TALK_RANGE).
+    let walk_dest = (
+        GATEKEEPER_CLARISSA_SPOT.0 - 450,
         GATEKEEPER_CLARISSA_SPOT.1,
         GATEKEEPER_CLARISSA_SPOT.2,
-        timeout,
+    );
+    let run_spd = latest_user_info_for(&c_gk, actor_id, 0)
+        .map(|ui| (f64::from(ui.run_spd) * ui.move_speed_mul).max(60.0))
+        .unwrap_or(115.0);
+    let walk_wait_ms = ((450.0 / run_spd) * 1000.0).ceil() as u64 + 1200;
+    let seq_walk = c_gk.next_seq();
+    c_gk.walk(
+        walk_dest.0,
+        walk_dest.1,
+        walk_dest.2,
+        GATEKEEPER_CLARISSA_SPOT.0,
+        GATEKEEPER_CLARISSA_SPOT.1,
+        GATEKEEPER_CLARISSA_SPOT.2,
     )
     .map_err(fail_msg)?;
+    if let Err(e) = c_gk.wait_packet(seq_walk, timeout, |p| p.opcode == Some(0x01)) {
+        issues.push(format!("out_of_range_walk_not_accepted:{e}"));
+    }
+    c_gk.pump(Duration::from_millis(walk_wait_ms));
+    // Query authoritative server position using a far-away probe (>512u STOP_MOVE_TOLERANCE)
+    // so ValidatePosition cannot snap the player back toward Clarissa.
+    let seq_val = c_gk.next_seq();
+    c_gk.validate_position(0, 0, 0, 0, 0).map_err(fail_msg)?;
+    match c_gk.wait_packet(seq_val, timeout, |p| p.opcode == Some(0x61)) {
+        Ok(pkt) => {
+            let loc = crate::wire_client::decode_validate_location(&pkt.body)
+                .map_err(|e| fail_msg(format!("decode 0x61: {e}")))?;
+            let moved = dist_2d(loc.x, loc.y, GATEKEEPER_CLARISSA_SPOT.0, GATEKEEPER_CLARISSA_SPOT.1);
+            if moved <= 280.0 {
+                issues.push(format!("out_of_range_walk_did_not_leave_talk_range(dist={moved:.1},loc=({},{}))", loc.x, loc.y));
+            }
+        }
+        Err(e) => issues.push(format!("out_of_range_missing_validate_location_0x61:{e}")),
+    }
     let seq_far = c_gk.next_seq();
     c_gk.bypass("gatekeeper-teleport 25").map_err(fail_msg)?;
     c_gk.pump(Duration::from_millis(300));
     if c_gk.packets_from(seq_far).any(|p| p.opcode == Some(0x28)) {
         issues.push("out_of_range_gatekeeper_teleport_succeeded".to_string());
+    }
+    if !c_gk.packets_from(seq_far).any(|p| p.opcode == Some(0x25)) {
+        issues.push("out_of_range_gatekeeper_missing_ActionFailed_0x25".to_string());
     }
     if read_char_adena_ro(db_path, CHAR_5).map_err(fail_msg)? != adena_after_forged {
         issues.push("out_of_range_gatekeeper_teleport_charged_adena".to_string());
@@ -1677,6 +1912,8 @@ fn check_4_18_gatekeeper_teleport_execution(
     let (mut c_poor, _) = login_or_create_char(game_port, ACCOUNT_9, CHAR_9, 0, timeout)
         .map_err(|e| fail_ev("poor gatekeeper char login failed", e))?;
     talk_to_npc_at(&mut c_poor, GATEKEEPER_CLARISSA_ID, GATEKEEPER_CLARISSA_SPOT, timeout).map_err(fail_msg)?;
+    // Drain the trailing ActionFailed (0x25) emitted by send_npc_html right after 0x0f.
+    c_poor.pump(Duration::from_millis(150));
     let seq_poor = c_poor.next_seq();
     c_poor.bypass("gatekeeper-teleport 25").map_err(fail_msg)?;
     c_poor.pump(Duration::from_millis(300));

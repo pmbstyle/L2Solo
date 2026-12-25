@@ -1044,6 +1044,8 @@ pub(super) fn start_recall_cast(
         let a = s.actor.as_ref()?;
         let imp = super::effects::player_impairments(s, now_ms);
         if !l2_hot_combat_core::can_use_basic_action(&imp)
+            || a.seated
+            || s.active_trade.is_some()
             || s.combat.active_cast.is_some()
             || s.combat.swing_end_ms > now_ms
             || s.skill_approach.is_some()
@@ -3468,6 +3470,32 @@ fn revive_connected_player(
         },
         outbound,
     );
+    if let Some(pos) = state.hot_world.get_entity(target_id) {
+        let now_ms = state.wall_clock.now_ms();
+        super::movement::sync_environmental_zones(
+            world_data,
+            store,
+            state,
+            target_conn,
+            f64_to_i32(f64::from(pos.x)),
+            f64_to_i32(f64::from(pos.y)),
+            f64_to_i32(f64::from(pos.z)),
+            now_ms,
+            outbound,
+        );
+    }
+}
+
+#[cfg(test)]
+pub(super) fn revive_connected_player_for_test(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    restore_percent: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    revive_connected_player(world_data, store, state, target_id, restore_percent, outbound);
 }
 
 fn party_member_targets(
@@ -7242,5 +7270,73 @@ mod tests {
             !state.sessions.get(&ally_conn).unwrap().effects.iter().any(|e| e.key == "haste_test"),
             "Mass Warrior Bane must dispel nearby enemy pAtkSpeedUp"
         );
+    }
+
+    #[test]
+    fn start_recall_cast_blocks_seated_and_active_trade() {
+        let (mut world_data, store, mut state, _p1, _mob_id) = mystic_test_world(500.0, -90400);
+        add_test_skill(&mut world_data, 2099, "Escape: 5 minutes", true, 0, 300_000, 0, 0, 0.0, (0, 0));
+        let p2 = add_second_player(&mut state, &store, &world_data, 2, "TradeMate", 520.0, 500.0);
+        let mut out = Vec::new();
+
+        // 1. Seated player must not start recall cast or run pre_consume.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().seated = true;
+        let mut consumed = false;
+        let started_seated = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(!started_seated, "seated player must be blocked from starting recall cast");
+        assert!(!consumed, "pre_consume must not run when seated");
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().seated = false;
+
+        // 2. Player in active P2P trade must not start recall cast or run pre_consume.
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::trade::ActiveTrade {
+            partner_char_id: i64::from(p2),
+            items: Vec::new(),
+            confirmed: false,
+        });
+        let started_trade = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(!started_trade, "active_trade must block starting recall cast");
+        assert!(!consumed, "pre_consume must not run during active trade");
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+
+        // 3. Positive control: standing player with no active trade starts recall cast cleanly.
+        let started_ok = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(started_ok, "standing player without trade should start recall cast 2099");
+        assert!(consumed, "pre_consume must run once guards pass");
     }
 }

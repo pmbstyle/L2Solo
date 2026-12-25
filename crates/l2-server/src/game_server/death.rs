@@ -3332,4 +3332,79 @@ mod tests {
         }
         assert!(dropped_bone, "Lv5 non-karma player with playerRateDrop=100 must drop eligible item");
     }
+
+    #[test]
+    fn restart_point_drains_known_ch_doors_and_syncs_env_zones() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.env_zones.mother_tree.push(l2_world_data::zones::MotherTreeZoneDef {
+            id: 99,
+            name: "test_ti_mt".to_string(),
+            shape: l2_world_data::zones::PolygonZone::new(
+                -4000,
+                -3500,
+                vec![
+                    l2_world_data::zones::ZonePoint { x: -84200, y: 244500 },
+                    l2_world_data::zones::ZonePoint { x: -83900, y: 244500 },
+                    l2_world_data::zones::ZonePoint { x: -83900, y: 244700 },
+                    l2_world_data::zones::ZonePoint { x: -84200, y: 244700 },
+                ],
+            ),
+            affected_race: Some(0),
+            hp_regen_bonus: 2.0,
+            mp_regen_bonus: 1.0,
+            enter_msg_id: 114,
+            leave_msg_id: 115,
+        });
+        let world_data = Arc::new(world_data);
+        runtime.store.lock().unwrap().set_world_data(Arc::clone(&world_data));
+        let inner_state = runtime.state.into_inner().unwrap();
+        let runtime = GameRuntime {
+            opts: runtime.opts,
+            world_data,
+            store: runtime.store,
+            admissions: runtime.admissions,
+            state: Mutex::new(inner_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let mut state = runtime.state.lock().unwrap();
+        mark_dead(&mut state, char_id as u32);
+        let door_oid = 600_044u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: 22_220_012,
+                hall_id: Some(44),
+                x: -84058.0,
+                y: 244604.0,
+                z: -3728.0,
+                max_hp: 126_600,
+                open: false,
+            },
+        );
+        state.sessions.get_mut(&conn_id).unwrap().known_ch_doors.insert(door_oid);
+        let mut out = Vec::new();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        assert_eq!(
+            state.sessions[&conn_id].env_mother_tree,
+            Some((99, 2.0, 1.0, 115)),
+            "restart_point must sync Mother Tree zone at destination"
+        );
+        let pkts = bodies(&out);
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must emit DeleteObject (0x12) for previously known CH door"
+        );
+        assert!(
+            pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "restart_point must re-emit DoorInfo (0x4c) for CH door in range at destination"
+        );
+        assert!(
+            pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114),
+            "restart_point must emit SystemMessage 114 on entering Mother Tree"
+        );
+    }
 }

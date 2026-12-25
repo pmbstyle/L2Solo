@@ -1103,6 +1103,24 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `ValidatePosition (0x48)`.
+    pub fn validate_position(
+        &mut self,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+        vehicle_id: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x48);
+        w.write_d(loc_x)
+            .write_d(loc_y)
+            .write_d(loc_z)
+            .write_d(head)
+            .write_d(vehicle_id);
+        self.send_packet(w)
+    }
+
     /// Sends `Action (0x04)`.
     pub fn action(
         &mut self,
@@ -1727,6 +1745,7 @@ pub struct UserInfoPacket {
     pub pk: i32,
     pub pvp: i32,
     pub cubics: Vec<i16>,
+    pub abnormal_mask: u32,
     pub max_cp: i32,
     pub cp: i32,
     pub enchant_effect: u8,
@@ -1803,7 +1822,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         cubics.push(r.read_h()?);
     }
     let _ = r.read_c()?;
-    let _abnormal_mask = r.read_d()?;
+    let abnormal_mask = r.read_d()? as u32;
     let _ = r.read_c()?;
     let _privileges = r.read_d()?;
     for _ in 0..7 {
@@ -1857,6 +1876,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         pk,
         pvp,
         cubics,
+        abnormal_mask,
         max_cp,
         cp,
         enchant_effect,
@@ -2387,6 +2407,25 @@ pub fn decode_user_info_header(buf: &[u8]) -> Result<UserInfoHeader, DecodeError
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidateLocationPacket {
+    pub object_id: i32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub head: i32,
+}
+
+pub fn decode_validate_location(buf: &[u8]) -> Result<ValidateLocationPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0x61)?;
+    Ok(ValidateLocationPacket {
+        object_id: r.read_d()?,
+        x: r.read_d()?,
+        y: r.read_d()?,
+        z: r.read_d()?,
+        head: r.read_d()?,
+    })
+}
+
 pub struct TeleportToLocationPacket {
     pub target_id: i32,
     pub x: i32,

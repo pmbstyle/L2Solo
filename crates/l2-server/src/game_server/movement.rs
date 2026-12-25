@@ -531,15 +531,11 @@ pub(super) fn tick_environmental_zones(
         let landed = zone.chance_pct >= 100
             || (zone.chance_pct > 0 && state.npc_world.rng.next_f64() * 100.0 < f64::from(zone.chance_pct));
         let mut applied = false;
-        let next_seq = state.npc_world.next_effect_seq;
+        let next_seq = &mut state.npc_world.next_effect_seq;
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.env_poison_next_ms
                 .insert(zid, now_ms.saturating_add(zone.reuse_ms.max(100)));
-            let already_active = s.effects.iter().any(|e| {
-                e.id == zone.skill_id
-                    && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
-            });
-            if landed && !already_active {
+            if landed {
                 let mut stats = Vec::new();
                 if let Some(mul) = zone.p_atk_spd_mul {
                     stats.push(("pAtkSpdMul".to_string(), mul));
@@ -563,7 +559,7 @@ pub(super) fn tick_environmental_zones(
                     "Poison"
                 }
                 .to_string();
-                s.effects.push(super::effects::ActiveEffect {
+                let incoming = super::effects::ActiveEffect {
                     key: key.clone(),
                     id: zone.skill_id,
                     level: zone.skill_level,
@@ -583,14 +579,17 @@ pub(super) fn tick_environmental_zones(
                     mana_hot: None,
                     source_id: 0,
                     expires_at_ms: Some(now_ms.saturating_add(zone.duration_ms)),
-                    sequence: next_seq,
-                });
-                s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
-                applied = true;
+                    sequence: 0,
+                };
+                if super::effects::apply_to_store(&mut s.effects, next_seq, incoming, now_ms)
+                    .is_some()
+                {
+                    s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
+                    applied = true;
+                }
             }
         }
         if applied {
-            state.npc_world.next_effect_seq = next_seq.saturating_add(1);
             super::effects::refresh_player_after_effect_change(
                 world_data, store, state, conn_id, now_ms, true, outbound,
             );
@@ -1765,6 +1764,120 @@ mod tests {
         assert_eq!(effs[0].level, 4);
         assert_eq!(effs[0].key, "poison");
         assert_eq!(effs[0].dot.as_ref().map(|d| (d.amount, d.remaining)), Some((31.0, 2)));
+        assert!(effs[0].sequence >= 1, "apply_to_store must pre-increment effect sequence from 0");
+        let first_seq = effs[0].sequence;
+
+        // 2b. Re-apply at reuseMs (before 6000ms expiry) refreshes expiry & advances sequence.
+        let t_refresh = start_ms + 5040;
+        tick_environmental_zones(&world_data, &store, &mut state, t_refresh, &mut out);
+        let effs_r = &state.sessions[&1].effects;
+        assert_eq!(effs_r.len(), 1);
+        assert_eq!(effs_r[0].expires_at_ms, Some(t_refresh + 6000));
+        assert!(effs_r[0].sequence > first_seq, "refresh must allocate strictly higher sequence");
+
+        // 2c. Weaker existing poison (lv 2) is displaced by zone 4148-4 (no duplicate poison DoT);
+        //     stronger existing poison (lv 9) blocks zone 4148-4.
+        let make_poison = |id, lvl, seq| super::effects::ActiveEffect {
+            key: "poison".to_string(),
+            id,
+            level: lvl,
+            name: "Poison".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "poison".to_string(),
+            stack_family: None,
+            stack_order: f64::from(lvl),
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: Some(super::effects::PeriodicTick {
+                interval_ms: 3000,
+                remaining: 3,
+                amount: 10.0,
+                next_at_ms: t_refresh + 8000,
+            }),
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(t_refresh + 20_000),
+            sequence: seq,
+        };
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects = vec![make_poison(1168, 2, 100)];
+            s.env_poison_next_ms.insert(1, t_refresh + 5000);
+        }
+        tick_environmental_zones(&world_data, &store, &mut state, t_refresh + 5000, &mut out);
+        assert_eq!(state.sessions[&1].effects.len(), 1);
+        assert_eq!(state.sessions[&1].effects[0].id, 4148, "weaker poison must be displaced");
+        assert_eq!(state.sessions[&1].effects[0].level, 4);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects = vec![make_poison(4148, 9, 105)];
+            s.env_poison_next_ms.insert(1, t_refresh + 10_000);
+        }
+        tick_environmental_zones(&world_data, &store, &mut state, t_refresh + 10_000, &mut out);
+        assert_eq!(state.sessions[&1].effects.len(), 1);
+        assert_eq!(state.sessions[&1].effects[0].level, 9, "stronger poison must block weaker zone poison");
+
+        // 2d. Unified 20-slot pool: 20 buffs + zone poison debuff evicts oldest buff (total == 20).
+        let mut twenty_buffs: Vec<super::effects::ActiveEffect> = (1u32..=20)
+            .map(|i| super::effects::ActiveEffect {
+                key: format!("buff_{i}"),
+                id: 5000 + i,
+                level: 1,
+                name: format!("Buff{i}"),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: format!("buff_{i}"),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: true,
+                toggle: false,
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: 0,
+                expires_at_ms: Some(t_refresh + 60_000),
+                sequence: 200 + u64::from(i),
+            })
+            .collect();
+        state.npc_world.next_effect_seq = 220;
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects = std::mem::take(&mut twenty_buffs);
+            s.env_poison_next_ms.insert(1, t_refresh + 15_000);
+        }
+        tick_environmental_zones(&world_data, &store, &mut state, t_refresh + 15_000, &mut out);
+        let pool = &state.sessions[&1].effects;
+        assert_eq!(pool.len(), 20, "C4 20-slot pool must evict oldest buff on poison zone debuff");
+        assert!(!pool.iter().any(|e| e.id == 5001), "oldest buff (seq 201) must be evicted");
+        assert!(pool.iter().any(|e| e.id == 4148 && e.sequence == 221), "poison debuff must receive seq 221");
+
+        // 2e. In-place revival (revive_connected_player) re-syncs environmental zones immediately.
+        let prev_flags = state.hot_world.get_entity(elf_id as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(elf_id as u32, prev_flags & !FLAG_ALIVE);
+        let _ = state.hot_world.set_position(elf_id as u32, 50.0, 50.0, 0.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.env_damage_next_ms.clear();
+            s.env_poison_next_ms.clear();
+            s.env_swamp_move_mul = 1.0;
+            s.env_mother_tree = None;
+        }
+        super::skills::revive_connected_player_for_test(&world_data, &store, &mut state, elf_id as u32, 0.0, &mut out);
+        assert!(
+            state.sessions[&1].env_damage_next_ms.contains_key(&1),
+            "revive inside damage zone must re-arm env_damage_next_ms"
+        );
+        // Reset cleanly before swamp/MT/lethal checks.
+        let _ = state.hot_world.set_vitals(elf_id as u32, 100.0, 100.0, 50.0, 50.0, 40.0, 40.0);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.effects.clear();
+            s.env_damage_next_ms.clear();
+            s.env_poison_next_ms.clear();
+        }
 
         // 3. Swamp zone halves speed multiplier and restores on exit.
         let _ = state.hot_world.set_position(elf_id as u32, 450.0, 50.0, 0.0);
@@ -1774,15 +1887,31 @@ mod tests {
         sync_environmental_zones(&world_data, &store, &mut state, 1, 900, 50, 0, start_ms + 60, &mut out);
         assert_eq!(state.sessions[&1].env_swamp_move_mul, 1.0);
 
-        // 4. Mother Tree applies to Elf (race 1) with enter 114 / exit 115, not Human (race 0).
+        // 4. Mother Tree applies to Elf (race 1) with enter 114 / exit 115 AND boosts hp_regen/mp_regen, not Human (race 0).
+        let _ = state.hot_world.set_position(elf_id as u32, 900.0, 50.0, 0.0);
+        super::effects::refresh_player_after_effect_change(&world_data, &store, &mut state, 1, start_ms + 65, true, &mut out);
+        let regen_out = state.sessions[&1].actor.as_ref().map(|a| (a.hp_regen_per_s, a.mp_regen_per_s)).unwrap();
         let _ = state.hot_world.set_position(elf_id as u32, 650.0, 50.0, 0.0);
         let mut elf_mt_out = Vec::new();
         sync_environmental_zones(&world_data, &store, &mut state, 1, 650, 50, 0, start_ms + 70, &mut elf_mt_out);
         assert_eq!(state.sessions[&1].env_mother_tree, Some((1, 2.0, 1.0, 115)));
+        let regen_in = state.sessions[&1].actor.as_ref().map(|a| (a.hp_regen_per_s, a.mp_regen_per_s)).unwrap();
+        assert!((regen_in.0 - regen_out.0 - 2.0 / 3.0).abs() < 1e-4, "expected hp_regen +{:.4}, got {regen_out:?} -> {regen_in:?}", 2.0 / 3.0);
+        assert!((regen_in.1 - regen_out.1 - 1.0 / 3.0).abs() < 1e-4, "expected mp_regen +{:.4}, got {regen_out:?} -> {regen_in:?}", 1.0 / 3.0);
+        let _ = state.hot_world.set_vitals(elf_id as u32, 50.0, 100.0, 20.0, 50.0, 40.0, 40.0);
+        let _ = state.hot_world.step_vitals(3.0, false);
+        let after_in = state.hot_world.get_entity(elf_id as u32).unwrap();
+        let gain_in = (f64::from(after_in.hp) - 50.0, f64::from(after_in.mp) - 20.0);
+        assert!((gain_in.0 - regen_in.0 * 3.0 * 1.1).abs() < 0.05, "hot_world HP regen mismatch: got {gain_in:?}, expected {}", regen_in.0 * 3.0 * 1.1);
+        assert!((gain_in.1 - regen_in.1 * 3.0 * 1.1).abs() < 0.05, "hot_world MP regen mismatch: got {gain_in:?}, expected {}", regen_in.1 * 3.0 * 1.1);
+        let _ = state.hot_world.set_vitals(elf_id as u32, 100.0, 100.0, 50.0, 50.0, 40.0, 40.0);
         assert!(elf_mt_out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 114))));
         let mut elf_exit_out = Vec::new();
         sync_environmental_zones(&world_data, &store, &mut state, 1, 900, 50, 0, start_ms + 80, &mut elf_exit_out);
         assert!(state.sessions[&1].env_mother_tree.is_none());
+        let regen_after = state.sessions[&1].actor.as_ref().map(|a| (a.hp_regen_per_s, a.mp_regen_per_s)).unwrap();
+        assert!((regen_after.0 - regen_out.0).abs() < 1e-4, "hp_regen must restore on exit");
+        assert!((regen_after.1 - regen_out.1).abs() < 1e-4, "mp_regen must restore on exit");
         assert!(elf_exit_out.iter().any(|c| matches!(c, OutboundCmd::Send(1, f) if unframe_body(f).ok().is_some_and(|b| b.len() >= 5 && b[0] == 0x64 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 115))));
         view.race = 0;
         state.sessions.get_mut(&1).unwrap().actor = Some(view);
