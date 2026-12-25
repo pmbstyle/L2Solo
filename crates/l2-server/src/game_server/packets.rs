@@ -393,6 +393,8 @@ pub(super) fn build_user_info_and_view_with_context(
                 mods: *mods,
                 armor_bonus_mp: 0.0,
                 weight_penalty: 0,
+                gear_reflect_skill_magic: 0.0,
+                gear_reflect_skill_physic: 0.0,
             },
             Vec::new(),
             false,
@@ -577,7 +579,7 @@ pub(super) fn build_user_info_and_view_with_context(
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
     let is_spellcaster = matches!(ch.class_id, 10..=17 | 25..=30 | 38..=43 | 49..=52);
 
-    let combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
+    let mut combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
         &l2_hot_combat_core::PlayerGearInputs {
             level: ch.level,
             is_spellcaster,
@@ -625,6 +627,8 @@ pub(super) fn build_user_info_and_view_with_context(
         },
         mods,
     );
+    combat.gear_reflect_skill_magic = additions.gear_reflect_skill_magic;
+    combat.gear_reflect_skill_physic = additions.gear_reflect_skill_physic;
 
     let run_speed = combat.run_speed;
     let walk_speed = combat.walk_speed;

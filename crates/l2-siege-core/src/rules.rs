@@ -203,8 +203,12 @@ pub fn distance_3d(a: crate::profiles_data::Point3, b: crate::profiles_data::Poi
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
-pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bool {
-    let [min_x, min_y, min_z, max_x, max_y, max_z] = area.bounds;
+pub fn contains_area_slice(
+    point: crate::profiles_data::Point3,
+    bounds: [f64; 6],
+    points: &[[f64; 2]],
+) -> bool {
+    let [min_x, min_y, min_z, max_x, max_y, max_z] = bounds;
     if !(point.loc_x >= min_x
         && point.loc_x <= max_x
         && point.loc_y >= min_y
@@ -214,22 +218,32 @@ pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bo
     {
         return false;
     }
-    if area.points.is_empty() {
+    if points.is_empty() {
         return true;
     }
     let (x, y) = (point.loc_x, point.loc_y);
     let mut inside = false;
-    let n = area.points.len();
+    let n = points.len();
     let mut j = n - 1;
     for i in 0..n {
-        let [ax, ay] = area.points[j];
-        let [bx, by] = area.points[i];
+        let [ax, ay] = points[j];
+        let [bx, by] = points[i];
         if (ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay) {
             inside = !inside;
         }
         j = i;
     }
     inside
+}
+
+pub fn contains_areas_slice(point: crate::profiles_data::Point3, areas: &[[f64; 6]]) -> bool {
+    areas
+        .iter()
+        .any(|&bounds| contains_area_slice(point, bounds, &[]))
+}
+
+pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bool {
+    contains_area_slice(point, area.bounds, &area.points)
 }
 
 pub fn contains_zone(point: crate::profiles_data::Point3, areas: &[ZoneArea]) -> bool {

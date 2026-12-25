@@ -1166,6 +1166,8 @@ fn default_opponent_combat_stats() -> l2_hot_combat_core::PlayerCombatStats {
         damage_modifiers: l2_hot_combat_core::DamageModifierStats::default(),
         absorb_dam: 0.0,
         reflect_dam: 0.0,
+        gear_reflect_skill_magic: 0.0,
+        gear_reflect_skill_physic: 0.0,
         men: 25,
         cancel_add: 0.0,
         dex: ARENA_OPPONENT_DEFAULT_DEX as i32,

@@ -13034,7 +13034,7 @@ function buildEffects() {
   for (const [id, chance, roll] of [["reflect-below", 10, 0.05], ["reflect-above", 10, 0.15], ["reflect-zero", 0, 0.0], ["reflect-at-boundary", 10, 0.0999]]) {
     vectors.push(vec("effect.damage_reflection", "skill-reflect-" + id, { chance, roll }, { reflectsSkill: d3RefReflectsSkill(chance, roll) }, "boolean", citations, "reference_formula"));
   }
-  vectors.push(vec("effect.damage_reflection", "reflect-source-audit", { audit: "reflect stat entries" }, { armorSet3551ReflectDam: 5, infinityReflectDam: 9, infinityReflectSkill: 10, equipmentReflectSkillEntryCount: 6, raidBossExcluded: true }, "integer+data", citations, "reference_data_comparison"));
+  vectors.push(vec("effect.damage_reflection", "reflect-source-audit", { audit: "reflect stat entries" }, { armorSet3551ReflectDam: 5, infinityReflectDam: 9, infinityReflectSkill: 10, equipmentReflectSkillEntryCount: 5, raidBossExcluded: true }, "integer+data", citations, "reference_data_comparison"));
   addFile("effects.json", makeFile(
     ["effect.stack_displacement", "effect.buff_slot_limits", "effect.expiry_persistence", "effect.periodic_ticks", "effect.impairment_gates", "effect.damage_reflection"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },

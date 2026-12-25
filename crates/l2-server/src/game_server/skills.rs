@@ -2920,20 +2920,30 @@ fn target_reflect_skill_chance(
     is_magic: bool,
     now_ms: u64,
 ) -> f64 {
-    if state
+    let is_raid_boss = state
         .hot_world
         .get_entity(target_id)
-        .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0)
-    {
+        .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0);
+    if !l2_hot_combat_core::skill_reflect_allowed(is_raid_boss) {
         return 0.0;
     }
-    let effs = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
-        state.sessions.get(&tconn).map(|s| s.effects.as_slice())
+    let (base_from_gear, effs) = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        let Some(session) = state.sessions.get(&tconn) else {
+            return 0.0;
+        };
+        let gear = session.actor.as_ref().map_or(0.0, |a| {
+            if is_magic {
+                a.combat.gear_reflect_skill_magic
+            } else {
+                a.combat.gear_reflect_skill_physic
+            }
+        });
+        (gear.max(0.0), session.effects.as_slice())
     } else {
-        state.npc_world.npc_effects.get(&target_id).map(Vec::as_slice)
-    };
-    let Some(effs) = effs else {
-        return 0.0;
+        let Some(npc_effs) = state.npc_world.npc_effects.get(&target_id) else {
+            return 0.0;
+        };
+        (0.0, npc_effs.as_slice())
     };
     let mods = super::effects::compute_modifiers(effs, now_ms);
     let key = if is_magic {
@@ -2946,22 +2956,22 @@ fn target_reflect_skill_chance(
         .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
         .flat_map(|e| e.stats.iter())
         .any(|(k, _)| k == key);
-    if has_typed_key {
-        let typed = if is_magic {
+    let from_effects = if has_typed_key {
+        if is_magic {
             mods.reflect_skill_magic
         } else {
             mods.reflect_skill_physic
-        };
-        return typed.max(0.0);
-    }
-    effs.iter()
-        .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
-        .flat_map(|e| e.stats.iter())
-        .filter(|(k, _)| k == "reflectSkill")
-        .map(|(_, v)| *v)
-        .last()
-        .unwrap_or(0.0)
-        .max(0.0)
+        }
+    } else {
+        effs.iter()
+            .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+            .flat_map(|e| e.stats.iter())
+            .filter(|(k, _)| k == "reflectSkill")
+            .map(|(_, v)| *v)
+            .last()
+            .unwrap_or(0.0)
+    };
+    base_from_gear.max(from_effects).max(0.0)
 }
 
 /// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
@@ -7503,5 +7513,174 @@ mod tests {
         );
         assert!(started_ok, "standing player without trade should start recall cast 2099");
         assert!(consumed, "pre_consume must run once guards pass");
+    }
+
+    #[test]
+    fn infinity_weapon_reflect_skill_applies_to_players_and_excludes_raid_bosses() {
+        let (world_data, store, mut state, player_id, _mob_id) = mystic_test_world(10_000.0, -90400);
+        let now = state.wall_clock.now_ms();
+        let make_mirror = |key: &str, id: u32, magic: f64, physic: f64, expires_at_ms: Option<u64>, seq: u64| {
+            super::super::effects::ActiveEffect {
+                key: key.to_string(),
+                id,
+                level: 1,
+                name: "Mirror Test".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: false,
+                toggle: false,
+                stats: vec![
+                    ("reflectSkillMagic".to_string(), magic),
+                    ("reflectSkillPhysic".to_string(), physic),
+                ],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms,
+                sequence: seq,
+            }
+        };
+        let recompute_combat = |state: &mut WorldState, at_ms: u64| {
+            let (ch, effs) = {
+                let s = state.sessions.get(&1).unwrap();
+                let ch = store.lock().unwrap().character_by_id(i64::from(player_id)).unwrap();
+                (ch, s.effects.clone())
+            };
+            let base_mods = super::super::effects::compute_modifiers(&effs, at_ms);
+            let sit = super::super::stat_sources::StatSituation {
+                hp: ch.hp,
+                max_hp: ch.max_hp,
+                moving: false,
+                walking: false,
+                seated: false,
+                night: false,
+            };
+            let additions = super::super::stat_sources::compute_stat_additions(
+                &world_data,
+                &ch,
+                &base_mods,
+                &effs,
+                at_ms,
+                &sit,
+            );
+            let mut combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
+                &l2_hot_combat_core::PlayerGearInputs {
+                    level: ch.level,
+                    is_spellcaster: false,
+                    base_str: 40,
+                    base_dex: 30,
+                    base_con: 43,
+                    base_int: 21,
+                    base_wit: 11,
+                    base_men: 25,
+                    tmpl_p_atk: 4.0,
+                    tmpl_m_atk: 6.0,
+                    tmpl_p_def: 80.0,
+                    tmpl_m_def: 41.0,
+                    tmpl_crit: 40.0,
+                    tmpl_atk_spd: 300.0,
+                    tmpl_walk_spd: 80,
+                    tmpl_run_spd: 115,
+                    tmpl_swim_spd: 50,
+                    weapon_equipped: true,
+                    weapon_kind: l2_hot_combat_core::WeaponKind::Sword,
+                    weapon_p_atk: 100.0,
+                    weapon_p_atk_rnd: 10.0,
+                    weapon_m_atk: 50.0,
+                    weapon_atk_spd: 300.0,
+                    weapon_crit: 80.0,
+                    weapon_accur: 0.0,
+                    weapon_attack_range: 0.0,
+                    weapon_reuse_delay: 1500.0,
+                    head_p_def: None,
+                    chest_p_def: None,
+                    pants_p_def: None,
+                    full_armor_p_def: None,
+                    hands_p_def: None,
+                    feet_p_def: None,
+                    underwear_p_def: None,
+                    cloak_p_def: None,
+                    shield_p_def: 0.0,
+                    shield_rate: 0.0,
+                    neck_m_def: None,
+                    ear_r_m_def: None,
+                    ear_l_m_def: None,
+                    ring_r_m_def: None,
+                    ring_l_m_def: None,
+                    armor_evasion: 0.0,
+                },
+                &additions.mods,
+            );
+            combat.gear_reflect_skill_magic = additions.gear_reflect_skill_magic;
+            combat.gear_reflect_skill_physic = additions.gear_reflect_skill_physic;
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat = combat;
+            additions
+        };
+
+        // 1. Unarmed/no-Infinity player with Magical Mirror 351 (30% magic / 10% physic):
+        //    must drop immediately to 0% when expired BEFORE a.combat is refreshed.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_351", 351, 30.0, 10.0, Some(now + 10_000), 1));
+        let plain_add = recompute_combat(&mut state, now);
+        assert!((plain_add.mods.reflect_skill_magic - 30.0).abs() < 1e-9);
+        assert!((plain_add.gear_reflect_skill_magic - 0.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 30.0).abs() < 1e-9);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now + 10_000), 0.0,
+            "expired mirror buff must not leak stale 30% from cached PlayerCombatStats");
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now + 10_000), 0.0);
+
+        // Lower overwrite buff added before stats refresh must take precedence over cached 30%.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_low", 9910, 20.0, 5.0, Some(now + 10_000), 2));
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 20.0).abs() < 1e-9);
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+
+        // 2. Equip Infinity Cleaver (6612 -> skill 3582: 10% magic & 10% physic) via real stat_sources path.
+        {
+            let mut st = store.lock().unwrap();
+            let created = st
+                .add_item(
+                    i64::from(player_id),
+                    crate::persistence::AddItemSpec {
+                        self_id: 6612,
+                        name: "Infinity Cleaver".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let item_id = created[0].id;
+            st.set_item_equip_state(i64::from(player_id), item_id, true, 7)
+                .unwrap();
+        }
+        let gear_add = recompute_combat(&mut state, now);
+        assert!((gear_add.gear_reflect_skill_magic - 10.0).abs() < 1e-9);
+        assert!((gear_add.gear_reflect_skill_physic - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 10.0).abs() < 1e-9);
+
+        // 3. Mirror 351 (30% magic / 10% physic) + Infinity Cleaver (10%):
+        //    equipment skills must NOT overwrite active buff 30% down to 10%.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_351", 351, 30.0, 10.0, Some(now + 10_000), 3));
+        let both_add = recompute_combat(&mut state, now);
+        assert!((both_add.mods.reflect_skill_magic - 30.0).abs() < 1e-9,
+            "Infinity weapon (10%) must not overwrite active Mirror buff (30%) down to 10%");
+        assert!((both_add.gear_reflect_skill_magic - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 30.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 10.0).abs() < 1e-9);
+        // After buff expiry BEFORE stats refresh, Infinity weapon (10%) remains without stale 30%.
+        assert!((target_reflect_skill_chance(&state, player_id, true, now + 10_000) - 10.0).abs() < 1e-9);
+
+        // 4. Negative control: raid boss flag suppresses reflection even with equipped + active reflect.
+        let prev_flags = state.hot_world.get_entity(player_id).unwrap().flags;
+        let _ = state.hot_world.set_flags(player_id, prev_flags | l2_hot_world_core::FLAG_RAID_BOSS);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 0.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 0.0);
     }
 }

@@ -1674,9 +1674,13 @@ impl GameRuntime {
                     Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
                 })
                 .collect();
+            let was_uninitialized = !state.sim.sieges_initialized;
             siege::ensure_castles_initialized(&mut state.sim, &self.store, epoch_now_i64);
             let newly_activated =
                 siege::tick_base_siege_start_and_missed(&mut state.sim, epoch_now_i64);
+            if was_uninitialized {
+                siege::reconcile_boot_battle_owners(&self.store, &mut state, epoch_now_i64);
+            }
             state.sim.last_siege_tick_ms = epoch_now_i64;
             let t_bots = bots_enabled.then(Instant::now);
             bots::tick_living_world(
@@ -1693,6 +1697,11 @@ impl GameRuntime {
             let cleared = siege::finalize_ended_sieges(&mut state.sim, epoch_now_i64);
             if !cleared.is_empty() {
                 bots::on_sieges_cleared(&mut state.sim.living, &cleared);
+                for &castle_id in &cleared {
+                    state.npc_world.siege_runtime.former_owners.remove(&castle_id);
+                    state.npc_world.siege_runtime.original_owners.remove(&castle_id);
+                    state.npc_world.siege_runtime.battle_ends_at.remove(&castle_id);
+                }
                 if let Ok(mut st) = self.store.lock() {
                     let t_sql = Instant::now();
                     for castle_id in cleared {
@@ -1701,6 +1710,11 @@ impl GameRuntime {
                         {
                             eprintln!(
                                 "l2-server: failed to clear siege registrations for castle {castle_id}: {err}"
+                            );
+                        }
+                        if let Err(err) = st.clear_castle_battle_owners(i64::from(castle_id)) {
+                            eprintln!(
+                                "l2-server: failed to clear battle owners for castle {castle_id}: {err}"
                             );
                         }
                     }
@@ -2001,8 +2015,19 @@ impl GameServer {
         let mut geodata = geodata::NativeGeodata::new(geodata_dir);
         geodata.set_perf_collector(Arc::clone(&perf));
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
-        bots::set_geodata_cache(&mut sim.living, geodata.shared_cache());
-        siege::hydrate_castle_ownership_into_runtime(&store, &mut npc_world.siege_runtime);
+        bots::set_geodata_shared(
+            &mut sim.living,
+            geodata.shared_cache(),
+            geodata.shared_barriers(),
+        );
+        let boot_epoch_ms = sim
+            .epoch_origin_ms
+            .saturating_add(wall_clock.now_ms() as i64);
+        siege::hydrate_castle_ownership_into_runtime(
+            &store,
+            &mut npc_world.siege_runtime,
+            boot_epoch_ms,
+        );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {

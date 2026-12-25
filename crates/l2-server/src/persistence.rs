@@ -201,6 +201,8 @@ pub struct CastleOwnershipRow {
     pub castle_id: i64,
     pub owner_clan_id: i64,
     pub former_owners: Vec<i64>,
+    pub original_owner: Option<i64>,
+    pub battle_ends_at: Option<i64>,
 }
 
 /// One clan member in `PledgeShowMemberListAll` order.
@@ -13059,13 +13061,16 @@ impl WorldStore {
         Ok(())
     }
 
-    /// Atomically persists castle `ownerClanId` and `formerOwners` inside `castle_sieges.state`
-    /// (preserving `residence` tax/treasury fields) and optionally clears `castle_functions`.
+    /// Atomically persists castle `ownerClanId`, `formerOwners`, and optional battle-scoped
+    /// `originalOwner` / `battleEndsAt` inside `castle_sieges.state` (preserving `residence`
+    /// tax/treasury fields) and optionally clears `castle_functions`.
     pub fn save_castle_ownership_atomic(
         &mut self,
         castle_id: i64,
         owner_clan_id: i64,
         former_owners: &[i64],
+        original_owner: Option<i64>,
+        battle_ends_at: Option<i64>,
         clear_functions: bool,
     ) -> io::Result<()> {
         if castle_id <= 0 || owner_clan_id < 0 {
@@ -13121,6 +13126,22 @@ impl WorldStore {
                     .collect(),
             ),
         );
+        if let Some(orig) = original_owner.filter(|&id| id > 0) {
+            root_obj.insert(
+                "originalOwner".to_string(),
+                serde_json::Value::from(orig),
+            );
+        } else {
+            root_obj.remove("originalOwner");
+        }
+        if let Some(ends_at) = battle_ends_at.filter(|&ts| ts > 0) {
+            root_obj.insert(
+                "battleEndsAt".to_string(),
+                serde_json::Value::from(ends_at),
+            );
+        } else {
+            root_obj.remove("battleEndsAt");
+        }
         let state_json = serde_json::to_string(&root)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
         tx.execute(
@@ -13136,6 +13157,66 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Clears battle-scoped `formerOwners`, `originalOwner`, and `battleEndsAt` from
+    /// `castle_sieges.state` when a siege ends or boots stale/peacetime, preserving
+    /// `ownerClanId`, `residence`, and `registrations`.
+    pub fn clear_castle_battle_owners(&mut self, castle_id: i64) -> io::Result<()> {
+        if castle_id <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle id for battle owner cleanup",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some(raw) = existing.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(());
+        };
+        let mut root: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+            )
+        })?;
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+            )
+        })?;
+        let had_former = root_obj
+            .get("formerOwners")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        let had_orig = root_obj.contains_key("originalOwner");
+        let had_battle_ends = root_obj.contains_key("battleEndsAt");
+        if !had_former && !had_orig && !had_battle_ends {
+            return Ok(());
+        }
+        root_obj.insert("formerOwners".to_string(), serde_json::Value::Array(Vec::new()));
+        root_obj.remove("originalOwner");
+        root_obj.remove("battleEndsAt");
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "UPDATE castle_sieges SET state = ?2 WHERE castleId = ?1",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(())
     }
@@ -13168,10 +13249,20 @@ impl WorldStore {
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
+            let original_owner = root
+                .get("originalOwner")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|&id| id > 0);
+            let battle_ends_at = root
+                .get("battleEndsAt")
+                .and_then(serde_json::Value::as_i64)
+                .filter(|&ts| ts > 0);
             out.push(CastleOwnershipRow {
                 castle_id,
                 owner_clan_id,
                 former_owners,
+                original_owner,
+                battle_ends_at,
             });
         }
         Ok(out)
@@ -21397,7 +21488,7 @@ mod native_persistence_tests {
         let _ = fs::remove_file(&db);
         let (mut store, _) = WorldStore::open(&db).unwrap();
         store
-            .save_castle_ownership_atomic(1, 77, &[11, 22], false)
+            .save_castle_ownership_atomic(1, 77, &[11, 22], Some(11), Some(999_000), false)
             .unwrap();
         store
             .save_castle_finance(&[CastleFinanceUpdate {
@@ -21419,6 +21510,16 @@ mod native_persistence_tests {
         let own = ownership.iter().find(|r| r.castle_id == 1).unwrap();
         assert_eq!(own.owner_clan_id, 77);
         assert_eq!(own.former_owners, vec![11, 22]);
+        assert_eq!(own.original_owner, Some(11));
+        assert_eq!(own.battle_ends_at, Some(999_000));
+        store.clear_castle_battle_owners(1).unwrap();
+        let after_clear = store.load_castle_ownership().unwrap();
+        let cleared = after_clear.iter().find(|r| r.castle_id == 1).unwrap();
+        assert_eq!(cleared.owner_clan_id, 77);
+        assert!(cleared.former_owners.is_empty());
+        assert_eq!(cleared.original_owner, None);
+        assert_eq!(cleared.battle_ends_at, None);
+        assert_eq!(store.load_castle_siege_registrations().unwrap().get(&1), Some(&regs));
         let finance = store.load_castle_finance().unwrap();
         let fin = finance.iter().find(|r| r.castle_id == 1).unwrap();
         assert_eq!(fin.tax_percent, 12);
