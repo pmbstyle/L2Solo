@@ -235,6 +235,7 @@ pub(super) enum BypassCommand {
     AdminFullBuff,
     AdminGiveItem,
     AdminGrantNoblesse,
+    AdminCastleOwner,
     ChangeClass,
     Clan,
     ClanHall,
@@ -290,6 +291,7 @@ impl BypassCommand {
         Self::AdminFullBuff,
         Self::AdminGiveItem,
         Self::AdminGrantNoblesse,
+        Self::AdminCastleOwner,
         Self::ChangeClass,
         Self::Clan,
         Self::ClanHall,
@@ -346,6 +348,7 @@ impl BypassCommand {
             "admin-full-buff" => Some(Self::AdminFullBuff),
             "admin-give-item" => Some(Self::AdminGiveItem),
             "admin-grant-noblesse" => Some(Self::AdminGrantNoblesse),
+            "admin-castle-owner" => Some(Self::AdminCastleOwner),
             "change-class" => Some(Self::ChangeClass),
             "clan" => Some(Self::Clan),
             "clan-hall" => Some(Self::ClanHall),
@@ -405,6 +408,7 @@ impl BypassCommand {
             Self::AdminFullBuff => "admin-full-buff",
             Self::AdminGiveItem => "admin-give-item",
             Self::AdminGrantNoblesse => "admin-grant-noblesse",
+            Self::AdminCastleOwner => "admin-castle-owner",
             Self::ChangeClass => "change-class",
             Self::Clan => "clan",
             Self::ClanHall => "clan-hall",
@@ -464,6 +468,7 @@ impl BypassCommand {
             Self::AdminFullBuff => super::admin::handle_bypass_admin_full_buff,
             Self::AdminGiveItem => super::admin::handle_bypass_admin_give_item,
             Self::AdminGrantNoblesse => super::admin::handle_bypass_admin_grant_noblesse,
+            Self::AdminCastleOwner => super::admin::handle_bypass_admin_castle_owner,
             Self::ChangeClass => super::admin::handle_bypass_change_class,
             Self::Clan => super::clan::handle_bypass_clan,
             Self::ClanHall => super::clan_hall::handle_bypass_clan_hall,
@@ -903,6 +908,7 @@ pub(super) fn on_npc_talk(
                 .get(&conn_id)
                 .and_then(|s| s.actor.as_ref())
                 .is_some_and(|a| a.clan_id > 0);
+            let is_freightman = super::warehouse::is_freightman_npc_talk(&npc_title);
             super::warehouse::show_warehouse_talk(
                 &mut state.sessions,
                 conn_id,
@@ -910,6 +916,7 @@ pub(super) fn on_npc_talk(
                 npc_self_id,
                 quest_link,
                 has_clan,
+                is_freightman,
                 outbound,
             );
         }
@@ -1588,7 +1595,7 @@ mod tests {
                 "lookup_bypass handler mismatch for {name}"
             );
         }
-        assert_eq!(BypassCommand::ALL.len(), 51);
+        assert_eq!(BypassCommand::ALL.len(), 52);
         for bad in ["", "unknown", "HTML", "html ", "buy_shop"] {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");

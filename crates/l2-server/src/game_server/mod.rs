@@ -987,6 +987,12 @@ impl GameRuntime {
             GameRequest::WarehouseWithdraw { pairs_flat } => {
                 self.on_warehouse_withdraw(state, conn_id, pairs_flat, outbound);
             }
+            GameRequest::RequestPackageSendableItemList { object_id } => {
+                self.on_request_package_sendable_item_list(state, conn_id, object_id, outbound);
+            }
+            GameRequest::RequestPackageSend { parsed } => {
+                self.on_request_package_send(state, conn_id, parsed, outbound);
+            }
             GameRequest::QuestList => {
                 self.on_quest_list(state, conn_id, outbound);
             }

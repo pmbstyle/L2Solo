@@ -398,7 +398,7 @@ pub struct PetInventoryTransferResult {
 }
 
 /// Persisted state for a pet control item (collar/flute/horn) in `pet_data`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PetDataRecord {
     pub object_id: i64,
     pub npc_id: u32,
@@ -1092,6 +1092,22 @@ impl WorldStore {
             );
             CREATE INDEX IF NOT EXISTS clan_warehouse_items_clan_self
                 ON clan_warehouse_items(clanId, selfId, amount);
+            CREATE TABLE IF NOT EXISTS freight_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                accountName TEXT NOT NULL,
+                ownerCharacterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                senderCharacterId INTEGER NOT NULL DEFAULT 0,
+                selfId INTEGER NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT '',
+                amount INTEGER NOT NULL DEFAULT 1 CHECK(amount > 0),
+                enchant INTEGER NOT NULL DEFAULT 0 CHECK(enchant >= 0),
+                petData TEXT,
+                createdAt INTEGER NOT NULL DEFAULT 0,
+                updatedAt INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS freight_items_owner_self
+                ON freight_items(ownerCharacterId, selfId, amount);
             CREATE TABLE IF NOT EXISTS castle_manor_production (
                 castleId INTEGER NOT NULL,
                 seedId INTEGER NOT NULL,
@@ -5831,6 +5847,10 @@ pub struct EquipStateChange {
 pub const MAX_WAREHOUSE_LINES: usize = 100;
 pub const WAREHOUSE_DEPOSIT_FEE_PER_SLOT: i64 =
     l2_economy_verified::WAREHOUSE_DEPOSIT_FEE_PER_SLOT as i64;
+/// C4 Iron Gate Guild Freight delivery fee per deposited item slot (1000 Adena).
+pub const FREIGHT_DEPOSIT_FEE_PER_SLOT: i64 = 1000;
+/// C4 dedicated Freight capacity (`MaximumFreightSlots = 20`).
+pub const MAX_FREIGHT_SLOTS: usize = 20;
 
 /// Destination for [`WorldStore::change_item_owner`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -7875,6 +7895,47 @@ fn verify_wh_deposit_line(
         return Err(WarehouseError::NotEnoughAdena);
     }
     Ok(next.wh_item as i64)
+}
+
+fn tx_fetch_freight_items(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    account_name: &str,
+    owner_char_id: i64,
+) -> Result<Vec<ItemRecord>, WarehouseError> {
+    let mut stmt = tx
+        .prepare_cached(
+            "SELECT id, selfId, name, amount, enchant FROM freight_items              WHERE accountName = ?1 COLLATE NOCASE AND ownerCharacterId = ?2 AND amount > 0              ORDER BY id",
+        )
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let rows = stmt
+        .query_map(params![account_name, owner_char_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
+        })
+        .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, self_id_i64, name, amount, enchant) =
+            row.map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let self_id = u32::try_from(self_id_i64).unwrap_or(0);
+        out.push(WorldStore::build_item_record_with(
+            world_data,
+            id,
+            self_id,
+            name,
+            amount,
+            enchant,
+            false,
+            0,
+        ));
+    }
+    Ok(out)
 }
 
 fn tx_fetch_account_wh_items(
@@ -13584,6 +13645,92 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Atomically persists castle ownership and residence finance (`tax` / `treasury`)
+    /// inside one `IMMEDIATE` SQLite transaction while preserving unrelated siege JSON fields.
+    pub fn set_castle_owner_and_finance_atomic(
+        &mut self,
+        castle_id: i64,
+        owner_clan_id: i64,
+        former_owners: &[i64],
+        tax_percent: i64,
+        treasury: i64,
+    ) -> io::Result<()> {
+        if castle_id <= 0
+            || owner_clan_id < 0
+            || !(0..=100).contains(&tax_percent)
+            || !(0..=l2_siege_core::tax::MAX_ADENA).contains(&treasury)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid castle owner/finance update",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT state FROM castle_sieges WHERE castleId = ?1",
+                params![castle_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let mut root = match existing.as_deref().map(str::trim) {
+            None | Some("") => serde_json::json!({}),
+            Some(raw) => {
+                let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|err| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("corrupt castle_sieges state for castle {castle_id}: {err}"),
+                    )
+                })?;
+                if !parsed.is_object() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("castle_sieges state for castle {castle_id} is not a JSON object"),
+                    ));
+                }
+                parsed
+            }
+        };
+        let root_obj = root.as_object_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "castle state is not an object")
+        })?;
+        root_obj.insert("ownerClanId".to_string(), serde_json::Value::from(owner_clan_id));
+        root_obj.insert(
+            "formerOwners".to_string(),
+            serde_json::Value::Array(
+                former_owners
+                    .iter()
+                    .copied()
+                    .map(serde_json::Value::from)
+                    .collect(),
+            ),
+        );
+        let residence = root_obj
+            .entry("residence".to_string())
+            .or_insert_with(|| serde_json::json!({}));
+        if !residence.is_object() {
+            *residence = serde_json::json!({});
+        }
+        let residence_obj = residence.as_object_mut().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "castle residence is not an object")
+        })?;
+        residence_obj.insert("tax".to_string(), serde_json::Value::from(tax_percent));
+        residence_obj.insert("treasury".to_string(), serde_json::Value::from(treasury));
+        let state_json = serde_json::to_string(&root)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        tx.execute(
+            "INSERT INTO castle_sieges (castleId, state) VALUES (?1, ?2)              ON CONFLICT(castleId) DO UPDATE SET state = excluded.state",
+            params![castle_id, state_json],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     /// Clears battle-scoped `formerOwners`, `originalOwner`, and `battleEndsAt` from
     /// `castle_sieges.state` when a siege ends or boots stale/peacetime, preserving
     /// `ownerClanId`, `residence`, and `registrations`.
@@ -14292,6 +14439,503 @@ impl WorldStore {
         tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
         self.pending.remove(&character_id);
         Ok(remaining_wh)
+    }
+
+    /// Lists same-account non-bot characters (excluding `sender_char_id`) eligible for C4 freight.
+    pub fn fetch_account_freight_recipients(
+        &self,
+        sender_char_id: i64,
+        account_name: &str,
+    ) -> Result<Vec<(i64, String)>, WarehouseError> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let (canonical_account, _) =
+            tx_resolve_player_wh_owner(&tx, sender_char_id, account_name)?;
+        let mut stmt = tx
+            .prepare_cached(
+                "SELECT c.id, c.name FROM characters c                  WHERE c.username = ?1 COLLATE NOCASE AND c.id <> ?2                    AND NOT EXISTS (SELECT 1 FROM bot_life_state life WHERE life.characterId = c.id)                  ORDER BY c.id",
+            )
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let rows = stmt
+            .query_map(params![canonical_account, sender_char_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        Ok(rows)
+    }
+
+    /// Lists freight items awaiting pickup by `character_id` on `account_name`.
+    pub fn fetch_freight_items(
+        &self,
+        character_id: i64,
+        account_name: &str,
+    ) -> Result<Vec<ItemRecord>, WarehouseError> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let (canonical_account, _) = tx_resolve_player_wh_owner(&tx, character_id, account_name)?;
+        tx_fetch_freight_items(&tx, self.world_data.as_deref(), &canonical_account, character_id)
+    }
+
+    /// Atomically sends `lines` from `sender_char_id` to same-account `recipient_char_id`'s
+    /// `freight_items`, enforcing C4's 20-slot Freight cap, tradability guards,
+    /// `pet_data` migration (no orphan rows or lost pet state), `fee_per_slot * lines.len()`
+    /// Adena fee, and `i32::MAX` stack overflow bounds inside one `IMMEDIATE` transaction.
+    pub fn freight_deposit_batch(
+        &mut self,
+        sender_char_id: i64,
+        recipient_char_id: i64,
+        account_name: &str,
+        lines: &[WarehouseLineSpec],
+        fee_per_slot: i64,
+        now_ms: i64,
+    ) -> Result<(), WarehouseError> {
+        if sender_char_id <= 0
+            || recipient_char_id <= 0
+            || sender_char_id == recipient_char_id
+        {
+            return Err(WarehouseError::InvalidTransfer);
+        }
+        validate_wh_lines(lines)?;
+        let total_fee = compute_wh_deposit_fee(lines.len(), fee_per_slot)?;
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[sender_char_id, recipient_char_id])?;
+        let (canonical_account, _) =
+            tx_resolve_player_wh_owner(&tx, sender_char_id, account_name)?;
+        let (recipient_account, _) =
+            tx_resolve_player_wh_owner(&tx, recipient_char_id, &canonical_account)?;
+        if !recipient_account.eq_ignore_ascii_case(&canonical_account) {
+            return Err(WarehouseError::OwnerChanged);
+        }
+        if lines.is_empty() {
+            return Err(WarehouseError::InvalidTransfer);
+        }
+        let mut adena_rows = tx_load_post_deposit_adena_rows(&tx, sender_char_id, lines)?;
+        for line in lines {
+            if l2_items_core::paperdoll::is_drop_restricted(line.self_id)
+                || l2_siege_core::olympiad::is_hero_weapon_id(i64::from(line.self_id))
+            {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, name, amount, enchant, equipped, petData FROM items                      WHERE id = ?1 AND characterId = ?2",
+                    params![line.item_id, sender_char_id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let Some((db_self_id, db_name, db_amount, db_enchant, db_equipped, pet_data)) = row
+            else {
+                return Err(WarehouseError::InvalidTransfer);
+            };
+            if db_equipped != 0
+                || db_self_id != i64::from(line.self_id)
+                || db_amount < line.amount
+            {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let pet_row = tx_load_pet_data(&tx, line.item_id).map_err(WarehouseError::Io)?;
+            let enchant = db_enchant.max(0);
+            let is_stackable = line.stackable && pet_data.is_none() && pet_row.is_none();
+            if !is_stackable && line.amount != 1 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let stored_pet_data: Option<String> = if let Some(ref rec) = pet_row {
+                Some(
+                    serde_json::to_string(rec)
+                        .map_err(|e| WarehouseError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?,
+                )
+            } else {
+                pet_data
+            };
+            let target: Option<(i64, i64)> = if is_stackable {
+                tx.query_row(
+                    "SELECT id, amount FROM freight_items                      WHERE accountName = ?1 COLLATE NOCASE AND ownerCharacterId = ?2                        AND selfId = ?3 AND enchant = ?4 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1",
+                    params![canonical_account, recipient_char_id, db_self_id, enchant],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            } else {
+                None
+            };
+            let slots: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM freight_items                      WHERE accountName = ?1 COLLATE NOCASE AND ownerCharacterId = ?2 AND amount > 0",
+                    params![canonical_account, recipient_char_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let new_slots = usize::from(target.is_none());
+            if !crate::warehouse_limits::warehouse_deposit_fits(
+                MAX_FREIGHT_SLOTS,
+                slots.max(0) as usize,
+                new_slots,
+            ) {
+                return Err(WarehouseError::WarehouseFull);
+            }
+            let existing_amt = target.map_or(0, |(_, a)| a.max(0)) as u64;
+            let merged = merge_stacks(existing_amt, line.amount as u64, MAX_STACK)
+                .filter(|m| m.second == 0)
+                .ok_or(WarehouseError::StackOverflow)?;
+            let new_freight_amount = verify_wh_deposit_line(
+                &mut adena_rows,
+                db_amount,
+                existing_amt,
+                line.amount,
+                fee_per_slot,
+            )?;
+            debug_assert_eq!(new_freight_amount, merged.first as i64);
+            let kind = world_data
+                .as_deref()
+                .and_then(|wd| wd.static_world.get_item_meta(line.self_id))
+                .map(|m| m.kind.as_str())
+                .unwrap_or("");
+            if let Some((freight_id, _)) = target {
+                tx.execute(
+                    "UPDATE freight_items SET amount = ?1, updatedAt = ?2 WHERE id = ?3",
+                    params![new_freight_amount, now_ms, freight_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "INSERT INTO freight_items                      (accountName, ownerCharacterId, senderCharacterId, selfId, name, kind, amount, enchant, petData, createdAt, updatedAt)                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+                    params![
+                        canonical_account,
+                        recipient_char_id,
+                        sender_char_id,
+                        db_self_id,
+                        db_name,
+                        kind,
+                        line.amount,
+                        enchant,
+                        stored_pet_data,
+                        now_ms,
+                    ],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+            let inv_rem = db_amount - line.amount;
+            if inv_rem > 0 {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![inv_rem, line.item_id, sender_char_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![line.item_id, sender_char_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                if pet_row.is_some() {
+                    tx.execute(
+                        "DELETE FROM pet_data WHERE object_id = ?1",
+                        params![line.item_id],
+                    )
+                    .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                }
+            }
+        }
+        if total_fee > 0 {
+            tx_debit_adena(&tx, sender_char_id, total_fee)
+                .map_err(|_| WarehouseError::NotEnoughAdena)?;
+        }
+        tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        self.pending.remove(&sender_char_id);
+        Ok(())
+    }
+
+    /// Atomically withdraws `lines` from `freight_items` belonging to `character_id` on
+    /// `account_name` into `character_id`'s `items`, enforcing C4 inventory slot, weight,
+    /// and `i32::MAX` stack limits.
+    pub fn freight_withdraw_batch(
+        &mut self,
+        character_id: i64,
+        account_name: &str,
+        lines: &[WarehouseLineSpec],
+        max_load: f64,
+    ) -> Result<Vec<ItemRecord>, WarehouseError> {
+        validate_wh_lines(lines)?;
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let (canonical_account, race) =
+            tx_resolve_player_wh_owner(&tx, character_id, account_name)?;
+        if lines.is_empty() {
+            let items = tx_fetch_freight_items(
+                &tx,
+                world_data.as_deref(),
+                &canonical_account,
+                character_id,
+            )?;
+            tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            self.pending.remove(&character_id);
+            return Ok(items);
+        }
+
+        struct PreparedFreightWithdraw {
+            source_id: i64,
+            self_id: u32,
+            name: String,
+            source_amount: i64,
+            amount: i64,
+            enchant: i64,
+            stackable: bool,
+            pet_data: Option<String>,
+            mass: f64,
+        }
+
+        let mut prepared = Vec::with_capacity(lines.len());
+        for line in lines {
+            let row: Option<(i64, String, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, name, amount, enchant, petData FROM freight_items                      WHERE id = ?1 AND ownerCharacterId = ?2 AND accountName = ?3 COLLATE NOCASE AND amount > 0",
+                    params![line.item_id, character_id, canonical_account],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            let Some((db_self_id, db_name, db_amount, db_enchant, pet_data)) = row else {
+                return Err(WarehouseError::InvalidTransfer);
+            };
+            if db_self_id != i64::from(line.self_id) || db_amount < line.amount || line.amount <= 0 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let is_stackable = line.stackable && pet_data.is_none();
+            if !is_stackable && line.amount != 1 {
+                return Err(WarehouseError::InvalidTransfer);
+            }
+            let inv_item_amt: i64 = if is_stackable {
+                tx.query_row(
+                    "SELECT COALESCE((SELECT amount FROM items                      WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1), 0)",
+                    params![character_id, db_self_id, db_enchant.max(0)],
+                    |r| r.get(0),
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            } else {
+                0
+            };
+            let withdraw_ok = u64::try_from(db_amount)
+                .ok()
+                .zip(u64::try_from(inv_item_amt).ok())
+                .zip(u64::try_from(line.amount).ok())
+                .is_some_and(|((wh_item, inv_item), take)| {
+                    l2_economy_verified::warehouse_withdraw(
+                        l2_economy_verified::WarehouseState {
+                            inv_adena: 0,
+                            inv_item,
+                            wh_adena: 0,
+                            wh_item,
+                        },
+                        take,
+                    )
+                    .is_some()
+                });
+            if !withdraw_ok {
+                return Err(WarehouseError::StackOverflow);
+            }
+            let self_id = u32::try_from(db_self_id).unwrap_or(0);
+            let mass = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&self_id))
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            prepared.push(PreparedFreightWithdraw {
+                source_id: line.item_id,
+                self_id,
+                name: db_name,
+                source_amount: db_amount,
+                amount: line.amount,
+                enchant: db_enchant.max(0),
+                stackable: is_stackable,
+                pet_data,
+                mass,
+            });
+        }
+
+        let slot_limit =
+            tx_inventory_slot_limit(&tx, character_id, race).map_err(WarehouseError::Io)?;
+        let mut bag_stmt = tx
+            .prepare(
+                "SELECT selfId, amount, enchant, equipped, petData FROM items                  WHERE characterId = ?1 AND amount > 0 ORDER BY id",
+            )
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        let bag_rows: Vec<(i64, i64, i64, i64, Option<String>)> = bag_stmt
+            .query_map(params![character_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        drop(bag_stmt);
+
+        let mut current_slots: usize = 0;
+        let mut current_load = 0.0f64;
+        let mut stacks: HashMap<(u32, i64), i64> = HashMap::new();
+        for (row_self_id_i64, row_amount, row_enchant, row_equipped, row_pet) in bag_rows {
+            if row_amount <= 0 {
+                continue;
+            }
+            let row_self_id = u32::try_from(row_self_id_i64).unwrap_or(0);
+            let wire = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&row_self_id));
+            let row_stackable = wire.is_some_and(|w| w.stackable)
+                || prepared
+                    .iter()
+                    .any(|p| p.stackable && p.self_id == row_self_id);
+            let row_mass = wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            if row_stackable {
+                current_slots = current_slots.saturating_add(1);
+                if row_equipped == 0 && row_pet.is_none() {
+                    stacks
+                        .entry((row_self_id, row_enchant.max(0)))
+                        .or_insert(row_amount);
+                }
+            } else {
+                current_slots = current_slots.saturating_add(row_amount as usize);
+            }
+            current_load += row_mass * (row_amount as f64);
+        }
+
+        let mut added_slots: usize = 0;
+        let mut added_load = 0.0f64;
+        let mut stack_overflow = false;
+        for entry in &prepared {
+            if entry.stackable {
+                let key = (entry.self_id, entry.enchant);
+                if let Some(prev) = stacks.get_mut(&key) {
+                    match prev.checked_add(entry.amount) {
+                        Some(next) if next <= i64::from(i32::MAX) => *prev = next,
+                        _ => stack_overflow = true,
+                    }
+                } else {
+                    added_slots = added_slots.saturating_add(1);
+                    stacks.insert(key, entry.amount);
+                }
+            } else {
+                added_slots = added_slots.saturating_add(entry.amount as usize);
+            }
+            added_load += entry.mass * (entry.amount as f64);
+        }
+        if !crate::warehouse_limits::inventory_withdraw_fits(
+            slot_limit,
+            current_slots,
+            added_slots,
+        ) {
+            return Err(WarehouseError::InventoryFull);
+        }
+        if added_load > 0.0 && max_load.is_finite() && max_load > 0.0 {
+            let next_load = current_load + added_load;
+            if !next_load.is_finite() || next_load > max_load {
+                return Err(WarehouseError::WeightLimit);
+            }
+        }
+        if stack_overflow {
+            return Err(WarehouseError::StackOverflow);
+        }
+
+        for entry in &prepared {
+            let target: Option<(i64, i64)> = if entry.stackable {
+                tx.query_row(
+                    "SELECT id, amount FROM items                      WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 AND petData IS NULL AND amount > 0                      ORDER BY id LIMIT 1",
+                    params![character_id, i64::from(entry.self_id), entry.enchant],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?
+            } else {
+                None
+            };
+            let existing_amt = target.map_or(0, |(_, a)| a.max(0)) as u64;
+            let merged = merge_stacks(existing_amt, entry.amount as u64, MAX_STACK)
+                .filter(|m| m.second == 0)
+                .ok_or(WarehouseError::StackOverflow)?;
+            let inv_amount = merged.first as i64;
+            if let Some((inv_id, _)) = target {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![inv_amount, inv_id, character_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                let parsed_pet = entry
+                    .pet_data
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str::<PetDataRecord>(raw).ok());
+                let inline_pet = if parsed_pet.is_some() {
+                    None
+                } else {
+                    entry.pet_data.as_deref()
+                };
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId)                      VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6)",
+                    params![
+                        i64::from(entry.self_id),
+                        entry.name,
+                        entry.amount,
+                        entry.enchant,
+                        inline_pet,
+                        character_id
+                    ],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+                if let Some(mut pet_rec) = parsed_pet {
+                    pet_rec.object_id = tx.last_insert_rowid();
+                    tx_save_pet_data(&tx, &pet_rec).map_err(WarehouseError::Io)?;
+                }
+            }
+            let rem = entry.source_amount - entry.amount;
+            if rem > 0 {
+                tx.execute(
+                    "UPDATE freight_items SET amount = ?1 WHERE id = ?2",
+                    params![rem, entry.source_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            } else {
+                tx.execute(
+                    "DELETE FROM freight_items WHERE id = ?1",
+                    params![entry.source_id],
+                )
+                .map_err(|e| WarehouseError::Io(sql_err(e)))?;
+            }
+        }
+        let remaining = tx_fetch_freight_items(
+            &tx,
+            world_data.as_deref(),
+            &canonical_account,
+            character_id,
+        )?;
+        tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
+        self.pending.remove(&character_id);
+        Ok(remaining)
     }
 
     /// Reads visible (`amount - reservedAmount > 0`) items in `clan_id`'s clan warehouse.
@@ -23328,6 +23972,342 @@ mod native_persistence_tests {
         let granted = store.give_recommendation(g, a, day1).unwrap();
         assert_eq!((granted.source_rec_remain, granted.target_eval_score), (2, 1));
         assert!(!store.pending.contains_key(&g));
+
+        let _ = std::fs::remove_file(&db_path);
+    }
+
+    #[test]
+    fn freight_migrates_pet_data_enforces_20_slots_and_rejects_untradeables() {
+        let db_path = std::env::temp_dir().join(format!(
+            "l2-freight-pet-cap-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        let make = |st: &mut WorldStore, acc: &str, name: &str| {
+            st.ensure_account(acc, "hash").unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: acc.to_string(),
+                    name: name.to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 50.0,
+                    max_cp: 50.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            ch.id
+        };
+        let sender = make(&mut store, "headless_fp1", "SenderChar");
+        let recipient = make(&mut store, "headless_fp1", "RecvChar");
+
+        // 1. Add unsummoned persistent pet collar (2375) with custom pet_data progression.
+        let collar_rec = PetDataRecord {
+            object_id: 0,
+            npc_id: 12077,
+            level: 25,
+            exp: 123_456,
+            sp: 500,
+            hp: 310.0,
+            mp: 140.0,
+            fed: 800,
+            dead: false,
+            lost_exp: 7,
+            name: "Fang".to_string(),
+            inventory: Vec::new(),
+        };
+        let collar_id = store
+            .add_item_with_pet_data(
+                sender,
+                AddItemSpec {
+                    self_id: 2375,
+                    name: "Wolf Collar".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+                Some(&collar_rec),
+            )
+            .unwrap()[0]
+            .id;
+
+        // Rollback check: insufficient fee leaves both items and pet_data untouched.
+        let err = store.freight_deposit_batch(
+            sender,
+            recipient,
+            "headless_fp1",
+            &[WarehouseLineSpec {
+                item_id: collar_id,
+                self_id: 2375,
+                amount: 1,
+                stackable: false,
+            }],
+            FREIGHT_DEPOSIT_FEE_PER_SLOT,
+            1000,
+        );
+        assert!(matches!(err, Err(WarehouseError::NotEnoughAdena)));
+        assert!(store.load_pet_data(collar_id).unwrap().is_some());
+        assert!(store
+            .fetch_freight_items(recipient, "headless_fp1")
+            .unwrap()
+            .is_empty());
+
+        // Fund sender with enough Adena for 25 slots + test deposits.
+        let _ = store
+            .add_item(
+                sender,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 50_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        // Untradeable/drop-restricted and Hero weapon negative controls.
+        for (bad_id, bad_name, stackable) in [
+            (5789u32, "Beginner Soulshot", true),
+            (5790, "Beginner Spiritshot", true),
+            (3870, "Seal of Aspiration", false),
+            (6611, "Infinity Blade", false),
+        ] {
+            let item_id = store
+                .add_item(
+                    sender,
+                    AddItemSpec {
+                        self_id: bad_id,
+                        name: bad_name.to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable,
+                    },
+                )
+                .unwrap()[0]
+                .id;
+            let res = store.freight_deposit_batch(
+                sender,
+                recipient,
+                "headless_fp1",
+                &[WarehouseLineSpec {
+                    item_id,
+                    self_id: bad_id,
+                    amount: 1,
+                    stackable,
+                }],
+                FREIGHT_DEPOSIT_FEE_PER_SLOT,
+                1001,
+            );
+            assert!(
+                matches!(res, Err(WarehouseError::InvalidTransfer)),
+                "expected InvalidTransfer for restricted item {bad_id}, got {res:?}"
+            );
+        }
+
+        // Positive pet collar freight deposit: old pet_data row removed, JSON stored in freight_items.
+        store
+            .freight_deposit_batch(
+                sender,
+                recipient,
+                "headless_fp1",
+                &[WarehouseLineSpec {
+                    item_id: collar_id,
+                    self_id: 2375,
+                    amount: 1,
+                    stackable: false,
+                }],
+                FREIGHT_DEPOSIT_FEE_PER_SLOT,
+                1002,
+            )
+            .unwrap();
+        assert!(
+            store.load_pet_data(collar_id).unwrap().is_none(),
+            "old pet_data row must not be orphaned after freight deposit"
+        );
+        let fr_items = store.fetch_freight_items(recipient, "headless_fp1").unwrap();
+        assert_eq!(fr_items.len(), 1);
+        let fr_collar_id = fr_items[0].id;
+
+        // Recipient withdraws collar -> new items.id gets rebound pet_data with exact fields and NULL inline petData.
+        store
+            .freight_withdraw_batch(
+                recipient,
+                "headless_fp1",
+                &[WarehouseLineSpec {
+                    item_id: fr_collar_id,
+                    self_id: 2375,
+                    amount: 1,
+                    stackable: false,
+                }],
+                100_000.0,
+            )
+            .unwrap();
+        let recv_collar_id = store
+            .character_by_id(recipient)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 2375)
+            .unwrap()
+            .id;
+        assert_ne!(recv_collar_id, collar_id);
+        let inline_is_null: i64 = store
+            .conn
+            .query_row(
+                "SELECT petData IS NULL FROM items WHERE id = ?1",
+                params![recv_collar_id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(inline_is_null, 1, "restored native pet collar must keep items.petData NULL");
+        let restored = store
+            .load_pet_data(recv_collar_id)
+            .unwrap()
+            .expect("restored pet_data row missing");
+        assert_eq!(restored.object_id, recv_collar_id);
+        assert_eq!(restored.npc_id, 12077);
+        assert_eq!(restored.level, 25);
+        assert_eq!(restored.exp, 123_456);
+        assert_eq!(restored.sp, 500);
+        assert_eq!(restored.hp, 310.0);
+        assert_eq!(restored.mp, 140.0);
+        assert_eq!(restored.fed, 800);
+        assert!(!restored.dead);
+        assert_eq!(restored.lost_exp, 7);
+        assert_eq!(restored.name, "Fang");
+
+        // 2. Enforce C4 20-slot Freight cap + stack merge allowed at 20/20.
+        let pot_id = store
+            .add_item(
+                sender,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        let mut lines = vec![WarehouseLineSpec {
+            item_id: pot_id,
+            self_id: 1060,
+            amount: 2,
+            stackable: true,
+        }];
+        for idx in 1..=19 {
+            let sid = idx as u32;
+            let iid = store
+                .add_item(
+                    sender,
+                    AddItemSpec {
+                        self_id: sid,
+                        name: format!("Sword {sid}"),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap()[0]
+                .id;
+            lines.push(WarehouseLineSpec {
+                item_id: iid,
+                self_id: sid,
+                amount: 1,
+                stackable: false,
+            });
+        }
+        store
+            .freight_deposit_batch(
+                sender,
+                recipient,
+                "headless_fp1",
+                &lines,
+                FREIGHT_DEPOSIT_FEE_PER_SLOT,
+                1003,
+            )
+            .unwrap();
+        assert_eq!(
+            store.fetch_freight_items(recipient, "headless_fp1").unwrap().len(),
+            MAX_FREIGHT_SLOTS
+        );
+
+        let extra_id = store
+            .add_item(
+                sender,
+                AddItemSpec {
+                    self_id: 20,
+                    name: "Slot 21".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap()[0]
+            .id;
+        let cap_err = store.freight_deposit_batch(
+            sender,
+            recipient,
+            "headless_fp1",
+            &[WarehouseLineSpec {
+                item_id: extra_id,
+                self_id: 20,
+                amount: 1,
+                stackable: false,
+            }],
+            FREIGHT_DEPOSIT_FEE_PER_SLOT,
+            1004,
+        );
+        assert!(matches!(cap_err, Err(WarehouseError::WarehouseFull)));
+
+        // Merging into existing stackable slot at 20/20 must succeed (0 new slots).
+        store
+            .freight_deposit_batch(
+                sender,
+                recipient,
+                "headless_fp1",
+                &[WarehouseLineSpec {
+                    item_id: pot_id,
+                    self_id: 1060,
+                    amount: 3,
+                    stackable: true,
+                }],
+                FREIGHT_DEPOSIT_FEE_PER_SLOT,
+                1005,
+            )
+            .unwrap();
+        let after_merge = store.fetch_freight_items(recipient, "headless_fp1").unwrap();
+        assert_eq!(after_merge.len(), MAX_FREIGHT_SLOTS);
+        assert_eq!(
+            after_merge.iter().find(|i| i.self_id == 1060).unwrap().amount,
+            5
+        );
 
         let _ = std::fs::remove_file(&db_path);
     }

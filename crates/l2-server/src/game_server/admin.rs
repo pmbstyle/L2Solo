@@ -1412,6 +1412,110 @@ fn build_admin_buff_effect(
     )
 }
 
+/// Handles `bypass -h admin-castle-owner <castle_id> [tax_pct]`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_castle_owner(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((char_id, clan_id)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.clan_id))
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(castle_id) = parts.get(1).and_then(|s| s.parse::<u32>().ok()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let tax_limit = l2_siege_core::tax::tax_limit_pct(state.sim.seven_signs.strife());
+    let tax_pct = match parts.get(2) {
+        Some(raw) => match raw.parse::<i64>() {
+            Ok(v) if (0..=tax_limit).contains(&v) => v,
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        },
+        None => l2_siege_core::tax::STARTING_TAX_PCT.min(tax_limit),
+    };
+    let Some((prev_owner, treasury)) = state
+        .sim
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id)
+        .map(|c| (c.owner_clan_id, c.treasury))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if clan_id <= 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let mut former = state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .get(&castle_id)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(prev) = prev_owner.filter(|&id| id > 0 && id != clan_id) {
+        if !former.contains(&prev) {
+            former.push(prev);
+        }
+    }
+    let persist_res = runtime
+        .store
+        .lock()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned"))
+        .and_then(|mut st| {
+            st.set_castle_owner_and_finance_atomic(
+                i64::from(castle_id),
+                clan_id,
+                &former,
+                tax_pct,
+                treasury,
+            )
+        });
+    if let Err(err) = persist_res {
+        eprintln!("l2-server: admin-castle-owner failed for castle {castle_id}: {err}");
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .insert(castle_id, former);
+    if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+        castle.owner_clan_id = Some(clan_id);
+        castle.tax_percent = tax_pct;
+    }
+    let html = format!(
+        "<html><body>Castle {castle_id} assigned to clan {clan_id} (tax {tax_pct}%).</body></html>"
+    );
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
+}
+
 /// Handles `bypass admin-full-buff` (`AdminFullBuff.js`).
 pub(super) fn handle_bypass_admin_full_buff(
     runtime: &GameRuntime,

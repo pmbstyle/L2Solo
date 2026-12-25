@@ -196,6 +196,31 @@ pub fn decode_warehouse_lines(buf: &[u8]) -> Option<Vec<i32>> {
     Some(pairs)
 }
 
+/// Decodes C4 `RequestPackageSend` (0x9f): exact length `9 + count * 8`,
+/// returning `(target_char_id, flat_pairs)`.
+pub fn decode_package_send_request(buf: &[u8]) -> Option<(i32, Vec<i32>)> {
+    if buf.len() < 9 {
+        return None;
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let target_char_id = r.read_d().ok()?;
+    let count_raw = r.read_d().ok()?;
+    if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
+        return None;
+    }
+    let count = count_raw as usize;
+    let expected = count.checked_mul(8)?.checked_add(9)?;
+    if buf.len() != expected {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(count * 2);
+    for _ in 0..count {
+        pairs.push(r.read_d().ok()?);
+        pairs.push(r.read_d().ok()?);
+    }
+    Some((target_char_id, pairs))
+}
+
 /// Decodes `RequestPrivateStoreBuy` (0x79) rows starting at offset 9:
 /// `count` rows of `(object_id: i32, amount: i32, price: i32)` -> flat `Vec<i32>` of length `count * 3`.
 pub fn decode_private_store_buy_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
@@ -525,6 +550,10 @@ pub enum GameRequest {
     Appeared,
     WarehouseDeposit { pairs_flat: Option<Vec<i32>> },
     WarehouseWithdraw { pairs_flat: Option<Vec<i32>> },
+    /// C4 client opcode `0x9e` (`RequestPackageSendableItemList`).
+    RequestPackageSendableItemList { object_id: i32 },
+    /// C4 client opcode `0x9f` (`RequestPackageSend`).
+    RequestPackageSend { parsed: Option<(i32, Vec<i32>)> },
     AddShortcut { kind: i32, slot: i32, id: i32, unknown: i32 },
     RemoveShortcut { slot: i32 },
     StopMove { loc_x: i32, loc_y: i32, loc_z: i32, head: i32 },
@@ -667,6 +696,8 @@ impl GameRequest {
             Self::Appeared => "Appeared",
             Self::WarehouseDeposit { .. } => "WarehouseDeposit",
             Self::WarehouseWithdraw { .. } => "WarehouseWithdraw",
+            Self::RequestPackageSendableItemList { .. } => "RequestPackageSendableItemList",
+            Self::RequestPackageSend { .. } => "RequestPackageSend",
             Self::AddShortcut { .. } => "AddShortcut",
             Self::RemoveShortcut { .. } => "RemoveShortcut",
             Self::StopMove { .. } => "StopMove",
@@ -1076,6 +1107,12 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             Ok(GameRequest::PrivateStoreSell { parsed })
         }
         0x9d => Ok(GameRequest::RequestSkillCoolTime),
+        0x9e => Ok(GameRequest::RequestPackageSendableItemList {
+            object_id: r.read_d()?,
+        }),
+        0x9f => Ok(GameRequest::RequestPackageSend {
+            parsed: decode_package_send_request(buf),
+        }),
         0xa0 => Ok(GameRequest::RequestBlock {
             action: decode_block_request(buf)?,
         }),
@@ -1306,6 +1343,34 @@ mod tests {
         assert_eq!(
             decode_game_request(&[0x31, 0, 0]).unwrap(),
             GameRequest::WarehouseDeposit { pairs_flat: None }
+        );
+
+        let mut f_list = vec![0x9eu8];
+        f_list.extend_from_slice(&77i32.to_le_bytes());
+        assert_eq!(
+            decode_game_request(&f_list).unwrap(),
+            GameRequest::RequestPackageSendableItemList { object_id: 77 }
+        );
+        let mut f_send = vec![0x9fu8];
+        f_send.extend_from_slice(&77i32.to_le_bytes());
+        f_send.extend_from_slice(&1i32.to_le_bytes());
+        f_send.extend_from_slice(&501i32.to_le_bytes());
+        f_send.extend_from_slice(&3i32.to_le_bytes());
+        assert_eq!(
+            decode_game_request(&f_send).unwrap(),
+            GameRequest::RequestPackageSend {
+                parsed: Some((77, vec![501, 3]))
+            }
+        );
+        let mut f_bad = f_send.clone();
+        f_bad.push(0);
+        assert_eq!(
+            decode_game_request(&f_bad).unwrap(),
+            GameRequest::RequestPackageSend { parsed: None }
+        );
+        assert_eq!(
+            decode_game_request(&[0x9f, 1, 0, 0, 0]).unwrap(),
+            GameRequest::RequestPackageSend { parsed: None }
         );
 
         // PrivateStoreListBuy (signed i16 enchant), PrivateStoreSell (2 skipped h), PrivateStoreBuy/ListSell.

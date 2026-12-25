@@ -3357,6 +3357,9 @@ fn render_chamberlain_html(
         .iter()
         .find(|c| c.id == castle_id)
         .map_or((0, 0), |c| (c.tax_percent.min(tax_limit), c.treasury));
+    html.push_str(&format!(
+        "Tax rate: {tax_pct}% (limit: {tax_limit}%)<br>         <a action=\"bypass -h castle-chamberlain tax 0\">Set Tax 0%</a> |          <a action=\"bypass -h castle-chamberlain tax 10\">10%</a> |          <a action=\"bypass -h castle-chamberlain tax {tax_limit}\">{tax_limit}%</a><br>"
+    ));
     if let Some(sched) = castle_tax_schedule(castle_id) {
         let income_24h = store
             .castle_tax_income_24h(now_epoch_ms)
@@ -3365,7 +3368,7 @@ fn render_chamberlain_html(
             .unwrap_or(0);
         if let Some(rep) = castle_tax_report_summary(state, castle_id, income_24h) {
             html.push_str(&format!(
-                "Tax: {tax_pct}% (limit {tax_limit}%) | Treasury: {treasury} Adena | 24h net tax income: {income_24h} | C4 schedule: sysget {}%, tribute {}%<br>",
+                "Treasury: {treasury} Adena | 24h net tax income: {income_24h} | C4 schedule: sysget {}%, tribute {}%<br>",
                 sched.sysget_rate,
                 if rep.reported_to_parent { sched.tribute_rate } else { 0 },
             ));
@@ -3422,6 +3425,14 @@ fn render_chamberlain_html(
                 ));
             }
         }
+    }
+    if state.sim.config.seven_signs.enabled {
+        let issued = store
+            .ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle)
+            .unwrap_or(0);
+        html.push_str(&format!(
+            "Seven Signs Certificates issued this cycle: {issued} / 300<br>             <a action=\"bypass -h seven-signs certificate\">Issue 10 Certificates of Dawn (10000 Adena)</a><br>"
+        ));
     }
     html.push_str("</body></html>");
     html
@@ -3570,6 +3581,71 @@ pub(super) fn chamberlain_bypass(
     let (is_leader, clan_privs) = actor_clan_privileges(&runtime.store, state, conn_id);
     let action = parts.get(1).copied().unwrap_or("status");
     let message = match action {
+        "tax" => {
+            if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You lack privilege to manage castle tax rates.",
+                    outbound,
+                );
+                return;
+            }
+            let tax_limit = l2_siege_core::tax::tax_limit_pct(state.sim.seven_signs.strife());
+            let Some(pct) = parts
+                .get(2)
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|&v| (0..=tax_limit).contains(&v))
+            else {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Tax rate is outside the allowed Seven Signs limit.",
+                    outbound,
+                );
+                return;
+            };
+            let Some(treasury) = state
+                .sim
+                .sieges
+                .iter()
+                .find(|c| c.id == castle_id)
+                .map(|c| c.treasury)
+            else {
+                castle_service_fail(state, conn_id, npc_obj, "Castle unavailable.", outbound);
+                return;
+            };
+            let save_res = runtime
+                .store
+                .lock()
+                .map_err(|_| {
+                    std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+                })
+                .and_then(|mut st| {
+                    st.save_castle_finance(&[crate::persistence::CastleFinanceUpdate {
+                        castle_id: i64::from(castle_id),
+                        tax_percent: pct,
+                        treasury,
+                    }])
+                });
+            if let Err(err) = save_res {
+                eprintln!("l2-server: failed to persist castle {castle_id} tax rate: {err}");
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "Failed to update castle tax rate.",
+                    outbound,
+                );
+                return;
+            }
+            if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+                castle.tax_percent = pct;
+            }
+            format!("Castle tax rate updated to {pct}%.")
+        }
         "status" | "recover" => {
             let (hp, mp, exp) = runtime
                 .store

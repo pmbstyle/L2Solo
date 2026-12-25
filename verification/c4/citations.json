@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "a0279598d252922c331a18a2b90ea18fb466e9a88ff043d1e564af517c0fc132",
+      "sha256": "8499adfdc2036becd61b89e6ae5a15e4c501991b42f5ad4376f2fbb2749adbd8",
       "rules": [
         "shop.price_resolution"
       ],

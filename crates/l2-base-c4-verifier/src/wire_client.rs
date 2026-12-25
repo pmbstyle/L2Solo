@@ -1740,6 +1740,32 @@ impl C4WireClient {
         self.send_raw(&raw)
     }
 
+    /// Sends C4 `RequestPackageSendableItemList (0x9e)`.
+    pub fn request_package_sendable_item_list(&mut self, target_char_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0x9e);
+        w.write_d(target_char_id);
+        self.send_packet(w)
+    }
+
+    /// Sends C4 `RequestPackageSend (0x9f)` exact-length frame (`9 + count * 8`).
+    pub fn request_package_send(
+        &mut self,
+        target_char_id: i32,
+        pairs: &[(i32, i32)],
+    ) -> Result<(), String> {
+        let count = i32::try_from(pairs.len())
+            .map_err(|_| format!("package send count overflow: {}", pairs.len()))?;
+        let mut raw = Vec::with_capacity(9 + pairs.len() * 8);
+        raw.push(0x9f);
+        raw.extend_from_slice(&target_char_id.to_le_bytes());
+        raw.extend_from_slice(&count.to_le_bytes());
+        for &(oid, amount) in pairs {
+            raw.extend_from_slice(&oid.to_le_bytes());
+            raw.extend_from_slice(&amount.to_le_bytes());
+        }
+        self.send_raw(&raw)
+    }
+
     /// Sends `DestCancel (0x37)`.
     pub fn target_cancel(&mut self) -> Result<(), String> {
         let mut w = PacketWriter::new(0x37);
@@ -4461,6 +4487,66 @@ pub fn decode_warehouse_list(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageToListPacket {
+    pub recipients: Vec<(i32, String)>,
+}
+
+/// Decodes C4 `PackageToList (0xc2)`.
+pub fn decode_package_to_list(buf: &[u8]) -> Result<PackageToListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xc2)?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "package_to_list.recipients", r.remaining(), 6)?;
+    let mut recipients = Vec::with_capacity(count);
+    for _ in 0..count {
+        let char_id = r.read_d()?;
+        let name = r.read_s()?;
+        recipients.push((char_id, name));
+    }
+    Ok(PackageToListPacket { recipients })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PackageSendableListPacket {
+    pub target_char_id: i32,
+    pub adena: i32,
+    pub items: Vec<WarehouseListItem>,
+}
+
+/// Decodes C4 `PackageSendableList (0xc3)`.
+pub fn decode_package_sendable_list(buf: &[u8]) -> Result<PackageSendableListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xc3)?;
+    let target_char_id = r.read_d()?;
+    let adena = r.read_d()?;
+    let raw_count = r.read_d()?;
+    let count = checked_count(raw_count, "package_sendable_list.items", r.remaining(), 32)?;
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        let _class1 = r.read_h()?;
+        let object_id = r.read_d()?;
+        let item_id = r.read_d()?;
+        let amount = r.read_d()?;
+        let _class2 = r.read_h()?;
+        let _custom1 = r.read_h()?;
+        let _body_part = r.read_d()?;
+        let enchant = r.read_h()?;
+        let _custom2 = r.read_h()?;
+        let _custom3 = r.read_h()?;
+        let _object_id2 = r.read_d()?;
+        items.push(WarehouseListItem {
+            object_id,
+            item_id,
+            amount,
+            enchant,
+        });
+    }
+    Ok(PackageSendableListPacket {
+        target_char_id,
+        adena,
+        items,
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrivateStoreListSellPacket {
     pub seller_id: i32,
     pub package_sale: bool,
@@ -4589,6 +4675,9 @@ pub fn server_packet_name(pkt: &LoggedPacket) -> String {
         Some(0x39) => "AskForTeamUp".to_string(),
         Some(0x3a) => "JoinParty".to_string(),
         Some(0x41) => "WareHouseDepositList".to_string(),
+        Some(0x42) => "WareHouseWithdrawalList".to_string(),
+        Some(0xc2) => "PackageToList".to_string(),
+        Some(0xc3) => "PackageSendableList".to_string(),
         Some(0x4a) => "Speak".to_string(),
         Some(0x4e) => "PartySmallWindowAll".to_string(),
         Some(0x4f) => "PartySmallWindowAdd".to_string(),
@@ -4840,6 +4929,30 @@ mod tests {
         assert_eq!(decoded_wd.items[0].item_id, 1);
         assert_eq!(decoded_wd.items[0].enchant, 3);
         assert!(decode_warehouse_list(&wh_wd, 0x41).is_err());
+
+        let pkg_to = l2_c4_protocol::economy_responses::encode_package_to_list(&[(7, "AltOne")]);
+        let decoded_to = decode_package_to_list(&pkg_to).expect("valid 0xc2");
+        assert_eq!(decoded_to.recipients, vec![(7, "AltOne".to_string())]);
+        assert!(decode_package_to_list(&pkg_to[..4]).is_err());
+
+        let pkg_send = l2_c4_protocol::economy_responses::encode_package_sendable_list(
+            7,
+            2500,
+            &[4.0, 501.0, 1060.0, 5.0, 5.0, 0.0, 0.0],
+        );
+        let decoded_send = decode_package_sendable_list(&pkg_send).expect("valid 0xc3");
+        assert_eq!(decoded_send.target_char_id, 7);
+        assert_eq!(decoded_send.adena, 2500);
+        assert_eq!(
+            decoded_send.items,
+            vec![WarehouseListItem {
+                object_id: 501,
+                item_id: 1060,
+                amount: 5,
+                enchant: 0,
+            }]
+        );
+        assert!(decode_package_sendable_list(&pkg_send[..10]).is_err());
 
         let ps_sell = l2_c4_protocol::economy_responses::encode_private_store_list_sell(
             777,
