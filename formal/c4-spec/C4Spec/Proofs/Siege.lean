@@ -1082,8 +1082,8 @@ theorem applyHallFunction_keeps_other (kind other : HallFunctionKind) (level : N
     exact Or.inl ⟨hmem, by simp [h]⟩
 
 theorem hallRegenPermille_known :
-    hallRegenPermille 2250 = 23500 ∧ hallRegenPermille 13750 = 138500 ∧
-    hallRegenPermille 30000 = 301000 ∧ hallRegenPermille 52000 = 521000 := by decide
+    hallRegenPermille .hp 180 = 2800 ∧ hallRegenPermille .mp 30 = 1300 ∧
+    hallRegenPermille .exp 50 = 1000 ∧ hallRegenPermille .support 8 = 1000 := by decide
 theorem hallExpRestore_known :
     hallExpRestore HallFunctionKind.exp 50 = 50 ∧
     hallExpRestore HallFunctionKind.hp 180 = 0 ∧

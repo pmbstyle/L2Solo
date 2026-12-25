@@ -49515,6 +49515,30 @@
     ]
   },
   {
+    "selfId": 326,
+    "template": {
+      "name": "Build Advanced Headquarters",
+      "passive": false,
+      "spell": false,
+      "distance": -1
+    },
+    "time": {
+      "hitTime": 4000,
+      "reuse": 1800000,
+      "buff": 0
+    },
+    "levels": [
+      {
+        "level": 1,
+        "power": 1,
+        "mp": 30,
+        "hp": 0,
+        "itemId": 2131,
+        "itemCount": 300
+      }
+    ]
+  },
+  {
     "selfId": 1285,
     "template": {
       "name": "Seed of Fire",

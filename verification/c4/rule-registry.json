@@ -23320,9 +23320,9 @@
     },
     {
       "id": "clan.join_cooldown",
-      "title": "24h clan join cooldown on leave/oust",
-      "description": "24h clan join cooldown on leave/oust. Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
-      "formula": "Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "title": "5-day clan join cooldown on leave/oust",
+      "description": "5-day clan join cooldown on leave/oust (pre-C5 C4). Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms; leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "formula": "Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms (5 days, pre-C5 C4); leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms (not voluntary leave); the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23445,7 +23445,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec join-cooldown model: 24h constant, expiry write (now + 86,400,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
+      "model": "Clean-room C4Spec join-cooldown model: 5-day (432,000,000 ms) pre-C5 C4 constant, expiry write (now + 432,000,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23643,8 +23643,8 @@
     {
       "id": "clan.membership_exit",
       "title": "Voluntary leave and leader oust",
-      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
-      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
+      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day join cooldown (plus 5-day clan invite penalty on oust), and broadcasts list/info/appearance updates.",
+      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day (432,000,000 ms) join cooldown (plus 5-day clan invite penalty on leader oust, none on voluntary leave), and broadcasts list/info/appearance updates.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23807,8 +23807,8 @@
     {
       "id": "clan.dissolve",
       "title": "Clan dissolve releases members and clears titles",
-      "description": "Clan dissolve releases members and clears titles. Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
-      "formula": "Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
+      "description": "Clan dissolve schedules 7d pending dissolution and 10d leader create cooldown. Only the leader may dissolve; refused while the clan owns or bids on a clan hall or is already pending dissolution; after 7 days tick finalization releases all members (clanId 0, privileges 0, title empty, joinExpiry 0) while preserving the leader's 10-day clanCreateExpiryTime, removes the clan row, and makes the name reusable.",
+      "formula": "Only the leader may dissolve; refused while the clan owns or bids on a clan hall or has dissolvingExpiryTime > 0; schedules 7-day pending dissolution (dissolvingExpiryTime = now + 7d) and 10-day leader create cooldown (clanCreateExpiryTime = now + 10d); tick finalization releases all members (online/offline) with clanId 0, privileges 0, title empty, joinExpiry 0 while preserving leader create expiry, removes the clan row, and makes the name reusable; evaluate_clan_dissolve models the post-finalization eligibility/reset contract.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -23897,7 +23897,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid refusal, member release clearing clan/privileges/title/expiries, clan row removal and name reuse; 9 audited theorems.",
+      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid and alreadyDissolving refusal, 7-day pending dissolution and 10-day leader create cooldown (dissolveExpiries), member release clearing clan/privileges/title/joinExpiry while preserving createExpiry, clan row removal and name reuse; 9 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -24107,8 +24107,8 @@
     {
       "id": "clan.title_and_crest",
       "title": "Clan member title and crest constraints",
-      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
-      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -24237,7 +24237,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=256 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
+      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=3072 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27788,7 +27788,7 @@
       "id": "clan_hall.functions",
       "title": "Clan-hall managed functions, support tiers and regen",
       "description": "Clan-hall managed functions, support tiers, regen and doors; invalid/grade-disallowed levels return invalid_function, level 0 disables, and configure never changes serviceDueAt; clan-hall service disable reserves two weeks of rent.",
-      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + fee/100 for hp/mp/exp; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
+      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + level/100 for hp/mp, 1.0x for exp (level% lost-EXP restore on CH restart) and support; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -66973,7 +66973,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "ab3243c2f977a9db8730fc9f9e9ad3244130ce9193b0aa098babcffcfd072e95",
+      "sha256": "727ce35932ac2a4bb1535eb88a17c4c12ce51465a9a097dc191d246f63cb7faf",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -66986,7 +66986,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "0dee3976590584ab919ced08779aabf234fd18c2927f074c8f6597ceb04f133b",
+      "sha256": "22586541b000fa6f8af16c96ee3cd5f3541fc6c43c241598a4a48dc0bc47ba7e",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -67026,7 +67026,7 @@
       ]
     },
     "oracle-vectors/clan-lifecycle.json": {
-      "sha256": "06fa57d30894a3abd6412a3bdc83ba1ef6be0b66e2d93bb554b782b5acf880a3",
+      "sha256": "db9f5ab6312effd0f95a8db14e4834d042822d503bc8b5a0a3815134b8bf89ae",
       "rules": [
         "clan.creation_requirements",
         "clan.name_validation",
@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "7c0267c1a2961fdff19a50b190eacda55d36f995a0b7a1e7d98bc6cdca225a4f",
+      "sha256": "8499adfdc2036becd61b89e6ae5a15e4c501991b42f5ad4376f2fbb2749adbd8",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67329,7 +67329,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "bfb6cde1fed2d6ef3dbca6d5620db624391d68cac07991a9390f4230d48ea59c",
+      "sha256": "b7e4bf7bde07f9d13459012fd5808c1d9e6d749b2414cb832da264a72fe35064",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -67430,7 +67430,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "617c0bddfc75a87cd273cdbe1213c0dacb5cecce17ff6a345724800218fd22fb",
+      "sha256": "25c59c789dbba74c94641074ae541449e09db1b41fbd8d531cfed1cd27687819",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "15a8eba495b5a2728d7b57afd09ed44c89c1f7619502a280c50533a9aa339e9f",
+      "sha256": "f3496f1c94fe91c960b0d57cbea9f4cfbefdda4da969ec4948eef564dcc02947",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67702,7 +67702,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "ae74046a72186f92789f029bbefb3387e5df95dbaa00103742f62a9ab85609c8",
+      "sha256": "597578259a1fd64a14a21792667972e10bb114ebb5a746cb81611b83b5306c6c",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -68580,7 +68580,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "8a5054dfd8a1604907cbb5f54b4ab1c77a5eda828c1c2cff0f788dc66c76bdbe",
+      "sha256": "37ab5b4ff23c82974edd8e6c7529c073e22f8814cd283009e53f665db242cb69",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",

@@ -438,6 +438,79 @@ pub struct CastleBarriers {
     pub doors: Vec<CastleDoorPlane>,
 }
 
+/// Builds a `CastleDoorPlane` matching `Siege/Barriers.js` `footprintFor`:
+/// compares only edges `(0, 1)` and `(1, 2)`, centers `plane` across the
+/// footprint corners, and pads non-wall gate leaves by `1.0` world unit to
+/// close the C4 double-gate seam.
+pub fn castle_door_plane_from_geometry(
+    pos_x: f64,
+    pos_y: f64,
+    pos_z: f64,
+    bounds: [f64; 6],
+    footprint: Option<[f64; 8]>,
+    is_wall: bool,
+) -> Option<CastleDoorPlane> {
+    let [min_x, min_y, min_z, max_x, max_y, max_z] = bounds;
+    let corners: [[f64; 2]; 4] = match footprint {
+        Some([x0, y0, x1, y1, x2, y2, x3, y3]) => [[x0, y0], [x1, y1], [x2, y2], [x3, y3]],
+        None => [
+            [min_x, min_y],
+            [max_x, min_y],
+            [max_x, max_y],
+            [min_x, max_y],
+        ],
+    };
+    let e0 = (corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]);
+    let e1 = (corners[2][0] - corners[1][0], corners[2][1] - corners[1][1]);
+    let len0 = e0.0.hypot(e0.1);
+    let len1 = e1.0.hypot(e1.1);
+    let (dx, dy, len) = if len1 > len0 {
+        (e1.0, e1.1, len1)
+    } else {
+        (e0.0, e0.1, len0)
+    };
+    if !len.is_finite() || len <= 1e-9 {
+        return None;
+    }
+    let tx = dx / len;
+    let ty = dy / len;
+    let nx = -ty;
+    let ny = tx;
+    let mut min_along = f64::INFINITY;
+    let mut max_along = f64::NEG_INFINITY;
+    let mut min_across = f64::INFINITY;
+    let mut max_across = f64::NEG_INFINITY;
+    for &[cx, cy] in &corners {
+        let along = cx * tx + cy * ty;
+        let across = cx * nx + cy * ny;
+        min_along = min_along.min(along);
+        max_along = max_along.max(along);
+        min_across = min_across.min(across);
+        max_across = max_across.max(across);
+    }
+    let padding = if is_wall { 0.0 } else { 1.0 };
+    let min_along = min_along - padding;
+    let max_along = max_along + padding;
+    let plane = (min_across + max_across) * 0.5;
+    if !min_along.is_finite() || !max_along.is_finite() || !plane.is_finite() {
+        return None;
+    }
+    Some(CastleDoorPlane {
+        pos_x,
+        pos_y,
+        pos_z,
+        tx,
+        ty,
+        nx,
+        ny,
+        min_z,
+        max_z,
+        min_along,
+        max_along,
+        plane,
+    })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct DynamicBarriers<'a> {
     pub garden_closed: bool,
@@ -2505,6 +2578,38 @@ mod tests {
             }
             other => panic!("expected detour Found, got {other:?}"),
         }
+
+        // Door plane builder matches Siege/Barriers.js: edge(0,1)/edge(1,2), centered plane, non-wall pad=1.
+        let axis_plane = castle_door_plane_from_geometry(
+            1080.0, 1000.0, -3000.0,
+            [1075.0, 900.0, -3200.0, 1085.0, 1100.0, -2800.0],
+            None,
+            false,
+        ).expect("axis-aligned gate door plane");
+        assert!((axis_plane.tx.abs()) < 1e-9 && (axis_plane.ty.abs() - 1.0).abs() < 1e-9);
+        assert!((axis_plane.max_along - axis_plane.min_along - 202.0).abs() < 1e-6, "non-wall leaf padded +/-1");
+        let wall_plane = castle_door_plane_from_geometry(
+            1080.0, 1000.0, -3000.0,
+            [1075.0, 900.0, -3200.0, 1085.0, 1100.0, -2800.0],
+            None,
+            true,
+        ).expect("wall door plane");
+        assert!((wall_plane.max_along - wall_plane.min_along - 200.0).abs() < 1e-6, "wall unpadded");
+        // Goddard wall 24160022: edge(3,0) is longer than edge(0,1), but reference compares only (0,1) and (1,2).
+        let g22 = castle_door_plane_from_geometry(
+            144791.0, -47484.0, -2560.0,
+            [144296.0, -47957.0, -2572.0, 145286.0, -47011.0, -2112.0],
+            Some([144296.0, -47803.0, 145059.0, -47957.0, 145286.0, -47357.0, 144600.0, -47011.0]),
+            true,
+        ).expect("Goddard wall 24160022");
+        let e0x = 145059.0_f64 - 144296.0;
+        let e0y = -47957.0_f64 - (-47803.0);
+        let e0l = e0x.hypot(e0y);
+        assert!((g22.tx - e0x / e0l).abs() < 1e-9 && (g22.ty - e0y / e0l).abs() < 1e-9);
+        let anchor_across = 144791.0 * g22.nx + (-47484.0) * g22.ny;
+        assert!((g22.plane - anchor_across).abs() > 1.0, "plane must center on footprint, not anchor");
+        assert!(castle_door_plane_from_geometry(0.0, 0.0, 0.0, [0.0; 6], None, false).is_none());
+
     }
 
     #[test]

@@ -45,15 +45,21 @@ fn send_peace_zone_refusal(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+#[inline]
+fn pos_in_any_arena(x: f64, y: f64, z: f64) -> bool {
+    l2_world_data::zones::is_in_giran_arena(x, y, z)
+        || l2_world_data::zones::is_in_other_arena(x, y, z)
+}
+
 /// Returns `true` when either position stands inside a peace zone unless both
-/// positions are inside the Giran Arena PvP override.
+/// positions are inside one of the 4 C4 combat arenas.
 pub(super) fn is_peace_zone_blocked(
     world_data: &LoadedWorldData,
     attacker_pos: (f64, f64, f64),
     target_pos: (f64, f64, f64),
 ) -> bool {
-    if l2_world_data::zones::is_in_giran_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
-        && l2_world_data::zones::is_in_giran_arena(target_pos.0, target_pos.1, target_pos.2)
+    if pos_in_any_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && pos_in_any_arena(target_pos.0, target_pos.1, target_pos.2)
     {
         return false;
     }
@@ -146,15 +152,8 @@ fn is_player_auto_attackable_inner(
         .zip(state.sim.parties.group_for_char(target.char_id))
         .is_some_and(|((a, _), (b, _))| a == b);
     let same_cc = actors_in_same_command_channel(state, attacker.char_id, target.char_id);
-    let both_in_arena = l2_world_data::zones::is_in_giran_arena(
-        attacker_pos.0,
-        attacker_pos.1,
-        attacker_pos.2,
-    ) && l2_world_data::zones::is_in_giran_arena(
-        target_pos.0,
-        target_pos.1,
-        target_pos.2,
-    );
+    let both_in_arena = pos_in_any_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && pos_in_any_arena(target_pos.0, target_pos.1, target_pos.2);
     let peace_zone = world_data
         .is_some_and(|wd| is_peace_zone_blocked(wd, attacker_pos, target_pos));
     let same_clan = attacker.clan_id != 0 && attacker.clan_id == target.clan_id;
@@ -227,13 +226,9 @@ pub(super) fn refuse_peace_zone_attack(
     }
 }
 
-fn entity_in_giran_arena(state: &WorldState, entity_id: u32) -> bool {
+fn entity_in_any_arena(state: &WorldState, entity_id: u32) -> bool {
     state.hot_world.get_entity(entity_id).is_some_and(|snap| {
-        l2_world_data::zones::is_in_giran_arena(
-            f64::from(snap.x),
-            f64::from(snap.y),
-            f64::from(snap.z),
-        )
+        pos_in_any_arena(f64::from(snap.x), f64::from(snap.y), f64::from(snap.z))
     })
 }
 
@@ -386,7 +381,7 @@ pub(super) fn mark_attack_on_playable(
     {
         return;
     }
-    if entity_in_giran_arena(state, player_id) && entity_in_giran_arena(state, target_id) {
+    if entity_in_any_arena(state, player_id) && entity_in_any_arena(state, target_id) {
         return;
     }
     let target_flags_attacker = if let Some(tconn) = target_player_conn {
@@ -543,8 +538,8 @@ pub(super) fn on_player_killed_by_player(
     {
         return;
     }
-    if entity_in_giran_arena(state, effective_attacker_id)
-        && entity_in_giran_arena(state, victim_id)
+    if entity_in_any_arena(state, effective_attacker_id)
+        && entity_in_any_arena(state, victim_id)
     {
         return;
     }
@@ -639,7 +634,7 @@ pub(super) fn on_bot_killed(
     {
         return;
     }
-    if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {
+    if entity_in_any_arena(state, attacker_id) && entity_in_any_arena(state, bot_id) {
         return;
     }
     let Some((bot_level, bot_clan_id)) =

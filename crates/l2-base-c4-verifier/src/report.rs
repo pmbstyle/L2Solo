@@ -174,6 +174,14 @@ pub fn format_human_report(report: &FullReport) -> String {
         reg_parts.push(format!("ERRORS: {}", reg_val.errors.join("; ")));
     }
 
+    let aeneas_details = report
+        .pillars
+        .pillar1
+        .aeneas
+        .iter()
+        .map(|c| format!("{}={}", c.name, c.status))
+        .collect::<Vec<_>>()
+        .join(", ");
     let kani_details = report
         .pillars
         .formal
@@ -206,6 +214,16 @@ pub fn format_human_report(report: &FullReport) -> String {
             "Pillar 1 (Lean c4-spec)",
             report.pillars.pillar1.lean.status.as_str(),
             report.pillars.pillar1.lean.reason.clone(),
+        ),
+        (
+            "Pillar 1 (Lean c4-ref)",
+            report.pillars.pillar1.refinement.status.as_str(),
+            report.pillars.pillar1.refinement.reason.clone(),
+        ),
+        (
+            "Pillar 1 (Lean Aeneas)",
+            summarize_formal_group(&report.pillars.pillar1.aeneas),
+            aeneas_details,
         ),
         (
             "Pillar 2 (Kani Protocol)",

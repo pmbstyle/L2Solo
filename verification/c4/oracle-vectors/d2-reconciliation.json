@@ -208,11 +208,11 @@
         "scope": "data/Items plus data/RaidBoss/c4_grand_bosses.json items[] vs full C4 item snapshot"
       },
       "expected": {
-        "itemFiles": 77,
-        "dataRows": 6265,
-        "uniqueDataIds": 6265,
+        "itemFiles": 79,
+        "dataRows": 6306,
+        "uniqueDataIds": 6306,
         "overlayIds": 3,
-        "fullCatalogIds": 6268,
+        "fullCatalogIds": 6309,
         "duplicateSelfIds": [],
         "missingIds": [
           1308,
@@ -912,27 +912,6 @@
           6408,
           6409,
           6410,
-          6411,
-          6412,
-          6413,
-          6414,
-          6415,
-          6416,
-          6417,
-          6418,
-          6419,
-          6420,
-          6421,
-          6422,
-          6423,
-          6424,
-          6425,
-          6426,
-          6427,
-          6428,
-          6429,
-          6430,
-          6431,
           6432,
           6433,
           6434,
@@ -981,9 +960,6 @@
           6477,
           6478,
           6479,
-          6480,
-          6481,
-          6482,
           6483,
           6484,
           6485,
@@ -1020,9 +996,6 @@
           6516,
           6517,
           6518,
-          6519,
-          6520,
-          6521,
           6522,
           6523,
           6524,
@@ -1030,18 +1003,6 @@
           6526,
           6527,
           6528,
-          6529,
-          6530,
-          6531,
-          6532,
-          6533,
-          6534,
-          6535,
-          6536,
-          6537,
-          6538,
-          6539,
-          6540,
           6611,
           6612,
           6613,
@@ -1620,7 +1581,6 @@
           7545,
           7546,
           7547,
-          7560,
           7561,
           7569,
           7586,
@@ -1711,7 +1671,6 @@
           7754,
           7755,
           7756,
-          7757,
           7758,
           7759,
           7760,
@@ -1797,8 +1756,8 @@
           7848,
           7849
         ],
-        "missingCount": 1581,
-        "missingPublicCount": 1570,
+        "missingCount": 1540,
+        "missingPublicCount": 1529,
         "missingFourBuildOnlyIds": [
           7839,
           7840,
@@ -1814,18 +1773,18 @@
         ],
         "missingByType": {
           "armor": 76,
-          "weapon": 72,
-          "etcitem": 929,
+          "weapon": 65,
+          "etcitem": 895,
           "questitem": 500,
           "accessary": 4
         },
         "missingByPrimaryReference": {
           "recipe": 0,
           "quest": 64,
-          "fishingRods": 7,
+          "fishingRods": 0,
           "spScrolls": 3,
           "sevenSigns": 2,
-          "other": 1505
+          "other": 1471
         },
         "referenceSets": {
           "recipeIds": 0,
@@ -1833,7 +1792,7 @@
           "questReferencedIds": 62,
           "questRequiresIds": 2,
           "sevenSignsIds": 5,
-          "fishingRodIds": 7,
+          "fishingRodIds": 0,
           "spScrollIds": 3
         },
         "localIdsNotInFull": []
@@ -1880,17 +1839,17 @@
           ]
         },
         "localExplicit": {
-          "true": 3903,
+          "true": 3937,
           "false": 681,
-          "missingInDataItems": 1681,
+          "missingInDataItems": 1688,
           "grandBossMissing": 3,
-          "fullMissing": 1684
+          "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4362,
+          "agree": 4396,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
-          "missingDefaultFalse": 1684,
+          "missingDefaultFalse": 1691,
           "missingDefaultMismatch": 0
         },
         "falseToCanonicalTrueByKind": {
@@ -2147,7 +2106,7 @@
         "scope": "local item price/weight/display-name vs canonical full C4 snapshot"
       },
       "expected": {
-        "comparedUniqueLocalIds": 6265,
+        "comparedUniqueLocalIds": 6306,
         "priceDeviations": {
           "count": 11,
           "ids": [
@@ -2316,7 +2275,7 @@
             }
           ]
         },
-        "localVsPublicPriceDiffCount": 583,
+        "localVsPublicPriceDiffCount": 584,
         "localVsPublicWeightDiffCount": 27,
         "publicPriceDivergenceCount": 1146,
         "publicPriceZeroCount": 775,
@@ -4248,16 +4207,8 @@
             6534,
             7560
           ],
-          "missingLocal": [
-            6529,
-            6530,
-            6531,
-            6532,
-            6533,
-            6534,
-            7560
-          ],
-          "missingLocalCount": 7,
+          "missingLocal": [],
+          "missingLocalCount": 0,
           "missingFullC4Count": 0
         },
         "spScrolls": {

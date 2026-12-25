@@ -539,6 +539,7 @@ fn pick_ambient_town_point(
     geo_world: Option<&l2_geodata_core::GeodataWorld>,
     available_regions: &HashSet<(i32, i32)>,
     loaded_regions: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
 ) -> Option<(i32, i32, i32)> {
     let plaza = find_plaza(&bot.town).or_else(|| find_plaza(&bot.current_region))?;
     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
@@ -565,7 +566,7 @@ fn pick_ambient_town_point(
             if loaded_regions.contains(&key) {
                 tz = gw.floor_z(tx, ty, bot.loc_z).unwrap_or(tz);
             }
-            if check_bot_segment_with_world(gw, available_regions, loaded_regions, cur, (tx, ty, tz))
+            if check_bot_segment_with_world(gw, available_regions, loaded_regions, barriers, cur, (tx, ty, tz))
                 != SegmentCheck::Clear
             {
                 continue;
@@ -745,11 +746,12 @@ fn handle_non_progressing_segmented_bot(
     gw: Option<&l2_geodata_core::GeodataWorld>,
     avail: &HashSet<(i32, i32)>,
     loaded: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
     geo_failed_until: &mut HashMap<i64, ((i32, i32, i32), i64)>,
 ) {
     if let Some(next_gate) = next_gate_step_after_snapped(cur, goal) {
         let seg = match gw {
-            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, next_gate),
+            Some(w) => check_bot_segment_with_world(w, avail, loaded, barriers, cur, next_gate),
             None => SegmentCheck::Clear,
         };
         match seg {
@@ -786,6 +788,7 @@ fn check_bot_segment_with_world(
     geo_world: &l2_geodata_core::GeodataWorld,
     available_regions: &HashSet<(i32, i32)>,
     loaded_regions: &HashSet<(i32, i32)>,
+    barriers: Option<&crate::game_server::geodata::SharedDynamicBarriers>,
     from: (i32, i32, i32),
     to: (i32, i32, i32),
 ) -> SegmentCheck {
@@ -813,9 +816,10 @@ fn check_bot_segment_with_world(
     {
         return SegmentCheck::Blocked;
     }
+    let (garden_closed, siege_masks) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT]), |b| b.snapshot());
     let barriers = l2_geodata_core::DynamicBarriers {
-        garden_closed: false,
-        siege_masks: &[],
+        garden_closed,
+        siege_masks: &siege_masks,
     };
     match geo_world.walk_straight(
         f64::from(from.0),
@@ -893,6 +897,7 @@ pub(in crate::game_server) struct LivingWorld {
     tick_geo_failed: HashSet<(i32, i32)>,
     persist_tx: Option<std::sync::mpsc::Sender<PersistCmd>>,
     pub(super) geodata_cache: Option<crate::game_server::geodata::SharedRegionCache>,
+    pub(super) geodata_barriers: Option<crate::game_server::geodata::SharedDynamicBarriersHandle>,
     pub(super) shop_places: ShopPlacesRegistry,
 }
 
@@ -2620,13 +2625,23 @@ impl LivingWorld {
                 let (req_tx, req_rx) =
                     std::sync::mpsc::sync_channel::<GeodataRequest>(GEODATA_QUEUE_CAP);
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+                if self.geodata_barriers.is_none() {
+                    let (_, default_masks) = crate::game_server::geodata::build_siege_castle_barriers();
+                    self.geodata_barriers = Some(Arc::new(
+                        crate::game_server::geodata::SharedDynamicBarriers::from_defaults(default_masks),
+                    ));
+                }
                 let cache = self.geodata_cache.clone();
+                let barriers = self.geodata_barriers.clone();
                 match std::thread::Builder::new()
                     .name("l2-geodata".to_string())
                     .spawn(move || {
-                        let mut geo = match cache {
-                            Some(shared) => NativeGeodata::new_with_cache(geodata_dir, shared),
-                            None => NativeGeodata::new(geodata_dir),
+                        let mut geo = match (cache, barriers) {
+                            (Some(shared), Some(shared_barriers)) => {
+                                NativeGeodata::new_with_shared(geodata_dir, shared, shared_barriers)
+                            }
+                            (Some(shared), None) => NativeGeodata::new_with_cache(geodata_dir, shared),
+                            _ => NativeGeodata::new(geodata_dir),
                         };
                         let mut reported_missing = HashSet::new();
                         while let Ok(request) = req_rx.recv() {
@@ -2679,6 +2694,8 @@ impl LivingWorld {
         let world = self.tick_geo_world.get_or_insert_with(|| {
             let mut w = l2_geodata_core::GeodataWorld::new();
             crate::game_server::geodata::register_default_virtual_obstacles(&mut w);
+            let (castles, _) = crate::game_server::geodata::build_siege_castle_barriers();
+            let _ = w.set_siege_castles(castles);
             w
         });
         let Some(cache) = &self.geodata_cache else {
@@ -2728,6 +2745,7 @@ impl LivingWorld {
     ) {
         const MAX_SPAWNS_PER_TICK: usize = 8;
         let take = self.pending_spawns.len().min(MAX_SPAWNS_PER_TICK);
+        let mut new_life_rows = Vec::with_capacity(take);
         for _ in 0..take {
             let pending = self.pending_spawns.remove(0);
             if let Some(bot) = make_bot_with_class(
@@ -2744,7 +2762,30 @@ impl LivingWorld {
                 Some(&mut self.shop_places),
                 self.geodata_cache.as_ref(),
             ) {
+                // Persist initial bot_life_state rows immediately so newly spawned
+                // bots are visible to synchronous SQLite transactions (e.g.
+                // open_bot_afk_trade_shop and cold AFK settlements) before the next
+                // periodic persist flush.
+                new_life_rows.push(bot_life_row(&bot, now_ms));
                 self.add_bot(bot);
+            }
+        }
+        if !new_life_rows.is_empty() {
+            match store.lock() {
+                Ok(mut st) => {
+                    if let Err(err) = st.upsert_bot_life_states(&new_life_rows) {
+                        eprintln!(
+                            "[living-world] failed to persist initial bot_life_state batch ({} bot(s)): {err}",
+                            new_life_rows.len()
+                        );
+                    }
+                }
+                Err(err) => {
+                    eprintln!(
+                        "[living-world] WorldStore lock poisoned while persisting initial bot_life_state batch ({} bot(s)): {err}",
+                        new_life_rows.len()
+                    );
+                }
             }
         }
         if take > 0 {
@@ -3192,6 +3233,7 @@ impl LivingWorld {
             .collect();
         let mut geo_disconnected = false;
         let geo_world = self.tick_geo_world.as_ref();
+        let geo_barriers = self.geodata_barriers.as_deref();
         let avail_regions = &self.available_geo_regions;
         let loaded_regions = &self.tick_geo_loaded;
         let geo_tx = &self.geodata_tx;
@@ -3316,6 +3358,7 @@ impl LivingWorld {
                         geo_world,
                         avail_regions,
                         loaded_regions,
+                        geo_barriers,
                     ) {
                         let cooldown =
                             6_000 + (hash64(bot.id.unsigned_abs() ^ now_ms.unsigned_abs()) % 6_001) as i64;
@@ -3336,6 +3379,7 @@ impl LivingWorld {
                             gw,
                             avail_regions,
                             loaded_regions,
+                            geo_barriers,
                             cur,
                             next_tgt,
                         ),
@@ -4015,6 +4059,7 @@ impl LivingWorld {
                         let attempts = self.castle_route_attempts.entry(castle_id).or_insert(0);
                         *attempts = attempts.saturating_add(1);
                         let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                         let avail = &self.available_geo_regions;
                         let loaded = &self.tick_geo_loaded;
                         for bot in &mut self.bots {
@@ -4023,7 +4068,7 @@ impl LivingWorld {
                             }
                             let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                             let clear = gw.is_none_or(|w| {
-                                check_bot_segment_with_world(w, avail, loaded, cur, (hx, hy, hz))
+                                check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, (hx, hy, hz))
                                     == SegmentCheck::Clear
                             });
                             if !clear {
@@ -4046,6 +4091,7 @@ impl LivingWorld {
                     castle.route = Some(route.clone());
                     let mut pathed = 0usize;
                     let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                     let avail = &self.available_geo_regions;
                     let loaded = &self.tick_geo_loaded;
                     for bot in &mut self.bots {
@@ -4071,7 +4117,7 @@ impl LivingWorld {
                         bot.target_z = first.2;
                         let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                         let clear = gw.is_none_or(|w| {
-                            check_bot_segment_with_world(w, avail, loaded, cur, first)
+                            check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, first)
                                 == SegmentCheck::Clear
                         });
                         if clear {
@@ -4118,6 +4164,7 @@ impl LivingWorld {
                     };
                     let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
                     let gw = self.tick_geo_world.as_ref();
+                    let geo_barriers = self.geodata_barriers.as_deref();
                     let avail = &self.available_geo_regions;
                     let loaded = &self.tick_geo_loaded;
                     // Only skip a near leading waypoint when the segment straight to the
@@ -4133,7 +4180,7 @@ impl LivingWorld {
                         ) <= INITIAL_WAYPOINT_SKIP_DISTANCE;
                         let skip_clear = near
                             && gw.is_none_or(|w| {
-                                check_bot_segment_with_world(w, avail, loaded, cur, next_wp)
+                                check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, next_wp)
                                     == SegmentCheck::Clear
                             });
                         if skip_clear {
@@ -4162,6 +4209,7 @@ impl LivingWorld {
                                 gw,
                                 avail,
                                 loaded,
+                                geo_barriers,
                                 &mut self.geo_failed_until,
                             );
                             continue;
@@ -4171,7 +4219,7 @@ impl LivingWorld {
                         }
                         let first = pts.remove(0);
                         let seg = match gw {
-                            Some(w) => check_bot_segment_with_world(w, avail, loaded, cur, first),
+                            Some(w) => check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, first),
                             None => SegmentCheck::Clear,
                         };
                         match seg {
@@ -4217,11 +4265,12 @@ impl LivingWorld {
                                 gw,
                                 avail,
                                 loaded,
+                                geo_barriers,
                                 &mut self.geo_failed_until,
                             );
                             continue;
                         }
-                        match check_bot_segment_with_world(w, avail, loaded, cur, leg_target) {
+                        match check_bot_segment_with_world(w, avail, loaded, geo_barriers, cur, leg_target) {
                             SegmentCheck::Clear => {
                                 self.geo_failed_until.remove(&bot_id);
                                 bot.target_x = leg_target.0;
@@ -8505,6 +8554,7 @@ mod tests {
                     gw_ref,
                     &living.available_geo_regions,
                     &living.tick_geo_loaded,
+                    living.geodata_barriers.as_deref(),
                     (81_200, 148_000, -3_450),
                     (b.target_x, b.target_y, b.target_z),
                 ),
@@ -8544,6 +8594,7 @@ mod tests {
                 Some(&boxed_gw),
                 &living.available_geo_regions,
                 &living.tick_geo_loaded,
+                None,
             ),
             None,
             "ambient stroll must reject all candidates blocked by closed walls"
@@ -8560,6 +8611,7 @@ mod tests {
                 Some(&boxed_gw),
                 &living.available_geo_regions,
                 &living.tick_geo_loaded,
+                None,
             )
             .is_some(),
             "positive control: open plaza bot on boxed_gw must still find an ambient stroll"
@@ -9519,6 +9571,174 @@ mod tests {
         assert!(
             ad_after.afk_shop_backoff_until_ms >= now + 3_000 + 300_000,
             "active non-'shop' owner must receive 300s backoff"
+        );
+    }
+
+    #[test]
+    fn newly_spawned_bots_open_afk_shops_before_persist_flush_and_missing_owner_rejected() {
+        struct DropDir(std::path::PathBuf);
+        impl Drop for DropDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "l2-afk-spawn-race-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _dir_guard = DropDir(dir.clone());
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("nodel2.sqlite");
+        let (ws, _) = WorldStore::open(&db_path).unwrap();
+        let store = Arc::new(Mutex::new(ws));
+        let world = LoadedWorldData::minimal_builtin();
+        let spots = vec![BotSpot {
+            key: "giran_spot".to_string(),
+            x: 81_920,
+            y: 148_000,
+            z: -3_466,
+            npc_id: 20_040,
+            npc_name: "GiranMob".to_string(),
+            npc_level: 45.0,
+            npc_exp: 100.0,
+            npc_sp: 10.0,
+            npc_max_hp: 200.0,
+        }];
+        let now = 1_700_000_000_000i64;
+        let mut living = LivingWorld::default();
+        living.spots = spots;
+        living.next_persist_ms = i64::MAX;
+
+        // Queue freshly spawned merchants without running the periodic 15s persist flush.
+        for &seq in &[120u64, 132u64] {
+            living.pending_spawns.push(PendingSpawn {
+                seq,
+                region: "human",
+                local_index: seq,
+                level_hint: Some(45),
+                class_id_override: Some(0),
+            });
+        }
+        living.drain_pending_spawns(&world, &store, now, 78);
+        assert_eq!(living.bots.len(), 2);
+        let spawned_ids: Vec<i64> = living.bots.iter().map(|b| b.id).collect();
+        for bot in &living.bots {
+            assert_eq!(bot.activity, "merchant", "seq={} must spawn as merchant", bot.id);
+        }
+
+        // Positive control 1: bot_life_state rows are persisted immediately on spawn,
+        // before next_persist_ms fires.
+        let persisted_life = store.lock().unwrap().load_bot_life_states();
+        for &id in &spawned_ids {
+            assert!(
+                persisted_life.iter().any(|r| r.character_id == id),
+                "newly spawned bot {id} must have a bot_life_state row immediately"
+            );
+        }
+
+        // Positive control 2: ensure_bot_afk_trade_shops opens & persists AFK shops
+        // immediately on those newly spawned merchants with zero backoff errors.
+        let mut cfg = SimulationConfig::default();
+        cfg.bot_population.enabled = true;
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 5_000);
+        let active_shops = store.lock().unwrap().load_active_afk_trade_shops().unwrap();
+        for &id in &spawned_ids {
+            let bot = living.bots.iter().find(|b| b.id == id).unwrap();
+            assert!(
+                bot.afk_shop.is_some(),
+                "newly spawned merchant {id} must open AFK shop before periodic persist flush"
+            );
+            assert_eq!(bot.afk_shop_backoff_until_ms, 0);
+            let shop_id = bot.afk_shop.as_ref().unwrap().shop_id;
+            assert!(
+                active_shops
+                    .iter()
+                    .any(|s| s.id == shop_id && s.owner_id == id && !s.lines.is_empty()),
+                "persisted AFK shop {shop_id} for bot {id} must exist with lines"
+            );
+        }
+
+        // Negative control: a genuinely deleted character (and a nonexistent owner id)
+        // must still be rejected cleanly without panic or partial shop rows.
+        living.pending_spawns.push(PendingSpawn {
+            seq: 144,
+            region: "human",
+            local_index: 144,
+            level_hint: Some(45),
+            class_id_override: Some(0),
+        });
+        living.drain_pending_spawns(&world, &store, now + 5_500, 78);
+        let deleted_id = living.bots.last().unwrap().id;
+        assert_eq!(living.bots.last().unwrap().activity, "merchant");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute("PRAGMA foreign_keys = ON", []).unwrap();
+            let deleted = conn
+                .execute("DELETE FROM characters WHERE id = ?1", rusqlite::params![deleted_id])
+                .unwrap();
+            assert_eq!(deleted, 1);
+            let life_left: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM bot_life_state WHERE characterId = ?1",
+                    rusqlite::params![deleted_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(life_left, 0, "ON DELETE CASCADE must remove bot_life_state");
+        }
+        living.ensure_bot_afk_trade_shops(&world, &cfg, &store, now + 6_000);
+        let deleted_after = living.bots.iter().find(|b| b.id == deleted_id).unwrap();
+        assert!(deleted_after.afk_shop.is_none());
+        assert!(
+            deleted_after.afk_shop_backoff_until_ms > now + 6_000,
+            "deleted merchant must hit open_bot_afk_trade_shop error path and enter backoff"
+        );
+        for missing_id in [deleted_id, i64::MAX / 2] {
+            let err = store
+                .lock()
+                .unwrap()
+                .open_bot_afk_trade_shop(
+                    &NewAfkTradeShopSpec {
+                        owner_id: missing_id,
+                        store_type: 1,
+                        title: "Ghost Shop".to_string(),
+                        town: "Giran".to_string(),
+                        loc_x: 81_920,
+                        loc_y: 148_000,
+                        loc_z: -3_466,
+                        head: 0,
+                        package_sale: false,
+                        escrow_adena: 0,
+                        owner_adena_snapshot: None,
+                        lines: vec![NewAfkTradeLineSpec {
+                            self_id: 1463,
+                            name: "Soulshot: D-Grade".to_string(),
+                            count: 10,
+                            price: 15,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        }],
+                    },
+                    now + 6_000,
+                )
+                .unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+            assert!(
+                err.to_string()
+                    .contains("AFK shop owner missing from characters or bot_life_state"),
+                "unexpected error for missing owner {missing_id}: {err}"
+            );
+        }
+        let shops_after = store.lock().unwrap().load_active_afk_trade_shops().unwrap();
+        assert!(
+            !shops_after
+                .iter()
+                .any(|s| s.owner_id == deleted_id || s.owner_id == i64::MAX / 2),
+            "no AFK shop row may exist for deleted or nonexistent owners"
         );
     }
 

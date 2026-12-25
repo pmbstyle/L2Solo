@@ -10,7 +10,8 @@ import crypto from "node:crypto";
 
 const D6 = 'D6';
 const D7 = 'D7';
-const JOIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+// C4 Scions of Destiny leave/oust join cooldown is 5 days (120h); C5 shortened it to 24h.
+const JOIN_COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000;
 const CLAN_LEVELS = { 0: { nextLevel: 1, sp: 30000, adena: 650000 }, 1: { nextLevel: 2, sp: 150000, adena: 2500000 }, 2: { nextLevel: 3, sp: 500000, itemId: 1419 }, 3: { nextLevel: 4, sp: 1400000, itemId: 3874 }, 4: { nextLevel: 5, sp: 3500000, itemId: 3870 } };
 const CP = { JOIN: 1, GIVE_TITLE: 2, VIEW_WAREHOUSE: 4, MANAGE_CREST: 8, CH_OPEN_DOOR: 16, CS_OPEN_DOOR: 128, CS_OTHER_RIGHTS: 256, CS_DISMISS: 512, CL_CLAN_WAR: 1024, ALL: 2047 };
 
@@ -77,11 +78,14 @@ function refMembershipExit(i) {
   }
   return { ok: true, code: null, clanId: 0, privileges: 0, title: '', joinExpiry: i.now + JOIN_COOLDOWN_MS };
 }
+const DISSOLVE_PENDING_MS = 7 * 86_400_000;
+const CLAN_CREATE_PENALTY_MS = 10 * 86_400_000;
 function refDissolve(i) {
   if (!i.inClan) return { ok: false, code: 'no_clan' };
   if (!i.isLeader) return { ok: false, code: 'not_leader' };
   if (i.hallOwnedOrBid) return { ok: false, code: 'clan_hall_owned_or_bid' };
-  return { ok: true, code: null, memberClanId: 0, memberPrivileges: 0, memberTitle: '', memberJoinExpiry: 0, memberCreateExpiry: 0, nameReusable: true };
+  if (i.alreadyDissolving) return { ok: false, code: 'already_dissolving' };
+  return { ok: true, code: null, dissolvingExpiry: i.now + DISSOLVE_PENDING_MS, memberClanId: 0, memberPrivileges: 0, memberTitle: '', memberJoinExpiry: 0, memberCreateExpiry: i.now + CLAN_CREATE_PENALTY_MS, nameReusable: true };
 }
 function refSetPrivileges(i) {
   if (!i.isLeader || !i.actorInClan) return { ok: false, code: 'not_authorized' };
@@ -104,7 +108,7 @@ function refSetCrest(i) {
   if (i.dissolving) return { ok: false, code: 'clan_dissolving' };
   if (i.length === 0) return { ok: true, deleted: true, crestId: 0 };
   if (i.clanLevel < 3) return { ok: false, code: 'level_too_low' };
-  if (i.length > 256) return { ok: false, code: 'crest_too_large' };
+  if (i.length > 3072) return { ok: false, code: 'crest_too_large' };
   return { ok: true, deleted: false, highRange: true, byteLength: i.length };
 }
 function refLevelUp(i) {
@@ -235,7 +239,13 @@ function buildD67Clan(ctx) {
   ];
   exits.forEach(([id, i]) => push('clan.membership_exit', 'exit-' + id, i, refMembershipExit(i), 'boolean+state'));
   // dissolve
-  for (const [id, i] of [['leader-ok', { inClan: true, isLeader: true, hallOwnedOrBid: false }], ['non-leader', { inClan: true, isLeader: false, hallOwnedOrBid: false }], ['no-clan', { inClan: false, isLeader: true, hallOwnedOrBid: false }], ['hall-block', { inClan: true, isLeader: true, hallOwnedOrBid: true }]]) {
+  for (const [id, i] of [
+    ['leader-ok', { inClan: true, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['non-leader', { inClan: true, isLeader: false, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['no-clan', { inClan: false, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: false, now: 1000 }],
+    ['hall-block', { inClan: true, isLeader: true, hallOwnedOrBid: true, alreadyDissolving: false, now: 1000 }],
+    ['already-pending', { inClan: true, isLeader: true, hallOwnedOrBid: false, alreadyDissolving: true, now: 1000 }],
+  ]) {
     push('clan.dissolve', 'dissolve-' + id, i, refDissolve(i), 'boolean+state');
   }
   // privilege constants and set rules
@@ -254,9 +264,10 @@ function buildD67Clan(ctx) {
   ];
   const crests = [
     ['ok-256', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 256 }],
+    ['ok-3072', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 3072 }],
     ['empty-clear', { inClan: true, privileges: 8, dissolving: false, clanLevel: 0, length: 0 }],
     ['level-2', { inClan: true, privileges: 8, dissolving: false, clanLevel: 2, length: 100 }],
-    ['oversize-257', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 257 }],
+    ['oversize-3073', { inClan: true, privileges: 8, dissolving: false, clanLevel: 3, length: 3073 }],
     ['dissolving', { inClan: true, privileges: 8, dissolving: true, clanLevel: 3, length: 100 }],
     ['no-privilege', { inClan: true, privileges: 0, dissolving: false, clanLevel: 3, length: 100 }],
   ];
@@ -655,7 +666,7 @@ function buildD67Siege(ctx) {
     const disable = i.spendable < i.due + 2 * i.weeklyRent; pushH('clan_hall.functions', 'reserve-' + id, i, { disable, stateChanged: disable, reserve: 2 * i.weeklyRent }, 'integer+state', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime']);
   }
   for (const [id, i] of [['hp', { kind: 'hp', level: 180 }], ['mp', { kind: 'mp', level: 30 }], ['exp', { kind: 'exp', level: 50 }], ['support', { kind: 'support', level: 8 }]]) {
-    const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: fee ? 1 + fee / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
+    const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: (fee && (i.kind === 'hp' || i.kind === 'mp')) ? 1 + i.level / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
   }
   pushH('clan_hall.functions', 'door-and-leave', { doorsOpen: [true, false, false], ownerCanManage: true, nonOwnerCanManage: false, leaveDestination: 'town' }, { ownerToggle: true, nonOwnerToggle: false, leaveDestination: 'town' }, 'boolean+state', ['l2solo-js-clan-hall-doors', 'l2solo-js-clan-hall-runtime']);
   addFile('clan-hall.json', makeFile(['clan_hall.auction_and_rent', 'clan_hall.functions'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, hallVectors, { references: { note: 'Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML): seller-chosen nDay auction duration (auto-sale nDay=7, tax=10), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no bids), rent cost-fail<8 deadline vs fail>=8 auto-sale, top-bid settlement, no-bid no-sale and 7-day sale-cancel lockout. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve and the function fee tables remain simulation-policy vectors from the pre-cutover JS reference; runtime hall state is absent natively (issue 349).' } }));
@@ -1735,7 +1746,8 @@ export function crossCheckD67(ctx) {
     require: (p) => { if (p === '../../NativeAddon') return { createRequiredLoader: () => () => ({ clanMemberLimit: () => { throw new Error('circular native clanMemberLimit replay disabled'); }, clanValidateName: () => { throw new Error('circular native clanValidateName replay disabled'); } }) }; throw new Error('unexpected require ' + p); },
   });
   if (!realClanRules) throw new Error('ClanRules unavailable');
-  assertClose(realClanRules.JOIN_COOLDOWN_MS, JOIN_COOLDOWN_MS, 'clan cooldown');
+  // Pre-cutover JS used the post-C5 24h timer; C4 Scions of Destiny enforces 5 days (JOIN_COOLDOWN_MS).
+  assertClose(realClanRules.JOIN_COOLDOWN_MS, 24 * 60 * 60 * 1000, 'pre-cutover clan cooldown');
   assertClose(realClanRules.CP_ALL, 2047, 'clan CP_ALL');
   assertClose(realClanRules.LEVEL_REQUIREMENTS, CLAN_LEVELS, 'clan level requirements');
   assertClose(realClanRules.CP_CL_JOIN_CLAN, 1, 'clan CP join');

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use l2_c4_protocol::wire::PacketWriter;
+use l2_c4_protocol::wire::{js_num_to_wire_i32, PacketWriter};
 use l2_clan_core::clan_hall::{
     clan_hall_can_toggle_door, clan_hall_cancel_refund, clan_hall_function_fee,
     evaluate_clan_hall_function_set, evaluate_clan_hall_regen, evaluate_clan_hall_reserve,
@@ -36,6 +36,7 @@ use l2_items_core::fishing::{
     FISHING_SHOT_SKILL_IDS,
 };
 use l2_items_core::npc_shop_buy_lists::fetch_for_npc;
+use l2_items_core::recipe_items::parse_recipes_csv;
 use l2_items_core::shop_rules::{resolve_npc_price, resolve_shop_base_price, scale_npc_price};
 use l2_party_core::command_channel::cc_reward_scope;
 use l2_party_core::roster::{
@@ -106,6 +107,66 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
     s.chars().take(max_chars).collect()
 }
 
+const PHASE1_STATIC_CHECKS: &[&str] = &[
+    "clans_economy_endgame::recipe_catalog_present",
+    "clans_economy_endgame::clan_hall_catalog_present",
+    "clans_economy_endgame::raid_boss_spawns_present",
+    "clans_economy_endgame::grand_boss_catalog_audit",
+    "clans_economy_endgame::item_shop_numeric_audit",
+];
+
+fn matches_only_phase1_checks(config: &OracleConfig) -> bool {
+    let Some(needle) = config.check_filter.as_deref() else {
+        return false;
+    };
+    let matched = crate::oracles::matching_checks_in_module(
+        crate::cli::OracleModuleName::ClansEconomyEndgame,
+        needle,
+    );
+    !matched.is_empty() && matched.iter().all(|id| PHASE1_STATIC_CHECKS.contains(id))
+}
+
+fn is_fail_only_harness_guard(id: &str) -> bool {
+    crate::c4_map::FAIL_ONLY_HARNESS_GUARD_IDS.contains(&id)
+}
+
+fn finalize_result(
+    mut ctx: OracleCtx,
+    config: &OracleConfig,
+    aborted_check: Option<&str>,
+    start: Instant,
+) -> OracleModuleResult {
+    if let Some(needle) = config.check_filter.as_deref() {
+        let expected = crate::oracles::matching_checks_in_module(
+            crate::cli::OracleModuleName::ClansEconomyEndgame,
+            needle,
+        );
+        let seen: HashSet<String> = ctx.checks.iter().map(|c| c.id.clone()).collect();
+        for exp_id in expected {
+            if !seen.contains(exp_id) {
+                ctx.fail(
+                    exp_id,
+                    GROUP_ECON,
+                    None,
+                    None,
+                    format!("Matched check '{exp_id}' did not execute under --check '{needle}'"),
+                    Some("oracle aborted early before reaching this check".to_string()),
+                );
+            }
+        }
+        ctx.checks.retain(|c| {
+            config.matches_check(&c.id)
+                || (c.status == crate::oracles::OracleStatus::Fail
+                    && (is_fail_only_harness_guard(&c.id)
+                        || aborted_check == Some(c.id.as_str())))
+        });
+    }
+    ctx.into_result(
+        &[GROUP_ECON, GROUP_CLAN, GROUP_ENDGAME],
+        u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
+    )
+}
+
 const GROUP_ECON: &str = "economy_shops_wh_trade_craft_manor";
 const GROUP_CLAN: &str = "clans_wars_alliances_kh_sieges";
 const GROUP_ENDGAME: &str = "arena_olympiad_ssq_rift_fishing_epics";
@@ -136,6 +197,7 @@ const GODDARD_PRIEST_DAWN_ID: i32 = 8692;
 const GODDARD_PRIEST_DAWN_SPOT: (i32, i32, i32) = (148_256, -55_504, -2_776);
 const GODDARD_FISHERMAN_KLAUS_ID: i32 = 8579;
 const GODDARD_FISHERMAN_KLAUS_SPOT: (i32, i32, i32) = (149_278, -57_653, -2_968);
+const WATER_HARBOR_SPOT: (i32, i32, i32) = (-82_000, 248_000, -3_850);
 const DIMENSION_KEEPER_ID: i32 = 8495;
 const DIMENSION_KEEPER_SPOT: (i32, i32, i32) = (43_050, 143_869, -5_383);
 const RIFT_POST_RECRUIT_ID: i32 = 8488;
@@ -547,6 +609,230 @@ fn read_char_exp_sp_ro(db_path: &Path, char_name: &str) -> Result<(i64, i64), St
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
     .map_err(|e| format!("read-only exp/sp '{char_name}': {e}"))
+}
+
+fn read_char_level_mp_ro(db_path: &Path, char_name: &str) -> Result<(i64, f64, f64), String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT level, mp, maxMp FROM characters WHERE name = ?1",
+        rusqlite::params![char_name],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .map_err(|e| format!("read-only level/mp/maxMp '{char_name}': {e}"))
+}
+
+fn count_char_recipes_ro(db_path: &Path, char_name: &str) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COUNT(*) FROM character_recipes cr          JOIN characters c ON c.id = cr.characterId          WHERE c.name = ?1",
+        rusqlite::params![char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("read-only count character_recipes '{char_name}': {e}"))
+}
+
+fn send_recipe_item_make_info(client: &mut C4WireClient, recipe_id: i32) -> Result<(), String> {
+    let mut raw = Vec::with_capacity(5);
+    raw.push(0xae);
+    raw.extend_from_slice(&recipe_id.to_le_bytes());
+    client.send_raw(&raw)
+}
+
+fn send_recipe_item_make_self(client: &mut C4WireClient, recipe_id: i32) -> Result<(), String> {
+    let mut raw = Vec::with_capacity(5);
+    raw.push(0xaf);
+    raw.extend_from_slice(&recipe_id.to_le_bytes());
+    client.send_raw(&raw)
+}
+
+fn is_ex_fishing_start(body: &[u8]) -> bool {
+    body.len() >= 3 && body[0] == 0xfe && u16::from_le_bytes([body[1], body[2]]) == 0x13
+}
+
+fn assert_fishing_skill_rejected(
+    client: &mut C4WireClient,
+    skill_id: i32,
+    expected_msg: &str,
+    label: &str,
+) -> Result<(), String> {
+    drain_trailing_packets(client);
+    let seq = client.next_seq();
+    client.skill_use(skill_id, false, false)?;
+    client
+        .wait_packet(seq, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("{label}: expected ActionFailed(0x25): {e}"))?;
+    client.pump(Duration::from_millis(120));
+    let saw_ex_start = client.packets_from(seq).any(|p| is_ex_fishing_start(&p.body));
+    if saw_ex_start {
+        return Err(format!("{label}: unexpectedly emitted ExFishingStart(0xfe:0x13)"));
+    }
+    let saw_msg = client.packets_from(seq).any(|p| {
+        p.opcode == Some(0x4a)
+            && decode_speak(&p.body).is_ok_and(|s| s.text.contains(expected_msg))
+    });
+    if !saw_msg {
+        let texts: Vec<String> = client
+            .packets_from(seq)
+            .filter(|p| p.opcode == Some(0x4a))
+            .map(|p| match decode_speak(&p.body) {
+                Ok(sp) => format!("{:?}", sp.text),
+                Err(e) => format!("<decode err {e:?}>"),
+            })
+            .collect();
+        let ops: Vec<(u64, Option<u8>, usize)> = client.packets_from(seq.saturating_sub(8)).map(|p| (p.seq, p.opcode, p.body.len())).collect();
+        return Err(format!(
+            "{label}: missing Speak(0x4a) containing '{expected_msg}' (seq={seq}, recent={ops:?}, speak={texts:?})"
+        ));
+    }
+    Ok(())
+}
+
+fn collect_data_item_self_ids(data_dir: &Path) -> Result<HashSet<u32>, String> {
+    let mut ids = HashSet::new();
+    for sub in ["Armors", "Others", "Weapons"] {
+        let dir = data_dir.join("Items").join(sub);
+        let entries = fs::read_dir(&dir)
+            .map_err(|e| format!("read_dir {}: {e}", dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("read_dir entry {}: {e}", dir.display()))?;
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if name.starts_with('.') || !name.ends_with(".json") {
+                continue;
+            }
+            let raw = fs::read_to_string(&path)
+                .map_err(|e| format!("read {}: {e}", path.display()))?;
+            let val: Value = serde_json::from_str(&raw)
+                .map_err(|e| format!("parse {}: {e}", path.display()))?;
+            let Some(arr) = val.as_array() else {
+                return Err(format!("expected JSON array in {}", path.display()));
+            };
+            for obj in arr {
+                let raw_id = obj
+                    .get("selfId")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| format!("missing u64 selfId in {}", path.display()))?;
+                let id = u32::try_from(raw_id)
+                    .map_err(|_| format!("selfId overflow in {}: {raw_id}", path.display()))?;
+                ids.insert(id);
+            }
+        }
+    }
+    Ok(ids)
+}
+
+fn audit_recipe_catalog_present(config: &OracleConfig) -> Result<String, String> {
+    let recipe_path = config.data_dir.join("Recipes").join("recipes.csv");
+    let raw = fs::read_to_string(&recipe_path)
+        .map_err(|e| format!("Failed reading data/Recipes/recipes.csv: {e}"))?;
+    let non_empty_lines = raw.lines().filter(|l| !l.trim().is_empty()).count();
+    let recipes = parse_recipes_csv(&raw);
+    if recipes.len() != non_empty_lines || recipes.len() != 782 {
+        return Err(format!(
+            "recipes.csv parse mismatch: parsed={} non_empty={non_empty_lines} (want 782)",
+            recipes.len()
+        ));
+    }
+    let item_ids = collect_data_item_self_ids(&config.data_dir)?;
+    let mut dwarven = 0usize;
+    let mut common = 0usize;
+    let mut seen_rids = HashSet::with_capacity(recipes.len());
+    let mut scroll_to_rids: HashMap<i32, Vec<i32>> = HashMap::new();
+    let mut missing_refs = Vec::new();
+    for rec in &recipes {
+        match rec.recipe_type {
+            "dwarven" => dwarven += 1,
+            "common" => common += 1,
+            other => return Err(format!("recipe {} unexpected type '{other}'", rec.recipe_id)),
+        }
+        if rec.recipe_id <= 0 || !seen_rids.insert(rec.recipe_id) {
+            return Err(format!("invalid or duplicate recipe_id={}", rec.recipe_id));
+        }
+        if rec.recipe_item_id <= 0
+            || rec.product_id <= 0
+            || rec.product_count <= 0
+            || rec.level < 1
+            || rec.mp_cost < 0
+            || !(1..=100).contains(&rec.success_rate)
+            || rec.materials.is_empty()
+        {
+            return Err(format!(
+                "recipe {} invalid core fields (scroll={} prod={} cnt={} lv={} mp={} rate={} mats={})",
+                rec.recipe_id,
+                rec.recipe_item_id,
+                rec.product_id,
+                rec.product_count,
+                rec.level,
+                rec.mp_cost,
+                rec.success_rate,
+                rec.materials.len()
+            ));
+        }
+        scroll_to_rids
+            .entry(rec.recipe_item_id)
+            .or_default()
+            .push(rec.recipe_id);
+        for &ref_id in [rec.recipe_item_id, rec.product_id]
+            .iter()
+            .chain(rec.materials.iter().map(|m| &m.self_id))
+            .chain(rec.npc_fee.iter().map(|m| &m.self_id))
+        {
+            let Ok(id_u32) = u32::try_from(ref_id) else {
+                missing_refs.push((rec.recipe_id, ref_id));
+                continue;
+            };
+            if ref_id <= 0 || !item_ids.contains(&id_u32) {
+                missing_refs.push((rec.recipe_id, ref_id));
+            }
+        }
+    }
+    if dwarven != 681 || common != 101 {
+        return Err(format!("recipes.csv split mismatch: dwarven={dwarven} common={common} (want 681/101)"));
+    }
+    let mut dup_scrolls: Vec<(i32, Vec<i32>)> = scroll_to_rids
+        .into_iter()
+        .filter_map(|(sid, mut rids)| {
+            if rids.len() > 1 {
+                rids.sort_unstable();
+                Some((sid, rids))
+            } else {
+                None
+            }
+        })
+        .collect();
+    dup_scrolls.sort_unstable();
+    if dup_scrolls != vec![(5008, vec![138, 436])] {
+        return Err(format!("unexpected duplicate recipe scroll map: {dup_scrolls:?}"));
+    }
+    if !missing_refs.is_empty() {
+        return Err(format!(
+            "recipes.csv has {} unresolved item refs (sample={:?})",
+            missing_refs.len(),
+            &missing_refs[..missing_refs.len().min(10)]
+        ));
+    }
+    let syms = [
+        "parse_recipes_csv",
+        "evaluate_recipe_scroll_learn",
+        "build_material_plan",
+        "check_craft_limits",
+        "evaluate_craft_success_roll",
+    ];
+    let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_items_core", &syms)?;
+    if wired.len() != syms.len() {
+        return Err(format!(
+            "missing Layer-1 l2_items_core recipe kernels: found={wired:?} expected={syms:?}"
+        ));
+    }
+    Ok(format!(
+        "recipes.csv parsed {}/782 rows (dwarven={dwarven}, common={common}, dup_scroll=5008->[138,436]); 0 unresolved item refs across {} data/Items templates; wired={}/{} kernels",
+        recipes.len(),
+        item_ids.len(),
+        wired.len(),
+        syms.len()
+    ))
 }
 
 fn count_manor_rows_ro(db_path: &Path, table: &str, castle_id: i64) -> Result<i64, String> {
@@ -1782,8 +2068,15 @@ fn audit_fishing_and_rift_vectors(config: &OracleConfig) -> Result<((usize, usiz
                 .iter()
                 .map(|x| x.as_i64().ok_or_else(|| format!("{id}: bad missingRodItemTemplates entry")))
                 .collect::<Result<_, _>>()?;
-            if missing_ids != [6529, 6530, 6531, 6532, 6533, 6534, 7560] {
-                return Err(format!("{id}: missingRodItemTemplates={missing_ids:?} mismatch"));
+            if !missing_ids.is_empty() {
+                return Err(format!("{id}: missingRodItemTemplates={missing_ids:?} expected empty"));
+            }
+            let present_ids: Vec<i64> = req_arr(inp, "itemTemplatesPresent", id)?
+                .iter()
+                .map(|x| x.as_i64().ok_or_else(|| format!("{id}: bad itemTemplatesPresent entry")))
+                .collect::<Result<_, _>>()?;
+            if present_ids != [6529, 6530, 6531, 6532, 6533, 6534, 7560] {
+                return Err(format!("{id}: itemTemplatesPresent={present_ids:?} mismatch"));
             }
             if grades.is_empty() {
                 return Err(format!("{id}: empty expected.grades"));
@@ -4565,37 +4858,21 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // 1. Static catalog + pure Layer-1 core audits (Recipes, Items, ClanHalls, Raid Bosses)
     let vectors_dir = config.repo_root.join("verification").join("c4").join("oracle-vectors");
-    let recipe_path = config.data_dir.join("Recipes").join("recipes.csv");
-    match fs::read_to_string(&recipe_path) {
-        Ok(raw) => {
-            let rows = raw.lines().filter(|l| !l.trim().is_empty()).count();
-            if rows > 100 {
-                ctx.pass(
-                    "clans_economy_endgame::recipe_catalog_present",
-                    GROUP_ECON,
-                    format!("data/Recipes/recipes.csv loaded ({rows} lines)"),
-                );
-            } else {
-                ctx.fail(
-                    "clans_economy_endgame::recipe_catalog_present",
-                    GROUP_ECON,
-                    None,
-                    Some("quest.recipe_field_contract"),
-                    "data/Recipes/recipes.csv unexpectedly small",
-                    Some(format!("rows={rows}")),
-                );
-            }
-        }
-        Err(e) => {
-            ctx.fail(
-                "clans_economy_endgame::recipe_catalog_present",
-                GROUP_ECON,
-                None,
-                Some("quest.recipe_field_contract"),
-                "Failed reading data/Recipes/recipes.csv",
-                Some(e.to_string()),
-            );
-        }
+    match audit_recipe_catalog_present(config) {
+        Ok(msg) => ctx.pass_with_rule(
+            "clans_economy_endgame::recipe_catalog_present",
+            GROUP_ECON,
+            "quest.recipe_field_contract",
+            msg,
+        ),
+        Err(err) => ctx.fail(
+            "clans_economy_endgame::recipe_catalog_present",
+            GROUP_ECON,
+            None,
+            Some("quest.recipe_field_contract"),
+            "Recipe catalog parse, item-template closure, or Layer-1 wiring check failed",
+            Some(err),
+        ),
     }
 
     let ch_path = config.data_dir.join("ClanHalls").join("catalog.json");
@@ -4707,6 +4984,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ),
     }
 
+    if matches_only_phase1_checks(config) {
+        return finalize_result(ctx, config, None, start);
+    }
+
     // 2. Spawn isolated zero-bot server for live TCP checks across Groups 6, 7, 8
     // Enable high spRate solely in the isolated test .ini so 2 real Gremlin kills yield enough SP for
     // live clan level-up 0->1 (30k SP) and 1->2 (150k SP) positive controls with ZERO SQL seeding.
@@ -4742,10 +5023,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 "Failed to spawn isolated base-game l2-server",
                 Some(err),
             );
-            return ctx.into_result(
-                &[GROUP_ECON, GROUP_CLAN, GROUP_ENDGAME],
-                u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
-            );
+            return finalize_result(ctx, config, None, start);
         }
     };
 
@@ -4766,12 +5044,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
         ctx.server_log_tail = Some(harness.log_tail());
         harness.shutdown();
-        return ctx.into_result(
-            &[GROUP_ECON, GROUP_CLAN, GROUP_ENDGAME],
-            u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
-        );
+        return finalize_result(ctx, config, None, start);
     }
 
+    let mut aborted_check: Option<&str> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -5320,6 +5596,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
             let (Some(mut c1), Some(mut c2)) = (c1_slot.take(), c2_slot.take()) else {
+                aborted_check = Some("clans_economy_endgame::p2p_trade_commit_cancel");
                 if let Some(mut c) = c1_slot.take() {
                     c.logout_graceful(Duration::from_secs(2));
                 }
@@ -5698,19 +5975,55 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // Replaced gap: recipe_catalog_audit (c4-full-recipe-snapshot.json + live RecipeBookOpen 0xac negative controls for non-crafter)
+            // Replaced gap: recipe_catalog_audit (c4-full-recipe-snapshot.json + live non-crafter 0xac/0xae/0xaf negative controls)
             let recipe_res: Result<String, String> = (|| {
                 let snap_msg = audit_recipe_snapshot(config)?;
-                let seq_d = c1.next_seq();
-                c1.recipe_book_open(0)?;
-                c1.wait_packet(seq_d, Duration::from_secs(3), |p| p.opcode == Some(0x25))
-                    .map_err(|e| format!("non-crafter RecipeBookOpen(0xac,0) expected ActionFailed(0x25): {e}"))?;
-                let seq_c = c1.next_seq();
-                c1.recipe_book_open(1)?;
-                c1.wait_packet(seq_c, Duration::from_secs(3), |p| p.opcode == Some(0x25))
-                    .map_err(|e| format!("non-crafter RecipeBookOpen(0xac,1) expected ActionFailed(0x25): {e}"))?;
+                let (lvl_before, mp_before, _) = read_char_level_mp_ro(&db_path, CHAR_1)?;
+                if lvl_before >= 5 {
+                    return Err(format!("setup drift: expected non-crafter level < 5, got {lvl_before}"));
+                }
+                let rec_rows_before = count_char_recipes_ro(&db_path, CHAR_1)?;
+                // Drain trailing companion ActionFailed(0x25) emitted by send_npc_html in preceding manor_order_and_trade.
+                for (book_type, label) in [(0, "dwarven"), (1, "common")] {
+                    drain_trailing_packets(&mut c1);
+                    let seq = c1.next_seq();
+                    c1.recipe_book_open(book_type)?;
+                    c1.wait_packet(seq, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("non-crafter RecipeBookOpen(0xac,{book_type} {label}) expected ActionFailed(0x25): {e}"))?;
+                    c1.pump(Duration::from_millis(120));
+                    if c1.packets_from(seq).any(|p| p.opcode == Some(0xd6)) {
+                        return Err(format!("non-crafter RecipeBookOpen(0xac,{book_type} {label}) unexpectedly emitted 0xd6"));
+                    }
+                }
+                for (rid, label) in [(1, "valid unlearned #1"), (999_999, "unknown #999999")] {
+                    drain_trailing_packets(&mut c1);
+                    let seq_i = c1.next_seq();
+                    send_recipe_item_make_info(&mut c1, rid)?;
+                    c1.wait_packet(seq_i, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("non-crafter RecipeItemMakeInfo(0xae,{label}) expected ActionFailed(0x25): {e}"))?;
+                    c1.pump(Duration::from_millis(120));
+                    if c1.packets_from(seq_i).any(|p| p.opcode == Some(0xd7)) {
+                        return Err(format!("non-crafter RecipeItemMakeInfo(0xae,{label}) unexpectedly emitted 0xd7"));
+                    }
+                    drain_trailing_packets(&mut c1);
+                    let seq_m = c1.next_seq();
+                    send_recipe_item_make_self(&mut c1, rid)?;
+                    c1.wait_packet(seq_m, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("non-crafter RecipeItemMakeSelf(0xaf,{label}) expected ActionFailed(0x25): {e}"))?;
+                    c1.pump(Duration::from_millis(120));
+                    if c1.packets_from(seq_m).any(|p| p.opcode == Some(0xd7)) {
+                        return Err(format!("non-crafter RecipeItemMakeSelf(0xaf,{label}) unexpectedly emitted 0xd7"));
+                    }
+                }
+                let (_, mp_after, _) = read_char_level_mp_ro(&db_path, CHAR_1)?;
+                let rec_rows_after = count_char_recipes_ro(&db_path, CHAR_1)?;
+                if rec_rows_before != 0 || rec_rows_after != 0 || (mp_after - mp_before).abs() > 1e-6 {
+                    return Err(format!(
+                        "non-crafter negative controls mutated state: recipes {rec_rows_before}->{rec_rows_after} mp {mp_before}->{mp_after}"
+                    ));
+                }
                 Ok(format!(
-                    "{snap_msg}; non-crafter RecipeBookOpen(0xac,0) and (0xac,1) both returned exact ActionFailed(0x25)"
+                    "{snap_msg}; non-crafter (lv={lvl_before}) 0xac(0/1), 0xae(1/999999), and 0xaf(1/999999) returned exact ActionFailed(0x25) with 0xd6/0xd7 absent and DB unchanged"
                 ))
             })();
             match recipe_res {
@@ -5862,6 +6175,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
             let (Some(mut c1), Some(mut c2)) = (c1_slot.take(), c2_slot.take()) else {
+                aborted_check = Some("clans_economy_endgame::private_warehouse_deposit_withdraw");
                 if let Some(mut c) = c1_slot.take() {
                     c.logout_graceful(Duration::from_secs(2));
                 }
@@ -6550,13 +6864,36 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // Positive control for RecipeBookOpen (0xac, 1 -> 0xd6) at level 10 (every class learns Create Common Item 1320 at level 5).
+            // Positive control for RecipeBookOpen (0xac, 1 -> 0xd6) at level 10 (every class learns Create Common Item 1320 at level 5),
+            // paired with non-dwarf dwarven-book refusal and unlearned/unknown 0xae/0xaf negative controls.
             let recipe_pos_res: Result<String, String> = (|| {
+                let (lvl, _, db_max_mp) = read_char_level_mp_ro(&db_path, CHAR_1)?;
+                if lvl < 5 {
+                    return Err(format!("setup drift: expected level >= 5 for Create Common Item, got {lvl}"));
+                }
+                let expected_max_mp = js_num_to_wire_i32(db_max_mp.max(0.0));
+                let rec_rows = count_char_recipes_ro(&db_path, CHAR_1)?;
+                if rec_rows != 0 {
+                    return Err(format!("setup drift: expected 0 registered recipes, got {rec_rows}"));
+                }
+                // Drain trailing companion ActionFailed(0x25) emitted by send_npc_html in preceding siege_artifacts_capture.
+                drain_trailing_packets(&mut c1);
+                // Negative control: non-dwarf still cannot open Dwarven recipe book (0xac, 0).
+                let seq_d = c1.next_seq();
+                c1.recipe_book_open(0)?;
+                c1.wait_packet(seq_d, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("level-{lvl} non-dwarf RecipeBookOpen(0xac,0) expected ActionFailed(0x25): {e}"))?;
+                c1.pump(Duration::from_millis(120));
+                if c1.packets_from(seq_d).any(|p| p.opcode == Some(0xd6)) {
+                    return Err("level-10 non-dwarf RecipeBookOpen(0xac,0) unexpectedly emitted 0xd6".to_string());
+                }
+                // Positive control: Common book (0xac, 1 -> 0xd6).
+                drain_trailing_packets(&mut c1);
                 let seq_c = c1.next_seq();
                 c1.recipe_book_open(1)?;
                 let pkt = c1
                     .wait_packet(seq_c, Duration::from_secs(3), |p| p.opcode == Some(0xd6))
-                    .map_err(|e| format!("level-10 RecipeBookOpen(0xac,1) did not emit RecipeBookItemList(0xd6): {e}"))?;
+                    .map_err(|e| format!("level-{lvl} RecipeBookOpen(0xac,1) did not emit RecipeBookItemList(0xd6): {e}"))?;
                 if pkt.body.len() < 13 {
                     return Err(format!("RecipeBookItemList(0xd6) truncated: len={}", pkt.body.len()));
                 }
@@ -6571,17 +6908,43 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     .ok_or_else(|| format!("RecipeBookItemList length overflow for count={rec_count_u}"))?;
                 let pad_delta = pkt.body.len().checked_sub(need);
                 if book_type != 1
-                    || max_mp <= 0
+                    || max_mp != expected_max_mp
+                    || rec_count_u != 0
                     || !pad_delta.is_some_and(|d| d <= 15)
                     || pkt.body.len() % 8 != 0
                 {
                     return Err(format!(
-                        "RecipeBookItemList(0xd6) mismatch: book_type={book_type} max_mp={max_mp} count={rec_count_u} need={need} len={}",
+                        "RecipeBookItemList(0xd6) mismatch: book_type={book_type} max_mp={max_mp} (db={expected_max_mp}) count={rec_count_u} need={need} len={}",
                         pkt.body.len()
                     ));
                 }
+                // Unlearned common recipe (686 mk_lesser_healing_potion) and unknown recipe (999999) reject 0xae & 0xaf.
+                for (rid, label) in [(686, "common unlearned #686"), (999_999, "unknown #999999")] {
+                    drain_trailing_packets(&mut c1);
+                    let seq_i = c1.next_seq();
+                    send_recipe_item_make_info(&mut c1, rid)?;
+                    c1.wait_packet(seq_i, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("level-{lvl} RecipeItemMakeInfo(0xae,{label}) expected 0x25: {e}"))?;
+                    c1.pump(Duration::from_millis(120));
+                    if c1.packets_from(seq_i).any(|p| p.opcode == Some(0xd7)) {
+                        return Err(format!("level-{lvl} RecipeItemMakeInfo(0xae,{label}) unexpectedly emitted 0xd7"));
+                    }
+                    drain_trailing_packets(&mut c1);
+                    let seq_m = c1.next_seq();
+                    send_recipe_item_make_self(&mut c1, rid)?;
+                    c1.wait_packet(seq_m, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("level-{lvl} RecipeItemMakeSelf(0xaf,{label}) expected 0x25: {e}"))?;
+                    c1.pump(Duration::from_millis(120));
+                    if c1.packets_from(seq_m).any(|p| p.opcode == Some(0xd7)) {
+                        return Err(format!("level-{lvl} RecipeItemMakeSelf(0xaf,{label}) unexpectedly emitted 0xd7"));
+                    }
+                }
+                let rec_rows_after = count_char_recipes_ro(&db_path, CHAR_1)?;
+                if rec_rows_after != 0 {
+                    return Err(format!("unexpected character_recipes mutation: {rec_rows_after}"));
+                }
                 Ok(format!(
-                    "level-10 common RecipeBookOpen(0xac,1) emitted 0xd6 book_type=1 max_mp={max_mp} count={rec_count_u} need={need} padded_len={}",
+                    "lv={lvl} common 0xac(1)->0xd6 book_type=1 max_mp={max_mp}==db count=0 len={}; dwarven 0xac(0) and 0xae/0xaf(686/999999) returned 0x25",
                     pkt.body.len()
                 ))
             })();
@@ -7032,19 +7395,36 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 Err(err) => ctx.fail("clans_economy_endgame::seven_signs_record_item", GROUP_ENDGAME, None, Some("seven_signs.record_item"), "Seven Signs Record item vector or live buy/use check failed", Some(err)),
             }
 
-            // 7) fishing_activity (live Goddard Fisherman Klaus 8579 learn 1312..=1315 for 400 SP + idempotency neg control)
+            // 7) fishing_activity (live Goddard Fisherman Klaus 8579 learn 1312..=1315 for 400 SP + pre/post-learn cast, water no-rod & range neg controls)
             let fish_res: Result<String, String> = (|| {
                 let ((fish_n, _), _) = fish_rift_vec_res.as_ref().map_err(Clone::clone)?;
-                let syms = ["validate_fishing_start", "can_award_fish_catch"];
+                let syms = [
+                    "validate_fishing_start",
+                    "can_award_fish_catch",
+                    "try_charge_fishing_shot",
+                    "fishing_rod_grade",
+                    "fishing_shot_grade",
+                    "fishing_shot_skill_id",
+                    "is_fishing_lure",
+                    "is_fishing_active_skill",
+                    "is_fisherman_npc",
+                ];
                 let wired = layer1_server_uses_crate_symbols(&config.repo_root, "l2_items_core", &syms)?;
                 if wired.len() != syms.len() {
-                    return Err(format!("missing l2_items_core fishing kernels: {wired:?}"));
+                    return Err(format!("missing l2_items_core fishing kernels: found={wired:?} expected={syms:?}"));
                 }
                 let klaus_u32 = u32::try_from(GODDARD_FISHERMAN_KLAUS_ID)
                     .map_err(|_| "GODDARD_FISHERMAN_KLAUS_ID overflow u32".to_string())?;
                 if !is_fisherman_npc(klaus_u32) {
                     return Err("setup error: Klaus (8579) not classified as fisherman NPC".to_string());
                 }
+                // Negative control: unlearned Fishing (1312) rejected with exact message + ActionFailed(0x25).
+                assert_fishing_skill_rejected(
+                    &mut c1,
+                    1312,
+                    "You have not learned this fishing skill.",
+                    "pre-learn Fishing(1312)",
+                )?;
                 let html = talk_to_template_at(
                     &mut c1,
                     GODDARD_FISHERMAN_KLAUS_ID,
@@ -7055,6 +7435,25 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 )?;
                 if !html.contains("fisherman learn") || !html.contains("fisherman info") {
                     return Err(format!("unexpected Fisherman Klaus HTML: {}", truncate_chars(&html, 180)));
+                }
+                // Info and unknown-sub bypass controls.
+                let seq_info = c1.next_seq();
+                c1.bypass("fisherman info")?;
+                let info_pkt = c1.wait_packet(seq_info, timeout, |p| p.opcode == Some(0x0f))?;
+                let info_html = decode_npc_html_message(&info_pkt.body)
+                    .map_err(|e| format!("decode fisherman info HTML: {e:?}"))?
+                    .html;
+                if !info_html.contains("Status: Idle.") {
+                    return Err(format!("unexpected fisherman info HTML: {}", truncate_chars(&info_html, 160)));
+                }
+                let seq_unk = c1.next_seq();
+                c1.bypass("fisherman bogus")?;
+                let unk_pkt = c1.wait_packet(seq_unk, timeout, |p| p.opcode == Some(0x0f))?;
+                let unk_html = decode_npc_html_message(&unk_pkt.body)
+                    .map_err(|e| format!("decode fisherman bogus HTML: {e:?}"))?
+                    .html;
+                if !unk_html.contains("Unknown fishing guild action.") {
+                    return Err(format!("unexpected fisherman bogus HTML: {}", truncate_chars(&unk_html, 160)));
                 }
                 let (_, sp_before) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
                 let seq_learn = c1.next_seq();
@@ -7083,8 +7482,103 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if !re_html.contains("You have already learned all rank 1 fishing skills.") || sp_re != sp_after {
                     return Err(format!("fisherman re-learn not idempotent (sp {sp_after}->{sp_re}): {}", truncate_chars(&re_html, 160)));
                 }
+                // Post-learn negative controls: dry-land cast, Pumping/Reeling outside fight, water-zone cast without rod, out-of-range bypass.
+                assert_fishing_skill_rejected(
+                    &mut c1,
+                    1312,
+                    "You can't fish here. Move closer to water.",
+                    "dry-land Fishing(1312)",
+                )?;
+                assert_fishing_skill_rejected(
+                    &mut c1,
+                    1313,
+                    "You are not currently fishing.",
+                    "idle Pumping(1313)",
+                )?;
+                assert_fishing_skill_rejected(
+                    &mut c1,
+                    1314,
+                    "You are not currently fishing.",
+                    "idle Reeling(1314)",
+                )?;
+                // Confirm active_npc_talk is still bound to Klaus before walking >250u away (movement preserves active_npc_talk).
+                drain_trailing_packets(&mut c1);
+                let seq_still = c1.next_seq();
+                c1.bypass("fisherman info")?;
+                let still_pkt = c1.wait_packet(seq_still, timeout, |p| p.opcode == Some(0x0f))?;
+                let still_html = decode_npc_html_message(&still_pkt.body)
+                    .map_err(|e| format!("decode pre-walk fisherman info HTML: {e:?}"))?
+                    .html;
+                if !still_html.contains("Status: Idle.") {
+                    return Err(format!("expected active Klaus dialog before walk: {}", truncate_chars(&still_html, 160)));
+                }
+                let c1_oid = c1
+                    .actor_id()
+                    .ok_or_else(|| "missing c1 actor_id before out-of-range walk".to_string())?;
+                let (cur_x, cur_y, cur_z) = c1.actor_loc();
+                // Walk 400 units toward Goddard Priest of Dawn (148256, -55504, -2776), exceeding NPC_INTERACT_RANGE_3D (250).
+                let (walk_x, walk_y, walk_z) = (cur_x - 172, cur_y + 361, cur_z);
+                drain_trailing_packets(&mut c1);
+                let seq_walk = c1.next_seq();
+                c1.walk(walk_x, walk_y, walk_z, cur_x, cur_y, cur_z)?;
+                let move_pkt = c1
+                    .wait_packet(seq_walk, Duration::from_secs(3), |p| {
+                        p.opcode == Some(0x01)
+                            && p.body.len() >= 13
+                            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == c1_oid
+                    })
+                    .map_err(|e| format!("out-of-range walk MoveToLocation(0x01) for obj={c1_oid}: {e}"))?;
+                let got_dst_x = i32::from_le_bytes([move_pkt.body[5], move_pkt.body[6], move_pkt.body[7], move_pkt.body[8]]);
+                let got_dst_y = i32::from_le_bytes([move_pkt.body[9], move_pkt.body[10], move_pkt.body[11], move_pkt.body[12]]);
+                let walk_dist = dist_2d(
+                    got_dst_x,
+                    got_dst_y,
+                    GODDARD_FISHERMAN_KLAUS_SPOT.0,
+                    GODDARD_FISHERMAN_KLAUS_SPOT.1,
+                );
+                if walk_dist <= 300.0 {
+                    return Err(format!("walk destination too close to Klaus: dist={walk_dist:.1}"));
+                }
+                // Let hot_world advance movement past 250 units (4.2s * >=100 u/s > 250u).
+                c1.pump(Duration::from_millis(4200));
+                drain_trailing_packets(&mut c1);
+                let seq_far = c1.next_seq();
+                c1.bypass("fisherman learn")?;
+                c1.wait_packet(seq_far, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("out-of-range fisherman learn (dist={walk_dist:.1}) expected ActionFailed(0x25): {e}"))?;
+                c1.pump(Duration::from_millis(120));
+                if c1.packets_from(seq_far).any(|p| p.opcode == Some(0x0f)) {
+                    return Err("out-of-range fisherman learn unexpectedly emitted 0x0f HTML".to_string());
+                }
+                // Teleport clears active_npc_talk = None; verify water-zone no-rod cast and no-active-dialog bypass refusal.
+                teleport_and_appear(
+                    &mut c1,
+                    WATER_HARBOR_SPOT.0,
+                    WATER_HARBOR_SPOT.1,
+                    WATER_HARBOR_SPOT.2,
+                    timeout,
+                )?;
+                assert_fishing_skill_rejected(
+                    &mut c1,
+                    1312,
+                    "You need to equip a fishing rod to fish.",
+                    "water-zone no-rod Fishing(1312)",
+                )?;
+                drain_trailing_packets(&mut c1);
+                let seq_nodlg = c1.next_seq();
+                c1.bypass("fisherman learn")?;
+                c1.wait_packet(seq_nodlg, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("no-active-dialog fisherman learn expected ActionFailed(0x25): {e}"))?;
+                c1.pump(Duration::from_millis(120));
+                if c1.packets_from(seq_nodlg).any(|p| p.opcode == Some(0x0f)) {
+                    return Err("no-active-dialog fisherman learn unexpectedly emitted 0x0f HTML".to_string());
+                }
+                let (_, sp_final) = read_char_exp_sp_ro(&db_path, CHAR_1)?;
+                if sp_final != sp_after {
+                    return Err(format!("fishing negative controls mutated SP: {sp_after}->{sp_final}"));
+                }
                 Ok(format!(
-                    "fishing_vecs={fish_n}; wired={}/{} kernels; Klaus ({GODDARD_FISHERMAN_KLAUS_ID}) taught 1312..=1315 (-400 SP) and re-learn idempotent (0 SP)",
+                    "fishing_vecs={fish_n}; wired={}/{} kernels; Klaus ({GODDARD_FISHERMAN_KLAUS_ID}) info/unknown/learn 1312..=1315 (-400 SP)/re-learn(0 SP); pre-learn/dry-land/idle-pump-reel/out-of-range(dist={walk_dist:.0})/water-no-rod/no-active-dialog controls passed",
                     wired.len(),
                     syms.len()
                 ))
@@ -7553,6 +8047,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
             let (Some(mut c1), Some(mut c2)) = (c1_slot.take(), c2_slot.take()) else {
+                aborted_check = Some("clans_economy_endgame::private_store_buy_package");
                 if let Some(mut c) = c1_slot.take() {
                     c.logout_graceful(Duration::from_secs(2));
                 }
@@ -7724,10 +8219,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
     harness.shutdown();
 
-    ctx.into_result(
-        &[GROUP_ECON, GROUP_CLAN, GROUP_ENDGAME],
-        u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
-    )
+    finalize_result(ctx, config, aborted_check, start)
 }
 
 #[cfg(test)]
@@ -7779,6 +8271,7 @@ mod tests {
         audit_grand_boss_catalog(&cfg).unwrap();
         assert_eq!(audit_raid_entity_balance_vectors(&cfg).unwrap(), (7, 1));
         assert!(audit_clan_hall_functions_and_support(&cfg).is_ok());
+        assert!(audit_recipe_catalog_present(&cfg).is_ok());
         assert!(audit_recipe_snapshot(&cfg).is_ok());
         // Must either report clean 0 drift or explicit numeric drift (never missing files/parse errors).
         match audit_shop_price_and_item_snapshot(&cfg) {
@@ -7812,6 +8305,53 @@ mod tests {
         assert_eq!(lid, 1);
         assert_eq!(entries, vec![(42, 3_000_000_000)]);
         assert!(decode_purchase_list_entries(&pl[..20]).is_err());
+
+        // Verify finalize_result retains fail-only guards, aborted_check failures, and fails unexecuted matched checks.
+        let make_cfg = |filter: &str| OracleConfig {
+            data_dir: cfg.data_dir.clone(),
+            repo_root: cfg.repo_root.clone(),
+            binary_path: std::path::PathBuf::from("unused"),
+            timeout: Duration::from_secs(1),
+            check_filter: Some(filter.to_string()),
+            progress: false,
+            server_slots: OracleConfig::default_server_slots(),
+        };
+        let mut ctx_mixed_login = OracleCtx::new("clans_economy_endgame");
+        ctx_mixed_login.pass("clans_economy_endgame::recipe_catalog_present", GROUP_ECON, "ok");
+        ctx_mixed_login.fail("clans_economy_endgame::login", GROUP_ECON, None, None, "login failed", None);
+        let res_login = finalize_result(ctx_mixed_login, &make_cfg("recipe"), None, Instant::now());
+        assert!(res_login.fail_count >= 3, "expected login + 2 unexecuted recipe checks to fail: {res_login:?}");
+        assert!(res_login.checks.iter().any(|c| c.id == "clans_economy_endgame::login" && c.status == crate::oracles::OracleStatus::Fail));
+        assert!(res_login.checks.iter().any(|c| c.id == "clans_economy_endgame::recipe_catalog_audit" && c.status == crate::oracles::OracleStatus::Fail));
+        assert!(res_login.checks.iter().any(|c| c.id == "clans_economy_endgame::recipe_book_open_positive" && c.status == crate::oracles::OracleStatus::Fail));
+
+        let mut ctx_logout = OracleCtx::new("clans_economy_endgame");
+        ctx_logout.pass("clans_economy_endgame::fishing_activity", GROUP_ENDGAME, "ok");
+        ctx_logout.fail("clans_economy_endgame::c1_logout_ack", GROUP_ECON, None, None, "logout failed", None);
+        let res_logout = finalize_result(ctx_logout, &make_cfg("fishing_activity"), None, Instant::now());
+        assert_eq!(res_logout.pass_count, 1);
+        assert_eq!(res_logout.fail_count, 1);
+        assert!(res_logout.checks.iter().any(|c| c.id == "clans_economy_endgame::c1_logout_ack" && c.status == crate::oracles::OracleStatus::Fail));
+
+        let mut ctx_abort = OracleCtx::new("clans_economy_endgame");
+        ctx_abort.pass("clans_economy_endgame::recipe_catalog_present", GROUP_ECON, "ok");
+        ctx_abort.fail("clans_economy_endgame::p2p_trade_commit_cancel", GROUP_ECON, None, None, "relog aborted", None);
+        let res_abort = finalize_result(
+            ctx_abort,
+            &make_cfg("recipe_catalog"),
+            Some("clans_economy_endgame::p2p_trade_commit_cancel"),
+            Instant::now(),
+        );
+        assert_eq!(res_abort.pass_count, 1);
+        assert_eq!(res_abort.fail_count, 2);
+        assert!(res_abort.checks.iter().any(|c| c.id == "clans_economy_endgame::p2p_trade_commit_cancel" && c.status == crate::oracles::OracleStatus::Fail));
+        assert!(res_abort.checks.iter().any(|c| c.id == "clans_economy_endgame::recipe_catalog_audit" && c.status == crate::oracles::OracleStatus::Fail));
+
+        let mut ctx_ok = OracleCtx::new("clans_economy_endgame");
+        ctx_ok.pass("clans_economy_endgame::recipe_catalog_present", GROUP_ECON, "ok");
+        let res_ok = finalize_result(ctx_ok, &make_cfg("recipe_catalog_present"), None, Instant::now());
+        assert_eq!(res_ok.pass_count, 1);
+        assert_eq!(res_ok.fail_count, 0);
     }
 
     #[test]

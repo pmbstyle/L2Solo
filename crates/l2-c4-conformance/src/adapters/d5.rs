@@ -504,9 +504,32 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
                 }),
             )
         }
-        "decline" => Outcome::Unsupported(
-            "party.membership_invariants: decline branch is host packet flow (no pure fn)".to_string(),
-        ),
+        "decline" => {
+            let answer = match inputs.get("answer") {
+                None => 0i32,
+                Some(v) => match crate::as_i64(v).and_then(|n| i32::try_from(n).ok()) {
+                    Some(n) => n,
+                    None => {
+                        return Outcome::Unsupported(
+                            "party.membership_invariants: answer out of i32".to_string(),
+                        );
+                    }
+                },
+            };
+            if answer == 1 {
+                return Outcome::Unsupported(
+                    "party.membership_invariants: answer=1 is accept, not decline".to_string(),
+                );
+            }
+            let outcome = l2_party_core::roster::evaluate_party_decline(answer);
+            finish_actual(
+                expected,
+                &json!({
+                    "rosterChanged": outcome.roster_changed,
+                    "responseToRequester": outcome.response_to_requester,
+                }),
+            )
+        }
         "timeout" => {
             let age = i(inputs, "pendingAgeMs").unwrap_or(0).max(0) as u64;
             let expired = l2_party_core::roster::is_party_invite_expired(age);

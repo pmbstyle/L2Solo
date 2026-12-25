@@ -16,8 +16,9 @@ use crate::oracles::{
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_items_list, decode_npc_html_message, decode_purchase_list, decode_status_update,
-    decode_teleport_to_location, decode_user_info, C4WireClient, ItemListEntry, UserInfoPacket,
+    decode_items_list, decode_npc_html_message, decode_npc_info_header, decode_purchase_list,
+    decode_status_update, decode_teleport_to_location, decode_user_info, C4WireClient,
+    ItemListEntry, NpcInfoHeader, UserInfoPacket,
 };
 
 pub(crate) const TRACKING_ISSUE: &str = "TON14/L2Solo#492";
@@ -51,14 +52,30 @@ pub(crate) fn spawn_parity_harness(
     temp_prefix: &'static str,
     use_geodata: bool,
 ) -> Result<(ServerHarness, u16), String> {
+    spawn_parity_harness_with_extra_ini(config, temp_prefix, use_geodata, "")
+}
+
+/// Spawns an isolated 0-bot `ServerHarness` with additional INI sections appended.
+pub(crate) fn spawn_parity_harness_with_extra_ini(
+    config: &OracleConfig,
+    temp_prefix: &'static str,
+    use_geodata: bool,
+    extra_ini: &str,
+) -> Result<(ServerHarness, u16), String> {
     let env = if use_geodata {
         oracle_env_with_geodata(&config.data_dir)
     } else {
         oracle_env()
     };
+    let mut ini = oracle_base_ini_content().to_string();
+    if !extra_ini.is_empty() {
+        ini.push('\n');
+        ini.push_str(extra_ini);
+        ini.push('\n');
+    }
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(oracle_base_ini_content().to_string()),
+        ini_content: Some(ini),
         temp_prefix,
         ..HarnessOptions::default()
     };
@@ -165,6 +182,28 @@ pub(crate) fn admin_full_buff(client: &mut C4WireClient, timeout: Duration) -> R
         .map_err(|e| format!("admin-full-buff wait packet: {e}"))?;
     client.pump(Duration::from_millis(150));
     Ok(())
+}
+
+/// Spawns a real NPC template via `.admin` panel (`admin-spawn`) and waits for its `NpcInfo (0x16)`.
+pub(crate) fn admin_spawn_npc(
+    client: &mut C4WireClient,
+    template_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<NpcInfoHeader, String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-spawn {template_id} {x} {y} {z}"))?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x16)
+                && decode_npc_info_header(&p.body)
+                    .is_ok_and(|ni| ni.template_id == template_id && dist_2d(ni.x, ni.y, x, y) <= 150.0)
+        })
+        .map_err(|e| format!("admin-spawn {template_id} at ({x},{y},{z}) wait NpcInfo: {e}"))?;
+    decode_npc_info_header(&pkt.body).map_err(|e| format!("decode NpcInfo: {e}"))
 }
 
 /// Teleports via `.admin` panel and verifies `TeleportToLocation (0x28)` arrives near destination.
