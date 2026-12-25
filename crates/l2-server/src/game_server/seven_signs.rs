@@ -1544,6 +1544,7 @@ pub(super) fn seven_signs_npc_talk(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
+    // Direct fallback when Seven Signs dialog is invoked directly on a Chamberlain.
     if let Some(castle_id) = chamberlain_castle_id(npc_self_id) {
         let issued = store
             .lock()
@@ -1648,6 +1649,21 @@ pub(super) fn seven_signs_bypass(
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
                 send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             }
+        }
+        "certificate_menu" => {
+            let Some(castle_id) = chamberlain_castle_id(npc_self) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let issued = runtime
+                .store
+                .lock()
+                .ok()
+                .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
+                .unwrap_or(0);
+            let html = chamberlain_cert_html(&npc_name, castle_id, issued, "");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
         }
         "certificate" => {
             let Some(castle_id) = chamberlain_castle_id(npc_self) else {

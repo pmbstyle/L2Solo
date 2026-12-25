@@ -59,6 +59,59 @@ pub(super) fn is_temple_priest(npc_self_id: u32) -> bool {
 }
 
 #[inline]
+pub(super) fn is_skill_trainer_npc(kind: &str, title: &str) -> bool {
+    is_guild_master_npc(kind, title)
+}
+
+#[inline]
+pub(super) fn is_subclass_master_npc(npc_self_id: u32, kind: &str, title: &str) -> bool {
+    if is_temple_priest(npc_self_id) {
+        return true;
+    }
+    let tl = title.to_ascii_lowercase();
+    matches!(kind, "Guild Master" | "VillageMaster")
+        || tl.contains("grand master")
+        || tl.contains("grand magister")
+        || tl.contains("high priest")
+        || tl.contains("high prefect")
+        || tl.contains("head blacksmith")
+        || tl.contains("warehouse chief")
+}
+
+/// Returns the Layer-1 C4 class lineage from starter class to `class_id` (root-to-leaf).
+pub(super) fn class_lineage(class_id: i32) -> Vec<i32> {
+    let mut chain = vec![class_id];
+    let mut cur = class_id;
+    for _ in 0..4 {
+        let parent = if let Some(r) = l2_quest_core::third_profession::by_third_class(cur) {
+            Some(r.parent_class_id)
+        } else if let Some(&(p, _)) = SECOND_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else if let Some(&(p, _)) = FIRST_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else {
+            None
+        };
+        let Some(parent) = parent else {
+            break;
+        };
+        if chain.contains(&parent) {
+            break;
+        }
+        chain.push(parent);
+        cur = parent;
+    }
+    chain.reverse();
+    chain
+}
+
+#[inline]
 pub(super) fn is_guild_master_npc(kind: &str, title: &str) -> bool {
     let tl = title.to_ascii_lowercase();
     matches!(
@@ -80,7 +133,7 @@ pub(super) fn is_guild_master_npc(kind: &str, title: &str) -> bool {
         || tl.contains("hierarch")
 }
 
-const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
+pub(super) const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (0, &[1, 4, 7]),
     (10, &[11, 15]),
     (18, &[19, 22]),
@@ -92,7 +145,7 @@ const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (53, &[54, 56]),
 ];
 
-const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
+pub(super) const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
     (1, &[2, 3]),
     (4, &[5, 6]),
     (7, &[8, 9]),
@@ -194,7 +247,7 @@ pub(super) fn open_admin_panel(
     send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
 }
 
-fn broadcast_char_info_to_viewers(
+pub(super) fn broadcast_char_info_to_viewers(
     state: &mut WorldState,
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -584,6 +637,75 @@ fn point_in_polygon(px: f64, py: f64, poly: &[(i32, i32)]) -> bool {
 }
 
 /// Handles `bypass admin-teleport-random` (`AdminTeleportRandom.js`).
+pub(super) fn handle_bypass_admin_spawn(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((px, py, pz, head)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(a.char_id as u32)?;
+            Some((
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                a.head,
+            ))
+        })
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(npc_id) = parts
+        .get(1)
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|&id| id > 0)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let parse_coord = |idx: usize, fallback: i32| -> Option<i32> {
+        match parts.get(idx) {
+            None => Some(fallback),
+            Some(v) => v.trim().parse::<i32>().ok(),
+        }
+    };
+    let (Some(x), Some(y), Some(z)) = (parse_coord(2, px), parse_coord(3, py), parse_coord(4, pz))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !super::coords_within_world_bounds(x, y, z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::npc_world::spawn_admin_npc(
+        &runtime.world_data,
+        state,
+        npc_id,
+        x,
+        y,
+        z,
+        head,
+        outbound,
+    )
+    .is_none()
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
 pub(super) fn handle_bypass_admin_teleport_random(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1576,6 +1698,22 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
+
     let is_first_prof = is_first_profession_target(current_class_id, target_class_id);
     if is_first_prof {
         let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
@@ -1785,6 +1923,21 @@ pub(super) fn handle_bypass_auto_class_master(
         );
         return;
     }
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            char_id as u32,
+            "<html><body>Class Master:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
     let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
     else {
         let fail = encode_action_failed();
@@ -1830,7 +1983,7 @@ pub(super) fn handle_bypass_auto_class_master(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::persistence::WorldStore;
     use std::path::{Path, PathBuf};
@@ -1839,7 +1992,7 @@ mod tests {
 
     static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-    struct LocalTempDir {
+    pub(in crate::game_server) struct LocalTempDir {
         path: PathBuf,
     }
 
@@ -1863,7 +2016,7 @@ mod tests {
         }
     }
 
-    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+    pub(in crate::game_server) fn setup_runtime() -> (LocalTempDir, GameRuntime) {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
         let temp = LocalTempDir::new("admin");
@@ -1914,7 +2067,7 @@ mod tests {
         (temp, runtime)
     }
 
-    fn spawn_player(
+    pub(in crate::game_server) fn spawn_player(
         runtime: &GameRuntime,
         state: &mut WorldState,
         conn_id: u64,

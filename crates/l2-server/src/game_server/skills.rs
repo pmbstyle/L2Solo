@@ -841,6 +841,15 @@ fn begin_skill_cast(
         (0, 0, 0)
     };
 
+    if target_id != player_id
+        && semantic.effect_type.as_deref() != Some("buff")
+        && matches!(semantic.target.as_str(), "enemy" | "area" | "enemy_only")
+    {
+        super::combat::maybe_apply_raid_anti_strider_curse(
+            world_data, store, state, player_id, target_id, now_ms, outbound,
+        );
+    }
+
     // `Attack.beginRemoteCast`: an enabled auto shot is charged before the
     // cast time is computed; a loaded spiritshot also scales magic hit time
     // and the next-action cooldown by 0.70 below.
@@ -1111,6 +1120,119 @@ fn begin_skill_cast(
     }
 }
 
+/// Validates recall/escape preconditions and starts a cast for an item scroll
+/// (`736`/`1538`/`1829`/`1830`/`5858`/`5859`) or `/unstuck` (`2099`).
+/// Runs `pre_consume` only after every guard succeeds; if it returns `false`,
+/// no cast begins and no packets are sent.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_recall_cast(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    skill_id: u32,
+    skill_level: i32,
+    pre_consume: impl FnOnce() -> bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let now_ms = state.wall_clock.now_ms();
+    let Some((player_id, private_store_type)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        let imp = super::effects::player_impairments(s, now_ms);
+        if !l2_hot_combat_core::can_use_basic_action(&imp)
+            || a.seated
+            || s.active_trade.is_some()
+            || s.combat.active_cast.is_some()
+            || s.combat.swing_end_ms > now_ms
+            || s.skill_approach.is_some()
+            || s.skill_reuse_until
+                .get(&skill_id)
+                .is_some_and(|&until| now_ms < until)
+        {
+            return None;
+        }
+        Some((a.char_id as u32, a.private_store_type))
+    }) else {
+        return false;
+    };
+    let Some(snap) = state.hot_world.get_entity(player_id) else {
+        return false;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0
+        || private_store_type != 0
+        || super::olympiad::is_in_active_olympiad_match(state, i64::from(player_id))
+    {
+        return false;
+    }
+    let Some(def) = world_data.skill_def(skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    if semantic.skill_type != "recall"
+        || RecallWhere::from_semantic(semantic.teleport_where_type.as_deref()) == RecallWhere::Unknown
+    {
+        return false;
+    }
+    let mp_req = semantic.mp_consume.unwrap_or(level_def.mp).max(0.0);
+    if f64::from(snap.mp) < mp_req {
+        return false;
+    }
+    if !pre_consume() {
+        return false;
+    }
+    cancel_player_attack_and_approach(state, conn_id);
+    if (snap.flags & FLAG_MOVING) != 0 {
+        let _ = state.hot_world.stop_movement(player_id);
+        if let (Some(psnap), Some(head)) = (
+            state.hot_world.get_entity(player_id),
+            state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.head)),
+        ) {
+            let stop_pkt = encode_stop_move(
+                player_id as i32,
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+                head,
+            );
+            broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+        }
+    }
+    begin_skill_cast(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        skill_id,
+        level_def.level,
+        player_id,
+        def,
+        level_def,
+        &semantic,
+        false,
+        now_ms,
+        outbound,
+    );
+    true
+}
+
 /// Interrupts an in-flight cast (JS `Attack.abortCast`): clears the cast and
 /// queued action state, broadcasts `MagicSkillCanceled` (0x49) and sends
 /// `ActionFailed` to the caster. Returns `true` when a cast was in flight.
@@ -1333,6 +1455,19 @@ pub(super) fn handle_skill_use_request(
     else {
         return;
     };
+    let is_mounted = state.sessions.get(&conn_id).is_some_and(|s| s.mount_npc_id != 0);
+    if is_mounted && !def.spell && skill_id != 325 {
+        let reject_pkt = encode_speak(
+            player_id as i32,
+            0,
+            "",
+            "Physical skills cannot be used while riding a strider.",
+        );
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &reject_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
     // C4 Weight Penalty Lv3+ (skill 4270 physical/magic mute) blocks casts,
     // matching EffectRestrictions.canCast.
@@ -3062,20 +3197,30 @@ fn target_reflect_skill_chance(
     is_magic: bool,
     now_ms: u64,
 ) -> f64 {
-    if state
+    let is_raid_boss = state
         .hot_world
         .get_entity(target_id)
-        .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0)
-    {
+        .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0);
+    if !l2_hot_combat_core::skill_reflect_allowed(is_raid_boss) {
         return 0.0;
     }
-    let effs = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
-        state.sessions.get(&tconn).map(|s| s.effects.as_slice())
+    let (base_from_gear, effs) = if let Some(&tconn) = state.char_to_conn.get(&i64::from(target_id)) {
+        let Some(session) = state.sessions.get(&tconn) else {
+            return 0.0;
+        };
+        let gear = session.actor.as_ref().map_or(0.0, |a| {
+            if is_magic {
+                a.combat.gear_reflect_skill_magic
+            } else {
+                a.combat.gear_reflect_skill_physic
+            }
+        });
+        (gear.max(0.0), session.effects.as_slice())
     } else {
-        state.npc_world.npc_effects.get(&target_id).map(Vec::as_slice)
-    };
-    let Some(effs) = effs else {
-        return 0.0;
+        let Some(npc_effs) = state.npc_world.npc_effects.get(&target_id) else {
+            return 0.0;
+        };
+        (0.0, npc_effs.as_slice())
     };
     let mods = super::effects::compute_modifiers(effs, now_ms);
     let key = if is_magic {
@@ -3088,22 +3233,22 @@ fn target_reflect_skill_chance(
         .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
         .flat_map(|e| e.stats.iter())
         .any(|(k, _)| k == key);
-    if has_typed_key {
-        let typed = if is_magic {
+    let from_effects = if has_typed_key {
+        if is_magic {
             mods.reflect_skill_magic
         } else {
             mods.reflect_skill_physic
-        };
-        return typed.max(0.0);
-    }
-    effs.iter()
-        .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
-        .flat_map(|e| e.stats.iter())
-        .filter(|(k, _)| k == "reflectSkill")
-        .map(|(_, v)| *v)
-        .last()
-        .unwrap_or(0.0)
-        .max(0.0)
+        }
+    } else {
+        effs.iter()
+            .filter(|e| e.expires_at_ms.is_none_or(|exp| exp > now_ms))
+            .flat_map(|e| e.stats.iter())
+            .filter(|(k, _)| k == "reflectSkill")
+            .map(|(_, v)| *v)
+            .last()
+            .unwrap_or(0.0)
+    };
+    base_from_gear.max(from_effects).max(0.0)
 }
 
 /// Dispel runtime handler wired to `l2_skills_core::lifecycle` cancel/bane/negate selectors.
@@ -3775,6 +3920,32 @@ fn revive_connected_player(
         },
         outbound,
     );
+    if let Some(pos) = state.hot_world.get_entity(target_id) {
+        let now_ms = state.wall_clock.now_ms();
+        super::movement::sync_environmental_zones(
+            world_data,
+            store,
+            state,
+            target_conn,
+            f64_to_i32(f64::from(pos.x)),
+            f64_to_i32(f64::from(pos.y)),
+            f64_to_i32(f64::from(pos.z)),
+            now_ms,
+            outbound,
+        );
+    }
+}
+
+#[cfg(test)]
+pub(super) fn revive_connected_player_for_test(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    restore_percent: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    revive_connected_player(world_data, store, state, target_id, restore_percent, outbound);
 }
 
 fn party_member_targets(
@@ -4464,6 +4635,14 @@ fn apply_skill_recall(
         } else {
             0
         };
+        let clan_hall_coords = if clan_id > 0 {
+            store
+                .lock()
+                .ok()
+                .and_then(|st| super::clan_hall::clan_hall_restart_coords(world_data, &st, clan_id))
+        } else {
+            None
+        };
         let outcome = evaluate_recall_escape(
             cast.recall_where.as_str(),
             RecallEscapeState {
@@ -4471,7 +4650,7 @@ fn apply_skill_recall(
                 alive,
                 private_store: private_store_type != 0,
                 olympiad: super::olympiad::is_in_active_olympiad_match(state, i64::from(tid)),
-                has_clan_hall: false,
+                has_clan_hall: clan_hall_coords.is_some(),
                 has_castle: castle_id > 0,
                 karma: i64::from(karma),
             },
@@ -4488,7 +4667,14 @@ fn apply_skill_recall(
         let y = f64_to_i32(f64::from(snap.y));
         let z = f64_to_i32(f64::from(snap.z));
         let dest = match outcome.destination {
-            Some("town") | Some("clan_hall") => respawn_coords(x, y, Some(z)),
+            Some("town") => respawn_coords(x, y, Some(z)),
+            Some("clan_hall") => clan_hall_coords
+                .map(|(loc_x, loc_y, loc_z)| RestartDestination {
+                    loc_x,
+                    loc_y,
+                    loc_z,
+                })
+                .unwrap_or_else(|| respawn_coords(x, y, Some(z))),
             Some("pk_point") => {
                 let roll = state.npc_world.rng.next_f64();
                 chaotic_respawn_coords(x, y, Some(z), roll)
@@ -4583,11 +4769,22 @@ fn revive_dead_pet(
             }
         }
     }
+    let inv_snapshot = state
+        .npc_world
+        .summons
+        .get(&pet_npc_id)
+        .map(|s| s.pet_inventory.clone())
+        .unwrap_or_default();
     let max_hp = if let Some(stats) = world_data.pet_catalog.stats_for(pet_self_id, new_level) {
         let collision = world_data.pet_catalog.collision_for(pet_self_id);
         if let Some(npc) = state.npc_world.npcs.get_mut(&pet_npc_id) {
             let mut tmpl = (*npc.template).clone();
             super::summon::apply_pet_stats_to_template(&mut tmpl, stats, collision);
+            super::summon::apply_equipped_pet_gear_to_template(
+                &mut tmpl,
+                pet_self_id,
+                &inv_snapshot,
+            );
             npc.template = Arc::new(tmpl);
             npc.dead = false;
         }
@@ -7856,5 +8053,242 @@ mod tests {
             None,
             "Mass Resurrection (1254) at exact +8 level gap must not trigger 4215"
         );
+    }
+
+    #[test]
+    fn start_recall_cast_blocks_seated_and_active_trade() {
+        let (mut world_data, store, mut state, _p1, _mob_id) = mystic_test_world(500.0, -90400);
+        add_test_skill(&mut world_data, 2099, "Escape: 5 minutes", true, 0, 300_000, 0, 0, 0.0, (0, 0));
+        let p2 = add_second_player(&mut state, &store, &world_data, 2, "TradeMate", 520.0, 500.0);
+        let mut out = Vec::new();
+
+        // 1. Seated player must not start recall cast or run pre_consume.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().seated = true;
+        let mut consumed = false;
+        let started_seated = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(!started_seated, "seated player must be blocked from starting recall cast");
+        assert!(!consumed, "pre_consume must not run when seated");
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().seated = false;
+
+        // 2. Player in active P2P trade must not start recall cast or run pre_consume.
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::trade::ActiveTrade {
+            partner_char_id: i64::from(p2),
+            items: Vec::new(),
+            confirmed: false,
+        });
+        let started_trade = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(!started_trade, "active_trade must block starting recall cast");
+        assert!(!consumed, "pre_consume must not run during active trade");
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+
+        // 3. Positive control: standing player with no active trade starts recall cast cleanly.
+        let started_ok = start_recall_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            2099,
+            1,
+            || {
+                consumed = true;
+                true
+            },
+            &mut out,
+        );
+        assert!(started_ok, "standing player without trade should start recall cast 2099");
+        assert!(consumed, "pre_consume must run once guards pass");
+    }
+
+    #[test]
+    fn infinity_weapon_reflect_skill_applies_to_players_and_excludes_raid_bosses() {
+        let (world_data, store, mut state, player_id, _mob_id) = mystic_test_world(10_000.0, -90400);
+        let now = state.wall_clock.now_ms();
+        let make_mirror = |key: &str, id: u32, magic: f64, physic: f64, expires_at_ms: Option<u64>, seq: u64| {
+            super::super::effects::ActiveEffect {
+                key: key.to_string(),
+                id,
+                level: 1,
+                name: "Mirror Test".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 1.0,
+                dispellable: false,
+                toggle: false,
+                stats: vec![
+                    ("reflectSkillMagic".to_string(), magic),
+                    ("reflectSkillPhysic".to_string(), physic),
+                ],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms,
+                sequence: seq,
+            }
+        };
+        let recompute_combat = |state: &mut WorldState, at_ms: u64| {
+            let (ch, effs) = {
+                let s = state.sessions.get(&1).unwrap();
+                let ch = store.lock().unwrap().character_by_id(i64::from(player_id)).unwrap();
+                (ch, s.effects.clone())
+            };
+            let base_mods = super::super::effects::compute_modifiers(&effs, at_ms);
+            let sit = super::super::stat_sources::StatSituation {
+                hp: ch.hp,
+                max_hp: ch.max_hp,
+                moving: false,
+                walking: false,
+                seated: false,
+                night: false,
+            };
+            let additions = super::super::stat_sources::compute_stat_additions(
+                &world_data,
+                &ch,
+                &base_mods,
+                &effs,
+                at_ms,
+                &sit,
+            );
+            let mut combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
+                &l2_hot_combat_core::PlayerGearInputs {
+                    level: ch.level,
+                    is_spellcaster: false,
+                    base_str: 40,
+                    base_dex: 30,
+                    base_con: 43,
+                    base_int: 21,
+                    base_wit: 11,
+                    base_men: 25,
+                    tmpl_p_atk: 4.0,
+                    tmpl_m_atk: 6.0,
+                    tmpl_p_def: 80.0,
+                    tmpl_m_def: 41.0,
+                    tmpl_crit: 40.0,
+                    tmpl_atk_spd: 300.0,
+                    tmpl_walk_spd: 80,
+                    tmpl_run_spd: 115,
+                    tmpl_swim_spd: 50,
+                    weapon_equipped: true,
+                    weapon_kind: l2_hot_combat_core::WeaponKind::Sword,
+                    weapon_p_atk: 100.0,
+                    weapon_p_atk_rnd: 10.0,
+                    weapon_m_atk: 50.0,
+                    weapon_atk_spd: 300.0,
+                    weapon_crit: 80.0,
+                    weapon_accur: 0.0,
+                    weapon_attack_range: 0.0,
+                    weapon_reuse_delay: 1500.0,
+                    head_p_def: None,
+                    chest_p_def: None,
+                    pants_p_def: None,
+                    full_armor_p_def: None,
+                    hands_p_def: None,
+                    feet_p_def: None,
+                    underwear_p_def: None,
+                    cloak_p_def: None,
+                    shield_p_def: 0.0,
+                    shield_rate: 0.0,
+                    neck_m_def: None,
+                    ear_r_m_def: None,
+                    ear_l_m_def: None,
+                    ring_r_m_def: None,
+                    ring_l_m_def: None,
+                    armor_evasion: 0.0,
+                },
+                &additions.mods,
+            );
+            combat.gear_reflect_skill_magic = additions.gear_reflect_skill_magic;
+            combat.gear_reflect_skill_physic = additions.gear_reflect_skill_physic;
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat = combat;
+            additions
+        };
+
+        // 1. Unarmed/no-Infinity player with Magical Mirror 351 (30% magic / 10% physic):
+        //    must drop immediately to 0% when expired BEFORE a.combat is refreshed.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_351", 351, 30.0, 10.0, Some(now + 10_000), 1));
+        let plain_add = recompute_combat(&mut state, now);
+        assert!((plain_add.mods.reflect_skill_magic - 30.0).abs() < 1e-9);
+        assert!((plain_add.gear_reflect_skill_magic - 0.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 30.0).abs() < 1e-9);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now + 10_000), 0.0,
+            "expired mirror buff must not leak stale 30% from cached PlayerCombatStats");
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now + 10_000), 0.0);
+
+        // Lower overwrite buff added before stats refresh must take precedence over cached 30%.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_low", 9910, 20.0, 5.0, Some(now + 10_000), 2));
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 20.0).abs() < 1e-9);
+        state.sessions.get_mut(&1).unwrap().effects.clear();
+
+        // 2. Equip Infinity Cleaver (6612 -> skill 3582: 10% magic & 10% physic) via real stat_sources path.
+        {
+            let mut st = store.lock().unwrap();
+            let created = st
+                .add_item(
+                    i64::from(player_id),
+                    crate::persistence::AddItemSpec {
+                        self_id: 6612,
+                        name: "Infinity Cleaver".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let item_id = created[0].id;
+            st.set_item_equip_state(i64::from(player_id), item_id, true, 7)
+                .unwrap();
+        }
+        let gear_add = recompute_combat(&mut state, now);
+        assert!((gear_add.gear_reflect_skill_magic - 10.0).abs() < 1e-9);
+        assert!((gear_add.gear_reflect_skill_physic - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 10.0).abs() < 1e-9);
+
+        // 3. Mirror 351 (30% magic / 10% physic) + Infinity Cleaver (10%):
+        //    equipment skills must NOT overwrite active buff 30% down to 10%.
+        state.sessions.get_mut(&1).unwrap().effects.push(make_mirror("mirror_351", 351, 30.0, 10.0, Some(now + 10_000), 3));
+        let both_add = recompute_combat(&mut state, now);
+        assert!((both_add.mods.reflect_skill_magic - 30.0).abs() < 1e-9,
+            "Infinity weapon (10%) must not overwrite active Mirror buff (30%) down to 10%");
+        assert!((both_add.gear_reflect_skill_magic - 10.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, true, now) - 30.0).abs() < 1e-9);
+        assert!((target_reflect_skill_chance(&state, player_id, false, now) - 10.0).abs() < 1e-9);
+        // After buff expiry BEFORE stats refresh, Infinity weapon (10%) remains without stale 30%.
+        assert!((target_reflect_skill_chance(&state, player_id, true, now + 10_000) - 10.0).abs() < 1e-9);
+
+        // 4. Negative control: raid boss flag suppresses reflection even with equipped + active reflect.
+        let prev_flags = state.hot_world.get_entity(player_id).unwrap().flags;
+        let _ = state.hot_world.set_flags(player_id, prev_flags | l2_hot_world_core::FLAG_RAID_BOSS);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, true, now), 0.0);
+        assert_eq!(target_reflect_skill_chance(&state, player_id, false, now), 0.0);
     }
 }

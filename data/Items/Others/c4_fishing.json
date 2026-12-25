@@ -1,0 +1,512 @@
+[
+  {
+    "selfId": 6519,
+    "template": {
+      "kind": "Other.Lure",
+      "name": "Green Colored Lure - Low Grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 5,
+      "price": 100
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6520,
+    "template": {
+      "kind": "Other.Lure",
+      "name": "Green Colored Lure",
+      "class1": 4,
+      "class2": 5,
+      "mass": 4,
+      "price": 120
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6521,
+    "template": {
+      "kind": "Other.Lure",
+      "name": "Green Colored Lure - High Grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 150
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6535,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: non-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 3
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6536,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: D-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 5
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6537,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: C-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 7
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6538,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: B-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 25
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6539,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: A-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 40
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6540,
+    "template": {
+      "kind": "Other.Shot",
+      "name": "Fishing Shot: S-grade",
+      "class1": 4,
+      "class2": 5,
+      "mass": 3,
+      "price": 50
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6411,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Nimble Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 138
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6412,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Ugly Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 141
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6413,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Pudgy Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 153
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6414,
+    "template": {
+      "kind": "Other.None",
+      "name": "Nimble Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 167
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6415,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ugly Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 187
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6416,
+    "template": {
+      "kind": "Other.None",
+      "name": "Pudgy Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 208
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6417,
+    "template": {
+      "kind": "Other.None",
+      "name": "Large Nimble Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 225
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6418,
+    "template": {
+      "kind": "Other.None",
+      "name": "Large Ugly Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 248
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6419,
+    "template": {
+      "kind": "Other.None",
+      "name": "Large Pudgy Green Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 265
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6420,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Jade Nimble Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 285
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6421,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Jade Ugly Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 295
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6422,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Jade Fat Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 310
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6423,
+    "template": {
+      "kind": "Other.None",
+      "name": "Jade Nimble Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 325
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6424,
+    "template": {
+      "kind": "Other.None",
+      "name": "Jade Ugly Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 340
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6425,
+    "template": {
+      "kind": "Other.None",
+      "name": "Jade Fat Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 355
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6426,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big Jade Nimble Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 365
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6427,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big Jade Ugly Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 375
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6428,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big Jade Fat Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 385
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6429,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Blue Nimble Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 395
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6430,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Blue Ugly Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6431,
+    "template": {
+      "kind": "Other.None",
+      "name": "Small Blue Fat Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 410
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6480,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big White Nimble Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 1961
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6481,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big White Ugly Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 2000
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6482,
+    "template": {
+      "kind": "Other.None",
+      "name": "Big White Fat Fish",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 2039
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7757,
+    "template": {
+      "kind": "Other.None",
+      "name": "Yellow Ugly Fish - For Beginners",
+      "class1": 4,
+      "class2": 5,
+      "mass": 100,
+      "price": 277
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  }
+]

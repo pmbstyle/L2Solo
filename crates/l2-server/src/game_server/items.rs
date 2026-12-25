@@ -82,6 +82,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
         pvp_flag,
         effects,
         moving,
+        prev_weight_penalty,
+        prev_armor_set_ids,
     ) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
@@ -89,7 +91,12 @@ pub(super) fn refresh_actor_equipment_and_stats(
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            session.env_swamp_move_mul,
+            session.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = super::pvp::session_pvp_flag_wire(session, now_ms);
         let moving = state
@@ -110,14 +117,35 @@ pub(super) fn refresh_actor_equipment_and_stats(
             pvp_flag,
             effects,
             moving,
+            actor.weight_penalty,
+            {
+                let mut equipped_ids = Vec::new();
+                for slot in &actor.paperdoll {
+                    if slot.self_id != 0 && !equipped_ids.contains(&slot.self_id) {
+                        equipped_ids.push(slot.self_id);
+                    }
+                }
+                super::skills_list::active_armor_set_skill_ids(&equipped_ids)
+            },
         )
     };
 
-    let mut ch = {
+    let (mut ch, armor_set_skills_pkt) = {
         let Ok(st) = store.lock() else {
             return None;
         };
-        st.character_by_id(char_id)?
+        let ch = st.character_by_id(char_id)?;
+        let after_armor_set_ids = super::skills_list::armor_set_skill_ids_for_items(&ch.items);
+        let pkt = if after_armor_set_ids != prev_armor_set_ids {
+            let learned = st.skills_for_character(char_id);
+            Some(super::skills_list::build_skills_list_packet(
+                &learned,
+                &after_armor_set_ids,
+            ))
+        } else {
+            None
+        };
+        (ch, pkt)
     };
     ch.head = prev_head;
     if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
@@ -161,6 +189,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         siege_relation,
         is_noble,
         is_hero,
+        mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
@@ -236,15 +265,27 @@ pub(super) fn refresh_actor_equipment_and_stats(
             clamped_cp as f32,
             max_cp as f32,
         );
+        let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
+            world_data,
+            store,
+            state,
+            char_id,
+            view.clan_id,
+            view.hp_regen_per_s,
+            view.mp_regen_per_s,
+        );
         let _ = state.hot_world.set_regen(
             entity_id,
-            view.hp_regen_per_s as f32,
-            view.mp_regen_per_s as f32,
+            ch_hp_regen as f32,
+            ch_mp_regen as f32,
             view.cp_regen_per_s as f32,
         );
     }
 
-    if send_user_info {
+    if let Some(pkt) = armor_set_skills_pkt {
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+    if send_user_info || view.weight_penalty != prev_weight_penalty {
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
     }
     if broadcast_char_info {
@@ -322,7 +363,12 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mut mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            session.env_swamp_move_mul,
+            session.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = super::pvp::session_pvp_flag_wire(session, now_ms);
         let moving = (snap.flags & FLAG_MOVING) != 0;
@@ -410,6 +456,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         siege_relation,
         is_noble,
         is_hero,
+        mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
@@ -439,10 +486,19 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         clamped_cp as f32,
         max_cp as f32,
     );
+    let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
+        world_data,
+        store,
+        state,
+        char_id,
+        view.clan_id,
+        view.hp_regen_per_s,
+        view.mp_regen_per_s,
+    );
     let _ = state.hot_world.set_regen(
         char_id as u32,
-        view.hp_regen_per_s as f32,
-        view.mp_regen_per_s as f32,
+        ch_hp_regen as f32,
+        ch_mp_regen as f32,
         view.cp_regen_per_s as f32,
     );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -535,6 +591,7 @@ impl GameRuntime {
         let mut recipe_item_use: Option<(i64, u32)> = None;
         let mut extractable_item_use: Option<(i64, u32)> = None;
         let mut shot_item_use: Option<u32> = None;
+        let mut beast_shot_item_use: Option<u32> = None;
         let mut pet_control_item_use: Option<(i64, u32)> = None;
         let mut seed_item_use: Option<u32> = None;
         let mut consumable_skill_use: Option<(i64, l2_items_core::item_skills::ItemSkillDef)> = None;
@@ -594,6 +651,13 @@ impl GameRuntime {
                 // manual UseItem; the compatibility/loaded/cost checks run in
                 // `shots::try_load_shot`.
                 shot_item_use = Some(target.self_id);
+                Vec::new()
+            } else if i32::try_from(target.self_id)
+                .ok()
+                .and_then(ShotKind::from_beast_item_id)
+                .is_some()
+            {
+                beast_shot_item_use = Some(target.self_id);
                 Vec::new()
             } else if let Some(pet_npc_id) = i32::try_from(target.self_id)
                 .ok()
@@ -734,6 +798,23 @@ impl GameRuntime {
                     true,
                     outbound,
                 );
+            }
+            return;
+        }
+        if let Some(shot_self_id) = beast_shot_item_use {
+            if let Ok(item_id_i32) = i32::try_from(shot_self_id) {
+                let outcome = super::shots::try_load_beast_shot(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    item_id_i32,
+                    outbound,
+                );
+                if !outcome.is_some_and(|o| o.charged) {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                }
             }
             return;
         }
@@ -909,6 +990,41 @@ impl GameRuntime {
                 &semantic,
                 outbound,
             );
+            return;
+        }
+        if semantic.skill_type == "recall" {
+            let mut consumed_items: Option<Vec<crate::persistence::ItemRecord>> = None;
+            let started = super::skills::start_recall_cast(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                skill_id,
+                level_def.level,
+                || {
+                    if !item_skill.consume {
+                        return true;
+                    }
+                    let ok = self.store.lock().ok().and_then(|mut st| {
+                        st.consume_item(char_id, item_obj_id, 1, true).ok()?;
+                        st.character_by_id(char_id).map(|ch| ch.items)
+                    });
+                    if let Some(items) = ok {
+                        consumed_items = Some(items);
+                        true
+                    } else {
+                        false
+                    }
+                },
+                outbound,
+            );
+            if let Some(items) = consumed_items {
+                let list_pkt = build_items_list_sorted_packet(false, &items);
+                queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+            }
+            if !started {
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
             return;
         }
         if !matches!(
@@ -1582,6 +1698,149 @@ impl GameRuntime {
             outbound,
         );
     }
+}
+
+const SKILL_CRYSTALLIZE_ID: i32 = 248;
+
+fn crystallize_grade_spec(rank: &str) -> Option<(&'static str, i32, u32)> {
+    match rank.trim().to_ascii_lowercase().as_str() {
+        "d" => Some(("D", 1, 1458)),
+        "c" => Some(("C", 2, 1459)),
+        "b" => Some(("B", 3, 1460)),
+        "a" => Some(("A", 4, 1461)),
+        "s" => Some(("S", 5, 1462)),
+        _ => None,
+    }
+}
+
+/// Handles `CrystallizeItem` (`0x72`): validates Crystallize skill (`248`) level,
+/// item wearability/grade/enchant/ownership/busy guards, computes crystal yield via
+/// `l2_items_core::enchant_rules::crystal_count`, and atomically replaces the item
+/// with crystals inside a single `IMMEDIATE` SQLite transaction.
+pub(super) fn handle_crystallize_item(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    object_id: i32,
+    count: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let now_ms = state.wall_clock.now_ms();
+    let Some((char_id, crystallize_level, allowed)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let actor_id = u32::try_from(actor.char_id).ok()?;
+        let snap = state.hot_world.get_entity(actor_id)?;
+        let alive = (snap.flags & FLAG_ALIVE) != 0;
+        let in_combat = (snap.flags & FLAG_COMBAT) != 0;
+        let busy = actor.private_store_type != 0
+            || s.active_trade.is_some()
+            || s.active_merchant_trade.is_some()
+            || s.active_enchant_item.is_some()
+            || s.combat.active_cast.is_some()
+            || s.combat.swing_end_ms > now_ms
+            || in_combat;
+        let skill_lv = s
+            .known_skills
+            .get(&SKILL_CRYSTALLIZE_ID)
+            .map_or(0, |&(lv, _)| lv);
+        Some((actor.char_id, skill_lv, alive && !busy))
+    }) else {
+        return;
+    };
+
+    if !allowed || count != 1 || object_id <= 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    let source_id = i64::from(object_id);
+    let crystallized = {
+        let Ok(mut st) = store.lock() else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let plan = (|| -> Option<(u32, i32, u32, String, i64)> {
+            let ch = st.character_by_id(char_id)?;
+            let item = ch.items.iter().find(|it| it.id == source_id)?;
+            if item.amount != 1 || item.equipped {
+                return None;
+            }
+            if super::summon::is_pet_control_item_locked(state, &st, char_id, item.id) {
+                return None;
+            }
+            if l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
+                || l2_items_core::enchant_rules::is_fishing_rod(item.self_id as i32)
+            {
+                return None;
+            }
+            let tmpl = world_data.static_world.get_item(item.self_id)?;
+            let meta = world_data.static_world.get_item_meta(item.self_id)?;
+            if !is_wearable_kind(&meta.kind) {
+                return None;
+            }
+            let (grade_upper, required_lv, crystal_id) = crystallize_grade_spec(&meta.rank)?;
+            if crystallize_level < required_lv {
+                return None;
+            }
+            let base_crystals = i32::try_from(tmpl.cristals).ok()?;
+            let is_weapon = meta.kind.starts_with("Weapon.");
+            let crystal_amount = l2_items_core::enchant_rules::crystal_count(
+                base_crystals,
+                grade_upper,
+                is_weapon,
+                i32::from(item.enchant),
+            );
+            if crystal_amount <= 0 {
+                return None;
+            }
+            let crystal_name = world_data
+                .item_wire
+                .get(&crystal_id)
+                .map(|w| w.name.clone())
+                .unwrap_or_default();
+            Some((
+                item.self_id,
+                i32::from(item.enchant),
+                crystal_id,
+                crystal_name,
+                i64::from(crystal_amount),
+            ))
+        })();
+        let Some((source_self_id, expected_enchant, crystal_id, crystal_name, crystal_amount)) =
+            plan
+        else {
+            drop(st);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        st.crystallize_inventory_item(
+            char_id,
+            source_id,
+            source_self_id,
+            expected_enchant,
+            crystal_id,
+            &crystal_name,
+            crystal_amount,
+        )
+        .is_ok()
+    };
+
+    if !crystallized {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, false, true, outbound,
+    );
 }
 
 #[cfg(test)]

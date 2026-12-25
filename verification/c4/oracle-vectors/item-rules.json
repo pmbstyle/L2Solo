@@ -661,9 +661,9 @@
         "audit": "item_stackable_flag_census"
       },
       "expected": {
-        "explicitTrue": 3903,
+        "explicitTrue": 3937,
         "explicitFalse": 681,
-        "missingInDataItems": 1681,
+        "missingInDataItems": 1688,
         "badFlagValues": 0,
         "grandBossMissing": 3,
         "grandBossBadFlags": 0

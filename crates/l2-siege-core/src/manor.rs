@@ -159,6 +159,27 @@ mod tests {
         assert!(!is_manor_config_window_open(21_600_000));
         assert_eq!(evaluate_manor_turnover(72_001_000, 86_400_000, 72_360_000), (-86_400_000, 0));
         assert_eq!(evaluate_manor_turnover(72_360_000, 86_400_000, 72_360_000), (0, 86_400_000));
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).1, 0);
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 1).2, 1);
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 2).1, 1);
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 0).1, 0);
+        assert_eq!(evaluate_manor_settlement(1000, 0, 0, 101).1, 90);
+        assert!(is_manor_lockout_window(72_000_000));
+        assert!(is_manor_lockout_window(72_359_999));
+        assert!(!is_manor_lockout_window(72_360_000));
+        assert!(is_manor_lockout_window(21_600_000));
+        assert!(is_manor_lockout_window(21_959_999));
+        assert!(!is_manor_lockout_window(21_960_000));
+        assert!(!is_manor_lockout_window(21_599_999));
+        assert_eq!(manor_price_bounds(5), (3, 50));
+        assert_eq!(manor_price_bounds(50), (30, 500));
+        assert_eq!(manor_price_bounds(101), (61, 1010));
+        assert!(manor_price_within_bounds(30, 50));
+        assert!(manor_price_within_bounds(500, 50));
+        assert!(!manor_price_within_bounds(29, 50));
+        assert!(!manor_price_within_bounds(501, 50));
+        assert!(!manor_price_within_bounds(0, 50));
+        assert!(!manor_price_within_bounds(50, 0));
     }
 }
 
@@ -169,6 +190,45 @@ pub const MANOR_MATURE_TRANSFER_PCT: i64 = 90;
 pub const MANOR_DAY_MS: i64 = 86_400_000;
 pub const MANOR_WINDOW_START_MS: i64 = 72_000_000;
 pub const MANOR_WINDOW_END_MS: i64 = 21_600_000;
+/// 6-minute maintenance / transition lockout duration anchored at `20:00` and `06:00` UTC.
+pub const MANOR_LOCKOUT_DURATION_MS: i64 = 6 * 60_000;
+/// C4 minimum manor price multiplier in percent (`0.6x`).
+pub const MANOR_PRICE_MIN_PCT: i64 = 60;
+/// C4 maximum manor price multiplier (`10x`).
+pub const MANOR_PRICE_MAX_MUL: i64 = 10;
+
+/// Returns `(min_price, max_price)` enforcing C4 `0.6x..=10x` bounds around `base_price`
+/// using exact integer arithmetic clamped to `1..=MANOR_MAX_PRICE`.
+#[inline]
+pub fn manor_price_bounds(base_price: i64) -> (i64, i64) {
+    if base_price <= 0 {
+        return (0, 0);
+    }
+    let b = i128::from(base_price);
+    let min_p = ((b * i128::from(MANOR_PRICE_MIN_PCT) + 99) / 100)
+        .clamp(1, i128::from(MANOR_MAX_PRICE)) as i64;
+    let max_p = (b * i128::from(MANOR_PRICE_MAX_MUL))
+        .clamp(i128::from(min_p), i128::from(MANOR_MAX_PRICE)) as i64;
+    (min_p, max_p)
+}
+
+/// Whether `price` satisfies C4 `0.6x..=10x` bounds relative to `base_price`.
+#[inline]
+pub fn manor_price_within_bounds(price: i64, base_price: i64) -> bool {
+    if price <= 0 || price > MANOR_MAX_PRICE || base_price <= 0 {
+        return false;
+    }
+    let (min_p, max_p) = manor_price_bounds(base_price);
+    price >= min_p && price <= max_p
+}
+
+/// Whether `now_ms` falls inside a 6-minute manor lockout window (`[20:00, 20:06)` or `[06:00, 06:06)` UTC).
+#[inline]
+pub fn is_manor_lockout_window(now_ms: i64) -> bool {
+    let tod = now_ms.rem_euclid(MANOR_DAY_MS);
+    (tod >= MANOR_WINDOW_START_MS && tod < MANOR_WINDOW_START_MS + MANOR_LOCKOUT_DURATION_MS)
+        || (tod >= MANOR_WINDOW_END_MS && tod < MANOR_WINDOW_END_MS + MANOR_LOCKOUT_DURATION_MS)
+}
 
 /// Inputs for one manor seed buy or crop sell settlement (`manor.order_and_trade`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

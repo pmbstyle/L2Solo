@@ -7,7 +7,24 @@ pub const SUNDAY_UTC_MS: f64 = 1_771_185_600_000.0;
 pub const MIN_CLAN_LEVEL: i32 = 4;
 pub const SEAL: i32 = 246;
 pub const HEADQUARTERS: i32 = 247;
+pub const ADVANCED_HEADQUARTERS: i32 = 326;
+/// C4 Siege Headquarters NPC (`12024`) base max HP; Advanced HQ (`326`) doubles it.
+pub const SIEGE_HQ_BASE_MAX_HP: i64 = 158_000;
+/// Maximum attacking clans allowed per C4 castle siege.
+pub const MAX_SIEGE_ATTACKERS: usize = 256;
+/// Maximum defending clans allowed per C4 castle siege.
+pub const MAX_SIEGE_DEFENDERS: usize = 255;
 pub const SIEGE_SUMMONS: [i32; 2] = [13, 299];
+
+/// Returns the C4 Siege Headquarters max HP for skill `247` (1x) or `326` (2x).
+#[inline]
+pub const fn siege_hq_max_hp(skill_id: i32) -> Option<i64> {
+    match skill_id {
+        HEADQUARTERS => Some(SIEGE_HQ_BASE_MAX_HP),
+        ADVANCED_HEADQUARTERS => Some(SIEGE_HQ_BASE_MAX_HP * 2),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct SiegeSettingsInput {
@@ -148,7 +165,7 @@ pub fn settings(input: &SiegeSettingsInput) -> SiegeSettings {
         enabled: input.enabled,
         first_start: input.first_start_ms.filter(|v| v.is_finite()),
         offset: input.schedule_offset_hours * 60.0 * MINUTE_MS,
-        interval: positive(input.interval_days, 7.0) * DAY_MS,
+        interval: positive(input.interval_days, 14.0) * DAY_MS,
         application_lead: app_lead * MINUTE_MS,
         bot_assembly_lead: positive(input.bot_assembly_lead_minutes, 20.0) * MINUTE_MS,
         duration: positive(input.duration_minutes, 120.0) * MINUTE_MS,
@@ -186,8 +203,12 @@ pub fn distance_3d(a: crate::profiles_data::Point3, b: crate::profiles_data::Poi
     (dx * dx + dy * dy + dz * dz).sqrt()
 }
 
-pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bool {
-    let [min_x, min_y, min_z, max_x, max_y, max_z] = area.bounds;
+pub fn contains_area_slice(
+    point: crate::profiles_data::Point3,
+    bounds: [f64; 6],
+    points: &[[f64; 2]],
+) -> bool {
+    let [min_x, min_y, min_z, max_x, max_y, max_z] = bounds;
     if !(point.loc_x >= min_x
         && point.loc_x <= max_x
         && point.loc_y >= min_y
@@ -197,22 +218,32 @@ pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bo
     {
         return false;
     }
-    if area.points.is_empty() {
+    if points.is_empty() {
         return true;
     }
     let (x, y) = (point.loc_x, point.loc_y);
     let mut inside = false;
-    let n = area.points.len();
+    let n = points.len();
     let mut j = n - 1;
     for i in 0..n {
-        let [ax, ay] = area.points[j];
-        let [bx, by] = area.points[i];
+        let [ax, ay] = points[j];
+        let [bx, by] = points[i];
         if (ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay) {
             inside = !inside;
         }
         j = i;
     }
     inside
+}
+
+pub fn contains_areas_slice(point: crate::profiles_data::Point3, areas: &[[f64; 6]]) -> bool {
+    areas
+        .iter()
+        .any(|&bounds| contains_area_slice(point, bounds, &[]))
+}
+
+pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bool {
+    contains_area_slice(point, area.bounds, &area.points)
 }
 
 pub fn contains_zone(point: crate::profiles_data::Point3, areas: &[ZoneArea]) -> bool {
@@ -380,7 +411,35 @@ pub fn check_siege_registration(
     }
 }
 
-/// Checks C4 siege HQ placement eligibility (skill 247).
+/// Checks C4 siege participant caps (256 attackers / 255 defenders) and the
+/// ally-attacker restriction (clans allied with the castle owner cannot attack).
+pub fn check_siege_registration_limits(
+    action: &str,
+    attacker_count: usize,
+    defender_count: usize,
+    allied_with_owner: bool,
+) -> Result<(), &'static str> {
+    match action {
+        "attack" => {
+            if allied_with_owner {
+                return Err("allied_with_owner");
+            }
+            if attacker_count >= MAX_SIEGE_ATTACKERS {
+                return Err("attacker_limit_reached");
+            }
+            Ok(())
+        }
+        "defend" | "approve" => {
+            if defender_count >= MAX_SIEGE_DEFENDERS {
+                return Err("defender_limit_reached");
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Checks C4 siege HQ placement eligibility (skill 247 / 326).
 #[allow(clippy::too_many_arguments)]
 pub fn check_hq_placement(
     active: bool,
@@ -418,7 +477,7 @@ pub fn classify_siege_skill(
     }
     match skill_id {
         SEAL => (leader, false, false),
-        HEADQUARTERS => (leader, false, true),
+        HEADQUARTERS | ADVANCED_HEADQUARTERS => (leader, false, true),
         id if SIEGE_SUMMONS.contains(&id) => (true, false, false),
         4079 | 4230 => (true, true, false),
         _ => (false, false, false),
@@ -637,6 +696,27 @@ mod tests {
         assert!(!check_hq_placement(true, true, true, 4, true, true, false, true, false));
         assert_eq!(classify_siege_skill(246, true, true, true, 4), (true, false, false));
         assert_eq!(classify_siege_skill(247, true, true, true, 4), (true, false, true));
+        assert_eq!(classify_siege_skill(326, true, true, true, 4), (true, false, true));
+        assert_eq!(classify_siege_skill(326, true, true, false, 4), (false, false, true));
+        assert_eq!(siege_hq_max_hp(247), Some(158_000));
+        assert_eq!(siege_hq_max_hp(326), Some(316_000));
+        assert_eq!(siege_hq_max_hp(1), None);
+        let def_settings = settings(&SiegeSettingsInput {
+            enabled: true,
+            first_start_ms: None,
+            schedule_offset_hours: 0.0,
+            interval_days: None,
+            registration_lead_minutes: None,
+            bot_assembly_lead_minutes: None,
+            duration_minutes: None,
+        });
+        assert_eq!(def_settings.interval, 14.0 * DAY_MS);
+        assert_eq!(check_siege_registration_limits("attack", 255, 0, false), Ok(()));
+        assert_eq!(check_siege_registration_limits("attack", 256, 0, false), Err("attacker_limit_reached"));
+        assert_eq!(check_siege_registration_limits("attack", 0, 0, true), Err("allied_with_owner"));
+        assert_eq!(check_siege_registration_limits("defend", 0, 254, false), Ok(()));
+        assert_eq!(check_siege_registration_limits("defend", 0, 255, false), Err("defender_limit_reached"));
+        assert_eq!(check_siege_registration_limits("approve", 0, 255, false), Err("defender_limit_reached"));
         assert_eq!(classify_siege_skill(4079, true, true, false, 4), (true, true, false));
         assert_eq!(classify_siege_skill(1, true, true, true, 4), (false, false, false));
         assert_eq!(select_siege_restart_destination(true, false, true), "headquarters");

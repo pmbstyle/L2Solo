@@ -1,0 +1,961 @@
+{
+  "source": "https://gitlab.com/TheDnR/l2j-lisvus/-/raw/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/zones/effectZones.xml",
+  "secondarySource": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/tree/master/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/zones/damage.xml",
+  "revision": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+  "zones": [
+    {
+      "id": 1,
+      "name": "cruma_boss_damage_zone",
+      "minZ": -6519,
+      "maxZ": -6319,
+      "dmgHpSec": 18.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 10,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 17869,
+          "y": 108566
+        },
+        {
+          "x": 18071,
+          "y": 108774
+        },
+        {
+          "x": 18072,
+          "y": 109060
+        },
+        {
+          "x": 17865,
+          "y": 109265
+        },
+        {
+          "x": 17580,
+          "y": 109264
+        },
+        {
+          "x": 17379,
+          "y": 109062
+        },
+        {
+          "x": 17379,
+          "y": 108774
+        },
+        {
+          "x": 17584,
+          "y": 108569
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "devil_damage_001",
+      "minZ": -4048,
+      "maxZ": -3848,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 51296,
+          "y": 205421
+        },
+        {
+          "x": 51788,
+          "y": 205266
+        },
+        {
+          "x": 51496,
+          "y": 205621
+        },
+        {
+          "x": 51072,
+          "y": 205896
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "devil_damage_002",
+      "minZ": -4032,
+      "maxZ": -3732,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 51820,
+          "y": 205340
+        },
+        {
+          "x": 52535,
+          "y": 205305
+        },
+        {
+          "x": 52535,
+          "y": 205436
+        },
+        {
+          "x": 51705,
+          "y": 205528
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "devil_damage_003",
+      "minZ": -3776,
+      "maxZ": -3626,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 43439,
+          "y": 213259
+        },
+        {
+          "x": 43589,
+          "y": 213249
+        },
+        {
+          "x": 43750,
+          "y": 213760
+        },
+        {
+          "x": 43680,
+          "y": 214092
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "devil_damage_004",
+      "minZ": -3764,
+      "maxZ": -3564,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 42805,
+          "y": 214266
+        },
+        {
+          "x": 43627,
+          "y": 214195
+        },
+        {
+          "x": 43386,
+          "y": 214355
+        },
+        {
+          "x": 42805,
+          "y": 214405
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "devil_damage_005",
+      "minZ": -3856,
+      "maxZ": -3656,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 43511,
+          "y": 218426
+        },
+        {
+          "x": 43711,
+          "y": 218426
+        },
+        {
+          "x": 43711,
+          "y": 218759
+        },
+        {
+          "x": 43511,
+          "y": 218759
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "devil_damage_006",
+      "minZ": -3940,
+      "maxZ": -3740,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 43012,
+          "y": 218850
+        },
+        {
+          "x": 43708,
+          "y": 218850
+        },
+        {
+          "x": 43719,
+          "y": 219260
+        },
+        {
+          "x": 43001,
+          "y": 219260
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "devil_damage_007",
+      "minZ": -3060,
+      "maxZ": -2860,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 50630,
+          "y": 211383
+        },
+        {
+          "x": 51129,
+          "y": 211383
+        },
+        {
+          "x": 51129,
+          "y": 211858
+        },
+        {
+          "x": 50642,
+          "y": 211858
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "devil_damage_008",
+      "minZ": -4008,
+      "maxZ": -3608,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 51820,
+          "y": 206520
+        },
+        {
+          "x": 52792,
+          "y": 206500
+        },
+        {
+          "x": 52812,
+          "y": 207128
+        },
+        {
+          "x": 51844,
+          "y": 207060
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "devil_damage_009",
+      "minZ": -3056,
+      "maxZ": -2706,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 50673,
+          "y": 210566
+        },
+        {
+          "x": 51054,
+          "y": 210572
+        },
+        {
+          "x": 51054,
+          "y": 211317
+        },
+        {
+          "x": 50667,
+          "y": 211311
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "devil_damage_010",
+      "minZ": -2736,
+      "maxZ": -2536,
+      "dmgHpSec": 200.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 60000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 50608,
+          "y": 209718
+        },
+        {
+          "x": 51145,
+          "y": 209718
+        },
+        {
+          "x": 51150,
+          "y": 210201
+        },
+        {
+          "x": 50614,
+          "y": 210201
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "fireswamp_1",
+      "minZ": -4752,
+      "maxZ": -4352,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 141408,
+          "y": -9676
+        },
+        {
+          "x": 142248,
+          "y": -9284
+        },
+        {
+          "x": 142428,
+          "y": -8732
+        },
+        {
+          "x": 142344,
+          "y": -8256
+        },
+        {
+          "x": 142096,
+          "y": -8136
+        },
+        {
+          "x": 141600,
+          "y": -8444
+        },
+        {
+          "x": 141264,
+          "y": -9352
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "fireswamp_2",
+      "minZ": -4908,
+      "maxZ": -4508,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 143780,
+          "y": -8144
+        },
+        {
+          "x": 144504,
+          "y": -8484
+        },
+        {
+          "x": 145000,
+          "y": -8064
+        },
+        {
+          "x": 144948,
+          "y": -7372
+        },
+        {
+          "x": 144552,
+          "y": -6872
+        },
+        {
+          "x": 144120,
+          "y": -7076
+        },
+        {
+          "x": 143716,
+          "y": -7672
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "fireswamp_3",
+      "minZ": -4776,
+      "maxZ": -4376,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 144144,
+          "y": -7020
+        },
+        {
+          "x": 144552,
+          "y": -6836
+        },
+        {
+          "x": 144564,
+          "y": -6324
+        },
+        {
+          "x": 144072,
+          "y": -6280
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "fireswamp_4",
+      "minZ": -4888,
+      "maxZ": -4288,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 144060,
+          "y": -6240
+        },
+        {
+          "x": 144548,
+          "y": -6276
+        },
+        {
+          "x": 145416,
+          "y": -5772
+        },
+        {
+          "x": 145292,
+          "y": -4940
+        },
+        {
+          "x": 144208,
+          "y": -5076
+        },
+        {
+          "x": 143920,
+          "y": -5540
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "fireswamp_5",
+      "minZ": -4672,
+      "maxZ": -4272,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 148616,
+          "y": -9208
+        },
+        {
+          "x": 149200,
+          "y": -9492
+        },
+        {
+          "x": 149992,
+          "y": -9472
+        },
+        {
+          "x": 149880,
+          "y": -8348
+        },
+        {
+          "x": 148452,
+          "y": -8308
+        },
+        {
+          "x": 148340,
+          "y": -8600
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "fireswamp_6",
+      "minZ": -4676,
+      "maxZ": -4276,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 151636,
+          "y": -8512
+        },
+        {
+          "x": 151592,
+          "y": -8196
+        },
+        {
+          "x": 150644,
+          "y": -7904
+        },
+        {
+          "x": 149912,
+          "y": -8420
+        },
+        {
+          "x": 150040,
+          "y": -9404
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "fireswamp_7",
+      "minZ": -4728,
+      "maxZ": -4328,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 150728,
+          "y": -10176
+        },
+        {
+          "x": 151352,
+          "y": -10536
+        },
+        {
+          "x": 150404,
+          "y": -9264
+        },
+        {
+          "x": 150072,
+          "y": -9444
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "fireswamp_8",
+      "minZ": -4636,
+      "maxZ": -4036,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 151192,
+          "y": -12588
+        },
+        {
+          "x": 151612,
+          "y": -11884
+        },
+        {
+          "x": 151772,
+          "y": -11248
+        },
+        {
+          "x": 151572,
+          "y": -10860
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "fireswamp_9",
+      "minZ": -4700,
+      "maxZ": -4300,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 150456,
+          "y": -15148
+        },
+        {
+          "x": 151760,
+          "y": -15072
+        },
+        {
+          "x": 151556,
+          "y": -13400
+        },
+        {
+          "x": 151148,
+          "y": -12856
+        },
+        {
+          "x": 150384,
+          "y": -13904
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "fireswamp_10",
+      "minZ": -4572,
+      "maxZ": -3972,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 145032,
+          "y": -15132
+        },
+        {
+          "x": 146108,
+          "y": -15008
+        },
+        {
+          "x": 148212,
+          "y": -11784
+        },
+        {
+          "x": 147528,
+          "y": -10992
+        },
+        {
+          "x": 146000,
+          "y": -11072
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "fireswamp_11",
+      "minZ": -4572,
+      "maxZ": -4172,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 148288,
+          "y": -14420
+        },
+        {
+          "x": 148432,
+          "y": -14428
+        },
+        {
+          "x": 147984,
+          "y": -12448
+        },
+        {
+          "x": 147228,
+          "y": -13572
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "fireswamp_12",
+      "minZ": -4476,
+      "maxZ": -2976,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 146120,
+          "y": -18720
+        },
+        {
+          "x": 146276,
+          "y": -18884
+        },
+        {
+          "x": 145976,
+          "y": -15072
+        },
+        {
+          "x": 145056,
+          "y": -15200
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "fireswamp_13",
+      "minZ": -4604,
+      "maxZ": -4204,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 140616,
+          "y": -16808
+        },
+        {
+          "x": 143708,
+          "y": -17160
+        },
+        {
+          "x": 143152,
+          "y": -16000
+        },
+        {
+          "x": 141268,
+          "y": -15872
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "fireswamp_14",
+      "minZ": -3476,
+      "maxZ": -3076,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 148892,
+          "y": -23044
+        },
+        {
+          "x": 149160,
+          "y": -22280
+        },
+        {
+          "x": 148292,
+          "y": -21148
+        },
+        {
+          "x": 148080,
+          "y": -21508
+        },
+        {
+          "x": 147584,
+          "y": -24204
+        },
+        {
+          "x": 147948,
+          "y": -24056
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "fireswamp_15",
+      "minZ": -3208,
+      "maxZ": -1608,
+      "dmgHpSec": 14.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 6000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 143804,
+          "y": -27456
+        },
+        {
+          "x": 147168,
+          "y": -25768
+        },
+        {
+          "x": 147164,
+          "y": -25372
+        },
+        {
+          "x": 143308,
+          "y": -26812
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "godad_fire_zone1",
+      "minZ": -1896,
+      "maxZ": -1696,
+      "dmgHpSec": 51.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 192073,
+          "y": -118243
+        },
+        {
+          "x": 192185,
+          "y": -116883
+        },
+        {
+          "x": 191921,
+          "y": -116651
+        },
+        {
+          "x": 191330,
+          "y": -116793
+        },
+        {
+          "x": 190997,
+          "y": -118195
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "godad_fire_zone2",
+      "minZ": -3384,
+      "maxZ": -3184,
+      "dmgHpSec": 51.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 183700,
+          "y": -114976
+        },
+        {
+          "x": 183996,
+          "y": -115008
+        },
+        {
+          "x": 183988,
+          "y": -114940
+        },
+        {
+          "x": 183892,
+          "y": -114896
+        },
+        {
+          "x": 183768,
+          "y": -114912
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "name": "godad_fire_zone3",
+      "minZ": -4728,
+      "maxZ": -4028,
+      "dmgHpSec": 51.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 170882,
+          "y": -116919
+        },
+        {
+          "x": 173775,
+          "y": -116885
+        },
+        {
+          "x": 173761,
+          "y": -113989
+        },
+        {
+          "x": 170896,
+          "y": -113924
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "godad_fire_zone4",
+      "minZ": -6160,
+      "maxZ": -5260,
+      "dmgHpSec": 51.0,
+      "dmgMpSec": 0.0,
+      "initialDelayMs": 1000,
+      "reuseMs": 5000,
+      "defaultEnabled": true,
+      "outline": [
+        {
+          "x": 170947,
+          "y": -113900
+        },
+        {
+          "x": 173759,
+          "y": -113954
+        },
+        {
+          "x": 173776,
+          "y": -111044
+        },
+        {
+          "x": 170920,
+          "y": -111048
+        }
+      ]
+    }
+  ]
+}
