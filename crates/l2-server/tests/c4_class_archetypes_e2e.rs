@@ -742,11 +742,26 @@ fn acquire_skill_checked(
             "{char_name}: SP delta mismatch learning {skill_id} lv{next_lv}"
         );
         if let Some(bid) = book_here {
-            let items_after = latest_items(client, ok_since).unwrap_or_default();
+            let items_pkt = client
+                .wait_packet(ok_since, IO_TIMEOUT, |p| p.opcode == Some(0x1b))
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{char_name}: expected ItemsList (0x1b) consuming spellbook {bid} learning {skill_id}: {e}"
+                    )
+                });
+            let items_after = decode_items_list(&items_pkt.body)
+                .expect("decode ItemsList after spellbook consume")
+                .items;
             assert_eq!(
                 item_amount(&items_after, bid),
                 items_before - 1,
-                "{char_name}: spellbook {bid} not consumed learning {skill_id}"
+                "{char_name}: spellbook {bid} not consumed in ItemsList learning {skill_id}"
+            );
+            let persisted_items = request_items(client);
+            assert_eq!(
+                item_amount(&persisted_items, bid),
+                items_before - 1,
+                "{char_name}: spellbook {bid} not consumed in live inventory learning {skill_id}"
             );
         }
         learned = current_skill_level(client, skill_id);

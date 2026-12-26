@@ -188,6 +188,13 @@ pub(super) fn active_skill_requirement_failure(
     None
 }
 
+/// Returns `true` when `item_id` is a canonical C4 arrow item (`ARROW_BY_RANK`).
+pub(super) fn is_arrow_item_id(item_id: u32) -> bool {
+    l2_hot_combat_core::shots::ARROW_BY_RANK
+        .iter()
+        .any(|&(_, id)| id == item_id)
+}
+
 /// Returns the grade-matched arrow item ID consumed by an offensive bow skill
 /// (`weaponsAllowed == 32` and enemy target), excluding self-buffs like Rapid Shot.
 pub(super) fn bow_skill_arrow_item(
