@@ -146,13 +146,14 @@ const GIANT_SPIDER_POLY: &[(i32, i32)] = &[
 ];
 const GIANT_SPIDER_WATCH_PARK: (i32, i32, i32) = (-105_224, 224_600, -2_850);
 const GIANT_SPIDER_OUTSIDE_PARK: (i32, i32, i32) = (-103_400, 224_600, -3_500);
-// Lith Guard (1169, Lv30, passive, pDef=99, 4x Strong Type = 3,816 HP) & Hames Orc Sniper
-// (1113, Lv72, passive, pDef=417, 4,013 HP) for live Aggression (28) level-gap scaling
-// discrimination: floor(150 * power / (lvl + 7)) -> 2,850 on Lv30 vs 1,334 on Lv72 (flat=703).
-const LITH_GUARD_ID: i32 = 1_169;
-const LITH_GUARD_SPOT: (i32, i32, i32) = (-47_270, 220_430, -5_080);
-const HAMES_SNIPER_ID: i32 = 1_113;
-const HAMES_SNIPER_SPOT: (i32, i32, i32) = (140_059, -17_163, -4_568);
+// Passive-only spawn polygons with zero hostile neighbors inside aggro range:
+// - Ant Overseer (81, Lv32, passive, pDef=138, 2x HP=2,112) in gludio05_1923_46 (nearest hostile 819u away).
+// - Hot Springs Yeti (1320, Lv75, passive, no clan, pDef=523, 2x HP=8,458) in godard05_2414_01 (nearest hostile 2,608u away).
+// Live Aggression (28) level-gap scaling: floor(150*703/(lvl+7)) -> 2,703 on Lv32 vs 1,285 on Lv75 (flat=703).
+const ANT_OVERSEER_ID: i32 = 81;
+const ANT_OVERSEER_SPOT: (i32, i32, i32) = (-24_635, 177_528, -5_263);
+const HOT_SPRINGS_YETI_ID: i32 = 1_320;
+const HOT_SPRINGS_YETI_SPOT: (i32, i32, i32) = (146_876, -112_050, -2_238);
 const DWARF_FIGHTER_CLASS_ID: i32 = 53;
 const SCAVENGER_CLASS_ID: i32 = 54;
 const CRYSTAL_D_ID: i32 = 1458;
@@ -3949,6 +3950,7 @@ fn check_new_4_1_mob_aggro_scaling(
         .map_err(fail_msg)?;
     let (mut th, _) = login_or_create_char(game_port, "headless_15", "HeadlessChar15", 0, timeout)
         .map_err(fail_msg)?;
+    let mut th_logged_out = false;
 
     let res = (|| -> Result<String, (String, Option<String>)> {
         let ek1_id = ek1.actor_id().ok_or_else(|| fail_msg("missing ek1 actor_id"))?;
@@ -4172,6 +4174,11 @@ fn check_new_4_1_mob_aggro_scaling(
                         e_last_err = "trick_11_neither_switched_to_helper_nor_reported_resist".to_string();
                         break;
                     }
+                    // Log out `th` before retry attempts so pick_engageable_hate_target prunes offline `th`
+                    // and `thr` casting Trick (11) switches mob_e straight back to `helper_id`.
+                    th.logout_graceful(Duration::from_secs(2));
+                    th_logged_out = true;
+                    helper.pump(Duration::from_millis(300));
                 } else {
                     let acc = format!("headless_{}", 26 + attempt);
                     let ch = format!("HeadlessChar{}", 26 + attempt);
@@ -4217,13 +4224,12 @@ fn check_new_4_1_mob_aggro_scaling(
             }
         }
 
-        // Scenario F (live level-gap aggro scaling discrimination):
-        // Same caster ek1 (Lv24 Elven Knight, Aggression 28 Lv3 power=703) vs controlled damage baseline
-        // in [1550, 2600]:
-        //   - Low-level mob Lith Guard (1169, Lv30, pDef=99, 4x HP=3816): floor(150*703/37)=2850 > dmg -> MUST switch.
-        //     (Flat power=703 or constant 1000 fails to switch!)
-        //   - High-level mob Hames Orc Sniper (1113, Lv72, pDef=417, 4013 HP): floor(150*703/79)=1334 < dmg -> MUST stay on helper.
-        //     (Constant >=2600 wrongly switches!)
+        // Scenario F (live level-gap aggro scaling discrimination, passive-only hostile-free polygons):
+        // Same caster ek1 (Lv24 Elven Knight, Aggression 28 Lv3 power=703) vs controlled damage baseline:
+        //   - Low-level mob Ant Overseer (81, Lv32, pDef=138, 2x HP=2112): floor(150*703/39)=2703 > dmg -> MUST switch.
+        //     (Flat power=703, constant 1000, or constant 1285 all fail to switch!)
+        //   - High-level mob Hot Springs Yeti (1320, Lv75, no clan, pDef=523, 2x HP=8458): floor(150*703/82)=1285 < dmg -> MUST stay on helper.
+        //     (Constant >=2500 wrongly switches!)
         let (mut helper_low, _) = login_or_create_char(game_port, "headless_18", "HeadlessChar18", 0, timeout)
             .map_err(fail_msg)?;
         let (mut helper_hi, _) = login_or_create_char(game_port, "headless_19", "HeadlessChar19", 0, timeout)
@@ -4273,13 +4279,13 @@ fn check_new_4_1_mob_aggro_scaling(
             helper_hi.auto_soulshot(1_464, true)?;
             admin_full_buff(&mut helper_hi, timeout)?;
 
-            // F-low: Lith Guard (1169, Lv30, 4x HP=3816, pDef=99)
-            admin_teleport_and_appear(&mut helper_low, LITH_GUARD_SPOT.0, LITH_GUARD_SPOT.1, LITH_GUARD_SPOT.2, timeout)?;
-            let mob_lo = wait_for_mob(&mut helper_low, LITH_GUARD_ID, false, &HashSet::new(), 2500.0, timeout)?;
+            // F-low: Ant Overseer (81, Lv32, passive, 2x HP=2112, pDef=138, nearest hostile 819u away)
+            admin_teleport_and_appear(&mut helper_low, ANT_OVERSEER_SPOT.0, ANT_OVERSEER_SPOT.1, ANT_OVERSEER_SPOT.2, timeout)?;
+            let mob_lo = wait_for_mob(&mut helper_low, ANT_OVERSEER_ID, false, &HashSet::new(), 2500.0, timeout)?;
             admin_teleport_and_appear(&mut helper_low, mob_lo.x - 35, mob_lo.y, mob_lo.z, timeout)?;
-            let (dmg_lo, hits_lo) = deal_damage_in_band(&mut helper_low, hl_id, mob_lo.object_id, mob_lo.x, mob_lo.y, mob_lo.z, 1_550, 40, timeout)?;
-            if !(1_500..=2_650).contains(&dmg_lo) {
-                return Err(format!("lv30_lith_guard_damage_out_of_band(dmg={dmg_lo},hits={hits_lo})"));
+            let (dmg_lo, hits_lo) = deal_damage_in_band(&mut helper_low, hl_id, mob_lo.object_id, mob_lo.x, mob_lo.y, mob_lo.z, 1_360, 40, timeout)?;
+            if !(1_350..=2_060).contains(&dmg_lo) {
+                return Err(format!("lv32_ant_overseer_damage_out_of_band(dmg={dmg_lo},hits={hits_lo})"));
             }
             admin_teleport_and_appear(&mut ek1, mob_lo.x - 35, mob_lo.y + 20, mob_lo.z, timeout)?;
             select_target(&mut ek1, mob_lo.object_id, mob_lo.x, mob_lo.y, mob_lo.z, timeout)?;
@@ -4295,28 +4301,30 @@ fn check_new_4_1_mob_aggro_scaling(
                         Some(op) => format!("0x{op:02x}"),
                         None => "none".to_string(),
                     }).collect();
-                    return Err(format!("lv30_lith_guard_aggression_28_missing_0x48(dmg={dmg_lo},ek1={ek1_id},pkts={diag:?})"));
+                    return Err(format!("lv32_ant_overseer_aggression_28_missing_0x48(dmg={dmg_lo},ek1={ek1_id},pkts={diag:?})"));
                 }
             };
             let pwr_lo = aggression_power_for_level(agg_lv_lo);
-            let want_lo = aggro_hate_for_skill(pwr_lo, 30);
+            let want_lo = aggro_hate_for_skill(pwr_lo, 32);
             if want_lo <= dmg_lo {
-                return Err(format!("lv30_lith_guard_bad_band(dmg={dmg_lo},expected_hate={want_lo},sk_lv={agg_lv_lo})"));
+                return Err(format!("lv32_ant_overseer_bad_band(dmg={dmg_lo},expected_hate={want_lo},sk_lv={agg_lv_lo})"));
             }
             if !wait_mob_attack_target_two(&mut ek1, &mut helper_low, slo_a, slo_b, mob_lo.object_id, ek1_id, Duration::from_millis(4500)) {
-                return Err(format!("lv30_lith_guard_did_not_switch_to_ek1(dmg={dmg_lo},expected_hate={want_lo},flat={pwr_lo})"));
+                return Err(format!("lv32_ant_overseer_did_not_switch_to_ek1(dmg={dmg_lo},expected_hate={want_lo},flat={pwr_lo})"));
             }
 
+            // Move ek1 immediately to the passive Hot Springs area so Ant Overseer (81) cannot kill it during reuse wait.
+            admin_teleport_and_appear(&mut ek1, HOT_SPRINGS_YETI_SPOT.0 + 300, HOT_SPRINGS_YETI_SPOT.1 + 300, HOT_SPRINGS_YETI_SPOT.2, timeout)?;
             // Ensure Aggression (28) reuse (3s) expires before F-high.
             ek1.pump(Duration::from_millis(3_300));
 
-            // F-high: Hames Orc Sniper (1113, Lv72, 4013 HP, pDef=417)
-            admin_teleport_and_appear(&mut helper_hi, HAMES_SNIPER_SPOT.0 + 35, HAMES_SNIPER_SPOT.1, HAMES_SNIPER_SPOT.2, timeout)?;
-            let mob_hi = wait_for_mob(&mut helper_hi, HAMES_SNIPER_ID, false, &HashSet::new(), 2500.0, timeout)?;
+            // F-high: Hot Springs Yeti (1320, Lv75, passive, no clan, 2x HP=8458, pDef=523, nearest hostile 2608u away)
+            admin_teleport_and_appear(&mut helper_hi, HOT_SPRINGS_YETI_SPOT.0, HOT_SPRINGS_YETI_SPOT.1, HOT_SPRINGS_YETI_SPOT.2, timeout)?;
+            let mob_hi = wait_for_mob(&mut helper_hi, HOT_SPRINGS_YETI_ID, false, &HashSet::new(), 2500.0, timeout)?;
             admin_teleport_and_appear(&mut helper_hi, mob_hi.x - 35, mob_hi.y, mob_hi.z, timeout)?;
-            let (dmg_hi, hits_hi) = deal_damage_in_band(&mut helper_hi, hh_id, mob_hi.object_id, mob_hi.x, mob_hi.y, mob_hi.z, 1_550, 40, timeout)?;
-            if !(1_500..=2_650).contains(&dmg_hi) {
-                return Err(format!("lv72_mob_damage_out_of_band(dmg={dmg_hi},hits={hits_hi})"));
+            let (dmg_hi, hits_hi) = deal_damage_in_band(&mut helper_hi, hh_id, mob_hi.object_id, mob_hi.x, mob_hi.y, mob_hi.z, 1_450, 40, timeout)?;
+            if !(1_350..=2_500).contains(&dmg_hi) {
+                return Err(format!("lv75_yeti_damage_out_of_band(dmg={dmg_hi},hits={hits_hi})"));
             }
             admin_teleport_and_appear(&mut ek1, mob_hi.x - 35, mob_hi.y + 30, mob_hi.z, timeout)?;
             select_target(&mut ek1, mob_hi.object_id, mob_hi.x, mob_hi.y, mob_hi.z, timeout)?;
@@ -4332,13 +4340,13 @@ fn check_new_4_1_mob_aggro_scaling(
                         Some(op) => format!("0x{op:02x}"),
                         None => "none".to_string(),
                     }).collect();
-                    return Err(format!("lv72_mob_aggression_28_missing_0x48(dmg={dmg_hi},ek1={ek1_id},pkts={diag:?})"));
+                    return Err(format!("lv75_yeti_aggression_28_missing_0x48(dmg={dmg_hi},ek1={ek1_id},pkts={diag:?})"));
                 }
             };
             let pwr_hi = aggression_power_for_level(agg_lv_hi);
-            let want_hi = aggro_hate_for_skill(pwr_hi, 72);
+            let want_hi = aggro_hate_for_skill(pwr_hi, 75);
             if want_hi >= dmg_hi {
-                return Err(format!("lv72_mob_bad_band(dmg={dmg_hi},expected_hate={want_hi},sk_lv={agg_lv_hi})"));
+                return Err(format!("lv75_yeti_bad_band(dmg={dmg_hi},expected_hate={want_hi},sk_lv={agg_lv_hi})"));
             }
             let observe_end = Instant::now() + Duration::from_millis(3_500);
             let mut saw_hh = false;
@@ -4356,7 +4364,7 @@ fn check_new_4_1_mob_aggro_scaling(
                 }
             }
             if saw_ek1 || !saw_hh {
-                return Err(format!("lv72_mob_level_scaling_wrong(saw_hh={saw_hh},saw_ek1={saw_ek1},dmg={dmg_hi},expected_hate={want_hi})"));
+                return Err(format!("lv75_yeti_level_scaling_wrong(saw_hh={saw_hh},saw_ek1={saw_ek1},dmg={dmg_hi},expected_hate={want_hi})"));
             }
             Ok(())
         })();
@@ -4369,14 +4377,16 @@ fn check_new_4_1_mob_aggro_scaling(
         if !gaps.is_empty() {
             return Err(fail_ev("mob aggro scaling / hate / reduce / remove failed", gaps.join("; ")));
         }
-        Ok("exact formulas + live Lv30 switch vs Lv72 keep scaling + Aggression(28) + Charm(15) partial-keep & zero-switch + Serenade(1273) full clear + Trick(11) caster-remove".to_string())
+        Ok("exact formulas + live Lv32 switch vs Lv75 keep scaling + Aggression(28) + Charm(15) partial-keep & zero-switch + Serenade(1273) full clear + Trick(11) caster-remove".to_string())
     })();
 
     ek1.logout_graceful(Duration::from_secs(2));
     helper.logout_graceful(Duration::from_secs(2));
     ek2.logout_graceful(Duration::from_secs(2));
     ee.logout_graceful(Duration::from_secs(2));
-    th.logout_graceful(Duration::from_secs(2));
+    if !th_logged_out {
+        th.logout_graceful(Duration::from_secs(2));
+    }
     res
 }
 
