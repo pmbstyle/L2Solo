@@ -167,7 +167,7 @@ pub(super) fn active_skill_requirement_failure(
     }
     let gear = GearRequirementContext::from_actor(world_data, actor);
     let _ = level;
-    requirement_failure_text(
+    if let Some(msg) = requirement_failure_text(
         store,
         actor.seated,
         f64::from(snap.hp),
@@ -177,7 +177,32 @@ pub(super) fn active_skill_requirement_failure(
         level_def,
         &gear,
         actor.char_id,
-    )
+    ) {
+        return Some(msg);
+    }
+    if let Some(arrow_id) = bow_skill_arrow_item(world_data, actor, &semantic)
+        && inventory_item_count(store, actor.char_id, arrow_id) < 1
+    {
+        return Some("You do not have enough arrows.".to_string());
+    }
+    None
+}
+
+/// Returns the grade-matched arrow item ID consumed by an offensive bow skill
+/// (`weaponsAllowed == 32` and enemy target), excluding self-buffs like Rapid Shot.
+pub(super) fn bow_skill_arrow_item(
+    world_data: &LoadedWorldData,
+    actor: &PlayerActorView,
+    semantic: &SkillSemantic,
+) -> Option<u32> {
+    if semantic.requires.as_ref().and_then(|r| r.weapons_allowed) == Some(32)
+        && semantic.target == "enemy"
+    {
+        let rank = super::shots::actor_weapon_rank(world_data, actor);
+        Some(l2_hot_combat_core::shots::expected_arrow_item_id(rank.as_str()))
+    } else {
+        None
+    }
 }
 
 /// `handle_skill_use_request` hook: sends `ActionFailed` + `Speak` on a failed

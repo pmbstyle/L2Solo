@@ -1083,12 +1083,29 @@ fn begin_skill_cast(
     let base_crit_rate = semantic.base_crit_rate.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
     let rolls_magic = rolls_magic_level(semantic, magic_skill);
-    let (consume_item_id, consume_item_count) =
-        if consume_reagent_at_landing && should_consume_skill_items(&semantic.skill_type) {
+    let (consume_item_id, consume_item_count) = if consume_reagent_at_landing {
+        let base = if should_consume_skill_items(&semantic.skill_type) {
             skill_item_requirement(semantic, level_def)
         } else {
             (0, 0)
         };
+        if base.0 > 0 && base.1 > 0 {
+            base
+        } else if let Some(arrow_id) = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .and_then(|a| {
+                super::skill_requirements::bow_skill_arrow_item(world_data, a, semantic)
+            })
+        {
+            (arrow_id, 1)
+        } else {
+            (0, 0)
+        }
+    } else {
+        (0, 0)
+    };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.active_cast = Some(PlayerActiveCast {
