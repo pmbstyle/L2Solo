@@ -646,6 +646,7 @@ dependencies = [
  "l2-party-core",
  "l2-progression-verified",
  "l2-quest-core",
+ "l2-server",
  "l2-siege-core",
  "l2-skills-core",
  "l2-spatial-core",

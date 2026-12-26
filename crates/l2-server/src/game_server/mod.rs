@@ -83,6 +83,7 @@ mod progression;
 mod pvp;
 mod quest_adapters;
 mod quests;
+pub use quests::{registered_has_quest, registered_quest_summary, RegisteredQuestSummary};
 mod rift;
 mod session;
 mod seven_signs;

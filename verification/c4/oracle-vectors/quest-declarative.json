@@ -472,7 +472,7 @@
         "amount": 1
       },
       "expected": {
-        "hit": true,
+        "hit": false,
         "granted": 0,
         "heldAfter": 5
       },

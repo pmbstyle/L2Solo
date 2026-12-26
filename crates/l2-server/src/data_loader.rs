@@ -1595,31 +1595,7 @@ impl LoadedWorldData {
     /// on `p_atk`, `m_atk`, `p_def`, `m_def`, `max_hp`, and `rev_hp`. Default server
     /// boot leaves raw C4 overlay stats untouched unless `[General] raidBossBalance = true`.
     pub fn apply_raid_boss_balance(&mut self) {
-        const SCALE: f64 = 0.75;
-        for (&id, tmpl_arc) in self.npc_templates.iter_mut() {
-            if tmpl_arc.raid_boss || self.raid_minion_ids.contains(&id) {
-                let mut t = (**tmpl_arc).clone();
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.max_hp, SCALE) {
-                    t.max_hp = v as f64;
-                }
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.rev_hp, SCALE) {
-                    t.rev_hp = v as f64;
-                }
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_atk, SCALE) {
-                    t.p_atk = v as f64;
-                }
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_atk, SCALE) {
-                    t.m_atk = v as f64;
-                }
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_def, SCALE) {
-                    t.p_def = v as f64;
-                }
-                if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_def, SCALE) {
-                    t.m_def = v as f64;
-                }
-                *tmpl_arc = Arc::new(t);
-            }
-        }
+        apply_raid_boss_balance_to_templates(&mut self.npc_templates, &self.raid_minion_ids);
     }
 
     pub fn manor_castle_by_id(&self, castle_id: u32) -> Option<&ManorCastleDef> {
@@ -4513,7 +4489,7 @@ fn load_npc_rewards(data_dir: &Path) -> Result<Vec<RawNpcRewardInput>, DataLoadE
 }
 
 
-fn load_npc_templates(
+pub fn load_npc_templates(
     data_dir: &Path,
 ) -> Result<(HashMap<u32, Arc<NpcTemplate>>, HashMap<u32, NpcClanMeta>), DataLoadError> {
     let npcs_dir = data_dir.join("Npcs");
@@ -4644,7 +4620,7 @@ fn load_npc_templates(
 /// first-match-wins semantics, matching `ItemTemplateIndex.find`. The separate
 /// pre-cutover `RaidBossBalance` 0.75 template scale (issue 335) is intentionally
 /// not applied here; the overlay's raw C4 values are authoritative.
-fn apply_grand_boss_npc_overlay(
+pub fn apply_grand_boss_npc_overlay(
     data_dir: &Path,
     out: &mut HashMap<u32, Arc<NpcTemplate>>,
     clans: &mut HashMap<u32, NpcClanMeta>,
@@ -4686,7 +4662,7 @@ fn apply_grand_boss_npc_overlay(
 /// because they have no `npcId`/`skillId`. `(npcId, skillId, level)` triples
 /// are deduplicated across files and only positive finite passive `maxHpMul`
 /// values are multiplied.
-fn load_npc_strong_type_data(
+pub fn load_npc_strong_type_data(
     data_dir: &Path,
 ) -> Result<(HashMap<u32, f64>, HashMap<u32, Vec<i32>>), DataLoadError> {
     let mut muls: HashMap<u32, f64> = HashMap::new();
@@ -4729,7 +4705,7 @@ fn load_npc_strong_type_max_hp_muls(
 /// sources pre-cutover `NpcSkills.js` combines). As in `NpcSkills.js`, regular
 /// rows for grand-boss NPC ids are skipped and their `skillRows` are appended
 /// afterwards; the `(npcId, skillId, level)` set dedupes any overlap.
-fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, DataLoadError> {
+pub fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, DataLoadError> {
     let skills_dir = data_dir.join("Npcs").join("Skills");
     let mut out = Vec::new();
     let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
@@ -5677,6 +5653,16 @@ const ZIGGURAT_SPAWNS: &[(u32, i32, i32, i32, i32)] = &[
     (8125, 114286, 84543, -6536, 946),
 ];
 
+/// Canonical late-town synthetic NPC ids registered by `append_synthetic_gatekeeper_templates`.
+pub fn synthetic_late_town_npc_ids() -> Vec<u32> {
+    LATE_TOWN_NPC_SPAWNS.iter().map(|&(id, ..)| id).collect()
+}
+
+/// Canonical Seven Signs Gatekeeper Ziggurat synthetic NPC ids.
+pub fn synthetic_ziggurat_npc_ids() -> Vec<u32> {
+    ZIGGURAT_SPAWNS.iter().map(|&(id, ..)| id).collect()
+}
+
 fn append_synthetic_gatekeeper_templates(out: &mut HashMap<u32, Arc<NpcTemplate>>) {
     for &(id, name, title, kind, _, _, _, _) in LATE_TOWN_NPC_SPAWNS {
         out.entry(id)
@@ -5765,7 +5751,7 @@ fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
     });
 }
 
-fn load_npc_ai_types(data_dir: &Path) -> Result<HashMap<u32, String>, DataLoadError> {
+pub fn load_npc_ai_types(data_dir: &Path) -> Result<HashMap<u32, String>, DataLoadError> {
     let path = data_dir.join("Npcs").join("ai.json");
     if !path.is_file() {
         return Ok(HashMap::new());
@@ -5782,7 +5768,40 @@ fn load_npc_ai_types(data_dir: &Path) -> Result<HashMap<u32, String>, DataLoadEr
     Ok(out)
 }
 
-fn load_raid_minion_ids(data_dir: &Path) -> Result<HashSet<u32>, DataLoadError> {
+/// Applies the optional `0.75x` RaidBossBalance scaling policy directly to a
+/// template map using the canonical `l2_hot_world_core::npc_ai::weaken_raid_stat`.
+pub fn apply_raid_boss_balance_to_templates(
+    npc_templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+    raid_minion_ids: &HashSet<u32>,
+) {
+    const SCALE: f64 = 0.75;
+    for (&id, tmpl_arc) in npc_templates.iter_mut() {
+        if tmpl_arc.raid_boss || raid_minion_ids.contains(&id) {
+            let mut t = (**tmpl_arc).clone();
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.max_hp, SCALE) {
+                t.max_hp = v as f64;
+            }
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.rev_hp, SCALE) {
+                t.rev_hp = v as f64;
+            }
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_atk, SCALE) {
+                t.p_atk = v as f64;
+            }
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_atk, SCALE) {
+                t.m_atk = v as f64;
+            }
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.p_def, SCALE) {
+                t.p_def = v as f64;
+            }
+            if let Some(v) = l2_hot_world_core::npc_ai::weaken_raid_stat(t.m_def, SCALE) {
+                t.m_def = v as f64;
+            }
+            *tmpl_arc = Arc::new(t);
+        }
+    }
+}
+
+pub fn load_raid_minion_ids(data_dir: &Path) -> Result<HashSet<u32>, DataLoadError> {
     let mut out = HashSet::new();
     let path = data_dir.join("Npcs").join("c4_raid_boss_minions.json");
     if path.is_file() {
@@ -6112,7 +6131,7 @@ fn load_minion_groups_and_ambient(
     Ok((groups, ambient))
 }
 
-fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
+pub fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
     let spawns_dir = data_dir.join("Npcs").join("Spawns");
     let mut out = Vec::with_capacity(4096);
     if spawns_dir.exists() {

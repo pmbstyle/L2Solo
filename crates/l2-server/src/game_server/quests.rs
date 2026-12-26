@@ -1155,6 +1155,36 @@ fn check_clan_quest_eligibility(
     Ok(())
 }
 
+/// Read-only snapshot of quests registered in the production `QuestRegistry`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegisteredQuestSummary {
+    pub quest_ids: Vec<i32>,
+    pub contract_ids: Vec<i32>,
+}
+
+/// Returns the sorted quest ids and recipe-contract ids (`1007..=1013`)
+/// registered in the production `QuestRegistry`.
+pub fn registered_quest_summary() -> RegisteredQuestSummary {
+    let reg = QuestRegistry::global();
+    let mut quest_ids: Vec<i32> = reg.by_id.keys().copied().collect();
+    quest_ids.sort_unstable();
+    let contract_ids: Vec<i32> = quest_ids
+        .iter()
+        .copied()
+        .filter(|id| (1007..=1013).contains(id))
+        .collect();
+    RegisteredQuestSummary {
+        quest_ids,
+        contract_ids,
+    }
+}
+
+/// Returns `true` when the production `QuestRegistry` has a live handler
+/// registered for `quest_id`.
+pub fn registered_has_quest(quest_id: i32) -> bool {
+    QuestRegistry::global().by_id.contains_key(&quest_id)
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
@@ -1268,6 +1298,7 @@ impl QuestRegistry {
     fn get(&self, id: i32) -> Option<&dyn QuestHandler> {
         self.by_id.get(&id).map(|&idx| self.handlers[idx].as_ref())
     }
+
 
     fn for_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
         self.by_npc

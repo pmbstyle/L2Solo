@@ -50,15 +50,15 @@
       "ruleId": "quest.registry_activation",
       "arithmetic": "data_census",
       "inputs": {
-        "source": "l2-quest-core definitions and QuestRegistry::build at develop ecc75441a"
+        "source": "l2-quest-core definitions and QuestRegistry::build"
       },
       "expected": {
-        "defined": 180,
+        "defined": 190,
         "families": {
           "beginner": 5,
           "lowLevel": 36,
           "scripted": 82,
-          "mid": 17,
+          "mid": 27,
           "secondProf": 25,
           "forest": 5,
           "recipe": 7,
@@ -66,12 +66,12 @@
           "clan": 2
         },
         "disabled": 16,
-        "active": 164,
-        "registered": 41,
-        "unregistered": 123,
+        "active": 174,
+        "registered": 174,
+        "unregistered": 0,
         "familyActive": {
           "scripted": 66,
-          "mid": 17,
+          "mid": 27,
           "secondProf": 25,
           "forest": 5,
           "lowLevel": 36,
@@ -118,66 +118,24 @@
           39
         ],
         "staleReasons": {
-          "32": "135 part stale; only 8706 still missing",
-          "35": "135 template now present with 8 spawn areas",
-          "38": "1100/1101 present and spawned",
-          "39": "925 present and spawned"
+          "11": "all required NPC templates and spawns present in data/",
+          "12": "all required NPC templates and spawns present in data/",
+          "13": "all required NPC templates and spawns present in data/",
+          "14": "all required NPC templates and spawns present in data/",
+          "15": "all required NPC templates and spawns present in data/",
+          "16": "all required NPC templates and spawns present in data/",
+          "17": "all required NPC templates and spawns present in data/",
+          "18": "all required NPC templates and spawns present in data/",
+          "19": "all required NPC templates and spawns present in data/",
+          "31": "all required NPC templates and spawns present in data/",
+          "32": "all required NPC templates and spawns present in data/",
+          "33": "all required NPC templates and spawns present in data/",
+          "35": "all required NPC templates and spawns present in data/",
+          "37": "all required NPC templates and spawns present in data/",
+          "38": "all required NPC templates and spawns present in data/",
+          "39": "all required NPC templates and spawns present in data/"
         },
-        "stillMissing": {
-          "11": [
-            8371
-          ],
-          "12": [
-            8378
-          ],
-          "13": [
-            8539
-          ],
-          "14": [
-            8538
-          ],
-          "15": [
-            8517,
-            8518
-          ],
-          "16": [
-            8517,
-            8512,
-            8513,
-            8514,
-            8515,
-            8516
-          ],
-          "17": [
-            8517,
-            8508,
-            8509,
-            8510,
-            8511
-          ],
-          "18": [
-            8555
-          ],
-          "19": [
-            8537
-          ],
-          "31": [
-            8555,
-            8661,
-            8662,
-            8663,
-            8664,
-            8665
-          ],
-          "33": [
-            8520
-          ],
-          "37": [
-            8520,
-            8521,
-            8627
-          ]
-        }
+        "stillMissing": {}
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -193,13 +151,13 @@
       "inputs": {
         "handlesNpc": {
           "325": true,
-          "501": false,
-          "1002": false
+          "501": true,
+          "1002": true
         },
-        "registryHandlers": 41
+        "registryHandlers": 174
       },
       "expected": {
-        "handlesNpcForNonDeclarative": false,
+        "handlesNpcForNonDeclarative": true,
         "hiddenQuestLinks": true
       },
       "provenance": {
@@ -231,8 +189,8 @@
           "npc_is_spoil",
           "int_vars"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -268,8 +226,8 @@
           "owned_spawns",
           "quest_adena_rate"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -311,8 +269,8 @@
           "pet_fields",
           "quest_adena_rate"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -342,8 +300,8 @@
           "next_started_or_completed",
           "unequipped_counts"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -373,8 +331,8 @@
           "kills",
           "target_class"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -404,8 +362,8 @@
           "completed_once",
           "required_contract"
         ],
-        "hostAdapterPresent": false,
-        "registered": false
+        "hostAdapterPresent": true,
+        "registered": true
       },
       "provenance": {
         "method": "reference_data_audit",
