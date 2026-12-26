@@ -18,7 +18,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -40,7 +41,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -62,7 +64,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -84,7 +87,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -106,7 +110,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -128,7 +133,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -150,7 +156,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -172,7 +179,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -194,7 +202,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -216,7 +225,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -238,7 +248,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -260,7 +271,8 @@
         "etc": {
             "slot": 9,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -282,7 +294,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -304,7 +317,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -326,7 +340,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -348,7 +363,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -370,7 +386,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -392,7 +409,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -414,7 +432,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -436,7 +455,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -458,7 +478,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -480,7 +501,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -502,7 +524,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     },
     {
@@ -524,7 +547,8 @@
         "etc": {
             "slot": 12,
             "rank": "b",
-            "cristals": 107
+            "cristals": 107,
+            "stackable": false
         }
     }
 ]

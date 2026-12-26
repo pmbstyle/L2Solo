@@ -1,0 +1,1676 @@
+[
+  {
+    "selfId": 4237,
+    "template": {
+      "kind": "Weapon.Pet",
+      "name": "Hatchling's Level 65 Weapon",
+      "class1": 0,
+      "class2": 0,
+      "mass": 100,
+      "price": 5628000
+    },
+    "stats": {
+      "pAtk": 85,
+      "pAtkRnd": 10,
+      "mAtk": 60,
+      "atkSpd": 277,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4238,
+    "template": {
+      "kind": "Weapon.Pet",
+      "name": "Hatchling's Level 75 Weapon",
+      "class1": 0,
+      "class2": 0,
+      "mass": 100,
+      "price": 19073000
+    },
+    "stats": {
+      "pAtk": 115,
+      "pAtkRnd": 10,
+      "mAtk": 80,
+      "atkSpd": 277,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4903,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Dasparion's Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 920,
+      "price": 18300000
+    },
+    "stats": {
+      "pAtk": 207,
+      "pAtkRnd": 20,
+      "mAtk": 143,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1464,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4904,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Dasparion's Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 920,
+      "price": 18300000
+    },
+    "stats": {
+      "pAtk": 207,
+      "pAtkRnd": 20,
+      "mAtk": 143,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1464,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 4905,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Dasparion's Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 920,
+      "price": 18300000
+    },
+    "stats": {
+      "pAtk": 207,
+      "pAtkRnd": 20,
+      "mAtk": 143,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1464,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5127,
+    "template": {
+      "kind": "Weapon.Knife",
+      "name": "Dailaon Knife",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 21,
+      "pAtkRnd": 5,
+      "mAtk": 15,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5128,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Crokian Blade",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5129,
+    "template": {
+      "kind": "Weapon.Knife",
+      "name": "Doll Knife",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 21,
+      "pAtkRnd": 5,
+      "mAtk": 15,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5130,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Nos Sword",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5131,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Parhit Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 20,
+      "pAtkRnd": 20,
+      "mAtk": 21,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5132,
+    "template": {
+      "kind": "Weapon.Pole",
+      "name": "Giant Trident",
+      "class1": 0,
+      "class2": 0,
+      "mass": 300,
+      "price": 409000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5133,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Chrono Unitus",
+      "class1": 0,
+      "class2": 0,
+      "mass": 0,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5217,
+    "template": {
+      "kind": "Weapon.Pet",
+      "name": "Wolf Level 75 Weapon",
+      "class1": 0,
+      "class2": 0,
+      "mass": 100,
+      "price": 61084
+    },
+    "stats": {
+      "pAtk": 95,
+      "pAtkRnd": 10,
+      "mAtk": 65,
+      "atkSpd": 277,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5629,
+    "template": {
+      "kind": "Weapon.Pole",
+      "name": "Orcish Halberd",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1880,
+      "price": 21300000
+    },
+    "stats": {
+      "pAtk": 219,
+      "pAtkRnd": 10,
+      "mAtk": 109,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1704,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5630,
+    "template": {
+      "kind": "Weapon.Pole",
+      "name": "Orcish Halberd",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1880,
+      "price": 21300000
+    },
+    "stats": {
+      "pAtk": 219,
+      "pAtkRnd": 10,
+      "mAtk": 109,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1704,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5631,
+    "template": {
+      "kind": "Weapon.Pole",
+      "name": "Orcish Halberd",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1880,
+      "price": 21300000
+    },
+    "stats": {
+      "pAtk": 219,
+      "pAtkRnd": 10,
+      "mAtk": 109,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "a",
+      "cristals": 1704,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5794,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Tomb Savant B",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 6130000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5798,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Tomb Savant B",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 6130000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5800,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Nephilim Lord",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 6130000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5801,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Dusk",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 6130000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5802,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Dawn",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 6130000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 5817,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Chrono Campana",
+      "class1": 0,
+      "class2": 0,
+      "mass": 0,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6354,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Falchion - for Beginners",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1530,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 31,
+      "pAtkRnd": 10,
+      "mAtk": 21,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": false
+    }
+  },
+  {
+    "selfId": 6355,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Mage Staff - for Beginners",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1050,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 30,
+      "pAtkRnd": 20,
+      "mAtk": 28,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": false
+    }
+  },
+  {
+    "selfId": 6715,
+    "template": {
+      "kind": "Weapon.Bow",
+      "name": "Monster Only(Silenos Archer)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1950,
+      "price": 768
+    },
+    "stats": {
+      "pAtk": 16,
+      "pAtkRnd": 5,
+      "mAtk": 6,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 1,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6716,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Monster Only(Silenos Shaman)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1080,
+      "price": 12500
+    },
+    "stats": {
+      "pAtk": 20,
+      "pAtkRnd": 20,
+      "mAtk": 21,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6717,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only(Einhasad Warrior)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1560,
+      "price": 136000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6718,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Monster Only(Einhasad Shaman)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1560,
+      "price": 136000
+    },
+    "stats": {
+      "pAtk": 20,
+      "pAtkRnd": 20,
+      "mAtk": 21,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6719,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only(Ketra Orc Chieftain)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 990,
+      "price": 4780000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6720,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only(Shadow of Halisha)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1950,
+      "price": 768
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6721,
+    "template": {
+      "kind": "Weapon.Etc",
+      "name": "Monster Only(Shield of Imperial Warlord Zombie)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1430,
+      "price": 39
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 8,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6722,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only(Ahrimanes)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 2080,
+      "price": 13100000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6723,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only(Vampire Warrior)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 2090,
+      "price": 1800000
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6917,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Monster Only (Poison Sting)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 6,
+      "price": 2
+    },
+    "stats": {
+      "pAtk": 24,
+      "pAtkRnd": 10,
+      "mAtk": 17,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6918,
+    "template": {
+      "kind": "Weapon.Etc",
+      "name": "Monster Only (Shield of Silenos)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1380,
+      "price": 12900
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 8,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 6919,
+    "template": {
+      "kind": "Weapon.Etc",
+      "name": "Monster Only (Shield of Ketra Orc)",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1320,
+      "price": 78400
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 8,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7058,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Chrono Darbuka",
+      "class1": 0,
+      "class2": 0,
+      "mass": 0,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 1,
+      "pAtkRnd": 10,
+      "mAtk": 1,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": true,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7816,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Apprentice Adventurer's Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1070,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 30,
+      "pAtkRnd": 20,
+      "mAtk": 28,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7817,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Apprentice Adventurer's Bone Club",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1850,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 31,
+      "pAtkRnd": 20,
+      "mAtk": 21,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7818,
+    "template": {
+      "kind": "Weapon.Knife",
+      "name": "Apprentice Adventurer's Knife",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1120,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 27,
+      "pAtkRnd": 5,
+      "mAtk": 21,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7819,
+    "template": {
+      "kind": "Weapon.DualFist",
+      "name": "Apprentice Adventurer's Cestus",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1570,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 38,
+      "pAtkRnd": 5,
+      "mAtk": 21,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7820,
+    "template": {
+      "kind": "Weapon.Bow",
+      "name": "Apprentice Adventurer's Bow",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1900,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 64,
+      "pAtkRnd": 5,
+      "mAtk": 21,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 1,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7821,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Apprentice Adventurer's Long Sword",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1560,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 31,
+      "pAtkRnd": 10,
+      "mAtk": 21,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "none",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7822,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Traveler's Mace",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1300,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 51,
+      "pAtkRnd": 20,
+      "mAtk": 32,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7823,
+    "template": {
+      "kind": "Weapon.Bow",
+      "name": "Traveler's Dark Elven Bow",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1830,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 105,
+      "pAtkRnd": 5,
+      "mAtk": 32,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7824,
+    "template": {
+      "kind": "Weapon.Bow",
+      "name": "Traveler's Long Bow",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1830,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 105,
+      "pAtkRnd": 5,
+      "mAtk": 32,
+      "atkSpd": 293,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 1,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7825,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Traveler's Staff",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1040,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 41,
+      "pAtkRnd": 20,
+      "mAtk": 43,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7826,
+    "template": {
+      "kind": "Weapon.Sword",
+      "name": "Traveler's Bastard Sword",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1510,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 51,
+      "pAtkRnd": 10,
+      "mAtk": 32,
+      "atkSpd": 379,
+      "crit": 80,
+      "accur": 0
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7827,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Traveler's Wand",
+      "class1": 0,
+      "class2": 0,
+      "mass": 570,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 41,
+      "pAtkRnd": 20,
+      "mAtk": 43,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7828,
+    "template": {
+      "kind": "Weapon.DualFist",
+      "name": "Traveler's Jamadhr",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1550,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 62,
+      "pAtkRnd": 5,
+      "mAtk": 32,
+      "atkSpd": 325,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7829,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Traveler's Tomahawk",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1780,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 51,
+      "pAtkRnd": 20,
+      "mAtk": 32,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7830,
+    "template": {
+      "kind": "Weapon.Knife",
+      "name": "Traveler's Poniard Dagger",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1090,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 45,
+      "pAtkRnd": 5,
+      "mAtk": 32,
+      "atkSpd": 433,
+      "crit": 120,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7831,
+    "template": {
+      "kind": "Weapon.Pole",
+      "name": "Traveler's Pike",
+      "class1": 0,
+      "class2": 0,
+      "mass": 2090,
+      "price": 0
+    },
+    "stats": {
+      "pAtk": 51,
+      "pAtkRnd": 10,
+      "mAtk": 32,
+      "atkSpd": 325,
+      "crit": 80,
+      "accur": -3.75
+    },
+    "etc": {
+      "slot": 14,
+      "mp": 0,
+      "soulshot": 2,
+      "spiritshot": 2,
+      "rank": "d",
+      "cristals": 0,
+      "stackable": false,
+      "trade": false,
+      "drop": false,
+      "destruct": true
+    }
+  },
+  {
+    "selfId": 7834,
+    "template": {
+      "kind": "Weapon.Blunt",
+      "name": "Art of Battle Axe",
+      "class1": 0,
+      "class2": 0,
+      "mass": 1570,
+      "price": 13100000
+    },
+    "stats": {
+      "pAtk": 194,
+      "pAtkRnd": 20,
+      "mAtk": 99,
+      "atkSpd": 379,
+      "crit": 40,
+      "accur": 4.75
+    },
+    "etc": {
+      "slot": 7,
+      "mp": 0,
+      "soulshot": 1,
+      "spiritshot": 1,
+      "rank": "b",
+      "cristals": 1746,
+      "stackable": false,
+      "trade": true,
+      "drop": true,
+      "destruct": true
+    }
+  }
+]

@@ -654,3 +654,50 @@ fn grand_boss_overlay_data_replaces_placeholders_and_preserves_public_provenance
     let quest_npcs = read_json("Pets/c4-quest-npcs.json");
     check_bindings(quest_npcs.get("skills").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), "c4-quest-npcs.json");
 }
+
+#[test]
+fn full_c4_7849_item_catalog_loads_cleanly_with_explicit_stackable() {
+    let world = load_world();
+    assert_eq!(
+        world.item_wire.len(),
+        7849,
+        "full C4 catalog must load all 7,849 items (7,846 data/Items + 3 grand-boss overlay)"
+    );
+    for id in 1_u32..=7849 {
+        let tmpl = world
+            .static_world
+            .get_item(id)
+            .unwrap_or_else(|| panic!("missing C4 item template {id}"));
+        let wire = world
+            .item_wire
+            .get(&id)
+            .unwrap_or_else(|| panic!("missing C4 item wire meta {id}"));
+        assert!(tmpl.price.is_finite() && tmpl.price >= 0.0, "bad price on item {id}");
+        assert!(tmpl.mass.is_finite() && tmpl.mass >= 0.0, "bad mass on item {id}");
+        assert!(!wire.name.is_empty(), "empty name on item {id}");
+    }
+    // Positive controls: stackable items remain stackable (both strict and permissive).
+    for id in [57_u32, 5567, 6734] {
+        let tmpl = world.static_world.get_item(id).unwrap();
+        let wire = world.item_wire.get(&id).unwrap();
+        assert!(tmpl.is_stackable(), "item {id} must be stackable");
+        assert!(tmpl.is_stackable_strict(), "item {id} must be strictly stackable");
+        assert!(wire.stackable, "item {id} wire meta must be stackable");
+    }
+    // Negative controls: backfilled equipment and newly imported weapons/armors are non-stackable.
+    for (id, expected_slot) in [
+        (18_u32, 8),    // Leather Shield (backfilled in armors.json)
+        (6364, 7),      // Forgotten Blade (backfilled in c4_s_grade.json)
+        (6841, 16),     // The Lord's Crown (backfilled in c4_castle_services.json)
+        (4903, 14),     // Dasparion's Staff (imported in c4_missing_weapons.json)
+        (6408, 15),     // Formal Wear (imported in c4_missing_armors.json)
+        (7849, 16),     // pccafe daisy hairpin (imported four-build-only in c4_missing_armors.json)
+    ] {
+        let tmpl = world.static_world.get_item(id).unwrap();
+        let wire = world.item_wire.get(&id).unwrap();
+        assert!(!tmpl.is_stackable(), "equipment item {id} must not be stackable");
+        assert!(!tmpl.is_stackable_strict(), "equipment item {id} must not be strictly stackable");
+        assert!(!wire.stackable, "equipment item {id} wire meta must not be stackable");
+        assert_eq!(wire.slot, expected_slot, "equipment item {id} paperdoll slot");
+    }
+}

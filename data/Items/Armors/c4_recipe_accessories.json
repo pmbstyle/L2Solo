@@ -18,7 +18,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -40,7 +41,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -62,7 +64,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -84,7 +87,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -106,7 +110,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -128,7 +133,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -150,7 +156,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -172,7 +179,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -194,7 +202,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -216,7 +225,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   },
   {
@@ -238,7 +248,8 @@
     "etc": {
       "slot": 16,
       "rank": "none",
-      "cristals": 0
+      "cristals": 0,
+      "stackable": false
     }
   }
 ]

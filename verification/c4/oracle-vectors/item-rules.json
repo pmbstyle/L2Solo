@@ -251,10 +251,10 @@
         "file": "data/Items/Armors/armors.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -277,10 +277,10 @@
         "file": "data/Items/Others/c4_castle_services.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -303,10 +303,10 @@
         "file": "data/Items/Others/c4_castle_services.json"
       },
       "expected": {
-        "dataStackable": "missing",
+        "dataStackable": false,
         "hot": false,
         "cold": false,
-        "permissive": true
+        "permissive": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -661,9 +661,9 @@
         "audit": "item_stackable_flag_census"
       },
       "expected": {
-        "explicitTrue": 4019,
-        "explicitFalse": 701,
-        "missingInDataItems": 1688,
+        "explicitTrue": 5277,
+        "explicitFalse": 2569,
+        "missingInDataItems": 0,
         "badFlagValues": 0,
         "grandBossMissing": 3,
         "grandBossBadFlags": 0

@@ -18,7 +18,8 @@
         "etc": {
             "slot": 3,
             "rank": "a",
-            "cristals": 139
+            "cristals": 139,
+            "stackable": false
         }
     },
     {
@@ -40,7 +41,8 @@
         "etc": {
             "slot": 1,
             "rank": "a",
-            "cristals": 104
+            "cristals": 104,
+            "stackable": false
         }
     },
     {
@@ -62,7 +64,8 @@
         "etc": {
             "slot": 4,
             "rank": "a",
-            "cristals": 69
+            "cristals": 69,
+            "stackable": false
         }
     },
     {
@@ -84,7 +87,8 @@
         "etc": {
             "slot": 10,
             "rank": "s",
-            "cristals": 715
+            "cristals": 715,
+            "stackable": false
         }
     },
     {
@@ -106,7 +110,8 @@
         "etc": {
             "slot": 11,
             "rank": "s",
-            "cristals": 448
+            "cristals": 448,
+            "stackable": false
         }
     },
     {
@@ -128,7 +133,8 @@
         "etc": {
             "slot": 9,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -150,7 +156,8 @@
         "etc": {
             "slot": 12,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -172,7 +179,8 @@
         "etc": {
             "slot": 8,
             "rank": "s",
-            "cristals": 188
+            "cristals": 188,
+            "stackable": false
         }
     },
     {
@@ -194,7 +202,8 @@
         "etc": {
             "slot": 6,
             "rank": "s",
-            "cristals": 268
+            "cristals": 268,
+            "stackable": false
         }
     },
     {
@@ -216,7 +225,8 @@
         "etc": {
             "slot": 15,
             "rank": "s",
-            "cristals": 870
+            "cristals": 870,
+            "stackable": false
         }
     },
     {
@@ -238,7 +248,8 @@
         "etc": {
             "slot": 9,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -260,7 +271,8 @@
         "etc": {
             "slot": 12,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -282,7 +294,8 @@
         "etc": {
             "slot": 6,
             "rank": "s",
-            "cristals": 268
+            "cristals": 268,
+            "stackable": false
         }
     },
     {
@@ -304,7 +317,8 @@
         "etc": {
             "slot": 15,
             "rank": "s",
-            "cristals": 870
+            "cristals": 870,
+            "stackable": false
         }
     },
     {
@@ -326,7 +340,8 @@
         "etc": {
             "slot": 9,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -348,7 +363,8 @@
         "etc": {
             "slot": 12,
             "rank": "s",
-            "cristals": 179
+            "cristals": 179,
+            "stackable": false
         }
     },
     {
@@ -370,7 +386,8 @@
         "etc": {
             "slot": 6,
             "rank": "s",
-            "cristals": 268
+            "cristals": 268,
+            "stackable": false
         }
     },
     {
@@ -392,7 +409,8 @@
         "etc": {
             "slot": 1,
             "rank": "s",
-            "cristals": 185
+            "cristals": 185,
+            "stackable": false
         }
     },
     {
@@ -414,7 +432,8 @@
         "etc": {
             "slot": 4,
             "rank": "s",
-            "cristals": 123
+            "cristals": 123,
+            "stackable": false
         }
     },
     {
@@ -436,7 +455,8 @@
         "etc": {
             "slot": 3,
             "rank": "s",
-            "cristals": 247
+            "cristals": 247,
+            "stackable": false
         }
     },
     {
