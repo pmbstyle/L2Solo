@@ -62,7 +62,9 @@ use crate::wire_client::{
     decode_magic_skill_launched, decode_magic_skill_use, decode_npc_info_header,
     decode_party_member_position, decode_pet_info_summary, decode_pet_item_list,
     decode_purchase_list, decode_ride, decode_spawn_item, decode_status_update,
-    decode_system_message, decode_teleport_to_location, decode_user_info, decode_walk_and_run,
+    decode_stop_move_loc, decode_system_message, decode_teleport_to_location, decode_user_info,
+    decode_validate_location,
+    decode_walk_and_run,
     ex_sub_opcode, C4WireClient, SysMsgParam,
 };
 
@@ -1817,7 +1819,7 @@ fn check_d5_pet_evolution_baby_pets(
                     }
                 }
             }
-            if owner_max_hp > 1 && owner_hp_hurt * 100 < owner_max_hp * 72 {
+            if owner_max_hp > 1 && owner_hp_hurt * 100 < owner_max_hp * 65 {
                 break;
             }
         }
@@ -1899,25 +1901,27 @@ fn check_d5_pet_evolution_baby_pets(
 
         // Negative control (Baby Pet): parked Baby Buffalo > 650 units away must NOT heal injured owner.
         // Issuing Stay (0x11) cancels any auto-resume follow timer scheduled during the cast.
+        // Move west (-X) from Lundy: Gludio geodata 19_21 is flat open ground to -900 X,
+        // whereas +X hits a building wall at +160 X.
         let _ = c1.action_use(0x11, false, false);
         c1.pump(Duration::from_millis(250));
         let start_loc = c1.actor_loc();
-        c1.move_to(start_loc.0 + 750, start_loc.1, start_loc.2, start_loc.0, start_loc.1, start_loc.2)
+        let target_x = start_loc.0 - 750;
+        let seq_move = c1.next_seq();
+        c1.move_to(target_x, start_loc.1, start_loc.2, start_loc.0, start_loc.1, start_loc.2)
             .map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(8_500));
-        let end_loc = c1.actor_loc();
-        let seq_far = c1.next_seq();
-        c1.pump(Duration::from_millis(4_500));
-        let healed_far = c1.packets_from(seq_far).any(|p| {
-            p.opcode == Some(0x48)
-                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
-                    m.actor_id == baby_oid
-                        && (m.skill_id == BABY_HEAL_SKILL_ID || m.skill_id == BABY_GREATER_HEAL_SKILL_ID)
-                })
-        });
-        if healed_far {
-            let baby_pos = c1
-                .packets_from(0)
+        let move_echo = c1
+            .wait_packet(seq_move, timeout, |p| {
+                decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == c1_id)
+            })
+            .ok()
+            .and_then(|p| decode_move_to_location(&p.body))
+            .map(|(_, to, from)| (to, from));
+        let moved_dist = move_echo
+            .map(|(to, from)| dist_2d(from.0, from.1, to.0, to.1))
+            .unwrap_or(0.0);
+        let latest_baby_pos = |c: &C4WireClient| {
+            c.packets_from(0)
                 .filter_map(|p| {
                     if p.opcode == Some(0xb5) && p.body.len() >= 63 {
                         let rd = |o: usize| i32::from_le_bytes([p.body[o], p.body[o + 1], p.body[o + 2], p.body[o + 3]]);
@@ -1926,9 +1930,84 @@ fn check_d5_pet_evolution_baby_pets(
                         None
                     }
                 })
-                .last();
+                .last()
+        };
+        // Query authoritative server position via ValidatePosition (0x48) > 512u away
+        // (guaranteed non-mutating since !within_tol) so loaded debug hosts finish stepping
+        // hot_world movement before seq_far begins.
+        let probe_owner_pos = |c: &mut C4WireClient| -> Option<(i32, i32, i32)> {
+            let seq_p = c.next_seq();
+            c.validate_position(start_loc.0, start_loc.1 + 1000, start_loc.2, 0, 0).ok()?;
+            c.wait_packet(seq_p, timeout, |p| {
+                p.opcode == Some(0x61)
+                    && decode_validate_location(&p.body).is_ok_and(|vl| vl.object_id == c1_id)
+            })
+            .ok()
+            .and_then(|p| decode_validate_location(&p.body).ok())
+            .map(|vl| (vl.x, vl.y, vl.z))
+        };
+        let baby_pos_before_far = latest_baby_pos(&c1);
+        let mut final_owner_loc = start_loc;
+        let walk_deadline = Instant::now() + Duration::from_secs(45);
+        while Instant::now() < walk_deadline {
+            c1.pump(Duration::from_millis(500));
+            if let Some(pos) = probe_owner_pos(&mut c1) {
+                final_owner_loc = pos;
+                if baby_pos_before_far
+                    .is_some_and(|bp| dist_2d(pos.0, pos.1, bp.0, bp.1) >= 700.0)
+                {
+                    break;
+                }
+            }
+        }
+        let stopped_loc = c1
+            .packets_from(seq_move)
+            .filter_map(|p| {
+                decode_stop_move_loc(&p.body)
+                    .ok()
+                    .and_then(|(oid, x, y, z)| (oid == c1_id).then_some((x, y, z)))
+            })
+            .last();
+        let owner_baby_dist =
+            baby_pos_before_far.map(|bp| dist_2d(final_owner_loc.0, final_owner_loc.1, bp.0, bp.1));
+        if moved_dist < 700.0 || owner_baby_dist.is_none_or(|d| d < 700.0) {
             gaps.push(format!(
-                "baby_pet_healed_owner_beyond_600_range(start={start_loc:?},end={end_loc:?},baby={baby_pos:?})"
+                "baby_pet_far_setup_invalid(start={start_loc:?},echo={move_echo:?},auth_pos={final_owner_loc:?},stopped={stopped_loc:?},baby={baby_pos_before_far:?},dist={owner_baby_dist:?})"
+            ));
+        }
+        let seq_far = c1.next_seq();
+        // Wait 12s: at 25%/s heal chance below 80% HP, P(no heal if range check broke) = 0.75^12 ~= 3.2%.
+        c1.pump(Duration::from_millis(12_000));
+        let baby_moved_after_stay = c1.packets_from(seq_move).any(|p| {
+            decode_move_to_location(&p.body).is_some_and(|(oid, _, _)| oid == baby_oid)
+                || decode_move_to_pawn_src(&p.body).is_some_and(|(oid, _, _)| oid == baby_oid)
+        });
+        if baby_moved_after_stay {
+            gaps.push(format!(
+                "baby_pet_moved_after_stay(baby={:?},owner={final_owner_loc:?})",
+                latest_baby_pos(&c1)
+            ));
+        }
+        let owner_hp_after_far = latest_actor_hp(&c1, c1_id, 0)
+            .and_then(|v| i32::try_from(v).ok())
+            .unwrap_or(owner_hp_hurt);
+        if i64::from(owner_hp_after_far) * 100 >= i64::from(owner_max_hp) * 80 {
+            gaps.push(format!(
+                "baby_pet_far_control_vacuous_owner_healed_above_80pct(hp={owner_hp_after_far}/{owner_max_hp})"
+            ));
+        }
+        let healed_far = c1.packets_from(seq_far).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                    m.actor_id == baby_oid
+                        && (m.skill_id == BABY_HEAL_SKILL_ID || m.skill_id == BABY_GREATER_HEAL_SKILL_ID)
+                })
+        });
+        if healed_far {
+            let baby_pos = latest_baby_pos(&c1);
+            let owner_after = probe_owner_pos(&mut c1);
+            gaps.push(format!(
+                "baby_pet_healed_owner_beyond_600_range(start={start_loc:?},end={final_owner_loc:?},owner_after={owner_after:?},baby={baby_pos:?},dist={owner_baby_dist:?})"
             ));
         }
         let seq_recall_baby = c1.next_seq();
