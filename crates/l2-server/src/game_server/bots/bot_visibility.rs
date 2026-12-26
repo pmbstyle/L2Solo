@@ -453,8 +453,159 @@ fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
         )
 }
 
-fn starter_fallback_items(world: &LoadedWorldData, class_id: u32) -> Vec<ItemRecord> {
-    let specs = world.starter_items_for_class(class_id);
+/// Threshold (ms) separating core spammable attack skills from long-cooldown
+/// finishers (`Shadow Spark`/`Solar Spark` 30s, `Vortex` 60s, elemental combos 3600s).
+const BOT_CORE_SKILL_MAX_REUSE_MS: f64 = 20_000.0;
+
+/// Epic raid-boss jewels that must never be seeded onto newly generated bots.
+const EPIC_BOSS_JEWEL_IDS: &[u32] = &[6656, 6657, 6658, 6659, 6660, 6661, 6662];
+
+const BOT_HUNT_GEAR_JSON: &str = include_str!("../../../../../data/Bots/hunt/gear.json");
+
+#[derive(serde::Deserialize)]
+struct BotHuntGearFile {
+    classes: Vec<BotHuntGearClassRow>,
+}
+
+#[derive(serde::Deserialize)]
+struct BotHuntGearClassRow {
+    #[serde(rename = "classId")]
+    class_id: u32,
+    #[serde(rename = "weaponTiers")]
+    weapon_tiers: Vec<(String, Vec<u32>)>,
+    #[serde(rename = "armourTiers")]
+    armour_tiers: Vec<(String, Vec<u32>)>,
+}
+
+struct BotHuntGearTiers {
+    weapons: HashMap<String, Vec<u32>>,
+    armour: HashMap<String, Vec<u32>>,
+}
+
+fn bot_hunt_gear_table() -> &'static HashMap<u32, BotHuntGearTiers> {
+    static TABLE: std::sync::OnceLock<HashMap<u32, BotHuntGearTiers>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let parsed: BotHuntGearFile =
+            serde_json::from_str(BOT_HUNT_GEAR_JSON).expect("valid data/Bots/hunt/gear.json");
+        let mut by_class: HashMap<u32, BotHuntGearTiers> = HashMap::new();
+        for row in parsed.classes {
+            by_class
+                .entry(row.class_id)
+                .or_insert_with(|| BotHuntGearTiers {
+                    weapons: row.weapon_tiers.into_iter().collect(),
+                    armour: row.armour_tiers.into_iter().collect(),
+                });
+        }
+        by_class
+    })
+}
+
+/// Selects canonical C4 weapon + armor tier keys from `data/Bots/hunt/gear.json`
+/// for a seeded bot at `level >= 20`. Returns `None` for Lv 1–19 starters.
+fn grade_tier_keys_for_level(level: i32) -> Option<(&'static [&'static str], &'static [&'static str])> {
+    match level {
+        ..=19 => None,
+        20..=29 => Some((&["d-low", "d-top"], &["d-full", "d-body"])),
+        30..=39 => Some((&["d-top", "d-low"], &["d-full", "d-body"])),
+        40..=45 => Some((&["c-low", "c-top"], &["c-full", "c-body"])),
+        46..=51 => Some((&["c-top", "c-low"], &["c-full", "c-body"])),
+        52..=56 => Some((&["b-low", "b-top"], &["b-full", "b-body"])),
+        57..=60 => Some((&["b-top", "b-low"], &["b-full", "b-body"])),
+        61..=67 => Some((&["a-low", "a-top"], &["a-full", "a-body"])),
+        68..=75 => Some((&["a-top", "a-low"], &["a-full", "a-body"])),
+        76.. => Some((&["s-top", "s-low"], &["s-full", "s-body"])),
+    }
+}
+
+/// Returns canonical C4 starter or grade-appropriate equipment specs for a bot
+/// of `(class_id, level)`, validated against `world.item_wire` and `static_world`.
+/// Lv 1–19 bots keep starter items; Lv 20+ bots receive D/C/B/A/S-grade gear
+/// matching their class, falling back to starter items if the loaded dataset
+/// lacks full item definitions (e.g. minimal unit-test fixtures).
+pub(super) fn bot_grade_gear_specs(
+    world: &LoadedWorldData,
+    class_id: u32,
+    level: i32,
+) -> Vec<crate::data_loader::StarterItemSpec> {
+    let Some((weapon_keys, armour_keys)) = grade_tier_keys_for_level(level) else {
+        return world.starter_items_for_class(class_id).to_vec();
+    };
+    let table = bot_hunt_gear_table();
+    let tier = super::living_world::class_lineage(class_id)
+        .into_iter()
+        .rev()
+        .find_map(|cid| table.get(&cid));
+    let Some(tier) = tier else {
+        return world.starter_items_for_class(class_id).to_vec();
+    };
+
+    let pick_first_valid = |map: &HashMap<String, Vec<u32>>, keys: &[&str]| -> Vec<u32> {
+        for &key in keys {
+            if let Some(ids) = map.get(key) {
+                let valid: Vec<u32> = ids
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        !EPIC_BOSS_JEWEL_IDS.contains(id)
+                            && world.item_wire.contains_key(id)
+                            && world.static_world.get_item_meta(*id).is_some()
+                    })
+                    .collect();
+                if !valid.is_empty() {
+                    return valid;
+                }
+            }
+        }
+        Vec::new()
+    };
+
+    let weapon_ids = pick_first_valid(&tier.weapons, weapon_keys);
+    let armour_ids = pick_first_valid(&tier.armour, armour_keys);
+    let has_body = armour_ids.iter().any(|id| {
+        world
+            .item_wire
+            .get(id)
+            .is_some_and(|w| w.slot == 10 || w.slot == 15)
+    });
+    if weapon_ids.is_empty() || !has_body {
+        return world.starter_items_for_class(class_id).to_vec();
+    }
+
+    let has_two_handed = weapon_ids.iter().any(|id| {
+        world.item_wire.get(id).is_some_and(|w| w.slot == 14)
+            && world
+                .static_world
+                .get_item_meta(*id)
+                .is_some_and(|m| m.kind.starts_with("Weapon."))
+    });
+    let mut used_slots = std::collections::HashSet::new();
+    let mut specs = Vec::with_capacity(weapon_ids.len() + armour_ids.len());
+    for id in weapon_ids.into_iter().chain(armour_ids) {
+        let Some(wire) = world.item_wire.get(&id) else {
+            continue;
+        };
+        if has_two_handed && wire.slot == 8 {
+            continue;
+        }
+        if wire.slot != 0 && !used_slots.insert(wire.slot) {
+            continue;
+        }
+        specs.push(crate::data_loader::StarterItemSpec {
+            self_id: id,
+            name: wire.name.clone(),
+            amount: 1,
+            equipped: true,
+        });
+    }
+    if specs.is_empty() {
+        world.starter_items_for_class(class_id).to_vec()
+    } else {
+        specs
+    }
+}
+
+fn starter_fallback_items(world: &LoadedWorldData, class_id: u32, level: i32) -> Vec<ItemRecord> {
+    let specs = bot_grade_gear_specs(world, class_id, level);
     if specs.is_empty() {
         return Vec::new();
     }
@@ -580,17 +731,60 @@ fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecor
         clan_leader_id: 0,
         clan_join_expiry_time: 0,
         clan_create_expiry_time: 0,
-        items: starter_fallback_items(world, bot.class_id),
+        items: starter_fallback_items(world, bot.class_id, bot.level),
         passive_skills,
     }
 }
 
-/// Builds a bot combat skill from one known/eligible skill id and level.
+#[derive(Clone, Copy)]
+struct BotCombatSkillCandidate {
+    skill: BotCombatSkill,
+    single_target: bool,
+}
+
+fn is_mystic_class(class_id: u32) -> bool {
+    matches!(
+        super::living_world::class_lineage(class_id).first().copied(),
+        Some(10 | 25 | 38 | 49)
+    )
+}
+
+fn bot_skill_rank(
+    cand: BotCombatSkillCandidate,
+    is_mystic: bool,
+    p_level: i32,
+) -> (bool, bool, bool, bool, i64, i64, i32, i32) {
+    let skill = cand.skill;
+    let core_cd = skill.base_reuse < BOT_CORE_SKILL_MAX_REUSE_MS;
+    let role_match = skill.magic == is_mystic;
+    let ranged_core = !skill.magic || skill.range >= 400.0;
+    let cycle_s = skill.base_reuse.max(skill.base_hit_time).max(1_000.0) / 1_000.0;
+    let dps_milli = ((skill.power / cycle_s) * 1_000.0).round() as i64;
+    // Within core spammable skills (<20s reuse), rank by power first so higher-tier
+    // class nukes (e.g. Necromancer Vampiric Claw pwr 72..108, magic_level 52..74)
+    // beat outdated 1st-prof nukes (Blaze pwr 44, magic_level 35), while equal-power
+    // nukes (Hurricane 6s vs Vampiric Claw 12s) break ties by sustainable DPS.
+    (
+        core_cd,
+        role_match,
+        ranged_core,
+        cand.single_target,
+        skill.power.round() as i64,
+        dps_milli,
+        p_level,
+        skill.level,
+    )
+}
+
+/// Builds an unconditional primary PvE bot combat skill from one known/eligible
+/// skill id and level, enforcing C4 target-race, seed, reagent, charge, and
+/// weapon/shield compatibility gates.
 fn offensive_skill_from(
     world: &LoadedWorldData,
     self_id: i32,
     level: i32,
-) -> Option<BotCombatSkill> {
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
+) -> Option<BotCombatSkillCandidate> {
     let skill_id = u32::try_from(self_id).ok()?;
     let def = world.skill_def(skill_id)?;
     if def.passive {
@@ -606,53 +800,115 @@ fn offensive_skill_from(
         def.spell,
         f64::from(def.distance),
     );
-    if semantic.target != "enemy"
+    if semantic.not_used_in_c4
+        || semantic.target != "enemy"
         || !matches!(
             semantic.skill_type.as_str(),
-            "damage" | "damageEffect" | "deathLink" | "fatal"
+            "damage" | "damageEffect" | "drain" | "fatal"
         )
     {
         return None;
     }
+    // Exclude target-race-restricted skills (e.g. Disrupt Undead 1031, Might of
+    // Heaven 1028, Holy Strike 49) from unconditional PvE primary attack.
+    if semantic.undead_only {
+        return None;
+    }
+    // Exclude elemental-seed combos (1288..=1294) and special conditional skills
+    // (HP%-gated, siege/clan-leader/night-gated).
+    if semantic.condition.is_some_and(|c| {
+        !c.elemental_seeds.is_empty()
+            || c.actor_hp_percent_at_most.is_some()
+            || c.clan_leader == Some(true)
+            || c.siege_attacker == Some(true)
+            || c.night == Some(true)
+    }) {
+        return None;
+    }
+    // Exclude reagent/item-consuming skills (e.g. Death Spike 1148 requiring
+    // Cursed Bone 2508) when bots do not carry/consume reagents in hot PvE.
+    if level_def.item_id > 0 || semantic.item_consume_id.is_some_and(|id| id > 0.0) {
+        return None;
+    }
+    // Exclude charge-spending skills that require pre-built sonic/force charges.
+    if semantic
+        .requires
+        .is_some_and(|r| r.charges.is_some_and(|c| c > 0))
+    {
+        return None;
+    }
     let magic = semantic.is_magic.unwrap_or(def.spell);
+    let range = semantic
+        .cast_range
+        .unwrap_or(f64::from(def.distance))
+        .max(0.0);
+    if matches!(semantic.source_target.as_deref(), Some("aura")) || range <= 0.0 {
+        return None;
+    }
+    if !magic {
+        if let (Some(req), Some(gear)) = (semantic.requires.as_ref(), gear) {
+            if let Some(mask) = req.weapons_allowed
+                && mask != 0
+                && (mask & gear.weapon_mask) == 0
+            {
+                return None;
+            }
+            if !req.weapon_kinds.is_empty()
+                && !req
+                    .weapon_kinds
+                    .iter()
+                    .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind))
+            {
+                return None;
+            }
+            if (req.shield == Some(true) || req.item_kind == Some("shield")) && !gear.has_shield {
+                return None;
+            }
+        }
+    }
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
     let base_reuse = semantic
         .reuse_time
         .or_else(|| level_def.reuse.map(f64::from))
         .unwrap_or(f64::from(def.reuse));
     let mp_cost = calc_skill_mp_cost(semantic.mp_consume.unwrap_or(level_def.mp), 1.0, 1.0);
-    let range = semantic
-        .cast_range
-        .unwrap_or(f64::from(def.distance))
-        .max(0.0);
-    Some(BotCombatSkill {
-        skill_id,
-        level: level_def.level,
-        magic,
-        trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
-        power: semantic.power.unwrap_or(level_def.power),
-        magic_level: semantic.magic_level.unwrap_or(0.0),
-        level_depend: semantic.level_depend.unwrap_or(0.0),
-        rolls_magic: rolls_magic_level(&semantic, magic),
-        base_hit_time,
-        static_hit_time: semantic.static_hit_time,
-        base_reuse,
-        static_reuse: semantic.static_reuse,
-        mp_cost,
-        range,
+    let single_target = !matches!(
+        semantic.source_target.as_deref(),
+        Some("area" | "aura" | "fan")
+    );
+    Some(BotCombatSkillCandidate {
+        skill: BotCombatSkill {
+            skill_id,
+            level: level_def.level,
+            magic,
+            trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
+            power: semantic.power.unwrap_or(level_def.power),
+            magic_level: semantic.magic_level.unwrap_or(0.0),
+            level_depend: semantic.level_depend.unwrap_or(0.0),
+            rolls_magic: rolls_magic_level(&semantic, magic),
+            base_hit_time,
+            static_hit_time: semantic.static_hit_time,
+            base_reuse,
+            static_reuse: semantic.static_reuse,
+            mp_cost,
+            range,
+        },
+        single_target,
     })
 }
 
-/// Derives the best class-tree offensive skill across the bot's full C4 class
-/// lineage up to the bot's level. Prefers magic attacks for mages and higher
-/// `(p_level, power, level)` so promoted bots upgrade beyond Lv 1 nukes.
+/// Derives the best unconditional PvE class-tree offensive skill across the
+/// bot's full C4 class lineage up to `level`, preferring spammable core nukes
+/// (`base_reuse < 20_000 ms`) ranked by sustainable DPS over long-cooldown finishers.
 fn class_offensive_skill(
     world: &LoadedWorldData,
     class_id: u32,
     level: i32,
-) -> Option<BotCombatSkill> {
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
+) -> Option<BotCombatSkillCandidate> {
     let cap_level = level.max(1);
-    let mut best: Option<(i32, BotCombatSkill)> = None;
+    let is_mystic = is_mystic_class(class_id);
+    let mut best: Option<(i32, BotCombatSkillCandidate)> = None;
     for cid in super::living_world::class_lineage(class_id) {
         let Some(entries) = world.skill_trees.get(&cid) else {
             continue;
@@ -666,44 +922,53 @@ fn class_offensive_skill(
             else {
                 continue;
             };
-            let Some(skill) = offensive_skill_from(world, entry.self_id as i32, tree_level.level)
+            let Some(cand) =
+                offensive_skill_from(world, entry.self_id as i32, tree_level.level, gear)
             else {
                 continue;
             };
-            let rank = (skill.magic, tree_level.p_level, skill.power.round() as i64, skill.level);
-            let better = best.as_ref().is_none_or(|(cur_p, current)| {
-                rank > (current.magic, *cur_p, current.power.round() as i64, current.level)
+            if !is_mystic && cand.skill.magic {
+                continue;
+            }
+            let rank = bot_skill_rank(cand, is_mystic, tree_level.p_level);
+            let better = best.as_ref().is_none_or(|&(cur_p, current)| {
+                rank > bot_skill_rank(current, is_mystic, cur_p)
             });
             if better {
-                best = Some((tree_level.p_level, skill));
+                best = Some((tree_level.p_level, cand));
             }
         }
     }
-    best.map(|(_, skill)| skill)
+    best.map(|(_, cand)| cand)
 }
 
 fn pick_bot_combat_skill(
     world: &LoadedWorldData,
     skills: &[(i32, i32, bool)],
     bot: &BotState,
+    gear: Option<&super::super::skill_requirements::GearRequirementContext>,
 ) -> Option<BotCombatSkill> {
-    let mut best = class_offensive_skill(world, bot.class_id, bot.level);
+    let is_mystic = is_mystic_class(bot.class_id);
+    let mut best = class_offensive_skill(world, bot.class_id, bot.level, gear);
     for &(self_id, level, passive) in skills {
         if passive {
             continue;
         }
-        let Some(skill) = offensive_skill_from(world, self_id, level) else {
+        let Some(cand) = offensive_skill_from(world, self_id, level, gear) else {
             continue;
         };
-        let better = best.as_ref().is_none_or(|current| {
-            (skill.magic, skill.power.round() as i64, skill.level)
-                > (current.magic, current.power.round() as i64, current.level)
-        });
+        if !is_mystic && cand.skill.magic {
+            continue;
+        }
+        let rank = bot_skill_rank(cand, is_mystic, bot.level);
+        let better = best
+            .as_ref()
+            .is_none_or(|&current| rank > bot_skill_rank(current, is_mystic, bot.level));
         if better {
-            best = Some(skill);
+            best = Some(cand);
         }
     }
-    best
+    best.map(|cand| cand.skill)
 }
 
 fn build_bot_view_from(
@@ -738,17 +1003,18 @@ fn build_bot_view_from(
         ch.clan_ally_crest_id = 0;
         ch.clan_leader_id = 0;
     }
-    // Native-created bots without persisted equipment fall back to the class
-    // starter display gear so the client still renders a real C4 character.
+    // Native-created bots without persisted equipment fall back to starter gear
+    // (Lv 1–19) or canonical C4 grade gear (Lv 20+) so the client renders a real character.
     if !ch.items.iter().any(|it| it.equipped) {
-        ch.items = starter_fallback_items(world, bot.class_id);
+        ch.items = starter_fallback_items(world, bot.class_id, bot.level);
     }
     let (_, mut view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
     view.private_store_type = 0;
     view.seated = false;
     view.abnormal_mask = 0;
     let weapon_grade_flag = super::super::shots::actor_weapon_grade_flag(world, &view);
-    let skill = pick_bot_combat_skill(world, skills, bot);
+    let gear = super::super::skill_requirements::GearRequirementContext::from_actor(world, &view);
+    let skill = pick_bot_combat_skill(world, skills, bot, Some(&gear));
     BotActorView {
         view,
         weapon_grade_flag,
@@ -7958,6 +8224,195 @@ pub(in crate::game_server) mod tests {
             aegis_flags & l2_hot_combat_core::HITFLAG_SHLD,
             0,
             "Aegis 360-degree shield angle must block bot attacking from behind"
+        );
+    }
+
+    #[test]
+    fn all_89_classes_offensive_skill_selection_obeys_c4_rules() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("data");
+        let world = LoadedWorldData::load_from_dir(&data_dir)
+            .expect("load real C4 world data for 89-class audit");
+
+        let mut all_classes: Vec<u32> = (0..=57).chain(88..=118).collect();
+        all_classes.sort_unstable();
+        assert_eq!(all_classes.len(), 89, "C4 must cover all 89 player classes");
+
+        let levels = [1, 10, 20, 30, 39, 40, 52, 60, 70, 76, 78];
+        let undead_only_ids: &[u32] = &[49, 1028, 1031];
+        let seed_combo_ids: &[u32] = &[1288, 1289, 1290, 1291, 1292, 1293, 1294];
+
+        let mut checked_pairs = 0usize;
+        for &cid in &all_classes {
+            for &level in &levels {
+                let mut bot = make_test_bot(&world, cid, 0, 0, 0);
+                bot.level = level;
+                let view = build_bot_view_no_store(&bot, &world);
+                let gear = super::super::super::skill_requirements::GearRequirementContext::from_actor(
+                    &world,
+                    &view.view,
+                );
+                checked_pairs += 1;
+
+                if let Some(skill) = view.skill {
+                    assert!(
+                        !undead_only_ids.contains(&skill.skill_id),
+                        "class {cid} Lv {level} picked undead-only skill {}",
+                        skill.skill_id
+                    );
+                    assert!(
+                        !seed_combo_ids.contains(&skill.skill_id),
+                        "class {cid} Lv {level} picked elemental-seed combo skill {}",
+                        skill.skill_id
+                    );
+                    assert_ne!(
+                        skill.skill_id, 1148,
+                        "class {cid} Lv {level} picked item-consuming Death Spike (1148)"
+                    );
+                    assert!(
+                        skill.base_reuse < 3_600_000.0,
+                        "class {cid} Lv {level} picked 1-hour-reuse skill {} (reuse={})",
+                        skill.skill_id,
+                        skill.base_reuse
+                    );
+
+                    let def = world.skill_def(skill.skill_id).expect("skill def");
+                    let lv_def = def.resolve_level_def(skill.level).expect("level def");
+                    assert_eq!(
+                        lv_def.item_id, 0,
+                        "class {cid} Lv {level} picked item-consuming skill {} (item_id={})",
+                        skill.skill_id, lv_def.item_id
+                    );
+                    let semantic = resolve_rule(
+                        skill.skill_id as i32,
+                        lv_def.level,
+                        &def.name,
+                        lv_def.power,
+                        f64::from(def.buff),
+                        def.spell,
+                        f64::from(def.distance),
+                    );
+                    assert!(
+                        !semantic.undead_only,
+                        "class {cid} Lv {level} picked undead_only skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    assert!(
+                        semantic
+                            .condition
+                            .is_none_or(|c| c.elemental_seeds.is_empty()),
+                        "class {cid} Lv {level} picked seed-requiring skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    assert!(
+                        semantic.item_consume_id.is_none_or(|id| id <= 0.0),
+                        "class {cid} Lv {level} picked item_consume skill {} ({})",
+                        skill.skill_id, def.name
+                    );
+                    if !skill.magic {
+                        if let Some(req) = semantic.requires.as_ref() {
+                            if let Some(mask) = req.weapons_allowed
+                                && mask != 0
+                            {
+                                assert_ne!(
+                                    mask & gear.weapon_mask,
+                                    0,
+                                    "class {cid} Lv {level} picked weapon-mismatched skill {} ({}) for weapon_kind={} mask={}",
+                                    skill.skill_id,
+                                    def.name,
+                                    gear.weapon_kind,
+                                    gear.weapon_mask
+                                );
+                            }
+                            if !req.weapon_kinds.is_empty() {
+                                assert!(
+                                    req.weapon_kinds
+                                        .iter()
+                                        .any(|wk| wk.eq_ignore_ascii_case(&gear.weapon_kind)),
+                                    "class {cid} Lv {level} picked weapon_kinds-mismatched skill {} ({}) for weapon_kind={}",
+                                    skill.skill_id,
+                                    def.name,
+                                    gear.weapon_kind
+                                );
+                            }
+                            if req.shield == Some(true) || req.item_kind == Some("shield") {
+                                assert!(
+                                    gear.has_shield,
+                                    "class {cid} Lv {level} picked shield skill {} ({}) without shield",
+                                    skill.skill_id, def.name
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(checked_pairs, 89 * levels.len());
+
+        // Exact C4 core spam nuke checks for key mage & healer classes.
+        let picked_id = |cid: u32, level: i32| -> u32 {
+            let mut bot = make_test_bot(&world, cid, 0, 0, 0);
+            bot.level = level;
+            build_bot_view_no_store(&bot, &world)
+                .skill
+                .unwrap_or_else(|| panic!("expected offensive skill for class {cid} Lv {level}"))
+                .skill_id
+        };
+        assert_eq!(picked_id(39, 39), 1178, "Dark Wizard Lv39 -> Twister (1178)");
+        assert_eq!(picked_id(26, 39), 1175, "Elven Wizard Lv39 -> Aqua Swirl (1175)");
+        assert_eq!(picked_id(11, 39), 1220, "Human Wizard Lv39 -> Blaze (1220)");
+        assert_eq!(picked_id(15, 39), 1177, "Cleric Lv39 -> Wind Strike (1177)");
+        assert_eq!(picked_id(29, 39), 1177, "Elven Oracle Lv39 -> Wind Strike (1177)");
+        assert_eq!(picked_id(42, 39), 1177, "Shillien Oracle Lv39 -> Wind Strike (1177)");
+        for lv in [52, 60, 70, 76, 78] {
+            assert_eq!(picked_id(40, lv), 1239, "Spellhowler Lv{lv} -> Hurricane (1239)");
+            assert_eq!(picked_id(27, lv), 1235, "Spellsinger Lv{lv} -> Hydro Blast (1235)");
+            assert_eq!(picked_id(12, lv), 1230, "Sorcerer Lv{lv} -> Prominence (1230)");
+            assert_eq!(picked_id(13, lv), 1234, "Necromancer Lv{lv} -> Vampiric Claw (1234)");
+            assert_eq!(picked_id(16, lv), 1177, "Bishop Lv{lv} -> Wind Strike (1177)");
+            assert_eq!(picked_id(30, lv), 1177, "Elven Elder Lv{lv} -> Wind Strike (1177)");
+            assert_eq!(picked_id(43, lv), 1177, "Shillien Elder Lv{lv} -> Wind Strike (1177)");
+        }
+        // 3rd-prof archmages/mystic muses/storm screamers must NOT pick 60s Vortex or 1h combos.
+        assert_eq!(picked_id(94, 78), 1230, "Archmage Lv78 -> Prominence (1230)");
+        assert_eq!(picked_id(103, 78), 1235, "Mystic Muse Lv78 -> Hydro Blast (1235)");
+        assert_eq!(picked_id(110, 78), 1239, "Storm Screamer Lv78 -> Hurricane (1239)");
+
+        // Positive control: persisted DB illegal/long-CD skills must be rejected/outranked.
+        let mut dw = make_test_bot(&world, 39, 0, 0, 0);
+        dw.level = 39;
+        let dw_view = build_bot_view_from(
+            &dw,
+            &world,
+            None,
+            &[(1031, 8, false), (1266, 3, false), (1288, 1, false), (1148, 13, false)],
+        );
+        assert_eq!(
+            dw_view.skill.map(|s| s.skill_id),
+            Some(1178),
+            "persisted undead/long-CD/seed/reagent skills must not override Twister"
+        );
+
+        // Positive control: weapon mismatch rejects Stun Attack (100, blunt-only) when holding a Sword.
+        let sword_gear = super::super::super::skill_requirements::GearRequirementContext {
+            weapon_mask: l2_skills_core::weapon_mask::compute_weapon_mask("Weapon.Sword", Some(7), false),
+            weapon_kind: "Weapon.Sword".to_string(),
+            has_shield: false,
+        };
+        let blunt_gear = super::super::super::skill_requirements::GearRequirementContext {
+            weapon_mask: l2_skills_core::weapon_mask::compute_weapon_mask("Weapon.Blunt", Some(7), false),
+            weapon_kind: "Weapon.Blunt".to_string(),
+            has_shield: false,
+        };
+        assert!(
+            offensive_skill_from(&world, 100, 15, Some(&sword_gear)).is_none(),
+            "Stun Attack (100) must be rejected when holding a Sword"
+        );
+        assert!(
+            offensive_skill_from(&world, 100, 15, Some(&blunt_gear)).is_some(),
+            "Stun Attack (100) must be allowed when holding a Blunt"
         );
     }
 }

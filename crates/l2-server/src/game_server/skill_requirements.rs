@@ -20,13 +20,18 @@ pub(super) const CHARGE_EXPIRY_MS: u64 = CORE_CHARGE_EXPIRY_MS;
 
 /// Gear terms of `SkillRequirements.weaponMaskFor` / `ToggleSkills.matchesRequirements`.
 #[derive(Clone, Debug)]
-pub(super) struct GearRequirementContext {
+pub(in crate::game_server) struct GearRequirementContext {
     pub weapon_mask: i32,
+    #[cfg_attr(not(feature = "bots"), allow(dead_code))]
+    pub weapon_kind: String,
     pub has_shield: bool,
 }
 
 impl GearRequirementContext {
-    pub(super) fn from_actor(world_data: &LoadedWorldData, actor: &PlayerActorView) -> Self {
+    pub(in crate::game_server) fn from_actor(
+        world_data: &LoadedWorldData,
+        actor: &PlayerActorView,
+    ) -> Self {
         let item_kind = |slot: usize| -> &str {
             let self_id = actor.paperdoll[slot].self_id;
             if self_id <= 0 {
@@ -55,6 +60,7 @@ impl GearRequirementContext {
         }
         Self {
             weapon_mask: compute_weapon_mask(weapon_kind, weapon_slot, has_shield),
+            weapon_kind: l2_skills_core::weapon_mask::weapon_type(weapon_kind, weapon_slot),
             has_shield,
         }
     }
@@ -686,6 +692,7 @@ mod tests {
         });
         let bow_gear = GearRequirementContext {
             weapon_mask: 32,
+            weapon_kind: "Weapon.Bow".to_string(),
             has_shield: false,
         };
         // Regression: missing reagent must be rejected BEFORE charges/weapon/shield.
@@ -708,6 +715,7 @@ mod tests {
         );
         let sword_no_shield = GearRequirementContext {
             weapon_mask: 4,
+            weapon_kind: "Weapon.Sword".to_string(),
             has_shield: false,
         };
         assert_eq!(
@@ -717,6 +725,7 @@ mod tests {
         );
         let sword_shield = GearRequirementContext {
             weapon_mask: 4,
+            weapon_kind: "Weapon.Sword".to_string(),
             has_shield: true,
         };
         assert_eq!(

@@ -42,8 +42,9 @@ use crate::persistence::WorldStore;
 
 use super::*;
 
-/// Mobius/JS C4 interaction distance for talking to non-attackable NPCs (`AttackRange.TALK_RANGE`).
-pub(super) const TALK_RANGE: f64 = 36.0;
+/// Canonical C4 interaction distance for talking to non-attackable NPCs
+/// (`l2_hot_combat_core::TALK_RANGE = 150.0`, covering shop/warehouse counters).
+pub(super) const TALK_RANGE: f64 = l2_hot_combat_core::TALK_RANGE;
 
 /// Maximum UTF-16 character length accepted for an `NpcHtml` packet (`Response/index.js`).
 pub(super) const MAX_NPC_HTML_CHARS: usize = 8192;
@@ -1647,7 +1648,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .char_id as u32;
-        // Move player 200 units away from Lector (outside TALK_RANGE=36 + radii).
+        // Move player 200 units away from Lector (outside TALK_RANGE=150 + radii).
         let _ = state
             .hot_world
             .set_position(player_id, -86185.0, 243267.0, -3717.0);
@@ -1685,6 +1686,134 @@ mod tests {
             }
         }
         assert!(saw_html, "expected NpcHtml after walking into TALK_RANGE");
+    }
+
+    #[test]
+    fn dion_counter_merchants_sabrin_and_casey_open_dialog_across_counter() {
+        let (_temp, runtime, conn_id, _lector_id) = test_runtime_with_real_data();
+        let mut state = runtime.state.lock().unwrap();
+        let player_id = state
+            .sessions
+            .get(&conn_id)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .char_id as u32;
+
+        let spawn_merchant =
+            |state: &mut WorldState, self_id: u32, x: i32, y: i32, z: i32| -> u32 {
+                let tmpl = Arc::clone(
+                    runtime
+                        .world_data
+                        .npc_templates
+                        .get(&self_id)
+                        .unwrap_or_else(|| panic!("expected NPC template {self_id}")),
+                );
+                let oid = state.npc_world.allocate_id();
+                let _ = state.hot_world.upsert_entity(EntitySpec {
+                    entity_id: oid,
+                    flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                    hp: tmpl.max_hp as f32,
+                    max_hp: tmpl.max_hp as f32,
+                    mp: tmpl.max_mp as f32,
+                    max_mp: tmpl.max_mp as f32,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 1.0,
+                    mp_regen: 1.0,
+                    cp_regen: 0.0,
+                    x: x as f32,
+                    y: y as f32,
+                    z: z as f32,
+                    move_speed: 80.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                });
+                state.aoi_grid.upsert(oid, f64::from(x), f64::from(y));
+                state.npc_world.npcs.insert(
+                    oid,
+                    NpcInstance {
+                        id: oid,
+                        template: tmpl,
+                        blueprint: None,
+                        head: 6000,
+                        dead: false,
+                        state_run: false,
+                        show_summon_animation: false,
+                        state_attack: false,
+                        combat: None,
+                        spoil: None,
+                        sown: None,
+                        home_x: x,
+                        home_y: y,
+                        home_z: z,
+                    },
+                );
+                oid
+            };
+        let sabrin_id = spawn_merchant(&mut state, 7060, 17999, 144484, -3046);
+        let casey_id = spawn_merchant(&mut state, 7061, 17948, 144560, -3046);
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.known_npcs.insert(sabrin_id);
+            sess.known_npcs.insert(casey_id);
+        }
+
+        // Exact Dion shop counter-front positions (~68u from Sabrin, ~72u from Casey).
+        for (npc_id, expected_name, pos) in [
+            (sabrin_id, "Sabrin", (18036.0f32, 144427.0f32, -3048.0f32)),
+            (casey_id, "Casey", (18008.0f32, 144600.0f32, -3048.0f32)),
+        ] {
+            let _ = state.hot_world.set_position(player_id, pos.0, pos.1, pos.2);
+            {
+                let sess = state.sessions.get_mut(&conn_id).unwrap();
+                sess.target_id = None;
+                sess.active_npc_talk = None;
+                sess.player_approach = None;
+            }
+            let mut out1 = Vec::new();
+            runtime.on_action(&mut state, conn_id, npc_id as i32, &mut out1);
+            let mut out2 = Vec::new();
+            runtime.on_action(&mut state, conn_id, npc_id as i32, &mut out2);
+            let pkts2 = extract_packets(&out2);
+            assert_eq!(
+                pkts2.iter().map(|p| p[0]).collect::<Vec<_>>(),
+                vec![0x0f, 0x25],
+                "{expected_name} must open NpcHtml immediately across the Dion shop counter"
+            );
+            let (_, html) = decode_npc_html(&pkts2[0]);
+            assert!(
+                html.contains(expected_name),
+                "expected {expected_name} in dialog HTML, got: {html}"
+            );
+        }
+
+        // Positive control: standing 220u away from Sabrin (beyond TALK_RANGE=150 + radii)
+        // must NOT open HTML immediately and must initiate approach instead.
+        let sabrin_snap = state.hot_world.get_entity(sabrin_id).unwrap();
+        let _ = state.hot_world.set_position(
+            player_id,
+            sabrin_snap.x + 220.0,
+            sabrin_snap.y,
+            sabrin_snap.z,
+        );
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.target_id = None;
+            sess.active_npc_talk = None;
+            sess.player_approach = None;
+        }
+        let mut far1 = Vec::new();
+        runtime.on_action(&mut state, conn_id, sabrin_id as i32, &mut far1);
+        let mut far2 = Vec::new();
+        runtime.on_action(&mut state, conn_id, sabrin_id as i32, &mut far2);
+        let far_pkts = extract_packets(&far2);
+        assert!(
+            !far_pkts.iter().any(|p| p[0] == 0x0f),
+            "must not open NpcHtml from 220u away before approaching"
+        );
     }
 
     #[test]
@@ -1784,5 +1913,354 @@ mod tests {
             assert_eq!(BypassCommand::parse(bad), None, "unexpected match for {bad:?}");
             assert!(lookup_bypass(bad).is_none(), "unexpected handler for {bad:?}");
         }
+    }
+
+    fn is_town_service_npc_template(tmpl: &crate::data_loader::NpcTemplate) -> bool {
+        if tmpl.is_attackable() || tmpl.raid_boss {
+            return false;
+        }
+        if matches!(
+            tmpl.kind.as_str(),
+            "Monster"
+                | "Boss"
+                | "RaidBoss"
+                | "GrandBoss"
+                | "Minion"
+                | "Guard"
+                | "Pet"
+                | "Summon"
+                | "SiegeSummon"
+                | "TownPet"
+                | "Thing"
+                | "Doormen"
+                | "Chest"
+        ) {
+            return false;
+        }
+        let tl = tmpl.title.to_ascii_lowercase();
+        let kl = tmpl.kind.to_ascii_lowercase();
+        matches!(
+            kl.as_str(),
+            "merchant"
+                | "warehousekeeper"
+                | "warehouse"
+                | "blacksmith"
+                | "teleporter"
+                | "trainer"
+                | "villagemaster"
+                | "symbolmaker"
+                | "manormanager"
+                | "olympiadmanager"
+                | "fisherman"
+                | "petmanager"
+                | "sevensignspriest"
+        ) || tl.contains("trader")
+            || tl.contains("grocer")
+            || tl.contains("merchant")
+            || tl.contains("seller")
+            || tl.contains("peddler")
+            || tl.contains("warehouse")
+            || tl.contains("freightman")
+            || tl.contains("blacksmith")
+            || tl.contains("gatekeeper")
+            || tl.contains("teleporter")
+            || tl.contains("master")
+            || tl.contains("magister")
+            || tl.contains("priest")
+            || tl.contains("prefect")
+            || tl.contains("seer")
+            || tl.contains("head blacksmith")
+            || tl.contains("symbol maker")
+            || tl.contains("manor manager")
+            || tl.contains("olympiad")
+            || tl.contains("pet manager")
+            || tl.contains("fishing")
+            || tl.contains("adventurer")
+            || tl.contains("newbie guide")
+            || tl.contains("auction")
+            || tl.contains("harbor")
+            || tl.contains("wharf")
+            || tl.contains("spellbook")
+            || tl.contains("blueprint")
+            || tl.contains("mineral")
+            || tl.contains("magic")
+            || tl.contains("armor")
+            || tl.contains("weapon")
+            || tl.contains("accessory")
+            || tl.contains("guild")
+    }
+
+    #[test]
+    fn exhaustive_town_service_npc_counter_reachability_in_real_geodata() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let geo_dir = data_dir.join("Geodata");
+        assert!(
+            geo_dir.is_dir(),
+            "expected real .l2j geodata directory at {}",
+            geo_dir.display()
+        );
+        let world_data =
+            LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
+        let mut geo = geodata::NativeGeodata::new(geo_dir);
+
+        let player_radius = 8.0f64;
+        let old_talk_range = 36.0f64;
+        let mut seen = HashSet::new();
+        let mut scanned = 0usize;
+        let mut behind_counter_count = 0usize;
+        let mut failed_old_36_count = 0usize;
+        let mut sabrin_dist = None;
+        let mut casey_dist = None;
+        let mut max_passing_dist = 0.0f64;
+        let mut max_passing_label = String::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut towns_covered = HashSet::new();
+
+        // Reference coordinates for all 14+ C4 towns & starter villages.
+        const TOWN_CENTERS: &[(&str, f64, f64)] = &[
+            ("Talking Island", -84141.0, 244623.0),
+            ("Elven Village", 46934.0, 51467.0),
+            ("Dark Elven Village", 9745.0, 15606.0),
+            ("Orc Village", -44836.0, -112524.0),
+            ("Dwarven Village", 115113.0, -178212.0),
+            ("Gludin", -80826.0, 149775.0),
+            ("Gludio", -12672.0, 122776.0),
+            ("Dion", 15670.0, 142983.0),
+            ("Giran", 83400.0, 147943.0),
+            ("Heine", 111409.0, 219364.0),
+            ("Oren", 82956.0, 53162.0),
+            ("Hunters Village", 117110.0, 76883.0),
+            ("Aden", 147450.0, 26741.0),
+            ("Goddard", 147928.0, -55273.0),
+            ("Rune", 43799.0, -47727.0),
+        ];
+
+        let all_areas = world_data
+            .npc_spawns
+            .iter()
+            .chain(world_data.seven_signs_npcs.iter())
+            .chain(world_data.manor_npcs.iter());
+
+        for area in all_areas {
+            for sp in &area.spawns {
+                let Some(tmpl) = world_data.npc_templates.get(&sp.self_id) else {
+                    continue;
+                };
+                if !is_town_service_npc_template(tmpl) {
+                    continue;
+                }
+                for coord in &sp.coords {
+                    let nx = coord.loc_x;
+                    let ny = coord.loc_y;
+                    let nz = coord.loc_z;
+                    if !world_data
+                        .zones
+                        .is_in_peace_zone(f64::from(nx), f64::from(ny), Some(nz))
+                    {
+                        continue;
+                    }
+                    if !seen.insert((sp.self_id, nx, ny, nz)) {
+                        continue;
+                    }
+                    if !geo.has_region_for(nx, ny) {
+                        continue;
+                    }
+                    scanned += 1;
+                    for &(tname, tx, ty) in TOWN_CENTERS {
+                        if l2_hot_combat_core::distance_2d(f64::from(nx), f64::from(ny), tx, ty)
+                            <= 8_000.0
+                        {
+                            towns_covered.insert(tname);
+                        }
+                    }
+                    let eff_range = l2_hot_combat_core::effective_range(
+                        player_radius,
+                        tmpl.radius,
+                        TALK_RANGE,
+                    );
+                    let old_eff_range = l2_hot_combat_core::effective_range(
+                        player_radius,
+                        tmpl.radius,
+                        old_talk_range,
+                    );
+
+                    // Find the nearest genuinely player-reachable walkable floor tile by
+                    // walking from exterior walkable ring anchors (160..380u out on open
+                    // floor) toward the NPC — never teleporting behind closed counters.
+                    let mut best_dist = f64::INFINITY;
+                    let mut exterior_anchors: Vec<(i32, i32, i32)> = Vec::new();
+                    'rings: for &ring_r in &[160.0f64, 220.0, 300.0, 380.0] {
+                        for k in 0..24 {
+                            let angle = (k as f64) * (std::f64::consts::TAU / 24.0);
+                            let ex = nx + (ring_r * angle.cos()).round() as i32;
+                            let ey = ny + (ring_r * angle.sin()).round() as i32;
+                            if !geo.is_walkable_stand_point_with_z_diff(ex, ey, nz, 128) {
+                                continue;
+                            }
+                            let Some(ez) = geo.floor_z(ex, ey, nz) else {
+                                continue;
+                            };
+                            if ez.abs_diff(nz) > 128 {
+                                continue;
+                            }
+                            if exterior_anchors.len() < 16 && ring_r >= 220.0 {
+                                exterior_anchors.push((ex, ey, ez));
+                            }
+                            let (reached, stop) =
+                                geo.walk_straight_end((ex, ey, ez), (nx, ny, nz));
+                            let d = if reached {
+                                0.0
+                            } else if stop.2.abs_diff(nz) <= 128 {
+                                l2_hot_combat_core::distance_2d(
+                                    f64::from(stop.0),
+                                    f64::from(stop.1),
+                                    f64::from(nx),
+                                    f64::from(ny),
+                                )
+                            } else {
+                                f64::INFINITY
+                            };
+                            if d < best_dist {
+                                best_dist = d;
+                            }
+                            if best_dist <= 16.0 {
+                                break 'rings;
+                            }
+                        }
+                    }
+
+                    // Fallback for L-shaped rooms / doorways: path around corners from an
+                    // open exterior anchor (>=220u out) to a walkable tile within eff_range.
+                    if best_dist > eff_range {
+                        'corner: for &cand_r in &[48.0f64, 80.0, 112.0, 144.0] {
+                            if cand_r > eff_range {
+                                break;
+                            }
+                            for k in 0..16 {
+                                let angle = (k as f64) * (std::f64::consts::TAU / 16.0);
+                                let tx = nx + (cand_r * angle.cos()).round() as i32;
+                                let ty = ny + (cand_r * angle.sin()).round() as i32;
+                                if !geo.is_walkable_stand_point_with_z_diff(tx, ty, nz, 128) {
+                                    continue;
+                                }
+                                let Some(tz) = geo.floor_z(tx, ty, nz) else {
+                                    continue;
+                                };
+                                if tz.abs_diff(nz) > 128 {
+                                    continue;
+                                }
+                                for &anchor in &exterior_anchors {
+                                    if geo
+                                        .find_path_with_options(
+                                            anchor,
+                                            (tx, ty, tz),
+                                            800,
+                                            32.0,
+                                            128.0,
+                                        )
+                                        .is_some()
+                                    {
+                                        let d = l2_hot_combat_core::distance_2d(
+                                            f64::from(tx),
+                                            f64::from(ty),
+                                            f64::from(nx),
+                                            f64::from(ny),
+                                        );
+                                        if d < best_dist {
+                                            best_dist = d;
+                                        }
+                                        if best_dist <= eff_range {
+                                            break 'corner;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if sp.self_id == 7060 {
+                        sabrin_dist = Some(best_dist);
+                    }
+                    if sp.self_id == 7061 {
+                        casey_dist = Some(best_dist);
+                    }
+                    if best_dist > old_eff_range {
+                        failed_old_36_count += 1;
+                    }
+                    if best_dist > eff_range {
+                        failures.push(format!(
+                            "selfId={} name={:?} kind={} title={:?} pos=({},{},{}) radius={} nearest_walkable_dist={:.1} eff_range={:.1}",
+                            sp.self_id,
+                            tmpl.name,
+                            tmpl.kind,
+                            tmpl.title,
+                            nx,
+                            ny,
+                            nz,
+                            tmpl.radius,
+                            best_dist,
+                            eff_range
+                        ));
+                    } else {
+                        if best_dist > 24.0 {
+                            behind_counter_count += 1;
+                        }
+                        if best_dist > max_passing_dist {
+                            max_passing_dist = best_dist;
+                            max_passing_label = format!(
+                                "selfId={} name={:?} pos=({},{},{}) eff_range={:.1}",
+                                sp.self_id, tmpl.name, nx, ny, nz, eff_range
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        eprintln!(
+            "town-service-npc-geodata-audit: scanned={} towns={} behind_counter={} would_fail_old_36={} sabrin={:?} casey={:?} max_passing_dist={:.1} ({}) failures={}",
+            scanned,
+            towns_covered.len(),
+            behind_counter_count,
+            failed_old_36_count,
+            sabrin_dist,
+            casey_dist,
+            max_passing_dist,
+            max_passing_label,
+            failures.len()
+        );
+        for f in &failures {
+            eprintln!("  UNREACHABLE: {f}");
+        }
+        assert!(
+            scanned >= 400,
+            "expected exhaustive sweep of >=400 town service NPCs across all 14+ towns, got {scanned}"
+        );
+        assert!(
+            towns_covered.len() >= 14,
+            "expected >=14 C4 towns covered, got {} ({:?})",
+            towns_covered.len(),
+            towns_covered
+        );
+        // Positive control: old TALK_RANGE=36 must fail on real counter NPCs (incl. Casey 7061).
+        assert!(
+            failed_old_36_count >= 30,
+            "expected >=30 real counter NPCs to fail old TALK_RANGE=36 (positive control), got {failed_old_36_count}"
+        );
+        assert!(
+            sabrin_dist.is_some_and(|d| d <= 165.0),
+            "expected Sabrin (7060) reachable within TALK_RANGE=150 + radii, got {sabrin_dist:?}"
+        );
+        assert!(
+            casey_dist.is_some_and(|d| d > 50.0 && d <= 165.0),
+            "expected Casey (7061) behind real counter (50..165u), got {casey_dist:?}"
+        );
+        assert!(
+            failures.is_empty(),
+            "{} town service NPC(s) unreachable within TALK_RANGE={} + radii:\n{}",
+            failures.len(),
+            TALK_RANGE,
+            failures.join("\n")
+        );
     }
 }
