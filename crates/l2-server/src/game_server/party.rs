@@ -1543,8 +1543,10 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
                 }
                 let Some(outcome) = super::bots::tick_party_companion_follow(
                     &mut state.sim.living,
+                    &mut state.geodata,
                     char_id,
                     epoch_now,
+                    dt_ms,
                     lx,
                     ly,
                     lz,

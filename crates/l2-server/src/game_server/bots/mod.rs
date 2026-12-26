@@ -156,6 +156,7 @@ mod imp {
         living.bot_visibility.is_tracked(bot_id)
     }
 
+
     #[inline]
     pub(in crate::game_server) fn clear_desired_bots(living: &mut BotsRuntime) {
         living.bot_visibility.scratch_desired_bots.clear();
@@ -397,11 +398,19 @@ mod imp {
 
     #[inline]
     pub(in crate::game_server) fn release_party_companion(living: &mut BotsRuntime, char_id: i64, now_ms: i64) {
+        living.bot_visibility.companion_next_path_ms.remove(&char_id);
         if let Some(&idx) = living.by_id.get(&char_id) {
             let bot = &mut living.bots[idx];
             if bot.activity == "party_companion" {
                 bot.activity = "hunting".to_string();
                 bot.activity_started_ms = now_ms;
+                bot.target_x = bot.loc_x;
+                bot.target_y = bot.loc_y;
+                bot.target_z = bot.loc_z;
+                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                bot.move_started_ms = now_ms;
+                bot.move_ends_ms = now_ms;
+                bot.route.clear();
                 living_world::reset_bot_resolve_window(bot, now_ms);
             }
         }
@@ -424,16 +433,39 @@ mod imp {
         }
     }
 
+    fn stop_companion_here(bot: &mut living_world::BotState, epoch_now: i64, clear_route: bool) {
+        bot.target_x = bot.loc_x;
+        bot.target_y = bot.loc_y;
+        bot.target_z = bot.loc_z;
+        bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+        bot.move_started_ms = epoch_now;
+        bot.move_ends_ms = epoch_now;
+        if clear_route {
+            bot.route.clear();
+        }
+    }
+
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::game_server) fn tick_party_companion_follow(
         living: &mut BotsRuntime,
+        geodata: &mut crate::game_server::geodata::NativeGeodata,
         char_id: i64,
         epoch_now: i64,
+        dt_ms: u64,
         lx: f32,
         ly: f32,
         lz: f32,
         max_step: f64,
     ) -> Option<PartyFollowOutcome> {
+        const COMPANION_PATH_THROTTLE_MS: i64 = 600;
+        let in_combat = living.bot_visibility.is_pve_active(char_id);
+        let next_path_ms = living
+            .bot_visibility
+            .companion_next_path_ms
+            .get(&char_id)
+            .copied()
+            .unwrap_or(0);
         let &idx = living.by_id.get(&char_id)?;
         let bot = &mut living.bots[idx];
         if bot.phase != "hot" {
@@ -447,29 +479,118 @@ mod imp {
             bot.activity = "party_companion".to_string();
             bot.activity_started_ms = epoch_now;
             bot.merchant_title = None;
-            bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
-            bot.move_started_ms = 0;
-            bot.move_ends_ms = 0;
-            bot.target_x = bot.loc_x;
-            bot.target_y = bot.loc_y;
-            bot.target_z = bot.loc_z;
-            bot.route.clear();
+            stop_companion_here(bot, epoch_now, true);
         }
         let dx = f64::from(lx) - f64::from(bot.loc_x);
         let dy = f64::from(ly) - f64::from(bot.loc_y);
         let dist = (dx * dx + dy * dy).sqrt();
         let mut moved_to = None;
-        if !bot.dead && dist > 220.0 && max_step > 0.0 {
-            let step = max_step.min(dist - 100.0);
-            if step > 0.0 && dist > 0.0 {
-                bot.loc_x = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
-                bot.loc_y = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
-                bot.loc_z = lz.round() as i32;
-                bot.target_x = lx.round() as i32;
-                bot.target_y = ly.round() as i32;
-                bot.target_z = lz.round() as i32;
+        // Let hot_bot_combat own positioning while fighting within tether range.
+        if in_combat && dist <= 900.0 && !bot.dead {
+            return Some(PartyFollowOutcome {
+                bot_name: bot.name.clone(),
+                prompt_errand: was_errand,
+                moved_to: None,
+            });
+        }
+        // When stopped (dead, inside follow stop-radius, or zero step), reset
+        // target to current position so sync_visible_bots emits StopMove and
+        // clients never drift the companion onto the leader.
+        if bot.dead || dist <= 220.0 || max_step <= 0.0 {
+            stop_companion_here(bot, epoch_now, true);
+            living.bot_visibility.companion_next_path_ms.remove(&char_id);
+            return Some(PartyFollowOutcome {
+                bot_name: bot.name.clone(),
+                prompt_errand: was_errand,
+                moved_to: None,
+            });
+        }
+        let leader_i32 = (lx.round() as i32, ly.round() as i32, lz.round() as i32);
+        let cur = (bot.loc_x, bot.loc_y, bot.loc_z);
+        let step = max_step.min(dist - 100.0);
+        if step > 0.0 && dist > 0.0 {
+            let nx = bot.loc_x.saturating_add((dx / dist * step).round() as i32);
+            let ny = bot.loc_y.saturating_add((dy / dist * step).round() as i32);
+            let nz = geodata
+                .floor_z(nx, ny, bot.loc_z)
+                .unwrap_or(leader_i32.2);
+            if geodata.can_walk_straight(cur, (nx, ny, nz)) {
+                bot.route.clear();
+                living.bot_visibility.companion_next_path_ms.remove(&char_id);
+                bot.move_from = cur;
+                bot.loc_x = nx;
+                bot.loc_y = ny;
+                bot.loc_z = nz;
+                bot.target_x = leader_i32.0;
+                bot.target_y = leader_i32.1;
+                bot.target_z = leader_i32.2;
+                bot.move_started_ms = epoch_now;
+                bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
                 moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+            } else {
+                // Direct line blocked: fall back to throttled geodata A* waypoints,
+                // clearing target to cur whenever no walkable step is available so
+                // clients emit StopMove instead of visually clipping through walls.
+                while let Some(wp) = bot.route.first().copied() {
+                    let wdx = f64::from(wp.0 - bot.loc_x);
+                    let wdy = f64::from(wp.1 - bot.loc_y);
+                    if (wdx * wdx + wdy * wdy).sqrt() <= 24.0 {
+                        bot.route.remove(0);
+                    } else {
+                        break;
+                    }
+                }
+                if bot.route.is_empty() && epoch_now >= next_path_ms {
+                    living
+                        .bot_visibility
+                        .companion_next_path_ms
+                        .insert(char_id, epoch_now.saturating_add(COMPANION_PATH_THROTTLE_MS));
+                    if let Some(pts) = geodata.find_path(cur, leader_i32) {
+                        bot.route = pts;
+                    }
+                }
+                let mut stepped = false;
+                if let Some(wp) = bot.route.first().copied() {
+                    let wdx = f64::from(wp.0 - bot.loc_x);
+                    let wdy = f64::from(wp.1 - bot.loc_y);
+                    let wdist = (wdx * wdx + wdy * wdy).sqrt();
+                    let wstep = max_step.min(wdist);
+                    if wstep > 0.0 && wdist > 0.0 {
+                        let wx = bot.loc_x.saturating_add((wdx / wdist * wstep).round() as i32);
+                        let wy = bot.loc_y.saturating_add((wdy / wdist * wstep).round() as i32);
+                        let wz = geodata.floor_z(wx, wy, bot.loc_z).unwrap_or(wp.2);
+                        if geodata.can_walk_straight(cur, (wx, wy, wz)) {
+                            bot.move_from = cur;
+                            bot.loc_x = wx;
+                            bot.loc_y = wy;
+                            bot.loc_z = wz;
+                            bot.target_x = wp.0;
+                            bot.target_y = wp.1;
+                            bot.target_z = wp.2;
+                            bot.move_started_ms = epoch_now;
+                            bot.move_ends_ms = epoch_now.saturating_add(dt_ms.max(100) as i64);
+                            moved_to = Some((bot.loc_x, bot.loc_y, bot.loc_z as f32));
+                            stepped = true;
+                        } else {
+                            stop_companion_here(bot, epoch_now, true);
+                        }
+                    } else {
+                        stop_companion_here(bot, epoch_now, true);
+                    }
+                } else {
+                    stop_companion_here(bot, epoch_now, false);
+                }
+                if !stepped {
+                    bot.target_x = bot.loc_x;
+                    bot.target_y = bot.loc_y;
+                    bot.target_z = bot.loc_z;
+                    bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                    bot.move_started_ms = epoch_now;
+                    bot.move_ends_ms = epoch_now;
+                }
             }
+        } else {
+            stop_companion_here(bot, epoch_now, true);
         }
         Some(PartyFollowOutcome {
             bot_name: bot.name.clone(),
@@ -776,6 +897,7 @@ mod imp {
         false
     }
 
+
     #[inline]
     pub(in crate::game_server) fn clear_desired_bots(_living: &mut BotsRuntime) {}
 
@@ -979,10 +1101,13 @@ mod imp {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::game_server) fn tick_party_companion_follow(
         _living: &mut BotsRuntime,
+        _geodata: &mut crate::game_server::geodata::NativeGeodata,
         _char_id: i64,
         _epoch_now: i64,
+        _dt_ms: u64,
         _lx: f32,
         _ly: f32,
         _lz: f32,

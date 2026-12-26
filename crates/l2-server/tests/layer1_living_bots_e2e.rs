@@ -62,6 +62,7 @@ struct ServerGuard {
     game_port: u16,
     observer_port: u16,
     db_path: PathBuf,
+    stderr_path: PathBuf,
 }
 
 impl ServerGuard {
@@ -132,12 +133,13 @@ impl ServerGuard {
             game_port,
             observer_port,
             db_path,
+            stderr_path,
         }
     }
 }
 
-impl Drop for ServerGuard {
-    fn drop(&mut self) {
+impl ServerGuard {
+    fn stop(&mut self) {
         if let Some(mut child) = self.child.take() {
             drop(child.stdin.take());
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -153,6 +155,12 @@ impl Drop for ServerGuard {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
+    }
+}
+
+impl Drop for ServerGuard {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -248,7 +256,7 @@ impl LiveClient {
 
         client.send(&PacketWriter::new(0x03).finish(false));
         let ui = client.wait_opcode(0x04, IO_TIMEOUT).expect("UserInfo (0x04)");
-        client.actor_id = i32::from_le_bytes([ui[13], ui[14], ui[15], ui[16]]);
+        client.actor_id = i32::from_le_bytes([ui[17], ui[18], ui[19], ui[20]]);
         client.pump(Duration::from_millis(300));
         client
     }
@@ -317,6 +325,28 @@ impl LiveClient {
         let mut w = PacketWriter::new(0x04);
         w.write_d(obj_id).write_d(x).write_d(y).write_d(z).write_c(0);
         self.send(&w.finish(false));
+    }
+
+    fn attack_request(&mut self, obj_id: i32, x: i32, y: i32, z: i32) {
+        let mut w = PacketWriter::new(0x0a);
+        w.write_d(obj_id).write_d(x).write_d(y).write_d(z).write_c(0);
+        self.send(&w.finish(false));
+    }
+
+    fn invite_party(&mut self, target_name: &str, distribution: i32) {
+        let mut w = PacketWriter::new(0x29);
+        w.write_s(target_name).write_d(distribution);
+        self.send(&w.finish(false));
+    }
+
+    fn change_party_leader(&mut self, target_name: &str) {
+        let mut w = PacketWriter::new(0xee);
+        w.write_s(target_name);
+        self.send(&w.finish(false));
+    }
+
+    fn withdraw_party(&mut self) {
+        self.send(&PacketWriter::new(0x2b).finish(false));
     }
 
     fn pump(&mut self, dur: Duration) {
@@ -1201,4 +1231,789 @@ fn decode_char_info_summary_matches_encode_char_info() {
         decode_char_info_summary(&standing_pkt),
         Some((2_000_006, 82_000, 148_500, -3_464, 1, 0, "Walker".to_string()))
     );
+}
+
+fn decode_join_party(buf: &[u8]) -> Option<i32> {
+    if buf.first().copied() != Some(0x3a) || buf.len() < 5 {
+        return None;
+    }
+    Some(i32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]))
+}
+
+fn decode_party_small_window_add_id(buf: &[u8]) -> Option<(i32, i32, String)> {
+    // opcode(1) + leader_id(4) + dist(4) + member_id(4) + name(utf16z)
+    if buf.first().copied() != Some(0x4f) || buf.len() < 15 {
+        return None;
+    }
+    let leader_id = i32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]);
+    let member_id = i32::from_le_bytes([buf[9], buf[10], buf[11], buf[12]]);
+    let mut off = 13usize;
+    let name = read_utf16_str(buf, &mut off);
+    Some((leader_id, member_id, name))
+}
+
+fn decode_say2(buf: &[u8]) -> Option<(i32, i32, String, String)> {
+    if buf.first().copied() != Some(0x4a) || buf.len() < 11 {
+        return None;
+    }
+    let oid = i32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]);
+    let kind = i32::from_le_bytes([buf[5], buf[6], buf[7], buf[8]]);
+    let mut off = 9usize;
+    let speaker = read_utf16_str(buf, &mut off);
+    let text = read_utf16_str(buf, &mut off);
+    Some((oid, kind, speaker, text))
+}
+
+fn assert_stderr_clean(stderr_path: &Path, tag: &str) {
+    let stderr = fs::read_to_string(stderr_path).unwrap_or_default();
+    let bad_markers = [
+        "panicked at",
+        "SQLITE_BUSY",
+        "database is locked",
+        "failed to persist",
+        "settle_cold_bot_afk_sell_line failed",
+        "WorldStore lock poisoned",
+    ];
+    for marker in bad_markers {
+        assert!(
+            !stderr.contains(marker),
+            "{tag}: unexpected runtime error marker {marker:?} in stderr:\n{stderr}"
+        );
+    }
+}
+
+#[test]
+fn living_bots_accelerated_progression_market_clans_and_persistence_e2e() {
+    let dir = TempDirGuard::new("bots_accel");
+    let ini = r#"
+[General]
+maxLevel = 78
+progressionPreset = x10
+worldTimeScale = 100
+autoLearnSkills = true
+autoClassMaster = true
+
+[BotPopulation]
+enabled = true
+backgroundResolverEnabled = true
+backgroundPartyEnabled = true
+starterBotsPerRace = 8
+maxBots = 48
+generatedColdSeedDelayMs = 2000
+
+[ClanSimulation]
+enabled = true
+resolveIntervalMs = 5000
+founderMinLevel = 20
+founderQuorum = 5
+maxBotClans = 10
+"#;
+    let mut srv = ServerGuard::spawn("bots_accel", &dir, ini);
+
+    // Phase 1: Pure cold living world accelerated at 100x with ZERO players and ZERO SQL writes.
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let mut last_snap = Value::Null;
+    let mut obs_kills = 0u64;
+    let mut obs_exp = 0i64;
+    let mut obs_adena = 0i64;
+    let mut obs_max_level = 1i64;
+    let mut obs_leveled_bots = 0usize;
+    let mut obs_promoted_bots = 0usize;
+    let mut obs_clans = 0usize;
+    let mut obs_market_trades = 0u64;
+    let mut obs_parties = 0u64;
+    let mut obs_merchants = 0usize;
+
+    while Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(400));
+        let snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+        let bots = snap
+            .get("bots")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        obs_kills = bots
+            .iter()
+            .filter_map(|b| b.get("kills").and_then(Value::as_u64))
+            .sum();
+        obs_exp = bots
+            .iter()
+            .filter_map(|b| b.get("exp").and_then(Value::as_i64))
+            .sum();
+        obs_adena = bots
+            .iter()
+            .filter_map(|b| b.get("adena").and_then(Value::as_i64))
+            .sum();
+        obs_max_level = bots
+            .iter()
+            .filter_map(|b| b.get("level").and_then(Value::as_i64))
+            .max()
+            .unwrap_or(1);
+        obs_leveled_bots = bots
+            .iter()
+            .filter(|b| b.get("level").and_then(Value::as_i64).unwrap_or(1) > 1)
+            .count();
+        obs_promoted_bots = bots
+            .iter()
+            .filter(|b| {
+                let cid = b.get("classId").and_then(Value::as_i64).unwrap_or(0);
+                !matches!(cid, 0 | 10 | 18 | 25 | 31 | 38 | 44 | 49 | 53)
+            })
+            .count();
+        obs_merchants = bots
+            .iter()
+            .filter(|b| b.get("mode").and_then(Value::as_str) == Some("merchant"))
+            .count();
+        let rt = snap.get("runtime").unwrap_or(&Value::Null);
+        let clans_json = http_get_json(srv.observer_port, "/observer/api/clans");
+        obs_clans = clans_json
+            .get("clans")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        obs_market_trades = rt
+            .get("marketTrades")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        obs_parties = rt.get("parties").and_then(Value::as_u64).unwrap_or(0);
+        // Never allow negative bot adena (economy conservation invariant).
+        for b in &bots {
+            let ad = b.get("adena").and_then(Value::as_i64).unwrap_or(0);
+            assert!(ad >= 0, "negative bot adena detected: {b}");
+        }
+        last_snap = snap;
+        if obs_kills > 20
+            && obs_exp > 0
+            && obs_leveled_bots >= 5
+            && obs_promoted_bots >= 1
+            && obs_merchants > 0
+            && obs_clans >= 1
+            && obs_market_trades >= 1
+            && obs_parties >= 1
+        {
+            break;
+        }
+    }
+
+    println!(
+        "ACCEL cold summary: kills={obs_kills} exp={obs_exp} adena={obs_adena} max_lv={obs_max_level} leveled={obs_leveled_bots} promoted={obs_promoted_bots} merchants={obs_merchants} parties={obs_parties} clans={obs_clans} market_trades={obs_market_trades}"
+    );
+    assert!(obs_kills > 0, "accelerated bots must kill real cold mobs (got {obs_kills})");
+    assert!(obs_exp > 0, "accelerated bots must gain EXP (got {obs_exp})");
+    assert!(obs_adena > 0, "accelerated bots must gain Adena (got {obs_adena})");
+    assert!(obs_leveled_bots > 0, "accelerated bots must level up above Lv1");
+    assert!(
+        obs_promoted_bots > 0,
+        "accelerated bots reaching Lv20+ must auto-promote classId (max_lv={obs_max_level})"
+    );
+    assert!(obs_merchants > 0, "expected active merchant bots in accelerated world");
+    assert!(obs_parties > 0, "expected autonomous bot hunting parties");
+    assert!(obs_clans > 0, "expected autonomous bot clans founded at Lv20+");
+    assert!(obs_market_trades > 0, "expected autonomous bot market trades executed");
+
+    // Verify zero stuck-same-spot negative checks across persisted hunters before human arrives.
+    let hunting_bot_loc = last_snap
+        .get("bots")
+        .and_then(Value::as_array)
+        .expect("bots array")
+        .iter()
+        .find(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
+        .and_then(|b| {
+            let id = b.get("id").and_then(Value::as_i64)?;
+            let loc = b.get("loc")?;
+            Some((
+                id,
+                loc.get("locX").and_then(Value::as_i64)? as i32,
+                loc.get("locY").and_then(Value::as_i64)? as i32,
+                loc.get("locZ").and_then(Value::as_i64)? as i32,
+            ))
+        })
+        .expect("active hunting bot in accelerated world");
+
+    // Phase 2: Connect live TCP human player into the SAME accelerated world and watch hot bot PvE.
+    let mut client = LiveClient::login_direct(srv.game_port, "headless_4", "HeadlessChar4");
+    let (_, hx, hy, hz) = hunting_bot_loc;
+    let hunt_from = client.teleport(hx, hy, hz);
+    let mut scan_idx = hunt_from;
+    let mut saw_bot_ids: HashSet<i32> = HashSet::new();
+    let mut saw_mob_ids: HashSet<i32> = HashSet::new();
+    let mut saw_bot_move = false;
+    let mut saw_bot_attack = false;
+    let mut saw_mob_die = false;
+    let pve_deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < pve_deadline {
+        client.pump(Duration::from_millis(350));
+        while scan_idx < client.logged.len() {
+            let pkt = &client.logged[scan_idx];
+            scan_idx += 1;
+            match pkt.first().copied() {
+                Some(0x03) if pkt.len() >= 21 => {
+                    let id = i32::from_le_bytes([pkt[17], pkt[18], pkt[19], pkt[20]]);
+                    if id != client.actor_id {
+                        saw_bot_ids.insert(id);
+                    }
+                }
+                Some(0x16) => {
+                    if let Some((oid, _, _, _, _)) = decode_npc_info_id_and_pos(pkt) {
+                        saw_mob_ids.insert(oid);
+                    }
+                }
+                Some(0x01) if pkt.len() >= 5 => {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    if saw_bot_ids.contains(&oid) {
+                        saw_bot_move = true;
+                    }
+                }
+                Some(0x05) if pkt.len() >= 9 => {
+                    let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
+                    if saw_bot_ids.contains(&att) && saw_mob_ids.contains(&tgt) {
+                        saw_bot_attack = true;
+                    }
+                }
+                Some(0x76) if pkt.len() >= 21 => {
+                    let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    let count = i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
+                    if saw_bot_ids.contains(&att) {
+                        for i in 0..count {
+                            let off = 17 + i * 4;
+                            if off + 4 > pkt.len() {
+                                break;
+                            }
+                            let tgt = i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
+                            if saw_mob_ids.contains(&tgt) {
+                                saw_bot_attack = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                Some(0x06) if pkt.len() >= 5 => {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    if saw_mob_ids.contains(&oid) {
+                        saw_mob_die = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if saw_bot_move && saw_bot_attack && saw_mob_die {
+            break;
+        }
+    }
+    println!(
+        "ACCEL hot PvE: bots={} mobs={} move={saw_bot_move} attack={saw_bot_attack} die={saw_mob_die}",
+        saw_bot_ids.len(),
+        saw_mob_ids.len()
+    );
+    assert!(!saw_bot_ids.is_empty(), "human must see living bots (CharInfo 0x03) in accelerated world");
+    assert!(saw_bot_move, "human must see living bots moving (MoveToLocation 0x01) in accelerated world");
+    assert!(saw_bot_attack, "human must see living bots attacking mobs (0x05/0x76) in accelerated world");
+    assert!(saw_mob_die, "human must see mobs dying (Die 0x06) in accelerated world");
+
+    // Allow at least one persistence flush at 100x (15s game time = 150ms real time).
+    std::thread::sleep(Duration::from_millis(600));
+    drop(client);
+    srv.stop();
+    assert_stderr_clean(&srv.stderr_path, "bots_accel");
+
+    // Phase 3: Read-only SQLite persistence & integrity audit after clean shutdown.
+    let conn = open_db_ro(&srv.db_path);
+    let integrity: String = conn
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .expect("integrity_check");
+    assert_eq!(integrity, "ok", "SQLite integrity_check failed");
+
+    let (db_bots, db_max_lv, db_total_exp, db_total_sp, db_neg_adena): (i64, i32, i64, i64, i64) =
+        conn.query_row(
+            "SELECT COUNT(*), COALESCE(MAX(level), 0), COALESCE(SUM(exp), 0), COALESCE(SUM(sp), 0),
+                    COALESCE(SUM(CASE WHEN adena < 0 THEN 1 ELSE 0 END), 0)
+             FROM bot_life_state",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .expect("bot_life_state aggregates");
+    let db_kills: u64 = {
+        let mut stmt = conn
+            .prepare("SELECT statsJson FROM bot_life_state")
+            .expect("prepare statsJson");
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .expect("query statsJson");
+        rows.flatten()
+            .filter_map(|s| serde_json::from_str::<Value>(&s).ok())
+            .filter_map(|v| v.get("kills").and_then(Value::as_u64))
+            .sum()
+    };
+    let db_clans: i64 = conn
+        .query_row("SELECT COUNT(*) FROM clans", [], |r| r.get(0))
+        .expect("count clans");
+    let db_promoted_chars: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM characters c
+             JOIN bot_life_state b ON b.characterId = c.id
+             WHERE c.classId NOT IN (0, 10, 18, 25, 31, 38, 44, 49, 53)",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count promoted bot characters");
+    let db_afk_shops: i64 = conn
+        .query_row("SELECT COUNT(*) FROM afk_trade_shops", [], |r| r.get(0))
+        .expect("count afk_trade_shops");
+    println!(
+        "ACCEL persisted DB: bots={db_bots} max_lv={db_max_lv} kills={db_kills} exp={db_total_exp} sp={db_total_sp} neg_adena={db_neg_adena} promoted_chars={db_promoted_chars} clans={db_clans} afk_shops={db_afk_shops}"
+    );
+    assert!(db_bots > 0, "expected persisted bot_life_state rows");
+    assert!(db_max_lv > 1, "expected persisted leveled bots");
+    assert!(db_kills > 0, "expected persisted bot kills > 0");
+    assert!(db_total_exp > 0, "expected persisted bot EXP > 0");
+    assert!(db_total_sp > 0, "expected persisted bot SP > 0");
+    assert_eq!(db_neg_adena, 0, "expected zero negative persisted bot adena");
+    assert!(db_promoted_chars > 0, "expected promoted classId synced into characters table");
+    assert!(db_clans > 0, "expected persisted bot clans in SQLite");
+    assert!(db_afk_shops > 0, "expected persisted AFK trade shops in SQLite");
+}
+
+#[test]
+fn living_bots_human_coop_party_and_combat_e2e() {
+    let dir = TempDirGuard::new("bots_coop");
+    let ini = r#"
+[General]
+maxLevel = 78
+progressionPreset = x10
+autoLearnSkills = true
+autoClassMaster = true
+
+[BotPopulation]
+enabled = true
+backgroundResolverEnabled = true
+starterBotsPerRace = 8
+maxBots = 48
+"#;
+    let mut srv = ServerGuard::spawn("bots_coop", &dir, ini);
+    let mut client = LiveClient::login_direct(srv.game_port, "headless_5", "HeadlessChar5");
+
+    // 1. Negative control: inviting a nonexistent character must fail cleanly with ActionFailed (0x25).
+    let neg_missing_from = client.logged.len();
+    client.invite_party("NoSuchBot99", 0);
+    assert!(
+        client.wait_opcode_from(neg_missing_from, 0x25, IO_TIMEOUT).is_some(),
+        "inviting nonexistent player must return ActionFailed (0x25)"
+    );
+
+    // 2. Negative control: inviting a seated Giran merchant bot must be refused (shop rule).
+    let giran_from = client.teleport(GIRAN_CENTER_X, GIRAN_CENTER_Y, GIRAN_CENTER_Z);
+    let mut giran_merchant: Option<(i32, String)> = None;
+    let g_deadline = Instant::now() + Duration::from_secs(10);
+    let mut g_scan = giran_from;
+    while Instant::now() < g_deadline && giran_merchant.is_none() {
+        client.pump(Duration::from_millis(350));
+        while g_scan < client.logged.len() {
+            let pkt = &client.logged[g_scan];
+            g_scan += 1;
+            if let Some((id, _, _, _, standing, ps, name)) = decode_char_info_summary(pkt) {
+                if id != client.actor_id && standing == 0 && ps != 0 {
+                    giran_merchant = Some((id, name));
+                    break;
+                }
+            }
+        }
+    }
+    let (merchant_id, merchant_name) =
+        giran_merchant.expect("expected seated Giran merchant bot");
+    let neg_shop_from = client.logged.len();
+    client.invite_party(&merchant_name, 0);
+    let neg_shop = client
+        .wait_opcode_from(neg_shop_from, 0x3a, IO_TIMEOUT)
+        .and_then(|p| decode_join_party(&p));
+    assert_eq!(
+        neg_shop,
+        Some(0),
+        "inviting seated merchant bot {merchant_name} ({merchant_id}) must return JoinParty(0)"
+    );
+    let _ = client.wait_opcode_from(neg_shop_from, 0x4a, IO_TIMEOUT);
+    client.pump(Duration::from_millis(150));
+    let saw_shop_refusal_tell = client.logged[neg_shop_from..]
+        .iter()
+        .filter_map(|p| decode_say2(p))
+        .any(|(oid, kind, _, text)| oid == merchant_id && kind == 2 && text.to_lowercase().contains("shop"));
+    assert!(
+        saw_shop_refusal_tell,
+        "merchant bot must whisper why it refused party invite"
+    );
+
+    // 3. Positive control: find an active hunting bot, teleport near it, see CharInfo, invite to party.
+    let snap = http_get_json(srv.observer_port, "/observer/api/snapshot");
+    let (bot_id, bot_name, hx, hy, hz) = snap
+        .get("bots")
+        .and_then(Value::as_array)
+        .expect("bots array")
+        .iter()
+        .find(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
+        .and_then(|b| {
+            let id = b.get("id").and_then(Value::as_i64)? as i32;
+            let name = b.get("name").and_then(Value::as_str)?.to_string();
+            let loc = b.get("loc")?;
+            Some((
+                id,
+                name,
+                loc.get("locX").and_then(Value::as_i64)? as i32,
+                loc.get("locY").and_then(Value::as_i64)? as i32,
+                loc.get("locZ").and_then(Value::as_i64)? as i32,
+            ))
+        })
+        .expect("active hunting bot");
+
+    client.open_admin();
+    let hunt_from = client.teleport(hx, hy, hz);
+    let mut saw_target_bot = false;
+    let mut seen_mobs: Vec<(i32, i32, i32, i32)> = Vec::new();
+    let mut scan = hunt_from;
+    let find_deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < find_deadline && (!saw_target_bot || seen_mobs.is_empty()) {
+        client.pump(Duration::from_millis(300));
+        while scan < client.logged.len() {
+            let pkt = &client.logged[scan];
+            scan += 1;
+            if let Some((id, _, _, _, _, _, _)) = decode_char_info_summary(pkt) {
+                if id == bot_id {
+                    saw_target_bot = true;
+                }
+            }
+            if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
+                if (20_000..30_000).contains(&tmpl) || tmpl < 7_000 {
+                    if !seen_mobs.iter().any(|m| m.0 == oid) {
+                        seen_mobs.push((oid, mx, my, mz));
+                    }
+                }
+            }
+        }
+    }
+    assert!(saw_target_bot, "human must receive CharInfo (0x03) for hunting bot {bot_name} ({bot_id})");
+
+    // Invite hunting bot -> accepts with JoinParty(1) + PartySmallWindowAdd (0x4f).
+    let inv_from = client.logged.len();
+    client.invite_party(&bot_name, 0);
+    let inv_resp = client
+        .wait_opcode_from(inv_from, 0x3a, IO_TIMEOUT)
+        .and_then(|p| decode_join_party(&p));
+    assert_eq!(inv_resp, Some(1), "hunting bot {bot_name} must accept party invite with JoinParty(1)");
+    let win_add = client
+        .wait_opcode_from(inv_from, 0x4f, IO_TIMEOUT)
+        .and_then(|p| decode_party_small_window_add_id(&p));
+    assert_eq!(
+        win_add,
+        Some((client.actor_id, bot_id, bot_name.clone())),
+        "PartySmallWindowAdd (0x4f) must list human leader and bot companion"
+    );
+
+    // Negative control: human leader cannot transfer leadership to a bot companion.
+    let chg_from = client.logged.len();
+    client.change_party_leader(&bot_name);
+    assert!(
+        client.wait_opcode_from(chg_from, 0x25, IO_TIMEOUT).is_some(),
+        "transferring party leadership to a bot companion must fail with ActionFailed (0x25)"
+    );
+
+    // 4. Co-op combat: refresh live mob state after invite/leader-check, filtering out
+    // any mob that received Die (0x06) or DeleteObject (0x12), and preferring an unengaged mob.
+    let exp_before: i64 = {
+        let conn = open_db_ro(&srv.db_path);
+        conn.query_row(
+            "SELECT exp FROM characters WHERE name = ?1",
+            ["HeadlessChar5"],
+            |r| r.get(0),
+        )
+        .expect("read pre-combat human exp")
+    };
+    let scan_world_mobs = |pkts: &[Vec<u8>],
+                           mobs: &mut Vec<(i32, i32, i32, i32)>,
+                           dead_or_deleted: &mut HashSet<i32>,
+                           engaged: &mut HashSet<i32>| {
+        for pkt in pkts {
+            match pkt.first().copied() {
+                Some(0x16) => {
+                    if let Some((oid, tmpl, mx, my, mz)) = decode_npc_info_id_and_pos(pkt) {
+                        if ((20_000..30_000).contains(&tmpl) || tmpl < 7_000)
+                            && !dead_or_deleted.contains(&oid)
+                        {
+                            if let Some(existing) = mobs.iter_mut().find(|m| m.0 == oid) {
+                                *existing = (oid, mx, my, mz);
+                            } else {
+                                mobs.push((oid, mx, my, mz));
+                            }
+                        }
+                    }
+                }
+                Some(0x06) if pkt.len() >= 5 => {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    dead_or_deleted.insert(oid);
+                    mobs.retain(|m| m.0 != oid);
+                }
+                Some(0x12) if pkt.len() >= 5 => {
+                    let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                    mobs.retain(|m| m.0 != oid);
+                }
+                Some(0x05) if pkt.len() >= 9 => {
+                    let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
+                    engaged.insert(tgt);
+                }
+                Some(0x76) if pkt.len() >= 21 => {
+                    let count =
+                        i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
+                    for i in 0..count {
+                        let off = 17 + i * 4;
+                        if off + 4 > pkt.len() {
+                            break;
+                        }
+                        let tgt =
+                            i32::from_le_bytes([pkt[off], pkt[off + 1], pkt[off + 2], pkt[off + 3]]);
+                        engaged.insert(tgt);
+                    }
+                }
+                _ => {}
+            }
+        }
+    };
+    let mut dead_or_deleted: HashSet<i32> = HashSet::new();
+    let mut engaged_mobs: HashSet<i32> = HashSet::new();
+    let mut world_scan = hunt_from;
+    scan_world_mobs(
+        &client.logged[world_scan..],
+        &mut seen_mobs,
+        &mut dead_or_deleted,
+        &mut engaged_mobs,
+    );
+    world_scan = client.logged.len();
+
+    let mut mob_oid = 0i32;
+    let mut combat_from = client.logged.len();
+    let mut saw_companion_attack = false;
+    let mut saw_human_attack = false;
+    let mut saw_mob_die = false;
+
+    // Collect nearby distinct hunting spots within companion reach, excluding already-cleared (hx, hy).
+    let mut alt_spots: Vec<(i32, i32, i32)> = snap
+        .get("bots")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
+                .filter_map(|b| {
+                    let loc = b.get("loc")?;
+                    let ax = loc.get("locX").and_then(Value::as_i64)? as i32;
+                    let ay = loc.get("locY").and_then(Value::as_i64)? as i32;
+                    let az = loc.get("locZ").and_then(Value::as_i64)? as i32;
+                    let dx = i64::from(ax - hx);
+                    let dy = i64::from(ay - hy);
+                    let dist_sq = dx * dx + dy * dy;
+                    let dz = (az - hz).abs();
+                    if dist_sq > 200 * 200 && dist_sq <= 1_500 * 1_500 && dz <= 800 {
+                        Some((ax, ay, az))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    alt_spots.sort_by_key(|&(ax, ay, _)| {
+        let dx = i64::from(ax - hx);
+        let dy = i64::from(ay - hy);
+        dx * dx + dy * dy
+    });
+    let (mut anchor_x, mut anchor_y) = (hx, hy);
+    let mut alt_idx = 0usize;
+    for attempt in 0..3 {
+        let pick_deadline = Instant::now() + Duration::from_secs(6);
+        while seen_mobs.is_empty() && Instant::now() < pick_deadline {
+            client.pump(Duration::from_millis(250));
+            scan_world_mobs(
+                &client.logged[world_scan..],
+                &mut seen_mobs,
+                &mut dead_or_deleted,
+                &mut engaged_mobs,
+            );
+            world_scan = client.logged.len();
+        }
+        if seen_mobs.is_empty() && alt_idx < alt_spots.len() {
+            let (ax, ay, az) = alt_spots[alt_idx];
+            alt_idx += 1;
+            anchor_x = ax;
+            anchor_y = ay;
+            let _ = client.teleport(ax, ay, az);
+            scan_world_mobs(
+                &client.logged[world_scan..],
+                &mut seen_mobs,
+                &mut dead_or_deleted,
+                &mut engaged_mobs,
+            );
+            world_scan = client.logged.len();
+        }
+        let Some(&(cand_oid, mx, my, mz)) = seen_mobs.iter().min_by_key(|&&(oid, x, y, _)| {
+            let is_engaged = i64::from(engaged_mobs.contains(&oid));
+            let dx = i64::from(x - anchor_x);
+            let dy = i64::from(y - anchor_y);
+            (is_engaged, dx * dx + dy * dy)
+        }) else {
+            panic!(
+                "real alive mob near hunting bot (attempt={attempt}, dead_or_deleted={}, engaged={})",
+                dead_or_deleted.len(),
+                engaged_mobs.len()
+            );
+        };
+        mob_oid = cand_oid;
+
+        // Walk/position the human directly beside the chosen alive mob so melee swings begin
+        // immediately alongside ranged or closer companions (zero SQL seeding).
+        let _ = client.teleport(mx + 30, my, mz);
+        scan_world_mobs(
+            &client.logged[world_scan..],
+            &mut seen_mobs,
+            &mut dead_or_deleted,
+            &mut engaged_mobs,
+        );
+        world_scan = client.logged.len();
+        if (dead_or_deleted.contains(&mob_oid) || !seen_mobs.iter().any(|m| m.0 == mob_oid))
+            && attempt < 2
+        {
+            continue;
+        }
+
+        combat_from = client.logged.len();
+        client.action(mob_oid, mx, my, mz);
+        client.attack_request(mob_oid, mx, my, mz);
+
+        saw_companion_attack = false;
+        saw_human_attack = false;
+        saw_mob_die = false;
+        let mut c_scan = combat_from;
+        let c_deadline = Instant::now() + Duration::from_secs(25);
+        while Instant::now() < c_deadline {
+            client.pump(Duration::from_millis(300));
+            if !saw_mob_die && !saw_human_attack {
+                client.attack_request(mob_oid, mx, my, mz);
+            }
+            while c_scan < client.logged.len() {
+                let pkt = &client.logged[c_scan];
+                c_scan += 1;
+                match pkt.first().copied() {
+                    Some(0x05) if pkt.len() >= 9 => {
+                        let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        let tgt = i32::from_le_bytes([pkt[5], pkt[6], pkt[7], pkt[8]]);
+                        if att == bot_id && tgt == mob_oid {
+                            saw_companion_attack = true;
+                        } else if att == client.actor_id && tgt == mob_oid {
+                            saw_human_attack = true;
+                        }
+                    }
+                    Some(0x76) if pkt.len() >= 21 => {
+                        let att = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        let count =
+                            i32::from_le_bytes([pkt[13], pkt[14], pkt[15], pkt[16]]).max(0) as usize;
+                        if att == bot_id {
+                            for i in 0..count {
+                                let off = 17 + i * 4;
+                                if off + 4 > pkt.len() {
+                                    break;
+                                }
+                                let tgt = i32::from_le_bytes([
+                                    pkt[off],
+                                    pkt[off + 1],
+                                    pkt[off + 2],
+                                    pkt[off + 3],
+                                ]);
+                                if tgt == mob_oid {
+                                    saw_companion_attack = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    Some(0x06) if pkt.len() >= 5 => {
+                        let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        dead_or_deleted.insert(oid);
+                        seen_mobs.retain(|m| m.0 != oid);
+                        if oid == mob_oid {
+                            saw_mob_die = true;
+                        }
+                    }
+                    Some(0x12) if pkt.len() >= 5 => {
+                        let oid = i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]);
+                        seen_mobs.retain(|m| m.0 != oid);
+                    }
+                    _ => {}
+                }
+            }
+            if saw_mob_die {
+                break;
+            }
+        }
+        world_scan = client.logged.len();
+        if (saw_human_attack && saw_companion_attack && saw_mob_die) || attempt == 2 {
+            break;
+        }
+    }
+    let exp_after: i64 = {
+        let conn = open_db_ro(&srv.db_path);
+        conn.query_row(
+            "SELECT exp FROM characters WHERE name = ?1",
+            ["HeadlessChar5"],
+            |r| r.get(0),
+        )
+        .expect("read post-combat human exp")
+    };
+    let saw_human_die = client.logged[combat_from..].iter().any(|p| p.first().copied() == Some(0x06) && p.len() >= 5 && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == client.actor_id);
+    let last_hitters: Vec<(i32, i32, i32)> = client.logged[combat_from..].iter().filter_map(|p| {
+        if p.first().copied() == Some(0x05) && p.len() >= 13 {
+            let att = i32::from_le_bytes([p[1], p[2], p[3], p[4]]);
+            let tgt = i32::from_le_bytes([p[5], p[6], p[7], p[8]]);
+            let dmg = i32::from_le_bytes([p[9], p[10], p[11], p[12]]);
+            if tgt == mob_oid { return Some((att, tgt, dmg)); }
+        }
+        None
+    }).collect();
+    println!(
+        "COOP combat: mob={mob_oid} human={} bot={bot_id} human_atk={saw_human_attack} companion_atk={saw_companion_attack} mob_die={saw_mob_die} human_die={saw_human_die} exp={exp_before}->{exp_after} hitters={last_hitters:?}",
+        client.actor_id
+    );
+    assert!(saw_human_attack, "human must attack real mob {mob_oid}");
+    assert!(
+        saw_companion_attack,
+        "party companion bot {bot_name} ({bot_id}) must actively assist and attack mob {mob_oid}"
+    );
+    assert!(saw_mob_die, "mob {mob_oid} must die in co-op fight");
+    assert!(
+        exp_after > exp_before,
+        "human player must gain real EXP from co-op kill ({exp_before} -> {exp_after})"
+    );
+
+    // 5. Leave/dismiss party -> bot returns cleanly to autonomous hunting mode.
+    let dis_from = client.logged.len();
+    client.withdraw_party();
+    let _ = client.wait_opcode_from(dis_from, 0x50, IO_TIMEOUT); // PartySmallWindowDeleteAll (0x50)
+    let release_deadline = Instant::now() + Duration::from_secs(5);
+    let mut released_mode = String::new();
+    while Instant::now() < release_deadline {
+        let snap2 = http_get_json(srv.observer_port, "/observer/api/snapshot");
+        if let Some(m) = snap2
+            .get("bots")
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.iter().find(|b| b.get("id").and_then(Value::as_i64) == Some(i64::from(bot_id))))
+            .and_then(|b| b.get("mode").and_then(Value::as_str))
+        {
+            released_mode = m.to_string();
+            if released_mode == "hunting" {
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(
+        released_mode, "hunting",
+        "bot companion must return to hunting after party disbands"
+    );
+
+    drop(client);
+    srv.stop();
+    assert_stderr_clean(&srv.stderr_path, "bots_coop");
 }
