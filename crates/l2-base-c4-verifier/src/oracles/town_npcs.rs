@@ -38,7 +38,7 @@ use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, ensure_char, login_and_read, select_target};
 use crate::wire_client::{
     decode_die, decode_magic_skill_use, decode_npc_html_message, decode_npc_info_header,
-    decode_purchase_list, decode_status_update, decode_teleport_to_location, C4WireClient,
+    decode_purchase_list, decode_teleport_to_location, C4WireClient,
 };
 
 pub(crate) const GROUP: &str = "npc_dialogs_town_services";
@@ -56,8 +56,9 @@ const MONSTER_EYE_TRACKER_ID: i32 = 331;
 const MONSTER_EYE_TRACKER_POS: (i32, i32, i32) = (136_288, -173_530, -1_777);
 const QUEEN_ANT_ID: i32 = 12_001;
 const QUEEN_ANT_LARVA_ID: i32 = 12_002;
+const TANUKIA_ID: i32 = 5062;
+const TANUKIA_POS: (i32, i32, i32) = (23_048, 56_322, -3_376);
 const QUEEN_ANT_POS: (i32, i32, i32) = (-21_610, 181_594, -5_734);
-const ATTR_CUR_HP: i32 = 9;
 
 struct CrossRefLiveSample {
     spawn_file: &'static str,
@@ -81,6 +82,7 @@ const CROSS_REF_SPAWN_FILE_SAMPLES: &[CrossRefLiveSample] = &[
     CrossRefLiveSample { spawn_file: "clan_halls.json", npc_id: 12_861, wire_id: 12_861, name: "Seth", x: 19_996, y: 146_216, z: -3_112, attackable_mob: false },
     CrossRefLiveSample { spawn_file: "c4_low_level_raid_bosses.json", npc_id: 10_019, wire_id: 10_019, name: "Pan Dryad", x: 7_352, y: 169_433, z: -3_172, attackable_mob: true },
     CrossRefLiveSample { spawn_file: "c4_raid_bosses.json", npc_id: 10_001, wire_id: 10_001, name: "Greyclaw Kutus", x: -54_464, y: 146_572, z: -2_400, attackable_mob: true },
+    CrossRefLiveSample { spawn_file: "c4_mobius_monsters.json", npc_id: 5065, wire_id: 5065, name: "Roko", x: 36_148, y: 81_950, z: -3_592, attackable_mob: true },
 ];
 
 fn count_missing_spawn_refs(spawns: &[SpawnEntry], templates: &HashSet<i32>) -> usize {
@@ -2755,14 +2757,9 @@ fn run_catalog_live_e2e(
     };
 
     // ------------------------------------------------------------------
-    // 1. Live E2E for d1.npc_spawn_catalogue_audit (paid GK + mob combat)
-    //    AND buy step for d1.content_cross_reference_integrity
+    // 1. Independent live E2E for d1.npc_spawn_catalogue_audit
+    //    (15/15 towns live + Clarissa 7080 paid GK neg/pos + Trisha 7059 peace + Keltir 545 kill)
     // ------------------------------------------------------------------
-    let mut bought_state_msg: Option<String> = None;
-    let mut bought_state_err: Option<String> = None;
-    let mut keltir_no_skill_msg: Option<String> = None;
-    let mut keltir_spawn_ok = false;
-
     let spawn_live_res: Result<String, String> = (|| {
         if !all_town_live_ok {
             return Err("all_town_live_sweep did not pass 15/15 towns".to_string());
@@ -2776,7 +2773,8 @@ fn run_catalog_live_e2e(
             GIRAN_CLARISSA_POS.1,
             GIRAN_CLARISSA_POS.2,
             timeout,
-        ).map_err(|e| format!("tp_giran: {e}"))?;
+        )
+        .map_err(|e| format!("tp_giran: {e}"))?;
         let clarissa = find_nearest_npc_strict(
             &client,
             seq_tp_giran,
@@ -2802,7 +2800,9 @@ fn run_catalog_live_e2e(
                     .map_err(|e| format!("clarissa_{label}_select_target: {e}"))?;
             }
             c.action(clarissa.object_id, clarissa.x, clarissa.y, clarissa.z, false)?;
-            let pkt = c.wait_packet(seq_t, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| format!("clarissa_{label}_open_0x0f: {e}"))?;
+            let pkt = c
+                .wait_packet(seq_t, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("clarissa_{label}_open_0x0f: {e}"))?;
             let _ = c.wait_packet(pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
             let html = decode_npc_html_message(&pkt.body).map_err(|e| format!("decode 0x0f: {e:?}"))?;
             if html.npc_object_id != clarissa.object_id {
@@ -2810,7 +2810,9 @@ fn run_catalog_live_e2e(
             }
             let seq_m = c.next_seq();
             c.bypass("gatekeeper-teleport")?;
-            let m_pkt = c.wait_packet(seq_m, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| format!("clarissa_submenu_0x0f: {e}"))?;
+            let m_pkt = c
+                .wait_packet(seq_m, timeout, |p| p.opcode == Some(0x0f))
+                .map_err(|e| format!("clarissa_{label}_submenu_0x0f: {e}"))?;
             let _ = c.wait_packet(m_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
             let m_html = decode_npc_html_message(&m_pkt.body).map_err(|e| format!("decode submenu 0x0f: {e:?}"))?;
             if !m_html.html.contains("gatekeeper-teleport 25") {
@@ -2839,7 +2841,12 @@ fn run_catalog_live_e2e(
         // Positive control: grant 10,000 Adena -> pay exact 8,100 fare to Dion (15670, 142983, -2705).
         let seq_grant = client.next_seq();
         client.bypass(&format!("admin-give-adena {CAT_CHAR_NAME} 10000"))?;
-        client.wait_packet(seq_grant, timeout, |p| p.opcode == Some(0x1b)).map_err(|e| { let ops: Vec<_> = client.packets_from(seq_grant).map(|p| (p.seq, p.opcode)).collect(); format!("admin_give_adena_0x1b: {e} ops={ops:?}") })?;
+        client
+            .wait_packet(seq_grant, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| {
+                let ops: Vec<_> = client.packets_from(seq_grant).map(|p| (p.seq, p.opcode)).collect();
+                format!("admin_give_adena_0x1b: {e} ops={ops:?}")
+            })?;
         let adena_pre = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
         if adena_pre != 10_000 {
             return Err(format!("expected adena=10000 after grant, got {adena_pre}"));
@@ -2865,7 +2872,7 @@ fn run_catalog_live_e2e(
             return Err(format!("Clarissa paid TP fare mismatch: {adena_pre} -> {adena_post} (expected -8100)"));
         }
 
-        // Negative combat control: peaceful town Gatekeeper Trisha (7059) in Dion must not die.
+        // Negative combat control: peaceful town Gatekeeper Trisha (7059) in Dion must take no Attack (0x05) or Die (0x06).
         let trisha = find_nearest_npc_strict(
             &client,
             tp_pkt.seq,
@@ -2880,7 +2887,8 @@ fn run_catalog_live_e2e(
         )?
         .ok_or_else(|| "Trisha (7059) not in Dion AoI after GK teleport".to_string())?;
         let seq_atk_neg = client.next_seq();
-        select_target(&mut client, trisha.object_id, trisha.x, trisha.y, trisha.z, timeout).map_err(|e| format!("trisha_select_target: {e}"))?;
+        select_target(&mut client, trisha.object_id, trisha.x, trisha.y, trisha.z, timeout)
+            .map_err(|e| format!("trisha_select_target: {e}"))?;
         client.attack(trisha.object_id, trisha.x, trisha.y, trisha.z, false)?;
         client.pump(Duration::from_millis(600));
         let trisha_hit_or_died = client.packets_from(seq_atk_neg).any(|p| {
@@ -2893,81 +2901,7 @@ fn run_catalog_live_e2e(
             return Err("peaceful town Gatekeeper Trisha (7059) unexpectedly took Attack (0x05) or Die (0x06)".to_string());
         }
 
-        // State-changing positive control for d1.content_cross_reference_integrity:
-        // buy 1 cheap item from cross-referenced Dion Trader Sabrin (7060) with remaining 1,900 Adena.
-        match (|| -> Result<String, String> {
-            let seq_tp_s = teleport_and_sync_aoi(
-                &mut client,
-                DION_SABRIN_POS.0,
-                DION_SABRIN_POS.1,
-                DION_SABRIN_POS.2,
-                timeout,
-            )?;
-            let sabrin = find_nearest_npc_strict(
-                &client,
-                seq_tp_s,
-                "Sabrin (7060)",
-                |n| {
-                    n.template_id == 7060
-                        && n.attackable == 0
-                        && dist_2d(n.x, n.y, DION_SABRIN_POS.0, DION_SABRIN_POS.1) <= 2500.0
-                },
-                DION_SABRIN_POS.0,
-                DION_SABRIN_POS.1,
-            )?
-            .ok_or_else(|| "Sabrin (7060) not in Dion AoI".to_string())?;
-            let seq_st = client.next_seq();
-            select_target(&mut client, sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, timeout).map_err(|e| format!("sabrin_select_target: {e}"))?;
-            client.action(sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, false)?;
-            let st_pkt = client.wait_packet(seq_st, timeout, |p| p.opcode == Some(0x0f)).map_err(|e| format!("sabrin_open_0x0f: {e}"))?;
-            let _ = client.wait_packet(st_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
-            let st_html = decode_npc_html_message(&st_pkt.body).map_err(|e| format!("Sabrin 0x0f: {e:?}"))?;
-            let buy_cmd = extract_bypass_matching(&st_html.html, "buy")
-                .ok_or_else(|| "Sabrin (7060) missing buy bypass".to_string())?;
-            let seq_pl = client.next_seq();
-            client.bypass(&buy_cmd)?;
-            let pl_pkt = client.wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11)).map_err(|e| format!("sabrin_buylist_0x11: {e}"))?;
-            let _ = client.wait_packet(pl_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
-            let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| format!("Sabrin decode 0x11: {e:?}"))?;
-            let seq_sg = client.next_seq();
-            client.bypass(&format!("admin-give-adena {CAT_CHAR_NAME} 2000000"))?;
-            client.wait_packet(seq_sg, timeout, |p| p.opcode == Some(0x1b))
-                .map_err(|e| format!("sabrin_give_adena_0x1b: {e}"))?;
-            let ad_avail = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
-            let (item_id, price) = pl
-                .entries
-                .iter()
-                .copied()
-                .filter(|&(_, pr)| pr > 0 && pr <= ad_avail)
-                .min_by_key(|&(_, pr)| pr)
-                .ok_or_else(|| format!("Sabrin has no item priced <= {ad_avail} Adena (entries={}, sample={:?})", pl.entries.len(), &pl.entries[..pl.entries.len().min(5)]))?;
-            let qty_pre = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
-            let ad_pre_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
-            let mut buy_buf = Vec::with_capacity(17);
-            buy_buf.push(0x1f);
-            buy_buf.extend_from_slice(&pl.list_id.to_le_bytes());
-            buy_buf.extend_from_slice(&1i32.to_le_bytes());
-            buy_buf.extend_from_slice(&item_id.to_le_bytes());
-            buy_buf.extend_from_slice(&1i32.to_le_bytes());
-            let seq_buy = client.next_seq();
-            client.send_raw(&buy_buf)?;
-            client.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b)).map_err(|e| { let ops: Vec<_> = client.packets_from(seq_buy).map(|p| (p.seq, p.opcode)).collect(); format!("sabrin_buy_0x1b: {e} ops={ops:?}") })?;
-            client.pump(Duration::from_millis(250));
-            let qty_post = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
-            let ad_post_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
-            if qty_post != qty_pre + 1 || ad_post_buy != ad_pre_buy - price {
-                return Err(format!(
-                    "Sabrin buy DB mismatch item={item_id} qty={qty_pre}->{qty_post} adena={ad_pre_buy}->{ad_post_buy} price={price}"
-                ));
-            }
-            Ok(format!("sabrin_7060_buy(item={item_id},price={price},qty={qty_pre}->{qty_post})"))
-        })() {
-            Ok(m) => bought_state_msg = Some(m),
-            Err(e) => bought_state_err = Some(e),
-        }
-
         // Positive combat control: kill cataloged static Young Keltir (545) and verify EXP gain in DB.
-        // Also records negative skill control for d1.content_audit_coverage (no 0x48 from 545).
         let exp_pre = db_char_exp_ro(db_path, CAT_CHAR_NAME)?;
         let seq_tp_k = teleport_and_sync_aoi(
             &mut client,
@@ -2975,7 +2909,8 @@ fn run_catalog_live_e2e(
             YOUNG_KELTIR_POS.1,
             YOUNG_KELTIR_POS.2,
             timeout,
-        ).map_err(|e| format!("tp_keltir: {e}"))?;
+        )
+        .map_err(|e| format!("tp_keltir: {e}"))?;
         let keltir = find_nearest_npc_strict(
             &client,
             seq_tp_k,
@@ -2989,9 +2924,9 @@ fn run_catalog_live_e2e(
             YOUNG_KELTIR_POS.1,
         )?
         .ok_or_else(|| "Young Keltir (545) not in Talking Island AoI".to_string())?;
-        keltir_spawn_ok = true;
         let seq_fight = client.next_seq();
-        select_target(&mut client, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(|e| format!("keltir_select_target: {e}"))?;
+        select_target(&mut client, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout)
+            .map_err(|e| format!("keltir_select_target: {e}"))?;
         let fight_deadline = Instant::now() + Duration::from_secs(15);
         let mut saw_keltir_die = false;
         while Instant::now() < fight_deadline {
@@ -3010,14 +2945,6 @@ fn run_catalog_live_e2e(
         if !saw_keltir_die {
             return Err(format!("Young Keltir (545, obj={}) did not emit Die (0x06) within 15s", keltir.object_id));
         }
-        let keltir_cast = client.packets_from(seq_fight).any(|p| {
-            p.opcode == Some(0x48)
-                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == keltir.object_id)
-        });
-        if keltir_cast {
-            return Err("no-skill Young Keltir (545) unexpectedly emitted MagicSkillUse (0x48)".to_string());
-        }
-        keltir_no_skill_msg = Some("keltir_545_no_0x48=ok".to_string());
         client.pump(Duration::from_millis(300));
         let exp_post = db_char_exp_ro(db_path, CAT_CHAR_NAME)?;
         if exp_post <= exp_pre {
@@ -3063,15 +2990,10 @@ fn run_catalog_live_e2e(
     }
 
     // ------------------------------------------------------------------
-    // 2. Live E2E for d1.content_cross_reference_integrity
-    //    (all 9 non-mobius spawn files live + buy state change + neg 0x25)
+    // 2. Independent live E2E for d1.content_cross_reference_integrity
+    //    (all 10/10 spawn files incl. c4_mobius_monsters.json + Sabrin buy + neg 0x25)
     // ------------------------------------------------------------------
     let xref_live_res: Result<String, String> = (|| {
-        if let Some(buy_err) = bought_state_err {
-            return Err(buy_err);
-        }
-        let buy_msg = bought_state_msg.ok_or_else(|| "Sabrin buy state change did not execute".to_string())?;
-
         // Negative control: Action on nonexistent NPC object ID returns ActionFailed (0x25) and no NpcHtmlMessage (0x0f).
         let seq_neg = client.next_seq();
         client.action(0x7fff_0002_i32, 17_999, 144_484, -3_046, false)?;
@@ -3082,6 +3004,92 @@ fn run_catalog_live_e2e(
             return Err("nonexistent NPC action unexpectedly returned NpcHtmlMessage (0x0f)".to_string());
         }
 
+        // State-changing positive control: independently fund & buy 1 cheapest item from Dion Trader Sabrin (7060).
+        let seq_tp_s = teleport_and_sync_aoi(
+            &mut client,
+            DION_SABRIN_POS.0,
+            DION_SABRIN_POS.1,
+            DION_SABRIN_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_sabrin: {e}"))?;
+        let sabrin = find_nearest_npc_strict(
+            &client,
+            seq_tp_s,
+            "Sabrin (7060)",
+            |n| {
+                n.template_id == 7060
+                    && n.attackable == 0
+                    && dist_2d(n.x, n.y, DION_SABRIN_POS.0, DION_SABRIN_POS.1) <= 2500.0
+            },
+            DION_SABRIN_POS.0,
+            DION_SABRIN_POS.1,
+        )?
+        .ok_or_else(|| "Sabrin (7060) not in Dion AoI".to_string())?;
+        let seq_st = client.next_seq();
+        select_target(&mut client, sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, timeout)
+            .map_err(|e| format!("sabrin_select_target: {e}"))?;
+        client.action(sabrin.object_id, sabrin.x, sabrin.y, sabrin.z, false)?;
+        let st_pkt = client
+            .wait_packet(seq_st, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| format!("sabrin_open_0x0f: {e}"))?;
+        let _ = client.wait_packet(st_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+        let st_html = decode_npc_html_message(&st_pkt.body).map_err(|e| format!("Sabrin 0x0f: {e:?}"))?;
+        let buy_cmd = extract_bypass_matching(&st_html.html, "buy")
+            .ok_or_else(|| "Sabrin (7060) missing buy bypass".to_string())?;
+        let seq_pl = client.next_seq();
+        client.bypass(&buy_cmd)?;
+        let pl_pkt = client
+            .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+            .map_err(|e| format!("sabrin_buylist_0x11: {e}"))?;
+        let _ = client.wait_packet(pl_pkt.seq.saturating_add(1), Duration::from_millis(400), |p| p.opcode == Some(0x25));
+        let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| format!("Sabrin decode 0x11: {e:?}"))?;
+        let seq_sg = client.next_seq();
+        client.bypass(&format!("admin-give-adena {CAT_CHAR_NAME} 2000000"))?;
+        client
+            .wait_packet(seq_sg, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| format!("sabrin_give_adena_0x1b: {e}"))?;
+        let ad_avail = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        let (item_id, price) = pl
+            .entries
+            .iter()
+            .copied()
+            .filter(|&(_, pr)| pr > 0 && pr <= ad_avail)
+            .min_by_key(|&(_, pr)| pr)
+            .ok_or_else(|| {
+                format!(
+                    "Sabrin has no item priced <= {ad_avail} Adena (entries={}, sample={:?})",
+                    pl.entries.len(),
+                    &pl.entries[..pl.entries.len().min(5)]
+                )
+            })?;
+        let qty_pre = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
+        let ad_pre_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        let mut buy_buf = Vec::with_capacity(17);
+        buy_buf.push(0x1f);
+        buy_buf.extend_from_slice(&pl.list_id.to_le_bytes());
+        buy_buf.extend_from_slice(&1i32.to_le_bytes());
+        buy_buf.extend_from_slice(&item_id.to_le_bytes());
+        buy_buf.extend_from_slice(&1i32.to_le_bytes());
+        let seq_buy = client.next_seq();
+        client.send_raw(&buy_buf)?;
+        client
+            .wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| {
+                let ops: Vec<_> = client.packets_from(seq_buy).map(|p| (p.seq, p.opcode)).collect();
+                format!("sabrin_buy_0x1b: {e} ops={ops:?}")
+            })?;
+        client.pump(Duration::from_millis(250));
+        let qty_post = db_char_item_qty_ro(db_path, CAT_CHAR_NAME, item_id)?;
+        let ad_post_buy = db_char_adena_ro(db_path, CAT_CHAR_NAME)?;
+        if qty_post != qty_pre + 1 || ad_post_buy != ad_pre_buy - price {
+            return Err(format!(
+                "Sabrin buy DB mismatch item={item_id} qty={qty_pre}->{qty_post} adena={ad_pre_buy}->{ad_post_buy} price={price}"
+            ));
+        }
+        let buy_msg = format!("sabrin_7060_buy(item={item_id},price={price},qty={qty_pre}->{qty_post})");
+
+        // Probe ALL 10 spawn files on disk (9 non-mobius + c4_mobius_monsters.json).
         let mut verified = 0usize;
         let mut issues = Vec::new();
         for s in CROSS_REF_SPAWN_FILE_SAMPLES {
@@ -3179,25 +3187,72 @@ fn run_catalog_live_e2e(
     }
 
     // ------------------------------------------------------------------
-    // 3. Live E2E for d1.content_audit_coverage
-    //    (spawn_defs + skill_rows 0x48 pos/neg + grand_boss 12001/12002 live)
+    // 3. Independent live E2E for d1.content_audit_coverage
+    //    (spawn_defs via Tanukia 5062 + skill_rows 0x48 neg/pos + grand_boss 12001/12002)
     // ------------------------------------------------------------------
     let coverage_live_res: Result<String, String> = (|| {
-        if !keltir_spawn_ok {
-            return Err("spawn_defs live check missing Young Keltir (545)".to_string());
-        }
-        let keltir_neg = keltir_no_skill_msg.ok_or_else(|| "skill_rows negative control (545) did not complete".to_string())?;
-
-        // Pillar 2 (skill_rows positive): Monster Eye Tracker (331, Lv 10) casts bound skill 4151/4160.
+        // Pillar 1 (spawn_defs) + Pillar 2 negative (skill_rows):
+        // Tanukia (5062, Lv 8, no active skills, disjoint from Keltir 545 and Roko 5065) dies with zero 0x48.
         admin_set_level_and_sync(&mut client, 10, timeout)?;
         admin_full_buff_and_drain(&mut client, timeout)?;
+        let seq_tp_tan = teleport_and_sync_aoi(
+            &mut client,
+            TANUKIA_POS.0,
+            TANUKIA_POS.1,
+            TANUKIA_POS.2,
+            timeout,
+        )
+        .map_err(|e| format!("tp_tanukia: {e}"))?;
+        let tanukia = find_nearest_npc_strict(
+            &client,
+            seq_tp_tan,
+            "Tanukia (5062)",
+            |n| {
+                n.template_id == TANUKIA_ID
+                    && n.attackable == 1
+                    && dist_2d(n.x, n.y, TANUKIA_POS.0, TANUKIA_POS.1) <= 2500.0
+            },
+            TANUKIA_POS.0,
+            TANUKIA_POS.1,
+        )?
+        .ok_or_else(|| "Tanukia (5062) not in Elven AoI".to_string())?;
+        let seq_tan = client.next_seq();
+        select_target(&mut client, tanukia.object_id, tanukia.x, tanukia.y, tanukia.z, timeout)
+            .map_err(|e| format!("tanukia_select_target: {e}"))?;
+        let tan_deadline = Instant::now() + Duration::from_secs(15);
+        let mut saw_tan_die = false;
+        while Instant::now() < tan_deadline {
+            client.attack(tanukia.object_id, tanukia.x, tanukia.y, tanukia.z, false)?;
+            if client
+                .wait_packet(seq_tan, Duration::from_millis(1000), |p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| d.object_id == tanukia.object_id)
+                })
+                .is_ok()
+            {
+                saw_tan_die = true;
+                break;
+            }
+        }
+        if !saw_tan_die {
+            return Err(format!("Tanukia (5062, obj={}) did not emit Die (0x06) within 15s", tanukia.object_id));
+        }
+        if client.packets_from(seq_tan).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == tanukia.object_id)
+        }) {
+            return Err("no-skill Tanukia (5062) unexpectedly emitted MagicSkillUse (0x48)".to_string());
+        }
+
+        // Pillar 2 positive (skill_rows): Monster Eye Tracker (331, Lv 10) casts bound skill 4151/4160.
         let seq_tp_eye = teleport_and_sync_aoi(
             &mut client,
             MONSTER_EYE_TRACKER_POS.0,
             MONSTER_EYE_TRACKER_POS.1,
             MONSTER_EYE_TRACKER_POS.2,
             timeout,
-        )?;
+        )
+        .map_err(|e| format!("tp_eye: {e}"))?;
         let eye = find_nearest_npc_strict(
             &client,
             seq_tp_eye,
@@ -3212,7 +3267,8 @@ fn run_catalog_live_e2e(
         )?
         .ok_or_else(|| "Monster Eye Tracker (331) not in Dwarven AoI".to_string())?;
         let seq_eye = client.next_seq();
-        select_target(&mut client, eye.object_id, eye.x, eye.y, eye.z, timeout)?;
+        select_target(&mut client, eye.object_id, eye.x, eye.y, eye.z, timeout)
+            .map_err(|e| format!("eye_select_target: {e}"))?;
         client.attack(eye.object_id, eye.x, eye.y, eye.z, false)?;
         client.pump(Duration::from_millis(200));
         client.move_to(
@@ -3234,7 +3290,8 @@ fn run_catalog_live_e2e(
         let msu = decode_magic_skill_use(&skill_pkt.body)
             .map_err(|e| format!("decode MagicSkillUse (0x48): {e:?}"))?;
 
-        // Pillar 3 (grand_boss live): Queen Ant (12001) + passive larva (12002) in Queen Ant lair.
+        // Pillar 3 (grand_boss live): passive Queen Ant Larva (12002) refuses combat,
+        // while Queen Ant (12001) actively retaliates (boss-originated 0x05 or 0x48).
         admin_set_level_and_sync(&mut client, 40, timeout)?;
         admin_full_buff_and_drain(&mut client, timeout)?;
         const QUEEN_ANT_LARVA_POS: (i32, i32, i32) = (-21_600, 179_482, -5_846);
@@ -3244,7 +3301,8 @@ fn run_catalog_live_e2e(
             QUEEN_ANT_LARVA_POS.1,
             QUEEN_ANT_LARVA_POS.2,
             timeout,
-        )?;
+        )
+        .map_err(|e| format!("tp_larva: {e}"))?;
         let larva = find_nearest_npc_strict(
             &client,
             seq_tp_larva,
@@ -3257,31 +3315,33 @@ fn run_catalog_live_e2e(
             QUEEN_ANT_LARVA_POS.1,
         )?
         .ok_or_else(|| "Queen Ant Larva (12002) not in larva chamber AoI".to_string())?;
-
-        // Negative control: passive Grand Boss minion 12002 refuses combat (no 0x05 from larva, no 0x06 for larva).
         let seq_larva = client.next_seq();
-        select_target(&mut client, larva.object_id, larva.x, larva.y, larva.z, timeout)?;
+        select_target(&mut client, larva.object_id, larva.x, larva.y, larva.z, timeout)
+            .map_err(|e| format!("larva_select_target: {e}"))?;
         client.attack(larva.object_id, larva.x, larva.y, larva.z, false)?;
         client.pump(Duration::from_millis(1000));
-        let larva_swung = client.packets_from(seq_larva).any(|p| {
-            decode_attack_header(&p.body).is_some_and(|(src, _, _, _)| src == larva.object_id)
+        let larva_retaliated = client.packets_from(seq_larva).any(|p| {
+            (p.opcode == Some(0x05)
+                && decode_attack_header(&p.body).is_some_and(|(src, _, _, _)| src == larva.object_id))
+                || (p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == larva.object_id))
         });
         let larva_died = client.packets_from(seq_larva).any(|p| {
             p.opcode == Some(0x06)
                 && decode_die(&p.body).is_ok_and(|d| d.object_id == larva.object_id)
         });
-        if larva_swung || larva_died {
-            return Err(format!("passive grand boss 12002 violated combat refusal (swung={larva_swung}, died={larva_died})"));
+        if larva_retaliated || larva_died {
+            return Err(format!("passive grand boss 12002 violated combat refusal (retaliated={larva_retaliated}, died={larva_died})"));
         }
 
-        // Positive control: teleport to Queen Ant (12001) and verify live combat response (HP drop / attack / skill).
         let seq_tp_qa = teleport_and_sync_aoi(
             &mut client,
             QUEEN_ANT_POS.0,
             QUEEN_ANT_POS.1,
             QUEEN_ANT_POS.2,
             timeout,
-        )?;
+        )
+        .map_err(|e| format!("tp_qa: {e}"))?;
         let qa = find_nearest_npc_strict(
             &client,
             seq_tp_qa,
@@ -3296,24 +3356,35 @@ fn run_catalog_live_e2e(
         )?
         .ok_or_else(|| "Queen Ant (12001) not in lair AoI".to_string())?;
         let seq_qa = client.next_seq();
-        select_target(&mut client, qa.object_id, qa.x, qa.y, qa.z, timeout)?;
+        select_target(&mut client, qa.object_id, qa.x, qa.y, qa.z, timeout)
+            .map_err(|e| format!("qa_select_target: {e}"))?;
         client.attack(qa.object_id, qa.x, qa.y, qa.z, false)?;
-        client
-            .wait_packet(seq_qa, Duration::from_secs(8), |p| {
+        let qa_retal_pkt = client
+            .wait_packet(seq_qa, Duration::from_secs(12), |p| {
                 (p.opcode == Some(0x05)
                     && decode_attack_header(&p.body)
-                        .is_some_and(|(src, dst, _, _)| (src == qa.object_id && dst == actor_id) || (src == actor_id && dst == qa.object_id)))
+                        .is_some_and(|(src, dst, _, _)| src == qa.object_id && dst == actor_id))
                     || (p.opcode == Some(0x48)
                         && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == qa.object_id))
-                    || (p.opcode == Some(0x0e)
-                        && decode_status_update(&p.body).is_ok_and(|su| {
-                            su.object_id == qa.object_id && su.attrs.iter().any(|&(k, _)| k == ATTR_CUR_HP)
-                        }))
             })
-            .map_err(|e| format!("Queen Ant (12001, obj={}) produced no live combat response: {e}", qa.object_id))?;
+            .map_err(|e| {
+                format!(
+                    "Queen Ant (12001, obj={}) did not retaliate (no boss-originated 0x05/0x48): {e}",
+                    qa.object_id
+                )
+            })?;
+        let qa_retal_kind = match qa_retal_pkt.opcode {
+            Some(0x05) => "attack".to_string(),
+            Some(0x48) => {
+                let m = decode_magic_skill_use(&qa_retal_pkt.body)
+                    .map_err(|e| format!("decode Queen Ant 0x48: {e:?}"))?;
+                format!("skill:{}", m.skill_id)
+            }
+            other => return Err(format!("unexpected Queen Ant retaliation opcode: {other:?}")),
+        };
 
         Ok(format!(
-            "spawn_defs_live=ok {keltir_neg} skill_331_cast={}(lv={}) gb_12001_combat=ok gb_12002_refused=ok",
+            "spawn_defs_live=ok tanukia_5062_no_0x48=ok skill_331_cast={}(lv={}) gb_12001_retal={qa_retal_kind} gb_12002_refused=ok",
             msu.skill_id, msu.skill_level
         ))
     })();
@@ -3363,14 +3434,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let spawns = match load_non_monster_spawns(&config.data_dir) {
         Ok(s) => s,
         Err(err) => {
-            ctx.fail(
-                "town_npcs::npc_spawn_catalogue_audit",
-                GROUP,
-                None,
-                Some("npc.spawn_catalogue_integrity"),
-                "Failed loading NPC spawn files",
-                Some(err),
-            );
+            for (cid, rule) in [
+                ("town_npcs::npc_spawn_catalogue_audit", "npc.spawn_catalogue_integrity"),
+                ("town_npcs::content_cross_reference_integrity", "content.cross_reference_integrity"),
+                ("town_npcs::content_audit_coverage", "content.audit_coverage"),
+            ] {
+                ctx.fail(
+                    cid,
+                    GROUP,
+                    None,
+                    Some(rule),
+                    "Failed loading NPC spawn files",
+                    Some(err.clone()),
+                );
+            }
             return ctx.into_result(
                 &[GROUP],
                 u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
