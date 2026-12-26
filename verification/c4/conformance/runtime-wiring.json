@@ -1436,6 +1436,31 @@
         }
       ]
     },
+    "manor.order_and_trade": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_trade"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "manor_configure_allowed_at"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "evaluate_manor_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "is_manor_config_window_open"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/manor.rs",
+          "symbol": "evaluate_manor_tick"
+        }
+      ]
+    },
     "manor.seed_catalog": {
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
