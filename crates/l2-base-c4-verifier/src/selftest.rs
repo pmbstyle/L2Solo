@@ -1211,6 +1211,7 @@ exit 127\n",
             ("c4-combat-skills", OracleModuleName::C4CombatSkills),
             ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
             ("c4-endgame-systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive-sweeps", OracleModuleName::ExhaustiveSweeps),
         ] {
             let parsed = parse_args(["--module", raw, "--json"], cwd)?;
             if parsed.module != Some(expected) || parsed.mode != "module" || !parsed.json {
@@ -1230,6 +1231,7 @@ exit 127\n",
             ("c4_combat_skills", OracleModuleName::C4CombatSkills),
             ("c4_party_pets_ai", OracleModuleName::C4PartyPetsAi),
             ("c4_endgame_systems", OracleModuleName::C4EndgameSystems),
+            ("exhaustive_sweeps", OracleModuleName::ExhaustiveSweeps),
         ] {
             let res = parse_args(["--module", raw, "--check", "probe"], cwd);
             if module_name.supports_check_filter() {
@@ -1261,6 +1263,34 @@ exit 127\n",
         );
         if !zero_match.is_empty() {
             return Err(format!("expected 0 matches for typo filter, got {zero_match:?}"));
+        }
+        let sweep_matched = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "sweep_all_skills",
+        );
+        if sweep_matched != vec!["exhaustive_sweeps::sweep_all_skills"] {
+            return Err(format!(
+                "unexpected exhaustive_sweeps --check match set: {sweep_matched:?}"
+            ));
+        }
+        let sweep_all = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "exhaustive_sweeps::",
+        );
+        if sweep_all.len() != 3 {
+            return Err(format!(
+                "expected 3 exhaustive_sweeps checks, got {}",
+                sweep_all.len()
+            ));
+        }
+        let sweep_zero = crate::oracles::matching_checks_in_module(
+            OracleModuleName::ExhaustiveSweeps,
+            "nonexistent-sweep-check",
+        );
+        if !sweep_zero.is_empty() {
+            return Err(format!(
+                "expected 0 exhaustive_sweeps typo matches, got {sweep_zero:?}"
+            ));
         }
         // Verify ServerSlotGate clamps 0 -> 1, truly allows 2 concurrent holders (positive control via Barrier),
         // never exceeds cap=2 (negative control), and completes all 6 workers cleanly.

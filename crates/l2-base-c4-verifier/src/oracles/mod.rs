@@ -17,6 +17,9 @@ pub mod clans_economy_endgame;
 pub mod combat_ai_pets;
 pub mod lobby_relog;
 pub(crate) mod parity_helpers;
+pub mod sweep_all_items_quests;
+pub mod sweep_all_skills;
+pub mod sweep_doors_areas;
 pub mod town_npcs;
 pub mod true_c4_tcp_audit;
 pub mod world_npc_sweep;
@@ -191,10 +194,24 @@ impl OracleConfig {
     }
 }
 
+/// Canonical check IDs for the standalone `--module exhaustive_sweeps` live-TCP suite.
+pub const EXHAUSTIVE_SWEEP_CHECK_IDS: &[&str] = &[
+    sweep_all_skills::CHECK_ID,
+    sweep_all_items_quests::CHECK_ID,
+    sweep_doors_areas::CHECK_ID,
+];
+
 /// Returns all canonical check IDs belonging to `module` whose ID contains `needle`.
 pub fn matching_checks_in_module(module: OracleModuleName, needle: &str) -> Vec<&'static str> {
     if module == OracleModuleName::TrueC4Tcp {
         return true_c4_tcp_audit::TRUE_C4_TCP_CHECK_IDS
+            .iter()
+            .copied()
+            .filter(|id| id.contains(needle))
+            .collect();
+    }
+    if module == OracleModuleName::ExhaustiveSweeps {
+        return EXHAUSTIVE_SWEEP_CHECK_IDS
             .iter()
             .copied()
             .filter(|id| id.contains(needle))
@@ -329,6 +346,61 @@ pub fn open_db_readonly(db_path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// Runs all 3 standalone live-TCP exhaustive sweep modules concurrently (gated by `server_slots`).
+pub fn run_exhaustive_sweeps(config: &OracleConfig) -> OracleModuleResult {
+    let start = Instant::now();
+    let shard_results = std::thread::scope(|s| {
+        let h_skills = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_all_skills::run_into(config, &mut ctx);
+            ctx
+        });
+        let h_items = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_all_items_quests::run_into(config, &mut ctx);
+            ctx
+        });
+        let h_doors = s.spawn(|| {
+            let mut ctx = OracleCtx::new("exhaustive_sweeps");
+            ctx.set_progress(config.progress);
+            sweep_doors_areas::run_into(config, &mut ctx);
+            ctx
+        });
+        [
+            ("sweep_all_skills", h_skills.join()),
+            ("sweep_all_items_quests", h_items.join()),
+            ("sweep_doors_areas", h_doors.join()),
+        ]
+    });
+
+    let mut combined = OracleCtx::new("exhaustive_sweeps");
+    combined.set_progress(config.progress);
+    for (label, joined) in shard_results {
+        match joined {
+            Ok(shard) => {
+                combined.checks.extend(shard.checks);
+                if combined.server_log_tail.is_none() {
+                    combined.server_log_tail = shard.server_log_tail;
+                }
+            }
+            Err(_) => {
+                combined.fail(
+                    format!("exhaustive_sweeps::{label}_panicked"),
+                    "exhaustive_sweeps",
+                    None,
+                    None,
+                    format!("Exhaustive sweep worker thread `{label}` panicked unexpectedly"),
+                    None,
+                );
+            }
+        }
+    }
+    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    combined.into_result(&["exhaustive_sweeps"], elapsed_ms)
+}
+
 /// Runs one diagnostic live TCP & catalog oracle module without short-circuiting.
 pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> OracleModuleResult {
     match module {
@@ -341,6 +413,7 @@ pub fn run_oracle_module(module: OracleModuleName, config: &OracleConfig) -> Ora
         OracleModuleName::C4PartyPetsAi => c4_party_pets_ai::run(config),
         OracleModuleName::C4EndgameSystems => c4_endgame_systems::run(config),
         OracleModuleName::TrueC4Tcp => true_c4_tcp_audit::run(config),
+        OracleModuleName::ExhaustiveSweeps => run_exhaustive_sweeps(config),
     }
 }
 

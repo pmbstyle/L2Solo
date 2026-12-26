@@ -60,6 +60,7 @@ pub enum OracleModuleName {
     C4PartyPetsAi,
     C4EndgameSystems,
     TrueC4Tcp,
+    ExhaustiveSweeps,
 }
 
 impl OracleModuleName {
@@ -74,8 +75,9 @@ impl OracleModuleName {
             "c4_party_pets_ai" => Ok(Self::C4PartyPetsAi),
             "c4_endgame_systems" => Ok(Self::C4EndgameSystems),
             "true_c4_tcp" => Ok(Self::TrueC4Tcp),
+            "exhaustive_sweeps" => Ok(Self::ExhaustiveSweeps),
             other => Err(format!(
-                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems, true_c4_tcp)"
+                "Invalid --module '{other}' (expected one of: lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_services_world, c4_combat_skills, c4_party_pets_ai, c4_endgame_systems, true_c4_tcp, exhaustive_sweeps)"
             )),
         }
     }
@@ -91,6 +93,7 @@ impl OracleModuleName {
             Self::C4PartyPetsAi => "c4_party_pets_ai",
             Self::C4EndgameSystems => "c4_endgame_systems",
             Self::TrueC4Tcp => "true_c4_tcp",
+            Self::ExhaustiveSweeps => "exhaustive_sweeps",
         }
     }
 
@@ -106,6 +109,7 @@ impl OracleModuleName {
                 | Self::C4PartyPetsAi
                 | Self::C4EndgameSystems
                 | Self::TrueC4Tcp
+                | Self::ExhaustiveSweeps
         )
     }
 }
@@ -690,8 +694,8 @@ pub fn help_text() -> &'static str {
      \x20 --base <git-ref>             Base git ref for --clippy-diff (default: upstream/develop)\n\
      \x20 --ci-smoke                   Run live TCP base-game smoke suite(s) against an isolated l2-server\n\
      \x20 --strict                     Run strict 4-pillar Base C4 judge incl. all 8 live TCP oracles\n\
-     \x20 --module <name>              Diagnostic single oracle module (lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_*, true_c4_tcp)\n\
-     \x20 --check [substring]          Bare flag for --c4-* modes, or substring filter for supported --module suites (lobby_relog, clans_economy_endgame, combat_ai_pets, c4_*, true_c4_tcp)\n\
+     \x20 --module <name>              Diagnostic single oracle module (lobby_relog, town_npcs, combat_ai_pets, clans_economy_endgame, c4_*, true_c4_tcp, exhaustive_sweeps)\n\
+     \x20 --check [substring]          Bare flag for --c4-* modes, or substring filter for supported --module suites (lobby_relog, clans_economy_endgame, combat_ai_pets, c4_*, true_c4_tcp, exhaustive_sweeps)\n\
      \x20 --jobs <1..12>               Max concurrent live l2-server processes (default: 6)\n\
      \x20 --binary <path>              Path to native l2-server binary\n\
      \x20 --data-dir <path>            Static C4 data directory (default: <repo>/data)\n\
