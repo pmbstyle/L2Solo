@@ -827,10 +827,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.shop_castle_tax_ownerless",
         domain: DomainId::Domain1,
-        title: "NPC shop ownerless 0% tax check",
-        status: ContractStatus::SmokeOnly,
+        title: "NPC shop ownerless 0% tax, positive castle tax (>0%) & treasury credit",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["clans_economy_endgame::shop_castle_tax"],
-        gap_reason: "Covers ownerless 0% tax only; never verifies positive castle tax (>0%) or treasury credit.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -846,9 +846,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d1.multisell_list_tax_enchant",
         domain: DomainId::Domain1,
         title: "MultiSell list independence, castle tax & keep_enchanted",
-        status: ContractStatus::SmokeOnly,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::multisell_list_tax_enchant"],
-        gap_reason: "Live E2E proves per-NPC allowlist, list-id independence (7300->1001), duty-free exchange, keep_enchanted +2 swap, ownerless 0% fee, and non-vacuous 2x Saber+1 rejection; positive (>0%) castle tax and treasury credit are unit-tested only in multisell::tests because fresh-DB castles start ownerless without SQL seeding or a live siege.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

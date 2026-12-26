@@ -77,8 +77,8 @@ use l2_siege_core::seven_signs::{
     SSQ_PRIEST_BLESSING_RADIUS,
 };
 use l2_siege_core::tax::{
-    display_price, distribute_tax, purchase_charge, quote_changed, residence_reporter_split,
-    shop_tax_quote, tax_limit_pct, tax_quote, CastleFinance,
+    display_price, display_price_at_rate, distribute_tax, purchase_charge, quote_changed,
+    residence_reporter_split, shop_tax_quote, tax_limit_pct, tax_quote, CastleFinance,
 };
 use l2_world_data::spawn::{compute_grand_boss_respawn_delay_ms, grand_boss_respawn_hours};
 use l2_world_data::zones::{
@@ -5048,6 +5048,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     let mut aborted_check: Option<&str> = None;
+    let mut deferred_shop_tax_ownerless_outer: Option<Result<String, String>> = None;
     match (
         login_and_read(game_port, ACCOUNT_1, true, 300, timeout),
         login_and_read(game_port, ACCOUNT_2, true, 300, timeout),
@@ -5747,7 +5748,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ),
             }
 
-            // Replaced gap: shop_castle_tax (pure-core tax vectors + ALL Helvetia LIST_54/55 entries + live overridden-item buy)
+            // Replaced gap: shop_castle_tax (pure-core tax vectors + ALL Helvetia LIST_54/55 entries + live overridden-item buy + ownerless negative controls; positive >0% tax runs on an isolated harness after shared shutdown)
             let tax_res: Result<String, String> = (|| {
                 let vec_n = audit_shop_tax_vectors(&vectors_dir)?;
                 admin_give_adena(&mut c1, CHAR_1, 10_000, timeout)?;
@@ -5877,27 +5878,32 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         "Helvetia overridden buy mismatch item={item_id}: delta={delta} expected={unit_price} qty={qty_before}->{qty_after}"
                     ));
                 }
+                // Ownerless negative controls: wrong list_id and bogus item_id must return 0x25 with zero mutation.
+                let seq_bad_list = c1.next_seq();
+                send_purchase(&mut c1, list_id + 1, item_id, 1)?;
+                c1.wait_packet(seq_bad_list, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("Helvetia wrong list_id not rejected 0x25: {e}"))?;
+                let seq_bad_item = c1.next_seq();
+                send_purchase(&mut c1, list_id, 999_999, 1)?;
+                c1.wait_packet(seq_bad_item, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("Helvetia bogus item 999999 not rejected 0x25: {e}"))?;
+                let (own0, _, tr0, inc0) = read_castle_finance_ro_local(&db_path, 3)?;
+                if query_item_amount_ro(&db_path, CHAR_1, ADENA_ITEM_ID)? != adena_after
+                    || query_item_amount_ro(&db_path, CHAR_1, item_id)? != qty_after
+                    || own0.is_some()
+                    || tr0 != 0
+                    || inc0 != 0
+                {
+                    return Err(format!(
+                        "Helvetia ownerless negative control mutated state: own={own0:?} tr={tr0} inc={inc0}"
+                    ));
+                }
                 Ok(format!(
-                    "shop_tax_vecs={vec_n}; verified all {} Helvetia ({GIRAN_GROCERY_HELVETIA_ID}) entries vs resolve_shop_base_price (0% ownerless tax); bought overridden item={item_id} raw_base={raw_base} (snap={snap_base}) charged={delta} qty={qty_before}->{qty_after}",
+                    "shop_tax_vecs={vec_n}; verified all {} Helvetia ({GIRAN_GROCERY_HELVETIA_ID}) entries vs resolve_shop_base_price (0% ownerless tax); bought overridden item={item_id} raw_base={raw_base} (snap={snap_base}) charged={delta} qty={qty_before}->{qty_after}; wrong list_id & bogus item rejected 0x25",
                     entries.len()
                 ))
             })();
-            match tax_res {
-                Ok(msg) => ctx.pass_with_rule(
-                    "clans_economy_endgame::shop_castle_tax",
-                    GROUP_ECON,
-                    "shop.castle_tax",
-                    msg,
-                ),
-                Err(err) => ctx.fail(
-                    "clans_economy_endgame::shop_castle_tax",
-                    GROUP_ECON,
-                    Some("TON14/L2Solo#359"),
-                    Some("shop.castle_tax"),
-                    "Castle tax vector audit or live NPC shop buy failed",
-                    Some(err),
-                ),
-            }
+            deferred_shop_tax_ownerless_outer = Some(tax_res);
 
             // Replaced gap: manor_order_and_trade (pure-core manor vectors + live Goddard Manor Manager 8402 state & negative controls)
             let manor_res: Result<String, String> = (|| {
@@ -8270,7 +8276,307 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
     harness.shutdown();
 
+    if config.matches_check("clans_economy_endgame::shop_castle_tax") {
+        let combined = match deferred_shop_tax_ownerless_outer {
+            Some(Ok(ownerless_msg)) => verify_helvetia_positive_castle_tax_live(config, &mut ctx, timeout)
+                .map(|pos_msg| format!("{ownerless_msg}; {pos_msg}")),
+            Some(Err(err)) => Err(err),
+            None => Err("clans_economy_endgame::shop_castle_tax ownerless phase did not execute".to_string()),
+        };
+        match combined {
+            Ok(msg) => ctx.pass_with_rule(
+                "clans_economy_endgame::shop_castle_tax",
+                GROUP_ECON,
+                "shop.castle_tax",
+                msg,
+            ),
+            Err(err) => ctx.fail(
+                "clans_economy_endgame::shop_castle_tax",
+                GROUP_ECON,
+                Some("TON14/L2Solo#359"),
+                Some("shop.castle_tax"),
+                "Castle tax vector audit or live NPC shop tax check failed",
+                Some(err),
+            ),
+        }
+    }
+
     finalize_result(ctx, config, aborted_check, start)
+}
+
+fn read_castle_finance_ro_local(
+    db_path: &Path,
+    castle_id: i64,
+) -> Result<(Option<i64>, Option<i64>, i64, i64), String> {
+    let conn = open_db_readonly(db_path)?;
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .ok();
+    let (owner, tax, treasury) = if let Some(json_raw) = raw {
+        let val: Value =
+            serde_json::from_str(&json_raw).map_err(|e| format!("castle state json: {e}"))?;
+        let owner = val.get("ownerClanId").and_then(Value::as_i64);
+        let res = val.get("residence");
+        let tax = res.and_then(|r| r.get("tax")).and_then(Value::as_i64);
+        let treasury = res
+            .and_then(|r| r.get("treasury"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        (owner, tax, treasury)
+    } else {
+        (None, None, 0)
+    };
+    let income_sum: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(amount), 0) FROM castle_tax_income WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("castle_tax_income sum: {e}"))?;
+    Ok((owner, tax, treasury, income_sum))
+}
+
+fn verify_helvetia_positive_castle_tax_live(
+    config: &OracleConfig,
+    ctx: &mut OracleCtx,
+    timeout: Duration,
+) -> Result<String, String> {
+    use crate::oracles::parity_helpers::{admin_set_level, open_admin_panel, spawn_parity_harness};
+
+    let (mut harness, game_port) = spawn_parity_harness(config, "l2-oracle-econ-tax-", false)?;
+    let db_path = harness.db_path().to_path_buf();
+
+    const ACC_1: &str = "headless_st1";
+    const CHAR_1: &str = "HeadlessSt1";
+    const ACC_2: &str = "headless_st2";
+    const CHAR_2: &str = "HeadlessSt2";
+    const GRAND_MASTER_BITZ_ID: i32 = 7026;
+    const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+    const GIRAN_CHAMBERLAIN_ID: i32 = 12_152;
+    const GIRAN_CHAMBERLAIN_SPOT: (i32, i32, i32) = (117_110, 144_970, -2_544);
+    const GIRAN_CASTLE_ID: i64 = 3;
+
+    let res: Result<String, String> = (|| {
+        ensure_char(game_port, ACC_1, CHAR_1, timeout)?;
+        ensure_char(game_port, ACC_2, CHAR_2, timeout)?;
+        let (mut t1, _) = login_and_read(game_port, ACC_1, true, 300, timeout)?;
+        let (mut t2, _) = match login_and_read(game_port, ACC_2, true, 300, timeout) {
+            Ok(pair) => pair,
+            Err(e) => {
+                t1.close_now();
+                return Err(e);
+            }
+        };
+
+        let inner: Result<String, String> = (|| {
+            admin_give_adena(&mut t1, CHAR_1, 500_000, timeout)?;
+            admin_give_adena(&mut t2, CHAR_2, 500_000, timeout)?;
+
+            // Pick an ownerless Helvetia item with base_price >= 100 so 15% and 10% floor taxes are strictly > 0.
+            let _ = talk_to_template_at(
+                &mut t2,
+                GIRAN_GROCERY_HELVETIA_ID,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            let sq = t2.next_seq();
+            t2.bypass("buy-shop npc")?;
+            let p_list0 = t2.wait_packet(sq, timeout, |p| p.opcode == Some(0x11))?;
+            let _ = t2.wait_packet(p_list0.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+            let (_, entries0) = decode_purchase_list_entries(&p_list0.body)?;
+            let &(item_id, base_price) = entries0
+                .iter()
+                .find(|&&(_, p)| p >= 100 && p <= 50_000)
+                .ok_or_else(|| "Helvetia has no item in [100, 50000] for positive tax check".to_string())?;
+            let (own0, _, tr0, inc0) = read_castle_finance_ro_local(&db_path, GIRAN_CASTLE_ID)?;
+            if own0.is_some() || tr0 != 0 || inc0 != 0 {
+                return Err(format!("Giran baseline not ownerless/empty: own={own0:?} tr={tr0} inc={inc0}"));
+            }
+
+            // Non-admin guard: active_admin_panel cleared by NPC talk; admin-castle-owner must fail.
+            let _ = talk_to_template_at(
+                &mut t1,
+                GIRAN_GROCERY_HELVETIA_ID,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            let sq = t1.next_seq();
+            t1.bypass(&format!("admin-castle-owner {GIRAN_CASTLE_ID} 15"))?;
+            t1.wait_packet(sq, timeout, |p| p.opcode == Some(0x25))
+                .map_err(|e| format!("admin-castle-owner without .admin open not refused 0x25: {e}"))?;
+
+            // Create ShopTaxClan via Bitz and assign Giran (3) at 15% tax via .admin sandbox.
+            admin_set_level(&mut t1, 20, timeout)?;
+            let _ = talk_to_template_at(
+                &mut t1,
+                GRAND_MASTER_BITZ_ID,
+                GRAND_MASTER_BITZ_SPOT.0,
+                GRAND_MASTER_BITZ_SPOT.1,
+                GRAND_MASTER_BITZ_SPOT.2,
+                timeout,
+            )?;
+            let sq = t1.next_seq();
+            t1.bypass("clan create ShopTaxClan")?;
+            let p_clan = t1.wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))?;
+            let h_clan = decode_npc_html_message(&p_clan.body).map_err(|e| format!("decode clan html: {e}"))?;
+            if !h_clan.html.contains("ShopTaxClan") || !h_clan.html.contains("has been created") {
+                return Err(format!("ShopTaxClan creation HTML unexpected: {}", h_clan.html));
+            }
+            let conn = open_db_readonly(&db_path)?;
+            let clan_id: i64 = conn
+                .query_row(
+                    "SELECT id FROM clans WHERE name = ?1",
+                    rusqlite::params!["ShopTaxClan"],
+                    |r| r.get(0),
+                )
+                .map_err(|e| format!("read ShopTaxClan id: {e}"))?;
+            drop(conn);
+            open_admin_panel(&mut t1, timeout)?;
+            let sq = t1.next_seq();
+            t1.bypass(&format!("admin-castle-owner {GIRAN_CASTLE_ID} 15"))?;
+            let _ = t1.wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))?;
+            let (own15, tax15, tr15, inc15) = read_castle_finance_ro_local(&db_path, GIRAN_CASTLE_ID)?;
+            if own15 != Some(clan_id) || tax15 != Some(15) || tr15 != 0 || inc15 != 0 {
+                return Err(format!("Giran 15% assignment mismatch: own={own15:?} tax={tax15:?} tr={tr15} inc={inc15}"));
+            }
+
+            // Verify Helvetia 15% display price (> base_price).
+            let _ = talk_to_template_at(
+                &mut t2,
+                GIRAN_GROCERY_HELVETIA_ID,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            let sq = t2.next_seq();
+            t2.bypass("buy-shop npc")?;
+            let p_list15 = t2.wait_packet(sq, timeout, |p| p.opcode == Some(0x11))?;
+            let _ = t2.wait_packet(p_list15.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+            let (list15_id, entries15) = decode_purchase_list_entries(&p_list15.body)?;
+            let p15 = entries15
+                .iter()
+                .find(|&&(id, _)| id == item_id)
+                .ok_or_else(|| format!("Helvetia 15% list missing item {item_id}"))?
+                .1;
+            let exp_p15 = display_price_at_rate(base_price, 15);
+            if p15 != exp_p15 || p15 <= base_price {
+                return Err(format!("Helvetia 15% price mismatch item={item_id}: got={p15} exp={exp_p15} base={base_price}"));
+            }
+
+            // Stale-quote negative control: change Giran tax 15% -> 10% via Chamberlain Saul (12152) while t2 holds list15 open.
+            let t2_ad_pre = query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)?;
+            let t2_qty_pre = query_item_amount_ro(&db_path, CHAR_2, item_id)?;
+            let ch_html = talk_to_template_at(
+                &mut t1,
+                GIRAN_CHAMBERLAIN_ID,
+                GIRAN_CHAMBERLAIN_SPOT.0,
+                GIRAN_CHAMBERLAIN_SPOT.1,
+                GIRAN_CHAMBERLAIN_SPOT.2,
+                timeout,
+            )?;
+            if !ch_html.contains("Tax rate: 15%") {
+                return Err(format!("Giran Chamberlain HTML missing Tax rate: 15%: {ch_html}"));
+            }
+            let sq = t1.next_seq();
+            t1.bypass("castle-chamberlain tax 10")?;
+            let p_tax10 = t1.wait_packet(sq, timeout, |p| p.opcode == Some(0x0f))?;
+            let h_tax10 = decode_npc_html_message(&p_tax10.body).map_err(|e| format!("decode tax10 html: {e}"))?;
+            if !h_tax10.html.contains("Tax rate: 10%") {
+                return Err(format!("Giran Chamberlain did not switch to 10%: {}", h_tax10.html));
+            }
+            let sq = t2.next_seq();
+            send_purchase(&mut t2, list15_id, item_id, 1)?;
+            let p_stale = t2.wait_packet(sq, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("shop quote has changed"))
+            })?;
+            let _ = t2.wait_packet(p_stale.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+            let (_, _, tr_stale, inc_stale) = read_castle_finance_ro_local(&db_path, GIRAN_CASTLE_ID)?;
+            if query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)? != t2_ad_pre
+                || query_item_amount_ro(&db_path, CHAR_2, item_id)? != t2_qty_pre
+                || tr_stale != 0
+                || inc_stale != 0
+            {
+                return Err("Helvetia stale-quote buy mutated player or treasury state".to_string());
+            }
+
+            // Reopen Helvetia at 10% tax, reject bogus item, then buy 1x and verify treasury + income ledger.
+            let _ = talk_to_template_at(
+                &mut t2,
+                GIRAN_GROCERY_HELVETIA_ID,
+                GIRAN_GROCERY_SPOT.0,
+                GIRAN_GROCERY_SPOT.1,
+                GIRAN_GROCERY_SPOT.2,
+                timeout,
+            )?;
+            let sq = t2.next_seq();
+            t2.bypass("buy-shop npc")?;
+            let p_list10 = t2.wait_packet(sq, timeout, |p| p.opcode == Some(0x11))?;
+            let _ = t2.wait_packet(p_list10.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+            let (list10_id, entries10) = decode_purchase_list_entries(&p_list10.body)?;
+            let p10 = entries10
+                .iter()
+                .find(|&&(id, _)| id == item_id)
+                .ok_or_else(|| format!("Helvetia 10% list missing item {item_id}"))?
+                .1;
+            let exp_tax10 = (base_price * 10) / 100;
+            let exp_p10 = base_price + exp_tax10;
+            if p10 != exp_p10 || exp_tax10 <= 0 {
+                return Err(format!("Helvetia 10% price mismatch item={item_id}: got={p10} exp={exp_p10} tax={exp_tax10}"));
+            }
+            let sq_bad = t2.next_seq();
+            send_purchase(&mut t2, list10_id, 999_999, 1)?;
+            let p_bad = t2.wait_packet(sq_bad, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains("Unknown shop item"))
+            })?;
+            let _ = t2.wait_packet(p_bad.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))?;
+            let (_, _, tr_bad, inc_bad) = read_castle_finance_ro_local(&db_path, GIRAN_CASTLE_ID)?;
+            if tr_bad != 0 || inc_bad != 0 {
+                return Err(format!("taxed bogus item mutated treasury: tr={tr_bad} inc={inc_bad}"));
+            }
+
+            let sq_buy = t2.next_seq();
+            send_purchase(&mut t2, list10_id, item_id, 1)?;
+            let _ = t2.wait_packet(sq_buy, timeout, |p| p.opcode == Some(0x1b))?;
+            let t2_ad_post = query_item_amount_ro(&db_path, CHAR_2, ADENA_ITEM_ID)?;
+            let t2_qty_post = query_item_amount_ro(&db_path, CHAR_2, item_id)?;
+            let (_, _, tr10, inc10) = read_castle_finance_ro_local(&db_path, GIRAN_CASTLE_ID)?;
+            if t2_ad_pre - t2_ad_post != exp_p10
+                || t2_qty_post - t2_qty_pre != 1
+                || tr10 != exp_tax10
+                || inc10 != exp_tax10
+            {
+                return Err(format!(
+                    "Helvetia 10% taxed buy mismatch: delta={} exp={exp_p10} qty={t2_qty_pre}->{t2_qty_post} tr={tr10} inc={inc10} exp_tax={exp_tax10}",
+                    t2_ad_pre - t2_ad_post
+                ));
+            }
+            Ok(format!(
+                "Helvetia(7081) Giran positive tax live: item={item_id} base={base_price} -> 15%={exp_p15} -> stale-quote refused -> 10%={exp_p10} (tax={exp_tax10}), bogus item refused, treasury={tr10} income={inc10}"
+            ))
+        })();
+
+        t1.logout_graceful(Duration::from_secs(2));
+        t2.logout_graceful(Duration::from_secs(2));
+        inner
+    })();
+
+    let stop = harness.stop_keep_db();
+    if !stop.clean {
+        ctx.server_log_tail = Some(stop.log_full.clone());
+        return Err(format!("Helvetia positive-tax harness shutdown unclean: {}", stop.log_full));
+    }
+    res
 }
 
 #[cfg(test)]
