@@ -1235,6 +1235,11 @@ impl C4WireClient {
         self.send_packet(PacketWriter::new(0x3f))
     }
 
+    /// Sends `RequestSkillCoolTime` (`0x9d`), triggering `SkillCoolTime` (`0xc1`).
+    pub fn request_skill_cool_time(&mut self) -> Result<(), String> {
+        self.send_packet(PacketWriter::new(0x9d))
+    }
+
     /// Sends `DropItem (0x12)`.
     pub fn drop_item(
         &mut self,
@@ -3816,6 +3821,17 @@ pub fn decode_magic_skill_launched(buf: &[u8]) -> Result<MagicSkillLaunchedPacke
         skill_level,
         target_ids,
     })
+}
+
+/// Decodes `SkillCoolTime` (`0xc1`) into `(skill_id, level, duration_sec, remaining_sec)` entries.
+pub fn decode_skill_cool_time(buf: &[u8]) -> Result<Vec<(i32, i32, i32, i32)>, DecodeError> {
+    let mut r = begin_decode(buf, 0xc1)?;
+    let count = checked_count(r.read_d()?, "SkillCoolTime.entries", r.remaining(), 16)?;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push((r.read_d()?, r.read_d()?, r.read_d()?, r.read_d()?));
+    }
+    Ok(entries)
 }
 
 /// Decoded `DropItem` (`0x0c`).

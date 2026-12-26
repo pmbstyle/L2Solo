@@ -1178,9 +1178,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.active_skill_stats_and_flags",
         domain: DomainId::Domain2,
         title: "Active skill stats & flags (15 audited skills)",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_combat_skills::active_skill_stats_and_flags"],
-        gap_reason: "Live TCP checks verify 113, 1262, 316, 318, 317, 358, 353, 347, 355, 1288, and 1289 plus toggle/stacking for 334/356 and heal/HoT for 341; remaining statistical live gaps (covered by core/server unit tests) are Skill Mastery (330/334) reuse reset, Touch of Life (341) debuffVuln/cancelVuln, and Focus Chance (356) positional crit/blow rates.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
