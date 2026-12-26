@@ -393,18 +393,18 @@
           "pvpMagicalDmg": 1,
           "bleedResist": 1,
           "poisonResist": 1,
-          "rootResist": 1,
-          "sleepResist": 1,
-          "mentalResist": 2,
-          "stunResist": 1,
-          "cancelResist": 2
+          "rootResist": 2,
+          "sleepResist": 2,
+          "mentalResist": 3,
+          "stunResist": 2,
+          "cancelResist": 4
         },
         "handledExistingModifierKeyOccurrences": {
           "reflectDam": {
             "weaponSa": 0,
             "equipmentSkills": 3,
             "armorSets": 1,
-            "skillRules": 14
+            "skillRules": 16
           }
         },
         "resistKeysWithDataSource": [

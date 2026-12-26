@@ -1027,13 +1027,20 @@ mod tests {
     fn periodic_rule_summary_and_lookup_match_rules_table() {
         let summary = periodic_rule_summary();
         assert_eq!(summary.dot_count, 33);
-        assert_eq!(summary.hot_count, 14);
+        assert_eq!(summary.hot_count, 15);
         assert_eq!(summary.manadot_count, 8);
         let poison_84 = periodic_tick_def(84).expect("skill 84 tick");
         assert_eq!(poison_84.count, 10);
         assert_eq!(poison_84.interval_ms, 3000);
         assert_eq!(poison_84.amount, None);
         assert_eq!(poison_84.amount_by_level, &[38.0, 44.0, 48.0]);
+        let hot_4787 = periodic_tick_def(4787).expect("skill 4787 BOSS Chant of Life tick");
+        assert_eq!(hot_4787.count, 15);
+        assert_eq!(hot_4787.interval_ms, 1000);
+        assert_eq!(hot_4787.amount, None);
+        assert_eq!(hot_4787.amount_by_level.len(), 12);
+        assert_eq!(hot_4787.amount_by_level[0], 50.0);
+        assert_eq!(hot_4787.amount_by_level[11], 414.0);
         assert!(periodic_tick_def(100).is_none());
     }
 }
@@ -1229,5 +1236,209 @@ mod abnormal_slot_level_tests {
         let ws = resolve_rule(1206, 1, "Wind Shackle", 0.0, 120_000.0, true, 600.0);
         assert_eq!(abnormal_slot_level(1206, 1, ws.effect.as_deref(), &ws.trait_name, 19), 1);
         assert_eq!(abnormal_slot_level(1206, 19, ws.effect.as_deref(), &ws.trait_name, 19), 3);
+    }
+
+    #[test]
+    fn rules_table_is_strictly_sorted_without_duplicates_and_covers_all_wave5_buckets() {
+        assert!(!RULES.is_empty());
+        for pair in RULES.windows(2) {
+            assert!(
+                pair[0].skill_id < pair[1].skill_id,
+                "RULES must be strictly ascending without duplicates: {} >= {}",
+                pair[0].skill_id,
+                pair[1].skill_id
+            );
+        }
+        for entry in RULES {
+            assert!(
+                !entry.attrs.is_empty(),
+                "skill {} must have at least one RuleAttr",
+                entry.skill_id
+            );
+        }
+
+        // Bucket 1 (<2000): mount, fishing, noblesse active skills
+        let s325 = resolve_rule(325, 1, "Strider Siege Assault", 15005.0, 0.0, false, 40.0);
+        assert_eq!(s325.skill_type, "damage");
+        assert_eq!(s325.target, "enemy");
+        assert_eq!(s325.is_magic, Some(false));
+        assert_eq!(s325.item_consume_id, Some(3031.0));
+        assert_eq!(s325.item_consume_count, Some(5.0));
+
+        let s327 = resolve_rule(327, 1, "Wyvern Aegis", 0.0, 9000.0, false, -1.0);
+        assert_eq!(s327.skill_type, "effect");
+        assert_eq!(s327.effect_type.as_deref(), Some("buff"));
+        assert_eq!(s327.target, "self");
+        assert!(s327.stats.iter().any(|(k, v)| k == "pDefAdd" && *v == StatValue::Num(7000.0)));
+        assert!(s327.stats.iter().any(|(k, v)| k == "mDefAdd" && *v == StatValue::Num(6000.0)));
+
+        let s1312 = resolve_rule(1312, 1, "Fishing", 0.0, 0.0, true, -1.0);
+        assert_eq!(s1312.skill_type, "dummy");
+        assert_eq!(s1312.target, "self");
+        assert_ne!(s1312.skill_type, "damage");
+
+        let s1324 = resolve_rule(1324, 1, "Summon CP Potion", 0.0, 0.0, false, -1.0);
+        assert_eq!(s1324.skill_type, "createItem");
+        assert_eq!(s1324.item_consume_id, Some(1785.0));
+        assert_eq!(s1324.item_consume_count, Some(80.0));
+        assert_eq!(s1324.create_item_id, Some(5592.0));
+        assert_eq!(s1324.create_item_count, Some(20.0));
+
+        let s1326 = resolve_rule(1326, 1, "Harmony of Noblesse", 250.0, 0.0, true, 700.0);
+        assert_eq!(s1326.skill_type, "damage");
+        assert_eq!(s1326.source_target.as_deref(), Some("area"));
+        assert_eq!(s1326.is_magic, Some(true));
+
+        // Bucket 2 (2000..3999): item & weapon SA skills
+        let s2100 = resolve_rule(2100, 1, "Escape: 1 second", 0.0, 0.0, false, -1.0);
+        assert_eq!(s2100.skill_type, "recall");
+        assert_eq!(s2100.target, "self");
+        assert_eq!(s2100.hit_time, Some(1000.0));
+        assert!(s2100.static_hit_time);
+
+        let s2104 = resolve_rule(2104, 1, "Greater Compressed Package of Soulshots: No-grade", 0.0, 0.0, false, -1.0);
+        assert_eq!(s2104.skill_type, "createItem");
+        assert_eq!(s2104.create_item_id, Some(1835.0));
+        assert_eq!(s2104.create_item_count, Some(1000.0));
+
+        let s3571 = resolve_rule(3571, 1, "Special Ability: Crt. Stun", 70.0, 9000.0, false, -1.0);
+        assert_eq!(s3571.skill_type, "effect");
+        assert_eq!(s3571.effect.as_deref(), Some("stun"));
+        assert_eq!(s3571.effect_type.as_deref(), Some("debuff"));
+
+        // Bucket 3 (4000+): mob/raid/NPC/servitor skills
+        let s4001 = resolve_rule(4001, 1, "NPC Wind Strike", 18.0, 0.0, true, 600.0);
+        assert_eq!(s4001.skill_type, "damage");
+        assert_eq!(s4001.trait_name, "wind");
+        assert_eq!(s4001.is_magic, Some(true));
+
+        let s4046 = resolve_rule(4046, 1, "Sleep", 80.0, 30000.0, true, 600.0);
+        assert_eq!(s4046.skill_type, "effect");
+        assert_eq!(s4046.trait_name, "sleep");
+        assert_eq!(s4046.effect_type.as_deref(), Some("debuff"));
+
+        let s4065 = resolve_rule(4065, 1, "NPC Heal", 83.0, 0.0, true, 600.0);
+        assert_eq!(s4065.skill_type, "heal");
+        assert_eq!(s4065.target, "friendly");
+        assert!(!provokes_npc(&s4065.target, s4065.source_target.as_deref(), &s4065.skill_type));
+
+        let s4344 = resolve_rule(4344, 3, "Clan Hall: Shield", 0.0, 1200000.0, true, 400.0);
+        assert_eq!(s4344.skill_type, "effect");
+        assert_eq!(s4344.effect_type.as_deref(), Some("buff"));
+        assert!(s4344.stats.iter().any(|(k, v)| k == "pDefMul" && *v == StatValue::Num(1.15)));
+
+        let s4703 = resolve_rule(4703, 13, "Gift of Seraphim", 0.0, 0.0, true, -1.0);
+        assert_eq!(s4703.skill_type, "effect");
+        assert_eq!(s4703.target, "party");
+        assert!(s4703.stats.iter().any(|(k, v)| k == "mReuseMul" && *v == StatValue::Num(0.65)));
+
+        // Negative control: uncataloged synthetic skill ID is absent from RULES
+        assert!(RULES.binary_search_by_key(&999_999, |r| r.skill_id).is_err());
+    }
+
+    #[test]
+    fn wave5_buff_stack_order_and_ssq_stats_and_4787_hot_match_canonical_c4() {
+        // 1. Exact stack_family + stack_order parity with player buff counterparts across all levels.
+        let multi_level_pairs: &[(i32, i32, i32)] = &[
+            (4348, 1048, 6), // Clan Hall: Bless the Soul vs Bless the Soul
+            (4395, 1048, 6), // NPC Bless the Soul vs Bless the Soul
+            (4352, 1062, 2), // Clan Hall: Berserker Spirit vs Berserker Spirit
+            (4397, 1062, 2), // NPC Berserker Spirit vs Berserker Spirit
+            (4608, 1062, 2), // NPC Clan Buff - Berserk vs Berserker Spirit
+            (4353, 1243, 6), // Clan Hall: Bless Shield vs Bless Shield
+            (4398, 1243, 6), // NPC Bless Shield vs Bless Shield
+            (4354, 1268, 4), // Clan Hall: Vampiric Rage vs Vampiric Rage
+            (4399, 1268, 4), // NPC Vampiric Rage vs Vampiric Rage
+            (7005, 1268, 4), // Greater Chant of Vampire vs Vampiric Rage
+            (4358, 1240, 3), // Clan Hall: Guidance vs Guidance
+            (4403, 1240, 3), // NPC Guidance vs Guidance
+            (4359, 1077, 3), // Clan Hall: Focus vs Focus
+            (4404, 1077, 3), // NPC Focus vs Focus
+            (4610, 1077, 3), // NPC Clan Buff - Focus vs Focus
+            (4645, 1077, 3), // Area Buff - Focus vs Focus
+            (4360, 1242, 3), // Clan Hall: Death Whisper vs Death Whisper
+            (4405, 1242, 3), // NPC Death Whisper vs Death Whisper
+            (4611, 1242, 3), // NPC Clan Buff - Death Whisper vs Death Whisper
+            (4646, 1242, 3), // Area Buff - Death Whisper vs Death Whisper
+            (4406, 1087, 3), // NPC Agility vs Agility
+        ];
+        for &(npc_sid, player_sid, max_lv) in multi_level_pairs {
+            for lv in 1..=max_lv {
+                let npc = resolve_rule(npc_sid, lv, "", 0.0, 1_200_000.0, true, 400.0);
+                let player = resolve_rule(player_sid, lv, "", 0.0, 1_200_000.0, true, 400.0);
+                assert_eq!(
+                    npc.stack_family, player.stack_family,
+                    "skill {npc_sid} lv {lv} stack_family mismatch vs player {player_sid}"
+                );
+                assert_eq!(
+                    npc.stack_order, player.stack_order,
+                    "skill {npc_sid} lv {lv} stack_order mismatch vs player {player_sid}"
+                );
+                assert!(
+                    npc.stack_order.is_some(),
+                    "skill {npc_sid} lv {lv} must have explicit stack_order"
+                );
+            }
+        }
+        // Single-level Novice buffs match max-level player counterparts.
+        let s4325 = resolve_rule(4325, 1, "Vampiric Rage For Novice", 0.0, 3_600_000.0, false, 400.0);
+        let p1268 = resolve_rule(1268, 4, "Vampiric Rage", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(s4325.stack_family, p1268.stack_family);
+        assert_eq!(s4325.stack_order, p1268.stack_order);
+        assert_eq!(s4325.stack_order, Some(9.0));
+
+        let s4328 = resolve_rule(4328, 1, "Bless the Soul For Novice", 0.0, 3_600_000.0, true, 400.0);
+        let p1048 = resolve_rule(1048, 6, "Bless the Soul", 0.0, 1_200_000.0, true, 400.0);
+        assert_eq!(s4328.stack_family, p1048.stack_family);
+        assert_eq!(s4328.stack_order, p1048.stack_order);
+        assert_eq!(s4328.stack_order, Some(1.35));
+
+        // 2. Seven Signs Orator/Preacher skills match canonical ssq_priest_blessing_spec stats.
+        let has_stat = |sem: &SkillSemantic, key: &str, val: f64| {
+            sem.stats
+                .iter()
+                .any(|(k, v)| k == key && *v == StatValue::Num(val))
+        };
+        let s4361 = resolve_rule(4361, 1, "Curse of Destruction", 1.0, 1_200_000.0, true, 600.0);
+        assert!(has_stat(&s4361, "sleepVuln", 1.5));
+        assert!(has_stat(&s4361, "rootVuln", 1.5));
+        assert!(has_stat(&s4361, "stunVuln", 1.5));
+        assert!(has_stat(&s4361, "pAccuracyCombatAdd", -10.0));
+        assert!(!s4361.stats.iter().any(|(k, _)| k == "pAtkMul" || k == "pDefMul"));
+
+        let s4362 = resolve_rule(4362, 1, "Curse of Destruction", 1.0, 1_200_000.0, true, 600.0);
+        assert!(has_stat(&s4362, "sleepVuln", 1.5));
+        assert!(has_stat(&s4362, "rootVuln", 1.5));
+        assert!(has_stat(&s4362, "stunVuln", 1.5));
+        assert!(has_stat(&s4362, "castSpdMul", 0.7));
+
+        let s4364 = resolve_rule(4364, 1, "Blessing of Prophecy", 1.0, 1_200_000.0, true, 400.0);
+        assert!(has_stat(&s4364, "rootVuln", 0.75));
+        assert!(has_stat(&s4364, "stunVuln", 0.75));
+        assert!(has_stat(&s4364, "paralyzeVuln", 0.75));
+        assert!(has_stat(&s4364, "maxLoadMul", 1.25));
+        assert!(has_stat(&s4364, "poisonVuln", 0.75));
+        assert!(has_stat(&s4364, "bleedVuln", 0.75));
+
+        let s4365 = resolve_rule(4365, 1, "Blessing of Prophecy", 1.0, 1_200_000.0, true, 400.0);
+        assert!(has_stat(&s4365, "rootVuln", 0.75));
+        assert!(has_stat(&s4365, "stunVuln", 0.75));
+        assert!(has_stat(&s4365, "paralyzeVuln", 0.75));
+        assert!(has_stat(&s4365, "derangementVuln", 0.75));
+        assert!(has_stat(&s4365, "cancelResist", 25.0));
+
+        // 3. 4787 BOSS Chant of Life matches sibling 4786/4788 HoT semantics & stack order.
+        let s4787 = resolve_rule(4787, 12, "BOSS Chant of Life", 1.0, 1000.0, true, -1.0);
+        let s4786 = resolve_rule(4786, 12, "BOSS Chant of Life", 1.0, 1000.0, true, -1.0);
+        assert_eq!(s4787.skill_type, "hot");
+        assert_eq!(s4787.stack_family, s4786.stack_family);
+        assert_eq!(s4787.stack_order, Some(19.0));
+        assert_eq!(s4787.hit_time, Some(2000.0));
+        assert_eq!(s4787.mp_consume, Some(263.0));
+        assert_eq!(s4787.magic_level, Some(99.0));
+        let hot = s4787.hot.expect("4787 must resolve Hot tick def");
+        assert_eq!(hot.count, 15);
+        assert_eq!(hot.interval_ms, 1000);
+        assert_eq!(hot.amount, Some(414.0));
     }
 }

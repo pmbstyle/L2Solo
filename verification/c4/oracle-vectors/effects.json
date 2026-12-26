@@ -4209,7 +4209,7 @@
       },
       "expected": {
         "dotCount": 33,
-        "hotCount": 14,
+        "hotCount": 15,
         "manadotCount": 8,
         "samples": [
           {
