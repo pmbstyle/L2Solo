@@ -5462,6 +5462,10 @@ fn load_seven_signs_npcs(
             Some("Festival Guide")
         } else if id == 8092 {
             Some("Black Marketeer of Mammon")
+        } else if id == 8093 {
+            Some("Preacher of Doom")
+        } else if id == 8094 {
+            Some("Orator of Revelations")
         } else if id == 8111 {
             Some("Necropolis Gatekeeper")
         } else if id == 8112 {
@@ -6856,7 +6860,8 @@ mod tests {
         // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,896.
         // + 24 net new C4 quest NPCs in c4_quest_content.json (8256 replaces synthetic entry) = 3,920.
         // + 3 Grand Bosses (12372, 12374, 12899) + 8 Innadril/Goddard castle NPCs (12600, 12601, 12606, 12613, 12790, 12791, 12792, 12824) = 3,931.
-        assert_eq!(world.npc_templates.len(), 3931);
+        // + 2 Seven Signs Gnosis herald NPCs (8093 Preacher of Doom, 8094 Orator of Revelations) = 3,933.
+        assert_eq!(world.npc_templates.len(), 3933);
         // Added quest NPCs must carry collision.size (not silently fall back to 16.0).
         for &(id, expected_size) in &[
             (8147_u32, 17.5_f64),
