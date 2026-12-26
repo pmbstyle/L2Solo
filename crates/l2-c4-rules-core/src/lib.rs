@@ -745,16 +745,12 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
-/// Default non-karma NPC-killer death drop rate percent (`death.npc_kill_item_drop`).
-pub const NPC_DEATH_DROP_RATE_PCT: i64 = 5;
 /// Default unequipped item drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_ITEM_PCT: i64 = 70;
 /// Default equipped non-weapon drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_EQUIP_PCT: i64 = 25;
 /// Default equipped weapon drop chance percent when an NPC-kill drop triggers.
 pub const NPC_DEATH_DROP_EQUIP_WEAPON_PCT: i64 = 5;
-/// Default maximum items dropped per non-karma NPC-kill death.
-pub const NPC_DEATH_DROP_LIMIT: usize = 3;
 /// Maximum protected player level (`level <= 4` is exempt from non-karma NPC-kill drop).
 pub const NPC_DEATH_DROP_MIN_LEVEL_EXCLUSIVE: i64 = 4;
 

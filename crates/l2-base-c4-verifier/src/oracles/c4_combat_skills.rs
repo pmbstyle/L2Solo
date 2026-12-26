@@ -5045,10 +5045,17 @@ fn check_new_1_6_active_skill_stats_and_flags(
                     }
                     let seq_tp = c15.next_seq();
                     let _ = c15.skill_use(1262, false, false);
-                    if wait_for_effect(&mut c15, seq_tp, 1262, timeout).is_err() {
-                        gaps.push("live_transfer_pain_1262_toggle_did_not_activate".to_string());
-                    } else {
-                        let owner_hp1 = latest_actor_hp(&c15, c15_id, 0).unwrap_or(owner_hp_after_off);
+                    let tp_lvl = c15
+                        .wait_packet(seq_tp, timeout, |p| {
+                            p.opcode == Some(0x7f)
+                                && decode_abnormal_status_entries(&p.body)
+                                    .is_ok_and(|es| es.iter().any(|&(sid, lvl, _)| sid == 1262 && lvl >= 1))
+                        })
+                        .ok()
+                        .and_then(|p| decode_abnormal_status_entries(&p.body).ok())
+                        .and_then(|es| es.into_iter().find(|&(sid, _, _)| sid == 1262).map(|(_, lvl, _)| lvl));
+                    if let Some(tp_lvl) = tp_lvl {
+                        let owner_total_before = latest_actor_hp_plus_cp(&c15, c15_id, 0).unwrap_or(owner_hp_after_off);
                         if let Err(e) = select_target(&mut a15, c15_id, s15.0, s15.1, s15.2, timeout) {
                             gaps.push(format!("live_transfer_pain_1262_on_select_failed:{e}"));
                         }
@@ -5068,15 +5075,29 @@ fn check_new_1_6_active_skill_stats_and_flags(
                                 .find(|pi| pi.object_id == serv_id && pi.hp < pi.max_hp)
                             {
                                 transferred_pi = Some(pi);
-                                if latest_actor_hp(&c15, c15_id, seq_on).is_some_and(|h| h < owner_hp1) {
+                                if latest_actor_hp_plus_cp(&c15, c15_id, seq_on).is_some_and(|h| h < owner_total_before) {
                                     break;
                                 }
                             }
                         }
                         let _ = stop_auto_attack(&mut a15, s15);
-                        if transferred_pi.is_none() {
-                            gaps.push(format!("live_transfer_pain_1262_on_did_not_transfer_damage(owner_hp={owner_hp1}->{:?})", latest_actor_hp(&c15, c15_id, seq_on)));
+                        if let Some(pi) = transferred_pi {
+                            let owner_total_after = latest_actor_hp_plus_cp(&c15, c15_id, seq_on).unwrap_or(owner_total_before);
+                            let owner_lost = owner_total_before.saturating_sub(owner_total_after);
+                            let srv_lost = u32::try_from(pi.max_hp.saturating_sub(pi.hp).max(0)).unwrap_or(0);
+                            let total_lost = owner_lost.saturating_add(srv_lost);
+                            let expected = (f64::from(tp_lvl) * 0.10).clamp(0.10, 0.50);
+                            let ratio = if total_lost > 0 { f64::from(srv_lost) / f64::from(total_lost) } else { 0.0 };
+                            if owner_lost == 0 || srv_lost == 0 || (ratio - expected).abs() > 0.06 {
+                                gaps.push(format!(
+                                    "live_transfer_pain_1262_split_mismatch:lv={tp_lvl},owner_lost={owner_lost},srv_lost={srv_lost},ratio={ratio:.3},expected={expected:.2}"
+                                ));
+                            }
+                        } else {
+                            gaps.push(format!("live_transfer_pain_1262_on_did_not_transfer_damage(owner_hp={owner_total_before}->{:?})", latest_actor_hp_plus_cp(&c15, c15_id, seq_on)));
                         }
+                    } else {
+                        gaps.push("live_transfer_pain_1262_toggle_did_not_activate".to_string());
                     }
                 } else {
                     let ops: Vec<String> = c15.packets_from(seq_sum).filter_map(|p| p.opcode.map(|o| format!("0x{o:02x}"))).collect();

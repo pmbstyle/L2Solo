@@ -1121,74 +1121,7 @@ fn apply_damage_to_player(
         0.0
     };
     let new_cp = (snap.cp - cp_absorbed).max(0.0);
-    let mut hp_dmg = (dmg - cp_absorbed).max(0.0);
-    // Transfer Pain (1262): redirect transDam% of HP damage to active living servitor.
-    if hp_dmg > 0.0 {
-        let trans_pct = state
-            .sessions
-            .get(&target_conn)
-            .and_then(|s| s.actor.as_ref())
-            .map(|a| a.combat.trans_dam_pct)
-            .unwrap_or(0.0);
-        if trans_pct > 0.0 {
-            let servitor_id_opt = state
-                .npc_world
-                .owner_to_summon
-                .get(&i64::from(player_id))
-                .copied()
-                .filter(|sid| {
-                    state
-                        .npc_world
-                        .summons
-                        .get(sid)
-                        .is_some_and(|sm| !sm.is_pet && !sm.pet_dead)
-                });
-            if let Some(servitor_id) = servitor_id_opt {
-                if let Some(ssnap) = state.hot_world.get_entity(servitor_id) {
-                    if (ssnap.flags & FLAG_ALIVE) != 0
-                        && ssnap.hp > 0.0
-                        && distance_2d(
-                            f64::from(snap.x),
-                            f64::from(snap.y),
-                            f64::from(ssnap.x),
-                            f64::from(ssnap.y),
-                        ) <= 1000.0
-                    {
-                        let transfer = (hp_dmg * ((trans_pct / 100.0).clamp(0.0, 1.0) as f32))
-                            .min(ssnap.hp.max(0.0));
-                        if transfer > 0.0 {
-                            let new_serv_hp = (ssnap.hp - transfer).max(0.0);
-                            let _ = state.hot_world.set_vitals(
-                                servitor_id,
-                                new_serv_hp,
-                                ssnap.max_hp,
-                                ssnap.mp,
-                                ssnap.max_mp,
-                                ssnap.cp,
-                                ssnap.max_cp,
-                            );
-                            hp_dmg = (hp_dmg - transfer).max(0.0);
-                            if new_serv_hp <= 0.0 {
-                                super::summon::unsummon_by_id_with_store(
-                                    state,
-                                    servitor_id,
-                                    refresh.map(|(_, st)| st),
-                                    outbound,
-                                );
-                            } else {
-                                super::summon::send_summon_status_to_owner(
-                                    state,
-                                    servitor_id,
-                                    now_ms,
-                                    outbound,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let hp_dmg = (dmg - cp_absorbed).max(0.0);
     let new_hp = (snap.hp - hp_dmg).max(0.0);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
     if hp_lost > 0 || cp_absorbed > 0.0 {
@@ -9657,9 +9590,33 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let owner_char_id = i64::from(player_id);
         let p_pos = state.hot_world.get_entity(player_id).unwrap();
         let _ = state.hot_world.set_vitals(player_id, 1000.0, 1000.0, 100.0, 100.0, 0.0, 0.0);
-        if let Some(a) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
-            a.combat.trans_dam_pct = 50.0;
-            a.combat.debuff_vuln_mul = 0.25;
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            if let Some(a) = s.actor.as_mut() {
+                a.combat.trans_dam_pct = 50.0;
+                a.combat.debuff_vuln_mul = 0.25;
+            }
+            s.effects.push(super::effects::ActiveEffect {
+                key: "transfer_pain".to_string(),
+                id: 1262,
+                level: 5,
+                name: "Transfer Pain".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 0.0,
+                dispellable: false,
+                toggle: true,
+                stats: vec![("transDam".to_string(), 50.0)],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: player_id,
+                expires_at_ms: None,
+                sequence: 1,
+            });
         }
         // Passive/gear debuff_vuln_mul on actor.combat must be honored even with empty session.effects.
         let land_info = super::effects::effect_target_land_info_for_test(
@@ -9725,16 +9682,28 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         }).unwrap();
 
         let mut out = Vec::new();
-        // Negative control: servitor 1200u away (> 1000u C4 range) absorbs 0 damage.
+        // Negative control 1: servitor 1200u away (> 1000u C4 3D range) absorbs 0 damage.
         let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_000, &mut out);
         assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
         assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 800.0);
 
-        // Positive control: servitor 500u away (<= 1000u C4 range) redirects 50% (100 of 200).
+        // Negative control 2: 2D distance 900u <= 1000u but 3D distance sqrt(900^2 + 500^2) > 1000u absorbs 0.
+        let _ = state.hot_world.set_position(summon_id, p_pos.x + 900.0, p_pos.y, p_pos.z + 500.0);
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_050, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 600.0);
+
+        // Negative control 3: self-damage (attacker_id == player_id) redirects 0 even within range.
         let _ = state.hot_world.set_position(summon_id, p_pos.x + 500.0, p_pos.y, p_pos.z);
+        let _ = apply_damage_with_stats(&world_data, &store, &mut state, player_id, player_id, 100, 1_075, &mut out);
+        assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 500.0);
+
+        // Positive control: servitor 500u away with BOTH 1262 in session.effects AND trans_dam_pct=50.0
+        // redirects EXACTLY 50% (100 of 200) in a single pass — never 75% (150).
         let _ = apply_damage_with_stats(&world_data, &store, &mut state, gremlin_id, player_id, 200, 1_100, &mut out);
         assert_eq!(state.hot_world.get_entity(summon_id).unwrap().hp, 400.0);
-        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 700.0);
+        assert_eq!(state.hot_world.get_entity(player_id).unwrap().hp, 400.0);
     }
 
     #[test]
