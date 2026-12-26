@@ -1170,6 +1170,7 @@ pub(super) fn refresh_player_after_effect_change(
         abnormal_pkt,
         short_buff_pkt,
         effects,
+        mount_npc_id,
     )) = state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let expand_inv = s
@@ -1200,6 +1201,7 @@ pub(super) fn refresh_player_after_effect_change(
             abn,
             sb,
             s.effects.clone(),
+            s.mount_npc_id,
         ))
     })
     else {
@@ -1261,7 +1263,7 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
-                mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
+                mount_npc_id,
                 cubics: &cubics,
             };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =

@@ -49,10 +49,10 @@
         "missingSubdirectories": [],
         "files": 79,
         "nonArrayFiles": [],
-        "arrayRows": 6306,
+        "arrayRows": 6307,
         "rowsWithoutValidSelfId": 0,
-        "uniqueSelfIds": 6306,
-        "fullCatalogSelfIds": 6309,
+        "uniqueSelfIds": 6307,
+        "fullCatalogSelfIds": 6310,
         "grandBossItemIds": [
           6660,
           6661,
@@ -102,7 +102,7 @@
       },
       "expected": {
         "explicitTrue": 3937,
-        "explicitFalse": 681,
+        "explicitFalse": 682,
         "missingInDataItems": 1688,
         "missingByKind": {
           "Armor.Chain": 71,

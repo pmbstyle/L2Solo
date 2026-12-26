@@ -5232,13 +5232,15 @@ fn load_manor_services(
                     .collect()
             })
             .unwrap_or_default();
+        let npc_names = castle.get("npcNames").and_then(JsonValue::as_object);
         if let Some(npcs) = castle.get("npcs").and_then(JsonValue::as_array) {
-            let mut by_npc: HashMap<u32, Vec<NpcSpawnCoord>> = HashMap::new();
+            let mut by_npc: HashMap<(String, u32), Vec<NpcSpawnCoord>> = HashMap::new();
             for entry in npcs {
                 let Some(cols) = entry.as_array() else {
                     continue;
                 };
-                if cols.len() < 5 || cols[0].as_str() != Some("manor") {
+                let role = cols.first().and_then(JsonValue::as_str).unwrap_or("");
+                if cols.len() < 5 || !matches!(role, "manor" | "wyvern") {
                     continue;
                 }
                 let Some(npc_id) = cols[1].as_i64().and_then(|v| u32::try_from(v).ok()) else {
@@ -5257,28 +5259,44 @@ fn load_manor_services(
                     .and_then(JsonValue::as_i64)
                     .unwrap_or(0)
                     .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-                by_npc.entry(npc_id).or_default().push(NpcSpawnCoord {
-                    loc_x: x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-                    loc_y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-                    loc_z: z.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-                    head,
-                });
+                by_npc
+                    .entry((role.to_string(), npc_id))
+                    .or_default()
+                    .push(NpcSpawnCoord {
+                        loc_x: x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                        loc_y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                        loc_z: z.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                        head,
+                    });
             }
-            for (npc_id, coords) in by_npc {
+            for ((role, npc_id), coords) in by_npc {
+                let default_name = if role == "wyvern" {
+                    "Wyvern Manager"
+                } else {
+                    "Manor Manager"
+                };
+                let (name, title) = npc_names
+                    .and_then(|m| m.get(&npc_id.to_string()))
+                    .and_then(JsonValue::as_array)
+                    .map(|arr| {
+                        let nm = arr
+                            .first()
+                            .and_then(JsonValue::as_str)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or(default_name);
+                        let tt = arr.get(1).and_then(JsonValue::as_str).unwrap_or("");
+                        (nm.to_string(), tt.to_string())
+                    })
+                    .unwrap_or_else(|| (default_name.to_string(), String::new()));
                 templates.entry(npc_id).or_insert_with(|| {
-                    Arc::new(synthetic_town_npc_template(
-                        npc_id,
-                        "Manor Manager",
-                        "",
-                        "Npc",
-                    ))
+                    Arc::new(synthetic_town_npc_template(npc_id, &name, &title, "Npc"))
                 });
                 spawns.push(NpcSpawnArea {
-                    self_id: format!("manor_{castle_id}_{npc_id}"),
+                    self_id: format!("{role}_{castle_id}_{npc_id}"),
                     bounds: Vec::new(),
                     spawns: vec![NpcSpawnDef {
                         self_id: npc_id,
-                        name: "Manor Manager".to_string(),
+                        name,
                         coords,
                         total: 1,
                         respawn_sec: 0,
@@ -6332,7 +6350,8 @@ mod tests {
         // 12 existing placeholder rows, so the count is unchanged (no duplicate
         // ids appended).
         // + 2 service NPCs (90001, 90002; 8126 now backed by c4_service_npcs.json) = 3,880.
-        assert_eq!(world.npc_templates.len(), 3880);
+        // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,887.
+        assert_eq!(world.npc_templates.len(), 3887);
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");

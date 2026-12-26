@@ -1776,6 +1776,54 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Removes one or more skill rows for `character_id` inside a single transaction.
+    pub fn delete_skills(&mut self, character_id: i64, skill_ids: &[i32]) -> io::Result<()> {
+        if skill_ids.is_empty() {
+            return Ok(());
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for &skill_id in skill_ids {
+            tx.execute(
+                "DELETE FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![character_id, i64::from(skill_id)],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        self.finish_sqlite_write(t0);
+        Ok(())
+    }
+
+    /// Atomically consumes `amount` of stackable item `self_id` across unequipped stacks.
+    pub fn consume_item_atomic(
+        &mut self,
+        character_id: i64,
+        self_id: u32,
+        amount: i64,
+    ) -> io::Result<Vec<ItemRecord>> {
+        if amount <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "consume amount must be positive",
+            ));
+        }
+        let t0 = self.sqlite_write_start();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_consume_item_across_stacks(&tx, character_id, self_id, amount)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        self.finish_sqlite_write(t0);
+        self.load_items(character_id)
+    }
+
     /// Atomically debits `sp_cost` from `characters.sp` and upserts `skills`
     /// inside a single `IMMEDIATE` transaction, flushing any pending WAL entry
     /// for `character_id` inside that transaction first so stale SP cannot
@@ -6534,6 +6582,18 @@ fn tx_finalize_clan_dissolve(
         tx.execute("DELETE FROM alliances WHERE id = ?1", params![ally_id])
             .map_err(sql_err)?;
     }
+    if let Some(leader_id) = tx_clan_leader_id(tx, clan_id)? {
+        for &skill_id in &[
+            l2_siege_core::rules::SEAL,
+            l2_siege_core::rules::HEADQUARTERS,
+        ] {
+            tx.execute(
+                "DELETE FROM skills WHERE characterId = ?1 AND selfId = ?2",
+                params![leader_id, i64::from(skill_id)],
+            )
+            .map_err(sql_err)?;
+        }
+    }
     tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
         .map_err(sql_err)?;
     Ok((member_ids, detached_ally_clan_ids, touched_chars))
@@ -7282,6 +7342,21 @@ fn tx_sum_manor_crop_cost(
     Ok(total)
 }
 
+fn decode_residence_finance(state: &serde_json::Value) -> (i64, i64) {
+    let residence = state.get("residence");
+    let tax = residence
+        .and_then(|r| r.get("tax"))
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(l2_siege_core::tax::STARTING_TAX_PCT)
+        .clamp(0, 100);
+    let treasury = residence
+        .and_then(|r| r.get("treasury"))
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0)
+        .clamp(0, l2_siege_core::tax::MAX_ADENA);
+    (tax, treasury)
+}
+
 fn tx_load_castle_tax_treasury(tx: &Transaction<'_>, castle_id: i64) -> io::Result<(i64, i64)> {
     let existing: Option<String> = tx
         .query_row(
@@ -7292,7 +7367,7 @@ fn tx_load_castle_tax_treasury(tx: &Transaction<'_>, castle_id: i64) -> io::Resu
         .optional()
         .map_err(sql_err)?;
     let Some(raw) = existing else {
-        return Ok((0, 0));
+        return Ok((l2_siege_core::tax::STARTING_TAX_PCT, 0));
     };
     let state = serde_json::from_str::<serde_json::Value>(&raw).map_err(|err| {
         io::Error::new(
@@ -7306,18 +7381,7 @@ fn tx_load_castle_tax_treasury(tx: &Transaction<'_>, castle_id: i64) -> io::Resu
             format!("castle_sieges.state for castle {castle_id} is not a JSON object"),
         ));
     }
-    let residence = state.get("residence");
-    let tax = residence
-        .and_then(|r| r.get("tax"))
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(0)
-        .clamp(0, 100);
-    let treasury = residence
-        .and_then(|r| r.get("treasury"))
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(0)
-        .clamp(0, l2_siege_core::tax::MAX_ADENA);
-    Ok((tax, treasury))
+    Ok(decode_residence_finance(&state))
 }
 
 fn tx_require_character_race(tx: &Transaction<'_>, character_id: i64) -> io::Result<i32> {
@@ -11342,7 +11406,8 @@ impl WorldStore {
     }
 
     /// Reads persisted castle residence tax/treasury values from `castle_sieges`.
-    /// Missing/malformed `residence` fields decode as 0; values are clamped to
+    /// Missing/malformed `residence.tax` defaults to `STARTING_TAX_PCT` (15%) and
+    /// missing `residence.treasury` decodes as 0; values are clamped to
     /// the C4 tax/treasury bounds so loaded runtime state is always valid.
     pub fn load_castle_finance(&self) -> io::Result<Vec<CastleFinanceRow>> {
         let mut stmt = self
@@ -11358,17 +11423,7 @@ impl WorldStore {
             let Ok(state) = serde_json::from_str::<serde_json::Value>(&raw) else {
                 continue;
             };
-            let residence = state.get("residence");
-            let tax_percent = residence
-                .and_then(|r| r.get("tax"))
-                .and_then(serde_json::Value::as_i64)
-                .unwrap_or(0)
-                .clamp(0, 100);
-            let treasury = residence
-                .and_then(|r| r.get("treasury"))
-                .and_then(serde_json::Value::as_i64)
-                .unwrap_or(0)
-                .clamp(0, l2_siege_core::tax::MAX_ADENA);
+            let (tax_percent, treasury) = decode_residence_finance(&state);
             out.push(CastleFinanceRow {
                 castle_id,
                 tax_percent,
@@ -12752,6 +12807,98 @@ impl WorldStore {
         })
     }
 
+    /// Atomically buys one non-stackable Harvester (item 5125) from a Manor Manager,
+    /// debiting `price` Adena from the buyer and crediting the castle treasury.
+    #[allow(clippy::too_many_arguments)]
+    pub fn manor_buy_harvester(
+        &mut self,
+        character_id: i64,
+        castle_id: i64,
+        harvester_id: u32,
+        price: i64,
+        expand_inv_level: i32,
+        max_load: f64,
+    ) -> io::Result<(Vec<ItemRecord>, i64)> {
+        if castle_id <= 0 || harvester_id == 0 || price <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid harvester purchase parameters",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let race = tx_require_character_race(&tx, character_id)?;
+        let (tax_percent, treasury) = tx_load_castle_tax_treasury(&tx, castle_id)?;
+        let treasury_after = treasury.checked_add(price).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "castle treasury overflow")
+        })?;
+        if treasury_after > l2_siege_core::tax::MAX_ADENA {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "castle treasury at MAX_ADENA",
+            ));
+        }
+        let freed_slots = tx_count_adena_rows_freed(&tx, character_id, price)?;
+        let mut inv_stmt = tx
+            .prepare("SELECT selfId, amount FROM items WHERE characterId = ?1 AND amount > 0")
+            .map_err(sql_err)?;
+        let existing_rows: Vec<(i64, i64)> = inv_stmt
+            .query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?;
+        drop(inv_stmt);
+        let used_slots = existing_rows.len().saturating_sub(freed_slots);
+        let max_slots = crate::warehouse_limits::inventory_capacity(race, expand_inv_level);
+        if used_slots.saturating_add(1) > max_slots {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "inventory full",
+            ));
+        }
+        let cur_mass: f64 = existing_rows
+            .iter()
+            .map(|(sid, amt)| item_mass(world_data.as_deref(), (*sid).max(0) as u32) * (*amt as f64))
+            .sum();
+        let add_mass = item_mass(world_data.as_deref(), harvester_id);
+        if max_load > 0.0 && cur_mass + add_mass > max_load {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "inventory overweight",
+            ));
+        }
+        tx_debit_adena(&tx, character_id, price)?;
+        let _created = tx_add_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            AddItemSpec {
+                self_id: harvester_id,
+                name: "Harvester".to_string(),
+                amount: 1,
+                enchant: 0,
+                slot: 0,
+                stackable: false,
+            },
+        )?;
+        tx_save_castle_finance(
+            &tx,
+            &CastleFinanceUpdate {
+                castle_id,
+                tax_percent,
+                treasury: treasury_after,
+            },
+        )?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        let items = self.load_items(character_id)?;
+        Ok((items, treasury_after))
+    }
+
     /// Atomically sells crops to a castle's active manor procure list (period 0).
     /// Resolves `reward_type` -> `(reward_item_id, reward_item_price)` inside the
     /// `IMMEDIATE` transaction, draws first from `reservedBudget - spentBudget`
@@ -13545,9 +13692,10 @@ impl WorldStore {
         Ok(())
     }
 
-    /// Atomically persists castle `ownerClanId`, `formerOwners`, and optional battle-scoped
-    /// `originalOwner` / `battleEndsAt` inside `castle_sieges.state` (preserving `residence`
-    /// tax/treasury fields) and optionally clears `castle_functions`.
+    /// Atomically persists castle `ownerClanId`, `formerOwners`, optional battle-scoped
+    /// `originalOwner` / `battleEndsAt`, and optional registration removal for the new owner
+    /// inside `castle_sieges.state` (preserving `residence` tax/treasury fields) and
+    /// optionally clears `castle_functions`.
     pub fn save_castle_ownership_atomic(
         &mut self,
         castle_id: i64,
@@ -13556,6 +13704,30 @@ impl WorldStore {
         original_owner: Option<i64>,
         battle_ends_at: Option<i64>,
         clear_functions: bool,
+    ) -> io::Result<()> {
+        self.save_castle_ownership_with_reg_atomic(
+            castle_id,
+            owner_clan_id,
+            former_owners,
+            original_owner,
+            battle_ends_at,
+            clear_functions,
+            None,
+        )
+    }
+
+    /// Same as [`Self::save_castle_ownership_atomic`] and also removes `remove_reg_clan_id`
+    /// from `registrations` inside the same `IMMEDIATE` transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_castle_ownership_with_reg_atomic(
+        &mut self,
+        castle_id: i64,
+        owner_clan_id: i64,
+        former_owners: &[i64],
+        original_owner: Option<i64>,
+        battle_ends_at: Option<i64>,
+        clear_functions: bool,
+        remove_reg_clan_id: Option<i64>,
     ) -> io::Result<()> {
         if castle_id <= 0 || owner_clan_id < 0 {
             return Err(io::Error::new(
@@ -13625,6 +13797,16 @@ impl WorldStore {
             );
         } else {
             root_obj.remove("battleEndsAt");
+        }
+        if let Some(drop_clan) = remove_reg_clan_id {
+            if let Some(regs) = root_obj
+                .get_mut("registrations")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                regs.retain(|entry| {
+                    entry.get("clanId").and_then(serde_json::Value::as_i64) != Some(drop_clan)
+                });
+            }
         }
         let state_json = serde_json::to_string(&root)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
@@ -22514,8 +22696,20 @@ mod native_persistence_tests {
             )
             .unwrap();
 
+        // Grant siege leader skills (246/247) before dissolving and verify atomic removal.
+        store
+            .upsert_skills(
+                leader,
+                &[
+                    NewSkillSpec { self_id: 246, name: "Seal of Ruler".into(), passive: false, level: 1 },
+                    NewSkillSpec { self_id: 247, name: "Build Headquarters".into(), passive: false, level: 1 },
+                ],
+            )
+            .unwrap();
         let released = store.dissolve_clan(clan.id, leader).unwrap().unwrap();
         assert!(released.contains(&member));
+        let leader_skills: Vec<i32> = store.skills_for_character(leader).into_iter().map(|s| s.0).collect();
+        assert!(!leader_skills.contains(&246) && !leader_skills.contains(&247), "dissolve_clan must delete 246/247 atomically: {leader_skills:?}");
         assert!(store.clan_by_id(clan.id).is_none());
         let cleared_leader = store.character_by_id(leader).unwrap();
         assert_eq!(cleared_leader.clan_id, 0);
@@ -22683,6 +22877,24 @@ mod native_persistence_tests {
         assert_eq!(cleared.original_owner, None);
         assert_eq!(cleared.battle_ends_at, None);
         assert_eq!(store.load_castle_siege_registrations().unwrap().get(&1), Some(&regs));
+        let hv_db = temp_db("harvester-tax");
+        let (mut hv_store, _) = WorldStore::open(&hv_db).unwrap();
+        let hv_buyer = hv_store
+            .create_bot_character("harv_acc", "HarvBuyer", 0, 0, 0, 10, (0, 0, 0), 100.0, 100.0, 50.0, 50.0)
+            .unwrap();
+        hv_store
+            .add_item(
+                hv_buyer,
+                AddItemSpec { self_id: 57, name: "Adena".into(), amount: 5_000, enchant: 0, slot: 0, stackable: true },
+            )
+            .unwrap();
+        let (_, treas_after) = hv_store.manor_buy_harvester(hv_buyer, 9, 5125, 500, 0, 0.0).unwrap();
+        assert_eq!(treas_after, 500);
+        let hv_fin = hv_store.load_castle_finance().unwrap();
+        let c9 = hv_fin.iter().find(|r| r.castle_id == 9).expect("castle 9 finance row");
+        assert_eq!(c9.tax_percent, l2_siege_core::tax::STARTING_TAX_PCT, "manor_buy_harvester must not zero default 15% tax");
+        assert_eq!(c9.treasury, 500);
+        let _ = fs::remove_file(&hv_db);
         let finance = store.load_castle_finance().unwrap();
         let fin = finance.iter().find(|r| r.castle_id == 1).unwrap();
         assert_eq!(fin.tax_percent, 12);
@@ -22691,6 +22903,90 @@ mod native_persistence_tests {
         store.save_castle_siege_registrations(1, &[]).unwrap();
         assert!(store.load_castle_siege_registrations().unwrap().is_empty());
         let _ = fs::remove_file(&db);
+    }
+
+    #[test]
+    fn load_castle_finance_defaults_missing_residence_tax_to_starting_pct() {
+        struct DbGuard(std::path::PathBuf);
+        impl Drop for DbGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_file(&self.0);
+                let _ = fs::remove_file(self.0.with_extension("sqlite-wal"));
+                let _ = fs::remove_file(self.0.with_extension("sqlite-shm"));
+            }
+        }
+        let db = DbGuard(std::env::temp_dir().join(format!(
+            "l2_castle_finance_default_{}.sqlite",
+            std::process::id()
+        )));
+        let _ = fs::remove_file(&db.0);
+        let (mut store, _) = WorldStore::open(&db.0).unwrap();
+
+        // Siege registration writes `castle_sieges.state` without a `residence` object.
+        store
+            .save_castle_siege_registrations(1, &[(77, "attacker".to_string())])
+            .unwrap();
+        let after_reg = store.load_castle_finance().unwrap();
+        assert_eq!(
+            after_reg,
+            vec![CastleFinanceRow {
+                castle_id: 1,
+                tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+                treasury: 0,
+            }]
+        );
+
+        // Seal of Ruler ownership transfer also persists without creating `residence`.
+        store
+            .save_castle_ownership_with_reg_atomic(1, 77, &[], None, None, false, Some(77))
+            .unwrap();
+        drop(store);
+
+        let (mut reopened, _) = WorldStore::open(&db.0).unwrap();
+        assert_eq!(
+            reopened.load_castle_finance().unwrap(),
+            vec![CastleFinanceRow {
+                castle_id: 1,
+                tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+                treasury: 0,
+            }]
+        );
+
+        // Residence object with treasury but no `tax` still defaults tax to 15%.
+        {
+            let conn = Connection::open(&db.0).unwrap();
+            conn.execute(
+                "INSERT INTO castle_sieges (castleId, state) VALUES (2, ?1)",
+                params![r#"{"ownerClanId":88,"residence":{"treasury":50}}"#],
+            )
+            .unwrap();
+        }
+        // Positive control: explicit 0% tax must remain 0% across restart.
+        reopened
+            .save_castle_finance(&[CastleFinanceUpdate {
+                castle_id: 1,
+                tax_percent: 0,
+                treasury: 123,
+            }])
+            .unwrap();
+        drop(reopened);
+
+        let (reopened2, _) = WorldStore::open(&db.0).unwrap();
+        assert_eq!(
+            reopened2.load_castle_finance().unwrap(),
+            vec![
+                CastleFinanceRow {
+                    castle_id: 1,
+                    tax_percent: 0,
+                    treasury: 123,
+                },
+                CastleFinanceRow {
+                    castle_id: 2,
+                    tax_percent: l2_siege_core::tax::STARTING_TAX_PCT,
+                    treasury: 50,
+                },
+            ]
+        );
     }
 
     #[test]

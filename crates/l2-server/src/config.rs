@@ -210,6 +210,9 @@ pub struct GeneralConfig {
     pub pet_feed_interval_ms: u64,
     /// `[General] petStarvationGraceMs`: grace duration at `fed == 0` before pet leaves (default `60_000` ms).
     pub pet_starvation_grace_ms: u64,
+    /// `[General] epochOffsetMs`: optional signed epoch offset in ms (default `0`).
+    /// Used by isolated tests to position the wall clock inside C4 UTC windows without altering rules.
+    pub epoch_offset_ms: i64,
 }
 
 impl Default for GeneralConfig {
@@ -238,6 +241,7 @@ impl Default for GeneralConfig {
             auto_class_master: false,
             pet_feed_interval_ms: 10_000,
             pet_starvation_grace_ms: 60_000,
+            epoch_offset_ms: 0,
         }
     }
 }
@@ -418,6 +422,11 @@ pub struct SiegesConfig {
     pub duration_minutes: f64,
     /// Per-castle `*FirstStartAt` overrides keyed by lowercase castle name.
     pub castle_first_start_at: BTreeMap<String, String>,
+    /// `[Sieges] doorHpScale`: multiplier applied when initializing castle doors (default `1.0`).
+    pub door_hp_scale: f64,
+    /// `[Sieges] sealCastMs`: optional override for Seal of Ruler (246) cast time in ms
+    /// (`0` = canonical C4 180,000 ms static cast).
+    pub seal_cast_ms: u64,
 }
 
 impl Default for SiegesConfig {
@@ -430,6 +439,8 @@ impl Default for SiegesConfig {
             registration_lead_minutes: 1440.0,
             duration_minutes: 120.0,
             castle_first_start_at: BTreeMap::new(),
+            door_hp_scale: 1.0,
+            seal_cast_ms: 0,
         }
     }
 }
@@ -794,6 +805,17 @@ fn parse_u32(section: &str, key: &str, raw: &str) -> Result<u32, ConfigError> {
         })
 }
 
+fn parse_i64(section: &str, key: &str, raw: &str) -> Result<i64, ConfigError> {
+    raw.trim()
+        .parse::<i64>()
+        .map_err(|err| ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: err.to_string(),
+        })
+}
+
 fn parse_u64(section: &str, key: &str, raw: &str) -> Result<u64, ConfigError> {
     raw.trim()
         .parse::<u64>()
@@ -1032,6 +1054,9 @@ fn build_server_config(
         let secs = parse_u64("General", "raidMinionRespawnSec", v)?;
         cfg.general.raid_minion_respawn_sec = secs.clamp(1, u64::from(u32::MAX)) as u32;
     }
+    if let Some(v) = get_opt(ini, "General", "epochOffsetMs") {
+        cfg.general.epoch_offset_ms = parse_i64("General", "epochOffsetMs", v)?;
+    }
     if let Some(v) = get_opt(ini, "General", "playerRateDrop") {
         cfg.general.player_rate_drop = parse_nonneg_f64("General", "playerRateDrop", v)?.clamp(0.0, 100.0);
     }
@@ -1200,6 +1225,21 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "Sieges", "durationMinutes") {
         cfg.sieges.duration_minutes =
             parse_nonneg_f64("Sieges", "durationMinutes", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "doorHpScale") {
+        let scale = parse_nonneg_f64("Sieges", "doorHpScale", v)?;
+        if scale <= 0.0 {
+            return Err(ConfigError::InvalidValue {
+                section: "Sieges".to_string(),
+                key: "doorHpScale".to_string(),
+                value: v.to_string(),
+                reason: "must be > 0".to_string(),
+            });
+        }
+        cfg.sieges.door_hp_scale = scale;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "sealCastMs") {
+        cfg.sieges.seal_cast_ms = parse_u64("Sieges", "sealCastMs", v)?;
     }
 
     // [ClanWars]
@@ -1940,6 +1980,9 @@ mod native_section_tests {
         assert!(cfg.observer.enabled);
         assert_eq!(cfg.observer.port, 28088);
         assert!(cfg.game.allow_direct_zero_auth);
+        assert_eq!(cfg.general.epoch_offset_ms, 0);
+        assert_eq!(cfg.sieges.door_hp_scale, 1.0);
+        assert_eq!(cfg.sieges.seal_cast_ms, 0);
     }
 
     #[test]

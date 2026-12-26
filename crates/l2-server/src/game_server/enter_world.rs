@@ -133,7 +133,7 @@ impl GameRuntime {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            let skills = if auto_learn_skills {
+            let mut skills = if auto_learn_skills {
                 super::progression::award_skills_for_class_and_level(
                     &mut st,
                     &self.world_data,
@@ -144,6 +144,37 @@ impl GameRuntime {
             } else {
                 reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level)
             };
+            let is_lv4_leader = ch.clan_id > 0
+                && st
+                    .clan_by_id(ch.clan_id)
+                    .is_some_and(|c| c.leader_id == ch.id && c.level >= l2_siege_core::rules::MIN_CLAN_LEVEL);
+            if is_lv4_leader {
+                let specs: Vec<crate::persistence::NewSkillSpec> =
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS
+                        .iter()
+                        .map(|&(self_id, name)| crate::persistence::NewSkillSpec {
+                            self_id: self_id as u32,
+                            name: name.to_string(),
+                            passive: false,
+                            level: 1,
+                        })
+                        .collect();
+                if st.upsert_skills(ch.id, &specs).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            } else if skills.iter().any(|s| {
+                super::clan::CLAN_SIEGE_LEADER_SKILLS
+                    .iter()
+                    .any(|&(id, _)| s.0 == id)
+            }) {
+                let ids: [i32; 2] = [
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[0].0,
+                    super::clan::CLAN_SIEGE_LEADER_SKILLS[1].0,
+                ];
+                if st.delete_skills(ch.id, &ids).is_ok() {
+                    skills = st.skills_for_character(ch.id);
+                }
+            }
             let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
             let macros = st.fetch_macros(ch.id);

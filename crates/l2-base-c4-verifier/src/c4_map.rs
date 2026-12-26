@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 197
-//! normal-path oracle checks across the 8 verifier modules (193 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 199
+//! normal-path oracle checks across the 8 verifier modules (195 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 197/197 check bijection.
+/// but explicitly accounted for in the 199/199 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 197 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 199 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -479,7 +479,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::mob_social_assist_clan_attacked",
     "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
     "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
-    // c4_endgame_systems (20)
+    // c4_endgame_systems (22)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::crystallize_live",
     "c4_endgame_systems::dwarven_craft_live",
@@ -500,6 +500,8 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::seven_signs_full_live_cycle",
     "c4_endgame_systems::dimensional_rift_full_run",
     "c4_endgame_systems::olympiad_live_1v1_match",
+    "c4_endgame_systems::castle_siege_full_loop",
+    "c4_endgame_systems::manor_full_loop",
 ];
 
 /// Complete honest registry of all C4 (656) contracts across Domains 0..=10.
@@ -1981,18 +1983,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.castle_siege_full_loop",
         domain: DomainId::Domain7,
         title: "Castle Siege full live loop (Lv4+ reg -> start -> gate break -> Seal of Ruler 246 -> owner transfer -> Wyvern)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for a complete positive Castle Siege ending with ownership transfer and Wyvern riding.",
-        temporary_shortcut: None,
+        status: ContractStatus::OracleReadyRed,
+        linked_checks: &["c4_endgame_systems::castle_siege_full_loop"],
+        gap_reason: "Full live siege loop verified including Wyvern UserInfo/CharInfo/death/role isolation, but Wyvern Manager still waives the canonical C4 Lv55+ mounted Strider prerequisite until native pet mount state exists.",
+        temporary_shortcut: Some("Wyvern Manager mounts castle lord directly for 10x Crystal B (1460) without canonical C4 Lv55+ mounted Strider prerequisite"),
     },
     C4Contract {
         id: "d7.manor_full_loop",
         domain: DomainId::Domain7,
         title: "Manor full live loop (lord config -> seed buy -> sow -> harvest -> crop sell -> rollover)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for complete Manor lord setup, seed purchase, sowing, harvesting, crop trade, and rollover.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::manor_full_loop"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2647,13 +2649,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 197/197 check bijection, and (when
+/// Validates structural invariants, exact 199/199 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 197 {
+    if ALL_ORACLE_CHECK_IDS.len() != 199 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 197 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 199 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

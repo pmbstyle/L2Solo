@@ -151,14 +151,16 @@ impl GameRuntime {
                 send_action_failed_in_world(state, conn_id, outbound);
             }
             0x26 => {
-                super::summon::toggle_mount_strider(
-                    &self.world_data,
-                    &self.store,
-                    state,
-                    conn_id,
-                    now_ms,
-                    outbound,
-                );
+                if !super::siege::try_dismount_wyvern(state, conn_id, outbound) {
+                    super::summon::toggle_mount_strider(
+                        &self.world_data,
+                        &self.store,
+                        state,
+                        conn_id,
+                        now_ms,
+                        outbound,
+                    );
+                }
             }
             0x25 => {
                 // Dwarven manufacture opens RecipeShopManageList in dwarven mode.

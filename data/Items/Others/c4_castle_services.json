@@ -331,5 +331,6 @@
   {"selfId":7054,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
   {"selfId":7055,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
   {"selfId":7056,"template":{"kind":"Other.Seed","name":"Seed: Sea Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
-  {"selfId":7057,"template":{"kind":"Other.Seed","name":"Seed: Twin Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}}
+  {"selfId":7057,"template":{"kind":"Other.Seed","name":"Seed: Twin Codran","class1":4,"class2":5,"mass":1,"price":50},"etc":{"stackable":true,"consumable":true}},
+  {"selfId":5125,"template":{"kind":"Other.None","name":"Harvester","class1":4,"class2":5,"mass":20,"price":500},"etc":{"stackable":false,"consumable":false}}
 ]

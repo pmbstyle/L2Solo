@@ -393,6 +393,84 @@ fn clan_level_info(
     clan_html(state, conn_id, &body, outbound);
 }
 
+pub(super) const CLAN_SIEGE_LEADER_SKILLS: [(i32, &str); 2] = [
+    (l2_siege_core::rules::SEAL, "Seal of Ruler"),
+    (l2_siege_core::rules::HEADQUARTERS, "Build Headquarters"),
+];
+
+/// Grants or revokes C4 Lv4+ clan-leader siege skills (246 Seal of Ruler, 247 Build HQ)
+/// in SQLite and `session.known_skills`, optionally sending a refreshed `SkillsList` (0x58).
+pub(super) fn sync_clan_leader_siege_skills(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    is_lv4_leader: bool,
+    send_list: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+    else {
+        return;
+    };
+    let skills_refresh = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        if is_lv4_leader {
+            let specs: Vec<crate::persistence::NewSkillSpec> = CLAN_SIEGE_LEADER_SKILLS
+                .iter()
+                .map(|&(self_id, name)| crate::persistence::NewSkillSpec {
+                    self_id: self_id as u32,
+                    name: name.to_string(),
+                    passive: false,
+                    level: 1,
+                })
+                .collect();
+            if let Err(err) = st.upsert_skills(char_id, &specs) {
+                eprintln!("l2-server: failed to grant siege leader skills to char {char_id}: {err}");
+                return;
+            }
+        } else {
+            let ids: [i32; 2] = [
+                CLAN_SIEGE_LEADER_SKILLS[0].0,
+                CLAN_SIEGE_LEADER_SKILLS[1].0,
+            ];
+            if let Err(err) = st.delete_skills(char_id, &ids) {
+                eprintln!("l2-server: failed to revoke siege leader skills from char {char_id}: {err}");
+                return;
+            }
+        }
+        if send_list {
+            let learned = st.skills_for_character(char_id);
+            let armor_set_ids = st
+                .character_by_id(char_id)
+                .map(|c| super::skills_list::armor_set_skill_ids_for_items(&c.items))
+                .unwrap_or_default();
+            Some(super::skills_list::build_skills_list_packet(
+                &learned,
+                &armor_set_ids,
+            ))
+        } else {
+            None
+        }
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        for &(self_id, _) in &CLAN_SIEGE_LEADER_SKILLS {
+            if is_lv4_leader {
+                session.known_skills.insert(self_id, (1, false));
+            } else {
+                session.known_skills.remove(&self_id);
+            }
+        }
+    }
+    if let Some(pkt) = skills_refresh {
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}
+
 fn level_up_clan(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -512,6 +590,16 @@ fn level_up_clan(
                 if cid != conn_id {
                     queue_send(&mut state.sessions, cid, &info_pkt, outbound);
                 }
+            }
+            if next_level >= l2_siege_core::rules::MIN_CLAN_LEVEL {
+                sync_clan_leader_siege_skills(
+                    &runtime.store,
+                    state,
+                    conn_id,
+                    true,
+                    true,
+                    outbound,
+                );
             }
             send_pledge_refresh(runtime, state, conn_id, &updated_clan, true, outbound);
             speak_to(
@@ -799,6 +887,35 @@ pub(super) fn tick_clans(
                 if let Some(actor) = session.actor.as_mut() {
                     actor.clan_id = 0;
                     actor.clan_privileges = 0;
+                }
+            }
+            let had_siege_skills = state.sessions.get(&cid).is_some_and(|s| {
+                CLAN_SIEGE_LEADER_SKILLS
+                    .iter()
+                    .any(|&(id, _)| s.known_skills.contains_key(&id))
+            });
+            if had_siege_skills {
+                if let Some(session) = state.sessions.get_mut(&cid) {
+                    for &(self_id, _) in &CLAN_SIEGE_LEADER_SKILLS {
+                        session.known_skills.remove(&self_id);
+                    }
+                }
+                let target_char_id = state
+                    .sessions
+                    .get(&cid)
+                    .and_then(|s| s.actor.as_ref().map(|a| a.char_id));
+                if let Some(tchar) = target_char_id {
+                    let pkt = store.lock().ok().map(|st| {
+                        let learned = st.skills_for_character(tchar);
+                        let armor_set_ids = st
+                            .character_by_id(tchar)
+                            .map(|c| super::skills_list::armor_set_skill_ids_for_items(&c.items))
+                            .unwrap_or_default();
+                        super::skills_list::build_skills_list_packet(&learned, &armor_set_ids)
+                    });
+                    if let Some(pkt) = pkt {
+                        queue_send(&mut state.sessions, cid, &pkt, outbound);
+                    }
                 }
             }
             queue_send(&mut state.sessions, cid, &del_all, outbound);

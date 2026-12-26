@@ -182,7 +182,9 @@ impl WorldSim {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        let epoch_origin_ms = now_epoch_ms.saturating_sub(wall_clock_elapsed_ms as i64);
+        let epoch_origin_ms = now_epoch_ms
+            .saturating_add(config.general.epoch_offset_ms)
+            .saturating_sub(wall_clock_elapsed_ms as i64);
         Self {
             config,
             seven_signs: SevenSignsState::default(),

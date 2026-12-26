@@ -275,6 +275,17 @@ pub(super) struct PlayerStatContext<'a> {
     pub cubics: &'a [i16],
 }
 
+fn mount_wire_fields(mount_npc_id: i32) -> (i32, i32) {
+    // encode_user_info / encode_char_info already add the 1_000_000 C4 NPC offset.
+    if mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID {
+        (2, mount_npc_id)
+    } else if mount_npc_id > 0 {
+        (1, mount_npc_id)
+    } else {
+        (0, 0)
+    }
+}
+
 /// Backwards-compatible wrapper for static callers without active effects.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects(
@@ -833,13 +844,8 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
     ints[75] = ch.clan_ally_crest_id; // ally crest id
     ints[76] = clan_relation | ctx.siege_relation; // leader/siege relation flags
-    ints[77] = if ctx.mount_npc_id == 12621 {
-        2
-    } else if ctx.mount_npc_id > 0 {
-        1
-    } else {
-        0
-    }; // mount_type
+    let (mount_type, mount_npc_wire) = mount_wire_fields(ctx.mount_npc_id);
+    ints[77] = mount_type; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
     ints[80] = ch.pk;
@@ -852,7 +858,7 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[83] = ch.clan_privileges; // clan privileges
     ints[84] = ch.rec_remain.clamp(0, i16::MAX as i32); // rec_remain
     ints[85] = ch.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[86] = ctx.mount_npc_id; // mount_npc_id
+    ints[86] = mount_npc_wire; // mount_npc_id
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
@@ -977,18 +983,13 @@ pub(super) fn build_char_info_packet(
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
-    ints[34] = if view.mount_npc_id == 12621 {
-        2
-    } else if view.mount_npc_id > 0 {
-        1
-    } else {
-        0
-    }; // mount_type
+    let (mount_type, mount_npc_wire) = mount_wire_fields(view.mount_npc_id);
+    ints[34] = mount_type; // mount_type
     ints[35] = i32::from(view.private_store_type); // private_store_type
     ints[36] = view.abnormal_mask as i32; // abnormal_mask
     ints[37] = 0; // swimming
     ints[38] = view.eval_score.clamp(0, i16::MAX as i32); // eval_score
-    ints[39] = view.mount_npc_id; // mount_npc_id
+    ints[39] = mount_npc_wire; // mount_npc_id
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = view.clan_large_crest_id;
     ints[42] = i32::from(view.is_noble);

@@ -353,6 +353,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         pvp_flag,
         effects,
         moving,
+        mount_npc_id,
     )) = state.sessions.get(&conn_id).and_then(|session| {
         let actor = session.actor.as_ref()?;
         if actor.hp_condition_thresholds.is_empty() {
@@ -394,6 +395,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             pvp_flag,
             effects,
             moving,
+            session.mount_npc_id,
         ))
     })
     else {
@@ -464,7 +466,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         siege_relation,
         is_noble,
         is_hero,
-        mount_npc_id: state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id),
+        mount_npc_id,
         cubics: &cubics,
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
@@ -992,6 +994,19 @@ impl GameRuntime {
             def.spell,
             f64::from(def.distance),
         );
+        if semantic.skill_type == "harvest" {
+            super::skills::handle_harvester_item_use(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                char_id,
+                &item_skill,
+                &semantic,
+                outbound,
+            );
+            return;
+        }
         if semantic.skill_type == "resurrect" {
             super::skills::handle_resurrection_item_use(
                 &self.world_data,

@@ -409,7 +409,7 @@ struct ConnSession {
     last_earring_slot: Option<i32>,
     /// C4 walk/run movement mode toggled through `ActionUse` / `WalkAndRun`.
     walking: bool,
-    /// Mounted pet NPC template id (`0` = unmounted, `12526..=12528` = Strider).
+    /// Mounted NPC template id (`0` = unmounted, `12526..=12528` = Strider, `12621` = Wyvern).
     mount_npc_id: i32,
     /// Control item id of the currently mounted pet (cleared on dismount/death/logout).
     mounted_pet_control_item_id: Option<i64>,

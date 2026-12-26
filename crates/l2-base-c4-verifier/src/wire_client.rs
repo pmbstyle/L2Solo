@@ -1977,6 +1977,8 @@ pub struct UserInfoPacket {
     pub max_cp: i32,
     pub cp: i32,
     pub enchant_effect: u8,
+    pub mount_type: u8,
+    pub mount_npc_id: i32,
 }
 
 pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
@@ -2039,7 +2041,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     let _ally_id = r.read_d()?;
     let _ally_crest = r.read_d()?;
     let _relation = r.read_d()?;
-    let _mount_type = r.read_c()?;
+    let mount_type = r.read_c()?;
     let store_type = r.read_c()?;
     let _is_crafter = r.read_c()?;
     let pk = r.read_d()?;
@@ -2058,7 +2060,7 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
     }
     let rec_remain = r.read_h()?;
     let eval_score = r.read_h()?;
-    let _mount_npc = r.read_d()?;
+    let mount_npc_id = r.read_d()?;
     let _inv_limit = r.read_h()?;
     let _class_id2 = r.read_d()?;
     let _ = r.read_d()?;
@@ -2111,6 +2113,8 @@ pub fn decode_user_info(buf: &[u8]) -> Result<UserInfoPacket, DecodeError> {
         max_cp,
         cp,
         enchant_effect,
+        mount_type,
+        mount_npc_id,
     })
 }
 
@@ -2260,6 +2264,8 @@ pub struct CharInfoPacket {
     pub running: u8,
     pub eval_score: i16,
     pub enchant_effect: u8,
+    pub mount_type: u8,
+    pub mount_npc_id: i32,
 }
 
 pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
@@ -2293,7 +2299,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
     let _combat = r.read_c()?;
     let _dead = r.read_c()?;
     let _invisible = r.read_c()?;
-    let _mount_type = r.read_c()?;
+    let mount_type = r.read_c()?;
     let _private_store_type = r.read_c()?;
     let cubics_len = checked_count(i32::from(r.read_h()?), "char_info.cubics", r.remaining(), 2)?;
     for _ in 0..cubics_len {
@@ -2303,7 +2309,7 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
     let _abnormal_mask = r.read_d()?;
     let _swimming = r.read_c()?;
     let eval_score = r.read_h()?;
-    let _mount_npc_id = r.read_d()?;
+    let mount_npc_id = r.read_d()?;
     let _class_id2 = r.read_d()?;
     let _ = r.read_d()?;
     let enchant_effect = r.read_c()?;
@@ -2322,6 +2328,8 @@ pub fn decode_char_info(buf: &[u8]) -> Result<CharInfoPacket, DecodeError> {
         running,
         eval_score,
         enchant_effect,
+        mount_type,
+        mount_npc_id,
     })
 }
 

@@ -28,6 +28,8 @@ use super::*;
 const MANOR_TICK_INTERVAL_MS: i64 = 60_000;
 const SOW_CAST_RANGE: f64 = 150.0;
 const HARVEST_CAST_RANGE: f64 = 100.0;
+pub(super) const HARVESTER_ITEM_ID: u32 = 5125;
+pub(super) const HARVESTER_PRICE: i64 = 500;
 const MANOR_TALK_RANGE: f64 = 250.0;
 const CHAT_SYSTEM: i32 = 10;
 const CONSOLE_OBTAINED_ADENA: i32 = 28;
@@ -613,6 +615,7 @@ fn render_main_html(
     html.push_str(&format!("Castle treasury: {treasury} Adena<br><br>"));
     html.push_str(r#"<a action="bypass -h manor seed_info">View &amp; Buy Seeds</a><br>"#);
     html.push_str(r#"<a action="bypass -h manor crop_info">View &amp; Sell Crops</a><br>"#);
+    html.push_str(r#"<a action="bypass -h manor buy_harvester">Buy Harvester (500 Adena)</a><br>"#);
     if is_lord {
         html.push_str(r#"<a action="bypass -h manor configure">Configure Next Period</a><br>"#);
     }
@@ -981,6 +984,56 @@ pub(super) fn handle_bypass_manor(
             now_ms,
             "Manor is in its 6-minute maintenance lockout window.",
         ),
+        "buy_harvester" => {
+            let res = store.lock().ok().map(|mut st| {
+                st.manor_buy_harvester(
+                    char_id,
+                    i64::from(castle.castle_id),
+                    HARVESTER_ITEM_ID,
+                    HARVESTER_PRICE,
+                    expand_inv,
+                    max_load,
+                )
+            });
+            match res {
+                Some(Ok((_items, treasury_after))) => {
+                    set_castle_treasury(state, castle.castle_id, treasury_after);
+                    send_obtained_item_console(
+                        &mut state.sessions,
+                        conn_id,
+                        HARVESTER_ITEM_ID,
+                        1,
+                        outbound,
+                    );
+                    super::items::refresh_actor_equipment_and_stats(
+                        world_data,
+                        store,
+                        state,
+                        conn_id,
+                        true,
+                        false,
+                        true,
+                        outbound,
+                    );
+                    render_main_html(
+                        castle,
+                        state,
+                        is_lord,
+                        "Purchased Harvester for 500 Adena.",
+                    )
+                }
+                Some(Err(err)) => {
+                    eprintln!("l2-server: manor buy_harvester rejected: {err}");
+                    render_main_html(
+                        castle,
+                        state,
+                        is_lord,
+                        "Harvester purchase failed (check Adena or bag space).",
+                    )
+                }
+                None => render_main_html(castle, state, is_lord, "Server store unavailable."),
+            }
+        }
         "buy_seed" => {
             match (
                 parts.get(2).and_then(|v| v.parse::<i32>().ok()),
@@ -1432,7 +1485,7 @@ pub(super) fn run_manor_tick_now(
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::game_server) mod tests {
     use super::*;
     use crate::persistence::{AddItemSpec, CastleFinanceUpdate, ManorProcureRow, ManorProductionRow, NewCharacterSpec};
     use l2_hot_world_core::{FLAG_HOSTILE, FLAG_NPC};
@@ -1446,7 +1499,7 @@ mod tests {
         Arc::new(LoadedWorldData::load_from_dir(&dir).expect("load real C4 world data"))
     }
 
-    fn setup_fixture() -> (Arc<LoadedWorldData>, Arc<Mutex<WorldStore>>, WorldState, u64, u32) {
+    pub(in crate::game_server) fn setup_fixture() -> (Arc<LoadedWorldData>, Arc<Mutex<WorldStore>>, WorldState, u64, u32) {
         let world = load_real_world();
         let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
         let db_dir = std::env::temp_dir().join(format!("l2_manor_test_{}_{}", std::process::id(), seq));
@@ -2546,5 +2599,87 @@ mod tests {
         out.clear();
         handle_bypass_manor(&runtime, &mut state, conn_id, &["manor", "crop_setting"], &mut out);
         assert_eq!(ex_sub(&out), vec![0x0020]);
+    }
+
+    #[test]
+    fn harvester_item_enforces_seated_stun_reuse_and_starts_500ms_cast() {
+        let (world, store, mut state, conn_id, player_id) = setup_fixture();
+        spawn_mob(&world, &mut state, 1_000_099, 10, false, "Monster", Vec::new());
+        state.npc_world.npcs.get_mut(&1_000_099).unwrap().dead = true;
+        state.npc_world.npcs.get_mut(&1_000_099).unwrap().sown = Some(SownMobState {
+            seed_id: 5016,
+            sower_char_id: i64::from(player_id),
+            harvested: false,
+        });
+        state.sessions.get_mut(&conn_id).unwrap().target_id = Some(1_000_099);
+        let item_skill = l2_items_core::item_skills::resolve(HARVESTER_ITEM_ID as i32).unwrap();
+        let def = world.skill_def(2098).unwrap();
+        let lvl = def.resolve_level_def(item_skill.level).unwrap();
+        let sem = l2_skills_core::skill_rules::resolve_rule(
+            2098,
+            lvl.level,
+            &def.name,
+            lvl.power,
+            f64::from(def.buff),
+            def.spell,
+            f64::from(def.distance),
+        );
+        let mut out = Vec::new();
+        let now_ms = state.wall_clock.now_ms();
+
+        // 1. Seated player rejected with ActionFailed.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().seated = true;
+        super::super::skills::handle_harvester_item_use(&world, &store, &mut state, conn_id, i64::from(player_id), &item_skill, &sem, &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x25)))));
+        assert!(!out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x48)))));
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().seated = false;
+        out.clear();
+
+        // 2. Stunned player rejected with ActionFailed.
+        state.sessions.get_mut(&conn_id).unwrap().effects.push(super::super::effects::ActiveEffect {
+            key: "stun".to_string(),
+            id: 100,
+            level: 1,
+            name: "Stun".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "stun".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![],
+            conditional_stats: vec![],
+            bool_stats: vec![],
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now_ms + 5_000),
+            sequence: 1,
+        });
+        super::super::skills::handle_harvester_item_use(&world, &store, &mut state, conn_id, i64::from(player_id), &item_skill, &sem, &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x25)))));
+        assert!(!out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x48)))));
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        out.clear();
+
+        // 3. Skill 2098 reuse cooldown active rejected with ActionFailed.
+        state.sessions.get_mut(&conn_id).unwrap().skill_reuse_until.insert(2098, now_ms + 8_000);
+        super::super::skills::handle_harvester_item_use(&world, &store, &mut state, conn_id, i64::from(player_id), &item_skill, &sem, &mut out);
+        assert!(out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x25)))));
+        assert!(!out.iter().any(|c| matches!(c, OutboundCmd::Send(_, f) if unframe_body(f).ok().is_some_and(|b| b.first() == Some(&0x48)))));
+        state.sessions.get_mut(&conn_id).unwrap().skill_reuse_until.clear();
+        out.clear();
+
+        // 4. Positive control: starts 500ms static MagicSkillUse(0x48) cast and arms 8000ms reuse.
+        super::super::skills::handle_harvester_item_use(&world, &store, &mut state, conn_id, i64::from(player_id), &item_skill, &sem, &mut out);
+        let msu = out.iter().find_map(|c| match c {
+            OutboundCmd::Send(_, f) => unframe_body(f).ok().filter(|b| b.first() == Some(&0x48)).map(|b| b.to_vec()),
+            _ => None,
+        }).expect("expected MagicSkillUse(0x48) for Harvester 2098");
+        assert_eq!(i32::from_le_bytes([msu[9], msu[10], msu[11], msu[12]]), 2098);
+        assert_eq!(i32::from_le_bytes([msu[17], msu[18], msu[19], msu[20]]), 500);
+        assert!(state.sessions[&conn_id].skill_reuse_until.get(&2098).copied().unwrap_or(0) > now_ms);
     }
 }

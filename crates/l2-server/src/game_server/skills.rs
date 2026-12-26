@@ -883,13 +883,20 @@ fn begin_skill_cast(
         f64::from(atk_spd)
     };
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
-    let hit_time_f64 = calc_skill_hit_time(
+    let raw_hit_time_f64 = calc_skill_hit_time(
         base_hit_time,
         speed,
         magic_skill,
         cast_spiritshot,
         semantic.static_hit_time,
     );
+    let hit_time_f64 = if skill_id == l2_siege_core::rules::SEAL as u32
+        && state.sim.config.sieges.seal_cast_ms > 0
+    {
+        state.sim.config.sieges.seal_cast_ms as f64
+    } else {
+        raw_hit_time_f64
+    };
     let hit_time_wire = js_num_to_wire_i32(hit_time_f64);
     let hit_time_ms = hit_time_f64.round().max(0.0) as u64;
 
@@ -1906,6 +1913,135 @@ pub(super) fn handle_resurrection_item_use(
         };
         let list_pkt = super::packets::build_items_list_sorted_packet(false, &items);
         queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+    }
+    cancel_player_attack_and_approach(state, conn_id);
+    if is_moving {
+        let _ = state.hot_world.stop_movement(player_id);
+        if let (Some(psnap), Some(head)) = (
+            state.hot_world.get_entity(player_id),
+            state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.head)),
+        ) {
+            let stop_pkt = encode_stop_move(
+                player_id as i32,
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+                head,
+            );
+            broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+        }
+    }
+    begin_skill_cast(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        skill_id,
+        level_def.level,
+        target_u32,
+        def,
+        level_def,
+        semantic,
+        false,
+        now_ms,
+        outbound,
+    );
+}
+
+/// Dispatches the Harvester item (`5125` -> skill `2098`) through the canonical
+/// cast pipeline: enforces alive, standing, non-busy, 8000ms reuse, weight
+/// penalty, control impairments, corpse-sown target gate, and effect range
+/// (`100.0`), then starts the 500ms static cast emitting `MagicSkillUse(0x48)`
+/// and landing via `manor::land_harvest`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_harvester_item_use(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    item_skill: &l2_items_core::item_skills::ItemSkillDef,
+    semantic: &l2_skills_core::skill_rules::SkillSemantic,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Ok(skill_id) = u32::try_from(item_skill.skill_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(def) = world_data.skill_def(skill_id) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let Some(level_def) = def.resolve_level_def(item_skill.level) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let now_ms = state.wall_clock.now_ms();
+    let Some((player_id, is_alive, is_moving, target_sel, is_blocked, is_seated, reuse_until)) =
+        state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let pid = u32::try_from(char_id).ok()?;
+                let psnap = state.hot_world.get_entity(pid)?;
+                let alive = (psnap.flags & FLAG_ALIVE) != 0;
+                let moving = (psnap.flags & FLAG_MOVING) != 0;
+                let blocked = s.combat.active_cast.is_some() || s.combat.swing_end_ms > now_ms;
+                let reuse_until = s.skill_reuse_until.get(&skill_id).copied().unwrap_or(0);
+                Some((pid, alive, moving, s.target_id, blocked, actor.seated, reuse_until))
+            })
+    else {
+        return;
+    };
+    if !is_alive || is_seated || is_blocked || reuse_until > now_ms {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    if super::stat_sources::weight_penalty_blocks_combat_for(state, conn_id) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let magic_skill = semantic.is_magic.unwrap_or(def.spell);
+    let impairments = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| super::effects::player_impairments(s, now_ms))
+        .unwrap_or_default();
+    if !l2_hot_combat_core::can_use_basic_action(&impairments)
+        || !l2_hot_combat_core::can_cast(&impairments, magic_skill)
+    {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let Some(target_u32) = target_sel.and_then(|id| u32::try_from(id).ok()) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    if !super::manor::validate_harvest_cast_target(state, player_id, target_u32) {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let (Some(psnap), Some(tsnap)) = (
+        state.hot_world.get_entity(player_id),
+        state.hot_world.get_entity(target_u32),
+    ) else {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    };
+    let cast_range = semantic
+        .effect_range
+        .unwrap_or(100.0)
+        .max(semantic.cast_range.unwrap_or(f64::from(def.distance)))
+        .max(0.0);
+    if distance_2d(f64::from(psnap.x), f64::from(psnap.y), f64::from(tsnap.x), f64::from(tsnap.y)) > cast_range {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
     }
     cancel_player_attack_and_approach(state, conn_id);
     if is_moving {

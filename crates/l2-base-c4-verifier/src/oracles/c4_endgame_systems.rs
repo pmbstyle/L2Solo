@@ -1,4 +1,4 @@
-//! C4 behavioral parity oracle module: `c4_endgame_systems` (17 checks).
+//! C4 behavioral parity oracle module: `c4_endgame_systems` (22 checks).
 //!
 //! Covers:
 //! - 4.14     Fishing extended wire packets (`ExFishing*` `0xfe 0x13..0x16`) + catch loop
@@ -46,9 +46,13 @@ use l2_siege_core::olympiad::{
     olympiad_point_transfer, olympiad_points_at_day, OlympiadParams, OLYMPIAD_PREP_SECONDS,
     OLYMPIAD_PRE_NOTICE_SECONDS,
 };
+use l2_siege_core::catalog_data::GLUDIO_DEF;
+use l2_siege_core::manor::MANOR_WINDOW_START_MS;
 use l2_siege_core::rules::{
-    check_siege_registration_limits, classify_siege_skill, settings, siege_hq_max_hp,
-    territory_castle_id, SiegeSettingsInput, ADVANCED_HEADQUARTERS, HEADQUARTERS,
+    check_siege_registration_limits, classify_siege_skill, scale_siege_door_hp, settings,
+    siege_hq_max_hp, territory_castle_id, SiegeSettingsInput, ADVANCED_HEADQUARTERS,
+    DEFAULT_SIEGE_DOOR_HP_SCALE, HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT,
+    WYVERN_MOUNT_CRYSTAL_ID, WYVERN_NPC_ID,
 };
 use l2_siege_core::seven_signs::{
     compute_standings, FestivalRecord, SsqPlayerRecord, SIDE_DAWN, SIDE_DUSK,
@@ -66,17 +70,20 @@ use crate::oracles::parity_helpers::{
     read_clan_ro, record_check, send_purchase_raw, table_columns_ro, talk_to_npc_at,
 };
 use crate::oracles::{
-    oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult,
+    open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
+    OracleModuleResult,
 };
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{select_target, wait_for_mob};
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_delete_object_id, decode_die, decode_drop_item,
-    decode_ex_fishing_end, decode_ex_fishing_hp_regen, decode_ex_fishing_start,
-    decode_ex_fishing_start_combat, decode_items_list, decode_npc_html_message, decode_npc_info,
-    decode_purchase_list, decode_recipe_book_item_list, decode_recipe_item_make_info,
-    decode_skills_list, decode_spawn_item, decode_speak, decode_ssq_status,
-    decode_system_message, decode_teleport_to_location, decode_warehouse_list, ex_sub_opcode,
+    decode_abnormal_status_entries, decode_char_info, decode_delete_object_id, decode_die,
+    decode_door_info, decode_door_status_update, decode_drop_item, decode_ex_fishing_end,
+    decode_ex_fishing_hp_regen, decode_ex_fishing_start, decode_ex_fishing_start_combat,
+    decode_items_list, decode_magic_skill_canceld, decode_magic_skill_use,
+    decode_npc_html_message, decode_npc_info, decode_npc_info_header, decode_purchase_list,
+    decode_recipe_book_item_list, decode_recipe_item_make_info, decode_skills_list,
+    decode_spawn_item, decode_speak, decode_ssq_status, decode_system_message,
+    decode_teleport_to_location, decode_user_info, decode_warehouse_list, ex_sub_opcode,
     C4WireClient, SsqStatusDecoded, SysMsgParam,
 };
 
@@ -4460,6 +4467,1272 @@ fn check_d8_olympiad_live_1v1_match(
     res
 }
 
+const GLUDIO_OUTER_DOOR_ID: i32 = 19210001;
+const GLUDIO_OUTER_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
+const GLUDIO_ARTIFACT_ID: i32 = 7250;
+const GLUDIO_ARTIFACT_SPOT: (i32, i32, i32) = (-18_113, 107_972, -2_480);
+const GLUDIO_WYVERN_ID: i32 = 8162;
+const GLUDIO_WYVERN_SPOT: (i32, i32, i32) = (-17_952, 108_142, -2_032);
+const GLUDIO_MANOR_ID: i32 = 7996;
+const GLUDIO_MANOR_SPOT: (i32, i32, i32) = (-15_160, 124_292, -3_112);
+const GLUDIO_MERCHANT_SIMPLON_ID: i32 = 7253;
+const GLUDIO_MERCHANT_SIMPLON_SPOT: (i32, i32, i32) = (-15_132, 123_282, -3_107);
+const LV10_ORC_SPOT: (i32, i32, i32) = (-14_618, 10_107, -3_664);
+const SEED_DARK_CODA: i32 = 5016;
+const CROP_DARK_CODA: i32 = 5073;
+// Base prices in c4_castle_services.json: 5016=5 (0.6x..10x => 3..=50), 5073=50 (30..=500).
+const SEED_DARK_CODA_PRICE: i64 = 20;
+const CROP_DARK_CODA_PRICE: i64 = 200;
+const MATURE_DARK_CODA: i32 = 5103;
+const REWARD_STEM: i32 = 1864;
+const HARVESTER_ID: i32 = 5125;
+
+fn format_iso_utc(epoch_ms: i64) -> String {
+    let total_secs = epoch_ms.div_euclid(1_000);
+    let days = total_secs.div_euclid(86_400);
+    let tod = total_secs.rem_euclid(86_400);
+    let hour = tod / 3_600;
+    let minute = (tod % 3_600) / 60;
+    let second = tod % 60;
+    // Howard Hinnant civil_from_days (zero external crates).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn read_castle_state_json_ro(db_path: &Path, castle_id: i64) -> Result<Option<Value>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT state FROM castle_sieges WHERE castleId = ?1",
+            rusqlite::params![castle_id],
+            |r| r.get(0),
+        )
+        .ok();
+    match raw {
+        Some(txt) => serde_json::from_str::<Value>(&txt)
+            .map(Some)
+            .map_err(|e| format!("parse castle_sieges[{castle_id}]: {e}")),
+        None => Ok(None),
+    }
+}
+
+fn read_castle_owner_ro(db_path: &Path, castle_id: i64) -> Result<i64, String> {
+    Ok(read_castle_state_json_ro(db_path, castle_id)?
+        .and_then(|v| v.get("ownerClanId").and_then(Value::as_i64))
+        .unwrap_or(0))
+}
+
+fn read_castle_treasury_ro(db_path: &Path, castle_id: i64) -> Result<i64, String> {
+    Ok(read_castle_state_json_ro(db_path, castle_id)?
+        .and_then(|v| v.get("residence")?.get("treasury")?.as_i64())
+        .unwrap_or(0))
+}
+
+fn read_castle_has_reg_ro(db_path: &Path, castle_id: i64, clan_id: i64) -> Result<bool, String> {
+    Ok(read_castle_state_json_ro(db_path, castle_id)?
+        .and_then(|v| v.get("registrations")?.as_array().cloned())
+        .is_some_and(|arr| {
+            arr.iter()
+                .any(|e| e.get("clanId").and_then(Value::as_i64) == Some(clan_id))
+        }))
+}
+
+fn read_manor_prod_ro(
+    db_path: &Path,
+    castle_id: i64,
+    seed_id: i32,
+    period: i64,
+) -> Result<Option<(i64, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT canProduce, startProduce, seedPrice FROM castle_manor_production WHERE castleId=?1 AND seedId=?2 AND period=?3",
+        rusqlite::params![castle_id, i64::from(seed_id), period],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("query castle_manor_production: {e}")),
+    }
+}
+
+fn read_manor_procure_ro(
+    db_path: &Path,
+    castle_id: i64,
+    crop_id: i32,
+    period: i64,
+) -> Result<Option<(i64, i64, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT canBuy, startBuy, price, rewardType FROM castle_manor_procure WHERE castleId=?1 AND cropId=?2 AND period=?3",
+        rusqlite::params![castle_id, i64::from(crop_id), period],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("query castle_manor_procure: {e}")),
+    }
+}
+
+fn read_manor_state_ro(
+    db_path: &Path,
+    castle_id: i64,
+) -> Result<Option<(i64, i64, bool, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT nextTurnoverMs, lastTurnoverMs, approved, reservedBudget, spentBudget FROM castle_manor_state WHERE castleId=?1",
+        rusqlite::params![castle_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0, r.get(3)?, r.get(4)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("query castle_manor_state: {e}")),
+    }
+}
+
+fn read_clan_wh_item_qty_ro(db_path: &Path, clan_id: i64, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(amount), 0) FROM clan_warehouse_items WHERE clanId=?1 AND selfId=?2",
+        rusqlite::params![clan_id, i64::from(self_id)],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("query clan_warehouse_items: {e}"))
+}
+
+fn read_char_item_qty_ro(db_path: &Path, char_name: &str, self_id: i32) -> Result<i64, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT COALESCE(SUM(i.amount), 0) FROM items i JOIN characters c ON c.id = i.characterId WHERE c.name=?1 AND i.selfId=?2",
+        rusqlite::params![char_name, i64::from(self_id)],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("query items qty for {char_name}/{self_id}: {e}"))
+}
+
+fn send_bypass_html(c: &mut C4WireClient, cmd: &str, timeout: Duration) -> Result<String, String> {
+    let seq = c.next_seq();
+    c.bypass(cmd)?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    let dec = decode_npc_html_message(&pkt.body).map_err(|e| format!("decode html for {cmd}: {e}"))?;
+    Ok(dec.html)
+}
+
+fn fetch_skills_list(c: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = c.next_seq();
+    c.send_raw(&[0x3f])?;
+    let pkt = c.wait_packet(seq, timeout, |p| p.opcode == Some(0x58))?;
+    let dec = decode_skills_list(&pkt.body).map_err(|e| format!("decode SkillsList: {e}"))?;
+    Ok(dec.skills.into_iter().map(|s| s.id).collect())
+}
+
+fn decode_ride_packet(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    if body.first() != Some(&0x86) || body.len() < 17 {
+        return None;
+    }
+    Some((
+        i32::from_le_bytes([body[1], body[2], body[3], body[4]]),
+        i32::from_le_bytes([body[5], body[6], body[7], body[8]]),
+        i32::from_le_bytes([body[9], body[10], body[11], body[12]]),
+        i32::from_le_bytes([body[13], body[14], body[15], body[16]]),
+    ))
+}
+
+fn make_siege_ini(
+    epoch_offset_ms: i64,
+    gludio_start_epoch_ms: i64,
+    sp_rate: i64,
+    door_hp_scale: f64,
+    seal_cast_ms: u64,
+) -> String {
+    format!(
+        "{}\n[General]\nspRate = {sp_rate}\nepochOffsetMs = {epoch_offset_ms}\n\
+         [Sieges]\nenabled = true\nbotSieges = false\n\
+         gludioFirstStartAt = {}\nregistrationLeadMinutes = 0\n\
+         durationMinutes = 30\ndoorHpScale = {door_hp_scale}\nsealCastMs = {seal_cast_ms}\n",
+        oracle_base_ini_content(),
+        format_iso_utc(gludio_start_epoch_ms),
+    )
+}
+
+fn capture_gludio_castle_live(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    clan_name: &str,
+    timeout: Duration,
+) -> Result<(i64, i32), (String, Option<String>)> {
+    // 1. Earn >= 2,080,000 SP via 1 real Young Keltir kill (spRate = 1,500,000 in isolated harness).
+    admin_give_adena(c, char_name, 10_000_000, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(
+        c,
+        YOUNG_KELTIR_SPOT.0,
+        YOUNG_KELTIR_SPOT.1,
+        YOUNG_KELTIR_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let empty = HashSet::new();
+    let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
+    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+    let seq_kill = c.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let kill_deadline = Instant::now() + Duration::from_secs(18);
+    let mut killed = false;
+    while Instant::now() < kill_deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(180));
+        if c.packets_from(seq_kill).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(fail_ev("failed to kill Young Keltir for clan SP", format!("mob={}", keltir.object_id)));
+    }
+    c.pump(Duration::from_millis(200));
+    let sp_after = read_char_ro(db_path, char_name).map_err(fail_msg)?.sp;
+    if sp_after < 2_080_000 {
+        return Err(fail_ev(
+            "SP after Young Keltir kill insufficient for Clan Lv0->4",
+            format!("sp={sp_after}"),
+        ));
+    }
+
+    // 2. Equip Lv75 S-grade weapon (Heaven's Divider 6372) for fast live gate breaking,
+    //    buy clan proof items (1419 Blood Mark, 3874 Alliance Manifesto), and raise clan Lv0->4.
+    admin_set_level(c, 75, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-s", 6372, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 6372)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(150));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_shop_buy(c, "clan-proofs", 1419, 1, timeout)
+        .map_err(|e| fail_ev("buy Blood Mark 1419 failed", e))?;
+    admin_shop_buy(c, "clan-proofs", 3874, 1, timeout)
+        .map_err(|e| fail_ev("buy Alliance Manifesto 3874 failed", e))?;
+
+    talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let _ = send_bypass_html(c, &format!("clan create {clan_name}"), timeout).map_err(fail_msg)?;
+    for step in 1..=3 {
+        let html = send_bypass_html(c, "clan level-up", timeout).map_err(fail_msg)?;
+        let clan_row = read_clan_ro(db_path, clan_name).map_err(fail_msg)?;
+        if clan_row.as_ref().map(|r| r.level) != Some(step) {
+            return Err(fail_ev(
+                format!("clan level-up to Lv{step} failed"),
+                format!("db={clan_row:?} html={html}"),
+            ));
+        }
+    }
+    let lv3_clan_id = read_clan_ro(db_path, clan_name)
+        .map_err(fail_msg)?
+        .ok_or_else(|| fail_msg("clan missing after Lv3"))?
+        .id;
+    // Negative control: Lv3 clan (< Lv4) MUST be rejected by Gludio Herald (12253).
+    talk_to_npc_at(c, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+    let _ = send_bypass_html(c, "castle-siege attack", timeout).map_err(fail_msg)?;
+    if read_castle_has_reg_ro(db_path, 1, lv3_clan_id).map_err(fail_msg)? {
+        return Err(fail_msg("Lv3 clan was allowed to register for Gludio siege"));
+    }
+    talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let html4 = send_bypass_html(c, "clan level-up", timeout).map_err(fail_msg)?;
+    let clan_row4 = read_clan_ro(db_path, clan_name).map_err(fail_msg)?;
+    if clan_row4.as_ref().map(|r| r.level) != Some(4) {
+        return Err(fail_ev("clan level-up to Lv4 failed", format!("db={clan_row4:?} html={html4}")));
+    }
+    let clan_id = lv3_clan_id;
+    let skills = fetch_skills_list(c, timeout).map_err(fail_msg)?;
+    if !skills.contains(&SEAL) || !skills.contains(&HEADQUARTERS) {
+        return Err(fail_ev(
+            "Lv4 clan leader missing Seal of Ruler (246) or Build HQ (247) in SkillsList",
+            format!("skills={skills:?}"),
+        ));
+    }
+
+    // 3. Register as attacker at Gludio Herald (12253).
+    talk_to_npc_at(c, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+    let reg_html = send_bypass_html(c, "castle-siege attack", timeout).map_err(fail_msg)?;
+    if !read_castle_has_reg_ro(db_path, 1, clan_id).map_err(fail_msg)? {
+        return Err(fail_ev(
+            "Gludio siege attacker registration did not persist to castle_sieges",
+            format!("clan_id={clan_id} html={reg_html}"),
+        ));
+    }
+
+    // 4. Wait for scheduled Gludio siege start & outer gate (19210001) to become attackable.
+    let seq_tp_gate = admin_teleport_and_appear(
+        c,
+        GLUDIO_OUTER_DOOR_SPOT.0,
+        GLUDIO_OUTER_DOOR_SPOT.1,
+        GLUDIO_OUTER_DOOR_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let mut door_oid = 0i32;
+    let mut door_max_hp = 0i32;
+    let mut door_attackable = false;
+    let start_deadline = Instant::now() + Duration::from_secs(95);
+    while Instant::now() < start_deadline {
+        let _ = c.poll_packet(Duration::from_millis(250));
+        for pkt in c.packets_from(seq_tp_gate) {
+            if pkt.opcode == Some(0x4c)
+                && let Ok(di) = decode_door_info(&pkt.body)
+                && di.door_id == GLUDIO_OUTER_DOOR_ID
+            {
+                door_oid = di.object_id;
+                if let Some(mh) = di.max_hp {
+                    door_max_hp = mh;
+                }
+            } else if pkt.opcode == Some(0x4d)
+                && let Ok(ds) = decode_door_status_update(&pkt.body)
+                && ds.door_id == GLUDIO_OUTER_DOOR_ID
+            {
+                door_oid = ds.object_id;
+                door_max_hp = ds.max_hp;
+                if ds.attackable {
+                    door_attackable = true;
+                }
+            }
+        }
+        if door_oid > 0 && door_attackable {
+            break;
+        }
+    }
+    if door_oid == 0 || !door_attackable {
+        return Err(fail_ev(
+            "Gludio outer gate (19210001) did not become attackable after scheduled siege start",
+            format!("door_oid={door_oid} attackable={door_attackable} max_hp={door_max_hp}"),
+        ));
+    }
+    if door_max_hp != 1_266 {
+        return Err(fail_ev(
+            "Gludio outer gate scaled max_hp mismatch (expected 633000 * 0.002 = 1266)",
+            format!("max_hp={door_max_hp}"),
+        ));
+    }
+
+    // 5. Negative control: Seal of Ruler (246) MUST fail before outer gate is broken.
+    let seq_art_neg = admin_teleport_and_appear(
+        c,
+        GLUDIO_ARTIFACT_SPOT.0,
+        GLUDIO_ARTIFACT_SPOT.1,
+        GLUDIO_ARTIFACT_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let art_neg = wait_for_mob(c, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev("wait for Holy Artifact 7250 (neg control)", e))?;
+    select_target(c, art_neg.object_id, art_neg.x, art_neg.y, art_neg.z, timeout).map_err(fail_msg)?;
+    let seq_seal_neg = c.next_seq();
+    c.skill_use(SEAL, false, false).map_err(fail_msg)?;
+    c.pump(Duration::from_millis(450));
+    let neg_rejected = c.packets_from(seq_seal_neg).any(|p| p.opcode == Some(0x25));
+    let neg_started = c
+        .packets_from(seq_seal_neg)
+        .any(|p| p.opcode == Some(0x48) && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == SEAL));
+    let owner_neg = read_castle_owner_ro(db_path, 1).map_err(fail_msg)?;
+    if !neg_rejected || neg_started || owner_neg == clan_id {
+        return Err(fail_ev(
+            "negative control failed: Seal of Ruler (246) accepted while outer gate closed",
+            format!("rejected={neg_rejected} started={neg_started} owner={owner_neg} seq_art={seq_art_neg}"),
+        ));
+    }
+
+    // 6. Break Gludio outer gate (19210001) live until DoorStatusUpdate reports hp==0 & open==true.
+    let seq_break = admin_teleport_and_appear(
+        c,
+        GLUDIO_OUTER_DOOR_SPOT.0,
+        GLUDIO_OUTER_DOOR_SPOT.1,
+        GLUDIO_OUTER_DOOR_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let mut gate_broken = false;
+    let mut saw_partial_hp = false;
+    let mut last_atk = Instant::now() - Duration::from_secs(2);
+    let break_deadline = Instant::now() + Duration::from_secs(45);
+    while Instant::now() < break_deadline {
+        if last_atk.elapsed() >= Duration::from_millis(900) {
+            c.attack(
+                door_oid,
+                GLUDIO_OUTER_DOOR_SPOT.0,
+                GLUDIO_OUTER_DOOR_SPOT.1,
+                GLUDIO_OUTER_DOOR_SPOT.2,
+                false,
+            )
+            .map_err(fail_msg)?;
+            last_atk = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(200));
+        for pkt in c.packets_from(seq_break) {
+            if pkt.opcode == Some(0x4d)
+                && let Ok(ds) = decode_door_status_update(&pkt.body)
+                && ds.object_id == door_oid
+            {
+                if ds.hp > 0 && ds.hp < ds.max_hp {
+                    saw_partial_hp = true;
+                }
+                if ds.hp == 0 && ds.is_open {
+                    gate_broken = true;
+                }
+            }
+        }
+        if gate_broken {
+            break;
+        }
+    }
+    if !gate_broken {
+        return Err(fail_ev(
+            "failed to break Gludio outer gate (19210001) live",
+            format!("door_oid={door_oid} saw_partial_hp={saw_partial_hp}"),
+        ));
+    }
+
+    // 7. Cast Seal of Ruler (246) on Holy Artifact (7250) and verify ownership transfer.
+    let _seq_art = admin_teleport_and_appear(
+        c,
+        GLUDIO_ARTIFACT_SPOT.0,
+        GLUDIO_ARTIFACT_SPOT.1,
+        GLUDIO_ARTIFACT_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let art = wait_for_mob(c, GLUDIO_ARTIFACT_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev("wait for Holy Artifact 7250", e))?;
+    select_target(c, art.object_id, art.x, art.y, art.z, timeout).map_err(fail_msg)?;
+    let char_id = read_char_ro(db_path, char_name).map_err(fail_msg)?.id as i32;
+    let seq_seal = c.next_seq();
+    c.skill_use(SEAL, false, false).map_err(fail_msg)?;
+    let start_pkt = c
+        .wait_packet(seq_seal, Duration::from_secs(5), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
+        })
+        .map_err(|e| fail_ev("Seal of Ruler (246) did not emit MagicSkillUse (0x48)", e))?;
+    let msu = decode_magic_skill_use(&start_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    c.pump(Duration::from_millis(3_500));
+    let canceled = c.packets_from(seq_seal).any(|p| {
+        p.opcode == Some(0x49)
+            && decode_magic_skill_canceld(&p.body).is_ok_and(|id| id == char_id)
+    });
+    if canceled {
+        return Err(fail_ev(
+            "Seal of Ruler (246) cast was canceled before landing",
+            format!("hit_time_ms={}", msu.hit_time_ms),
+        ));
+    }
+    let owner_after = read_castle_owner_ro(db_path, 1).map_err(fail_msg)?;
+    if owner_after != clan_id {
+        return Err(fail_ev(
+            "Gludio castle ownership did not transfer after Seal of Ruler (246)",
+            format!("expected_clan={clan_id} got_owner={owner_after} hit_time_ms={}", msu.hit_time_ms),
+        ));
+    }
+    if read_castle_has_reg_ro(db_path, 1, clan_id).map_err(fail_msg)? {
+        return Err(fail_ev(
+            "captured castle still lists new owner in registrations",
+            format!("clan_id={clan_id}"),
+        ));
+    }
+    Ok((clan_id, char_id))
+}
+
+fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+    // Assert canonical C4 defaults remain unmodified.
+    if GLUDIO_DEF.doors[0].hp != 633_000
+        || GLUDIO_DEF.artifact.npc_id != GLUDIO_ARTIFACT_ID as u32
+        || scale_siege_door_hp(633_000, DEFAULT_SIEGE_DOOR_HP_SCALE) != 633_000
+    {
+        return Err(fail_msg("canonical Gludio C4 defaults drifted"));
+    }
+
+    let _slot = config.acquire_server_slot();
+    let now_ms = now_epoch_ms();
+    let ini = make_siege_ini(0, now_ms + 75_000, 1_500_000, 0.002, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-siege-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+    let account = "siege_lead_1";
+    let char_name = "SiegeLead1";
+    let clan_name = "SiegeClanA";
+
+    let (mut c, _) = login_or_create_char(harness.game_port(), account, char_name, 0, timeout)
+        .map_err(fail_msg)?;
+    let (clan_id, char_id) = capture_gludio_castle_live(&mut c, &db_path, char_name, clan_name, timeout)?;
+    c.logout_graceful(Duration::from_secs(3));
+
+    // Restart server cleanly against the same DB (zero SQL writes) and verify persistence + Chamberlain + Wyvern.
+    harness.restart(Duration::from_secs(45)).map_err(fail_msg)?;
+    let owner_persisted = read_castle_owner_ro(&db_path, 1).map_err(fail_msg)?;
+    if owner_persisted != clan_id {
+        harness.shutdown();
+        return Err(fail_ev(
+            "Gludio ownership did not persist across clean restart",
+            format!("expected={clan_id} got={owner_persisted}"),
+        ));
+    }
+
+    let (mut c2, _) = login_or_create_char(harness.game_port(), account, char_name, 0, timeout)
+        .map_err(fail_msg)?;
+    let skills_relog = fetch_skills_list(&mut c2, timeout).map_err(fail_msg)?;
+    if !skills_relog.contains(&SEAL) || !skills_relog.contains(&HEADQUARTERS) {
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Lv4 clan leader lost 246/247 after restart",
+            format!("skills={skills_relog:?}"),
+        ));
+    }
+
+    talk_to_npc_at(&mut c2, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+    let ch_html = send_bypass_html(&mut c2, "castle-chamberlain recover", timeout).map_err(fail_msg)?;
+    if !ch_html.contains("HP recovery:") {
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("new owner rejected by Gludio Chamberlain (12252)", ch_html));
+    }
+    // Cross-role negative control: Chamberlain (12252) must reject wyvern_mount.
+    let seq_ch_role = c2.next_seq();
+    let ch_role_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    if c2.packets_from(seq_ch_role).any(|p| p.opcode == Some(0x86))
+        || !ch_role_html.contains("not available from this NPC")
+    {
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("Chamberlain accepted wyvern_mount cross-role bypass", ch_role_html));
+    }
+
+    // Wyvern Manager (8162): cross-role refusal, non-owner & non-leader refusals,
+    // no-crystal refusal, positive mount + UserInfo/CharInfo persistence + ActionUse(38) dismount.
+    talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let wy_role_html = send_bypass_html(&mut c2, "castle-chamberlain recover", timeout).map_err(fail_msg)?;
+    if !wy_role_html.contains("not available from this NPC") {
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("Wyvern Manager accepted Chamberlain recover bypass", wy_role_html));
+    }
+    let seq_wneg = c2.next_seq();
+    let wneg_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    let wneg_rode = c2.packets_from(seq_wneg).any(|p| p.opcode == Some(0x86));
+    if wneg_rode || !wneg_html.contains("10 Crystals") {
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Wyvern mount negative control failed (no crystals)",
+            format!("rode={wneg_rode} html={wneg_html}"),
+        ));
+    }
+
+    // Second client: non-owner refusal, then join owning clan -> non-leader refusal, then AOI viewer for CharInfo.
+    let (mut viewer, _) = login_or_create_char(harness.game_port(), "siege_view_1", "SiegeView1", 0, timeout)
+        .map_err(fail_msg)?;
+    let viewer_id = read_char_ro(&db_path, "SiegeView1").map_err(fail_msg)?.id as i32;
+    talk_to_npc_at(&mut viewer, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let non_owner_html = send_bypass_html(&mut viewer, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    if !non_owner_html.contains("Only the castle owner clan") {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("non-owner allowed to attempt wyvern_mount", non_owner_html));
+    }
+    let seq_inv = viewer.next_seq();
+    c2.request_join_pledge(viewer_id).map_err(fail_msg)?;
+    let _ = viewer.wait_packet(seq_inv, timeout, |p| p.opcode == Some(0x32));
+    viewer.request_answer_join_pledge(1).map_err(fail_msg)?;
+    c2.pump(Duration::from_millis(300));
+    viewer.pump(Duration::from_millis(200));
+    talk_to_npc_at(&mut viewer, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let non_leader_html = send_bypass_html(&mut viewer, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    if !non_leader_html.contains("Only the castle lord") {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev("non-leader owning-clan member allowed to attempt wyvern_mount", non_leader_html));
+    }
+    // Move viewer away before mount so entering AOI afterwards tests CharInfo(0x03).
+    admin_teleport_and_appear(&mut viewer, 0, 0, 0, timeout).map_err(fail_msg)?;
+
+    admin_shop_buy(
+        &mut c2,
+        "supply-crystals",
+        WYVERN_MOUNT_CRYSTAL_ID as i32,
+        WYVERN_MOUNT_CRYSTAL_COUNT as i32,
+        timeout,
+    )
+    .map_err(|e| fail_ev("buy 10 B-grade crystals for Wyvern failed", e))?;
+    talk_to_npc_at(&mut c2, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_wpos = c2.next_seq();
+    let wpos_html = send_bypass_html(&mut c2, "castle-chamberlain wyvern_mount", timeout).map_err(fail_msg)?;
+    c2.pump(Duration::from_millis(200));
+    let ride_on = c2
+        .packets_from(seq_wpos)
+        .find_map(|p| decode_ride_packet(&p.body));
+    let expected_on = (char_id, 1, 2, 1_000_000 + WYVERN_NPC_ID);
+    if ride_on != Some(expected_on) {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Wyvern mount did not emit Ride(0x86) type=2 npc=1012621",
+            format!("got={ride_on:?} expected={expected_on:?} html={wpos_html}"),
+        ));
+    }
+    // Trigger a UserInfo(0x04) refresh while mounted and assert mount fields survive.
+    let seq_ui_on = c2.next_seq();
+    let _ = admin_full_buff(&mut c2, timeout);
+    let ui_on_pkt = c2
+        .wait_packet(seq_ui_on, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| fail_ev("post-mount UserInfo(0x04) refresh missing", e))?;
+    let ui_on = decode_user_info(&ui_on_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if ui_on.mount_type != 2 || ui_on.mount_npc_id != 1_000_000 + WYVERN_NPC_ID {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "post-mount UserInfo(0x04) reset Wyvern mount state",
+            format!("mount_type={} mount_npc_id={}", ui_on.mount_type, ui_on.mount_npc_id),
+        ));
+    }
+    // Viewer enters AOI while lord is mounted and MUST receive CharInfo(0x03) with Wyvern mount fields.
+    let seq_ci = viewer.next_seq();
+    admin_teleport_and_appear(
+        &mut viewer,
+        GLUDIO_WYVERN_SPOT.0,
+        GLUDIO_WYVERN_SPOT.1,
+        GLUDIO_WYVERN_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let ci_pkt = viewer
+        .wait_packet(seq_ci, timeout, |p| {
+            p.opcode == Some(0x03)
+                && decode_char_info(&p.body).is_ok_and(|ci| ci.actor_id == char_id)
+        })
+        .map_err(|e| fail_ev("viewer entering AOI did not receive mounted lord CharInfo(0x03)", e))?;
+    let ci = decode_char_info(&ci_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if ci.mount_type != 2 || ci.mount_npc_id != 1_000_000 + WYVERN_NPC_ID {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "peer CharInfo(0x03) missing Wyvern mount state",
+            format!("mount_type={} mount_npc_id={}", ci.mount_type, ci.mount_npc_id),
+        ));
+    }
+    let crystals_left = read_char_item_qty_ro(&db_path, char_name, WYVERN_MOUNT_CRYSTAL_ID as i32)
+        .map_err(fail_msg)?;
+    if crystals_left != 0 {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Wyvern mount did not consume 10 B-grade crystals",
+            format!("remaining={crystals_left}"),
+        ));
+    }
+    let seq_dism = c2.next_seq();
+    c2.action_use(38, false, false).map_err(fail_msg)?;
+    let ride_off_pkt = c2
+        .wait_packet(seq_dism, timeout, |p| {
+            decode_ride_packet(&p.body).is_some_and(|(aid, _, _, _)| aid == char_id)
+        })
+        .map_err(|e| fail_ev("ActionUse(38) Wyvern dismount did not emit Ride(0x86)", e))?;
+    let ride_off = decode_ride_packet(&ride_off_pkt.body);
+    let expected_off = (char_id, 0, 0, 1_000_000);
+    if ride_off != Some(expected_off) {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "Wyvern dismount Ride(0x86) mismatch",
+            format!("got={ride_off:?} expected={expected_off:?}"),
+        ));
+    }
+    let seq_ui_off = c2.next_seq();
+    let _ = admin_full_buff(&mut c2, timeout);
+    let ui_off_pkt = c2
+        .wait_packet(seq_ui_off, timeout, |p| p.opcode == Some(0x04))
+        .map_err(|e| fail_ev("post-dismount UserInfo(0x04) refresh missing", e))?;
+    let ui_off = decode_user_info(&ui_off_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if ui_off.mount_type != 0 || ui_off.mount_npc_id != 1_000_000 {
+        viewer.logout_graceful(Duration::from_secs(2));
+        c2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "post-dismount UserInfo(0x04) kept stale Wyvern mount state",
+            format!("mount_type={} mount_npc_id={}", ui_off.mount_type, ui_off.mount_npc_id),
+        ));
+    }
+
+    viewer.logout_graceful(Duration::from_secs(2));
+    c2.logout_graceful(Duration::from_secs(3));
+    let exit = harness.stop_strict("d7.castle_siege_full_loop").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d7.castle_siege_full_loop server did not exit cleanly"));
+    }
+    Ok(format!(
+        "Gludio siege full loop verified: clan={clan_id} reg->start->gate(1266HP)->Seal246->persist->Chamberlain->Wyvern(12621)"
+    ))
+}
+
+fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
+    if MANOR_WINDOW_START_MS != 72_000_000 {
+        return Err(fail_msg("MANOR_WINDOW_START_MS drifted from C4 20:00 UTC"));
+    }
+
+    let _slot = config.acquire_server_slot();
+    let real_now = now_epoch_ms();
+    let day_base = real_now.div_euclid(DAY_MS) * DAY_MS;
+    // Phase 1: virtual day D 12:00:00 UTC (config window CLOSED, outside [06:00,06:06)/[20:00,20:06) lockouts,
+    // with an 8h margin before 20:00 UTC so slow runs never drift into the open window).
+    let closed_target_ms = day_base + 12 * 3_600_000;
+    if is_manor_config_window_open(closed_target_ms) {
+        return Err(fail_msg("manor Phase 1 virtual clock 12:00 UTC must be outside config window"));
+    }
+    let closed_offset_ms = closed_target_ms - real_now;
+    let ini_p1 = make_siege_ini(closed_offset_ms, closed_target_ms + 75_000, 1_500_000, 0.002, 2_000);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini_p1),
+        temp_prefix: "l2-oracle-d7-manor-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+    let lord_acc = "manor_lord_1";
+    let lord_name = "ManorLord1";
+    let clan_name = "ManorClanA";
+    let farm_acc = "manor_farm_1";
+    let farm_name = "ManorFarm1";
+
+    let (mut lord, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, timeout)
+        .map_err(fail_msg)?;
+    let (clan_id, _) = capture_gludio_castle_live(&mut lord, &db_path, lord_name, clan_name, timeout)?;
+
+    // Fund Gludio treasury live via taxed purchase at Trader Simplon (7253) in Gludio town.
+    talk_to_npc_at(&mut lord, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)
+        .map_err(fail_msg)?;
+    let seq_pl = lord.next_seq();
+    lord.bypass("buy-shop npc").map_err(fail_msg)?;
+    let pl_pkt = lord
+        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+        .map_err(|e| fail_ev("Simplon 7253 did not open purchase list", e))?;
+    let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+    let (item_id, item_price) = pl
+        .entries
+        .iter()
+        .copied()
+        .max_by_key(|&(_, pr)| pr)
+        .ok_or_else(|| fail_msg("Simplon 7253 shop list empty"))?;
+    let buy_qty = ((300_000 / item_price.max(1)) + 1).clamp(1, 20) as i32;
+    let seq_buy_tax = lord.next_seq();
+    send_purchase_raw(&mut lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
+    let _ = lord.wait_packet(seq_buy_tax, timeout, |p| p.opcode == Some(0x1b));
+    let mut treasury_funded = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+    let mut rounds = 0;
+    while treasury_funded < 2_500 && rounds < 12 {
+        let seq_b = lord.next_seq();
+        send_purchase_raw(&mut lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
+        let _ = lord.wait_packet(seq_b, timeout, |p| p.opcode == Some(0x1b));
+        treasury_funded = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        rounds += 1;
+    }
+    if treasury_funded < 2_500 {
+        lord.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "failed to fund Gludio treasury via taxed Simplon (7253) purchases",
+            format!("treasury={treasury_funded} item={item_id} price={item_price} qty={buy_qty}"),
+        ));
+    }
+
+    // Negative control: at virtual 12:00 UTC (window CLOSED, outside lockout, in-bounds price),
+    // set_seed MUST be rejected specifically by the config window check (not price bounds or lockout).
+    talk_to_npc_at(&mut lord, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, timeout).map_err(fail_msg)?;
+    let neg_cfg_html = send_bypass_html(
+        &mut lord,
+        &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"),
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    if read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?.is_some()
+        || !neg_cfg_html.contains("Window (20:00-06:00): CLOSED")
+        || !neg_cfg_html.contains("Seed configuration rejected")
+    {
+        lord.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "manor set_seed accepted outside 20:00..06:00 UTC config window",
+            neg_cfg_html,
+        ));
+    }
+    lord.logout_graceful(Duration::from_secs(2));
+
+    // Phase 2a: virtual day D 20:08:00 UTC (window OPEN, strictly past the [20:00,20:06) lockout).
+    // Wait for Phase 1's scheduled empty D 20:06 turnover to advance nextTurnoverMs to D+1 20:06 first.
+    let open_now = now_epoch_ms();
+    let open_target_ms = day_base + 20 * 3_600_000 + 8 * 60_000;
+    if !is_manor_config_window_open(open_target_ms) {
+        harness.shutdown();
+        return Err(fail_msg("manor Phase 2a virtual clock 20:08 UTC must be inside config window"));
+    }
+    let ini_p2a = make_siege_ini(open_target_ms - open_now, open_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+    harness.rewrite_ini_and_restart(&ini_p2a, Duration::from_secs(45)).map_err(fail_msg)?;
+    let r0_expected_next = day_base + DAY_MS + 20 * 3_600_000 + 6 * 60_000;
+    let r0_deadline = Instant::now() + Duration::from_secs(15);
+    let mut r0_done = false;
+    while Instant::now() < r0_deadline {
+        if let Some((next_ms, _, _, _, _)) = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?
+            && next_ms >= r0_expected_next
+        {
+            r0_done = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    if !r0_done {
+        harness.shutdown();
+        return Err(fail_msg("manor initial empty turnover (day D 20:06 UTC) did not advance nextTurnoverMs"));
+    }
+    let (mut lord2, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, timeout)
+        .map_err(fail_msg)?;
+    talk_to_npc_at(&mut lord2, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, timeout).map_err(fail_msg)?;
+    let h_seed = send_bypass_html(
+        &mut lord2,
+        &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"),
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let h_crop = send_bypass_html(
+        &mut lord2,
+        &format!("manor set_crop {CROP_DARK_CODA} 10 {CROP_DARK_CODA_PRICE} 1"),
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let h_appr = send_bypass_html(&mut lord2, "manor approve", timeout).map_err(fail_msg)?;
+    if !h_seed.contains("Window (20:00-06:00): OPEN")
+        || !h_seed.contains("Seed order saved.")
+        || !h_crop.contains("Crop order saved.")
+        || !h_appr.contains("Next period approved.")
+        || read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?
+            != Some((10, 10, SEED_DARK_CODA_PRICE))
+        || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?
+            != Some((10, 10, CROP_DARK_CODA_PRICE, 1))
+        || !read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.2)
+    {
+        lord2.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "lord manor configure/approve did not persist period=1 orders",
+            format!("seed={h_seed} crop={h_crop} appr={h_appr}"),
+        ));
+    }
+    lord2.logout_graceful(Duration::from_secs(2));
+
+    // Phase 2b: day D+1 20:04:45 UTC (75s before real rollover #1 at D+1 20:06:00 UTC).
+    let r1_now = now_epoch_ms();
+    let r1_target_ms = day_base + DAY_MS + 20 * 3_600_000 + 4 * 60_000 + 45_000;
+    let ini_p2b = make_siege_ini(r1_target_ms - r1_now, r1_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+    harness.rewrite_ini_and_restart(&ini_p2b, Duration::from_secs(45)).map_err(fail_msg)?;
+    let mut rolled_1 = false;
+    // MANOR_TICK_INTERVAL_MS is 60s; allow boot + up to two 60s intervals past D+1 20:06 UTC.
+    let r1_deadline = Instant::now() + Duration::from_secs(155);
+    while Instant::now() < r1_deadline {
+        if read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+            && read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+            && read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| !s.2)
+        {
+            rolled_1 = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    if !rolled_1 {
+        harness.shutdown();
+        return Err(fail_msg("manor rollover #1 (day D+1 20:06 UTC) did not promote period=1 -> period=0"));
+    }
+
+    // Phase 3: day D+2 08:00:00 UTC (window CLOSED, outside lockout -> reserves 10*200 = 2000).
+    let day_now = now_epoch_ms();
+    let day_target_ms = day_base + 2 * DAY_MS + 8 * 3_600_000;
+    let ini_p3 = make_siege_ini(day_target_ms - day_now, day_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+    harness.rewrite_ini_and_restart(&ini_p3, Duration::from_secs(45)).map_err(fail_msg)?;
+
+    let res_deadline = Instant::now() + Duration::from_secs(10);
+    let mut reserved = 0i64;
+    while Instant::now() < res_deadline {
+        if let Some((_, _, _, res_b, _)) = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?
+            && res_b > 0
+        {
+            reserved = res_b;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    if reserved != 2_000 {
+        harness.shutdown();
+        return Err(fail_ev(
+            "manor_reserve_budget did not reserve 2000 Adena after 06:00 UTC",
+            format!("reserved={reserved}"),
+        ));
+    }
+    let treasury_after_reserve = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+
+    // Login farmer (Lv10 Fighter) to buy harvester + seed, sow Lv10 mob, kill, harvest, sell crop.
+    let (mut farm, _) = login_or_create_char(harness.game_port(), farm_acc, farm_name, 0, timeout)
+        .map_err(fail_msg)?;
+    admin_set_level(&mut farm, 10, timeout).map_err(fail_msg)?;
+    admin_give_adena(&mut farm, farm_name, 100_000, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(&mut farm, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        farm.use_item(wpn.object_id).map_err(fail_msg)?;
+        farm.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(&mut farm, timeout);
+
+    talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, timeout).map_err(fail_msg)?;
+    let seq_hv = farm.next_seq();
+    let _ = send_bypass_html(&mut farm, "manor buy_harvester", timeout).map_err(fail_msg)?;
+    let inv_hv = farm
+        .wait_packet(seq_hv, timeout, |p| p.opcode == Some(0x1b))
+        .ok()
+        .and_then(|p| decode_items_list(&p.body).ok());
+    let harvester_oid = inv_hv
+        .as_ref()
+        .and_then(|l| l.items.iter().find(|i| i.item_id == HARVESTER_ID).map(|i| i.object_id))
+        .ok_or_else(|| fail_msg("Harvester (5125) missing after manor buy_harvester"))?;
+
+    let seq_sd = farm.next_seq();
+    let _ = send_bypass_html(&mut farm, &format!("manor buy_seed {SEED_DARK_CODA} 5"), timeout)
+        .map_err(fail_msg)?;
+    let inv_sd = farm
+        .wait_packet(seq_sd, timeout, |p| p.opcode == Some(0x1b))
+        .ok()
+        .and_then(|p| decode_items_list(&p.body).ok());
+    let seed_oid = inv_sd
+        .as_ref()
+        .and_then(|l| l.items.iter().find(|i| i.item_id == SEED_DARK_CODA).map(|i| i.object_id))
+        .ok_or_else(|| fail_msg("Seed 5016 missing after manor buy_seed"))?;
+
+    let expected_seed_cost = 5 * SEED_DARK_CODA_PRICE;
+    let treasury_after_buys = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+    if treasury_after_buys != treasury_after_reserve + 500 + expected_seed_cost {
+        farm.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "castle treasury did not increase by +500 (harvester) + 5*seed_price",
+            format!("before={treasury_after_reserve} after={treasury_after_buys} seed_cost={expected_seed_cost}"),
+        ));
+    }
+
+    // Sow & harvest a Lv10 mob (Balor Orc Fighter 386 or Goblin Thief 321).
+    let seq_mob_tp = admin_teleport_and_appear(
+        &mut farm,
+        LV10_ORC_SPOT.0,
+        LV10_ORC_SPOT.1,
+        LV10_ORC_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    farm.pump(Duration::from_millis(600));
+    let mut harvested_qty = 0i64;
+    let mut tried_mobs = HashSet::new();
+    let mut mob_diag: Vec<String> = Vec::new();
+    for _attempt in 0..5 {
+        let (ax, ay, az) = farm.actor_loc();
+        let mob = farm
+            .packets_from(seq_mob_tp)
+            .filter_map(|p| {
+                (p.opcode == Some(0x16))
+                    .then(|| decode_npc_info_header(&p.body).ok())
+                    .flatten()
+                    .filter(|ni| {
+                        (ni.template_id == 386 || ni.template_id == 321)
+                            && !tried_mobs.contains(&ni.object_id)
+                    })
+            })
+            .min_by(|a, b| {
+                let da = ((a.x - ax) as f64).hypot((a.y - ay) as f64);
+                let db = ((b.x - ax) as f64).hypot((b.y - ay) as f64);
+                da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+            });
+        let Some(ni) = mob else {
+            farm.pump(Duration::from_millis(500));
+            continue;
+        };
+        tried_mobs.insert(ni.object_id);
+        let dist = ((ni.x - ax) as f64).hypot((ni.y - ay) as f64);
+        let mut mv_ops: Vec<String> = Vec::new();
+        if dist > 90.0 {
+            let seq_mv = farm.next_seq();
+            farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(250));
+            for p in farm.packets_from(seq_mv) {
+                if let Some(op) = p.opcode && (op == 0x01 || op == 0x25) {
+                    mv_ops.push(format!("0x{op:02x}"));
+                }
+            }
+            if mv_ops.iter().any(|s| s == "0x01") {
+                let walk_ms = (((dist - 50.0).max(0.0) / 115.0) * 1000.0).clamp(300.0, 10000.0) as u64;
+                farm.pump(Duration::from_millis(walk_ms));
+            }
+        }
+        let sel_res = select_target(&mut farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3));
+        let seed_before = read_char_item_qty_ro(&db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
+        let mut sown_ok = false;
+        let mut last_sow_msg = String::new();
+        let mut sow_ops: Vec<String> = Vec::new();
+        for _retry in 0..3 {
+            let seq_sow = farm.next_seq();
+            farm.use_item(seed_oid).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(450));
+            for p in farm.packets_from(seq_sow) {
+                if let Some(op) = p.opcode {
+                    if op == 0x4a || op == 0x25 || op == 0x64 || op == 0x06 {
+                        sow_ops.push(format!("0x{op:02x}"));
+                    }
+                    if op == 0x4a
+                        && let Ok(s) = decode_speak(&p.body)
+                    {
+                        if s.text.contains("successfully sown") {
+                            sown_ok = true;
+                        }
+                        last_sow_msg = s.text;
+                    }
+                }
+            }
+            if sown_ok || last_sow_msg.contains("not sown") || last_sow_msg.contains("already") {
+                break;
+            }
+            let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+            farm.pump(Duration::from_millis(500));
+        }
+        if !sown_ok {
+            let seed_after = read_char_item_qty_ro(&db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
+            mob_diag.push(format!(
+                "oid={} tpl={} p=({},{},{}) m=({},{},{}) d={:.0} mv={:?} sel={} seed={}->{} ops={:?} msg={:?}",
+                ni.object_id, ni.template_id, ax, ay, az, ni.x, ni.y, ni.z, dist, mv_ops,
+                sel_res.is_ok(), seed_before, seed_after, sow_ops, last_sow_msg
+            ));
+            continue;
+        }
+        // Kill the sown mob live.
+        let seq_kill = farm.next_seq();
+        let mut last_atk = Instant::now() - Duration::from_secs(2);
+        let k_deadline = Instant::now() + Duration::from_secs(20);
+        let mut killed = false;
+        while Instant::now() < k_deadline {
+            if last_atk.elapsed() >= Duration::from_millis(1000) {
+                farm.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
+                last_atk = Instant::now();
+            }
+            let _ = farm.poll_packet(Duration::from_millis(180));
+            if farm.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ni.object_id
+            }) {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=fail", ni.object_id, ni.template_id, dist));
+            continue;
+        }
+        // Target is already selected from sowing/attacking; re-sending Action would wait out
+        // MyTargetSelected timeout while the corpse decays.
+        // Wait for the killing melee swing recovery (swing_end_ms) to finish before casting Harvester (2098).
+        let mut hv_cast_pkt_opt = None;
+        let mut seq_hv_use = farm.next_seq();
+        for _retry in 0..4 {
+            seq_hv_use = farm.next_seq();
+            farm.use_item(harvester_oid).map_err(fail_msg)?;
+            if let Ok(pkt) = farm.wait_packet(seq_hv_use, Duration::from_millis(700), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 2098)
+            }) {
+                hv_cast_pkt_opt = Some(pkt);
+                break;
+            }
+            farm.pump(Duration::from_millis(400));
+        }
+        let hv_cast_pkt = hv_cast_pkt_opt.ok_or_else(|| {
+            fail_msg("Harvester (5125) did not emit MagicSkillUse(0x48) for skill 2098")
+        })?;
+        let hv_msu = decode_magic_skill_use(&hv_cast_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if hv_msu.hit_time_ms != 500 {
+            farm.logout_graceful(Duration::from_secs(2));
+            harness.shutdown();
+            return Err(fail_ev(
+                "Harvester (2098) did not use canonical 500ms static cast time",
+                format!("hit_time_ms={}", hv_msu.hit_time_ms),
+            ));
+        }
+        farm.pump(Duration::from_millis(900));
+        let mut hv_msgs = Vec::new();
+        let mut hv_ops = Vec::new();
+        for p in farm.packets_from(seq_hv_use) {
+            if let Some(op) = p.opcode {
+                if op == 0x25 || op == 0x4a || op == 0x64 || op == 0x1b {
+                    hv_ops.push(format!("0x{op:02x}"));
+                }
+                if op == 0x4a
+                    && let Ok(s) = decode_speak(&p.body)
+                {
+                    hv_msgs.push(s.text);
+                }
+            }
+        }
+        harvested_qty = read_char_item_qty_ro(&db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
+        if harvested_qty > 0 {
+            break;
+        }
+        mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=ok hv=0 ops={:?} msgs={:?}", ni.object_id, ni.template_id, dist, hv_ops, hv_msgs));
+    }
+    if harvested_qty <= 0 {
+        farm.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "failed to sow and harvest Dark Coda crop (5073) live",
+            format!("tried_mobs={} diag={}", tried_mobs.len(), mob_diag.join("; ")),
+        ));
+    }
+
+    // Sell harvested crop(s) to Gludio Manor Manager (7996).
+    let sell_qty = harvested_qty.min(10);
+    let stem_before = read_char_item_qty_ro(&db_path, farm_name, REWARD_STEM).map_err(fail_msg)?;
+    talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, timeout).map_err(fail_msg)?;
+    let sell_html = send_bypass_html(
+        &mut farm,
+        &format!("manor sell_crop {CROP_DARK_CODA} {sell_qty}"),
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let stem_after = read_char_item_qty_ro(&db_path, farm_name, REWARD_STEM).map_err(fail_msg)?;
+    let crop_after = read_char_item_qty_ro(&db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
+    let proc_after = read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?;
+    let expected_reward = sell_qty * 2;
+    if stem_after != stem_before + expected_reward
+        || crop_after != harvested_qty - sell_qty
+        || proc_after.map(|p| p.0) != Some(10 - sell_qty)
+    {
+        farm.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "manor sell_crop reward or procure quota mismatch",
+            format!("stem={stem_before}->{stem_after}(exp +{expected_reward}) crop={harvested_qty}->{crop_after} proc={proc_after:?} html={sell_html}"),
+        ));
+    }
+    let spent_cost = sell_qty * CROP_DARK_CODA_PRICE;
+    let (_, _, _, res_before_r2, spent_before_r2) =
+        read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.ok_or_else(|| fail_msg("missing manor state"))?;
+    if res_before_r2 != 2_000 || spent_before_r2 != spent_cost {
+        farm.logout_graceful(Duration::from_secs(2));
+        harness.shutdown();
+        return Err(fail_ev(
+            "manor reserved/spent budget mismatch after crop sale",
+            format!("reserved={res_before_r2} spent={spent_before_r2} expected_spent={spent_cost}"),
+        ));
+    }
+    farm.logout_graceful(Duration::from_secs(2));
+
+    // Phase 4: day D+2 20:04:45 UTC (75s margin before rollover #2 at D+2 20:06:00 UTC).
+    let r2_now = now_epoch_ms();
+    let r2_target_ms = day_base + 2 * DAY_MS + 20 * 3_600_000 + 4 * 60_000 + 45_000;
+    let ini_p4 = make_siege_ini(r2_target_ms - r2_now, r2_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+    harness.rewrite_ini_and_restart(&ini_p4, Duration::from_secs(45)).map_err(fail_msg)?;
+
+    let mut rolled_2 = false;
+    // MANOR_TICK_INTERVAL_MS is 60s; allow boot + up to two 60s intervals past D+2 20:06 UTC.
+    let r2_deadline = Instant::now() + Duration::from_secs(145);
+    while Instant::now() < r2_deadline {
+        if let Some((_, last_ms, _, res_b, spent_b)) = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?
+            && last_ms >= day_base + 2 * DAY_MS + 20 * 3_600_000 + 6 * 60_000
+            && res_b == 0
+            && spent_b == 0
+        {
+            rolled_2 = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    if !rolled_2 {
+        harness.shutdown();
+        return Err(fail_msg("manor rollover #2 (day D+2 20:06 UTC) did not settle"));
+    }
+    let expected_treasury_final = treasury_after_buys + (2_000 - spent_cost);
+    let treasury_final = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+    let mature_expected = sell_qty * 90 / 100;
+    let mature_in_wh = read_clan_wh_item_qty_ro(&db_path, clan_id, MATURE_DARK_CODA).map_err(fail_msg)?;
+    if mature_expected <= 0 || treasury_final != expected_treasury_final || mature_in_wh != mature_expected {
+        harness.shutdown();
+        return Err(fail_ev(
+            "manor rollover #2 refund or mature crop clan warehouse transfer mismatch",
+            format!("treasury={treasury_final}(exp {expected_treasury_final}) mature_wh={mature_in_wh}(exp {mature_expected})"),
+        ));
+    }
+
+    let exit = harness.stop_strict("d7.manor_full_loop").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d7.manor_full_loop server did not exit cleanly"));
+    }
+    Ok(format!(
+        "Manor full loop verified: neg_12:00->cfg_20:08->roll1(D+1)->buy_harv+seed->sow+harvest({harvested_qty})->sell({sell_qty}x, +{expected_reward} Stem)->roll2(D+2, refund={}, wh_5103={mature_in_wh})",
+        2_000 - spent_cost
+    ))
+}
+
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new(GROUP);
@@ -4507,11 +5780,27 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     if !live_ids.iter().any(|id| config.matches_check(id)) {
+        if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
+            record_check(
+                &mut ctx,
+                "c4_endgame_systems::castle_siege_full_loop",
+                GROUP,
+                check_d7_castle_siege_full_loop(config),
+            );
+        }
+        if config.matches_check("c4_endgame_systems::manor_full_loop") {
+            record_check(
+                &mut ctx,
+                "c4_endgame_systems::manor_full_loop",
+                GROUP,
+                check_d7_manor_full_loop(config),
+            );
+        }
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
 
-    let _slot = config.acquire_server_slot();
+    let shared_slot = config.acquire_server_slot();
     // Isolated spRate = 25000 so 1 real Young Keltir kill earns >= 50,000 SP (fishing + clan Lv0->1).
     let endgame_ini = format!("{}\n[General]\nspRate = 25000\n", oracle_base_ini_content());
     let endgame_opts = HarnessOptions {
@@ -4533,11 +5822,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             (h, p)
         }
         Err(err) => {
+            drop(shared_slot);
             for id in live_ids {
                 if config.matches_check(id) {
                     record_check(&mut ctx, id, GROUP, Err(fail_msg(err.clone())));
                 }
             }
+            run_independent_d7_loops(config, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
@@ -4608,6 +5899,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     if !need_clients {
         finalize_harness(&mut ctx, harness);
+        drop(shared_slot);
+        run_independent_d7_loops(config, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -4617,6 +5910,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         Err(err) => {
             record_check(&mut ctx, "c4_endgame_systems::login_char1", GROUP, Err(fail_msg(err)));
             finalize_harness(&mut ctx, harness);
+            drop(shared_slot);
+            run_independent_d7_loops(config, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
@@ -4627,6 +5922,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             record_check(&mut ctx, "c4_endgame_systems::login_char2", GROUP, Err(fail_msg(err)));
             c1.logout_graceful(Duration::from_secs(2));
             finalize_harness(&mut ctx, harness);
+            drop(shared_slot);
+            run_independent_d7_loops(config, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
@@ -4701,6 +5998,28 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
     c1.logout_graceful(Duration::from_secs(3));
     finalize_harness(&mut ctx, harness);
+    // Release shared slot before acquiring slots inside independent checks (prevents --jobs 1 self-deadlock).
+    drop(shared_slot);
+    run_independent_d7_loops(config, &mut ctx);
     let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     ctx.into_result(&[GROUP], elapsed)
+}
+
+fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
+    if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::castle_siege_full_loop",
+            GROUP,
+            check_d7_castle_siege_full_loop(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::manor_full_loop") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::manor_full_loop",
+            GROUP,
+            check_d7_manor_full_loop(config),
+        );
+    }
 }

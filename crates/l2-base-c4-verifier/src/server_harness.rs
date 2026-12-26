@@ -539,6 +539,20 @@ impl ServerHarness {
         Ok(status)
     }
 
+    /// Rewrites the managed temp INI file and restarts `l2-server` over the same temp database.
+    pub fn rewrite_ini_and_restart(
+        &mut self,
+        ini_content: &str,
+        startup_timeout: Duration,
+    ) -> Result<(), String> {
+        if self.child.is_some() {
+            let _ = self.stop_keep_db();
+        }
+        fs::write(&self.ini_path, ini_content)
+            .map_err(|err| format!("Failed to rewrite temp INI {}: {err}", self.ini_path.display()))?;
+        self.start_process(startup_timeout)
+    }
+
     /// Restarts `l2-server` over the same temp database after `stop_keep_db`/`stop_strict`.
     pub fn restart(&mut self, startup_timeout: Duration) -> Result<(), String> {
         if self.child.is_some() {

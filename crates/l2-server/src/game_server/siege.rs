@@ -1235,14 +1235,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
-use l2_c4_protocol::game_responses::{encode_action_failed, encode_delete_ob};
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_delete_ob, encode_ride};
 use l2_clan_core::lifecycle::{CLAN_PRIV_CS_OPEN_DOOR, CLAN_PRIV_CS_OTHER_RIGHTS};
 use l2_economy_verified::siege_mass_teleporter_delay_ms;
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_NPC, FLAG_SIEGE_GUARD};
 use l2_siege_core::catalog_data::{CatalogArtifactDef, CatalogDoorDef, CatalogTowerDef};
 use l2_siege_core::rules::{
-    check_hq_placement, check_seal_of_ruler, evaluate_artifact_capture,
-    evaluate_siege_guard_respawn, siege_hq_max_hp, ADVANCED_HEADQUARTERS, HEADQUARTERS, SEAL,
+    check_hq_placement, check_seal_of_ruler, check_wyvern_mount, evaluate_artifact_capture,
+    evaluate_siege_guard_respawn, scale_siege_door_hp, siege_hq_max_hp, ADVANCED_HEADQUARTERS,
+    HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT, WYVERN_MOUNT_CRYSTAL_ID, WYVERN_NPC_ID,
 };
 use l2_siege_core::tax::{
     castle_tax_schedule, compute_castle_tax_report, tax_limit_pct, ADEN_CASTLE_ID, MAX_ADENA,
@@ -1648,6 +1649,7 @@ pub(super) fn ensure_castle_structures(
         {
             continue;
         }
+        let scaled_hp = scale_siege_door_hp(def.hp, state.sim.config.sieges.door_hp_scale);
         let oid = state.npc_world.siege_runtime.allocate_door_object_id();
         state.aoi_grid.upsert(oid, def.position.loc_x, def.position.loc_y);
         state
@@ -1665,8 +1667,8 @@ pub(super) fn ensure_castle_structures(
                 x: def.position.loc_x,
                 y: def.position.loc_y,
                 z: def.position.loc_z,
-                hp: def.hp,
-                max_hp: def.hp,
+                hp: scaled_hp,
+                max_hp: scaled_hp,
                 open: def.default_open,
                 default_open: def.default_open,
                 invulnerable: def.invulnerable,
@@ -2693,13 +2695,14 @@ pub(super) fn cast_seal_of_ruler(
                 std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
             })
             .and_then(|mut st| {
-                st.save_castle_ownership_atomic(
+                st.save_castle_ownership_with_reg_atomic(
                     i64::from(castle_id),
                     outcome.new_owner,
                     &updated_former,
                     (original_owner > 0).then_some(original_owner),
                     battle_ends_at,
                     true,
+                    Some(outcome.new_owner),
                 )
             });
         if let Err(err) = persist_res {
@@ -3043,6 +3046,57 @@ pub(super) fn tick_siege_structures(
             spawn_castle_guards(world_data, state, cid, None);
         }
     }
+    if !started_ids.is_empty() {
+        let aoi_radius = state.npc_world.aoi_radius;
+        let show_lvl = state.npc_world.show_monster_level;
+        let in_world: Vec<(u64, f64, f64, f64)> = state
+            .sessions
+            .iter()
+            .filter_map(|(&conn_id, s)| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let a = s.actor.as_ref()?;
+                let snap = state.hot_world.get_entity(a.char_id as u32)?;
+                Some((conn_id, f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+            })
+            .collect();
+        for (conn_id, px, py, pz) in in_world {
+            sync_door_aoi(state, conn_id, px, py, pz, aoi_radius, outbound);
+        }
+        let mut spawned_struct_oids: Vec<(u32, f64, f64)> = state
+            .npc_world
+            .siege_runtime
+            .artifacts
+            .iter()
+            .filter(|(cid, _)| started_ids.contains(cid))
+            .flat_map(|(_, list)| list.iter().map(|a| (a.object_id, a.x, a.y)))
+            .collect();
+        spawned_struct_oids.extend(
+            state
+                .npc_world
+                .siege_runtime
+                .towers
+                .values()
+                .filter(|t| t.alive && started_ids.contains(&t.castle_id))
+                .filter_map(|t| {
+                    let snap = state.hot_world.get_entity(t.object_id)?;
+                    Some((t.object_id, f64::from(snap.x), f64::from(snap.y)))
+                }),
+        );
+        spawned_struct_oids.extend(
+            state
+                .npc_world
+                .siege_runtime
+                .guards
+                .iter()
+                .filter(|g| !g.dead && started_ids.contains(&g.castle_id))
+                .filter_map(|g| Some((g.object_id?, g.x, g.y))),
+        );
+        for (oid, sx, sy) in spawned_struct_oids {
+            super::aoi::notify_npc_spawned_to_nearby(state, oid, sx, sy, aoi_radius, show_lvl, outbound);
+        }
+    }
     for cid in started_ids {
         broadcast_all_castle_doors(state, cid, outbound);
     }
@@ -3253,6 +3307,73 @@ pub(super) fn mass_teleporter_castle_id(
     npc_self_id: u32,
 ) -> Option<u32> {
     world_data.castle_services.role_castle_id("mass", npc_self_id)
+}
+
+pub(super) fn wyvern_castle_id(world_data: &LoadedWorldData, npc_self_id: u32) -> Option<u32> {
+    world_data
+        .castle_services
+        .role_castle_id("wyvern", npc_self_id)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CastleServiceRole {
+    Chamberlain,
+    Gatekeeper,
+    WyvernManager,
+}
+
+/// Clears active Wyvern mount state and broadcasts dismount `Ride(0x86)` on player death.
+pub(super) fn on_player_died(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let _ = try_dismount_wyvern(state, conn_id, outbound);
+}
+
+/// Dismounts an active Wyvern via `ActionUse(0x26)` and broadcasts `Ride(0x86)`.
+pub(super) fn try_dismount_wyvern(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || s.mount_npc_id != WYVERN_NPC_ID {
+            return None;
+        }
+        s.actor.as_ref().map(|a| a.char_id)
+    }) else {
+        return false;
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.mount_npc_id = 0;
+        if let Some(actor) = session.actor.as_mut() {
+            actor.mount_npc_id = 0;
+        }
+    }
+    let pkt = encode_ride(char_id as i32, false, 0);
+    super::broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+    true
+}
+
+fn render_wyvern_manager_html(castle_id: u32, mounted: bool, msg: &str) -> String {
+    let name = castle_name(castle_id);
+    let mut html = format!("<html><body><center>{name} Wyvern Manager</center><br>");
+    if !msg.is_empty() {
+        html.push_str(&format!("{}<br><br>", escape_html(msg)));
+    }
+    if mounted {
+        html.push_str(
+            r#"<a action="bypass -h castle-chamberlain wyvern_dismount">Dismount Wyvern</a><br>"#,
+        );
+    } else {
+        html.push_str(&format!(
+            "Riding a Wyvern costs {WYVERN_MOUNT_CRYSTAL_COUNT} Crystals (B-Grade).<br>\
+             <a action=\"bypass -h castle-chamberlain wyvern_mount\">Ride Wyvern</a><br>"
+        ));
+    }
+    html.push_str("</body></html>");
+    html
 }
 
 /// Validates that the caller is in-world, alive, not busy, talking to an NPC matching
@@ -3513,6 +3634,15 @@ pub(super) fn castle_service_npc_talk(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
+    if let Some(castle_id) = wyvern_castle_id(world_data, npc_self_id) {
+        let mounted = state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.mount_npc_id == WYVERN_NPC_ID);
+        let html = render_wyvern_manager_html(castle_id, mounted, "");
+        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+        return true;
+    }
     false
 }
 
@@ -3533,10 +3663,10 @@ pub(super) fn chamberlain_bypass(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let mut resolved_castle = 0u32;
+    let mut resolved: Option<(u32, CastleServiceRole)> = None;
     let ready = check_actor_ready_for_castle_service(state, conn_id, |self_id| {
         if let Some(cid) = chamberlain_castle_id(&runtime.world_data, self_id) {
-            resolved_castle = cid;
+            resolved = Some((cid, CastleServiceRole::Chamberlain));
             true
         } else if let Some(castle) = runtime
             .world_data
@@ -3545,10 +3675,13 @@ pub(super) fn chamberlain_bypass(
             .iter()
             .find(|c| c.gates.contains_key(&self_id))
         {
-            resolved_castle = castle.id;
+            resolved = Some((castle.id, CastleServiceRole::Gatekeeper));
             true
         } else if self_id == 12323 {
-            resolved_castle = 5;
+            resolved = Some((5, CastleServiceRole::Gatekeeper));
+            true
+        } else if let Some(cid) = wyvern_castle_id(&runtime.world_data, self_id) {
+            resolved = Some((cid, CastleServiceRole::WyvernManager));
             true
         } else {
             false
@@ -3566,8 +3699,30 @@ pub(super) fn chamberlain_bypass(
             return;
         }
     };
-    let castle_id = resolved_castle;
-    if !is_castle_owner(state, castle_id, clan_id) {
+    let Some((castle_id, npc_role)) = resolved else {
+        castle_service_fail(state, conn_id, npc_obj, "Castle service NPC unavailable.", outbound);
+        return;
+    };
+    let action = parts.get(1).copied().unwrap_or("status");
+    // Enforce strict per-NPC role boundaries before dispatching.
+    let role_allowed = match npc_role {
+        CastleServiceRole::WyvernManager => matches!(action, "wyvern_mount" | "wyvern_dismount"),
+        CastleServiceRole::Gatekeeper => action == "door",
+        CastleServiceRole::Chamberlain => !matches!(action, "wyvern_mount" | "wyvern_dismount"),
+    };
+    if !role_allowed {
+        castle_service_fail(
+            state,
+            conn_id,
+            npc_obj,
+            "That action is not available from this NPC.",
+            outbound,
+        );
+        return;
+    }
+    // Always allow a mounted player to dismount at a Wyvern Manager even after
+    // losing castle ownership or dissolving their clan.
+    if action != "wyvern_dismount" && !is_castle_owner(state, castle_id, clan_id) {
         castle_service_fail(
             state,
             conn_id,
@@ -3579,7 +3734,6 @@ pub(super) fn chamberlain_bypass(
     }
     let now_epoch = state.epoch_now_ms();
     let (is_leader, clan_privs) = actor_clan_privileges(&runtime.store, state, conn_id);
-    let action = parts.get(1).copied().unwrap_or("status");
     let message = match action {
         "tax" => {
             if !is_leader && (clan_privs & CLAN_PRIV_CS_OTHER_RIGHTS) == 0 {
@@ -4071,6 +4225,67 @@ pub(super) fn chamberlain_bypass(
                 }
             }
             format!("Applied support buff: {}.", buff.name)
+        }
+        "wyvern_mount" => {
+            let already_mounted = state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.mount_npc_id != 0);
+            let crystal_count = runtime
+                .store
+                .lock()
+                .ok()
+                .and_then(|st| st.character_by_id(char_id))
+                .map_or(0, |ch| {
+                    ch.items
+                        .iter()
+                        .filter(|it| {
+                            it.self_id == WYVERN_MOUNT_CRYSTAL_ID
+                                && !it.equipped
+                                && it.amount > 0
+                        })
+                        .fold(0i64, |acc, it| acc.saturating_add(it.amount))
+                });
+            if let Err(msg) = check_wyvern_mount(true, is_leader, already_mounted, crystal_count) {
+                castle_service_fail(state, conn_id, npc_obj, msg, outbound);
+                return;
+            }
+            let consume_res = runtime.store.lock().map_err(|_| {
+                std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned")
+            }).and_then(|mut st| {
+                st.consume_item_atomic(char_id, WYVERN_MOUNT_CRYSTAL_ID, WYVERN_MOUNT_CRYSTAL_COUNT)
+            });
+            if consume_res.is_err() {
+                castle_service_fail(
+                    state,
+                    conn_id,
+                    npc_obj,
+                    "You need 10 Crystals (B-Grade) to ride a Wyvern.",
+                    outbound,
+                );
+                return;
+            }
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.mount_npc_id = WYVERN_NPC_ID;
+                if let Some(actor) = session.actor.as_mut() {
+                    actor.mount_npc_id = WYVERN_NPC_ID;
+                }
+            }
+            let ride_pkt = encode_ride(char_id as i32, true, WYVERN_NPC_ID);
+            super::broadcast_to_player_and_viewers(state, conn_id, &ride_pkt, outbound);
+            send_inventory_refresh(&runtime.store, state, conn_id, char_id, outbound);
+            let html = render_wyvern_manager_html(castle_id, true, "You mounted a Wyvern.");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+            return;
+        }
+        "wyvern_dismount" => {
+            if !try_dismount_wyvern(state, conn_id, outbound) {
+                castle_service_fail(state, conn_id, npc_obj, "You are not riding a Wyvern.", outbound);
+                return;
+            }
+            let html = render_wyvern_manager_html(castle_id, false, "You dismounted the Wyvern.");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+            return;
         }
         _ => {
             castle_service_fail(state, conn_id, npc_obj, "Unknown chamberlain action.", outbound);
@@ -5607,4 +5822,250 @@ mod tests {
         );
     }
 
+    #[test]
+    fn wyvern_mount_syncs_userinfo_charinfo_and_clears_on_death() {
+        let (world, store, mut state, conn_id, player_id) = super::super::manor::tests::setup_fixture();
+        let ch = store.lock().unwrap().character_by_id(i64::from(player_id)).unwrap();
+        let ctx_on = super::super::packets::PlayerStatContext {
+            expand_inventory_level: 0,
+            use_computed_stats: true,
+            private_store_type: 0,
+            seated: false,
+            walking: false,
+            moving: false,
+            mods: &l2_hot_combat_core::EffectStatModifiers::default(),
+            abnormal_mask: 0,
+            effects: &[],
+            now_ms: 0,
+            pvp_flag: 0,
+            siege_relation: 0,
+            is_noble: false,
+            is_hero: false,
+            mount_npc_id: WYVERN_NPC_ID,
+            cubics: &[],
+        };
+        let (ui_pkt, view, _, _, _) =
+            super::super::packets::build_user_info_and_view_with_context(&ch, &world, &ctx_on);
+        assert_eq!(view.mount_npc_id, WYVERN_NPC_ID);
+        let ci_pkt = super::super::packets::build_char_info_packet(&view, 0, 0, 0, false);
+        assert_eq!(ui_pkt[0], 0x04);
+        assert_eq!(ci_pkt[0], 0x03);
+        let expected_npc = (1_000_000 + WYVERN_NPC_ID).to_le_bytes();
+        assert!(ui_pkt.windows(4).any(|w| w == expected_npc), "UserInfo must contain 1012621");
+        assert!(ci_pkt.windows(4).any(|w| w == expected_npc), "CharInfo must contain 1012621");
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.mount_npc_id = WYVERN_NPC_ID;
+            session.actor = Some(view);
+        }
+        let mut out = Vec::new();
+        on_player_died(&mut state, conn_id, &mut out);
+        assert_eq!(state.sessions[&conn_id].mount_npc_id, 0);
+        assert_eq!(state.sessions[&conn_id].actor.as_ref().unwrap().mount_npc_id, 0);
+        let body = out
+            .iter()
+            .find_map(|cmd| match cmd {
+                OutboundCmd::Send(c, f) if *c == conn_id => {
+                    l2_c4_protocol::unframe_body(f).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .expect("expected Ride(0x86) dismount packet on death");
+        assert_eq!(body[0], 0x86);
+        assert_eq!(i32::from_le_bytes([body[5], body[6], body[7], body[8]]), 0, "mounted=0");
+        assert_eq!(i32::from_le_bytes([body[9], body[10], body[11], body[12]]), 0, "ride_type=0");
+    }
+
+    #[test]
+    fn siege_start_broadcasts_npc_info_for_towers_artifacts_and_guards() {
+        let (world, store, mut state, conn_near, player_near) = super::super::manor::tests::setup_fixture();
+        // Move the stationary near player to Gludio defender restart so an artifact,
+        // a control tower, and outer-gate siege guards are all inside default AOI.
+        let pos = GLUDIO_DEF.defender_restart;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_near,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: pos.loc_x as f32,
+                y: pos.loc_y as f32,
+                z: pos.loc_z as f32,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+
+        // Negative-control stationary player far outside Gludio AOI.
+        let far_ch = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_far", "pw").unwrap();
+            st.create_character(crate::persistence::NewCharacterSpec {
+                username: "headless_far".into(),
+                name: "FarObserver".into(),
+                race: 0,
+                class_id: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_shortcuts: Vec::new(),
+                starter_skills: Vec::new(),
+            })
+            .unwrap()
+        };
+        let conn_far = 2u64;
+        let mut far_session = ConnSession::new([0u8; 8]);
+        far_session.phase = ConnPhase::InWorld;
+        let far_rec = store.lock().unwrap().character_by_id(far_ch.id).unwrap();
+        let (_, far_view) = super::super::packets::build_user_info_and_view(&far_rec, &world, 0);
+        far_session.actor = Some(far_view);
+        state.sessions.insert(conn_far, far_session);
+        state.char_to_conn.insert(far_ch.id, conn_far);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: far_ch.id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+
+        state.sim.sieges.push(CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            owner_clan_id: None,
+            attacker_clan_id: None,
+            registrations: Vec::new(),
+            active: true,
+            starts_at: 0,
+            ends_at: 10_000,
+            lead_ms: 0,
+            interval_ms: 1,
+            duration_ms: 1,
+            score: 0.0,
+            tax_percent: 15,
+            treasury: 0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            route: None,
+            route_requested: false,
+        });
+
+        let tick_ms = state.npc_world.siege_runtime.next_tick_ms;
+        let mut out = Vec::new();
+        tick_siege_structures(&world, &store, &mut state, tick_ms, &mut out);
+
+        let npc_info_oids = |target_conn: u64| -> std::collections::HashSet<u32> {
+            out.iter()
+                .filter_map(|cmd| match cmd {
+                    OutboundCmd::Send(c, frame) if *c == target_conn => {
+                        let body = l2_c4_protocol::unframe_body(frame).ok()?;
+                        if body.len() >= 5 && body[0] == 0x16 {
+                            Some(u32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let near_oids = npc_info_oids(conn_near);
+        let far_oids = npc_info_oids(conn_far);
+
+        let artifact_oids: std::collections::HashSet<u32> = state
+            .npc_world
+            .siege_runtime
+            .artifacts
+            .get(&1)
+            .into_iter()
+            .flatten()
+            .map(|a| a.object_id)
+            .collect();
+        let tower_oids: std::collections::HashSet<u32> = state
+            .npc_world
+            .siege_runtime
+            .towers
+            .values()
+            .filter(|t| t.castle_id == 1 && t.alive)
+            .map(|t| t.object_id)
+            .collect();
+        let guard_oids: std::collections::HashSet<u32> = state
+            .npc_world
+            .siege_runtime
+            .guards
+            .iter()
+            .filter(|g| g.castle_id == 1 && !g.dead)
+            .filter_map(|g| g.object_id)
+            .collect();
+
+        assert!(!artifact_oids.is_empty(), "Gludio artifact must spawn on siege start");
+        assert!(!tower_oids.is_empty(), "Gludio control towers must spawn on siege start");
+        assert!(!guard_oids.is_empty(), "Gludio siege guards must spawn on siege start");
+
+        assert!(
+            artifact_oids.iter().any(|oid| near_oids.contains(oid)),
+            "stationary in-AOI player must receive NpcInfo for Holy Artifact on siege start"
+        );
+        assert!(
+            tower_oids.iter().any(|oid| near_oids.contains(oid)),
+            "stationary in-AOI player must receive NpcInfo for Control Tower on siege start"
+        );
+        assert!(
+            guard_oids.iter().any(|oid| near_oids.contains(oid)),
+            "stationary in-AOI player must receive NpcInfo for Siege Guard on siege start"
+        );
+
+        let near_known = &state.sessions[&conn_near].known_npcs;
+        assert!(tower_oids.iter().any(|oid| near_known.contains(oid)));
+        assert!(guard_oids.iter().any(|oid| near_known.contains(oid)));
+
+        // Negative control: far player receives zero siege structure/guard NpcInfo packets.
+        assert!(
+            far_oids.is_disjoint(&artifact_oids)
+                && far_oids.is_disjoint(&tower_oids)
+                && far_oids.is_disjoint(&guard_oids),
+            "out-of-AOI player must not receive Gludio siege NpcInfo packets"
+        );
+        assert!(state.sessions[&conn_far].known_npcs.is_empty());
+    }
 }
