@@ -2383,9 +2383,9 @@ exit 127\n",
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 203 {
+        if full.summary.verified_e2e_green != 204 {
             return Err(format!(
-                "expected exactly 203 VerifiedE2eGreen checks, got {}",
+                "expected exactly 204 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }
@@ -2472,10 +2472,11 @@ exit 127\n",
         }
 
         let real = scan_remaining_js_debt(repo_root)?;
-        let mut sorted = real.clone();
-        sorted.sort();
-        if real != sorted {
-            return Err("real scan_remaining_js_debt output must be sorted".to_string());
+        if !real.is_empty() {
+            return Err(format!(
+                "expected 0 remaining JS/MJS debt files under repo_root, found {}: {real:?}",
+                real.len()
+            ));
         }
         Ok(())
     })?;

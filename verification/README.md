@@ -81,7 +81,7 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `verification/aeneas/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh` for the original three cores; the five promoted keys are invoked through `extract-lean.sh` directly. |
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit; optional arg `progression` (default), `c4-rules`, `economy`, `combat`, `stat`, `geodata`, `planner`, `wish`, `c4-spec`, `c4-refinement`, `c4` (both C4 targets), `all` (original canonical three cores), or `all-promoted` (all 8 promoted pairs). |
 | `verification/aeneas/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
-| `verification/aeneas/f64-parity-probe.mjs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
+| `crates/l2-base-c4-verifier/src/f64_parity_probe.rs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
 | `verification/aeneas/verify.sh` | One-shot pipeline for all 8 promoted pairs: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. `VERIFY_KEYS="<keys>"` restricts every stage (used by CI to split the heavy Lean builds). |
 | `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
 | `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the verified/Lean/verification paths, `Cargo.toml`, `Cargo.lock` and selected runtime call sites of the verified cores (canonical cores plus `l2-stat-core`, `l2-matchup-core`, `l2-hot-combat-core`, `l2-geodata-core`, `l2-planner-core`, `l2-wish-core`, `l2-cold-world-core/src/{hit_rules,rewards}.rs`, `l2-persist-core/src/{codec,cow_store}.rs`, `l2-server/src/{persistence.rs,game_server/{progression,enchant,packets,shop,stat_sources,death,living_world,party_rewards,geodata}.rs}`). Runs a light all-8 crate-tests job, a canonical 3-core proof job, and a 5-way matrix that builds one promoted prototype per runner. |
@@ -198,7 +198,7 @@ bash verification/check-proofs.sh geodata            # one promoted key
 node verification/aeneas/gen-js-vectors.mjs
 node verification/aeneas/gen-js-vectors.mjs --check
 # Reproduce the f64 gap-factor rational/fixed-point discrepancy counts.
-node verification/aeneas/f64-parity-probe.mjs
+cargo run --locked -p l2-base-c4-verifier -- --f64-parity-probe
 ```
 
 Extraction is deterministic: re-running Charon + Aeneas on the current crate source reproduces

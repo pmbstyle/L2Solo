@@ -11,7 +11,9 @@ const {
     beginUpdateMigrations
 } = require('./database-access');
 
-const rootDir = path.resolve(__dirname, '..');
+const rootDir = fs.existsSync(path.join(__dirname, '..', 'config', 'default.ini'))
+    ? path.resolve(__dirname, '..')
+    : path.resolve(__dirname, '../..');
 const isWindows = process.platform === 'win32';
 const readyFile = path.join(rootDir, 'tmp', 'ready.json');
 const statusFile = path.join(rootDir, 'tmp', 'launcher-status.json');

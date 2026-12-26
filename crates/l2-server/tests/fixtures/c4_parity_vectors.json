@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "provenance": {
-    "generator": "scripts/testing/generate-c4-parity-vectors.js",
+    "generator": "verification/c4/gen-c4-parity-vectors.mjs",
     "jsReferenceCommit": "559c85a0b",
     "jsReferenceNote": "Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.",
     "formulaPinningNote": "Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).",

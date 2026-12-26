@@ -21,7 +21,7 @@ const { plan } = require('../scripts/release-plan.cjs');
 const { prepare: preparePreview } = require('../scripts/prepare-preview.cjs');
 const { databaseSchema, validateNativeHeader, collectServerBinaries, serverBinaryName } = require('../scripts/package-server.cjs');
 const { prepareWorld, query } = require('./world-fixture.cjs');
-const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../../scripts/database-access.js');
+const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../server-scripts/database-access.js');
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-updates-'));
 after(() => fs.rmSync(temporary, { recursive: true, force: true, maxRetries: 10 }));
@@ -436,7 +436,11 @@ test('private Node runtime survives application changes, repairs corruption and 
     assert.equal(await sha256(cached), metadata.executableSha256);
     const movedApp = new RuntimeManager({ userData, bundledNode: path.join(temporary, 'old-app-removed'), defaultVersion: process.versions.node });
     assert.equal(await movedApp.ensure(), cached);
-    fs.writeFileSync(cached, 'damaged');
+    // Replace via atomic rename so Linux does not fail with ETXTBSY while the
+    // just-exited probe child finishes releasing its executable inode mapping.
+    const damaged = `${cached}.damaged`;
+    fs.writeFileSync(damaged, 'damaged');
+    fs.renameSync(damaged, cached);
     assert.equal(await runtime.ensure(), cached);
     assert.equal(await sha256(cached), await sha256(process.execPath));
     let requests = 0;
@@ -572,7 +576,7 @@ async function serverFixture(script, tag = 'v0.1.0', schemaVersion = 1, { source
     const contents = { 'package.json': JSON.stringify({ version: tag.replace(/^(server-)?v/, '') }),
         'config/default.ini': '[Database]\npath = tmp/world-data.sqlite\nhistoryPath = tmp/world-history.sqlite\n[General]\nmaxLevel = 78\n',
         'scripts/run-server.js': migrationCheckpoint + script, 'scripts/geodata-release.json': '{}',
-        'scripts/database-access.js': fs.readFileSync(path.resolve(__dirname, '../../scripts/database-access.js'), 'utf8'),
+        'scripts/database-access.js': fs.readFileSync(path.resolve(__dirname, '../server-scripts/database-access.js'), 'utf8'),
         'scripts/geodata-bootstrap.js': 'module.exports={async inspectDirectory(){return {valid:true,fileCount:1}},async ensureGeodata(){return {valid:true,fileCount:1}}};',
         'database/schema-compat.json': fs.readFileSync(path.resolve(__dirname, '../../database/schema-compat.json'), 'utf8'),
         'src/WorldObserver/public/index.html': '<html></html>',

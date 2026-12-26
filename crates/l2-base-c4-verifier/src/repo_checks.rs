@@ -1589,11 +1589,23 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
         if c4c.is_empty() {
             errors.push("missing c4-conformance.yml".to_string());
         } else {
-            if !c4c.contains("run-conformance.mjs --check --blocking") {
+            for deleted in [
+                "run-conformance.mjs",
+                "gen-conformance-mapping.mjs",
+                "gen-conformance-report.mjs",
+                "check-runtime-wiring.mjs",
+            ] {
+                if c4c.contains(deleted) {
+                    errors.push(format!(
+                        "c4-conformance.yml must not reference deleted {deleted}; use native l2-c4-conformance"
+                    ));
+                }
+            }
+            if !c4c.contains("l2-c4-conformance run --check --blocking") {
                 errors.push("c4-conformance.yml must keep --check --blocking gate".to_string());
             }
             for needle in [
-                "run-conformance.mjs --advisory",
+                "l2-c4-conformance run --advisory",
                 "cargo build --locked -p l2-c4-conformance",
             ] {
                 if !c4c.contains(needle) {
@@ -1604,9 +1616,6 @@ pub fn check_ci_workflows(root: &Path) -> WorkflowCheckReport {
             }
             if !c4c.contains("uses: ./.github/actions/setup-rust") {
                 errors.push("c4-conformance.yml must use setup-rust composite".to_string());
-            }
-            if !c4c.contains("uses: ./.github/actions/setup-node") {
-                errors.push("c4-conformance.yml must use setup-node composite".to_string());
             }
             if !c4c.lines().any(|l| {
                 l.find("fetch-depth:")

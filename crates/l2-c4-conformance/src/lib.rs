@@ -11,6 +11,11 @@
 use serde_json::Value;
 
 pub mod adapters;
+pub mod json_util;
+pub mod mapping;
+pub mod report;
+pub mod runner;
+pub mod runtime_wiring;
 
 /// Result of executing one oracle vector against Rust.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,4 +159,228 @@ pub fn read_repo_text(rel: &str) -> Result<String, String> {
 pub fn read_repo_json(rel: &str) -> Result<Value, String> {
     let text = read_repo_text(rel)?;
     serde_json::from_str(&text).map_err(|err| format!("parse {rel}: {err}"))
+}
+
+/// Summary counts returned by running oracle-vector adapters.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AdapterSummary {
+    pub rules: u64,
+    pub vectors: u64,
+    pub executed: u64,
+    pub supported: u64,
+    pub pass: u64,
+    pub fail: u64,
+    pub unsupported: u64,
+}
+
+#[derive(Default)]
+struct RuleStats {
+    vectors: u64,
+    executed: u64,
+    pass: u64,
+    fail: u64,
+    unsupported: u64,
+}
+
+impl RuleStats {
+    fn supported(&self) -> u64 {
+        self.pass + self.fail
+    }
+}
+
+fn collect_vector_files(vectors_dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(vectors_dir)
+        .map_err(|err| format!("cannot read vectors dir {}: {err}", vectors_dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
+        .collect();
+    files.sort();
+    Ok(files)
+}
+
+/// Returns the `--list-supported` JSON payload for all registered adapters matching `vectors_dir`.
+pub fn list_supported_json(vectors_dir: &std::path::Path) -> Result<String, String> {
+    let files = collect_vector_files(vectors_dir)?;
+    let mut supported_rules: Vec<String> = Vec::new();
+    for path in &files {
+        let text = std::fs::read_to_string(path)
+            .map_err(|err| format!("read {}: {err}", path.display()))?;
+        let doc: Value = serde_json::from_str(&text)
+            .map_err(|err| format!("parse {}: {err}", path.display()))?;
+        let Some(vectors) = doc.get("vectors").and_then(Value::as_array) else {
+            continue;
+        };
+        for vector in vectors {
+            let rule = vector
+                .get("ruleId")
+                .and_then(Value::as_str)
+                .unwrap_or("<missing>")
+                .to_string();
+            if adapters::adapter_for(&rule).is_none() {
+                continue;
+            }
+            if !supported_rules.contains(&rule) {
+                supported_rules.push(rule);
+            }
+        }
+    }
+    let payload = serde_json::json!({
+        "schemaVersion": 1,
+        "tool": "l2-c4-conformance",
+        "rules": supported_rules,
+    });
+    serde_json::to_string_pretty(&payload).map_err(|err| format!("serialize: {err}"))
+}
+
+/// Executes oracle vectors against registered adapters and returns `(json, summary)`.
+pub fn run_adapters(
+    vectors_dir: &std::path::Path,
+    only_rule: Option<&str>,
+) -> Result<(String, AdapterSummary), String> {
+    let files = collect_vector_files(vectors_dir)?;
+    let mut per_rule: std::collections::BTreeMap<String, RuleStats> =
+        std::collections::BTreeMap::new();
+    let mut failures: Vec<Value> = Vec::new();
+    let mut unsupported: Vec<Value> = Vec::new();
+    let mut file_count = 0u64;
+
+    for path in &files {
+        let text = std::fs::read_to_string(path)
+            .map_err(|err| format!("read {}: {err}", path.display()))?;
+        let doc: Value = serde_json::from_str(&text)
+            .map_err(|err| format!("parse {}: {err}", path.display()))?;
+        let Some(vectors) = doc.get("vectors").and_then(Value::as_array) else {
+            continue;
+        };
+        file_count += 1;
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("<unknown>")
+            .to_string();
+        for vector in vectors {
+            let rule = vector
+                .get("ruleId")
+                .and_then(Value::as_str)
+                .unwrap_or("<missing>")
+                .to_string();
+            let vector_id = vector
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("<missing>")
+                .to_string();
+            let stats = per_rule.entry(rule.clone()).or_default();
+            stats.vectors += 1;
+            if let Some(filter) = only_rule {
+                if filter != rule {
+                    continue;
+                }
+            }
+            let Some(adapter) = adapters::adapter_for(&rule) else {
+                continue;
+            };
+            stats.executed += 1;
+            match adapter(vector) {
+                Outcome::Pass => stats.pass += 1,
+                Outcome::Fail(message) => {
+                    stats.fail += 1;
+                    failures.push(serde_json::json!({
+                        "ruleId": rule,
+                        "vectorId": vector_id,
+                        "file": file_name,
+                        "message": message,
+                        "inputs": vector.get("inputs").cloned().unwrap_or(Value::Null),
+                        "expected": vector.get("expected").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+                Outcome::Unsupported(message) => {
+                    stats.unsupported += 1;
+                    unsupported.push(serde_json::json!({
+                        "ruleId": rule,
+                        "vectorId": vector_id,
+                        "file": file_name,
+                        "message": message,
+                    }));
+                }
+            }
+        }
+    }
+
+    let mut rules_json: Vec<Value> = Vec::new();
+    let mut totals = RuleStats::default();
+    for (rule, stats) in &per_rule {
+        let mut row = serde_json::Map::new();
+        row.insert("ruleId".into(), serde_json::json!(rule));
+        row.insert("vectors".into(), serde_json::json!(stats.vectors));
+        row.insert("executed".into(), serde_json::json!(stats.executed));
+        row.insert("supported".into(), serde_json::json!(stats.supported()));
+        row.insert("pass".into(), serde_json::json!(stats.pass));
+        row.insert("fail".into(), serde_json::json!(stats.fail));
+        row.insert("unsupported".into(), serde_json::json!(stats.unsupported));
+        row.insert("hasAdapter".into(), serde_json::json!(adapters::adapter_for(rule).is_some()));
+        rules_json.push(Value::Object(row));
+        totals.vectors += stats.vectors;
+        totals.executed += stats.executed;
+        totals.pass += stats.pass;
+        totals.fail += stats.fail;
+        totals.unsupported += stats.unsupported;
+    }
+    let rules_with_adapter = rules_json
+        .iter()
+        .filter(|r| r.get("hasAdapter").and_then(Value::as_bool) == Some(true))
+        .count();
+    let rules_with_adapter_execution = rules_json
+        .iter()
+        .filter(|r| {
+            r.get("hasAdapter").and_then(Value::as_bool) == Some(true)
+                && r.get("supported").and_then(Value::as_u64).unwrap_or(0) > 0
+        })
+        .count();
+    let payload = serde_json::json!({
+        "schemaVersion": 1,
+        "tool": "l2-c4-conformance",
+        "vectorsDir": "verification/c4/oracle-vectors",
+        "files": file_count,
+        "totals": {
+            "rules": per_rule.len(),
+            "rulesWithAdapter": rules_with_adapter,
+            "rulesWithAdapterExecution": rules_with_adapter_execution,
+            "vectors": totals.vectors,
+            "executed": totals.executed,
+            "supported": totals.supported(),
+            "pass": totals.pass,
+            "fail": totals.fail,
+            "unsupported": totals.unsupported,
+        },
+        "rules": rules_json,
+        "failures": failures,
+        "unsupported": unsupported,
+    });
+    let serialized = serde_json::to_string_pretty(&payload).map_err(|err| format!("serialize: {err}"))?;
+    let summary = AdapterSummary {
+        rules: per_rule.len() as u64,
+        vectors: totals.vectors,
+        executed: totals.executed,
+        supported: totals.supported(),
+        pass: totals.pass,
+        fail: totals.fail,
+        unsupported: totals.unsupported,
+    };
+    Ok((serialized, summary))
+}
+
+/// Runs adapters and writes JSON output to `out_path`.
+pub fn run_adapters_to_file(
+    vectors_dir: &std::path::Path,
+    out_path: &std::path::Path,
+    only_rule: Option<&str>,
+    _strict: bool,
+) -> Result<AdapterSummary, String> {
+    let (serialized, summary) = run_adapters(vectors_dir, only_rule)?;
+    if let Some(parent) = out_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(out_path, &serialized)
+        .map_err(|err| format!("write {}: {err}", out_path.display()))?;
+    Ok(summary)
 }

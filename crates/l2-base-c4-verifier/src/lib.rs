@@ -10,6 +10,7 @@ pub mod c4_map;
 pub mod checker;
 pub mod ci_guard;
 pub mod cli;
+pub mod f64_parity_probe;
 pub mod oracles;
 pub mod perf;
 pub mod registry;

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-'use strict';
 
 /**
  * Reproducible C4 parity-vector generator.
@@ -16,7 +15,7 @@
  * value. Caps/brackets in the caps section encode public C4 reference rules.
  *
  * Usage:
- *   node scripts/testing/generate-c4-parity-vectors.js [--ref 559c85a0b] [--out <file>]
+ *   node verification/c4/gen-c4-parity-vectors.mjs [--ref 559c85a0b] [--out <file>]
  *
  * The generator is pinned to the designated pre-cutover JS reference 559c85a0b:
  * its Formulas.js is pure JS. The final pre-cutover commit moved base-stat and
@@ -24,12 +23,16 @@
  * rejected rather than executed with silently different behavior.
  */
 
-const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const vm = require('node:vm');
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const DEFAULT_REF = '559c85a0b';
 const DEFAULT_OUT = path.join(REPO_ROOT, 'crates', 'l2-server', 'tests', 'fixtures', 'c4_parity_vectors.json');
@@ -64,7 +67,7 @@ function parseArgs(argv) {
         if (arg === '--ref') opts.ref = next();
         else if (arg === '--out') opts.out = path.resolve(next());
         else if (arg === '-h' || arg === '--help') {
-            console.log('Usage: node scripts/testing/generate-c4-parity-vectors.js [--ref ' + DEFAULT_REF + '] [--out <file>]');
+            console.log('Usage: node verification/c4/gen-c4-parity-vectors.mjs [--ref ' + DEFAULT_REF + '] [--out <file>]');
             process.exit(0);
         } else {
             throw new Error('Unknown option: ' + arg);
@@ -1131,7 +1134,7 @@ function main() {
         const vectors = {
             schemaVersion: 1,
             provenance: {
-                generator: 'scripts/testing/generate-c4-parity-vectors.js',
+                generator: 'verification/c4/gen-c4-parity-vectors.mjs',
                 jsReferenceCommit: opts.ref,
                 jsReferenceNote: 'Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.',
                 formulaPinningNote: 'Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).',
