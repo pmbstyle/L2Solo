@@ -5306,23 +5306,34 @@ fn check_new_3_12_manor_lockout_and_reserve(
         let _ = admin_full_buff(&mut farm, t);
         talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
         let adena_before_buys = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
-        let (harvester_oid, seed_oid) = buy_harvester_and_seeds_live(&mut farm, 5, t)?;
+        let (harvester_oid, seed_oid) = buy_harvester_and_seeds_live(&mut farm, 10, t)?;
         let adena_after_buys = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
         let tr_after_buys = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
-        if tr_after_buys != tr_after_reserve + 500 + 5 * SEED_DARK_CODA_PRICE
-            || adena_after_buys != adena_before_buys - 500 - 5 * SEED_DARK_CODA_PRICE
+        if tr_after_buys != tr_after_reserve + 500 + 10 * SEED_DARK_CODA_PRICE
+            || adena_after_buys != adena_before_buys - 500 - 10 * SEED_DARK_CODA_PRICE
         {
             farm.logout_graceful(Duration::from_secs(2));
             return Err(fail_ev(
-                "treasury/adena delta after harvester + 5 seeds mismatch",
+                "treasury/adena delta after harvester + 10 seeds mismatch",
                 format!("tr={tr_after_reserve}->{tr_after_buys} adena={adena_before_buys}->{adena_after_buys}"),
             ));
         }
-        let harvested_qty = sow_and_harvest_dark_coda_live(&mut farm, &db_path, user_name, harvester_oid, seed_oid, t)?;
-        if harvested_qty < 3 {
+        let harvested_pos = sow_and_harvest_dark_coda_live(&mut farm, &db_path, user_name, harvester_oid, seed_oid, t)?;
+        if harvested_pos < 3 {
             farm.logout_graceful(Duration::from_secs(2));
-            return Err(fail_ev("harvested too few crops for reward type 2 delivery", format!("qty={harvested_qty}")));
+            return Err(fail_ev("harvested too few crops for reward type 2 delivery", format!("qty={harvested_pos}")));
         }
+        // Live level-gap negative controls on the running server (cannot pass if sow_success_chance
+        // or harvest_success_chance are stubbed to 100): Lv40 vs Lv10 mob has 1% chance for both.
+        let harvested_qty = verify_lv40_prob_failures_live(
+            &mut farm,
+            &db_path,
+            user_name,
+            harvester_oid,
+            seed_oid,
+            harvested_pos,
+            t,
+        )?;
         talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
         let hemp0 = read_char_item_qty_ro(&db_path, user_name, REWARD_BRAIDED_HEMP).map_err(fail_msg)?;
         let stem0 = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
@@ -5391,7 +5402,7 @@ fn check_new_3_12_manor_lockout_and_reserve(
             ));
         }
         Ok(format!(
-            "live manor lockout (20:00+06:00), 0.6x..10x bounds (3..50/30..500), quota/reserve rejects, sow+harvest({harvested_qty}), reward type 2 (3x300->1x1878, 1x300 rejected), and rollover (+2100 refund, wh_5103=2) verified"
+            "live manor lockout (20:00+06:00), 0.6x..10x bounds (3..50/30..500), quota/reserve rejects, sow+harvest({harvested_qty})+Lv40 fail controls (harvest 1% + sow 1%), reward type 2 (3x300->1x1878, 1x300 rejected), and rollover (+2100 refund, wh_5103=2) verified"
         ))
     })();
     match res {
@@ -9654,6 +9665,288 @@ fn sow_and_harvest_dark_coda_live(
     Ok(harvested_qty)
 }
 
+fn verify_lv40_prob_failures_live(
+    farm: &mut C4WireClient,
+    db_path: &Path,
+    farm_name: &str,
+    harvester_oid: i32,
+    seed_oid: i32,
+    mut crops_baseline: i64,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    // Wait for Harvester (2098) 8s reuse cooldown from the positive Lv10 harvest to expire.
+    farm.pump(Duration::from_millis(8_200));
+
+    // 1. Live Lv40 vs Lv10 harvest failure (harvest_success_chance(40, 10) == 1%).
+    let mut harvest_failed = false;
+    let mut tried_mobs = HashSet::new();
+    let mut diag = Vec::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            admin_set_level(farm, 10, timeout).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(8_200));
+        }
+        let seq_tp = admin_teleport_and_appear(
+            farm,
+            LV10_ORC_SPOT.0,
+            LV10_ORC_SPOT.1,
+            LV10_ORC_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        farm.pump(Duration::from_millis(600));
+
+        let mut sown_mob = None;
+        for _pick in 0..4 {
+            let (ax, ay, az) = farm.actor_loc();
+            let Some(ni) = farm
+                .packets_from(seq_tp)
+                .filter_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|ni| {
+                            (ni.template_id == 386 || ni.template_id == 321)
+                                && !tried_mobs.contains(&ni.object_id)
+                        })
+                })
+                .min_by(|a, b| {
+                    let da = f64::from(a.x - ax).hypot(f64::from(a.y - ay));
+                    let db = f64::from(b.x - ax).hypot(f64::from(b.y - ay));
+                    da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+                })
+            else {
+                farm.pump(Duration::from_millis(400));
+                continue;
+            };
+            tried_mobs.insert(ni.object_id);
+            let dist = f64::from(ni.x - ax).hypot(f64::from(ni.y - ay));
+            if dist > 90.0 {
+                let seq_mv = farm.next_seq();
+                farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+                farm.pump(Duration::from_millis(250));
+                if farm.packets_from(seq_mv).any(|p| p.opcode == Some(0x01)) {
+                    let walk_secs = ((dist - 50.0).max(0.0) / 115.0).clamp(0.3, 10.0);
+                    farm.pump(Duration::from_secs_f64(walk_secs));
+                }
+            }
+            if select_target(farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3)).is_err() {
+                continue;
+            }
+            let mut sown_ok = false;
+            for _retry in 0..3 {
+                let seq_sow = farm.next_seq();
+                farm.use_item(seed_oid).map_err(fail_msg)?;
+                farm.pump(Duration::from_millis(450));
+                let mut stop = false;
+                for p in farm.packets_from(seq_sow) {
+                    if p.opcode == Some(0x4a)
+                        && let Ok(s) = decode_speak(&p.body)
+                    {
+                        if s.text.contains("successfully sown") {
+                            sown_ok = true;
+                            stop = true;
+                        } else if s.text.contains("not sown") || s.text.contains("already") {
+                            stop = true;
+                        }
+                    }
+                }
+                if stop {
+                    break;
+                }
+                let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+                farm.pump(Duration::from_millis(400));
+            }
+            if sown_ok {
+                sown_mob = Some(ni);
+                break;
+            }
+        }
+        let Some(ni) = sown_mob else {
+            diag.push(format!("hv_attempt={attempt}:no_sown_mob"));
+            continue;
+        };
+        let seq_kill = farm.next_seq();
+        let mut last_atk = Instant::now() - Duration::from_secs(2);
+        let k_deadline = Instant::now() + Duration::from_secs(20);
+        let mut killed = false;
+        while Instant::now() < k_deadline {
+            if last_atk.elapsed() >= Duration::from_millis(1000) {
+                farm.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
+                last_atk = Instant::now();
+            }
+            let _ = farm.poll_packet(Duration::from_millis(180));
+            if farm.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ni.object_id
+            }) {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            diag.push(format!("hv_attempt={attempt}:kill_fail(oid={})", ni.object_id));
+            continue;
+        }
+        // Raise player to Lv40 immediately before casting Harvester on the Lv10 corpse.
+        admin_set_level(farm, 40, timeout).map_err(fail_msg)?;
+        let mut hv_cast_pkt_opt = None;
+        let mut seq_hv_use = farm.next_seq();
+        for _retry in 0..4 {
+            seq_hv_use = farm.next_seq();
+            farm.use_item(harvester_oid).map_err(fail_msg)?;
+            if let Ok(pkt) = farm.wait_packet(seq_hv_use, Duration::from_millis(700), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 2098)
+            }) {
+                hv_cast_pkt_opt = Some(pkt);
+                break;
+            }
+            farm.pump(Duration::from_millis(400));
+        }
+        let hv_cast_pkt = hv_cast_pkt_opt.ok_or_else(|| {
+            fail_msg("Lv40 Harvester (5125) did not emit MagicSkillUse(0x48) for skill 2098")
+        })?;
+        let hv_msu = decode_magic_skill_use(&hv_cast_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if hv_msu.hit_time_ms != 500 {
+            return Err(fail_ev(
+                "Lv40 Harvester (2098) did not use canonical 500ms static cast time",
+                format!("hit_time_ms={}", hv_msu.hit_time_ms),
+            ));
+        }
+        farm.pump(Duration::from_millis(900));
+        let mut saw_fail_msg = false;
+        let mut msgs = Vec::new();
+        for p in farm.packets_from(seq_hv_use) {
+            if p.opcode == Some(0x4a)
+                && let Ok(s) = decode_speak(&p.body)
+            {
+                if s.text.contains("The harvest has failed.") {
+                    saw_fail_msg = true;
+                }
+                msgs.push(s.text);
+            }
+        }
+        let crops_after = read_char_item_qty_ro(db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
+        if saw_fail_msg && crops_after == crops_baseline {
+            harvest_failed = true;
+            break;
+        }
+        if crops_after > crops_baseline {
+            // 1% roll succeeded; update baseline so downstream crop assertions stay exact and retry.
+            diag.push(format!("hv_attempt={attempt}:1pct_hit({crops_baseline}->{crops_after})"));
+            crops_baseline = crops_after;
+            continue;
+        }
+        return Err(fail_ev(
+            "Lv40 harvest attempt neither failed cleanly nor awarded crops",
+            format!("crops={crops_baseline}->{crops_after} msgs={msgs:?}"),
+        ));
+    }
+    if !harvest_failed {
+        return Err(fail_ev(
+            "Lv40 harvest on Lv10 corpse did not fail (harvest_success_chance penalty missing?)",
+            diag.join("; "),
+        ));
+    }
+
+    // 2. Live Lv40 vs Lv10 sow failure (sow_success_chance(5016, 40, 10) == 1%),
+    //    verifying "The seed was not sown." and exact 1-seed consumption.
+    let seq_sow_tp = admin_teleport_and_appear(
+        farm,
+        LV10_ORC_SPOT.0,
+        LV10_ORC_SPOT.1,
+        LV10_ORC_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    farm.pump(Duration::from_millis(600));
+    let mut sow_failed = false;
+    let mut sow_diag = Vec::new();
+    for _attempt in 0..4 {
+        let (ax, ay, az) = farm.actor_loc();
+        let Some(ni) = farm
+            .packets_from(seq_sow_tp)
+            .filter_map(|p| {
+                (p.opcode == Some(0x16))
+                    .then(|| decode_npc_info_header(&p.body).ok())
+                    .flatten()
+                    .filter(|ni| {
+                        (ni.template_id == 386 || ni.template_id == 321)
+                            && !tried_mobs.contains(&ni.object_id)
+                    })
+            })
+            .min_by(|a, b| {
+                let da = f64::from(a.x - ax).hypot(f64::from(a.y - ay));
+                let db = f64::from(b.x - ax).hypot(f64::from(b.y - ay));
+                da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+            })
+        else {
+            farm.pump(Duration::from_millis(400));
+            continue;
+        };
+        tried_mobs.insert(ni.object_id);
+        let dist = f64::from(ni.x - ax).hypot(f64::from(ni.y - ay));
+        if dist > 90.0 {
+            let seq_mv = farm.next_seq();
+            farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(250));
+            if farm.packets_from(seq_mv).any(|p| p.opcode == Some(0x01)) {
+                let walk_secs = ((dist - 50.0).max(0.0) / 115.0).clamp(0.3, 10.0);
+                farm.pump(Duration::from_secs_f64(walk_secs));
+            }
+        }
+        if select_target(farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3)).is_err() {
+            continue;
+        }
+        for _retry in 0..3 {
+            let seed_before = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).map_err(fail_msg)?;
+            let seq_sow = farm.next_seq();
+            farm.use_item(seed_oid).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(450));
+            let mut saw_not_sown = false;
+            let mut saw_sown = false;
+            let mut msgs = Vec::new();
+            for p in farm.packets_from(seq_sow) {
+                if p.opcode == Some(0x4a)
+                    && let Ok(s) = decode_speak(&p.body)
+                {
+                    if s.text.contains("The seed was not sown.") {
+                        saw_not_sown = true;
+                    } else if s.text.contains("successfully sown") {
+                        saw_sown = true;
+                    }
+                    msgs.push(s.text);
+                }
+            }
+            let seed_after = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).map_err(fail_msg)?;
+            if saw_not_sown && seed_after == seed_before - 1 {
+                sow_failed = true;
+                break;
+            }
+            if saw_sown {
+                sow_diag.push(format!("oid={}:1pct_hit(seed={seed_before}->{seed_after})", ni.object_id));
+                break;
+            }
+            sow_diag.push(format!("oid={}:seed={seed_before}->{seed_after} msgs={msgs:?}", ni.object_id));
+            let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+            farm.pump(Duration::from_millis(400));
+        }
+        if sow_failed {
+            break;
+        }
+    }
+    if !sow_failed {
+        return Err(fail_ev(
+            "Lv40 sow on Lv10 mob did not fail with seed consumption (sow_success_chance penalty missing?)",
+            sow_diag.join("; "),
+        ));
+    }
+
+    Ok(crops_baseline)
+}
+
 fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     if MANOR_WINDOW_START_MS != 72_000_000 {
         return Err(fail_msg("MANOR_WINDOW_START_MS drifted from C4 20:00 UTC"));
@@ -11508,6 +11801,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     if !need_clients && !want_crystallize && !want_craft && !want_manufacture && !want_fishing_full {
         finalize_harness(&mut ctx, harness);
+        drop(shared_slot);
+        run_independent_d7_loops(config, timeout, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
