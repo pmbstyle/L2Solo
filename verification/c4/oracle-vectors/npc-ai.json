@@ -1985,6 +1985,110 @@
       "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
     },
     {
+      "id": "chase-3d-below-4000",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 3999,
+        "dz": 500
+      },
+      "expected": {
+        "forgetTarget": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-3d-diagonal-4005",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 4005.36,
+        "dz": 450
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-dz-501-drops",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 501,
+        "dz": 501
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-dz-neg-501-drops",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 501,
+        "dz": -501
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
       "id": "eligible-eligible-monster",
       "ruleId": "npc.ai.wander_return",
       "arithmetic": "boolean+integer",
@@ -3526,110 +3630,6 @@
       "expected": {
         "meleeAllowed": true,
         "physicalSkillsBlocked": true
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-npc-combat-choice",
-          "l2solo-js-npc-wander",
-          "l2solo-js-npc",
-          "l2solo-data-wander-exclusions",
-          "l2solo-js-attack-request",
-          "lisvus-attackable-ai",
-          "l2solo-rust-cold-world",
-          "l2solo-rust-server-combat",
-          "l2solo-rust-server-npc-world"
-        ]
-      }
-    },
-    {
-      "id": "chase-3d-below-4000",
-      "ruleId": "npc.ai.combat_loop",
-      "arithmetic": "boolean+float",
-      "inputs": {
-        "distance3d": 3999,
-        "dz": 500
-      },
-      "expected": {
-        "forgetTarget": false
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-npc-combat-choice",
-          "l2solo-js-npc-wander",
-          "l2solo-js-npc",
-          "l2solo-data-wander-exclusions",
-          "l2solo-js-attack-request",
-          "lisvus-attackable-ai",
-          "l2solo-rust-cold-world",
-          "l2solo-rust-server-combat",
-          "l2solo-rust-server-npc-world"
-        ]
-      }
-    },
-    {
-      "id": "chase-3d-diagonal-4005",
-      "ruleId": "npc.ai.combat_loop",
-      "arithmetic": "boolean+float",
-      "inputs": {
-        "distance3d": 4005.36,
-        "dz": 450
-      },
-      "expected": {
-        "forgetTarget": true
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-npc-combat-choice",
-          "l2solo-js-npc-wander",
-          "l2solo-js-npc",
-          "l2solo-data-wander-exclusions",
-          "l2solo-js-attack-request",
-          "lisvus-attackable-ai",
-          "l2solo-rust-cold-world",
-          "l2solo-rust-server-combat",
-          "l2solo-rust-server-npc-world"
-        ]
-      }
-    },
-    {
-      "id": "chase-dz-501-drops",
-      "ruleId": "npc.ai.combat_loop",
-      "arithmetic": "boolean+float",
-      "inputs": {
-        "distance3d": 501,
-        "dz": 501
-      },
-      "expected": {
-        "forgetTarget": true
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-npc-combat-choice",
-          "l2solo-js-npc-wander",
-          "l2solo-js-npc",
-          "l2solo-data-wander-exclusions",
-          "l2solo-js-attack-request",
-          "lisvus-attackable-ai",
-          "l2solo-rust-cold-world",
-          "l2solo-rust-server-combat",
-          "l2solo-rust-server-npc-world"
-        ]
-      }
-    },
-    {
-      "id": "chase-dz-neg-501-drops",
-      "ruleId": "npc.ai.combat_loop",
-      "arithmetic": "boolean+float",
-      "inputs": {
-        "distance3d": 501,
-        "dz": -501
-      },
-      "expected": {
-        "forgetTarget": true
       },
       "provenance": {
         "method": "reference_formula",

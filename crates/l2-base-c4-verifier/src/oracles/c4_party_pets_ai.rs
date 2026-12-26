@@ -5923,11 +5923,12 @@ fn check_new_4_5_aggro_delay_and_chase(
 }
 
 fn check_new_4_6_social_assist_7s() -> Result<String, (String, Option<String>)> {
-    let delay = l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
+    // Check canonical spawn grace (SPAWN_AGGRO_DELAY_MS=10_000ms), not the 1s post-engage tick delay.
+    let delay = SPAWN_AGGRO_DELAY_MS;
     if delay < 7_000 {
         return Err(fail_ev(
             "social assist spawn delay below C4 7s threshold",
-            format!("NPC_COMBAT_START_DELAY_MS={delay}ms (expected >= 7000ms)"),
+            format!("SPAWN_AGGRO_DELAY_MS={delay}ms (expected >= 7000ms)"),
         ));
     }
     Ok(format!("social assist spawn delay={delay}ms"))

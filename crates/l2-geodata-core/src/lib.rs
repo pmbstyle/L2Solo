@@ -1201,13 +1201,16 @@ impl GeodataWorld {
     }
 
     #[inline]
+    /// Decodes a cell for LOS queries. Returns `Ok(true)` when the cell's region
+    /// is explicitly registered as missing so LOS fails closed, `Ok(false)` when
+    /// loaded, or `Err((rx, ry))` when the region is not yet loaded.
     fn read_cell_full(
         &self,
         cell_x: i32,
         cell_y: i32,
         slot: &mut CellSlot,
         memo: &mut (u64, usize),
-    ) -> Result<(), (i32, i32)> {
+    ) -> Result<bool, (i32, i32)> {
         let x = (cell_x << 4) + 8;
         let y = (cell_y << 4) + 8;
         let rx = region_x_of(x);
@@ -1218,12 +1221,12 @@ impl GeodataWorld {
         slot.n = 0;
         let region = &self.region_slots[r_idx];
         if region.missing {
-            return Ok(());
+            return Ok(true);
         }
         let local_x = x - ((rx - REGION_OFFSET_X) << 15);
         let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
         Self::decode_cell_from_region(region, local_x, local_y, slot);
-        Ok(())
+        Ok(false)
     }
 
     #[inline]
@@ -1543,11 +1546,15 @@ impl GeodataWorld {
         let mut tgx = js_to_i32(tx) >> 4;
         let mut tgy = js_to_i32(ty) >> 4;
 
-        if let Err((rx, ry)) = self.read_cell_full(gx, gy, &mut slots[0], &mut memo) {
-            return LosOutcome::NeedRegion(rx, ry);
+        match self.read_cell_full(gx, gy, &mut slots[0], &mut memo) {
+            Ok(true) => return LosOutcome::Result(false),
+            Ok(false) => {}
+            Err((rx, ry)) => return LosOutcome::NeedRegion(rx, ry),
         }
-        if let Err((rx, ry)) = self.read_cell_full(tgx, tgy, &mut slots[1], &mut memo) {
-            return LosOutcome::NeedRegion(rx, ry);
+        match self.read_cell_full(tgx, tgy, &mut slots[1], &mut memo) {
+            Ok(true) => return LosOutcome::Result(false),
+            Ok(false) => {}
+            Err((rx, ry)) => return LosOutcome::NeedRegion(rx, ry),
         }
         if slots[0].closed || slots[1].closed {
             return LosOutcome::Result(false);
@@ -1688,8 +1695,10 @@ impl GeodataWorld {
             if sx == px && sy == py {
                 continue;
             }
-            if let Err((rx, ry)) = self.read_cell_full(sx, sy, &mut slots[cur_idx], &mut memo) {
-                return LosOutcome::NeedRegion(rx, ry);
+            match self.read_cell_full(sx, sy, &mut slots[cur_idx], &mut memo) {
+                Ok(true) => return LosOutcome::Result(false),
+                Ok(false) => {}
+                Err((rx, ry)) => return LosOutcome::NeedRegion(rx, ry),
             }
             let mut cur_geo_z = prev_geo_z;
             if slots[cur_idx].has_data() {
@@ -1728,11 +1737,15 @@ impl GeodataWorld {
                 if ns != 0 && ew != 0 {
                     let ns_y = if ns == NORTH { py - 1 } else { py + 1 };
                     let ew_x = if ew == EAST { px + 1 } else { px - 1 };
-                    if let Err((rx, ry)) = self.read_cell_full(px, ns_y, &mut slots[2], &mut memo) {
-                        return LosOutcome::NeedRegion(rx, ry);
+                    match self.read_cell_full(px, ns_y, &mut slots[2], &mut memo) {
+                        Ok(true) => return LosOutcome::Result(false),
+                        Ok(false) => {}
+                        Err((rx, ry)) => return LosOutcome::NeedRegion(rx, ry),
                     }
-                    if let Err((rx, ry)) = self.read_cell_full(ew_x, py, &mut slots[3], &mut memo) {
-                        return LosOutcome::NeedRegion(rx, ry);
+                    match self.read_cell_full(ew_x, py, &mut slots[3], &mut memo) {
+                        Ok(true) => return LosOutcome::Result(false),
+                        Ok(false) => {}
+                        Err((rx, ry)) => return LosOutcome::NeedRegion(rx, ry),
                     }
                     let open = slots[2].opens_toward(prev_geo_z, ew)
                         && slots[3].opens_toward(prev_geo_z, ns)
@@ -2858,5 +2871,30 @@ mod tests {
         world.register_region(19, 17, nidx, nbytes).unwrap();
         assert!(world.has_loaded_region(-1, -1));
         assert_eq!(world.floor_z(-1, -1, 100), Some(150));
+    }
+
+    #[test]
+    fn has_line_of_sight_fails_closed_for_registered_missing_region() {
+        let mut world = GeodataWorld::new();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let rx = region_x_of(83_400);
+        let ry = region_y_of(147_943);
+        world.register_missing_region(rx, ry).unwrap();
+        assert_eq!(
+            world.has_line_of_sight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            LosOutcome::Result(false),
+            "LOS must fail closed when region is explicitly registered as missing"
+        );
+        // Positive control: loaded flat region reports clear LOS.
+        let (idx, bytes) = flat_region(-3_000);
+        world.register_region(20, 18, idx, bytes).unwrap();
+        assert_eq!(
+            world.has_line_of_sight(100.0, 100.0, -3_000.0, 300.0, 100.0, -3_000.0, barriers),
+            LosOutcome::Result(true),
+            "positive control: flat loaded region must report clear LOS"
+        );
     }
 }

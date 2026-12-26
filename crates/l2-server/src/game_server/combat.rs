@@ -3042,6 +3042,13 @@ pub(super) fn notify_social_aggro(
         let Some(hsnap) = state.hot_world.get_entity(helper_id) else {
             continue;
         };
+        if state
+            .hot_world
+            .aggro_eligible_at_ms(helper_id)
+            .is_some_and(|elig| elig > now_ms)
+        {
+            continue;
+        }
         let assist = can_social_assist(&SocialAssistInput {
             helper_id: i64::from(helper_id),
             attacked_id: i64::from(attacked_npc_id),
@@ -5502,6 +5509,41 @@ pub(super) mod tests {
 
     // Aggro: hostile NPC auto-aggros a nearby live player after the 10 s spawn
     // grace, with a 1 Hz sweep cadence like `NpcAggro.tickLiveActors`.
+    #[test]
+    fn social_aggro_respects_spawn_grace() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .expect("stakato")
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
+        arm_hostile_aggro(&mut state, stakato_id, 500.0, 10_000, 0);
+        let mut out = Vec::new();
+        // Negative control: helper still within 10s spawn grace must not assist.
+        apply_damage(&mut state, player_id, gremlin_id, 10, 9_999, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none(),
+            "helper inside spawn grace must not answer CLAN_ATTACKED"
+        );
+        // Positive control: once spawn grace expires, same-clan helper joins.
+        notify_social_aggro(&mut state, gremlin_id, player_id, 10_000, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .and_then(|n| n.combat)
+                .map(|c| c.target_id),
+            Some(player_id),
+            "positive control: helper past spawn grace must answer CLAN_ATTACKED"
+        );
+    }
+
     #[test]
     fn aggro_sweep_gates_by_spawn_territory_polygon() {
         let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
