@@ -15149,6 +15149,14 @@ fn kill_and_pickup_seal_stones(
     Ok(picked)
 }
 
+const CANONICAL_CLAN_HALL_IDS: [i64; 27] = [
+    22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+    48, 49, 50,
+];
+const CANONICAL_CLAN_HALL_DOOR_COUNT: usize = 58;
+const CANONICAL_CLAN_HALL_SUPPORT_TIERS: usize = 8;
+const CLAN_HALL_PAGE_SIZE: usize = 10;
+
 struct ClanHallCatalogSpec {
     id: i64,
     name: String,
@@ -15167,8 +15175,12 @@ fn audit_clan_hall_catalog_static(
         .get("halls")
         .and_then(Value::as_array)
         .ok_or_else(|| "data/ClanHalls/catalog.json missing halls array".to_string())?;
-    if halls.is_empty() {
-        return Err("data/ClanHalls/catalog.json has 0 clan halls".to_string());
+    if halls.len() != CANONICAL_CLAN_HALL_IDS.len() {
+        return Err(format!(
+            "data/ClanHalls/catalog.json defines {} clan halls, expected canonical {}",
+            halls.len(),
+            CANONICAL_CLAN_HALL_IDS.len()
+        ));
     }
     let mut specs = Vec::with_capacity(halls.len());
     let mut seen_ids = HashSet::new();
@@ -15253,10 +15265,26 @@ fn audit_clan_hall_catalog_static(
         });
     }
 
+    let expected_ids: HashSet<i64> = CANONICAL_CLAN_HALL_IDS.into_iter().collect();
+    if seen_ids != expected_ids {
+        let missing: Vec<i64> = expected_ids.difference(&seen_ids).copied().collect();
+        let extra: Vec<i64> = seen_ids.difference(&expected_ids).copied().collect();
+        return Err(format!(
+            "data/ClanHalls/catalog.json hall ID set mismatch: missing={missing:?} extra={extra:?}"
+        ));
+    }
+
     let doors_doc = read_json_file(&ch_dir.join("doors.json"))?;
     let doors = doors_doc
         .as_array()
         .ok_or_else(|| "data/ClanHalls/doors.json must be array".to_string())?;
+    if doors.len() != CANONICAL_CLAN_HALL_DOOR_COUNT {
+        return Err(format!(
+            "data/ClanHalls/doors.json defines {} doors, expected canonical {}",
+            doors.len(),
+            CANONICAL_CLAN_HALL_DOOR_COUNT
+        ));
+    }
     let mut seen_door_ids = HashSet::new();
     let mut halls_with_doors = HashSet::new();
     for d in doors {
@@ -15291,7 +15319,14 @@ fn audit_clan_hall_catalog_static(
     let support_obj = support_doc
         .as_object()
         .ok_or_else(|| "data/ClanHalls/support.json must be object".to_string())?;
-    for tier in 1..=8 {
+    if support_obj.len() != CANONICAL_CLAN_HALL_SUPPORT_TIERS {
+        return Err(format!(
+            "data/ClanHalls/support.json defines {} tiers, expected canonical {}",
+            support_obj.len(),
+            CANONICAL_CLAN_HALL_SUPPORT_TIERS
+        ));
+    }
+    for tier in 1..=CANONICAL_CLAN_HALL_SUPPORT_TIERS {
         let key = tier.to_string();
         let arr = support_obj
             .get(&key)
@@ -15308,6 +15343,61 @@ fn audit_clan_hall_catalog_static(
         }
     }
     Ok((specs, doors.len(), support_obj.len()))
+}
+
+fn assert_auctioneer_page_slice(
+    html: &str,
+    page: usize,
+    page_count: usize,
+    specs: &[ClanHallCatalogSpec],
+) -> Result<(), String> {
+    let header = format!("Clan Hall Auctions (page {} / {page_count}):", page + 1);
+    if !html.contains(&header) {
+        return Err(format!(
+            "missing header '{header}': {}",
+            truncate_chars(html, 180)
+        ));
+    }
+    let start = page.saturating_mul(CLAN_HALL_PAGE_SIZE);
+    let end = start.saturating_add(CLAN_HALL_PAGE_SIZE).min(specs.len());
+    let mut missing = Vec::new();
+    let mut unexpected = Vec::new();
+    for (idx, spec) in specs.iter().enumerate() {
+        let needle = format!(
+            "bypass -h clan-hall info {}\">{} ({}) - ",
+            spec.id, spec.name, spec.town
+        );
+        let present = html.contains(&needle);
+        if (start..end).contains(&idx) {
+            if !present {
+                missing.push(spec.id);
+            }
+        } else if present {
+            unexpected.push(spec.id);
+        }
+    }
+    if !missing.is_empty() || !unexpected.is_empty() {
+        return Err(format!(
+            "page {page} slice mismatch (expected [{start}..{end}]): missing={missing:?} unexpected={unexpected:?}"
+        ));
+    }
+    if page > 0 {
+        let prev_link = format!("bypass -h clan-hall list {}\">Prev</a>", page - 1);
+        if !html.contains(&prev_link) {
+            return Err(format!("page {page} missing expected Prev link '{prev_link}'"));
+        }
+    } else if html.contains(">Prev</a>") {
+        return Err("page 0 unexpectedly contains a Prev link".to_string());
+    }
+    if page + 1 < page_count {
+        let next_link = format!("bypass -h clan-hall list {}\">Next</a>", page + 1);
+        if !html.contains(&next_link) {
+            return Err(format!("page {page} missing expected Next link '{next_link}'"));
+        }
+    } else if html.contains(">Next</a>") {
+        return Err(format!("last page {page} unexpectedly contains a Next link"));
+    }
+    Ok(())
 }
 
 fn verify_clan_hall_catalog_live(
@@ -15332,47 +15422,26 @@ fn verify_clan_hall_catalog_live(
         timeout,
     )?;
 
-    let page_count = specs.len().div_ceil(10);
-    let mut all_pages_html = String::new();
+    if specs.len() != CANONICAL_CLAN_HALL_IDS.len() {
+        return Err(format!(
+            "expected {} canonical clan hall specs for live pagination, got {}",
+            CANONICAL_CLAN_HALL_IDS.len(),
+            specs.len()
+        ));
+    }
+    let page_count = specs.len().div_ceil(CLAN_HALL_PAGE_SIZE);
     for page in 0..page_count {
         drain_trailing_packets(client);
         let html = send_bypass_html_local(client, &format!("clan-hall list {page}"), timeout)?;
-        let header = format!("Clan Hall Auctions (page {} / {page_count}):", page + 1);
-        if !html.contains(&header) {
-            return Err(format!(
-                "clan-hall list {page} missing header '{header}': {}",
-                truncate_chars(&html, 180)
-            ));
-        }
-        all_pages_html.push_str(&html);
+        assert_auctioneer_page_slice(&html, page, page_count, specs)
+            .map_err(|e| format!("clan-hall list {page}: {e}"))?;
     }
 
-    let mut missing_from_list = Vec::new();
-    for spec in specs {
-        let needle = format!(
-            "bypass -h clan-hall info {}\">{} ({}) - ",
-            spec.id, spec.name, spec.town
-        );
-        if !all_pages_html.contains(&needle) {
-            missing_from_list.push(spec.id);
-        }
-    }
-    if !missing_from_list.is_empty() {
-        return Err(format!(
-            "catalog halls missing from live Auctioneer pagination: {missing_from_list:?}"
-        ));
-    }
-
-    // Boundary control: out-of-range page must clamp cleanly to the last page.
+    // Boundary control: out-of-range page must clamp cleanly to the last page and render its exact hall entries.
     drain_trailing_packets(client);
     let clamped_html = send_bypass_html_local(client, "clan-hall list 999", timeout)?;
-    let last_header = format!("Clan Hall Auctions (page {page_count} / {page_count}):");
-    if !clamped_html.contains(&last_header) {
-        return Err(format!(
-            "clan-hall list 999 did not clamp to '{last_header}': {}",
-            truncate_chars(&clamped_html, 180)
-        ));
-    }
+    assert_auctioneer_page_slice(&clamped_html, page_count - 1, page_count, specs)
+        .map_err(|e| format!("clan-hall list 999 clamp: {e}"))?;
 
     // Match every catalog hall's live info dialog against catalog.json.
     for spec in specs {
@@ -17107,5 +17176,100 @@ mod tests {
         assert!(audit_raid_boss_spawns_catalog(&write_fixture("dup_id", true, 3600, true, 1, 2)).is_err());
         assert!(audit_raid_boss_spawns_catalog(&write_fixture("bad_min_max", true, 3600, false, 3, 2)).is_err());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn clan_hall_catalog_static_and_page_slice_reject_truncation_and_broken_paging() {
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("repo root");
+        let data_dir = repo_root.join("data");
+        let (specs, door_count, support_tiers) =
+            audit_clan_hall_catalog_static(&data_dir).expect("canonical catalog passes");
+        assert_eq!(specs.len(), 27);
+        assert_eq!(door_count, 58);
+        assert_eq!(support_tiers, 8);
+
+        let pid = std::process::id();
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("l2-ch-cat-test-{pid}-{nanos}"));
+        let mk_fixture = |tag: &str, halls: serde_json::Value, doors: serde_json::Value| {
+            let dir = base.join(tag).join("ClanHalls");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("catalog.json"), halls.to_string()).unwrap();
+            std::fs::write(dir.join("doors.json"), doors.to_string()).unwrap();
+            let sup = std::fs::read_to_string(data_dir.join("ClanHalls/support.json")).unwrap();
+            std::fs::write(dir.join("support.json"), sup).unwrap();
+            base.join(tag)
+        };
+        let full_cat: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(data_dir.join("ClanHalls/catalog.json")).unwrap(),
+        )
+        .unwrap();
+        let full_doors: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(data_dir.join("ClanHalls/doors.json")).unwrap(),
+        )
+        .unwrap();
+        let one_hall = serde_json::json!({ "halls": [full_cat["halls"][0].clone()] });
+        let one_door = serde_json::json!([full_doors[0].clone()]);
+        assert!(audit_clan_hall_catalog_static(&mk_fixture("trunc", one_hall, one_door)).is_err());
+
+        let mut doors_57 = full_doors.as_array().unwrap().clone();
+        doors_57.pop();
+        assert!(
+            audit_clan_hall_catalog_static(&mk_fixture(
+                "doors57",
+                full_cat,
+                serde_json::Value::Array(doors_57)
+            ))
+            .is_err()
+        );
+        let _ = std::fs::remove_dir_all(&base);
+
+        let render_page = |page: usize, slice: &[ClanHallCatalogSpec]| {
+            let mut s = format!("<html><body>Clan Hall Auctions (page {} / 3):<br>", page + 1);
+            for sp in slice {
+                s.push_str(&format!(
+                    "<a action=\"bypass -h clan-hall info {}\">{} ({}) - Available</a><br>",
+                    sp.id, sp.name, sp.town
+                ));
+            }
+            if page > 0 {
+                s.push_str(&format!(
+                    "<a action=\"bypass -h clan-hall list {}\">Prev</a> ",
+                    page - 1
+                ));
+            }
+            if page < 2 {
+                s.push_str(&format!(
+                    "<a action=\"bypass -h clan-hall list {}\">Next</a>",
+                    page + 1
+                ));
+            }
+            s.push_str("</body></html>");
+            s
+        };
+        assert!(assert_auctioneer_page_slice(&render_page(0, &specs[0..10]), 0, 3, &specs).is_ok());
+        assert!(assert_auctioneer_page_slice(&render_page(1, &specs[10..20]), 1, 3, &specs).is_ok());
+        assert!(assert_auctioneer_page_slice(&render_page(2, &specs[20..27]), 2, 3, &specs).is_ok());
+        // Broken pagination stub: dumping all 27 halls on page 0 or empty pages 1/2 must fail.
+        assert!(assert_auctioneer_page_slice(&render_page(0, &specs[0..27]), 0, 3, &specs).is_err());
+        assert!(assert_auctioneer_page_slice(&render_page(1, &[]), 1, 3, &specs).is_err());
+        assert!(assert_auctioneer_page_slice(&render_page(2, &[]), 2, 3, &specs).is_err());
+        // Stray Prev on page 0 or stray Next on last page must fail.
+        let bad_prev = format!(
+            "{}<a action=\"bypass -h clan-hall list 0\">Prev</a>",
+            render_page(0, &specs[0..10])
+        );
+        assert!(assert_auctioneer_page_slice(&bad_prev, 0, 3, &specs).is_err());
+        let bad_next = format!(
+            "{}<a action=\"bypass -h clan-hall list 2\">Next</a>",
+            render_page(2, &specs[20..27])
+        );
+        assert!(assert_auctioneer_page_slice(&bad_next, 2, 3, &specs).is_err());
     }
 }
