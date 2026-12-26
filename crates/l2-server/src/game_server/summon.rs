@@ -2039,7 +2039,6 @@ pub(super) fn unsummon_by_id(
 ) {
     let removed_summon = state.npc_world.summons.remove(&npc_id);
     let owner_char_id = removed_summon.as_ref().map(|s| s.owner_char_id);
-    let was_pet = removed_summon.as_ref().is_some_and(|s| s.is_pet);
     if let Some(cid) = owner_char_id {
         if state.npc_world.owner_to_summon.get(&cid).copied() == Some(npc_id) {
             state.npc_world.owner_to_summon.remove(&cid);
@@ -2056,9 +2055,10 @@ pub(super) fn unsummon_by_id(
     state.aoi_grid.remove(npc_id);
 
     let owner_conn = owner_char_id.and_then(|cid| state.char_to_conn.get(&cid).copied());
-    if was_pet {
+    if let Some(summon) = removed_summon.as_ref() {
         if let Some(conn) = owner_conn {
-            let del_pet = encode_pet_delete(2, npc_id as i32);
+            let summon_type = if summon.is_pet { 2 } else { 1 };
+            let del_pet = encode_pet_delete(summon_type, npc_id as i32);
             let hide = encode_pet_status_show(0);
             queue_send(&mut state.sessions, conn, &del_pet, outbound);
             queue_send(&mut state.sessions, conn, &hide, outbound);
@@ -5341,11 +5341,20 @@ mod tests {
         tick_summons(&world_data, &store, &mut state, t0 + 20_000, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x60)); // MoveToPawn
 
-        // 5. ActionUse(0x34 = 52) unsummons with DeleteOb
+        // 5. ActionUse(0x34 = 52) unsummons servitor with PetDelete(1, oid), PetStatusShow(0), and DeleteOb
         out.clear();
         on_action_use(&mut state, 1, 52, &mut out);
         let unsum_pkts = packets_of(&out);
         assert!(unsum_pkts.iter().any(|p| p[0] == 0x12));
+        assert!(unsum_pkts.iter().any(|p| {
+            p[0] == 0xb6
+                && p.len() >= 9
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == 1
+                && i32::from_le_bytes([p[5], p[6], p[7], p[8]]) == summon_id as i32
+        }));
+        assert!(unsum_pkts.iter().any(|p| {
+            p[0] == 0xb0 && p.len() >= 5 && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == 0
+        }));
         assert!(state
             .npc_world
             .active_summon_for_owner(i64::from(player_id))
