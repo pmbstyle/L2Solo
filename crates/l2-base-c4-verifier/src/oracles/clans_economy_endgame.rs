@@ -2545,6 +2545,7 @@ fn audit_grand_boss_catalog(config: &OracleConfig) -> Result<String, String> {
     ))
 }
 
+#[derive(Debug)]
 struct RaidSpawnCatalogAudit {
     standard_count: usize,
     low_level_count: usize,
@@ -2595,6 +2596,51 @@ fn load_npc_templates_map(data_dir: &Path) -> Result<(HashMap<i32, Value>, HashS
 
 fn audit_raid_boss_spawns_catalog(data_dir: &Path) -> Result<RaidSpawnCatalogAudit, String> {
     let (templates, raid_boss_tmpl_ids) = load_npc_templates_map(data_dir)?;
+    let is_grand_boss = |sid: i32| {
+        u32::try_from(sid)
+            .ok()
+            .and_then(grand_boss_respawn_hours)
+            .is_some()
+    };
+    let validate_spawn_entry = |fname: &str, s: &Value, seen: &mut HashSet<i32>| -> Result<(i32, (i32, i32, i32)), String> {
+        let sid_i64 = req_i64(s, "selfId", fname)?;
+        let sid = i32::try_from(sid_i64)
+            .map_err(|_| format!("{fname}: selfId out of i32: {sid_i64}"))?;
+        if !seen.insert(sid) {
+            return Err(format!("{fname}: duplicate raid boss spawn selfId={sid}"));
+        }
+        if !templates.contains_key(&sid) {
+            return Err(format!("{fname}: spawn selfId={sid} missing NPC template"));
+        }
+        if !raid_boss_tmpl_ids.contains(&sid) {
+            return Err(format!("{fname}: spawn selfId={sid} template.raidBoss != true"));
+        }
+        let total = req_i64(s, "total", fname)?;
+        let respawn = req_i64(s, "respawn", fname)?;
+        let bias = req_i64(s, "bias", fname)?;
+        if total < 1 || respawn <= 0 || bias < 0 {
+            return Err(format!(
+                "{fname}: spawn selfId={sid} invalid total={total} respawn={respawn} bias={bias}"
+            ));
+        }
+        let coords = req_arr(s, "coords", fname)?;
+        if coords.is_empty() {
+            return Err(format!("{fname}: spawn selfId={sid} has empty coords"));
+        }
+        let mut first_spot = None;
+        for c in coords {
+            let x = i32::try_from(req_i64(c, "locX", fname)?)
+                .map_err(|_| format!("{fname}: selfId={sid} locX out of i32"))?;
+            let y = i32::try_from(req_i64(c, "locY", fname)?)
+                .map_err(|_| format!("{fname}: selfId={sid} locY out of i32"))?;
+            let z = i32::try_from(req_i64(c, "locZ", fname)?)
+                .map_err(|_| format!("{fname}: selfId={sid} locZ out of i32"))?;
+            if first_spot.is_none() {
+                first_spot = Some((x, y, z));
+            }
+        }
+        Ok((sid, first_spot.ok_or_else(|| format!("{fname}: missing coord"))?))
+    };
     let parse_spawn_file = |fname: &str, seen: &mut HashSet<i32>| -> Result<(usize, HashMap<i32, (i32, i32, i32)>), String> {
         let path = data_dir.join("Npcs").join("Spawns").join(fname);
         let root = read_json_file(&path)?;
@@ -2609,43 +2655,13 @@ fn audit_raid_boss_spawns_catalog(data_dir: &Path) -> Result<RaidSpawnCatalogAud
                 .and_then(Value::as_array)
                 .ok_or_else(|| format!("{fname}: group missing spawns[]"))?;
             for s in spawns {
-                let sid_i64 = req_i64(s, "selfId", fname)?;
-                let sid = i32::try_from(sid_i64)
-                    .map_err(|_| format!("{fname}: selfId out of i32: {sid_i64}"))?;
-                if !seen.insert(sid) {
-                    return Err(format!("{fname}: duplicate raid boss spawn selfId={sid}"));
-                }
-                if !templates.contains_key(&sid) {
-                    return Err(format!("{fname}: spawn selfId={sid} missing NPC template"));
-                }
-                if !raid_boss_tmpl_ids.contains(&sid) {
-                    return Err(format!("{fname}: spawn selfId={sid} template.raidBoss != true"));
-                }
-                let total = req_i64(s, "total", fname)?;
-                let respawn = req_i64(s, "respawn", fname)?;
-                let bias = req_i64(s, "bias", fname)?;
-                if total < 1 || respawn <= 0 || bias < 0 {
+                let (sid, first_spot) = validate_spawn_entry(fname, s, seen)?;
+                if is_grand_boss(sid) {
                     return Err(format!(
-                        "{fname}: spawn selfId={sid} invalid total={total} respawn={respawn} bias={bias}"
+                        "{fname}: grand boss selfId={sid} belongs in spawns.json, not {fname}"
                     ));
                 }
-                let coords = req_arr(s, "coords", fname)?;
-                if coords.is_empty() {
-                    return Err(format!("{fname}: spawn selfId={sid} has empty coords"));
-                }
-                let mut first_spot = None;
-                for c in coords {
-                    let x = i32::try_from(req_i64(c, "locX", fname)?)
-                        .map_err(|_| format!("{fname}: selfId={sid} locX out of i32"))?;
-                    let y = i32::try_from(req_i64(c, "locY", fname)?)
-                        .map_err(|_| format!("{fname}: selfId={sid} locY out of i32"))?;
-                    let z = i32::try_from(req_i64(c, "locZ", fname)?)
-                        .map_err(|_| format!("{fname}: selfId={sid} locZ out of i32"))?;
-                    if first_spot.is_none() {
-                        first_spot = Some((x, y, z));
-                    }
-                }
-                spots.insert(sid, first_spot.ok_or_else(|| format!("{fname}: missing coord"))?);
+                spots.insert(sid, first_spot);
                 count += 1;
             }
         }
@@ -2658,13 +2674,62 @@ fn audit_raid_boss_spawns_catalog(data_dir: &Path) -> Result<RaidSpawnCatalogAud
     let mut seen_ids = HashSet::new();
     let (standard_count, std_spots) = parse_spawn_file("c4_raid_bosses.json", &mut seen_ids)?;
     let (low_level_count, low_spots) = parse_spawn_file("c4_low_level_raid_bosses.json", &mut seen_ids)?;
-    if seen_ids != raid_boss_tmpl_ids {
-        let missing: Vec<i32> = raid_boss_tmpl_ids.difference(&seen_ids).copied().collect();
+    let (grand_boss_tmpl_ids, regular_raid_boss_tmpl_ids): (HashSet<i32>, HashSet<i32>) =
+        raid_boss_tmpl_ids
+            .iter()
+            .copied()
+            .partition(|&sid| is_grand_boss(sid));
+    if seen_ids != regular_raid_boss_tmpl_ids {
+        let mut missing: Vec<i32> = regular_raid_boss_tmpl_ids
+            .difference(&seen_ids)
+            .copied()
+            .collect();
+        missing.sort_unstable();
         return Err(format!(
-            "raid boss spawn set ({}) != template.raidBoss set ({}), missing={missing:?}",
+            "raid boss spawn set ({}) != regular template.raidBoss set ({}), missing={missing:?}",
             seen_ids.len(),
-            raid_boss_tmpl_ids.len()
+            regular_raid_boss_tmpl_ids.len()
         ));
+    }
+    if !grand_boss_tmpl_ids.is_empty() {
+        let path = data_dir.join("Npcs").join("Spawns").join("spawns.json");
+        let root = read_json_file(&path)?;
+        let groups = root
+            .as_array()
+            .ok_or_else(|| "spawns.json: root must be an array".to_string())?;
+        let mut seen_grand = HashSet::new();
+        for g in groups {
+            let spawns = g
+                .get("spawns")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "spawns.json: group missing spawns[]".to_string())?;
+            for s in spawns {
+                let sid_i64 = req_i64(s, "selfId", "spawns.json")?;
+                let sid = i32::try_from(sid_i64)
+                    .map_err(|_| format!("spawns.json: selfId out of i32: {sid_i64}"))?;
+                if regular_raid_boss_tmpl_ids.contains(&sid) {
+                    return Err(format!(
+                        "spawns.json: regular raid boss selfId={sid} belongs in c4_raid_bosses.json, not spawns.json"
+                    ));
+                }
+                if !grand_boss_tmpl_ids.contains(&sid) {
+                    continue;
+                }
+                let _ = validate_spawn_entry("spawns.json", s, &mut seen_grand)?;
+            }
+        }
+        if seen_grand != grand_boss_tmpl_ids {
+            let mut missing: Vec<i32> = grand_boss_tmpl_ids
+                .difference(&seen_grand)
+                .copied()
+                .collect();
+            missing.sort_unstable();
+            return Err(format!(
+                "grand boss spawns.json set ({}) != grand boss template.raidBoss set ({}), missing={missing:?}",
+                seen_grand.len(),
+                grand_boss_tmpl_ids.len()
+            ));
+        }
     }
 
     let min_path = data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json");
@@ -16774,6 +16839,63 @@ mod tests {
         assert!(audit_raid_boss_spawns_catalog(&write_fixture("bad_respawn", true, 0, false, 1, 2)).is_err());
         assert!(audit_raid_boss_spawns_catalog(&write_fixture("dup_id", true, 3600, true, 1, 2)).is_err());
         assert!(audit_raid_boss_spawns_catalog(&write_fixture("bad_min_max", true, 3600, false, 3, 2)).is_err());
+
+        // Grand boss template.raidBoss=true belongs in spawns.json (validated), never missing or duplicated in c4_raid_bosses.json.
+        let write_gb_fixture = |sub: &str, extra_tmpl_id: i32, gb_in_spawns: bool, gb_respawn: i64, gb_in_reg: bool, dup_in_spawns: bool| -> std::path::PathBuf {
+            let dir = write_fixture(sub, true, 3600, false, 1, 2);
+            let tmpls = vec![
+                serde_json::json!({"selfId": 10001, "template": {"raidBoss": true}}),
+                serde_json::json!({"selfId": 10019, "template": {"raidBoss": true}}),
+                serde_json::json!({"selfId": 10002, "template": {"raidBoss": false}}),
+                serde_json::json!({"selfId": extra_tmpl_id, "template": {"raidBoss": true}}),
+            ];
+            std::fs::write(dir.join("Npcs/test.json"), serde_json::Value::Array(tmpls).to_string()).unwrap();
+            let gb_spawn = serde_json::json!({
+                "selfId": extra_tmpl_id, "total": 1, "respawn": gb_respawn, "bias": 0,
+                "coords": [{"locX": 10, "locY": 20, "locZ": 30}]
+            });
+            if gb_in_reg {
+                let reg = vec![
+                    serde_json::json!({
+                        "selfId": 10001, "total": 1, "respawn": 3600, "bias": 0,
+                        "coords": [{"locX": 1, "locY": 2, "locZ": 3}]
+                    }),
+                    gb_spawn.clone(),
+                ];
+                std::fs::write(
+                    dir.join("Npcs/Spawns/c4_raid_bosses.json"),
+                    serde_json::json!([{"spawns": reg}]).to_string(),
+                ).unwrap();
+            }
+            let mut sp = Vec::new();
+            if gb_in_spawns {
+                sp.push(gb_spawn.clone());
+                if dup_in_spawns {
+                    sp.push(gb_spawn);
+                }
+            }
+            std::fs::write(
+                dir.join("Npcs/Spawns/spawns.json"),
+                serde_json::json!([{"spawns": sp}]).to_string(),
+            ).unwrap();
+            dir
+        };
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("gb_ok", 12211, true, 950400, false, false)).is_ok());
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("gb_missing_spawns", 12211, false, 950400, false, false))
+            .unwrap_err()
+            .contains("grand boss spawns.json set"));
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("gb_bad_respawn", 12211, true, 0, false, false))
+            .unwrap_err()
+            .contains("invalid total="));
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("gb_dup_in_reg", 12211, true, 950400, true, false))
+            .unwrap_err()
+            .contains("belongs in spawns.json"));
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("gb_dup_in_spawns", 12211, true, 950400, false, true))
+            .unwrap_err()
+            .contains("duplicate raid boss spawn"));
+        assert!(audit_raid_boss_spawns_catalog(&write_gb_fixture("non_gb_in_spawns", 10099, true, 3600, false, false))
+            .unwrap_err()
+            .contains("regular template.raidBoss set"));
         let _ = std::fs::remove_dir_all(&base);
     }
 }
