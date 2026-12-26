@@ -732,6 +732,13 @@ fn collect_js_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
+fn format_syntax_rel_path(root: &Path, file: &Path) -> String {
+    file.strip_prefix(root)
+        .unwrap_or(file)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 pub fn check_syntax(root: &Path) -> SyntaxCheckReport {
     let mut files = Vec::new();
     for &sub in SYNTAX_ROOTS {
@@ -762,14 +769,14 @@ pub fn check_syntax(root: &Path) -> SyntaxCheckReport {
         {
             Ok(o) => o,
             Err(err) => {
+                let rel = format_syntax_rel_path(root, file);
                 return SyntaxCheckReport {
                     ok: false,
                     checked_files: files.len(),
-                    failed_file: Some(file.display().to_string()),
+                    failed_file: Some(rel.clone()),
                     error: Some(format!(
-                        "Failed to spawn {} --check {}: {err}",
-                        node_bin.to_string_lossy(),
-                        file.display()
+                        "Failed to spawn {} --check {rel}: {err}",
+                        node_bin.to_string_lossy()
                     )),
                 };
             }
@@ -778,11 +785,7 @@ pub fn check_syntax(root: &Path) -> SyntaxCheckReport {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let detail = if !stderr.is_empty() { stderr } else { stdout };
-            let rel = file
-                .strip_prefix(root)
-                .unwrap_or(file)
-                .to_string_lossy()
-                .into_owned();
+            let rel = format_syntax_rel_path(root, file);
             return SyntaxCheckReport {
                 ok: false,
                 checked_files: files.len(),
@@ -3811,6 +3814,30 @@ mod tests {
         assert_eq!(bad.failed_file.as_deref(), Some("scripts/broken.js"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn syntax_failed_file_normalizes_backslashes() {
+        let root = Path::new("/repo");
+        assert_eq!(
+            format_syntax_rel_path(root, Path::new("/repo/scripts/ok.js")),
+            "scripts/ok.js"
+        );
+        assert_eq!(
+            format_syntax_rel_path(root, &root.join(r"scripts\broken.js")),
+            "scripts/broken.js"
+        );
+        assert_eq!(
+            format_syntax_rel_path(root, &root.join(r"scripts\nested\broken.js")),
+            "scripts/nested/broken.js"
+        );
+        assert_eq!(
+            format_syntax_rel_path(
+                Path::new(r"C:\repo"),
+                Path::new(r"C:\other\scripts\broken.js")
+            ),
+            "C:/other/scripts/broken.js"
+        );
     }
 
     #[test]

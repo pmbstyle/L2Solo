@@ -47,12 +47,12 @@
         ],
         "unexpectedSubdirectories": [],
         "missingSubdirectories": [],
-        "files": 79,
+        "files": 81,
         "nonArrayFiles": [],
-        "arrayRows": 6288,
+        "arrayRows": 6330,
         "rowsWithoutValidSelfId": 0,
-        "uniqueSelfIds": 6288,
-        "fullCatalogSelfIds": 6291,
+        "uniqueSelfIds": 6330,
+        "fullCatalogSelfIds": 6333,
         "grandBossItemIds": [
           6660,
           6661,
@@ -101,9 +101,9 @@
         "scope": "unique data/Items templates plus the grand-boss overlay"
       },
       "expected": {
-        "explicitTrue": 3925,
-        "explicitFalse": 682,
-        "missingInDataItems": 1681,
+        "explicitTrue": 3959,
+        "explicitFalse": 683,
+        "missingInDataItems": 1688,
         "missingByKind": {
           "Armor.Chain": 71,
           "Armor.Fabric": 87,
@@ -118,6 +118,7 @@
           "Weapon.Dual": 117,
           "Weapon.DualFist": 52,
           "Weapon.Etc": 42,
+          "Weapon.FishingRod": 7,
           "Weapon.Fist": 9,
           "Weapon.GreatSword": 31,
           "Weapon.Knife": 95,
@@ -128,7 +129,7 @@
         "badFlagValues": 0,
         "grandBossMissing": 3,
         "grandBossBadFlags": 0,
-        "fullCatalogMissing": 1684
+        "fullCatalogMissing": 1691
       },
       "provenance": {
         "method": "data_census_checked_against_baseline",

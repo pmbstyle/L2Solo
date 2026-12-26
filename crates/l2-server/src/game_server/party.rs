@@ -12,8 +12,9 @@
 use std::collections::HashMap;
 
 use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_ask_for_team_up, encode_join_party,
+    encode_action_failed, encode_ask_for_team_up, encode_console_text, encode_join_party,
     encode_party_member_position, encode_party_small_window_delete_all, encode_speak,
+    ConsoleParam,
 };
 use l2_c4_protocol::social_responses::{
     encode_party_small_window_add, encode_party_small_window_all,
@@ -24,7 +25,10 @@ use l2_party_core::command_channel::{
     evaluate_cc_activation, remove_party_from_cc, try_add_party_to_cc, try_oust_party_from_cc,
     CC_MIN_ACTIVATION_PARTIES,
 };
-use l2_party_core::{allocate_party_loot, LeaveOutcome, PartyRoster};
+use l2_party_core::{
+    allocate_party_loot, evaluate_party_decline, DismissOutcome, LeaveOutcome, PartyRoster,
+    PARTY_REWARD_RADIUS,
+};
 
 use super::*;
 
@@ -41,8 +45,22 @@ use l2_party_core::roster::{
 const PARTY_HUD_UPDATE_INTERVAL_MS: u64 = 500;
 /// `PartyCompanionService.PARTY_POSITION_UPDATE_DISTANCE` (150 units).
 const PARTY_POSITION_UPDATE_DISTANCE: f64 = 150.0;
-/// Send `PartyMemberPosition` at least this often even when nobody moved.
-const PARTY_POSITION_FORCED_INTERVAL_MS: u64 = 6_000;
+/// Send `PartyMemberPosition` at least this often even when nobody moved (12.5 s C4 cadence).
+const PARTY_POSITION_FORCED_INTERVAL_MS: u64 = 12_500;
+/// C4 `SystemMessageId`: `$c1 has joined the party.`
+const SYSMSG_JOINED_PARTY: i32 = 107;
+/// C4 `SystemMessageId`: `$c1 has left the party.`
+const SYSMSG_LEFT_PARTY: i32 = 108;
+/// C4 `SystemMessageId`: `$c1 was expelled from the party.`
+const SYSMSG_EXPELLED_FROM_PARTY: i32 = 201;
+/// C4 `SystemMessageId`: `$c1 has become the party leader.`
+const SYSMSG_BECAME_PARTY_LEADER: i32 = 1384;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PartyRemovalReason {
+    Left,
+    Expelled,
+}
 
 /// One pending party invitation. The target session stores it in
 /// `pending_party_invite`; the requestor stores the matching outgoing record.
@@ -111,24 +129,31 @@ impl PartyRegistry {
             .map(|group| group.roster.members())
     }
 
+    /// Current loot turn cursor for `party_id`.
+    pub(super) fn party_loot_cursor(&self, party_id: u64) -> usize {
+        self.groups.get(&party_id).map_or(0, |g| g.loot_cursor)
+    }
+
     /// Previews `(recipient_char_id, next_cursor)` for a party loot pickup
-    /// without mutating `loot_cursor`, so capacity checks can abort cleanly.
+    /// starting at `cursor` without mutating `loot_cursor`, so capacity checks
+    /// can skip full members or abort cleanly.
     pub(super) fn preview_party_loot(
         &self,
         party_id: u64,
         is_spoil: bool,
         eligible: &[i64],
+        cursor: usize,
         roll: usize,
         fallback: i64,
     ) -> (i64, usize) {
         let Some(group) = self.groups.get(&party_id) else {
-            return (fallback, 0);
+            return (fallback, cursor);
         };
         allocate_party_loot(
             group.roster.distribution(),
             is_spoil,
             eligible,
-            group.loot_cursor,
+            cursor,
             roll,
             fallback,
         )
@@ -591,9 +616,52 @@ fn refresh_all_windows(state: &mut WorldState, group_id: u64, outbound: &mut Vec
     send_positions(state, group_id, outbound);
 }
 
+/// Living online party members strictly within 3D `PARTY_REWARD_RADIUS` of
+/// `(x, y, z)`. Returns `None` when `char_id` is solo or not in a multi-member party.
+pub(super) fn eligible_party_loot_members(
+    state: &WorldState,
+    char_id: i64,
+    x: f32,
+    y: f32,
+    z: f32,
+) -> Option<(u64, i32, Vec<i64>)> {
+    let (pid, group) = state.sim.parties.group_for_char(char_id)?;
+    if group.roster.len() <= 1 {
+        return None;
+    }
+    let dist = group.roster.distribution();
+    let mut eligible = Vec::with_capacity(group.roster.len());
+    for &member_id in group.roster.members() {
+        let Some(&mconn) = state.char_to_conn.get(&member_id) else {
+            continue;
+        };
+        let online = state
+            .sessions
+            .get(&mconn)
+            .is_some_and(|s| s.phase == ConnPhase::InWorld && s.actor.is_some());
+        if !online {
+            continue;
+        }
+        let Some(msnap) = state.hot_world.get_entity(member_id as u32) else {
+            continue;
+        };
+        if (msnap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let dx = f64::from(msnap.x) - f64::from(x);
+        let dy = f64::from(msnap.y) - f64::from(y);
+        let dz = f64::from(msnap.z) - f64::from(z);
+        let dist_sq = dx * dx + dy * dy + dz * dz;
+        if dist_sq.is_finite() && dist_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS {
+            eligible.push(member_id);
+        }
+    }
+    Some((pid, dist, eligible))
+}
+
 /// Sends the C4 join sequence: new member `PartySmallWindowAll` (existing members),
-/// existing members `PartySmallWindowAdd` for the new member, then a position
-/// snapshot to everyone.
+/// existing members `PartySmallWindowAdd` for the new member, `SystemMessage 107`
+/// (`$c1 has joined the party.`), then a position snapshot to everyone.
 fn send_join_packets(
     state: &mut WorldState,
     group_id: u64,
@@ -620,8 +688,8 @@ fn send_join_packets(
             }
         }
     }
-    // Existing members: one PartySmallWindowAdd row for the new member.
-    let add_pkt = {
+    // Existing members: one PartySmallWindowAdd row for the new member + SysMsg 107.
+    let (add_pkt, join_msg) = {
         let Some(group) = state.sim.parties.groups.get(&group_id) else {
             return;
         };
@@ -629,7 +697,7 @@ fn send_join_packets(
             return;
         };
         let (name, row) = member_row(state, &info);
-        encode_party_small_window_add(
+        let add_pkt = encode_party_small_window_add(
             group.roster.leader() as i32,
             group.roster.distribution(),
             row[0],
@@ -642,11 +710,16 @@ fn send_join_packets(
             row[6],
             row[7],
             row[8],
-        )
+        );
+        let join_msg = encode_console_text(SYSMSG_JOINED_PARTY, &[ConsoleParam::Text(&name)]);
+        (add_pkt, join_msg)
     };
     for char_id in existing {
         if let Some(info) = in_world_member(state, char_id) {
-            queue_send(&mut state.sessions, info.conn_id, &add_pkt, outbound);
+            if info.conn_id != 0 {
+                queue_send(&mut state.sessions, info.conn_id, &add_pkt, outbound);
+                queue_send(&mut state.sessions, info.conn_id, &join_msg, outbound);
+            }
         }
     }
     sync_hud_cache(state, group_id);
@@ -688,13 +761,15 @@ fn release_bot_companion(state: &mut WorldState, char_id: i64) {
 
 /// Ends a party: every member receives `PartySmallWindowDeleteAll` and loses its
 /// party pointer; the group is removed from the registry (and any command channel).
-fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
-    let Some(group) = state.sim.parties.groups.remove(&group_id) else {
-        return;
-    };
+fn disband_party_members(
+    state: &mut WorldState,
+    group_id: u64,
+    members: &[i64],
+    outbound: &mut Vec<OutboundCmd>,
+) {
     let _ = state.sim.parties.remove_party_from_command_channel(group_id);
     let del_all = encode_party_small_window_delete_all();
-    for &char_id in group.roster.members() {
+    for &char_id in members {
         release_bot_companion(state, char_id);
         send_to_char(state, char_id, &del_all, outbound);
         clear_pending_invites_for_char(state, char_id);
@@ -710,14 +785,19 @@ fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<Outbo
 }
 
 /// Removes `member_char` from `group_id`, emits the C4 removal/leader-change
-/// packets and drops the group when the party ends. Returns `true` when the
-/// group was removed.
+/// packets and system messages (`108` left, `201` expelled, `1384` new leader),
+/// and drops the group when the party ends. Returns `true` when the group was removed.
 fn remove_member_from_party(
     state: &mut WorldState,
     group_id: u64,
     member_char: i64,
+    reason: PartyRemovalReason,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    let removal_msg_id = match reason {
+        PartyRemovalReason::Left => SYSMSG_LEFT_PARTY,
+        PartyRemovalReason::Expelled => SYSMSG_EXPELLED_FROM_PARTY,
+    };
     let (outcome, removed_name, remaining) = {
         let Some(group) = state.sim.parties.groups.get_mut(&group_id) else {
             return true;
@@ -753,8 +833,13 @@ fn remove_member_from_party(
             let del_all = encode_party_small_window_delete_all();
             send_to_char(state, removed, &del_all, outbound);
             let del = encode_party_small_window_delete(removed as i32, &removed_name);
+            let msg = (!removed_name.is_empty())
+                .then(|| encode_console_text(removal_msg_id, &[ConsoleParam::Text(&removed_name)]));
             for &member in &remaining {
                 send_to_char(state, member, &del, outbound);
+                if let Some(pkt) = msg.as_ref() {
+                    send_to_char(state, member, pkt, outbound);
+                }
             }
             if !remaining.iter().any(|id| state.char_to_conn.contains_key(id)) {
                 for &member in &remaining {
@@ -820,21 +905,44 @@ fn remove_member_from_party(
             } else {
                 new_leader
             };
-            if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
-                group.names.remove(&removed);
-                group.last_hud.remove(&removed);
-                group.last_hud_ms.remove(&removed);
-                group.last_pos.remove(&removed);
-            }
+            let new_leader_name = state
+                .sim
+                .parties
+                .groups
+                .get_mut(&group_id)
+                .map(|group| {
+                    group.names.remove(&removed);
+                    group.last_hud.remove(&removed);
+                    group.last_hud_ms.remove(&removed);
+                    group.last_pos.remove(&removed);
+                    group.names.get(&new_leader).cloned().unwrap_or_default()
+                })
+                .unwrap_or_default();
             let _ = state
                 .sim
                 .parties
                 .propagate_party_leader_to_cc(group_id, new_leader);
             let del = encode_party_small_window_delete(removed as i32, &removed_name);
+            let msg = (!removed_name.is_empty())
+                .then(|| encode_console_text(removal_msg_id, &[ConsoleParam::Text(&removed_name)]));
+            let leader_msg = (!new_leader_name.is_empty()).then(|| {
+                encode_console_text(
+                    SYSMSG_BECAME_PARTY_LEADER,
+                    &[ConsoleParam::Text(&new_leader_name)],
+                )
+            });
             for &member in &remaining {
                 send_to_char(state, member, &del, outbound);
+                if let Some(pkt) = msg.as_ref() {
+                    send_to_char(state, member, pkt, outbound);
+                }
             }
             refresh_all_windows(state, group_id, outbound);
+            if let Some(pkt) = leader_msg.as_ref() {
+                for &member in &remaining {
+                    send_to_char(state, member, pkt, outbound);
+                }
+            }
             super::rift::on_party_member_removed(state, group_id, removed, &remaining, false, outbound);
             false
         }
@@ -852,8 +960,10 @@ fn remove_member_from_party(
             send_to_char(state, removed, &del_all, outbound);
             if !removed_name.is_empty() {
                 let del = encode_party_small_window_delete(removed as i32, &removed_name);
+                let msg = encode_console_text(removal_msg_id, &[ConsoleParam::Text(&removed_name)]);
                 for &member in &remaining_members {
                     send_to_char(state, member, &del, outbound);
+                    send_to_char(state, member, &msg, outbound);
                 }
             }
             for &member in &remaining_members {
@@ -1158,7 +1268,13 @@ pub(super) fn on_session_removed(
     }
     if let Some(party_id) = party_id {
         if let Some(char_id) = char_id {
-            remove_member_from_party(state, party_id, char_id, outbound);
+            remove_member_from_party(
+                state,
+                party_id,
+                char_id,
+                PartyRemovalReason::Left,
+                outbound,
+            );
         }
     }
     clear_session_party_state(state, conn_id);
@@ -1252,7 +1368,13 @@ pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<Ou
             None => continue,
         };
         for char_id in stale {
-            remove_member_from_party(state, *group_id, char_id, outbound);
+            remove_member_from_party(
+                state,
+                *group_id,
+                char_id,
+                PartyRemovalReason::Left,
+                outbound,
+            );
         }
     }
     // HUD and position updates.
@@ -1671,9 +1793,10 @@ impl GameRuntime {
                 && s.actor.as_ref().is_some_and(|a| a.char_id == pending.requestor_char_id)
         });
         if answer != 1 {
+            let outcome = evaluate_party_decline(answer);
+            debug_assert!(!outcome.roster_changed);
             if requester_online {
-                let response = if answer == -1 { -1 } else { 0 };
-                let pkt = encode_join_party(response);
+                let pkt = encode_join_party(outcome.response_to_requester);
                 queue_send(&mut state.sessions, requester_conn, &pkt, outbound);
             }
             return;
@@ -1828,7 +1951,13 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         }
-        remove_member_from_party(state, party_id, char_id, outbound);
+        remove_member_from_party(
+            state,
+            party_id,
+            char_id,
+            PartyRemovalReason::Left,
+            outbound,
+        );
     }
 
     /// Handles `RequestDismissParty` (`0x2d`): the party leader disbands the
@@ -1846,17 +1975,19 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        let is_leader = state
+        let dismissed_members = state
             .sim
             .parties
             .groups
-            .get(&party_id)
-            .is_some_and(|group| group.roster.is_leader(char_id));
-        if !is_leader {
-            send_action_failed(state, conn_id, outbound);
-            return;
+            .get_mut(&party_id)
+            .map(|group| group.roster.dismiss(char_id));
+        match dismissed_members {
+            Some(DismissOutcome::Disbanded { members }) => {
+                state.sim.parties.groups.remove(&party_id);
+                disband_party_members(state, party_id, &members, outbound);
+            }
+            _ => send_action_failed(state, conn_id, outbound),
         }
-        disband_party(state, party_id, outbound);
     }
 
     /// Handles `RequestOustPartyMember` (`0x2c`): only the leader may oust
@@ -1891,7 +2022,13 @@ impl GameRuntime {
             send_action_failed(state, conn_id, outbound);
             return;
         };
-        remove_member_from_party(state, party_id, target, outbound);
+        remove_member_from_party(
+            state,
+            party_id,
+            target,
+            PartyRemovalReason::Expelled,
+            outbound,
+        );
     }
 
     /// Handles `ChangePartyLeader` (`0xee`): only the current party leader may
@@ -1921,9 +2058,12 @@ impl GameRuntime {
                     && member_name.eq_ignore_ascii_case(target_name))
                 .then_some(member)
             })?;
-            group.roster.change_leader(char_id, target).ok()
+            let new_id = group.roster.change_leader(char_id, target).ok()?;
+            let new_name = group.names.get(&new_id).cloned().unwrap_or_default();
+            let members = group.roster.members().to_vec();
+            Some((new_id, new_name, members))
         });
-        let Some(new_leader) = new_leader else {
+        let Some((new_leader, new_leader_name, members)) = new_leader else {
             send_action_failed(state, conn_id, outbound);
             return;
         };
@@ -1933,6 +2073,15 @@ impl GameRuntime {
             .parties
             .propagate_party_leader_to_cc(party_id, new_leader);
         refresh_all_windows(state, party_id, outbound);
+        if !new_leader_name.is_empty() {
+            let pkt = encode_console_text(
+                SYSMSG_BECAME_PARTY_LEADER,
+                &[ConsoleParam::Text(&new_leader_name)],
+            );
+            for member in members {
+                send_to_char(state, member, &pkt, outbound);
+            }
+        }
     }
 }
 
@@ -2082,7 +2231,7 @@ mod command_channel_tests {
 
         // Leader leaving leader party propagates CC leadership to c2.
         out.clear();
-        assert!(!remove_member_from_party(&mut state, p1, c1, &mut out));
+        assert!(!remove_member_from_party(&mut state, p1, c1, PartyRemovalReason::Left, &mut out));
         assert_eq!(state.sim.parties.command_channel_for_party(p1).unwrap().leader_char_id, c2);
     }
 
@@ -2186,12 +2335,95 @@ mod command_channel_tests {
         runtime.on_change_party_leader(&mut state, 1, "HeadlessLead3", &mut out);
         assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c1);
 
-        // Positive control: leader transfers leadership to member c2 and refreshes windows.
+        // Positive control: leader transfers leadership to member c2, refreshes windows, and emits SysMsg 1384.
         out.clear();
         runtime.on_change_party_leader(&mut state, 1, "HeadlessLead2", &mut out);
         assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c2);
         assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, _))));
         assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, _))));
+        let sysmsg_ids = |cmds: &[OutboundCmd], conn: u64| -> Vec<i32> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(cid, frame) if *cid == conn && frame.len() >= 7 && frame[2] == 0x64 => {
+                        Some(i32::from_le_bytes([frame[3], frame[4], frame[5], frame[6]]))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_BECAME_PARTY_LEADER));
+        assert!(sysmsg_ids(&out, 2).contains(&SYSMSG_BECAME_PARTY_LEADER));
+
+        // 3-member SysMsg coverage: 107 join, 201 expel, 108 leave, and 1384 on leader leave promotion.
+        let c3 = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 4, "headless-account-4", "HeadlessLead4", 50,
+        );
+        let now = now_ms(&state);
+        let inv = PendingPartyInvite {
+            requestor_char_id: c2,
+            target_char_id: c3,
+            distribution: 0,
+            expires_ms: now.saturating_add(PARTY_INVITE_TIMEOUT_MS),
+        };
+        state.sessions.get_mut(&2).unwrap().outgoing_party_invite = Some(inv);
+        state.sessions.get_mut(&4).unwrap().pending_party_invite = Some(inv);
+        out.clear();
+        runtime.on_answer_for_team_up(&mut state, 4, 1, &mut out);
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_JOINED_PARTY));
+        assert!(sysmsg_ids(&out, 2).contains(&SYSMSG_JOINED_PARTY));
+
+        out.clear();
+        runtime.on_oust_party_member(&mut state, 2, "HeadlessLead4", &mut out);
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_EXPELLED_FROM_PARTY));
+        assert!(sysmsg_ids(&out, 2).contains(&SYSMSG_EXPELLED_FROM_PARTY));
+
+        // Re-add c3, then leader c2 leaves voluntarily -> c1 gets 108 + 1384, c3 gets 108 + 1384.
+        let inv2 = PendingPartyInvite {
+            requestor_char_id: c2,
+            target_char_id: c3,
+            distribution: 0,
+            expires_ms: now_ms(&state).saturating_add(PARTY_INVITE_TIMEOUT_MS),
+        };
+        state.sessions.get_mut(&2).unwrap().outgoing_party_invite = Some(inv2);
+        state.sessions.get_mut(&4).unwrap().pending_party_invite = Some(inv2);
+        runtime.on_answer_for_team_up(&mut state, 4, 1, &mut out);
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 2, &mut out);
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_LEFT_PARTY));
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_BECAME_PARTY_LEADER));
+        assert!(sysmsg_ids(&out, 4).contains(&SYSMSG_LEFT_PARTY));
+        assert!(sysmsg_ids(&out, 4).contains(&SYSMSG_BECAME_PARTY_LEADER));
+        assert_eq!(state.sim.parties.groups[&pid].roster.leader(), c1);
+
+        // Voluntary leave from 2-member party disbands and still sends 108 to remaining member.
+        out.clear();
+        runtime.on_dismiss_party(&mut state, 4, &mut out);
+        assert!(sysmsg_ids(&out, 1).contains(&SYSMSG_LEFT_PARTY));
+        assert!(!state.sim.parties.groups.contains_key(&pid));
+
+        // Forced position cadence stays at 12.5s (no emit at 6s, emit at 12.5s).
+        let c_a = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 10, "headless-account-10", "HeadlessPosA", 50,
+        );
+        let c_b = super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 11, "headless-account-11", "HeadlessPosB", 50,
+        );
+        state.sim.parties.insert_test_party(c_a, 0, &[(c_a, "HeadlessPosA"), (c_b, "HeadlessPosB")]);
+        let pos_pid = state.sim.parties.group_for_char(c_a).unwrap().0;
+        let t0 = now_ms(&state);
+        out.clear();
+        tick_party(&mut state, t0, &mut out);
+        let pos_t0 = state.sim.parties.groups[&pos_pid].last_pos_ms;
+        assert!(pos_t0 >= t0);
+        out.clear();
+        tick_party(&mut state, pos_t0 + 6_000, &mut out);
+        let has_0xa7 = |cmds: &[OutboundCmd]| {
+            cmds.iter().any(|c| matches!(c, OutboundCmd::Send(10, f) if f.len() >= 3 && f[2] == 0xa7))
+        };
+        assert!(!has_0xa7(&out), "must not emit stationary 0xa7 at 6s");
+        out.clear();
+        tick_party(&mut state, pos_t0 + 12_500, &mut out);
+        assert!(has_0xa7(&out), "must emit stationary 0xa7 at 12.5s");
     }
 
     #[cfg(feature = "bots")]

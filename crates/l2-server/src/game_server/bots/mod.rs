@@ -122,8 +122,13 @@ mod imp {
     use super::*;
 
     #[inline]
-    pub(in crate::game_server) fn set_geodata_cache(living: &mut BotsRuntime, cache: SharedRegionCache) {
+    pub(in crate::game_server) fn set_geodata_shared(
+        living: &mut BotsRuntime,
+        cache: SharedRegionCache,
+        barriers: crate::game_server::geodata::SharedDynamicBarriersHandle,
+    ) {
         living.geodata_cache = Some(cache);
+        living.geodata_barriers = Some(barriers);
     }
 
     #[inline]
@@ -740,7 +745,11 @@ mod imp {
     use super::*;
 
     #[inline]
-    pub(in crate::game_server) fn set_geodata_cache(_living: &mut BotsRuntime, _cache: SharedRegionCache) {}
+    pub(in crate::game_server) fn set_geodata_shared(
+        _living: &mut BotsRuntime,
+        _cache: SharedRegionCache,
+        _barriers: crate::game_server::geodata::SharedDynamicBarriersHandle,
+    ) {}
 
     #[inline]
     pub(in crate::game_server) fn clear_visibility(_living: &mut BotsRuntime) {}

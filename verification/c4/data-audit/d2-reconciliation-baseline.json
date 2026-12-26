@@ -167,11 +167,11 @@
       }
     },
     "localSnapshot": {
-      "itemFiles": 79,
-      "dataRows": 6288,
-      "uniqueDataIds": 6288,
+      "itemFiles": 81,
+      "dataRows": 6330,
+      "uniqueDataIds": 6330,
       "overlayIds": 3,
-      "fullCatalogIds": 6291,
+      "fullCatalogIds": 6333,
       "duplicateSelfIds": [],
       "missingIds": [
         1308,
@@ -239,7 +239,6 @@
         5116,
         5119,
         5123,
-        5125,
         5127,
         5128,
         5129,
@@ -871,27 +870,6 @@
         6408,
         6409,
         6410,
-        6411,
-        6412,
-        6413,
-        6414,
-        6415,
-        6416,
-        6417,
-        6418,
-        6419,
-        6420,
-        6421,
-        6422,
-        6423,
-        6424,
-        6425,
-        6426,
-        6427,
-        6428,
-        6429,
-        6430,
-        6431,
         6432,
         6433,
         6434,
@@ -940,9 +918,6 @@
         6477,
         6478,
         6479,
-        6480,
-        6481,
-        6482,
         6483,
         6484,
         6485,
@@ -979,9 +954,6 @@
         6516,
         6517,
         6518,
-        6519,
-        6520,
-        6521,
         6522,
         6523,
         6524,
@@ -989,18 +961,6 @@
         6526,
         6527,
         6528,
-        6529,
-        6530,
-        6531,
-        6532,
-        6533,
-        6534,
-        6535,
-        6536,
-        6537,
-        6538,
-        6539,
-        6540,
         6611,
         6612,
         6613,
@@ -1557,7 +1517,6 @@
         7541,
         7546,
         7547,
-        7560,
         7561,
         7569,
         7586,
@@ -1647,7 +1606,6 @@
         7754,
         7755,
         7756,
-        7757,
         7758,
         7759,
         7760,
@@ -1733,8 +1691,8 @@
         7848,
         7849
       ],
-      "missingCount": 1558,
-      "missingPublicCount": 1547,
+      "missingCount": 1516,
+      "missingPublicCount": 1505,
       "missingFourBuildOnlyIds": [
         7839,
         7840,
@@ -1750,18 +1708,18 @@
       ],
       "missingByType": {
         "armor": 76,
-        "weapon": 72,
-        "etcitem": 927,
+        "weapon": 65,
+        "etcitem": 892,
         "questitem": 479,
         "accessary": 4
       },
       "missingByPrimaryReference": {
         "recipe": 0,
         "quest": 60,
-        "fishingRods": 7,
+        "fishingRods": 0,
         "spScrolls": 3,
         "sevenSigns": 2,
-        "other": 1486
+        "other": 1451
       },
       "referenceSets": {
         "recipeIds": 0,
@@ -1769,7 +1727,7 @@
         "questReferencedIds": 58,
         "questRequiresIds": 2,
         "sevenSignsIds": 5,
-        "fishingRodIds": 7,
+        "fishingRodIds": 0,
         "spScrollIds": 3
       },
       "localIdsNotInFull": []
@@ -2253,17 +2211,17 @@
           ]
         },
         "localExplicit": {
-          "true": 3925,
-          "false": 682,
-          "missingInDataItems": 1681,
+          "true": 3959,
+          "false": 683,
+          "missingInDataItems": 1688,
           "grandBossMissing": 3,
-          "fullMissing": 1684
+          "fullMissing": 1691
         },
         "deviations": {
-          "agree": 4385,
+          "agree": 4420,
           "falseToCanonicalTrue": 200,
           "trueToCanonicalFalse": 22,
-          "missingDefaultFalse": 1684,
+          "missingDefaultFalse": 1691,
           "missingDefaultMismatch": 0
         },
         "falseToCanonicalTrueByKind": {
@@ -2499,7 +2457,7 @@
         ]
       },
       "numeric": {
-        "comparedUniqueLocalIds": 6288,
+        "comparedUniqueLocalIds": 6330,
         "priceDeviations": {
           "count": 11,
           "ids": [
@@ -2585,7 +2543,7 @@
           ]
         },
         "weightDeviations": {
-          "count": 18,
+          "count": 11,
           "ids": [
             990,
             991,
@@ -2597,14 +2555,7 @@
             997,
             998,
             999,
-            1000,
-            3031,
-            6316,
-            7554,
-            7555,
-            7556,
-            7557,
-            7558
+            1000
           ],
           "entries": [
             {
@@ -2672,53 +2623,11 @@
               "local": 0,
               "canonical": 60,
               "public": 60
-            },
-            {
-              "id": 3031,
-              "local": 5,
-              "canonical": 10,
-              "public": 5
-            },
-            {
-              "id": 6316,
-              "local": 10,
-              "canonical": 30,
-              "public": 10
-            },
-            {
-              "id": 7554,
-              "local": 30,
-              "canonical": 0,
-              "public": 0
-            },
-            {
-              "id": 7555,
-              "local": 30,
-              "canonical": 0,
-              "public": 0
-            },
-            {
-              "id": 7556,
-              "local": 30,
-              "canonical": 0,
-              "public": 0
-            },
-            {
-              "id": 7557,
-              "local": 30,
-              "canonical": 0,
-              "public": 0
-            },
-            {
-              "id": 7558,
-              "local": 30,
-              "canonical": 0,
-              "public": 0
             }
           ]
         },
-        "localVsPublicPriceDiffCount": 585,
-        "localVsPublicWeightDiffCount": 30,
+        "localVsPublicPriceDiffCount": 586,
+        "localVsPublicWeightDiffCount": 27,
         "publicPriceDivergenceCount": 1146,
         "publicPriceZeroCount": 775,
         "publicWeightDivergences": [
@@ -4588,16 +4497,8 @@
             6534,
             7560
           ],
-          "missingLocal": [
-            6529,
-            6530,
-            6531,
-            6532,
-            6533,
-            6534,
-            7560
-          ],
-          "missingLocalCount": 7,
+          "missingLocal": [],
+          "missingLocalCount": 0,
           "missingFullC4Count": 0
         },
         "spScrolls": {

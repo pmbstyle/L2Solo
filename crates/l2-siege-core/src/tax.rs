@@ -270,6 +270,58 @@ pub fn residence_reporter_split(
     }
 }
 
+/// C4 residence tax-complement and parent tribute rate per castle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CastleTaxSchedule {
+    pub castle_id: u32,
+    pub sysget_rate: i64,
+    pub parent_castle_id: u32,
+    pub tribute_rate: i64,
+}
+
+/// Canonical C4 (7 castles) tax-complement and Aden tribute schedule.
+/// Matches `shop.castle_tax` (`residence-tax-complement-audit`).
+pub const C4_CASTLE_TAX_SCHEDULES: &[CastleTaxSchedule] = &[
+    CastleTaxSchedule { castle_id: 1, sysget_rate: 40, parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 25 },
+    CastleTaxSchedule { castle_id: 2, sysget_rate: 40, parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 25 },
+    CastleTaxSchedule { castle_id: 3, sysget_rate: 75, parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 50 },
+    CastleTaxSchedule { castle_id: 4, sysget_rate: 40, parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 25 },
+    CastleTaxSchedule { castle_id: 5, sysget_rate: 40, parent_castle_id: 0, tribute_rate: 0 },
+    CastleTaxSchedule { castle_id: 6, sysget_rate: 0,  parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 25 },
+    CastleTaxSchedule { castle_id: 7, sysget_rate: 40, parent_castle_id: ADEN_CASTLE_ID, tribute_rate: 25 },
+];
+
+/// Returns the C4 tax-complement/tribute schedule for `castle_id` (1..=7).
+#[inline]
+pub fn castle_tax_schedule(castle_id: u32) -> Option<CastleTaxSchedule> {
+    C4_CASTLE_TAX_SCHEDULES
+        .iter()
+        .copied()
+        .find(|s| s.castle_id == castle_id)
+}
+
+/// Computes the C4 residence tax reporter split for `castle_id` using its
+/// `sysget_rate` complement and parent Aden tribute (only when `parent_owned`).
+#[inline]
+pub fn compute_castle_tax_report(
+    castle_id: u32,
+    n_tax: i64,
+    parent_owned: bool,
+) -> Option<ResidenceReporterSplit> {
+    let sched = castle_tax_schedule(castle_id)?;
+    let parent_id = if parent_owned {
+        i64::from(sched.parent_castle_id)
+    } else {
+        0
+    };
+    Some(residence_reporter_split(
+        n_tax,
+        sched.sysget_rate,
+        parent_id,
+        sched.tribute_rate,
+    ))
+}
+
 /// `castle_tax_income` bucket minute (`Math.floor(now / 60000)`).
 #[inline]
 pub fn tax_income_minute(now_ms: i64) -> i64 {
@@ -499,5 +551,28 @@ mod tests {
         assert_eq!(tax_income_minute(59_999), 0);
         assert_eq!(tax_income_minute(60_000), 1);
         assert_eq!(tax_income_minute(60_001), 1);
+    }
+
+    #[test]
+    fn castle_tax_report_covers_all_seven_c4_castles_and_unowned_parent() {
+        assert_eq!(C4_CASTLE_TAX_SCHEDULES.len(), 7);
+        assert!(castle_tax_schedule(8).is_none());
+        let giran_owned = compute_castle_tax_report(3, 1000, true).unwrap();
+        assert_eq!((giran_owned.gross, giran_owned.parent_tribute, giran_owned.child_temporary_income, giran_owned.reported_to_parent), (250, 125, 125, true));
+        let giran_unowned = compute_castle_tax_report(3, 1000, false).unwrap();
+        assert_eq!((giran_unowned.gross, giran_unowned.parent_tribute, giran_unowned.child_temporary_income, giran_unowned.reported_to_parent), (250, 0, 250, false));
+        let gludio_owned = compute_castle_tax_report(1, 1000, true).unwrap();
+        assert_eq!((gludio_owned.gross, gludio_owned.parent_tribute, gludio_owned.child_temporary_income), (600, 150, 450));
+        let dion = compute_castle_tax_report(2, 1000, true).unwrap();
+        assert_eq!((dion.gross, dion.parent_tribute, dion.child_temporary_income), (600, 150, 450));
+        let oren = compute_castle_tax_report(4, 1000, true).unwrap();
+        assert_eq!((oren.gross, oren.parent_tribute, oren.child_temporary_income), (600, 150, 450));
+        let aden = compute_castle_tax_report(5, 1000, true).unwrap();
+        assert_eq!((aden.gross, aden.parent_tribute, aden.child_temporary_income, aden.reported_to_parent), (600, 0, 600, false));
+        let innadril = compute_castle_tax_report(6, 900, true).unwrap();
+        assert_eq!((innadril.gross, innadril.parent_tribute, innadril.child_temporary_income), (900, 225, 675));
+        let goddard = compute_castle_tax_report(7, 1000, true).unwrap();
+        assert_eq!((goddard.gross, goddard.parent_tribute, goddard.child_temporary_income), (600, 150, 450));
+        assert_eq!(compute_castle_tax_report(8, 1000, true), None);
     }
 }

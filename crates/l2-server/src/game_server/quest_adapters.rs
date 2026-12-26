@@ -1294,7 +1294,8 @@ impl MidQuestHandler {
                         fed: 100,
                         dead: false,
                         lost_exp: 0,
-                        name: "Wolf".to_string(),
+                        name: String::new(),
+                        inventory: Vec::new(),
                     };
                     let max_load = actor_or_class_max_load(world_data, store, state, conn_id, char_id);
                     let takes: Vec<(i32, i64)> = self
@@ -3245,6 +3246,11 @@ impl QuestHandler for ThirdProfessionHandler {
                 let target_class = tctx.target_class_id;
                 if level < third_profession::MIN_LEVEL
                     || third_profession::by_third_class(target_class).is_none()
+                    || runtime
+                        .store
+                        .lock()
+                        .ok()
+                        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
                 {
                     return Some(None);
                 }

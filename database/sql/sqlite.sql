@@ -424,6 +424,30 @@ CREATE TABLE IF NOT EXISTS skills (
     PRIMARY KEY(characterId, selfId)
 );
 
+CREATE TABLE IF NOT EXISTS character_subclasses (
+    characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    classIndex INTEGER NOT NULL,
+    classId INTEGER NOT NULL,
+    level INTEGER NOT NULL,
+    exp INTEGER NOT NULL,
+    sp INTEGER NOT NULL,
+    hp REAL NOT NULL,
+    mp REAL NOT NULL,
+    cp REAL NOT NULL,
+    active INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(characterId, classIndex)
+);
+
+CREATE TABLE IF NOT EXISTS character_subclass_skills (
+    characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    classIndex INTEGER NOT NULL,
+    selfId INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    passive INTEGER NOT NULL,
+    level INTEGER NOT NULL,
+    PRIMARY KEY(characterId, classIndex, selfId)
+);
+
 CREATE TABLE IF NOT EXISTS shortcuts (
     id INTEGER NOT NULL,
     kind INTEGER NOT NULL,

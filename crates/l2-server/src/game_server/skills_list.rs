@@ -8,13 +8,234 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use l2_c4_protocol::game_responses::{encode_console_text, encode_skill_cool_time, ConsoleParam};
-use l2_c4_protocol::social_responses::encode_skills_list;
+use std::collections::BTreeMap;
+
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_console_text, encode_skill_cool_time, ConsoleParam,
+};
+use l2_c4_protocol::social_responses::{
+    encode_acquire_skill_info, encode_acquire_skill_list, encode_skills_list,
+};
+use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT};
 use l2_items_core::armor_sets::{active_set_indices, resolve_skill, ARMOR_SETS};
 
-use crate::persistence::ItemRecord;
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::{AcquireSkillError, ItemRecord, NewSkillSpec};
 
+use super::admin::{
+    broadcast_char_info_to_viewers, class_lineage, is_skill_trainer_npc, is_temple_priest,
+};
+use super::packets::build_items_list_sorted_packet;
+use super::progression::{
+    build_actor_user_info_with_effects, load_actor_record_for_refresh, send_full_status_update,
+    send_skills_and_shortcut_refresh,
+};
+use super::teleport::has_nearby_talk_npc;
 use super::*;
+
+pub(super) const SYSMSG_ITEM_MISSING_TO_LEARN_SKILL: i32 = 276;
+pub(super) const SYSMSG_LEARNED_SKILL_S1: i32 = 277;
+pub(super) const SYSMSG_NOT_ENOUGH_SP_TO_LEARN_SKILL: i32 = 278;
+
+const ACQUIRE_SKILL_TYPE_NORMAL: i32 = 0;
+const ACQUIRE_REQ_TYPE_SPELLBOOK: i32 = 4;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LearnableSkill {
+    pub(super) self_id: u32,
+    pub(super) name: String,
+    pub(super) passive: bool,
+    pub(super) next_level: i32,
+    pub(super) max_level: i32,
+    pub(super) sp_cost: i64,
+    pub(super) book_item_id: Option<u32>,
+}
+
+/// Computes the exact list of next-level normal skills learnable by `(class_id, char_level)`
+/// across the character's C4 class lineage, respecting `known_skills` and `c4-skill-books.json`.
+pub(super) fn learnable_skills_for_actor(
+    world_data: &LoadedWorldData,
+    class_id: i32,
+    char_level: i32,
+    known_skills: &HashMap<i32, (i32, bool)>,
+) -> Vec<LearnableSkill> {
+    // Map skill_id -> (name, BTreeMap<skill_level, (min_p_level, sp_cost)>)
+    let mut merged: BTreeMap<u32, (String, BTreeMap<i32, (i32, i64)>)> = BTreeMap::new();
+    for cid in class_lineage(class_id) {
+        let Ok(cid_u32) = u32::try_from(cid) else {
+            continue;
+        };
+        let Some(entries) = world_data.skill_trees.get(&cid_u32) else {
+            continue;
+        };
+        for entry in entries {
+            let slot = merged
+                .entry(entry.self_id)
+                .or_insert_with(|| (entry.name.clone(), BTreeMap::new()));
+            if slot.0.is_empty() && !entry.name.is_empty() {
+                slot.0 = entry.name.clone();
+            }
+            for lv in &entry.levels {
+                slot.1
+                    .entry(lv.level)
+                    .and_modify(|cur| {
+                        if lv.p_level < cur.0 {
+                            *cur = (lv.p_level, lv.sp.max(0));
+                        }
+                    })
+                    .or_insert((lv.p_level, lv.sp.max(0)));
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    for (self_id, (tree_name, levels)) in merged {
+        let Some(def) = world_data.skill_def(self_id) else {
+            continue;
+        };
+        let max_level = levels
+            .iter()
+            .filter(|(_, (p_level, _))| *p_level <= char_level)
+            .map(|(&lv, _)| lv)
+            .max()
+            .unwrap_or(0);
+        if max_level == 0 {
+            continue;
+        }
+        let known_lv = known_skills
+            .get(&(self_id as i32))
+            .map_or(0, |&(lv, _)| lv.max(0));
+        let next = levels.iter().find_map(|(&lv, &(p_level, sp_cost))| {
+            if lv > known_lv && p_level <= char_level && def.resolve_level(lv).is_some() {
+                Some((lv, sp_cost))
+            } else {
+                None
+            }
+        });
+        let Some((next_level, sp_cost)) = next else {
+            continue;
+        };
+        let book_item_id = if known_lv == 0 {
+            world_data.skill_books.get(&self_id).copied()
+        } else {
+            None
+        };
+        out.push(LearnableSkill {
+            self_id,
+            name: if tree_name.is_empty() {
+                def.name.clone()
+            } else {
+                tree_name
+            },
+            passive: def.passive,
+            next_level,
+            max_level,
+            sp_cost,
+            book_item_id,
+        });
+    }
+    out
+}
+
+fn nearby_trainer_npc(state: &WorldState, conn_id: u64) -> Option<(u32, u32)> {
+    let (npc_obj_id, npc_self_id) = has_nearby_talk_npc(state, conn_id)?;
+    let npc = state.npc_world.npcs.get(&npc_obj_id)?;
+    if is_temple_priest(npc_self_id)
+        || is_skill_trainer_npc(&npc.template.kind, &npc.template.title)
+    {
+        Some((npc_obj_id, npc_self_id))
+    } else {
+        None
+    }
+}
+
+fn is_actor_busy_for_skill_learn(state: &WorldState, conn_id: u64) -> bool {
+    let Some(s) = state.sessions.get(&conn_id) else {
+        return true;
+    };
+    let Some(actor) = s.actor.as_ref() else {
+        return true;
+    };
+    let now_ms = state.wall_clock.now_ms();
+    let Some(snap) = state.hot_world.get_entity(actor.char_id as u32) else {
+        return true;
+    };
+    let dead = (snap.flags & FLAG_ALIVE) == 0;
+    let in_combat = (snap.flags & FLAG_COMBAT) != 0;
+    dead || in_combat
+        || actor.private_store_type != 0
+        || s.private_store.is_some()
+        || s.combat.active_cast.is_some()
+        || s.combat.pending_hit.is_some()
+        || s.combat.swing_end_ms > now_ms
+        || s.active_merchant_trade.is_some()
+        || s.active_trade.is_some()
+        || s.active_enchant_item.is_some()
+}
+
+fn emit_acquire_skill_list(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    class_id: i32,
+    char_level: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let known = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| s.known_skills.clone())
+        .unwrap_or_default();
+    let learnable = learnable_skills_for_actor(world_data, class_id, char_level, &known);
+    let rows: Vec<(i32, i32, i32, i32, i32)> = learnable
+        .iter()
+        .map(|sk| {
+            let sp_i32 = i32::try_from(sk.sp_cost.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+            (
+                sk.self_id as i32,
+                sk.next_level,
+                sk.max_level,
+                sp_i32,
+                i32::from(sk.book_item_id.is_some()),
+            )
+        })
+        .collect();
+    let pkt = encode_acquire_skill_list(ACQUIRE_SKILL_TYPE_NORMAL, &rows);
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+/// Handles `bypass -h skill-learn`: verifies a nearby trainer NPC and sends `AquireSkillList` (`0x8a`).
+pub(super) fn handle_bypass_skill_learn(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((npc_obj_id, _)) = nearby_trainer_npc(state, conn_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if is_actor_busy_for_skill_learn(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((class_id, char_level)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.class_id, a.level))
+    }) else {
+        return;
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.active_skill_trainer = Some(npc_obj_id);
+    }
+    emit_acquire_skill_list(&runtime.world_data, state, conn_id, class_id, char_level, outbound);
+}
 
 fn push_skill_id(ids: &mut Vec<i32>, skill_id: i32) {
     if skill_id != 0 && resolve_skill(skill_id).is_some() && !ids.contains(&skill_id) {
@@ -331,9 +552,8 @@ impl GameRuntime {
         send_skill_cool_time(state, conn_id, outbound);
     }
 
-    /// Handles `RequestAcquireSkill` (`0x6c`) with canonical C4 class-tree,
-    /// player-level, sequential-rank, SP, and level-1 spellbook validation.
-    pub(super) fn on_acquire_skill(
+    /// Handles `RequestAcquireSkillInfo` (`0x6b`): sends `AquireSkillInfo` (`0x8b`).
+    pub(super) fn on_request_acquire_skill_info(
         &self,
         state: &mut WorldState,
         conn_id: u64,
@@ -342,158 +562,227 @@ impl GameRuntime {
         skill_type: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        const SYSMSG_NOT_ENOUGH_ITEMS: i32 = 276;
-        const SYSMSG_LEARNED_SKILL: i32 = 277;
-        const SYSMSG_NOT_ENOUGH_SP: i32 = 278;
-        const SYSMSG_S1_S2: i32 = 614;
-
-        let Some((char_id, dead, busy)) = state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| {
-                let actor = s.actor.as_ref()?;
-                let cid = actor.char_id;
-                let dead = u32::try_from(cid)
-                    .ok()
-                    .and_then(|eid| state.hot_world.get_entity(eid))
-                    .is_none_or(|snap| (snap.flags & FLAG_ALIVE) == 0);
-                let busy = actor.private_store_type != 0
-                    || s.private_store.is_some()
-                    || s.active_trade.is_some()
-                    || s.active_merchant_trade.is_some()
-                    || s.active_enchant_item.is_some();
-                Some((cid, dead, busy))
+        let Some((class_id, char_level, active_trainer, known)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let a = s.actor.as_ref()?;
+                Some((a.class_id, a.level, s.active_skill_trainer, s.known_skills.clone()))
             })
         else {
             return;
         };
-        if dead || busy {
+        if skill_type != ACQUIRE_SKILL_TYPE_NORMAL
+            || skill_id <= 0
+            || level <= 0
+            || is_actor_busy_for_skill_learn(state, conn_id)
+            || active_trainer.is_none()
+            || nearby_trainer_npc(state, conn_id).map(|(oid, _)| oid) != active_trainer
+        {
+            let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
             let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        let learnable = learnable_skills_for_actor(&self.world_data, class_id, char_level, &known);
+        let Some(entry) = learnable
+            .iter()
+            .find(|sk| sk.self_id as i32 == skill_id && sk.next_level == level)
+        else {
+            let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let sp_i32 = i32::try_from(entry.sp_cost.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+        let reqs: Vec<(i32, i32, i32, i32)> = entry
+            .book_item_id
+            .map(|bid| vec![(ACQUIRE_REQ_TYPE_SPELLBOOK, bid as i32, 1, 0)])
+            .unwrap_or_default();
+        let pkt = encode_acquire_skill_info(skill_id, level, sp_i32, ACQUIRE_SKILL_TYPE_NORMAL, &reqs);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
 
-        let reject = |sessions: &mut HashMap<u64, ConnSession>, out: &mut Vec<OutboundCmd>, msg_id: i32, text: Option<&str>| {
-            let pkt = match text {
-                Some(t) => encode_console_text(msg_id, &[ConsoleParam::Text(t)]),
-                None => encode_console_text(msg_id, &[]),
-            };
-            queue_send(sessions, conn_id, &pkt, out);
+    /// Handles `RequestAcquireSkill` (`0x6c`): atomically validates eligibility, deducts SP,
+    /// consumes any required spellbook, persists the skill, refreshes stats/packets/trainer list.
+    pub(super) fn on_request_acquire_skill(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        skill_id: i32,
+        level: i32,
+        skill_type: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, class_id, char_level, active_trainer, known)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let a = s.actor.as_ref()?;
+                Some((
+                    a.char_id,
+                    a.class_id,
+                    a.level,
+                    s.active_skill_trainer,
+                    s.known_skills.clone(),
+                ))
+            })
+        else {
+            return;
         };
-
-        if skill_id <= 0 || level < 1 || skill_type != 0 {
-            reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("Cannot acquire this skill."));
+        if skill_type != ACQUIRE_SKILL_TYPE_NORMAL
+            || skill_id <= 0
+            || level <= 0
+            || is_actor_busy_for_skill_learn(state, conn_id)
+            || active_trainer.is_none()
+            || nearby_trainer_npc(state, conn_id).map(|(oid, _)| oid) != active_trainer
+        {
+            let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let Ok(skill_u32) = u32::try_from(skill_id) else {
+        let learnable = learnable_skills_for_actor(&self.world_data, class_id, char_level, &known);
+        let Some(entry) = learnable
+            .iter()
+            .find(|sk| sk.self_id as i32 == skill_id && sk.next_level == level)
+            .cloned()
+        else {
+            let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let (class_id, char_level, char_sp, current_level) = {
-            let Ok(store) = self.store.lock() else {
+        let spec = NewSkillSpec {
+            self_id: entry.self_id,
+            name: entry.name.clone(),
+            passive: entry.passive,
+            level: entry.next_level,
+        };
+        let (outcome, all_skills, after_items) = {
+            let Ok(mut st) = self.store.lock() else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let Some(ch) = store.character_by_id(char_id) else {
-                return;
-            };
-            let Ok(cid) = u32::try_from(ch.class_id) else {
-                return;
-            };
-            let cur = store
-                .skills_for_character(char_id)
-                .into_iter()
-                .find(|&(id, _, _)| id == skill_id)
-                .map(|(_, lv, _)| lv)
-                .unwrap_or(0);
-            (cid, ch.level, ch.sp, cur)
-        };
-        let Some((tree_entry, tree_lv)) = self.world_data.skill_tree_level(class_id, skill_u32, level) else {
-            reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("This skill is not available for your class."));
-            return;
-        };
-        if char_level < tree_lv.p_level {
-            reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("Your level is too low to learn this skill."));
-            return;
-        }
-        if current_level.checked_add(1) != Some(level) {
-            reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("You cannot learn that skill level yet."));
-            return;
-        }
-        let sp_cost = i64::from(tree_lv.sp);
-        if char_sp < sp_cost {
-            reject(&mut state.sessions, outbound, SYSMSG_NOT_ENOUGH_SP, None);
-            return;
-        }
-        // In Chronicle 4, spellbooks are consumed when acquiring level 1 of a spellbook skill.
-        let book_item_id: Option<u32> = if level == 1 {
-            self.world_data
-                .skill_book_for(skill_u32)
-                .and_then(|id| u32::try_from(id).ok())
-        } else {
-            None
-        };
-        let def = self.world_data.skill_defs.get(&skill_u32);
-        let is_passive = def.is_some_and(|d| d.passive);
-        let skill_name = def
-            .map(|d| d.name.clone())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| tree_entry.name.clone());
-        let spec = crate::persistence::NewSkillSpec {
-            self_id: skill_u32,
-            name: skill_name,
-            passive: is_passive,
-            level,
-        };
-        let res = match self.store.lock() {
-            Ok(mut store) => store.acquire_skill_atomic(char_id, &spec, sp_cost, book_item_id),
-            Err(_) => {
-                reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("Storage unavailable."));
-                return;
+            match st.acquire_skill_atomic(char_id, entry.sp_cost, entry.book_item_id, &spec) {
+                Ok(out) => {
+                    let skills = st.skills_for_character(char_id);
+                    let items = if out.consumed_book {
+                        st.character_by_id(char_id).map(|c| c.items)
+                    } else {
+                        None
+                    };
+                    (out, skills, items)
+                }
+                Err(AcquireSkillError::InsufficientSp) => {
+                    let msg = encode_console_text(SYSMSG_NOT_ENOUGH_SP_TO_LEARN_SKILL, &[]);
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                Err(AcquireSkillError::MissingItem | AcquireSkillError::UnexpectedLevel { .. }) => {
+                    let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                Err(_) => {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
             }
         };
-        match res {
-            Ok(_new_sp) => {
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.known_skills.clear();
+            for &(sid, lv, passive) in &all_skills {
+                session.known_skills.insert(sid, (lv, passive));
+            }
+        }
+        let learned_msg = encode_console_text(
+            SYSMSG_LEARNED_SKILL_S1,
+            &[ConsoleParam::Skill {
+                id: entry.self_id as i32,
+                level: entry.next_level,
+            }],
+        );
+        queue_send(&mut state.sessions, conn_id, &learned_msg, outbound);
+        if outcome.consumed_book
+            && let Some(ref items) = after_items
+        {
+            let items_pkt = build_items_list_sorted_packet(false, items);
+            queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
+        }
+        if let Ok(st) = self.store.lock() {
+            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &all_skills, outbound);
+        }
+
+        // Recompute effective stats without full-healing HP/MP/CP (learning skills must not heal).
+        if let Some(mut ch) = load_actor_record_for_refresh(&self.store, state, conn_id, char_id) {
+            ch.sp = outcome.new_sp;
+            let now_ms = state.wall_clock.now_ms();
+            if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+                ch.hp = f64::from(snap.hp);
+                ch.mp = f64::from(snap.mp);
+                ch.cp = f64::from(snap.cp);
+            }
+            if let Some((user_info_pkt, view, max_hp, max_mp, max_cp)) =
+                build_actor_user_info_with_effects(state, conn_id, &self.world_data, &ch, now_ms)
+            {
+                let cur_hp = ch.hp.clamp(0.0, max_hp);
+                let cur_mp = ch.mp.clamp(0.0, max_mp);
+                let cur_cp = ch.cp.clamp(0.0, max_cp);
+                let _ = state.hot_world.set_vitals(
+                    char_id as u32,
+                    cur_hp as f32,
+                    max_hp as f32,
+                    cur_mp as f32,
+                    max_mp as f32,
+                    cur_cp as f32,
+                    max_cp as f32,
+                );
+                let _ = state.hot_world.set_regen(
+                    char_id as u32,
+                    view.hp_regen_per_s as f32,
+                    view.mp_regen_per_s as f32,
+                    view.cp_regen_per_s as f32,
+                );
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
-                    session.known_skills.insert(skill_id, (level, is_passive));
+                    session.actor = Some(view.clone());
                 }
-                if let Some((ch, _)) = super::items::refresh_actor_equipment_and_stats(
+                ch.hp = cur_hp;
+                ch.mp = cur_mp;
+                ch.cp = cur_cp;
+                super::sync_etc_status_flags(
                     &self.world_data,
-                    &self.store,
                     state,
                     conn_id,
-                    true,
-                    false,
-                    book_item_id.is_some(),
+                    &ch,
+                    view.weight_penalty,
                     outbound,
-                ) {
-                    let learned = self
-                        .store
-                        .lock()
-                        .map(|st| st.skills_for_character(char_id))
-                        .unwrap_or_default();
-                    let armor_set_ids = armor_set_skill_ids_for_items(&ch.items);
-                    let sl_pkt = build_skills_list_packet(&learned, &armor_set_ids);
-                    queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
-                }
-                let msg = encode_console_text(
-                    SYSMSG_LEARNED_SKILL,
-                    &[ConsoleParam::Skill { id: skill_id, level }],
                 );
-                queue_send(&mut state.sessions, conn_id, &msg, outbound);
-            }
-            Err(crate::persistence::AcquireSkillError::MissingBook) => {
-                reject(&mut state.sessions, outbound, SYSMSG_NOT_ENOUGH_ITEMS, None);
-            }
-            Err(crate::persistence::AcquireSkillError::InsufficientSp) => {
-                reject(&mut state.sessions, outbound, SYSMSG_NOT_ENOUGH_SP, None);
-            }
-            Err(crate::persistence::AcquireSkillError::UnexpectedLevel { .. }) => {
-                reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("You cannot learn that skill level yet."));
-            }
-            Err(crate::persistence::AcquireSkillError::Other(_)) => {
-                reject(&mut state.sessions, outbound, SYSMSG_S1_S2, Some("Failed to learn skill."));
+                super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
+                queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+                send_full_status_update(
+                    state, conn_id, &ch, &view, cur_hp, max_hp, cur_mp, max_mp, cur_cp, max_cp,
+                    false, outbound,
+                );
+                if entry.passive {
+                    broadcast_char_info_to_viewers(state, conn_id, outbound);
+                }
             }
         }
+        emit_acquire_skill_list(&self.world_data, state, conn_id, class_id, char_level, outbound);
     }
 }
 
@@ -804,9 +1093,58 @@ mod tests {
 
         let mut state = make_state(&world_data);
         let conn_id = 77;
+        let trainer_id = 900_070u32;
+        let trainer_tmpl = Arc::clone(world_data.npc_templates.get(&7070).expect("npc 7070"));
+        state.npc_world.npcs.insert(
+            trainer_id,
+            super::super::npc_world::NpcInstance {
+                id: trainer_id,
+                template: Arc::clone(&trainer_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: trainer_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+
         let mut session = ConnSession::new([0u8; 8]);
         session.phase = ConnPhase::InWorld;
         session.actor = Some(view);
+        session.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+            self_id: trainer_tmpl.self_id,
+            object_id: trainer_id,
+            name: trainer_tmpl.name.clone(),
+            title: trainer_tmpl.title.clone(),
+        });
+        session.active_skill_trainer = Some(trainer_id);
         state.sessions.insert(conn_id, session);
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id: ch.id as u32,
@@ -841,7 +1179,7 @@ mod tests {
 
         let assert_blocked = |rt: &GameRuntime, st: &mut WorldState, label: &str| {
             let mut out = Vec::new();
-            rt.on_acquire_skill(st, conn_id, 1011, 1, 0, &mut out);
+            rt.on_request_acquire_skill(st, conn_id, 1011, 1, 0, &mut out);
             let guard = rt.store.lock().unwrap();
             let rec = guard.character_by_id(ch.id).unwrap();
             assert_eq!(rec.sp, 500, "{label}: SP mutated");
@@ -899,7 +1237,7 @@ mod tests {
 
         // Positive control: alive & idle Cleric (15) learns Heal (1011) lv 1 from ancestor Mystic (10).
         let mut out = Vec::new();
-        runtime.on_acquire_skill(&mut state, conn_id, 1011, 1, 0, &mut out);
+        runtime.on_request_acquire_skill(&mut state, conn_id, 1011, 1, 0, &mut out);
         let guard = store.lock().unwrap();
         let rec = guard.character_by_id(ch.id).unwrap();
         assert_eq!(rec.sp, 340);
@@ -907,5 +1245,85 @@ mod tests {
         assert_eq!(guard.skills_for_character(ch.id), vec![(1011, 1, false)]);
         drop(guard);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn learnable_skills_walk_lineage_and_gate_spellbooks_on_first_rank() {
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        world_data.skill_trees.insert(
+            0,
+            vec![crate::data_loader::SkillTreeEntry {
+                self_id: 3,
+                name: "Power Strike".to_string(),
+                levels: vec![crate::data_loader::SkillTreeLevel {
+                    level: 1,
+                    p_level: 5,
+                    sp: 50,
+                }],
+            }],
+        );
+        world_data.skill_trees.insert(
+            4,
+            vec![crate::data_loader::SkillTreeEntry {
+                self_id: 70,
+                name: "Drain Health".to_string(),
+                levels: vec![
+                    crate::data_loader::SkillTreeLevel {
+                        level: 1,
+                        p_level: 20,
+                        sp: 2300,
+                    },
+                    crate::data_loader::SkillTreeLevel {
+                        level: 2,
+                        p_level: 24,
+                        sp: 4000,
+                    },
+                ],
+            }],
+        );
+        world_data.skill_books.insert(70, 1097);
+        let mk_def = |self_id: u32, name: &str, levels: Vec<i32>| crate::data_loader::SkillDef {
+            self_id,
+            name: name.to_string(),
+            passive: false,
+            spell: false,
+            distance: 0,
+            hit_time: 0,
+            reuse: 0,
+            buff: 0,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            summon_activation_time_s: 0,
+            summon_activation_chance: 0,
+            summon_save_cubic_on_exit: false,
+            levels,
+            level_defs: Vec::new(),
+        };
+        world_data.skill_defs.insert(3, mk_def(3, "Power Strike", vec![1]));
+        world_data.skill_defs.insert(70, mk_def(70, "Drain Health", vec![1, 2]));
+
+        let mut known = HashMap::new();
+        let list = learnable_skills_for_actor(&world_data, 4, 24, &known);
+        assert_eq!(list.len(), 2);
+        let ps = list.iter().find(|s| s.self_id == 3).expect("lineage Power Strike");
+        assert_eq!((ps.next_level, ps.sp_cost, ps.book_item_id), (1, 50, None));
+        let dh = list.iter().find(|s| s.self_id == 70).expect("Drain Health lv1");
+        assert_eq!(
+            (dh.next_level, dh.max_level, dh.sp_cost, dh.book_item_id),
+            (1, 2, 2300, Some(1097))
+        );
+
+        known.insert(70, (1, false));
+        let list2 = learnable_skills_for_actor(&world_data, 4, 24, &known);
+        let dh2 = list2.iter().find(|s| s.self_id == 70).expect("Drain Health lv2");
+        assert_eq!(
+            (dh2.next_level, dh2.sp_cost, dh2.book_item_id),
+            (2, 4000, None),
+            "rank 2 must not require a spellbook"
+        );
     }
 }

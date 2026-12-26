@@ -196,6 +196,31 @@ pub fn decode_warehouse_lines(buf: &[u8]) -> Option<Vec<i32>> {
     Some(pairs)
 }
 
+/// Decodes C4 `RequestPackageSend` (0x9f): exact length `9 + count * 8`,
+/// returning `(target_char_id, flat_pairs)`.
+pub fn decode_package_send_request(buf: &[u8]) -> Option<(i32, Vec<i32>)> {
+    if buf.len() < 9 {
+        return None;
+    }
+    let mut r = PacketReader::new_from_offset(buf, 1);
+    let target_char_id = r.read_d().ok()?;
+    let count_raw = r.read_d().ok()?;
+    if count_raw < 0 || (count_raw as usize) > MAX_WAREHOUSE_LINES {
+        return None;
+    }
+    let count = count_raw as usize;
+    let expected = count.checked_mul(8)?.checked_add(9)?;
+    if buf.len() != expected {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(count * 2);
+    for _ in 0..count {
+        pairs.push(r.read_d().ok()?);
+        pairs.push(r.read_d().ok()?);
+    }
+    Some((target_char_id, pairs))
+}
+
 /// Decodes `RequestPrivateStoreBuy` (0x79) rows starting at offset 9:
 /// `count` rows of `(object_id: i32, amount: i32, price: i32)` -> flat `Vec<i32>` of length `count * 3`.
 pub fn decode_private_store_buy_rows(buf: &[u8], count: usize) -> Result<Vec<i32>, RequestDecodeError> {
@@ -385,6 +410,9 @@ pub fn decode_pledge_crest(buf: &[u8]) -> Result<(i32, i32), RequestDecodeError>
     Ok((crest_id, clan_id))
 }
 
+/// C4 `RequestSetPledgeCrest` (`0x53`) maximum payload size in bytes (matches `MAX_CLAN_CREST_BYTES`).
+pub const MAX_SET_PLEDGE_CREST_BYTES: usize = 3072;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetPledgeCrestOutcome {
     TruncatedHeader,
@@ -522,6 +550,10 @@ pub enum GameRequest {
     Appeared,
     WarehouseDeposit { pairs_flat: Option<Vec<i32>> },
     WarehouseWithdraw { pairs_flat: Option<Vec<i32>> },
+    /// C4 client opcode `0x9e` (`RequestPackageSendableItemList`).
+    RequestPackageSendableItemList { object_id: i32 },
+    /// C4 client opcode `0x9f` (`RequestPackageSend`).
+    RequestPackageSend { parsed: Option<(i32, Vec<i32>)> },
     AddShortcut { kind: i32, slot: i32, id: i32, unknown: i32 },
     RemoveShortcut { slot: i32 },
     StopMove { loc_x: i32, loc_y: i32, loc_z: i32, head: i32 },
@@ -541,6 +573,28 @@ pub enum GameRequest {
     ShowBoard,
     EnchantItem { object_id: i32 },
     TrashItem { id: i32, count: i32 },
+    /// C4 `0x5c` boarding request (17B: opcode + `vehicle_id, loc_x, loc_y, loc_z`).
+    GetOnVehicle { vehicle_id: i32, loc_x: i32, loc_y: i32, loc_z: i32 },
+    /// C4 `0x5c` in-vehicle movement request (29B: opcode + `vehicle_id, dst_x..z, orig_x..z`).
+    MoveToLocationInVehicle {
+        vehicle_id: i32,
+        dst_x: i32,
+        dst_y: i32,
+        dst_z: i32,
+        orig_x: i32,
+        orig_y: i32,
+        orig_z: i32,
+    },
+    /// C4 `0x5d` disembark request (17B: opcode + `vehicle_id, loc_x, loc_y, loc_z`).
+    GetOffVehicle { vehicle_id: i32, loc_x: i32, loc_y: i32, loc_z: i32 },
+    /// C4 `0x5d` stop-in-vehicle request (21B: opcode + `vehicle_id, loc_x, loc_y, loc_z, head`).
+    CannotMoveAnymoreInVehicle {
+        vehicle_id: i32,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+    },
     FriendInvite { name: String },
     AnswerFriendInvite { response: i32 },
     FriendList,
@@ -549,7 +603,8 @@ pub enum GameRequest {
     QuestAbort { quest_id: i32 },
     RequestPledgeInfo { clan_id: i32 },
     RequestPledgeCrest { crest_id: i32, clan_id: i32 },
-    AcquireSkill { skill_id: i32, level: i32, skill_type: i32 },
+    RequestAcquireSkillInfo { id: i32, level: i32, skill_type: i32 },
+    RequestAcquireSkill { id: i32, level: i32, skill_type: i32 },
     RestartPoint { location: i32 },
     CrystallizeItem { object_id: i32, count: i32 },
     PrivateStoreManageSell,
@@ -557,6 +612,9 @@ pub enum GameRequest {
     PrivateStoreQuitSell,
     PrivateStoreTitle { store_type: u8, title: String },
     PrivateStoreBuy { parsed: Option<(i32, Vec<i32>)> },
+    PetitionSubmit { content: String, kind: i32 },
+    PetitionCancel,
+    GmList,
     PetRename { name: String },
     PetUseItem { object_id: i32 },
     PetDepositItem { object_id: i32, amount: i32 },
@@ -638,6 +696,8 @@ impl GameRequest {
             Self::Appeared => "Appeared",
             Self::WarehouseDeposit { .. } => "WarehouseDeposit",
             Self::WarehouseWithdraw { .. } => "WarehouseWithdraw",
+            Self::RequestPackageSendableItemList { .. } => "RequestPackageSendableItemList",
+            Self::RequestPackageSend { .. } => "RequestPackageSend",
             Self::AddShortcut { .. } => "AddShortcut",
             Self::RemoveShortcut { .. } => "RemoveShortcut",
             Self::StopMove { .. } => "StopMove",
@@ -657,6 +717,10 @@ impl GameRequest {
             Self::ShowBoard => "ShowBoard",
             Self::EnchantItem { .. } => "EnchantItem",
             Self::TrashItem { .. } => "TrashItem",
+            Self::GetOnVehicle { .. } => "GetOnVehicle",
+            Self::MoveToLocationInVehicle { .. } => "MoveToLocationInVehicle",
+            Self::GetOffVehicle { .. } => "GetOffVehicle",
+            Self::CannotMoveAnymoreInVehicle { .. } => "CannotMoveAnymoreInVehicle",
             Self::FriendInvite { .. } => "FriendInvite",
             Self::AnswerFriendInvite { .. } => "AnswerFriendInvite",
             Self::FriendList => "FriendList",
@@ -665,7 +729,8 @@ impl GameRequest {
             Self::QuestAbort { .. } => "QuestAbort",
             Self::RequestPledgeInfo { .. } => "RequestPledgeInfo",
             Self::RequestPledgeCrest { .. } => "RequestPledgeCrest",
-            Self::AcquireSkill { .. } => "AcquireSkill",
+            Self::RequestAcquireSkillInfo { .. } => "RequestAcquireSkillInfo",
+            Self::RequestAcquireSkill { .. } => "RequestAcquireSkill",
             Self::RestartPoint { .. } => "RestartPoint",
             Self::CrystallizeItem { .. } => "CrystallizeItem",
             Self::PrivateStoreManageSell => "PrivateStoreManageSell",
@@ -673,6 +738,9 @@ impl GameRequest {
             Self::PrivateStoreQuitSell => "PrivateStoreQuitSell",
             Self::PrivateStoreTitle { .. } => "PrivateStoreTitle",
             Self::PrivateStoreBuy { .. } => "PrivateStoreBuy",
+            Self::PetitionSubmit { .. } => "PetitionSubmit",
+            Self::PetitionCancel => "PetitionCancel",
+            Self::GmList => "GmList",
             Self::PetRename { .. } => "PetRename",
             Self::PetUseItem { .. } => "PetUseItem",
             Self::PetDepositItem { .. } => "PetDepositItem",
@@ -867,7 +935,10 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0x4f => Ok(GameRequest::ClanWarWithdraw {
             name: decode_clan_war_name(buf)?,
         }),
-        0x53 => Ok(GameRequest::RequestSetPledgeCrest(decode_set_pledge_crest(buf, 256))),
+        0x53 => Ok(GameRequest::RequestSetPledgeCrest(decode_set_pledge_crest(
+            buf,
+            MAX_SET_PLEDGE_CREST_BYTES,
+        ))),
         0x55 => Ok(GameRequest::RequestGiveNickName {
             name: r.read_s()?,
             title: r.read_s()?,
@@ -878,6 +949,48 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             id: r.read_d()?,
             count: r.read_d()?,
         }),
+        0x5c => {
+            if buf.len() >= 29 {
+                Ok(GameRequest::MoveToLocationInVehicle {
+                    vehicle_id: r.read_d()?,
+                    dst_x: r.read_d()?,
+                    dst_y: r.read_d()?,
+                    dst_z: r.read_d()?,
+                    orig_x: r.read_d()?,
+                    orig_y: r.read_d()?,
+                    orig_z: r.read_d()?,
+                })
+            } else {
+                Ok(GameRequest::GetOnVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                })
+            }
+        }
+        0x5d => {
+            // C4 GameServer wire (unpadded or `PacketWriter::finish(false)`):
+            // GetOffVehicle=17B raw / 20B finish(false);
+            // CannotMoveAnymoreInVehicle=21B raw / 24B finish(false) / 32B finish(true).
+            // Never pass `finish(true)` for GetOffVehicle (24B collides with 4-byte-padded stop).
+            if buf.len() >= 21 {
+                Ok(GameRequest::CannotMoveAnymoreInVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                    head: r.read_d()?,
+                })
+            } else {
+                Ok(GameRequest::GetOffVehicle {
+                    vehicle_id: r.read_d()?,
+                    loc_x: r.read_d()?,
+                    loc_y: r.read_d()?,
+                    loc_z: r.read_d()?,
+                })
+            }
+        }
         0x5e => Ok(GameRequest::FriendInvite { name: r.read_s()? }),
         0x5f => Ok(GameRequest::AnswerFriendInvite { response: r.read_d()? }),
         0x60 => Ok(GameRequest::FriendList),
@@ -889,8 +1002,13 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             let (crest_id, clan_id) = decode_pledge_crest(buf)?;
             Ok(GameRequest::RequestPledgeCrest { crest_id, clan_id })
         }
-        0x6c => Ok(GameRequest::AcquireSkill {
-            skill_id: r.read_d()?,
+        0x6b => Ok(GameRequest::RequestAcquireSkillInfo {
+            id: r.read_d()?,
+            level: r.read_d()?,
+            skill_type: r.read_d()?,
+        }),
+        0x6c => Ok(GameRequest::RequestAcquireSkill {
+            id: r.read_d()?,
             level: r.read_d()?,
             skill_type: r.read_d()?,
         }),
@@ -937,6 +1055,12 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             };
             Ok(GameRequest::PrivateStoreBuy { parsed })
         }
+        0x7f => Ok(GameRequest::PetitionSubmit {
+            content: r.read_s()?,
+            kind: r.read_d()?,
+        }),
+        0x80 => Ok(GameRequest::PetitionCancel),
+        0x81 => Ok(GameRequest::GmList),
         0x89 => Ok(GameRequest::PetRename { name: r.read_s()? }),
         0x8a => Ok(GameRequest::PetUseItem { object_id: r.read_d()? }),
         0x8b => Ok(GameRequest::PetDepositItem {
@@ -983,6 +1107,12 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             Ok(GameRequest::PrivateStoreSell { parsed })
         }
         0x9d => Ok(GameRequest::RequestSkillCoolTime),
+        0x9e => Ok(GameRequest::RequestPackageSendableItemList {
+            object_id: r.read_d()?,
+        }),
+        0x9f => Ok(GameRequest::RequestPackageSend {
+            parsed: decode_package_send_request(buf),
+        }),
         0xa0 => Ok(GameRequest::RequestBlock {
             action: decode_block_request(buf)?,
         }),
@@ -1144,19 +1274,36 @@ mod tests {
         pp.extend_from_slice(&0x1ffi32.to_le_bytes());
         assert_eq!(decode_pledge_power(&pp).unwrap(), Some((55, 3, 0x1ff)));
 
-        // SetPledgeCrest outcomes
-        assert_eq!(decode_set_pledge_crest(&[0x53, 0, 0], 256), SetPledgeCrestOutcome::TruncatedHeader);
+        // SetPledgeCrest outcomes (C4 accepts up to 3072 bytes for BMP/DXT1 DDS crests).
+        assert_eq!(
+            decode_set_pledge_crest(&[0x53, 0, 0], MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::TruncatedHeader
+        );
         let mut bad_sz = vec![0x53u8];
-        bad_sz.extend_from_slice(&500i32.to_le_bytes());
-        assert_eq!(decode_set_pledge_crest(&bad_sz, 256), SetPledgeCrestOutcome::InvalidSize(500));
+        bad_sz.extend_from_slice(&(MAX_SET_PLEDGE_CREST_BYTES as i32 + 1).to_le_bytes());
+        assert_eq!(
+            decode_set_pledge_crest(&bad_sz, MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::InvalidSize(MAX_SET_PLEDGE_CREST_BYTES as i32 + 1)
+        );
         let mut ok_crest = vec![0x53u8];
         ok_crest.extend_from_slice(&4i32.to_le_bytes());
         ok_crest.extend_from_slice(b"DDS ");
         assert_eq!(
-            decode_set_pledge_crest(&ok_crest, 256),
+            decode_set_pledge_crest(&ok_crest, MAX_SET_PLEDGE_CREST_BYTES),
             SetPledgeCrestOutcome::Valid {
                 length: 4,
                 data: b"DDS ".to_vec()
+            }
+        );
+        let max_payload = vec![0x42u8; MAX_SET_PLEDGE_CREST_BYTES];
+        let mut max_crest = vec![0x53u8];
+        max_crest.extend_from_slice(&(MAX_SET_PLEDGE_CREST_BYTES as i32).to_le_bytes());
+        max_crest.extend_from_slice(&max_payload);
+        assert_eq!(
+            decode_set_pledge_crest(&max_crest, MAX_SET_PLEDGE_CREST_BYTES),
+            SetPledgeCrestOutcome::Valid {
+                length: MAX_SET_PLEDGE_CREST_BYTES as i32,
+                data: max_payload,
             }
         );
 
@@ -1196,6 +1343,34 @@ mod tests {
         assert_eq!(
             decode_game_request(&[0x31, 0, 0]).unwrap(),
             GameRequest::WarehouseDeposit { pairs_flat: None }
+        );
+
+        let mut f_list = vec![0x9eu8];
+        f_list.extend_from_slice(&77i32.to_le_bytes());
+        assert_eq!(
+            decode_game_request(&f_list).unwrap(),
+            GameRequest::RequestPackageSendableItemList { object_id: 77 }
+        );
+        let mut f_send = vec![0x9fu8];
+        f_send.extend_from_slice(&77i32.to_le_bytes());
+        f_send.extend_from_slice(&1i32.to_le_bytes());
+        f_send.extend_from_slice(&501i32.to_le_bytes());
+        f_send.extend_from_slice(&3i32.to_le_bytes());
+        assert_eq!(
+            decode_game_request(&f_send).unwrap(),
+            GameRequest::RequestPackageSend {
+                parsed: Some((77, vec![501, 3]))
+            }
+        );
+        let mut f_bad = f_send.clone();
+        f_bad.push(0);
+        assert_eq!(
+            decode_game_request(&f_bad).unwrap(),
+            GameRequest::RequestPackageSend { parsed: None }
+        );
+        assert_eq!(
+            decode_game_request(&[0x9f, 1, 0, 0, 0]).unwrap(),
+            GameRequest::RequestPackageSend { parsed: None }
         );
 
         // PrivateStoreListBuy (signed i16 enchant), PrivateStoreSell (2 skipped h), PrivateStoreBuy/ListSell.
@@ -1295,6 +1470,123 @@ mod tests {
                 amount: 9
             }
         );
+        let mut pet = PacketWriter::new(0x7f);
+        pet.write_s("Need help").write_d(3);
+        assert_eq!(
+            decode_game_request(&pet.finish(false)).unwrap(),
+            GameRequest::PetitionSubmit {
+                content: "Need help".to_string(),
+                kind: 3,
+            }
+        );
+        assert!(decode_game_request(&[0x7f, b'h', 0, 0, 0]).is_err(), "truncated PetitionSubmit");
+        assert_eq!(decode_game_request(&[0x80]).unwrap(), GameRequest::PetitionCancel);
+        assert_eq!(decode_game_request(&[0x81]).unwrap(), GameRequest::GmList);
+        // Vehicle requests (0x5c/0x5d): length-disjoint GetOn/MoveInVehicle and GetOff/StopInVehicle.
+        let mut get_on = PacketWriter::new(0x5c);
+        get_on.write_d(600_001).write_d(12).write_d(-34).write_d(5);
+        assert_eq!(
+            decode_game_request(&get_on.finish(false)).unwrap(),
+            GameRequest::GetOnVehicle {
+                vehicle_id: 600_001,
+                loc_x: 12,
+                loc_y: -34,
+                loc_z: 5,
+            }
+        );
+        let mut mv_veh = PacketWriter::new(0x5c);
+        mv_veh
+            .write_d(600_001)
+            .write_d(50)
+            .write_d(-60)
+            .write_d(0)
+            .write_d(10)
+            .write_d(-20)
+            .write_d(0);
+        assert_eq!(
+            decode_game_request(&mv_veh.finish(false)).unwrap(),
+            GameRequest::MoveToLocationInVehicle {
+                vehicle_id: 600_001,
+                dst_x: 50,
+                dst_y: -60,
+                dst_z: 0,
+                orig_x: 10,
+                orig_y: -20,
+                orig_z: 0,
+            }
+        );
+        let mut get_off = PacketWriter::new(0x5d);
+        get_off.write_d(600_001).write_d(-95_000).write_d(150_576).write_d(-3_610);
+        assert_eq!(
+            decode_game_request(&get_off.finish(false)).unwrap(),
+            GameRequest::GetOffVehicle {
+                vehicle_id: 600_001,
+                loc_x: -95_000,
+                loc_y: 150_576,
+                loc_z: -3_610,
+            }
+        );
+        let mut raw_get_off = vec![0x5du8];
+        raw_get_off.extend_from_slice(&600_001i32.to_le_bytes());
+        raw_get_off.extend_from_slice(&(-95_000i32).to_le_bytes());
+        raw_get_off.extend_from_slice(&150_576i32.to_le_bytes());
+        raw_get_off.extend_from_slice(&(-3_610i32).to_le_bytes());
+        assert_eq!(raw_get_off.len(), 17);
+        assert_eq!(
+            decode_game_request(&raw_get_off).unwrap(),
+            GameRequest::GetOffVehicle {
+                vehicle_id: 600_001,
+                loc_x: -95_000,
+                loc_y: 150_576,
+                loc_z: -3_610,
+            }
+        );
+        let mut stop_veh_false = PacketWriter::new(0x5d);
+        stop_veh_false.write_d(600_001).write_d(50).write_d(-60).write_d(0).write_d(0);
+        let stop_false_bytes = stop_veh_false.finish(false);
+        assert_eq!(stop_false_bytes.len(), 24);
+        assert_eq!(
+            decode_game_request(&stop_false_bytes).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 0,
+            }
+        );
+        let mut stop_veh = PacketWriter::new(0x5d);
+        stop_veh.write_d(600_001).write_d(50).write_d(-60).write_d(0).write_d(1234);
+        assert_eq!(
+            decode_game_request(&stop_veh.finish(true)).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 1234,
+            }
+        );
+        let mut raw_stop = vec![0x5du8];
+        raw_stop.extend_from_slice(&600_001i32.to_le_bytes());
+        raw_stop.extend_from_slice(&50i32.to_le_bytes());
+        raw_stop.extend_from_slice(&(-60i32).to_le_bytes());
+        raw_stop.extend_from_slice(&0i32.to_le_bytes());
+        raw_stop.extend_from_slice(&1234i32.to_le_bytes());
+        assert_eq!(raw_stop.len(), 21);
+        assert_eq!(
+            decode_game_request(&raw_stop).unwrap(),
+            GameRequest::CannotMoveAnymoreInVehicle {
+                vehicle_id: 600_001,
+                loc_x: 50,
+                loc_y: -60,
+                loc_z: 0,
+                head: 1234,
+            }
+        );
+        assert!(decode_game_request(&[0x5c, 1, 2, 3]).is_err());
+        assert!(decode_game_request(&[0x5d, 1, 2, 3]).is_err());
+
         assert_eq!(
             decode_game_request(&[0x8c, 5, 0, 0, 0, 2, 0, 0, 0]).unwrap(),
             GameRequest::PetWithdrawItem {
@@ -1304,13 +1596,35 @@ mod tests {
         );
 
         for op in [
-            0x4a, 0x4b, 0x57, 0x73, 0x76, 0x90, 0x93, 0x9d, 0xb0, 0xb3, 0xb7, 0xba, 0xcd,
+            0x4a, 0x4b, 0x57, 0x73, 0x76, 0x80, 0x81, 0x90, 0x93, 0x9d, 0xb0, 0xb3, 0xb7, 0xba, 0xcd,
         ] {
             assert!(
                 decode_game_request(&[op]).is_ok(),
                 "registered no-payload opcode 0x{op:02x} must decode cleanly"
             );
         }
+
+        // Skill trainer requests (0x6b, 0x6c).
+        let mut req_info = PacketWriter::new(0x6b);
+        req_info.write_d(70).write_d(1).write_d(0);
+        assert_eq!(
+            decode_game_request(&req_info.finish(false)).unwrap(),
+            GameRequest::RequestAcquireSkillInfo {
+                id: 70,
+                level: 1,
+                skill_type: 0,
+            }
+        );
+        let mut req_acq = PacketWriter::new(0x6c);
+        req_acq.write_d(70).write_d(1).write_d(0);
+        assert_eq!(
+            decode_game_request(&req_acq.finish(false)).unwrap(),
+            GameRequest::RequestAcquireSkill {
+                id: 70,
+                level: 1,
+                skill_type: 0,
+            }
+        );
 
         // Enchant & Craft single-dword requests (0x58, 0xac, 0xae, 0xaf).
         let mut ench = PacketWriter::new(0x58);
@@ -1342,7 +1656,7 @@ mod tests {
         acq.write_d(1011).write_d(1).write_d(0);
         assert_eq!(
             decode_game_request(&acq.finish(false)).unwrap(),
-            GameRequest::AcquireSkill { skill_id: 1011, level: 1, skill_type: 0 }
+            GameRequest::RequestAcquireSkill { id: 1011, level: 1, skill_type: 0 }
         );
         assert!(decode_game_request(&[0x6c, 1, 0, 0, 0]).is_err());
 

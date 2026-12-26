@@ -32,6 +32,10 @@ const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 pub(super) const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
+pub(super) const RAID_CURSE_SKILL_ID: u32 = 4215;
+pub(super) const RAID_PETRIFICATION_SKILL_ID: u32 = 4515;
+const RAID_CURSE_DURATION_MS: u64 = 60 * 60 * 1000;
+const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
 
 pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 
@@ -1166,13 +1170,19 @@ pub(super) fn refresh_player_after_effect_change(
         abnormal_pkt,
         short_buff_pkt,
         effects,
+        mount_npc_id,
     )) = state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let expand_inv = s
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = compute_modifiers(&s.effects, now_ms);
+        let mut mods = compute_modifiers(&s.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            s.env_swamp_move_mul,
+            s.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = compute_abnormal_mask(&s.effects, now_ms);
         let abn = build_abnormal_status_update_packet(&s.effects, now_ms);
         let sb = build_short_buff_status_update_packet(&s.effects, now_ms);
@@ -1191,6 +1201,7 @@ pub(super) fn refresh_player_after_effect_change(
             abn,
             sb,
             s.effects.clone(),
+            s.mount_npc_id,
         ))
     })
     else {
@@ -1236,6 +1247,7 @@ pub(super) fn refresh_player_after_effect_change(
                 })
                 .unwrap_or(0);
             let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
+            let cubics = super::summon::active_cubic_ids(state, conn_id);
             let ctx = PlayerStatContext {
                 expand_inventory_level: expand_inv_level,
                 use_computed_stats: true,
@@ -1251,6 +1263,8 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
+                mount_npc_id,
+                cubics: &cubics,
             };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
                 build_user_info_and_view_with_context(ch, world_data, &ctx);
@@ -1272,10 +1286,19 @@ pub(super) fn refresh_player_after_effect_change(
                     clamped_cp as f32,
                     max_cp as f32,
                 );
+                let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
+                    world_data,
+                    store,
+                    state,
+                    char_id,
+                    view.clan_id,
+                    view.hp_regen_per_s,
+                    view.mp_regen_per_s,
+                );
                 let _ = state.hot_world.set_regen(
                     entity_id,
-                    view.hp_regen_per_s as f32,
-                    view.mp_regen_per_s as f32,
+                    ch_hp_regen as f32,
+                    ch_mp_regen as f32,
                     view.cp_regen_per_s as f32,
                 );
                 if (snap.flags & FLAG_MOVING) != 0 {
@@ -1309,6 +1332,11 @@ pub(super) fn refresh_player_after_effect_change(
                 super::stat_sources::expertise_penalty_grade(world_data, ch),
                 weight_penalty,
             ));
+            let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+            let mut ui_pkt = ui_pkt;
+            if boat_id != 0 {
+                super::vehicles::patch_entity_boat_id(&mut ui_pkt, boat_id);
+            }
             user_info_pkt = Some(ui_pkt);
         }
     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -1435,7 +1463,7 @@ fn interrupt_player_on_effect(
 /// C4 `EffectRestrictions.interruptOnApply` for an NPC target: control/root
 /// stops travel and drops the in-flight swing, but keeps the combat target/hate
 /// so the loop resumes when the effect is released.
-fn interrupt_npc_on_effect(
+pub(super) fn interrupt_npc_on_effect(
     state: &mut WorldState,
     npc_id: u32,
     caster_id: u32,
@@ -1470,6 +1498,141 @@ fn interrupt_npc_on_effect(
             broadcast_to_npc_viewers(state, npc_id, Some(caster_id), &stop, outbound);
         }
     }
+}
+
+/// Applies a C4 Raid Boss level-gap guardian curse directly to a player session.
+///
+/// Matches the C4/reference `RaidCurse` contract:
+/// - `is_skill == true`: skill `4215` (Silence, 60 min, undispellable, blocks physical & magic skills)
+/// - `is_skill == false`: skill `4515` (Petrification, 120 s, undispellable, blocks actions)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_raid_curse(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    boss_id: u32,
+    is_skill: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(player_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().and_then(|a| u32::try_from(a.char_id).ok()))
+    else {
+        return false;
+    };
+    let (id, key, name, category, bool_stats, duration_ms) = if is_skill {
+        (
+            RAID_CURSE_SKILL_ID,
+            "raid_curse",
+            "Raid Curse",
+            "silence",
+            vec![
+                ("physicalMute".to_string(), true),
+                ("magicMute".to_string(), true),
+            ],
+            RAID_CURSE_DURATION_MS,
+        )
+    } else {
+        (
+            RAID_PETRIFICATION_SKILL_ID,
+            "raid_petrification",
+            "Petrification",
+            "paralyze",
+            Vec::new(),
+            RAID_PETRIFICATION_DURATION_MS,
+        )
+    };
+    let effect = ActiveEffect {
+        key: key.to_string(),
+        id,
+        level: 1,
+        name: name.to_string(),
+        kind: EffectKind::Debuff,
+        category: category.to_string(),
+        stack_family: None,
+        stack_order: 0.0,
+        dispellable: false,
+        toggle: false,
+        stats: Vec::new(),
+        conditional_stats: Vec::new(),
+        bool_stats,
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: boss_id,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 0,
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, conn_id, player_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        conn_id,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
+}
+
+/// Applies a pre-constructed non-resistable effect (e.g. Raid Anti-Strider Slow `4258:1`)
+/// directly to an online player, emitting `AbnormalStatusUpdate` and refreshing stats.
+pub(super) fn apply_direct_effect_to_player(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    effect: ActiveEffect,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
+        return false;
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&target_conn)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&target_conn) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, target_conn, target_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        target_conn,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
 }
 
 /// Applies a skill's abnormal effect to `target_id` (player or NPC/summon).
@@ -2232,6 +2395,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
                 SkillLevelDef { level: 1, power: 1.0, mp: 10.0, mp_consume1: 0.0, mp_consume2: 0.0, hp: 0.0, magic_level: None, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
@@ -2254,6 +2420,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
                 SkillLevelDef { level: 1, power: 1.0, mp: 10.0, mp_consume1: 0.0, mp_consume2: 0.0, hp: 0.0, magic_level: None, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },

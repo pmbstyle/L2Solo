@@ -150,6 +150,43 @@ pub fn encode_ware_house_withdrawal_list(wh_type: i16, adena: i32, rows: &[f64])
     encode_warehouse_list(0x42, wh_type, adena, rows)
 }
 
+/// Encodes C4 `PackageToList` (opcode `0xc2`): eligible same-account freight recipients.
+pub fn encode_package_to_list(recipients: &[(i32, &str)]) -> Vec<u8> {
+    let cap = 8 + recipients.iter().map(|(_, n)| 6 + n.len() * 2).sum::<usize>();
+    let mut w = PacketWriter::with_capacity(0xc2, cap);
+    w.write_d(recipients.len().min(i32::MAX as usize) as i32);
+    for &(char_id, name) in recipients {
+        w.write_d(char_id).write_s(name);
+    }
+    w.finish(true)
+}
+
+/// Encodes C4 `PackageSendableList` (opcode `0xc3`): inventory items eligible to send via freight.
+/// Uses the same 7-element row stride as `WareHouseDepositList` (`WAREHOUSE_ITEM_F64_STRIDE`).
+pub fn encode_package_sendable_list(target_char_id: i32, adena: i32, rows: &[f64]) -> Vec<u8> {
+    let chunks = rows.as_chunks::<WAREHOUSE_ITEM_F64_STRIDE>().0;
+    let count = chunks.len().min(i32::MAX as usize);
+    let mut w = PacketWriter::with_capacity(0xc3, 16 + count * 32);
+    w.write_d(target_char_id)
+        .write_d(adena)
+        .write_d(count as i32);
+    for row in &chunks[..count] {
+        let id = js_num_to_wire_i32(row[1]);
+        w.write_h(js_num_to_wire_i16(row[0]))
+            .write_d(id)
+            .write_d(js_num_to_wire_i32(row[2]))
+            .write_d(js_num_to_wire_i32(row[3]))
+            .write_h(js_num_to_wire_i16(row[4]))
+            .write_h(0)
+            .write_d(js_num_to_wire_i32(row[5]))
+            .write_h(wire_h_bounded(row[6]))
+            .write_h(0)
+            .write_h(0)
+            .write_d(id);
+    }
+    w.finish(true)
+}
+
 /// Row stride for `SellList` (`SELL_LIST_F64_STRIDE = 7`):
 /// `[class1, id, self_id, amount, class2, body_part, price]`.
 pub const SELL_LIST_F64_STRIDE: usize = 7;
@@ -636,5 +673,36 @@ mod tests {
         assert_eq!(r.read_h().unwrap(), 0);
         assert_eq!(r.read_h().unwrap(), 0);
         assert_eq!(r.read_h().unwrap(), 0);
+    }
+
+    #[test]
+    fn freight_package_to_and_sendable_lists_encode_c4_wire_layout() {
+        let to_pkt = encode_package_to_list(&[(42, "AltOne"), (99, "AltTwo")]);
+        let mut r = PacketReader::new(&to_pkt);
+        assert_eq!(r.opcode(), Some(0xc2));
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(r.read_d().unwrap(), 42);
+        assert_eq!(r.read_s().unwrap(), "AltOne");
+        assert_eq!(r.read_d().unwrap(), 99);
+        assert_eq!(r.read_s().unwrap(), "AltTwo");
+
+        let rows = [4.0, 501.0, 1060.0, 5.0, 5.0, 0.0, 0.0];
+        let send_pkt = encode_package_sendable_list(42, 12_345, &rows);
+        let mut sr = PacketReader::new(&send_pkt);
+        assert_eq!(sr.opcode(), Some(0xc3));
+        assert_eq!(sr.read_d().unwrap(), 42);
+        assert_eq!(sr.read_d().unwrap(), 12_345);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_h().unwrap(), 4);
+        assert_eq!(sr.read_d().unwrap(), 501);
+        assert_eq!(sr.read_d().unwrap(), 1060);
+        assert_eq!(sr.read_d().unwrap(), 5);
+        assert_eq!(sr.read_h().unwrap(), 5);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_d().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_h().unwrap(), 0);
+        assert_eq!(sr.read_d().unwrap(), 501);
     }
 }

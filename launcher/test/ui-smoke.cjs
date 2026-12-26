@@ -184,7 +184,7 @@ module.exports = async function smoke({ window, controller, directory }) {
     assert.equal(await js("document.getElementById('setting-Database.checkpointIntervalMs') === null"), true);
     await js("Array.from(document.querySelectorAll('#settings-nav button')).find(button => button.textContent === 'Castle sieges').click()");
     assert.deepEqual(await js("Array.from(document.querySelectorAll('#settings-fields input')).map(input => input.type === 'checkbox' ? input.checked : input.value)"),
-        [true, true, '168', '24', '120']);
+        [true, true, '336', '24', '120']);
     await capture('settings-sieges');
     await js(`(() => {
         window.previousSiegeField = document.getElementById('setting-Sieges.registrationLeadMinutes');

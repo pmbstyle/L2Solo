@@ -25,10 +25,16 @@ pub const CLAN_TITLE_MIN_LEVEL: i32 = 3;
 pub const CLAN_CREST_MIN_LEVEL: i32 = 3;
 /// Maximum clan title length in UTF-16 code units.
 pub const MAX_CLAN_TITLE_UTF16: usize = 32;
-/// Maximum clan crest payload size in bytes.
-pub const MAX_CLAN_CREST_BYTES: usize = 256;
-/// C4 player clan leave/oust join-and-create cooldown (24h).
-pub const CLAN_JOIN_COOLDOWN_MS: i64 = 86_400_000;
+/// Maximum clan and alliance crest payload size in bytes (C4 accepts BMP or DXT1 DDS up to 3072 bytes).
+pub const MAX_CLAN_CREST_BYTES: usize = 3072;
+/// C4 player clan leave/oust join-and-create cooldown (5 days, pre-C5).
+pub const CLAN_JOIN_COOLDOWN_MS: i64 = 5 * 86_400_000;
+/// C4 clan-side invite lockout when a leader ousts a member (5 days, pre-C5).
+pub const CLAN_CHAR_PENALTY_MS: i64 = 5 * 86_400_000;
+/// C4 pending clan dissolution window (7 days).
+pub const CLAN_DISSOLVE_PENDING_MS: i64 = 7 * 86_400_000;
+/// C4 leader clan-creation cooldown after initiating dissolution (10 days).
+pub const CLAN_CREATE_PENALTY_MS: i64 = 10 * 86_400_000;
 /// Maximum player-path C4 clan level.
 pub const CLAN_MAX_LEVEL: i32 = 5;
 
@@ -199,7 +205,7 @@ pub struct ClanCooldownState {
     pub remaining_text: Option<String>,
 }
 
-/// Computes the 24h C4 join/create cooldown remaining state from `removed_at` and `now`.
+/// Computes the 5-day C4 join/create cooldown remaining state from `removed_at` and `now`.
 pub fn clan_join_cooldown(removed_at: i64, now: i64) -> ClanCooldownState {
     let join_expiry = removed_at.saturating_add(CLAN_JOIN_COOLDOWN_MS);
     let remaining_ms = join_expiry.saturating_sub(now).max(0);
@@ -219,6 +225,27 @@ pub fn clan_join_cooldown(removed_at: i64, now: i64) -> ClanCooldownState {
         can_create: !active,
         remaining_text,
     }
+}
+
+/// Returns the clan-side invite lockout expiry (`now + 5d`) after a leader ousts a member.
+#[inline]
+pub fn clan_oust_penalty_expiry(now: i64) -> i64 {
+    now.saturating_add(CLAN_CHAR_PENALTY_MS)
+}
+
+/// Returns `(dissolving_expiry, leader_create_expiry)` = `(now + 7d, now + 10d)` for C4 clan dissolution.
+#[inline]
+pub fn clan_dissolve_expiries(now: i64) -> (i64, i64) {
+    (
+        now.saturating_add(CLAN_DISSOLVE_PENDING_MS),
+        now.saturating_add(CLAN_CREATE_PENALTY_MS),
+    )
+}
+
+/// Returns the alliance-level invite lockout expiry (`now_ms + 24h`) after ousting a clan.
+#[inline]
+pub fn alliance_oust_penalty_expiry(now_ms: i64) -> i64 {
+    now_ms.saturating_add(ALLIANCE_OUST_DISMISS_PENALTY_HOURS * 3_600_000)
 }
 
 /// Post-exit cleared member state for leave/oust.
@@ -276,11 +303,12 @@ pub fn check_clan_exit(
     }
 }
 
-/// Post-dissolution state contract applied when a clan dissolves.
+/// C4 clan dissolution schedule and post-finalization contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClanDissolveOutcome {
     pub ok: bool,
     pub code: Option<&'static str>,
+    pub dissolving_expiry: i64,
     pub member_clan_id: i64,
     pub member_privileges: i32,
     pub member_title: &'static str,
@@ -289,11 +317,12 @@ pub struct ClanDissolveOutcome {
     pub name_reusable: bool,
 }
 
-/// Checks C4 clan dissolution eligibility.
+/// Checks C4 clan dissolution eligibility (including rejecting already-pending dissolution).
 pub fn check_clan_dissolve(
     in_clan: bool,
     is_leader: bool,
     hall_owned_or_bid: bool,
+    already_dissolving: bool,
 ) -> Result<(), &'static str> {
     if !in_clan {
         return Err("no_clan");
@@ -304,35 +333,41 @@ pub fn check_clan_dissolve(
     if hall_owned_or_bid {
         return Err("clan_hall_owned_or_bid");
     }
+    if already_dissolving {
+        return Err("already_dissolving");
+    }
     Ok(())
 }
 
-/// Evaluates C4 clan dissolution eligibility and target post-dissolve member/name reset contract.
-///
-/// Note: represents the canonical C4 post-dissolve reset contract (`clanId = 0`,
-/// `privileges = 0`, `title = ""`, join/create expiry `0`, name reusable). The
-/// `l2-server` SQLite `persistence::dissolve_clan` path resets `clanId`,
-/// `clanPrivileges`, and `title = ''`; `joinExpiry`/`createExpiry` columns are
-/// not yet persisted in SQLite.
+/// Evaluates C4 clan dissolution eligibility, 7-day pending dissolve expiry,
+/// 10-day leader `clanCreateExpiryTime` cooldown (preserved across finalization),
+/// and post-finalization member/name reset contract.
 pub fn evaluate_clan_dissolve(
     in_clan: bool,
     is_leader: bool,
     hall_owned_or_bid: bool,
+    already_dissolving: bool,
+    now_ms: i64,
 ) -> ClanDissolveOutcome {
-    match check_clan_dissolve(in_clan, is_leader, hall_owned_or_bid) {
-        Ok(()) => ClanDissolveOutcome {
-            ok: true,
-            code: None,
-            member_clan_id: 0,
-            member_privileges: 0,
-            member_title: "",
-            member_join_expiry: 0,
-            member_create_expiry: 0,
-            name_reusable: true,
-        },
+    match check_clan_dissolve(in_clan, is_leader, hall_owned_or_bid, already_dissolving) {
+        Ok(()) => {
+            let (dissolving_expiry, create_expiry) = clan_dissolve_expiries(now_ms);
+            ClanDissolveOutcome {
+                ok: true,
+                code: None,
+                dissolving_expiry,
+                member_clan_id: 0,
+                member_privileges: 0,
+                member_title: "",
+                member_join_expiry: 0,
+                member_create_expiry: create_expiry,
+                name_reusable: true,
+            }
+        }
         Err(code) => ClanDissolveOutcome {
             ok: false,
             code: Some(code),
+            dissolving_expiry: 0,
             member_clan_id: 0,
             member_privileges: 0,
             member_title: "",
@@ -607,24 +642,29 @@ mod tests {
 
     #[test]
     fn evaluate_clan_dissolve_returns_reset_contract_only_when_allowed() {
-        let ok = evaluate_clan_dissolve(true, true, false);
+        let now = 1_000i64;
+        let ok = evaluate_clan_dissolve(true, true, false, false, now);
         assert!(ok.ok);
         assert_eq!(ok.code, None);
+        assert_eq!(ok.dissolving_expiry, now + CLAN_DISSOLVE_PENDING_MS);
         assert_eq!(ok.member_clan_id, 0);
         assert_eq!(ok.member_privileges, 0);
         assert_eq!(ok.member_title, "");
         assert_eq!(ok.member_join_expiry, 0);
-        assert_eq!(ok.member_create_expiry, 0);
+        assert_eq!(ok.member_create_expiry, now + CLAN_CREATE_PENALTY_MS);
         assert!(ok.name_reusable);
 
-        for (in_clan, is_leader, hall, code) in [
-            (false, false, false, "no_clan"),
-            (true, false, false, "not_leader"),
-            (true, true, true, "clan_hall_owned_or_bid"),
+        for (in_clan, is_leader, hall, pending, code) in [
+            (false, false, false, false, "no_clan"),
+            (true, false, false, false, "not_leader"),
+            (true, true, true, false, "clan_hall_owned_or_bid"),
+            (true, true, false, true, "already_dissolving"),
         ] {
-            let err = evaluate_clan_dissolve(in_clan, is_leader, hall);
+            let err = evaluate_clan_dissolve(in_clan, is_leader, hall, pending, now);
             assert!(!err.ok);
             assert_eq!(err.code, Some(code));
+            assert_eq!(err.dissolving_expiry, 0);
+            assert_eq!(err.member_create_expiry, 0);
             assert!(!err.name_reusable);
         }
     }
@@ -664,14 +704,37 @@ mod tests {
             check_clan_level_up(-1, true, false, 100_000, 1_000_000, None),
             Err("invalid_level")
         );
-        let cd = clan_join_cooldown(1000, 86_400_999);
+        let cd = clan_join_cooldown(1000, 5 * 86_400_000 + 999);
         assert_eq!(cd.remaining_ms, 1);
         assert_eq!(cd.remaining_text.as_deref(), Some("0h 1m"));
         assert!(!cd.can_join);
+        assert!(clan_join_cooldown(1000, 5 * 86_400_000 + 1000).can_join);
+        assert_eq!(clan_oust_penalty_expiry(1000), 1000 + 5 * 86_400_000);
+        assert_eq!(
+            clan_dissolve_expiries(1000),
+            (1000 + 7 * 86_400_000, 1000 + 10 * 86_400_000)
+        );
+        assert_eq!(alliance_oust_penalty_expiry(1000), 1000 + 24 * 3_600_000);
         assert_eq!(check_set_clan_privileges(true, true, false, true, 4095.0), Ok(CLAN_PRIV_ALL));
         assert_eq!(check_set_clan_privileges(true, true, false, true, 1.5), Err("invalid_privileges"));
         assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 0, 0), Ok(true));
         assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 2, 100), Err("level_too_low"));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 3, 256), Ok(false));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 3, 512), Ok(false));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 3, 1024), Ok(false));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 3, 3072), Ok(false));
+        assert_eq!(
+            check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 3, 3073),
+            Err("crest_too_large")
+        );
+        assert_eq!(
+            check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 5, 4096),
+            Err("crest_too_large")
+        );
+        assert_eq!(
+            check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, true, 5, 512),
+            Err("clan_dissolving")
+        );
         assert_eq!(
             check_clan_level_up(2, true, false, 500_000, 0, Some(1419)).unwrap().next_level,
             3

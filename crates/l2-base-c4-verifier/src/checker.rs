@@ -16,6 +16,18 @@ const DEFAULT_CMD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// Kani runs 38 CBMC harnesses and 21 `game_requests` mutations sequentially, exceeding 600s.
 const KANI_CMD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
+/// All 8 promoted Aeneas/Lean verified cores checked by `verification/check-proofs.sh`.
+pub const AENEAS_PROMOTED_KEYS: [&str; 8] = [
+    "progression",
+    "c4-rules",
+    "economy",
+    "combat",
+    "stat",
+    "geodata",
+    "planner",
+    "wish",
+];
+
 /// All 13 Layer 2 bot crates that must never appear in Base C4 or verifier dependency trees.
 pub const BOT_CRATES: [&str; 13] = [
     "l2-bot-ai-core",
@@ -138,12 +150,14 @@ pub struct FormalCheckResult {
     pub exit_code: Option<i32>,
 }
 
-/// Pillar 1 aggregate result (conformance report + Lean `c4-spec`).
+/// Pillar 1 aggregate result (conformance report + Lean `c4-spec`, `c4-refinement`, and Aeneas cores).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Pillar1Result {
     pub status: String,
     pub conformance: ConformanceReportResult,
     pub lean: FormalCheckResult,
+    pub refinement: FormalCheckResult,
+    pub aeneas: Vec<FormalCheckResult>,
 }
 
 /// Discovered Kani/TLA+ target files.
@@ -207,17 +221,175 @@ pub fn resolve_default_tmp_base_from(env: &HashMap<String, String>, cwd: &Path) 
     }
 }
 
-/// Resolves `LAKE_BIN` (defaults to `"lake"`; resolves relative paths containing a separator).
-pub fn resolve_lake_bin_from(env: &HashMap<String, String>, cwd: &Path) -> String {
-    let raw = env.get("LAKE_BIN").map(|s| s.trim()).unwrap_or("");
+fn resolve_tool_bin_from(env: &HashMap<String, String>, cwd: &Path, var: &str, default: &str) -> String {
+    let raw = env.get(var).map(|s| s.trim()).unwrap_or("");
     if raw.is_empty() {
-        return "lake".to_string();
+        return default.to_string();
     }
     if raw.contains('/') || raw.contains(std::path::MAIN_SEPARATOR) {
         resolve_against(cwd, raw).to_string_lossy().into_owned()
     } else {
         raw.to_string()
     }
+}
+
+/// Resolves `LAKE_BIN` (defaults to `"lake"`; resolves relative paths containing a separator).
+pub fn resolve_lake_bin_from(env: &HashMap<String, String>, cwd: &Path) -> String {
+    resolve_tool_bin_from(env, cwd, "LAKE_BIN", "lake")
+}
+
+/// Resolves `LEAN_BIN` (defaults to `"lean"`; resolves relative paths containing a separator).
+pub fn resolve_lean_bin_from(env: &HashMap<String, String>, cwd: &Path) -> String {
+    resolve_tool_bin_from(env, cwd, "LEAN_BIN", "lean")
+}
+
+/// Resolves the Aeneas Lean backend directory (`backends/lean`), matching
+/// `verification/check-proofs.sh` precedence:
+/// `AENEAS_LEAN_DIR` > `$AENEAS_TOOLCHAIN_DIR/backends/lean` >
+/// `$HOME/.local/opt/aeneas-toolchain/aeneas/backends/lean`.
+pub fn resolve_aeneas_lean_dir_from(env: &HashMap<String, String>, cwd: &Path) -> PathBuf {
+    if let Some(raw) = env
+        .get("AENEAS_LEAN_DIR")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        return resolve_against(cwd, raw);
+    }
+    let toolchain_dir = if let Some(raw) = env
+        .get("AENEAS_TOOLCHAIN_DIR")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        resolve_against(cwd, raw)
+    } else {
+        let home = env
+            .get("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        home.join(".local")
+            .join("opt")
+            .join("aeneas-toolchain")
+            .join("aeneas")
+    };
+    toolchain_dir.join("backends").join("lean")
+}
+
+/// Resolves `LAKE_SHARED_PACKAGES_DIR` so `c4-refinement` and all 8 promoted
+/// Aeneas cores share one `.lake/packages` tree (single ~7.3 GiB Mathlib4
+/// checkout instead of 9 duplicates).
+///
+/// Explicit values are resolved against `cwd`; when unset or blank, defaults
+/// to `<repo_root>/formal/c4-refinement/.lake/packages` (already gitignored
+/// and populated by the preceding `c4-refinement` build).
+pub fn resolve_lake_shared_packages_dir_from(
+    env: &HashMap<String, String>,
+    cwd: &Path,
+    repo_root: &Path,
+) -> PathBuf {
+    if let Some(raw) = env
+        .get("LAKE_SHARED_PACKAGES_DIR")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        return resolve_against(cwd, raw);
+    }
+    repo_root
+        .join("formal")
+        .join("c4-refinement")
+        .join(".lake")
+        .join("packages")
+}
+
+/// Returns the working directory for Lean/Lake probing so `elan` shims pick up
+/// the pinned `formal/c4-spec/lean-toolchain` even without a global default toolchain.
+pub fn lean_probe_dir(repo_root: &Path) -> PathBuf {
+    let spec_dir = repo_root.join("formal").join("c4-spec");
+    if spec_dir.is_dir() {
+        spec_dir
+    } else {
+        repo_root.to_path_buf()
+    }
+}
+
+/// Probes `(has_lake, has_lean)` inside `probe_dir`, resolving `lean_bin` through
+/// `lake env` so `LAKE_BIN=/path/to/toolchain/bin/lake` overrides work even when
+/// `lean` is absent from the outer `PATH`/`~/.elan/bin`.
+pub fn probe_lean_toolchain_in_dir(
+    lake_bin: &str,
+    lean_bin: &str,
+    probe_dir: &Path,
+    env: &HashMap<String, String>,
+) -> (bool, bool) {
+    let has_lake = command_exists_in_env_dir(lake_bin, &["--version"], Some(probe_dir), env);
+    let has_lean = has_lake
+        && command_exists_in_env_dir(
+            lake_bin,
+            &["env", lean_bin, "--version"],
+            Some(probe_dir),
+            env,
+        );
+    (has_lake, has_lean)
+}
+
+/// Inputs to [`evaluate_lean_prereqs`].
+pub struct LeanPrereqInput<'a> {
+    pub repo_root: &'a Path,
+    pub name: &'a str,
+    pub requires_aeneas: bool,
+    pub lake_bin: &'a str,
+    pub has_lake: bool,
+    pub lean_bin: &'a str,
+    pub has_lean: bool,
+    pub aeneas_lean_dir: &'a Path,
+}
+
+/// Validates Lean/Aeneas prerequisites before invoking `verification/check-proofs.sh`.
+/// Returns `Some(SKIPPED/UNAVAILABLE)` when a required binary, backend directory, or script is missing.
+pub fn evaluate_lean_prereqs(input: &LeanPrereqInput<'_>) -> Option<FormalCheckResult> {
+    if !input.has_lake {
+        return Some(FormalCheckResult {
+            name: input.name.to_string(),
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: format!("{} not found on PATH or ~/.elan/bin", input.lake_bin),
+            summary: None,
+            exit_code: None,
+        });
+    }
+    if !input.has_lean {
+        return Some(FormalCheckResult {
+            name: input.name.to_string(),
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: format!(
+                "{} not found via `{} env {} --version`",
+                input.lean_bin, input.lake_bin, input.lean_bin
+            ),
+            summary: None,
+            exit_code: None,
+        });
+    }
+    if input.requires_aeneas && !input.aeneas_lean_dir.join("Aeneas").is_dir() {
+        return Some(FormalCheckResult {
+            name: input.name.to_string(),
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: format!(
+                "Aeneas Lean backend not found at {} (missing Aeneas/ directory)",
+                input.aeneas_lean_dir.display()
+            ),
+            summary: None,
+            exit_code: None,
+        });
+    }
+    let script_path = input.repo_root.join("verification").join("check-proofs.sh");
+    if !script_path.is_file() {
+        return Some(FormalCheckResult {
+            name: input.name.to_string(),
+            status: "SKIPPED/UNAVAILABLE".to_string(),
+            reason: "verification/check-proofs.sh not found".to_string(),
+            summary: None,
+            exit_code: None,
+        });
+    }
+    None
 }
 
 /// Resolves Cargo target dir from `CARGO_BUILD_TARGET_DIR`, `CARGO_TARGET_DIR`, or `<repo>/target`.
@@ -924,16 +1096,28 @@ fn format_duration_secs(dur: Duration) -> String {
     }
 }
 
-fn command_exists_in_env(cmd: &str, args: &[&str], env: &HashMap<String, String>) -> bool {
-    Command::new(cmd)
+fn command_exists_in_env_dir(
+    cmd: &str,
+    args: &[&str],
+    dir: Option<&Path>,
+    env: &HashMap<String, String>,
+) -> bool {
+    let mut command = Command::new(cmd);
+    command
         .args(args)
         .env_clear()
         .envs(env)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+        .stderr(Stdio::null());
+    if let Some(d) = dir {
+        command.current_dir(d);
+    }
+    command.status().is_ok_and(|s| s.success())
+}
+
+fn command_exists_in_env(cmd: &str, args: &[&str], env: &HashMap<String, String>) -> bool {
+    command_exists_in_env_dir(cmd, args, None, env)
 }
 
 static TIMEOUT_MARKER_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -956,7 +1140,7 @@ trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/nu
 trap 'trap \"\" TERM INT QUIT HUP; kill -TERM 0 2>/dev/null; sleep 0.2 2>/dev/null || true; kill -KILL 0 2>/dev/null; exit 131' QUIT
 \"$@\" </dev/null &
 child_pid=$!
-wait \"$child_pid\"
+wait \"$child_pid\" 2>/dev/null
 rc=$?
 kill -KILL \"$wd_pid\" 2>/dev/null || true
 wait \"$wd_pid\" 2>/dev/null || true
@@ -1489,7 +1673,104 @@ pub fn run_build_and_tree(repo_root: &Path, release: bool) -> BuildCheckResult {
     }
 }
 
-/// Runs Pillar 1: validates `conformance-report.json` and optionally runs Lean `check-proofs.sh c4-spec`.
+struct LeanToolchainContext {
+    base_env: HashMap<String, String>,
+    cwd: PathBuf,
+    lean_env: HashMap<String, String>,
+    lake_bin: String,
+    has_lake: bool,
+    lean_bin: String,
+    has_lean: bool,
+    aeneas_lean_dir: PathBuf,
+}
+
+impl LeanToolchainContext {
+    fn probe(repo_root: &Path) -> Self {
+        let base_env = current_env_map();
+        let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
+        let lake_bin = resolve_lake_bin_from(&base_env, &cwd);
+        let lean_bin = resolve_lean_bin_from(&base_env, &cwd);
+        let aeneas_lean_dir = resolve_aeneas_lean_dir_from(&base_env, &cwd);
+        let lake_shared_packages_dir =
+            resolve_lake_shared_packages_dir_from(&base_env, &cwd, repo_root);
+        let mut lean_env = base_env.clone();
+        lean_env.insert("PATH".to_string(), build_augmented_elan_path_from(&base_env));
+        lean_env.insert("LAKE_BIN".to_string(), lake_bin.clone());
+        lean_env.insert("LEAN_BIN".to_string(), lean_bin.clone());
+        lean_env.insert(
+            "AENEAS_LEAN_DIR".to_string(),
+            aeneas_lean_dir.to_string_lossy().into_owned(),
+        );
+        lean_env.insert(
+            "LAKE_SHARED_PACKAGES_DIR".to_string(),
+            lake_shared_packages_dir.to_string_lossy().into_owned(),
+        );
+        let probe_dir = lean_probe_dir(repo_root);
+        let (has_lake, has_lean) =
+            probe_lean_toolchain_in_dir(&lake_bin, &lean_bin, &probe_dir, &lean_env);
+        Self {
+            base_env,
+            cwd,
+            lean_env,
+            lake_bin,
+            has_lake,
+            lean_bin,
+            has_lean,
+            aeneas_lean_dir,
+        }
+    }
+
+    fn run_check(
+        &self,
+        repo_root: &Path,
+        name: &str,
+        key: &str,
+        requires_aeneas: bool,
+    ) -> FormalCheckResult {
+        if let Some(skipped) = evaluate_lean_prereqs(&LeanPrereqInput {
+            repo_root,
+            name,
+            requires_aeneas,
+            lake_bin: &self.lake_bin,
+            has_lake: self.has_lake,
+            lean_bin: &self.lean_bin,
+            has_lean: self.has_lean,
+            aeneas_lean_dir: &self.aeneas_lean_dir,
+        }) {
+            return skipped;
+        }
+        let tmp_dir = resolve_default_tmp_base_from(&self.base_env, &self.cwd);
+        if let Err(err) = fs::create_dir_all(&tmp_dir) {
+            return FormalCheckResult {
+                name: name.to_string(),
+                status: "FAIL".to_string(),
+                reason: format!("Failed to prepare TMPDIR ({}): {err}", tmp_dir.display()),
+                summary: None,
+                exit_code: None,
+            };
+        }
+        let mut env = self.lean_env.clone();
+        env.insert("TMPDIR".to_string(), tmp_dir.to_string_lossy().into_owned());
+        let args = vec![
+            "verification/check-proofs.sh".to_string(),
+            key.to_string(),
+        ];
+        let res = run_command_sync("bash", &args, repo_root, &env, DEFAULT_CMD_TIMEOUT);
+        evaluate_formal_status(&FormalStatusInput {
+            name,
+            skill_dir_exists: true,
+            missing_skill_reason: "",
+            scripts_present: true,
+            skip_formal: false,
+            target_found: true,
+            target_reason: None,
+            run_result: Some(&res),
+        })
+    }
+}
+
+/// Runs Pillar 1: validates `conformance-report.json` and optionally runs Lean
+/// `c4-spec`, `c4-refinement`, and all 8 promoted Aeneas cores via `verification/check-proofs.sh`.
 pub fn run_pillar1(repo_root: &Path, skip_formal: bool) -> Pillar1Result {
     let report_path = repo_root
         .join("verification")
@@ -1518,66 +1799,38 @@ pub fn run_pillar1(repo_root: &Path, skip_formal: bool) -> Pillar1Result {
         },
     };
 
-    let lean = if skip_formal {
-        evaluate_formal_status(&FormalStatusInput::skipped("lean-c4-spec"))
+    let (lean, refinement, aeneas) = if skip_formal {
+        let skipped_aeneas: Vec<FormalCheckResult> = AENEAS_PROMOTED_KEYS
+            .iter()
+            .map(|key| {
+                let name = format!("lean-aeneas-{key}");
+                evaluate_formal_status(&FormalStatusInput::skipped(&name))
+            })
+            .collect();
+        (
+            evaluate_formal_status(&FormalStatusInput::skipped("lean-c4-spec")),
+            evaluate_formal_status(&FormalStatusInput::skipped("lean-c4-refinement")),
+            skipped_aeneas,
+        )
     } else {
-        let base_env = current_env_map();
-        let cwd = std::env::current_dir().unwrap_or_else(|_| repo_root.to_path_buf());
-        let lake_bin = resolve_lake_bin_from(&base_env, &cwd);
-        let mut lean_env = base_env.clone();
-        lean_env.insert("PATH".to_string(), build_augmented_elan_path_from(&base_env));
-        lean_env.insert("LAKE_BIN".to_string(), lake_bin.clone());
-
-        let has_lake = command_exists(&lake_bin, &lean_env);
-        let script_path = repo_root.join("verification").join("check-proofs.sh");
-        if !has_lake {
-            FormalCheckResult {
-                name: "lean-c4-spec".to_string(),
-                status: "SKIPPED/UNAVAILABLE".to_string(),
-                reason: format!("{lake_bin} not found on PATH or ~/.elan/bin"),
-                summary: None,
-                exit_code: None,
-            }
-        } else if !script_path.is_file() {
-            FormalCheckResult {
-                name: "lean-c4-spec".to_string(),
-                status: "SKIPPED/UNAVAILABLE".to_string(),
-                reason: "verification/check-proofs.sh not found".to_string(),
-                summary: None,
-                exit_code: None,
-            }
-        } else {
-            let tmp_dir = resolve_default_tmp_base_from(&base_env, &cwd);
-            if let Err(err) = fs::create_dir_all(&tmp_dir) {
-                FormalCheckResult {
-                    name: "lean-c4-spec".to_string(),
-                    status: "FAIL".to_string(),
-                    reason: format!("Failed to prepare TMPDIR ({}): {err}", tmp_dir.display()),
-                    summary: None,
-                    exit_code: None,
-                }
-            } else {
-                lean_env.insert("TMPDIR".to_string(), tmp_dir.to_string_lossy().into_owned());
-                let args = vec![
-                    "verification/check-proofs.sh".to_string(),
-                    "c4-spec".to_string(),
-                ];
-                let res = run_command_sync("bash", &args, repo_root, &lean_env, DEFAULT_CMD_TIMEOUT);
-                evaluate_formal_status(&FormalStatusInput {
-                    name: "lean-c4-spec",
-                    skill_dir_exists: true,
-                    missing_skill_reason: "",
-                    scripts_present: true,
-                    skip_formal: false,
-                    target_found: true,
-                    target_reason: None,
-                    run_result: Some(&res),
-                })
-            }
-        }
+        let ctx = LeanToolchainContext::probe(repo_root);
+        let lean = ctx.run_check(repo_root, "lean-c4-spec", "c4-spec", false);
+        let refinement = ctx.run_check(repo_root, "lean-c4-refinement", "c4-refinement", true);
+        let aeneas = AENEAS_PROMOTED_KEYS
+            .iter()
+            .map(|key| {
+                let name = format!("lean-aeneas-{key}");
+                ctx.run_check(repo_root, &name, key, true)
+            })
+            .collect();
+        (lean, refinement, aeneas)
     };
 
-    let status = if !conformance.ok || lean.status == "FAIL" {
+    let status = if !conformance.ok
+        || lean.status == "FAIL"
+        || refinement.status == "FAIL"
+        || aeneas.iter().any(|c| c.status == "FAIL")
+    {
         "FAIL"
     } else {
         "PASS"
@@ -1586,6 +1839,8 @@ pub fn run_pillar1(repo_root: &Path, skip_formal: bool) -> Pillar1Result {
         status: status.to_string(),
         conformance,
         lean,
+        refinement,
+        aeneas,
     }
 }
 

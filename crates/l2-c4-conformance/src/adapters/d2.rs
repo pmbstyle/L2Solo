@@ -827,7 +827,7 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
 fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let inputs = vector.get("inputs").unwrap_or(&Value::Null);
     if s(inputs, "audit") == Some("grade effects") {
-        use l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects;
+        use l2_c4_rules_core::canonical_weight_penalty_effects;
         let Some(expected) = vector.get("expected") else {
             return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
         };
@@ -838,7 +838,7 @@ fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
         let mut blocks_combat = Vec::with_capacity(5);
         let mut blocks_move = Vec::with_capacity(5);
         for load in sample_loads {
-            let (_g, rspd, reg, bc, bm) = c4_weight_penalty_effects(load, 100.0);
+            let (_g, rspd, reg, bc, bm) = canonical_weight_penalty_effects(load, 100.0);
             run_spd.push(json!(rspd));
             regen.push(json!(reg));
             let mul = f64::from(rspd) / 100.0;
@@ -877,9 +877,9 @@ fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected") else {
         return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
     };
-    use l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects;
+    use l2_c4_rules_core::canonical_weight_penalty_effects;
     let (grade, run_spd, regen, blocks_combat, blocks_move) =
-        c4_weight_penalty_effects(load, max_load);
+        canonical_weight_penalty_effects(load, max_load);
     let wire_run = run_spd;
     let mut diffs = Vec::new();
     let mut checked = false;
