@@ -1178,7 +1178,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 281,
+        "rules": 283,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1279,7 +1279,7 @@
           "explainedRuntimeLag": 0,
           "unsupported": 0
         },
-        "blocking": 281,
+        "blocking": 283,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -5857,7 +5857,7 @@
         "explainedRuntimeLag": 0,
         "unsupported": 0
       },
-      "blocking": 281,
+      "blocking": 283,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -6213,7 +6213,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 281,
+      "rules": 283,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6249,6 +6249,7 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
         "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
@@ -6379,6 +6380,7 @@
         "pvp.kill_credit",
         "pvp.relation_state",
         "pvp.zone_suppression",
+        "quest.abort_cleanup",
         "quest.adena_scaling",
         "quest.authored_reward_data",
         "quest.beginner_reward_policy",

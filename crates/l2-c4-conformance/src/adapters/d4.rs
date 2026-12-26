@@ -3499,7 +3499,8 @@ fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
     }
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit".into(),
+            "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
+                .into(),
         );
     }
     let (Some(npc_id_u64), Some(roll)) = (u(inputs, "npcId"), f(inputs, "roll")) else {
@@ -3537,7 +3538,8 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "spawn.managed_spawns: prose questExclusiveHandling audit".into(),
+            "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
+                .into(),
         );
     }
     if expected.get("sealManaged").is_some() {

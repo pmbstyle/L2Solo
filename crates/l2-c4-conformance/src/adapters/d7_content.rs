@@ -1153,12 +1153,12 @@ pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
                 ]);
             }
             Outcome::Unsupported(
-                "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates"
+                "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json"
                     .into(),
             )
         }
         "threat-and-combat-filter" => Outcome::Unsupported(
-            "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+            "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
                 .into(),
         ),
         _ => Outcome::Unsupported(format!("npc.skill_catalogue_composition: unknown vector '{vid}'")),
@@ -1205,7 +1205,7 @@ pub(crate) fn npc_ai_type_assignment(vector: &Value) -> Outcome {
             )
         }
         "explicit-vs-derived" => Outcome::Unsupported(
-            "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
+            "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
                 .into(),
         ),
         _ => Outcome::Unsupported(format!("npc.ai_type_assignment: unknown vector '{vid}'")),

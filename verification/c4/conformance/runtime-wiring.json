@@ -468,6 +468,10 @@
         }
       ]
     },
+    "content.audit_coverage": {
+      "status": "data-only",
+      "reason": "static C4 quest/NPC/content coverage census across data/ and QuestRegistry"
+    },
     "content.cross_reference_integrity": {
       "status": "runtime-wired",
       "calls": [
@@ -2023,6 +2027,19 @@
         {
           "file": "crates/l2-server/src/game_server/pvp.rs",
           "symbol": "in_peace_zone"
+        }
+      ]
+    },
+    "quest.abort_cleanup": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "abort_dispatch_decision"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_abort"
         }
       ]
     },

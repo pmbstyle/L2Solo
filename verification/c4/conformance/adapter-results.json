@@ -3287,19 +3287,19 @@
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
+      "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json",
       "ruleId": "npc.skill_catalogue_composition",
       "vectorId": "source-composition"
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering",
+      "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks",
       "ruleId": "npc.skill_catalogue_composition",
       "vectorId": "threat-and-combat-filter"
     },
     {
       "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers",
+      "message": "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)",
       "ruleId": "npc.ai_type_assignment",
       "vectorId": "explicit-vs-derived"
     },
@@ -3515,19 +3515,19 @@
     },
     {
       "file": "spawn-respawn.json",
-      "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
+      "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)",
       "ruleId": "spawn.grand_boss_respawn",
       "vectorId": "grand-boss-respawn-audit"
     },
     {
       "file": "spawn-respawn.json",
-      "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
+      "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)",
       "ruleId": "spawn.grand_boss_respawn",
       "vectorId": "raid-boss-state-schema"
     },
     {
       "file": "spawn-respawn.json",
-      "message": "spawn.managed_spawns: prose questExclusiveHandling audit",
+      "message": "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)",
       "ruleId": "spawn.managed_spawns",
       "vectorId": "special-groups-audit"
     },
