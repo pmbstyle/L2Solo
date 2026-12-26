@@ -46,7 +46,9 @@ pub use damage_modifiers::{
 pub const BOW_ATTACK_RANGE: f64 = 500.0;
 pub const MELEE_ATTACK_RANGE: f64 = 40.0;
 pub const POLEARM_ATTACK_RANGE: f64 = 66.0;
-pub const TALK_RANGE: f64 = 36.0;
+/// Canonical C4 NPC interaction distance (`Npc.INTERACTION_DISTANCE = 150`),
+/// required to talk across town shop/warehouse/blacksmith counters.
+pub const TALK_RANGE: f64 = 150.0;
 
 pub const SHIELD_DEFENSE_FAILED: u8 = 0;
 pub const SHIELD_DEFENSE_SUCCEED: u8 = 1;

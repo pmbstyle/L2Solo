@@ -1587,21 +1587,23 @@ fn make_bot_with_class(
     if bot.activity == "merchant" {
         bot.merchant_title = Some(market_item_for_bot(id).1.to_string());
     }
-    // Native-created bots get the class starter equipment persisted so their
-    // CharInfo carries real C4 display gear like migrated JS-era bots.
-    provision_bot_starter_gear(world, store, id, bot.class_id);
+    // Native-created bots get starter gear at Lv 1–19 and canonical C4
+    // grade-appropriate equipment at Lv 20+ persisted so their CharInfo
+    // carries real C4 display gear.
+    provision_bot_starter_gear(world, store, id, bot.class_id, bot.level);
     Some(bot)
 }
 
-/// Persists a bot's class starter gear (equipped where the starter set says so),
-/// mirroring the player character creation equipment rules.
+/// Persists a bot's starter or level-appropriate C4 grade gear (equipped where
+/// the loadout says so), mirroring player character equipment rules.
 fn provision_bot_starter_gear(
     world: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     character_id: i64,
     class_id: u32,
+    level: i32,
 ) {
-    let specs = world.starter_items_for_class(class_id);
+    let specs = super::bot_visibility::bot_grade_gear_specs(world, class_id, level);
     if specs.is_empty() {
         return;
     }
@@ -9997,5 +9999,181 @@ mod tests {
             "hunting",
             "bot attacker must exit siege activity on end"
         );
+    }
+
+    #[test]
+    fn seeded_lv20_plus_bots_equip_grade_gear_while_lv1_keeps_starter() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 world data");
+        let dir = std::env::temp_dir().join(format!(
+            "l2solo_bot_gear_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let (store, _) = WorldStore::open(&db_path).expect("open store");
+        let store = Arc::new(Mutex::new(store));
+
+        // Seed a Lv 39 Dark Mystic -> auto-promotes to Dark Wizard (39) and must
+        // persist D-grade mage weapon & robe (NOT Lv 1 Apprentice gear).
+        let lv39 = make_bot_with_class(
+            &world,
+            &[],
+            &store,
+            10_001,
+            "dark_elf",
+            1,
+            Some(39),
+            1_700_000_000_000,
+            80,
+            Some(38),
+            None,
+            None,
+        )
+        .expect("seed Lv39 Dark Mystic");
+        assert_eq!(lv39.level, 39);
+        assert!(
+            matches!(lv39.class_id, 39 | 42),
+            "expected Dark Wizard (39) or Shillien Oracle (42), got {}",
+            lv39.class_id
+        );
+        let starter_ids: std::collections::HashSet<u32> = world
+            .starter_items_for_class(38)
+            .iter()
+            .map(|s| s.self_id)
+            .collect();
+        let lv39_record = store
+            .lock()
+            .unwrap()
+            .character_by_id(lv39.id)
+            .expect("Lv39 bot DB record");
+        let equipped_39: Vec<&crate::persistence::ItemRecord> =
+            lv39_record.items.iter().filter(|it| it.equipped).collect();
+        assert!(
+            !equipped_39.is_empty(),
+            "Lv39 bot must have persisted equipped gear"
+        );
+        let wpn_39 = equipped_39
+            .iter()
+            .find(|it| it.slot == 7 || it.slot == 14)
+            .expect("Lv39 bot must equip a weapon");
+        assert!(
+            !starter_ids.contains(&wpn_39.self_id),
+            "Lv39 bot must NOT equip Lv1 starter weapon ({} / {})",
+            wpn_39.self_id,
+            wpn_39.name
+        );
+        let wpn_meta_39 = world
+            .static_world
+            .get_item_meta(wpn_39.self_id)
+            .expect("Lv39 weapon item meta");
+        assert_eq!(
+            wpn_meta_39.rank, "d",
+            "Lv39 Dark Wizard weapon must be D-grade, got {} ({})",
+            wpn_meta_39.rank, wpn_39.name
+        );
+        let body_39 = equipped_39
+            .iter()
+            .find(|it| it.slot == 10 || it.slot == 15)
+            .expect("Lv39 bot must equip body armor");
+        assert!(
+            !starter_ids.contains(&body_39.self_id),
+            "Lv39 bot must NOT equip Lv1 starter tunic ({} / {})",
+            body_39.self_id,
+            body_39.name
+        );
+        let body_meta_39 = world
+            .static_world
+            .get_item_meta(body_39.self_id)
+            .expect("Lv39 body item meta");
+        assert_eq!(
+            body_meta_39.rank, "d",
+            "Lv39 Dark Wizard robe must be D-grade, got {} ({})",
+            body_meta_39.rank, body_39.name
+        );
+        assert_eq!(
+            body_meta_39.kind, "Armor.Fabric",
+            "Lv39 Dark Wizard body armor must be robe (Armor.Fabric), got {}",
+            body_meta_39.kind
+        );
+
+        // Positive control: Lv 1 Dark Mystic starter must keep exact Lv 1 starter gear.
+        let lv1 = make_bot_with_class(
+            &world,
+            &[],
+            &store,
+            10_002,
+            "dark_elf",
+            2,
+            Some(1),
+            1_700_000_000_000,
+            80,
+            Some(38),
+            None,
+            None,
+        )
+        .expect("seed Lv1 Dark Mystic");
+        assert_eq!(lv1.level, 1);
+        assert_eq!(lv1.class_id, 38);
+        let lv1_record = store
+            .lock()
+            .unwrap()
+            .character_by_id(lv1.id)
+            .expect("Lv1 bot DB record");
+        let lv1_equipped_ids: std::collections::HashSet<u32> = lv1_record
+            .items
+            .iter()
+            .filter(|it| it.equipped)
+            .map(|it| it.self_id)
+            .collect();
+        let expected_lv1_equipped: std::collections::HashSet<u32> = world
+            .starter_items_for_class(38)
+            .iter()
+            .filter(|s| s.equipped)
+            .map(|s| s.self_id)
+            .collect();
+        assert_eq!(
+            lv1_equipped_ids, expected_lv1_equipped,
+            "Lv1 starter bot must keep exact class starter gear"
+        );
+
+        // Verify all grade tiers for Dark Wizard -> Spellhowler -> Storm Screamer lineage
+        // and confirm epic raid-boss jewels (6656..=6662) are never seeded onto bots.
+        for (cid, level, expected_rank) in [
+            (39u32, 25i32, "d"),
+            (39, 39, "d"),
+            (40, 45, "c"),
+            (40, 55, "b"),
+            (40, 68, "a"),
+            (110, 78, "s"),
+        ] {
+            let specs =
+                crate::game_server::bots::bot_visibility::bot_grade_gear_specs(&world, cid, level);
+            assert!(
+                !specs.iter().any(|s| (6656..=6662).contains(&s.self_id)),
+                "class {cid} Lv{level} must never seed epic boss jewels (6656..=6662)"
+            );
+            let wpn = specs
+                .iter()
+                .find(|s| {
+                    world
+                        .item_wire
+                        .get(&s.self_id)
+                        .is_some_and(|w| w.slot == 7 || w.slot == 14)
+                })
+                .unwrap_or_else(|| panic!("expected weapon for class {cid} Lv{level}"));
+            let meta = world.static_world.get_item_meta(wpn.self_id).unwrap();
+            assert_eq!(
+                meta.rank, expected_rank,
+                "class {cid} Lv{level} weapon {} expected {expected_rank}-grade, got {}",
+                wpn.name, meta.rank
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
