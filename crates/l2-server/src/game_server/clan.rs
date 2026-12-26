@@ -19,7 +19,9 @@ use crate::persistence::{ClanRecord, WorldStore};
 use super::*;
 use super::items::refresh_actor_equipment_and_stats;
 
-use l2_clan_core::clan_rules_ext::{c4_war_declaration_with_privilege, WarClanRef};
+use l2_clan_core::clan_rules_ext::{
+    c4_war_declaration_with_privilege, clan_war_expired, WarClanRef, C4_WAR_TIMEOUT_MS,
+};
 use l2_clan_core::lifecycle::{
     alliance_oust_penalty_expiry, check_clan_creation, check_clan_exit, check_clan_invite,
     check_clan_invite_acceptance, check_clan_level_up, check_set_clan_crest,
@@ -851,6 +853,37 @@ fn dissolve_clan(
 }
 
 /// Finalizes any clans whose 7-day pending dissolution timer has elapsed.
+/// Expires active clan war declarations whose `startedAt` has reached the canonical
+/// 24-hour C4 timeout (`C4_WAR_TIMEOUT_MS`). Zero SQLite overhead when no player wars exist.
+pub(super) fn tick_clan_wars(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.sim.player_clan_wars.is_empty() {
+        return;
+    }
+    let expired = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        match st.expire_clan_wars_where(|started_at| {
+            clan_war_expired(true, started_at, now_ms, C4_WAR_TIMEOUT_MS)
+        }) {
+            Ok(pairs) => pairs,
+            Err(err) => {
+                eprintln!("clan war expiry tick error: {err}");
+                return;
+            }
+        }
+    };
+    for (attacker_id, defender_id) in expired {
+        state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+        refresh_clan_war_relations(store, state, attacker_id, defender_id, outbound);
+    }
+}
+
 pub(super) fn tick_clans(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -858,6 +891,7 @@ pub(super) fn tick_clans(
     now_ms: i64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    tick_clan_wars(store, state, now_ms, outbound);
     let finalized = {
         let Ok(mut st) = store.lock() else {
             return;
@@ -4569,5 +4603,64 @@ pub(super) mod tests {
         assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_e).unwrap().ally_id, 0);
         assert_eq!(sibling_actor.clan_ally_id, 0);
         assert_eq!(sibling_actor.clan_ally_crest_id, 0);
+    }
+
+    #[test]
+    fn clan_war_auto_expires_at_24h_and_refreshes_relations() {
+        let (_dir, runtime) = setup_clan_runtime("war_timeout");
+        let mut state = runtime.state.lock().unwrap();
+        let t0 = 1_700_000_000_000_i64;
+        state.sim.epoch_origin_ms = t0;
+        let lead_a = spawn_clan_player(&runtime, &mut state, 1, "headless_wt1", "WarTimeA", 40);
+        let lead_b = spawn_clan_player(&runtime, &mut state, 2, "headless_wt2", "WarTimeB", 40);
+        let (clan_a, clan_b) = {
+            let mut st = runtime.store.lock().unwrap();
+            let ca = st.create_clan("WarTimeClanA", lead_a).unwrap();
+            st.set_clan_level(ca.id, 3).unwrap();
+            let cb = st.create_clan("WarTimeClanB", lead_b).unwrap();
+            st.set_clan_level(cb.id, 3).unwrap();
+            (ca.id, cb.id)
+        };
+        for (cid, clan_id) in [(1, clan_a), (2, clan_b)] {
+            if let Some(a) = state.sessions.get_mut(&cid).and_then(|s| s.actor.as_mut()) {
+                a.clan_id = clan_id;
+                a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+            }
+        }
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(lead_b);
+        state.sessions.get_mut(&2).unwrap().known_actors.insert(lead_a);
+        runtime.store.lock().unwrap().declare_clan_war(clan_a, clan_b, t0).unwrap();
+        state.sim.player_clan_wars.insert((clan_a, clan_b));
+
+        // 1ms before 24h timeout: war remains active.
+        let mut out = Vec::new();
+        tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64 - 1, &mut out);
+        assert!(state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        assert!(runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
+
+        // Exactly at 24h timeout: war expires from DB + memory and emits RelationChanged (0xce) clearing 0x10000.
+        out.clear();
+        tick_clan_wars(&runtime.store, &mut state, t0 + C4_WAR_TIMEOUT_MS as i64, &mut out);
+        assert!(!state.sim.player_clan_wars.contains(&(clan_a, clan_b)));
+        assert!(!runtime.store.lock().unwrap().has_clan_war(clan_a, clan_b).unwrap());
+        let rel_pkts: Vec<Vec<u8>> = pkts_for(&out, 1)
+            .into_iter()
+            .filter(|p| p.first() == Some(&0xce))
+            .collect();
+        assert!(!rel_pkts.is_empty(), "expected RelationChanged (0xce) on war expiry");
+        let last_rel = rel_pkts.last().unwrap();
+        let relation = i32::from_le_bytes([last_rel[5], last_rel[6], last_rel[7], last_rel[8]]);
+        let auto_atk = i32::from_le_bytes([last_rel[9], last_rel[10], last_rel[11], last_rel[12]]);
+        assert_eq!(relation & 0x18000, 0);
+        assert_eq!(auto_atk, 0);
+
+        // Canonical C4 runtime target: no 5-day server redeclare cooldown (`C4_SERVER_REDECLARE_COOLDOWN_CHECK == false`).
+        assert!(!l2_clan_core::clan_rules_ext::C4_SERVER_REDECLARE_COOLDOWN_CHECK);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .declare_clan_war(clan_a, clan_b, t0 + C4_WAR_TIMEOUT_MS as i64 + 1_000)
+            .unwrap());
     }
 }
