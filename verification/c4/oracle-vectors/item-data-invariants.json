@@ -47,12 +47,12 @@
         ],
         "unexpectedSubdirectories": [],
         "missingSubdirectories": [],
-        "files": 81,
+        "files": 82,
         "nonArrayFiles": [],
-        "arrayRows": 6330,
+        "arrayRows": 6388,
         "rowsWithoutValidSelfId": 0,
-        "uniqueSelfIds": 6330,
-        "fullCatalogSelfIds": 6333,
+        "uniqueSelfIds": 6388,
+        "fullCatalogSelfIds": 6391,
         "grandBossItemIds": [
           6660,
           6661,
@@ -101,7 +101,7 @@
         "scope": "unique data/Items templates plus the grand-boss overlay"
       },
       "expected": {
-        "explicitTrue": 3959,
+        "explicitTrue": 4017,
         "explicitFalse": 683,
         "missingInDataItems": 1688,
         "missingByKind": {
@@ -478,8 +478,8 @@
           8256,
           8300
         ],
-        "resolvedNpcReferencesInData": 98,
-        "resolvedNpcReferencesInline": 2,
+        "resolvedNpcReferencesInData": 99,
+        "resolvedNpcReferencesInline": 1,
         "missingNpcReferences": 0
       },
       "provenance": {
