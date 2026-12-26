@@ -308,6 +308,76 @@ fn db_char_hennas(db_path: &Path, char_name: &str) -> Vec<i32> {
         .collect()
 }
 
+fn db_char_vitals(db_path: &Path, char_name: &str) -> (f64, f64, f64, f64) {
+    let conn = open_db_ro(db_path);
+    conn.query_row(
+        "SELECT hp, maxHp, mp, maxMp FROM characters WHERE name = ?1",
+        [char_name],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )
+    .expect("query character vitals")
+}
+
+fn db_first_active_skill_id(db_path: &Path, char_name: &str) -> Option<i32> {
+    let conn = open_db_ro(db_path);
+    conn.query_row(
+        "SELECT s.selfId FROM skills s JOIN characters c ON c.id = s.characterId WHERE c.name = ?1 AND s.passive = 0 ORDER BY s.selfId LIMIT 1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+fn decode_speak_text(pkt: &[u8]) -> Option<String> {
+    if pkt.first().copied() != Some(0x4a) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let _actor = r.read_d().ok()?;
+    let _kind = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    r.read_s().ok()
+}
+
+fn decode_validate_loc(pkt: &[u8]) -> Option<(i32, i32, i32)> {
+    if pkt.first().copied() != Some(0x61) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let _id = r.read_d().ok()?;
+    let x = r.read_d().ok()?;
+    let y = r.read_d().ok()?;
+    let z = r.read_d().ok()?;
+    Some((x, y, z))
+}
+
+fn decode_status_update_hp(pkt: &[u8], expected_id: i32) -> Option<(u32, u32)> {
+    if pkt.first().copied() != Some(0x0e) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let id = r.read_d().ok()?;
+    if id != expected_id {
+        return None;
+    }
+    let count = r.read_d().ok()?;
+    if !(0..=64).contains(&count) {
+        return None;
+    }
+    let mut hp = None;
+    let mut max_hp = None;
+    for _ in 0..count {
+        let attr = r.read_d().ok()?;
+        let val = r.read_d().ok()? as u32;
+        match attr {
+            0x09 => hp = Some(val),
+            0x0a => max_hp = Some(val),
+            _ => {}
+        }
+    }
+    Some((hp?, max_hp?))
+}
+
 fn db_char_effects_json(db_path: &Path, char_name: &str) -> String {
     let conn = open_db_ro(db_path);
     conn.query_row(
@@ -947,6 +1017,26 @@ impl LiveClient {
         raw.push(0x72);
         raw.extend_from_slice(&obj_id.to_le_bytes());
         raw.extend_from_slice(&count.to_le_bytes());
+        self.send(&raw);
+    }
+
+    fn send_skill_use(&mut self, skill_id: i32, ctrl: i32, shift: u8) {
+        let mut raw = Vec::with_capacity(10);
+        raw.push(0x2f);
+        raw.extend_from_slice(&skill_id.to_le_bytes());
+        raw.extend_from_slice(&ctrl.to_le_bytes());
+        raw.push(shift);
+        self.send(&raw);
+    }
+
+    fn send_validate_position(&mut self, x: i32, y: i32, z: i32, head: i32) {
+        let mut raw = Vec::with_capacity(21);
+        raw.push(0x48);
+        raw.extend_from_slice(&x.to_le_bytes());
+        raw.extend_from_slice(&y.to_le_bytes());
+        raw.extend_from_slice(&z.to_le_bytes());
+        raw.extend_from_slice(&head.to_le_bytes());
+        raw.extend_from_slice(&0i32.to_le_bytes());
         self.send(&raw);
     }
 
@@ -1658,6 +1748,50 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
         sh_ui.p_def
     );
 
+    // Negative: invalid subcommand while standing next to Newbie Guide 7598.
+    let from_bad_nb = c.logged.len();
+    c.send_bypass("newbie_buff invalidbuff");
+    assert!(
+        c.wait_opcode_from(from_bad_nb, 0x25, IO_TIMEOUT).is_some(),
+        "invalid newbie_buff subcommand must return ActionFailed (0x25)"
+    );
+
+    // Negative: walk >250u away via send_move_to (keeping active_npc_talk on 7598!)
+    // so has_nearby_talk_npc is genuinely exercised (NOT active_npc_talk == None).
+    let from_mv_nb = c.logged.len();
+    c.send_move_to(-84550, 243227, -3723, -84081, 243227, -3723);
+    let _ = c.wait_opcode_from(from_mv_nb, 0x01, IO_TIMEOUT).expect("MoveToLocation 0x01 from 7598");
+    c.pump(Duration::from_millis(4200));
+    let from_val_nb = c.logged.len();
+    c.send_validate_position(0, 0, 0, 0);
+    let val_pkt = c
+        .wait_opcode_from(from_val_nb, 0x61, IO_TIMEOUT)
+        .and_then(|p| decode_validate_loc(&p))
+        .expect("ValidateLocation 0x61");
+    assert!(
+        dist_2d(val_pkt.0, val_pkt.1, -84081, 243227) > 280.0,
+        "expected player >280u from 7598, got ({},{})",
+        val_pkt.0,
+        val_pkt.1
+    );
+    let from_far_nb = c.logged.len();
+    c.send_bypass("newbie_buff haste");
+    c.pump(Duration::from_millis(200));
+    assert!(
+        c.logged[from_far_nb..].iter().any(|p| p.first().copied() == Some(0x25)),
+        "out-of-range newbie_buff must return ActionFailed (0x25)"
+    );
+    assert!(
+        !c.logged[from_far_nb..].iter().any(|p| p.first().copied() == Some(0x7f)),
+        "out-of-range newbie_buff must not emit AbnormalStatusUpdate (0x7f)"
+    );
+    assert!(
+        !db_char_effects_json(&db_path, "TownHero1").contains("1086"),
+        "out-of-range newbie_buff must not apply Haste 1086"
+    );
+
+    // Positive: re-talk to 7598 and apply Haste.
+    let _ = c.talk_npc_at(7598, -84081, 243227, -3723);
     let from_ha = c.logged.len();
     c.send_bypass("newbie_buff haste");
     let ha_abn = c.wait_opcode_from(from_ha, 0x7f, IO_TIMEOUT).expect("0x7f Haste");
@@ -1673,12 +1807,84 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
         ha_ui.atk_spd
     );
 
-    let from_bad_nb = c.logged.len();
-    c.send_bypass("newbie_buff invalidbuff");
+    let eff_json = db_char_effects_json(&db_path, "TownHero1");
     assert!(
-        c.wait_opcode_from(from_bad_nb, 0x25, IO_TIMEOUT).is_some(),
-        "invalid newbie_buff subcommand must return ActionFailed (0x25)"
+        eff_json.contains("1204") && eff_json.contains("1040") && eff_json.contains("1086"),
+        "newbie buffs must persist in SQLite effects: {eff_json}"
     );
+
+    // Non-vacuous heal test: lower BOTH HP (live Ctrl+Attack hit from TownVictim2 outside peace zone)
+    // and MP (live active skill cast via 0x2f) before invoking newbie_buff heal!
+    let mut attacker = LiveClient::login_direct(srv.game_port, "headless_2", "TownVictim2", 0, 0);
+    attacker.admin_set_level(20);
+    let duel_spot = (90_000, 147_900, -3_450);
+    c.admin_teleport(duel_spot.0, duel_spot.1, duel_spot.2);
+    attacker.admin_teleport(duel_spot.0 + 30, duel_spot.1, duel_spot.2);
+    let hero_id = c.actor_id;
+    let att_id = attacker.actor_id;
+
+    // 1) Burn TownHero1 MP using its real active starter skill (if present).
+    let from_tsel = c.logged.len();
+    c.send_action(att_id, duel_spot.0 + 30, duel_spot.1, duel_spot.2);
+    let _ = c.wait_opcode_from(from_tsel, 0xa6, IO_TIMEOUT);
+    let active_skill = db_first_active_skill_id(&db_path, "TownHero1");
+    if let Some(sk_id) = active_skill {
+        c.send_skill_use(sk_id, 1, 0);
+        c.pump(Duration::from_millis(900));
+    }
+
+    // 2) Have TownVictim2 hit TownHero1 with live Ctrl+Attack until wire StatusUpdate (0x0e)
+    // confirms HP dropped materially below max_hp (combat updates hot_world + 0x0e, not SQLite per hit).
+    let from_dmg = c.logged.len();
+    let from_asel = attacker.logged.len();
+    attacker.send_action(hero_id, duel_spot.0, duel_spot.1, duel_spot.2);
+    let _ = attacker.wait_opcode_from(from_asel, 0xa6, IO_TIMEOUT);
+    let hp_deadline = Instant::now() + Duration::from_secs(20);
+    let mut last_hit = Instant::now() - Duration::from_secs(2);
+    let mut damaged = false;
+    let mut last_wire_vitals = None;
+    while Instant::now() < hp_deadline {
+        if last_hit.elapsed() >= Duration::from_millis(1200) {
+            attacker.send_attack(hero_id, duel_spot.0, duel_spot.1, duel_spot.2);
+            last_hit = Instant::now();
+        }
+        c.pump(Duration::from_millis(150));
+        attacker.pump(Duration::from_millis(80));
+        if let Some((cur_hp, max_hp)) = c.logged[from_dmg..]
+            .iter()
+            .rev()
+            .find_map(|p| decode_status_update_hp(p, hero_id))
+        {
+            last_wire_vitals = Some((cur_hp, max_hp));
+            if cur_hp > 0 && max_hp > 30 && cur_hp < max_hp - 30 {
+                damaged = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        damaged,
+        "live Ctrl+Attack must reduce TownHero1 HP below max_hp before heal test (active_skill={active_skill:?}, last_wire={last_wire_vitals:?})"
+    );
+    attacker.logout();
+    // Relog TownHero1 so session disconnect persists the live reduced hot_world vitals to SQLite,
+    // ensuring deleting either set_vitals OR record_vitals in newbie_buff heal fails the test.
+    c.logout();
+    c = LiveClient::login_direct(srv.game_port, "headless_1", "TownHero1", 0, 0);
+
+    // Teleport back to Newbie Guide 7598 and assert strictly reduced HP (and MP if active skill existed).
+    let _ = c.talk_npc_at(7598, -84081, 243227, -3723);
+    let (pre_hp, pre_max_hp, pre_mp, pre_max_mp) = db_char_vitals(&db_path, "TownHero1");
+    assert!(
+        pre_hp < pre_max_hp - 1.0,
+        "pre-heal SQLite HP must be below max_hp ({pre_hp} / {pre_max_hp})"
+    );
+    if active_skill.is_some() {
+        assert!(
+            pre_mp < pre_max_mp - 0.5,
+            "pre-heal SQLite MP must be below max_mp after skill cast ({pre_mp} / {pre_max_mp})"
+        );
+    }
 
     let from_heal = c.logged.len();
     c.send_bypass("newbie_buff heal");
@@ -1686,22 +1892,26 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
         .wait_opcode_from(from_heal, 0x04, IO_TIMEOUT)
         .and_then(|p| decode_user_info(&p))
         .expect("UserInfo after newbie_buff heal");
-    assert_eq!(heal_ui.hp, heal_ui.max_hp, "heal must restore full HP");
-    assert_eq!(heal_ui.mp, heal_ui.max_mp, "heal must restore full MP");
-
-    let eff_json = db_char_effects_json(&db_path, "TownHero1");
+    assert_eq!(heal_ui.hp, heal_ui.max_hp, "heal must restore full HP on wire");
+    assert_eq!(heal_ui.mp, heal_ui.max_mp, "heal must restore full MP on wire");
     assert!(
-        eff_json.contains("1204") && eff_json.contains("1040") && eff_json.contains("1086"),
-        "newbie buffs must persist in SQLite effects: {eff_json}"
+        f64::from(heal_ui.hp) > pre_hp,
+        "heal must strictly increase HP ({pre_hp} -> {})",
+        heal_ui.hp
     );
-
-    c.admin_teleport(-84600, 243227, -3723);
-    let from_far_nb = c.logged.len();
-    c.send_bypass("newbie_buff windwalk");
+    let (post_hp, _, post_mp, _) = db_char_vitals(&db_path, "TownHero1");
     assert!(
-        c.wait_opcode_from(from_far_nb, 0x25, IO_TIMEOUT).is_some(),
-        "out-of-range newbie_buff must fail"
+        post_hp > pre_hp && (post_hp - f64::from(heal_ui.max_hp)).abs() <= 2.0,
+        "heal must persist full HP in SQLite ({pre_hp} -> {post_hp}, max={})",
+        heal_ui.max_hp
     );
+    if active_skill.is_some() {
+        assert!(
+            post_mp > pre_mp && (post_mp - f64::from(heal_ui.max_mp)).abs() <= 2.0,
+            "heal must persist full MP in SQLite ({pre_mp} -> {post_mp}, max={})",
+            heal_ui.max_mp
+        );
+    }
 
     // 2. Gatekeeper authentic C4 paid teleport at Lv 10 (C4 charges at ALL levels).
     let mut poor = LiveClient::login_direct(srv.game_port, "headless_4", "TownPoor4", 0, 0);
@@ -1847,7 +2057,14 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
     assert!(dist_2d(tp_nb.1, tp_nb.2, 83400, 147943) <= 300.0);
     assert_eq!(db_item_amount(&db_path, "TownHero1", NOBLESSE_GATE_PASS_ID), 1);
 
-    // 6. Live PK karma > 0 (zero SQLite seeding) refuses GK, Shop, WH, BS, Symbol Maker.
+    // Equip TownHero1 (Duelist 88, 3 henna slots) with full funds + 10 DYE_STR4_CON4
+    // BEFORE going chaotic so the karma refusal test for 0xbc cannot pass vacuously
+    // via InsufficientAdena or MissingDye in validate_henna_equip.
+    c.admin_give_adena(1_000_000);
+    c.admin_shop_buy("tattoo-dyes", DYE_STR4_CON4, 10);
+    assert_eq!(db_item_amount(&db_path, "TownHero1", DYE_STR4_CON4), 10);
+
+    // 6. Live PK karma > 0 (zero SQLite seeding) refuses GK, Shop, WH, BS, Symbol Maker (+ Floran bypass regression).
     let mut victim = LiveClient::login_direct(srv.game_port, "headless_2", "TownVictim2", 0, 0);
     let spot = (90_000, 147_900, -3_450);
     c.admin_teleport(spot.0, spot.1, spot.2);
@@ -1912,12 +2129,48 @@ fn town_services_gatekeeper_newbie_buff_and_karma_e2e() {
     c.send_bypass("henna");
     assert!(c.wait_opcode_from(from_ksym, 0x25, IO_TIMEOUT).is_some());
     assert!(!c.logged[from_ksym..].iter().any(|p| p.first().copied() == Some(0xe2)));
+    assert!(
+        c.logged[from_ksym..].iter().filter_map(|p| decode_speak_text(p)).any(|m| m.contains("not welcome")),
+        "Symbol Maker henna bypass must emit karma refusal speak"
+    );
+
     let from_kbc = c.logged.len();
     let mut he_pkt = Vec::with_capacity(5);
     he_pkt.push(0xbc);
     he_pkt.extend_from_slice(&SYMBOL_STR4_CON4.to_le_bytes());
     c.send(&he_pkt);
     assert!(c.wait_opcode_from(from_kbc, 0x25, IO_TIMEOUT).is_some());
+    assert!(!c.logged[from_kbc..].iter().any(|p| p.first().copied() == Some(0xe4)));
+    assert!(
+        c.logged[from_kbc..].iter().filter_map(|p| decode_speak_text(p)).any(|m| m.contains("not welcome")),
+        "Symbol Maker 0xbc must emit karma refusal speak (not validation error)"
+    );
+    assert_eq!(db_item_amount(&db_path, "TownHero1", DYE_STR4_CON4), 10);
+    assert_eq!(db_item_amount(&db_path, "TownHero1", ADENA_ID), ad_k0);
+    assert!(db_char_hennas(&db_path, "TownHero1").is_empty());
+
+    // Regression: chaotic player talking to Floran sanctuary NPC (Pano 7078) must NOT bypass
+    // Symbol Maker karma refusal via Floran exemption!
+    let _ = c.talk_npc_at(7078, 16970, 170391, -3496);
+    let from_fl_h = c.logged.len();
+    c.send_bypass("henna");
+    assert!(c.wait_opcode_from(from_fl_h, 0x25, IO_TIMEOUT).is_some());
+    assert!(!c.logged[from_fl_h..].iter().any(|p| p.first().copied() == Some(0xe2)));
+    assert!(
+        c.logged[from_fl_h..].iter().filter_map(|p| decode_speak_text(p)).any(|m| m.contains("not welcome")),
+        "Floran NPC must not bypass Symbol Maker henna karma refusal"
+    );
+    let from_fl_bc = c.logged.len();
+    c.send(&he_pkt);
+    assert!(c.wait_opcode_from(from_fl_bc, 0x25, IO_TIMEOUT).is_some());
+    assert!(!c.logged[from_fl_bc..].iter().any(|p| p.first().copied() == Some(0xe4)));
+    assert!(
+        c.logged[from_fl_bc..].iter().filter_map(|p| decode_speak_text(p)).any(|m| m.contains("not welcome")),
+        "Floran NPC must not bypass Symbol Maker 0xbc karma refusal"
+    );
+    assert_eq!(db_item_amount(&db_path, "TownHero1", DYE_STR4_CON4), 10);
+    assert_eq!(db_item_amount(&db_path, "TownHero1", ADENA_ID), ad_k0);
+    assert!(db_char_hennas(&db_path, "TownHero1").is_empty());
 
     c.logout();
 }
@@ -2069,6 +2322,16 @@ fn town_services_wh_freight_blacksmith_henna_relog_e2e() {
     // 4. Symbol Maker Henna Equip (Giran Pepper 8049): +4 STR / -4 CON.
     c.admin_shop_buy("tattoo-dyes", DYE_STR4_CON4, 10);
     c.admin_shop_buy("tattoo-dyes", DYE_SORC_INCOMPAT, 10);
+    // Negative control (karma == 0): raw 0xbc while talking to non-SymbolMaker Floran NPC (Pano 7078) refused.
+    let _ = c.talk_npc_at(7078, 16970, 170391, -3496);
+    let from_non_sm = c.logged.len();
+    let mut non_sm_he = Vec::with_capacity(5);
+    non_sm_he.push(0xbc);
+    non_sm_he.extend_from_slice(&SYMBOL_STR4_CON4.to_le_bytes());
+    c.send(&non_sm_he);
+    assert!(c.wait_opcode_from(from_non_sm, 0x25, IO_TIMEOUT).is_some());
+    assert!(!c.logged[from_non_sm..].iter().any(|p| p.first().copied() == Some(0xe4)));
+    assert_eq!(db_item_amount(&db_path, "TownHero1", DYE_STR4_CON4), 10);
     let _ = c.talk_npc_at(8049, 83264, 150176, -3512);
     let ui_pre_henna = c.latest_user_info();
     let ad_hneg = db_item_amount(&db_path, "TownHero1", ADENA_ID);

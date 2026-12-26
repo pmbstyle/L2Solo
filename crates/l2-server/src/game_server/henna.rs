@@ -187,12 +187,19 @@ fn refuse_karma_symbol_maker(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let npc_obj = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|s| s.active_npc_talk.as_ref())
-        .map_or(0, |t| t.object_id);
-    super::teleport::refuse_karma_town_service(world_data, state, conn_id, npc_obj, outbound)
+    // Pass 0 (never Floran-exempt): no Symbol Maker exists in Floran Village, so
+    // talking to a Floran NPC must never bypass the Symbol Maker karma refusal.
+    super::teleport::refuse_karma_town_service(world_data, state, conn_id, 0, outbound)
+}
+
+fn has_nearby_symbol_maker(state: &WorldState, conn_id: u64) -> bool {
+    let Some((npc_obj_id, _)) = super::teleport::has_nearby_talk_npc(state, conn_id) else {
+        return false;
+    };
+    state.npc_world.npcs.get(&npc_obj_id).is_some_and(|npc| {
+        npc.template.title.eq_ignore_ascii_case("Symbol Maker")
+            || npc.template.kind.eq_ignore_ascii_case("SymbolMaker")
+    })
 }
 
 /// Sends `HennaEquipList (0xe2)` for `0xba` or Symbol Maker `henna` bypass.
@@ -209,6 +216,11 @@ pub(super) fn send_henna_equip_list(
         return;
     };
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
+        return;
+    }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
     let (adena, items) = {
@@ -258,6 +270,11 @@ pub(super) fn send_henna_item_info(
         return;
     };
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
+        return;
+    }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
     let Some(sym) = world_data.henna_by_symbol.get(&symbol_id) else {
@@ -336,6 +353,11 @@ pub(super) fn equip_henna(
         return;
     };
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
+        return;
+    }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
     let Some(sym) = world_data.henna_by_symbol.get(&symbol_id) else {
@@ -463,6 +485,11 @@ pub(super) fn send_henna_remove_list(
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
         return;
     }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
     let adena = {
         let Ok(st) = store.lock() else {
             return;
@@ -508,6 +535,11 @@ pub(super) fn send_henna_item_remove_info(
         return;
     };
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
+        return;
+    }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
     let Some(sym) = world_data.henna_by_symbol.get(&symbol_id) else {
@@ -586,6 +618,11 @@ pub(super) fn remove_henna(
         return;
     };
     if refuse_karma_symbol_maker(world_data, state, conn_id, outbound) {
+        return;
+    }
+    if !has_nearby_symbol_maker(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     }
     let Some(sym) = world_data.henna_by_symbol.get(&symbol_id) else {
