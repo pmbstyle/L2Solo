@@ -1791,8 +1791,8 @@ maxBots = 48
     let mut saw_human_attack = false;
     let mut saw_mob_die = false;
 
-    // Collect distinct hunting spots from observer in case nearby solo bots clear the first camp.
-    let alt_spots: Vec<(i32, i32, i32)> = snap
+    // Collect nearby distinct hunting spots within companion reach, excluding already-cleared (hx, hy).
+    let mut alt_spots: Vec<(i32, i32, i32)> = snap
         .get("bots")
         .and_then(Value::as_array)
         .map(|arr| {
@@ -1800,15 +1800,28 @@ maxBots = 48
                 .filter(|b| b.get("mode").and_then(Value::as_str) == Some("hunting"))
                 .filter_map(|b| {
                     let loc = b.get("loc")?;
-                    Some((
-                        loc.get("locX").and_then(Value::as_i64)? as i32,
-                        loc.get("locY").and_then(Value::as_i64)? as i32,
-                        loc.get("locZ").and_then(Value::as_i64)? as i32,
-                    ))
+                    let ax = loc.get("locX").and_then(Value::as_i64)? as i32;
+                    let ay = loc.get("locY").and_then(Value::as_i64)? as i32;
+                    let az = loc.get("locZ").and_then(Value::as_i64)? as i32;
+                    let dx = i64::from(ax - hx);
+                    let dy = i64::from(ay - hy);
+                    let dist_sq = dx * dx + dy * dy;
+                    let dz = (az - hz).abs();
+                    if dist_sq > 200 * 200 && dist_sq <= 1_500 * 1_500 && dz <= 800 {
+                        Some((ax, ay, az))
+                    } else {
+                        None
+                    }
                 })
                 .collect()
         })
         .unwrap_or_default();
+    alt_spots.sort_by_key(|&(ax, ay, _)| {
+        let dx = i64::from(ax - hx);
+        let dy = i64::from(ay - hy);
+        dx * dx + dy * dy
+    });
+    let (mut anchor_x, mut anchor_y) = (hx, hy);
     let mut alt_idx = 0usize;
     for attempt in 0..3 {
         let pick_deadline = Instant::now() + Duration::from_secs(6);
@@ -1825,6 +1838,8 @@ maxBots = 48
         if seen_mobs.is_empty() && alt_idx < alt_spots.len() {
             let (ax, ay, az) = alt_spots[alt_idx];
             alt_idx += 1;
+            anchor_x = ax;
+            anchor_y = ay;
             let _ = client.teleport(ax, ay, az);
             scan_world_mobs(
                 &client.logged[world_scan..],
@@ -1836,8 +1851,8 @@ maxBots = 48
         }
         let Some(&(cand_oid, mx, my, mz)) = seen_mobs.iter().min_by_key(|&&(oid, x, y, _)| {
             let is_engaged = i64::from(engaged_mobs.contains(&oid));
-            let dx = i64::from(x - hx);
-            let dy = i64::from(y - hy);
+            let dx = i64::from(x - anchor_x);
+            let dy = i64::from(y - anchor_y);
             (is_engaged, dx * dx + dy * dy)
         }) else {
             panic!(
@@ -1858,7 +1873,9 @@ maxBots = 48
             &mut engaged_mobs,
         );
         world_scan = client.logged.len();
-        if dead_or_deleted.contains(&mob_oid) && attempt < 2 {
+        if (dead_or_deleted.contains(&mob_oid) || !seen_mobs.iter().any(|m| m.0 == mob_oid))
+            && attempt < 2
+        {
             continue;
         }
 
@@ -1927,12 +1944,12 @@ maxBots = 48
                     _ => {}
                 }
             }
-            if saw_human_attack && saw_companion_attack && saw_mob_die {
+            if saw_mob_die {
                 break;
             }
         }
         world_scan = client.logged.len();
-        if saw_human_attack || attempt == 2 {
+        if (saw_human_attack && saw_companion_attack && saw_mob_die) || attempt == 2 {
             break;
         }
     }

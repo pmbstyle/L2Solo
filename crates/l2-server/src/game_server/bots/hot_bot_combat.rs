@@ -2231,7 +2231,7 @@ mod tests {
         };
         let mk_spec = |id: u32, x: f32, y: f32, z: f32| l2_hot_world_core::EntitySpec {
             entity_id: id,
-            flags: FLAG_ALIVE,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
             hp: 100.0,
             max_hp: 100.0,
             mp: 50.0,
@@ -2286,6 +2286,7 @@ mod tests {
             "blacklisted mob must be rejected"
         );
         // Positive recovery after blacklist expiry.
+        let after_expiry = 1_000 + PVE_BLACKLIST_MS + 1;
         assert_eq!(
             party_huntable_target(
                 &runtime.world_data,
@@ -2297,21 +2298,11 @@ mod tests {
                 bz,
                 leader_xy,
                 None,
-                1_000 + PVE_BLACKLIST_MS + 1,
+                after_expiry,
             ),
             Some(mob_id)
         );
 
-        // Negative control: party-engaged mob beyond COMPANION_TETHER_DIST from leader
-        // is rejected by BOTH party_huntable_target and select_mob_target (no tether ping-pong),
-        // even when still within PVE_SEARCH_RADIUS_FALLBACK of the bot.
-        let far_x = (bx + COMPANION_TETHER_DIST + 120.0) as f32;
-        let _ = state.hot_world.set_position(mob_id, far_x, by as f32, bz as f32);
-        assert_eq!(
-            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
-            None,
-            "mob beyond COMPANION_TETHER_DIST of leader must be rejected"
-        );
         let dummy_bot = BotPveLocSnap {
             loc_x: bx as i32,
             loc_y: by as i32,
@@ -2348,6 +2339,8 @@ mod tests {
             .entry(mob_id)
             .or_default()
             .insert(leader_id as u32, (20.0, 100.0));
+        // Positive control: select_mob_target finds the party-engaged mob inside tether
+        // (while skipping the nearby Guard NPC registered in npc_grid).
         assert_eq!(
             select_mob_target(
                 &runtime.world_data,
@@ -2356,7 +2349,32 @@ mod tests {
                 bot_entity,
                 dummy_bot,
                 &dummy_cached,
-                1_000,
+                after_expiry,
+                Some((leader_id, bx, by, bz, true)),
+            ),
+            Some(mob_id),
+            "select_mob_target must acquire a party-engaged mob inside COMPANION_TETHER_DIST"
+        );
+
+        // Negative control: party-engaged mob beyond COMPANION_TETHER_DIST from leader
+        // is rejected by BOTH party_huntable_target and select_mob_target (no tether ping-pong),
+        // even when still within PVE_SEARCH_RADIUS_FALLBACK of the bot.
+        let far_x = (bx + COMPANION_TETHER_DIST + 120.0) as f32;
+        let _ = state.hot_world.set_position(mob_id, far_x, by as f32, bz as f32);
+        assert_eq!(
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, after_expiry),
+            None,
+            "mob beyond COMPANION_TETHER_DIST of leader must be rejected"
+        );
+        assert_eq!(
+            select_mob_target(
+                &runtime.world_data,
+                &mut state,
+                bot_id,
+                bot_entity,
+                dummy_bot,
+                &dummy_cached,
+                after_expiry,
                 Some((leader_id, bx, by, bz, true)),
             ),
             None,
@@ -2377,7 +2395,7 @@ mod tests {
                 bz,
                 Some((f64::from(too_far_x), by)),
                 None,
-                1_000,
+                after_expiry,
             ),
             None
         );
@@ -2385,12 +2403,12 @@ mod tests {
         // Negative control: Guard NPC and nonexistent entity are rejected.
         state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(guard_id);
         assert_eq!(
-            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, after_expiry),
             None
         );
         state.sessions.get_mut(&1).unwrap().combat.auto_target_id = Some(9_999_999);
         assert_eq!(
-            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, 1_000),
+            party_huntable_target(&runtime.world_data, &state, bot_id, bot_entity, bx, by, bz, leader_xy, None, after_expiry),
             None
         );
     }
