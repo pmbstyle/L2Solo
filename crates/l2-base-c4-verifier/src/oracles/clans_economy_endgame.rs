@@ -2659,12 +2659,70 @@ fn audit_raid_boss_spawns_catalog(data_dir: &Path) -> Result<RaidSpawnCatalogAud
     let (standard_count, std_spots) = parse_spawn_file("c4_raid_bosses.json", &mut seen_ids)?;
     let (low_level_count, low_spots) = parse_spawn_file("c4_low_level_raid_bosses.json", &mut seen_ids)?;
     if seen_ids != raid_boss_tmpl_ids {
-        let missing: Vec<i32> = raid_boss_tmpl_ids.difference(&seen_ids).copied().collect();
-        return Err(format!(
-            "raid boss spawn set ({}) != template.raidBoss set ({}), missing={missing:?}",
-            seen_ids.len(),
-            raid_boss_tmpl_ids.len()
-        ));
+        let mut missing: Vec<i32> = raid_boss_tmpl_ids.difference(&seen_ids).copied().collect();
+        missing.sort_unstable();
+        let mut world_boss_spawns: HashSet<i32> = HashSet::new();
+        let spawns_path = data_dir.join("Npcs").join("Spawns").join("spawns.json");
+        let spawns_root = read_json_file(&spawns_path)?;
+        let spawn_groups = spawns_root
+            .as_array()
+            .ok_or_else(|| "spawns.json: root must be an array".to_string())?;
+        for g in spawn_groups {
+            let Some(spawns) = g.get("spawns").and_then(Value::as_array) else {
+                continue;
+            };
+            for sp in spawns {
+                let Some(sid_i64) = sp.get("selfId").and_then(Value::as_i64) else {
+                    continue;
+                };
+                let Ok(sid) = i32::try_from(sid_i64) else {
+                    continue;
+                };
+                if !missing.contains(&sid) {
+                    continue;
+                }
+                let total = req_i64(sp, "total", "spawns.json")?;
+                let respawn = req_i64(sp, "respawn", "spawns.json")?;
+                let bias = req_i64(sp, "bias", "spawns.json")?;
+                if total < 1 || respawn <= 0 || bias < 0 {
+                    return Err(format!(
+                        "spawns.json: Grand Boss selfId={sid} invalid total={total} respawn={respawn} bias={bias}"
+                    ));
+                }
+                let coords = req_arr(sp, "coords", "spawns.json")?;
+                if coords.is_empty() {
+                    return Err(format!("spawns.json: Grand Boss selfId={sid} has empty coords"));
+                }
+                for c in coords {
+                    let _ = i32::try_from(req_i64(c, "locX", "spawns.json")?)
+                        .map_err(|_| format!("spawns.json: selfId={sid} locX out of i32"))?;
+                    let _ = i32::try_from(req_i64(c, "locY", "spawns.json")?)
+                        .map_err(|_| format!("spawns.json: selfId={sid} locY out of i32"))?;
+                    let _ = i32::try_from(req_i64(c, "locZ", "spawns.json")?)
+                        .map_err(|_| format!("spawns.json: selfId={sid} locZ out of i32"))?;
+                }
+                world_boss_spawns.insert(sid);
+            }
+        }
+        let unspawned: Vec<i32> = missing
+            .into_iter()
+            .filter(|sid| {
+                let is_grand_boss_kind = templates
+                    .get(sid)
+                    .and_then(|row| row.get("template"))
+                    .and_then(|t| t.get("kind"))
+                    .and_then(Value::as_str)
+                    == Some("Boss");
+                !(is_grand_boss_kind && world_boss_spawns.contains(sid))
+            })
+            .collect();
+        if !unspawned.is_empty() {
+            return Err(format!(
+                "raid boss spawn set ({}) != template.raidBoss set ({}), missing={unspawned:?}",
+                seen_ids.len(),
+                raid_boss_tmpl_ids.len()
+            ));
+        }
     }
 
     let min_path = data_dir.join("Npcs").join("Minions").join("c4_raid_bosses.json");
