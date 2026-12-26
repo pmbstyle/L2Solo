@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 217
-//! normal-path oracle checks across the 8 verifier modules (213 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 218
+//! normal-path oracle checks across the 8 verifier modules (214 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 217/217 check bijection.
+/// but explicitly accounted for in the 218/218 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 217 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 218 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -518,6 +518,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_endgame_systems::manor_full_loop",
     "c4_endgame_systems::clan_war_full_combat",
     "c4_endgame_systems::clan_hall_auction_and_functions",
+    "c4_endgame_systems::clan_hall_teleport_item_banish",
     "c4_endgame_systems::clan_lv3_to_5_skills_notices",
     "c4_endgame_systems::alliance_full_lifecycle",
 ];
@@ -2154,9 +2155,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d7.clan_hall_teleport_item_banish",
         domain: DomainId::Domain7,
         title: "Clan Hall teleport destinations, item creation & banish outsiders",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "C4 Clan Hall paid teleport destination menus, item creation production, and banish-outsiders functions are not yet implemented in clan_hall.rs, l2-clan-core, or C4Spec/Siege.lean (only hp/mp/exp/support buffs, door toggle, and leave-to-town respawn exist).",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_endgame_systems::clan_hall_teleport_item_banish"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2676,13 +2677,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 217/217 check bijection, and (when
+/// Validates structural invariants, exact 218/218 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 217 {
+    if ALL_ORACLE_CHECK_IDS.len() != 218 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 217 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 218 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

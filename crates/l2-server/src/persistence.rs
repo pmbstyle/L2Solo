@@ -171,6 +171,8 @@ pub struct ClanHallRow {
     pub mp_level: i64,
     pub exp_level: i64,
     pub support_level: i64,
+    pub teleport_level: i64,
+    pub item_level: i64,
     pub service_due_at: i64,
     pub next_rent_retry_at: i64,
 }
@@ -1026,6 +1028,8 @@ impl WorldStore {
                 mpLevel INTEGER NOT NULL DEFAULT 0,
                 expLevel INTEGER NOT NULL DEFAULT 0,
                 supportLevel INTEGER NOT NULL DEFAULT 0,
+                teleportLevel INTEGER NOT NULL DEFAULT 0,
+                itemLevel INTEGER NOT NULL DEFAULT 0,
                 serviceDueAt INTEGER NOT NULL DEFAULT 0,
                 nextRentRetryAt INTEGER NOT NULL DEFAULT 0
             );
@@ -1334,6 +1338,16 @@ impl WorldStore {
             "clan_halls",
             "nextRentRetryAt",
             "ALTER TABLE clan_halls ADD COLUMN nextRentRetryAt INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "clan_halls",
+            "teleportLevel",
+            "ALTER TABLE clan_halls ADD COLUMN teleportLevel INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_column(
+            "clan_halls",
+            "itemLevel",
+            "ALTER TABLE clan_halls ADD COLUMN itemLevel INTEGER NOT NULL DEFAULT 0",
         )?;
         ensure_column(
             "pet_data",
@@ -3363,7 +3377,7 @@ impl WorldStore {
         let Ok(mut stmt) = self.conn.prepare_cached(
             "SELECT hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt, \
              costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen, \
-             hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt \
+             hpLevel, mpLevel, expLevel, supportLevel, teleportLevel, itemLevel, serviceDueAt, nextRentRetryAt \
              FROM clan_halls ORDER BY hallId",
         ) else {
             return Vec::new();
@@ -3387,8 +3401,10 @@ impl WorldStore {
                 mp_level: r.get(14)?,
                 exp_level: r.get(15)?,
                 support_level: r.get(16)?,
-                service_due_at: r.get(17)?,
-                next_rent_retry_at: r.get(18)?,
+                teleport_level: r.get(17)?,
+                item_level: r.get(18)?,
+                service_due_at: r.get(19)?,
+                next_rent_retry_at: r.get(20)?,
             })
         }) else {
             return Vec::new();
@@ -3401,7 +3417,7 @@ impl WorldStore {
             .query_row(
                 "SELECT hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt, \
                  costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen, \
-                 hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt \
+                 hpLevel, mpLevel, expLevel, supportLevel, teleportLevel, itemLevel, serviceDueAt, nextRentRetryAt \
                  FROM clan_halls WHERE hallId = ?1",
                 params![hall_id],
                 |r| {
@@ -3423,8 +3439,10 @@ impl WorldStore {
                         mp_level: r.get(14)?,
                         exp_level: r.get(15)?,
                         support_level: r.get(16)?,
-                        service_due_at: r.get(17)?,
-                        next_rent_retry_at: r.get(18)?,
+                        teleport_level: r.get(17)?,
+                        item_level: r.get(18)?,
+                        service_due_at: r.get(19)?,
+                        next_rent_retry_at: r.get(20)?,
                     })
                 },
             )
@@ -6701,8 +6719,8 @@ fn tx_upsert_clan_hall(conn: &Connection, row: &ClanHallRow) -> io::Result<()> {
         "INSERT INTO clan_halls (
             hallId, ownerClanId, state, auctionEndAt, minimumBid, deposit, rentDueAt,
             costFail, autoSellFlag, autoSellAt, lastCancelAt, round, doorOpen,
-            hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt, nextRentRetryAt
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
+            hpLevel, mpLevel, expLevel, supportLevel, teleportLevel, itemLevel, serviceDueAt, nextRentRetryAt
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
         ON CONFLICT(hallId) DO UPDATE SET
             ownerClanId = excluded.ownerClanId,
             state = excluded.state,
@@ -6720,6 +6738,8 @@ fn tx_upsert_clan_hall(conn: &Connection, row: &ClanHallRow) -> io::Result<()> {
             mpLevel = excluded.mpLevel,
             expLevel = excluded.expLevel,
             supportLevel = excluded.supportLevel,
+            teleportLevel = excluded.teleportLevel,
+            itemLevel = excluded.itemLevel,
             serviceDueAt = excluded.serviceDueAt,
             nextRentRetryAt = excluded.nextRentRetryAt",
         params![
@@ -6740,6 +6760,8 @@ fn tx_upsert_clan_hall(conn: &Connection, row: &ClanHallRow) -> io::Result<()> {
             row.mp_level,
             row.exp_level,
             row.support_level,
+            row.teleport_level,
+            row.item_level,
             row.service_due_at,
             row.next_rent_retry_at,
         ],
