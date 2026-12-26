@@ -11394,6 +11394,8 @@ struct ClanHallRoRow {
     mp_level: i64,
     exp_level: i64,
     support_level: i64,
+    teleport_level: i64,
+    item_level: i64,
     service_due_at: i64,
 }
 
@@ -11402,7 +11404,7 @@ fn read_clan_hall_ro(db_path: &Path, hall_id: i64) -> Result<Option<ClanHallRoRo
     let mut stmt = conn
         .prepare(
             "SELECT ownerClanId, state, rentDueAt, costFail, doorOpen, \
-             hpLevel, mpLevel, expLevel, supportLevel, serviceDueAt \
+             hpLevel, mpLevel, expLevel, supportLevel, teleportLevel, itemLevel, serviceDueAt \
              FROM clan_halls WHERE hallId = ?1",
         )
         .map_err(|e| format!("prepare clan_halls ro: {e}"))?;
@@ -11418,7 +11420,9 @@ fn read_clan_hall_ro(db_path: &Path, hall_id: i64) -> Result<Option<ClanHallRoRo
                 mp_level: r.get(6)?,
                 exp_level: r.get(7)?,
                 support_level: r.get(8)?,
-                service_due_at: r.get(9)?,
+                teleport_level: r.get(9)?,
+                item_level: r.get(10)?,
+                service_due_at: r.get(11)?,
             })
         })
         .map_err(|e| format!("query clan_halls ro: {e}"))?;
@@ -12722,6 +12726,516 @@ fn check_d7_clan_hall_auction_and_functions(config: &OracleConfig) -> Result<Str
     let exit = harness.stop_strict("d7.clan_hall_auction_and_functions").map_err(fail_msg)?;
     if !exit.clean {
         return Err(fail_msg("d7.clan_hall_auction_and_functions server did not exit cleanly"));
+    }
+    res
+}
+
+fn in_moonstone_bounds(x: i32, y: i32, z: i32) -> bool {
+    (-16_400..=-15_551).contains(&x)
+        && (123_275..=123_850).contains(&y)
+        && (-3_200..=-3_000).contains(&z)
+}
+
+fn send_bypass_expect_fail_html(
+    cli: &mut C4WireClient,
+    cmd: &str,
+    expected_substr: &str,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let seq = cli.next_seq();
+    cli.bypass(cmd).map_err(fail_msg)?;
+    let hp = cli
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev(format!("{label} missing 0x0f"), e))?;
+    let html = decode_npc_html_message(&hp.body)
+        .map_err(|e| fail_msg(format!("{label} decode html: {e:?}")))?
+        .html;
+    if !html.contains(expected_substr) {
+        return Err(fail_ev(
+            format!("{label} unexpected HTML (want '{expected_substr}')"),
+            html,
+        ));
+    }
+    cli.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| fail_ev(format!("{label} missing 0x25"), e))?;
+    Ok(())
+}
+
+fn check_d7_clan_hall_teleport_item_banish(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    let _slot = config.acquire_server_slot();
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_d7_ini(0, 1_500_000)),
+        temp_prefix: "l2-oracle-d7-ch-tib-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let open_dl = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < open_dl {
+            if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+                .map_err(fail_msg)?
+                .is_some_and(|r| r.state == 1)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+
+        // Phase 1: bootstrap clans unseeded over live TCP & win Moonstone Hall (22, Grade 2).
+        let game_port = harness.game_port();
+        let (mut out_a, _) = login_or_create_char(game_port, "chtib_out_a", "ChTibOutA", 0, timeout).map_err(fail_msg)?;
+        let _clan_a = create_and_level_clan_live(&mut out_a, &db_path, "ChTibOutA", "ChTibClanA", 2, false, timeout)?;
+        let out_a_oid = i32::try_from(read_char_ro(&db_path, "ChTibOutA").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("out_a_oid out of i32"))?;
+
+        let (mut ch_b, _) = login_or_create_char(game_port, "chtib_lead_b", "ChTibLeadB", 10, timeout).map_err(fail_msg)?;
+        let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChTibLeadB", "ChTibClanB", 2, true, timeout)?;
+        let ch_b_oid = i32::try_from(read_char_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ch_b_oid out of i32"))?;
+        admin_set_level(&mut ch_b, 20, timeout).map_err(fail_msg)?;
+        let cur_b = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        if cur_b < 27_500_000 {
+            admin_give_adena(&mut ch_b, "ChTibLeadB", 27_500_000 - cur_b, timeout).map_err(fail_msg)?;
+        }
+        let mut mem_b = recruit_one_member_live(
+            game_port,
+            &mut ch_b,
+            "chtib_mem_b1",
+            "ChTibMemB1",
+            GRAND_MASTER_BITZ_SPOT,
+            &db_path,
+            clan_b,
+            timeout,
+        )?;
+        let mem_b_oid = i32::try_from(read_char_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("mem_b_oid out of i32"))?;
+
+        let (mut out_n, _) = login_or_create_char(game_port, "chtib_out_n", "ChTibOutN", 0, timeout).map_err(fail_msg)?;
+        let out_n_oid = i32::try_from(read_char_ro(&db_path, "ChTibOutN").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("out_n_oid out of i32"))?;
+
+        let (mut out_far, _) = login_or_create_char(game_port, "chtib_out_f", "ChTibOutFar", 0, timeout).map_err(fail_msg)?;
+        let out_far_oid = i32::try_from(read_char_ro(&db_path, "ChTibOutFar").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("out_far_oid out of i32"))?;
+
+        talk_to_npc_at(&mut ch_b, GIRAN_AUCTIONEER_ID, GIRAN_AUCTIONEER_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut ch_b, &format!("clan-hall bid {MOONSTONE_HALL_ID} 20000000"), timeout).map_err(fail_msg)?;
+
+        out_a.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+        mem_b.logout_graceful(Duration::from_secs(2));
+        out_n.logout_graceful(Duration::from_secs(2));
+        out_far.logout_graceful(Duration::from_secs(2));
+
+        // Phase 2: settle auction after +7d+120s and exercise teleport, item creation & banish.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC + 120) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut settled = None;
+        let settle_dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < settle_dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.owner_clan_id == clan_b
+                && r.state == 0
+            {
+                settled = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let settled = settled.ok_or_else(|| fail_msg("Moonstone Hall auction did not settle to ChTibClanB"))?;
+
+        let game_port = harness.game_port();
+        let (mut out_a, _) = login_or_create_char(game_port, "chtib_out_a", "ChTibOutA", 0, timeout).map_err(fail_msg)?;
+        let (mut ch_b, _) = login_or_create_char(game_port, "chtib_lead_b", "ChTibLeadB", 10, timeout).map_err(fail_msg)?;
+        let (mut mem_b, _) = login_or_create_char(game_port, "chtib_mem_b1", "ChTibMemB1", 0, timeout).map_err(fail_msg)?;
+        let (mut out_n, _) = login_or_create_char(game_port, "chtib_out_n", "ChTibOutN", 0, timeout).map_err(fail_msg)?;
+        let (mut out_far, _) = login_or_create_char(game_port, "chtib_out_f", "ChTibOutFar", 0, timeout).map_err(fail_msg)?;
+
+        // Manager talk HTML must expose teleport, item creation & banish links.
+        let (_, mgr_html) = talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        if !mgr_html.contains(&format!("clan-hall teleport {MOONSTONE_HALL_ID}"))
+            || !mgr_html.contains(&format!("clan-hall items {MOONSTONE_HALL_ID}"))
+            || !mgr_html.contains(&format!("clan-hall banish {MOONSTONE_HALL_ID}"))
+        {
+            return Err(fail_ev("CH manager HTML missing teleport/items/banish links", mgr_html));
+        }
+
+        // Negative controls: non-owner & inactive functions.
+        talk_to_npc_at(&mut out_a, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall func {MOONSTONE_HALL_ID} teleport 1"), "not_authorized", "non-owner func teleport", timeout)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall teleport {MOONSTONE_HALL_ID}"), "not_authorized", "non-owner teleport menu", timeout)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall tp {MOONSTONE_HALL_ID} 1"), "not_authorized", "non-owner tp", timeout)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall items {MOONSTONE_HALL_ID}"), "not_authorized", "non-owner items menu", timeout)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 1"), "not_authorized", "non-owner buy", timeout)?;
+        send_bypass_expect_fail_html(&mut out_a, &format!("clan-hall banish {MOONSTONE_HALL_ID}"), "not_authorized", "non-owner banish", timeout)?;
+
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall func {MOONSTONE_HALL_ID} teleport 1"), "not_authorized", "non-leader func teleport", timeout)?;
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall banish {MOONSTONE_HALL_ID}"), "not_authorized", "non-leader banish", timeout)?;
+
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall teleport {MOONSTONE_HALL_ID}"), "invalid_function", "inactive teleport menu", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall tp {MOONSTONE_HALL_ID} 1"), "invalid_function", "inactive tp", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall items {MOONSTONE_HALL_ID}"), "invalid_function", "inactive items menu", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 1"), "invalid_function", "inactive buy", timeout)?;
+
+        // Grade 2 negative control: item=3 rejected.
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} item 3"), "invalid_function", "grade2 item=3", timeout)?;
+
+        // --- (1) Paid Teleport Destinations ---
+        let tp1_html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} teleport 1"), timeout).map_err(fail_msg)?;
+        if !tp1_html.contains("Function teleport set to level 1 (weekly fee 7000)") {
+            return Err(fail_ev("teleport=1 activation HTML mismatch", tp1_html));
+        }
+        let tp_menu1 = send_bypass_html(&mut ch_b, &format!("clan-hall teleport {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        if !tp_menu1.contains("Gludio Town Square") || !tp_menu1.contains("Gludin Village") || tp_menu1.contains("Ruins of Agony") {
+            return Err(fail_ev("teleport Lv1 menu mismatch", tp_menu1));
+        }
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall tp {MOONSTONE_HALL_ID} 3"), "invalid_destination", "tp Lv1 blocks Lv2 dest", timeout)?;
+
+        // Non-leader owning clan member executes paid Lv1 teleport (Gludin Village, 500 Adena).
+        admin_give_adena(&mut mem_b, "ChTibMemB1", 1_000, timeout).map_err(fail_msg)?;
+        let mem_adena_pre_tp = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let seq_mtp = mem_b.next_seq();
+        mem_b.bypass(&format!("clan-hall tp {MOONSTONE_HALL_ID} 2")).map_err(fail_msg)?;
+        let tp_pkt = mem_b
+            .wait_packet(seq_mtp, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == mem_b_oid)
+            })
+            .map_err(|e| fail_ev("mem_b paid CH teleport missing 0x28", e))?;
+        let tp_loc = decode_teleport_to_location(&tp_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        let mem_adena_post_tp = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        if (tp_loc.x, tp_loc.y, tp_loc.z) != (-80_826, 149_775, -3_045) || mem_adena_post_tp != mem_adena_pre_tp - 500 {
+            return Err(fail_ev(
+                "paid CH Lv1 teleport mismatch",
+                format!("loc=({},{},{}) pre={mem_adena_pre_tp} post={mem_adena_post_tp}", tp_loc.x, tp_loc.y, tp_loc.z),
+            ));
+        }
+
+        // Insufficient Adena negative control for paid teleport.
+        let _ = trash_adena_to_target(&mut mem_b, &db_path, "ChTibMemB1", 499, timeout)?;
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let seq_mtp_fail = mem_b.next_seq();
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall tp {MOONSTONE_HALL_ID} 2"), "rejected", "insufficient adena tp", timeout)?;
+        mem_b.pump(Duration::from_millis(200));
+        if mem_b.packets_from(seq_mtp_fail).any(|p| p.opcode == Some(0x28) && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == mem_b_oid)) {
+            return Err(fail_msg("insufficient adena CH teleport erroneously sent 0x28"));
+        }
+        if read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)? != 499 {
+            return Err(fail_msg("insufficient adena CH teleport mutated Adena"));
+        }
+
+        // Upgrade to teleport=2 (weekly fee 14,000) and verify hunting ground teleport (Ruins of Agony, 500 Adena).
+        let tp2_html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} teleport 2"), timeout).map_err(fail_msg)?;
+        if !tp2_html.contains("Function teleport set to level 2 (weekly fee 14000)") {
+            return Err(fail_ev("teleport=2 activation HTML mismatch", tp2_html));
+        }
+        let tp_menu2 = send_bypass_html(&mut ch_b, &format!("clan-hall teleport {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        if !tp_menu2.contains("Ruins of Agony") {
+            return Err(fail_ev("teleport Lv2 menu missing Ruins of Agony", tp_menu2));
+        }
+        let lead_pre_tp = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        let seq_ltp = ch_b.next_seq();
+        ch_b.bypass(&format!("clan-hall tp {MOONSTONE_HALL_ID} 3")).map_err(fail_msg)?;
+        let ltp_pkt = ch_b
+            .wait_packet(seq_ltp, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)
+            })
+            .map_err(|e| fail_ev("lead_b Lv2 CH teleport missing 0x28", e))?;
+        let ltp_loc = decode_teleport_to_location(&ltp_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        let lead_post_tp = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        if (ltp_loc.x, ltp_loc.y, ltp_loc.z) != (-41_248, 122_848, -2_904) || lead_post_tp != lead_pre_tp - 500 {
+            return Err(fail_ev(
+                "paid CH Lv2 teleport mismatch",
+                format!("loc=({},{},{}) pre={lead_pre_tp} post={lead_post_tp}", ltp_loc.x, ltp_loc.y, ltp_loc.z),
+            ));
+        }
+
+        // --- (2) Clan Hall Item Creation Shop ---
+        talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let it1_html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} item 1"), timeout).map_err(fail_msg)?;
+        if !it1_html.contains("Function item set to level 1 (weekly fee 3000)") {
+            return Err(fail_ev("item=1 activation HTML mismatch", it1_html));
+        }
+        let it_menu1 = send_bypass_html(&mut ch_b, &format!("clan-hall items {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        if !it_menu1.contains("Scroll of Escape") || !it_menu1.contains("Food for Wyvern") || it_menu1.contains("Greater Haste Potion") {
+            return Err(fail_ev("item Lv1 menu mismatch", it_menu1));
+        }
+        // Negative controls at item_level=1: Lv2 item, qty=0, huge qty overflow, non-numeric qty.
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 1374 1"), "invalid_item", "item Lv1 blocks Lv2 item 1374", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 0"), "invalid_quantity", "buy qty=0", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 999999999"), "invalid_quantity", "buy qty overflow", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 abc"), "invalid_quantity", "buy qty non-numeric", timeout)?;
+
+        // Owning non-leader member buys 3x Scroll of Escape (736 @ 400 = 1,200 Adena) and checks ItemList 0x1b + DB.
+        admin_give_adena(&mut mem_b, "ChTibMemB1", 1_501, timeout).map_err(fail_msg)?; // 499 + 1501 = 2000
+        let mem_adena_pre_buy = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        let mem_736_pre = read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)?;
+        let pre_buy_load = mem_b
+            .packets_from(0)
+            .filter_map(|p| {
+                (p.opcode == Some(0x04))
+                    .then(|| decode_user_info(&p.body).ok())
+                    .flatten()
+                    .filter(|u| u.actor_id == mem_b_oid)
+                    .map(|u| u.current_load)
+            })
+            .last()
+            .ok_or_else(|| fail_msg("missing prior UserInfo (0x04) for mem_b before CH buy"))?;
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let seq_buy1 = mem_b.next_seq();
+        let buy1_html = send_bypass_html(&mut mem_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 3"), timeout).map_err(fail_msg)?;
+        if !buy1_html.contains("Purchased 3x") || !buy1_html.contains("1200 Adena") {
+            return Err(fail_ev("CH buy 3x 736 HTML mismatch", buy1_html));
+        }
+        mem_b.pump(Duration::from_millis(200));
+        let wire_736_ok = mem_b.packets_from(seq_buy1).any(|p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body).is_ok_and(|inv| {
+                    inv.items.iter().any(|it| it.item_id == 736 && i64::from(it.amount) >= mem_736_pre + 3)
+                })
+        });
+        let post_buy_load = mem_b
+            .packets_from(seq_buy1)
+            .filter_map(|p| {
+                (p.opcode == Some(0x04))
+                    .then(|| decode_user_info(&p.body).ok())
+                    .flatten()
+                    .filter(|u| u.actor_id == mem_b_oid)
+                    .map(|u| u.current_load)
+            })
+            .last();
+        let mem_adena_post_buy = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        let mem_736_post = read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)?;
+        if !wire_736_ok
+            || post_buy_load != Some(pre_buy_load + 360)
+            || mem_adena_post_buy != mem_adena_pre_buy - 1_200
+            || mem_736_post != mem_736_pre + 3
+        {
+            return Err(fail_ev(
+                "CH buy 3x 736 state mismatch",
+                format!("wire_ok={wire_736_ok} load {pre_buy_load}->{post_buy_load:?} adena {mem_adena_pre_buy}->{mem_adena_post_buy} item736 {mem_736_pre}->{mem_736_post}"),
+            ));
+        }
+
+        // Insufficient Adena negative control (800 left, 3x 736 costs 1,200).
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 3"), "rejected", "insufficient adena buy", timeout)?;
+        if read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)? != mem_adena_post_buy
+            || read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)? != mem_736_post
+        {
+            return Err(fail_msg("insufficient adena CH buy mutated inventory or Adena"));
+        }
+
+        // Weight-limit negative control: give plenty of Adena (5,000,000) and try buying 10,000x 736 (mass 1,200,000 >> max_load).
+        admin_give_adena(&mut mem_b, "ChTibMemB1", 5_000_000, timeout).map_err(fail_msg)?;
+        let mem_adena_pre_wt = read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        talk_to_npc_at(&mut mem_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        send_bypass_expect_fail_html(&mut mem_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 10000"), "load_limit_exceeded", "overweight CH buy", timeout)?;
+        if read_char_adena_ro(&db_path, "ChTibMemB1").map_err(fail_msg)? != mem_adena_pre_wt
+            || read_char_item_sum_ro(&db_path, "ChTibMemB1", 736).map_err(fail_msg)? != mem_736_post
+        {
+            return Err(fail_msg("overweight CH buy mutated inventory or Adena"));
+        }
+
+        // Upgrade to item=2 (weekly fee 7,000), unlock 1374 (Greater Haste Potion @ 3,000), block Lv3 1538.
+        let it2_html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} item 2"), timeout).map_err(fail_msg)?;
+        if !it2_html.contains("Function item set to level 2 (weekly fee 7000)") {
+            return Err(fail_ev("item=2 activation HTML mismatch", it2_html));
+        }
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 1538 1"), "invalid_item", "item Lv2 blocks Lv3 item 1538", timeout)?;
+        let lead_pre_buy2 = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        let lead_1374_pre = read_char_item_sum_ro(&db_path, "ChTibLeadB", 1374).map_err(fail_msg)?;
+        let buy2_html = send_bypass_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 1374 2"), timeout).map_err(fail_msg)?;
+        if !buy2_html.contains("Purchased 2x") || !buy2_html.contains("6000 Adena") {
+            return Err(fail_ev("CH buy 2x 1374 HTML mismatch", buy2_html));
+        }
+        let lead_post_buy2 = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        let lead_1374_post = read_char_item_sum_ro(&db_path, "ChTibLeadB", 1374).map_err(fail_msg)?;
+        if lead_post_buy2 != lead_pre_buy2 - 6_000 || lead_1374_post != lead_1374_pre + 2 {
+            return Err(fail_ev(
+                "CH buy 2x 1374 state mismatch",
+                format!("adena {lead_pre_buy2}->{lead_post_buy2} item1374 {lead_1374_pre}->{lead_1374_post}"),
+            ));
+        }
+
+        // Verify persisted function levels and serviceDueAt invariance.
+        let fn_row = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("hall 22 missing"))?;
+        if fn_row.teleport_level != 2 || fn_row.item_level != 2 || fn_row.service_due_at != settled.service_due_at {
+            return Err(fail_ev(
+                "CH teleport/item levels or serviceDueAt mismatch",
+                format!("fn_row={fn_row:?} settled_due={}", settled.service_due_at),
+            ));
+        }
+
+        // --- (3) Banish Outsiders ---
+        admin_teleport_and_appear(&mut mem_b, MOONSTONE_HALL_SPAWN.0, MOONSTONE_HALL_SPAWN.1, MOONSTONE_HALL_SPAWN.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut out_a, MOONSTONE_HALL_SPAWN.0, MOONSTONE_HALL_SPAWN.1, MOONSTONE_HALL_SPAWN.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut out_n, MOONSTONE_HALL_SPAWN.0, MOONSTONE_HALL_SPAWN.1, MOONSTONE_HALL_SPAWN.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut out_far, -14_393, 123_671, -3_112, timeout).map_err(fail_msg)?;
+
+        let seq_oa = out_a.next_seq();
+        let seq_on = out_n.next_seq();
+        let seq_of = out_far.next_seq();
+        let seq_mb = mem_b.next_seq();
+        let seq_cb = ch_b.next_seq();
+
+        let banish_html = send_bypass_html(&mut ch_b, &format!("clan-hall banish {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        if !banish_html.contains("Banished 2 outsider(s)") {
+            return Err(fail_ev("CH banish expected 2 outsiders ejected", banish_html));
+        }
+        let oa_tp = out_a
+            .wait_packet(seq_oa, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == out_a_oid)
+            })
+            .map_err(|e| fail_ev("rival-clan outsider out_a missing banish 0x28", e))?;
+        let oa_loc = decode_teleport_to_location(&oa_tp.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        let on_tp = out_n
+            .wait_packet(seq_on, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == out_n_oid)
+            })
+            .map_err(|e| fail_ev("clanless outsider out_n missing banish 0x28", e))?;
+        let on_loc = decode_teleport_to_location(&on_tp.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        if in_moonstone_bounds(oa_loc.x, oa_loc.y, oa_loc.z) || in_moonstone_bounds(on_loc.x, on_loc.y, on_loc.z) {
+            return Err(fail_ev(
+                "banish teleport destination remained inside hall bounds",
+                format!("oa=({},{},{}) on=({},{},{})", oa_loc.x, oa_loc.y, oa_loc.z, on_loc.x, on_loc.y, on_loc.z),
+            ));
+        }
+        mem_b.pump(Duration::from_millis(250));
+        ch_b.pump(Duration::from_millis(250));
+        out_far.pump(Duration::from_millis(250));
+        if mem_b.packets_from(seq_mb).any(|p| p.opcode == Some(0x28) && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == mem_b_oid)) {
+            return Err(fail_msg("banish erroneously ejected owning clan member mem_b"));
+        }
+        if ch_b.packets_from(seq_cb).any(|p| p.opcode == Some(0x28) && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)) {
+            return Err(fail_msg("banish erroneously ejected owning clan leader ch_b"));
+        }
+        if out_far.packets_from(seq_of).any(|p| p.opcode == Some(0x28) && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == out_far_oid)) {
+            return Err(fail_msg("banish erroneously ejected outsider standing outside hall bounds"));
+        }
+
+        // Phase 3: prepare weekly billing Adena, log out to flush positions, and verify persisted locations.
+        let expected_weekly = 500_000 + 14_000 + 7_000;
+        let pre_p3 = trash_adena_to_target(&mut ch_b, &db_path, "ChTibLeadB", 2_500_000, timeout)?;
+        out_a.logout_graceful(Duration::from_secs(2));
+        out_n.logout_graceful(Duration::from_secs(2));
+        out_far.logout_graceful(Duration::from_secs(2));
+        mem_b.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(250));
+
+        let pos_oa = read_char_pos_ro(&db_path, "ChTibOutA").map_err(fail_msg)?;
+        let pos_on = read_char_pos_ro(&db_path, "ChTibOutN").map_err(fail_msg)?;
+        let pos_of = read_char_pos_ro(&db_path, "ChTibOutFar").map_err(fail_msg)?;
+        let pos_mb = read_char_pos_ro(&db_path, "ChTibMemB1").map_err(fail_msg)?;
+        let pos_cb = read_char_pos_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        if in_moonstone_bounds(pos_oa.0, pos_oa.1, pos_oa.2)
+            || in_moonstone_bounds(pos_on.0, pos_on.1, pos_on.2)
+            || !in_moonstone_bounds(pos_mb.0, pos_mb.1, pos_mb.2)
+            || !in_moonstone_bounds(pos_cb.0, pos_cb.1, pos_cb.2)
+            || pos_of != (-14_393, 123_671, -3_112)
+        {
+            return Err(fail_ev(
+                "persisted post-banish coordinates mismatch",
+                format!("oa={pos_oa:?} on={pos_on:?} of={pos_of:?} mb={pos_mb:?} cb={pos_cb:?}"),
+            ));
+        }
+
+        // Advance +1 week: weekly rent + teleport Lv2 (14k) + item Lv2 (7k) = 521,000 Adena.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 2 + 240) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p3_row = None;
+        let p3_dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < p3_dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.rent_due_at >= settled.rent_due_at + CH_WEEK_SEC
+            {
+                p3_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let p3_row = p3_row.ok_or_else(|| fail_msg("Phase 3 CH weekly billing did not advance rentDueAt"))?;
+        let post_p3 = read_char_adena_ro(&db_path, "ChTibLeadB").map_err(fail_msg)?;
+        if post_p3 != pre_p3 - expected_weekly
+            || p3_row.cost_fail != 0
+            || p3_row.teleport_level != 2
+            || p3_row.item_level != 2
+        {
+            return Err(fail_ev(
+                "Phase 3 CH teleport/item weekly lease mismatch",
+                format!("pre={pre_p3} post={post_p3} expected_fee={expected_weekly} row={p3_row:?}"),
+            ));
+        }
+
+        // Phase 4: drop leader Adena below rent, advance +1 week -> overdue grace week refuses teleport & items.
+        let game_port = harness.game_port();
+        let (mut ch_b, _) = login_or_create_char(game_port, "chtib_lead_b", "ChTibLeadB", 10, timeout).map_err(fail_msg)?;
+        let _ = trash_adena_to_target(&mut ch_b, &db_path, "ChTibLeadB", 100_000, timeout)?;
+        ch_b.logout_graceful(Duration::from_secs(2));
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 3 + 360) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p4_row = None;
+        let p4_dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < p4_dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.cost_fail >= 1
+            {
+                p4_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let _p4_row = p4_row.ok_or_else(|| fail_msg("Phase 4 CH overdue grace week did not increment costFail"))?;
+        let game_port = harness.game_port();
+        let (mut ch_b, _) = login_or_create_char(game_port, "chtib_lead_b", "ChTibLeadB", 10, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall teleport {MOONSTONE_HALL_ID}"), "service_not_due", "overdue teleport menu", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall tp {MOONSTONE_HALL_ID} 1"), "service_not_due", "overdue tp", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall items {MOONSTONE_HALL_ID}"), "service_not_due", "overdue items menu", timeout)?;
+        send_bypass_expect_fail_html(&mut ch_b, &format!("clan-hall buy {MOONSTONE_HALL_ID} 736 1"), "service_not_due", "overdue buy", timeout)?;
+        ch_b.logout_graceful(Duration::from_secs(2));
+
+        Ok(format!(
+            "CH teleport/item/banish E2E verified (unseeded): tp1/tp2 paid coords, item1/item2 atomic buy & grade gate, banish 2 outsiders while keeping clan members & far outsider, weekly lease {expected_weekly} Adena, overdue service_not_due"
+        ))
+    })();
+
+    if res.is_err() {
+        harness.shutdown();
+        return res;
+    }
+    let exit = harness
+        .stop_strict("d7.clan_hall_teleport_item_banish")
+        .map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg(
+            "d7.clan_hall_teleport_item_banish server did not exit cleanly",
+        ));
     }
     res
 }
@@ -16129,6 +16643,14 @@ fn run_independent_d7_loops(config: &OracleConfig, timeout: Duration, ctx: &mut 
             "c4_endgame_systems::clan_hall_function_billing_and_regen_mul",
             GROUP,
             check_new_3_4_clan_hall_billing_and_regen(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::clan_hall_teleport_item_banish") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::clan_hall_teleport_item_banish",
+            GROUP,
+            check_d7_clan_hall_teleport_item_banish(config),
         );
     }
     if config.matches_check("c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute") {

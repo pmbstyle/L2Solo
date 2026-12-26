@@ -4188,6 +4188,7 @@ import C4Spec.WeaponSets
 #print axioms C4Spec.Proofs.Siege.hallSettleWinnerPts_none_round
 #print axioms C4Spec.Proofs.Siege.hallAutoSellTriggered_known
 #print axioms C4Spec.Proofs.Siege.hallFunctionTablesValid_true
+#print axioms C4Spec.Proofs.Siege.hallExtraFunctionTablesValid_true
 #print axioms C4Spec.Proofs.Siege.hallHpFees_length
 #print axioms C4Spec.Proofs.Siege.hallMpFees_length
 #print axioms C4Spec.Proofs.Siege.hallExpFees_length

@@ -721,4 +721,32 @@ def hallRegenPermille (kind : HallFunctionKind) (level : Nat) : Nat :=
 def hallExpRestore (kind : HallFunctionKind) (level : Nat) : Nat :=
   if kind = HallFunctionKind.exp then level else 0
 
+/-- Canonical C4 clan-hall teleport function weekly fees (stages 1..2). -/
+def hallTeleportFees : List (Nat × Nat) := [(1, 7000), (2, 14000)]
+
+/-- Canonical C4 clan-hall item-creation function fees (stages 1..3). -/
+def hallItemFees : List (Nat × Nat) := [(1, 3000), (2, 7000), (3, 14000)]
+
+/-- Allowed teleport levels by clan-hall grade (1..3). -/
+def hallTeleportAllowedLevels (grade : Nat) : List Nat :=
+  match grade with
+  | 1 | 2 | 3 => [1, 2]
+  | _ => []
+
+/-- Allowed item-creation levels by clan-hall grade (1..2 cap at stage 2; grade 3 unlocks stage 3). -/
+def hallItemAllowedLevels (grade : Nat) : List Nat :=
+  match grade with
+  | 1 | 2 => [1, 2]
+  | 3 => [1, 2, 3]
+  | _ => []
+
+/-- Data-integrity predicate for clan-hall teleport and item-creation function tables. -/
+def hallExtraFunctionTablesValid : Bool :=
+  hallTeleportFees.length = 2 && hallItemFees.length = 3 &&
+  [1, 2, 3].all (fun grade =>
+    (hallTeleportAllowedLevels grade).all (fun level =>
+      match tableFee hallTeleportFees level with | some fee => 0 < fee | none => false) &&
+    (hallItemAllowedLevels grade).all (fun level =>
+      match tableFee hallItemFees level with | some fee => 0 < fee | none => false))
+
 end C4Spec.Siege

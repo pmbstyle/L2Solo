@@ -998,6 +998,8 @@ theorem hallAutoSellTriggered_known :
 /-! ## Clan-hall functions data, gating and reserve -/
 
 theorem hallFunctionTablesValid_true : hallFunctionTablesValid = true := by decide
+
+theorem hallExtraFunctionTablesValid_true : hallExtraFunctionTablesValid = true := by decide
 theorem hallHpFees_length : hallHpFees.length = 13 := by decide
 theorem hallMpFees_length : hallMpFees.length = 6 := by decide
 theorem hallExpFees_length : hallExpFees.length = 8 := by decide
