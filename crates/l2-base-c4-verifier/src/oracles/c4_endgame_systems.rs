@@ -9041,11 +9041,140 @@ fn check_d8_hero_full_live_flow(
     res
 }
 
+const KLEIN_VALAKAS_ID: i32 = 8_540;
+const KLEIN_VALAKAS_SPOT: (i32, i32, i32) = (183_664, -114_944, -3_336);
+const RING_OF_CORE_ID: i32 = 6662;
+
+fn give_and_equip_item(
+    client: &mut C4WireClient,
+    char_name: &str,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-give-item {char_name} {item_id} 1"))?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("admin-give-item {char_name} {item_id}: {e}"))?;
+    let inv = decode_items_list(&pkt.body).map_err(|e| e.to_string())?;
+    let item = inv
+        .items
+        .iter()
+        .find(|i| i.item_id == item_id && !i.equipped)
+        .or_else(|| inv.items.iter().find(|i| i.item_id == item_id))
+        .ok_or_else(|| format!("item {item_id} missing in ItemList for {char_name}"))?;
+    if !item.equipped {
+        client.use_item(item.object_id)?;
+        client.pump(Duration::from_millis(80));
+    }
+    Ok(())
+}
+
 fn check_d8_grand_epic_bosses_live(
     config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
-    let extra_ini = "[General]\nspRate = 25000\n";
+    // 1. Verify catalog parity for all 7 C4 Grand Bosses (12001..=12899) and all 7 non-stackable Epic Jewels (6656..=6662).
+    let npcs_doc: Value = serde_json::from_str(
+        &fs::read_to_string(config.data_dir.join("Npcs/npcs.json")).map_err(|e| fail_msg(e.to_string()))?,
+    )
+    .map_err(|e| fail_msg(e.to_string()))?;
+    let rewards_doc: Value = serde_json::from_str(
+        &fs::read_to_string(config.data_dir.join("Npcs/Rewards/rewards.json"))
+            .map_err(|e| fail_msg(e.to_string()))?,
+    )
+    .map_err(|e| fail_msg(e.to_string()))?;
+    let gb_doc: Value = serde_json::from_str(
+        &fs::read_to_string(config.data_dir.join("RaidBoss/c4_grand_bosses.json"))
+            .map_err(|e| fail_msg(e.to_string()))?,
+    )
+    .map_err(|e| fail_msg(e.to_string()))?;
+    let s_grade_doc: Value = serde_json::from_str(
+        &fs::read_to_string(config.data_dir.join("Items/Armors/c4_s_grade.json"))
+            .map_err(|e| fail_msg(e.to_string()))?,
+    )
+    .map_err(|e| fail_msg(e.to_string()))?;
+
+    let expected_bosses: &[(u32, &str, (u32, u32), u32, &[(i32, i32, i32)])] = &[
+        (12_001, "Queen Ant", (36, 17), 6660, &[(-21_610, 181_594, -5_734)]),
+        (12_052, "Core", (60, 23), 6662, &[(17_726, 108_915, -6_480)]),
+        (
+            12_169,
+            "Orfen",
+            (48, 20),
+            6661,
+            &[(55_024, 17_368, -5_412), (53_504, 21_248, -5_496), (53_248, 24_576, -5_272)],
+        ),
+        (12_374, "Zaken", (60, 20), 6659, &[(55_275, 218_880, -3_217)]),
+        (12_372, "Baium", (168, 48), 6658, &[(115_213, 16_623, 10_080)]),
+        (12_211, "Antharas", (264, 72), 6656, &[(185_708, 114_298, -8_221)]),
+        (12_899, "Valakas", (264, 72), 6657, &[(212_852, -114_842, -1_632)]),
+    ];
+    for &(boss_id, boss_name, want_respawn, jewel_id, _) in expected_bosses {
+        if l2_world_data::spawn::grand_boss_respawn_hours(boss_id) != Some(want_respawn) {
+            return Err(fail_ev(
+                "grand_boss_respawn_hours mismatch",
+                format!("boss={boss_id} ({boss_name}), want={want_respawn:?}"),
+            ));
+        }
+        let has_npc = npcs_doc
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|r| r.get("selfId").and_then(Value::as_u64) == Some(u64::from(boss_id))));
+        if !has_npc {
+            return Err(fail_ev("Grand Boss missing from npcs.json", format!("{boss_name} ({boss_id})")));
+        }
+        let has_epic_drop = gb_doc
+            .get("epicDrops")
+            .and_then(Value::as_array)
+            .is_some_and(|arr| {
+                arr.iter().any(|r| {
+                    r.get("npcId").and_then(Value::as_u64) == Some(u64::from(boss_id))
+                        && r.get("itemId").and_then(Value::as_u64) == Some(u64::from(jewel_id))
+                })
+            })
+            || rewards_doc.as_array().is_some_and(|arr| {
+                arr.iter().any(|r| {
+                    r.get("selfId").and_then(Value::as_u64) == Some(u64::from(boss_id))
+                        && r.get("rewards").and_then(Value::as_array).is_some_and(|groups| {
+                            groups.iter().any(|g| {
+                                g.get("epic").and_then(Value::as_bool) == Some(true)
+                                    && g.get("items").and_then(Value::as_array).is_some_and(|items| {
+                                        items.iter().any(|it| it.get("selfId").and_then(Value::as_u64) == Some(u64::from(jewel_id)))
+                                    })
+                            })
+                        })
+                })
+            });
+        if !has_epic_drop {
+            return Err(fail_ev(
+                "Grand Boss missing epic jewel drop definition",
+                format!("{boss_name} ({boss_id}) -> jewel {jewel_id}"),
+            ));
+        }
+        let jewel_row = gb_doc
+            .get("items")
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_u64) == Some(u64::from(jewel_id))))
+            .or_else(|| {
+                s_grade_doc
+                    .as_array()
+                    .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_u64) == Some(u64::from(jewel_id))))
+            });
+        let Some(jr) = jewel_row else {
+            return Err(fail_ev("Epic Jewel template missing", format!("jewel={jewel_id} ({boss_name})")));
+        };
+        if jr.pointer("/etc/stackable").and_then(Value::as_bool) == Some(true) {
+            return Err(fail_ev("Epic Jewel must be non-stackable", format!("jewel={jewel_id}")));
+        }
+    }
+    if l2_world_data::spawn::grand_boss_respawn_hours(12_002).is_some()
+        || l2_world_data::spawn::grand_boss_respawn_hours(20_001).is_some()
+    {
+        return Err(fail_msg("non-Grand-Boss ID unexpectedly returned grand_boss_respawn_hours"));
+    }
+
+    let extra_ini = "[General]\nspRate = 25000\nepicDropChanceRate = 100.0\nautoLearnSkills = true\n";
     let (mut harness, game_port) = spawn_isolated_d8_harness(config, extra_ini, "l2-oracle-d8-boss-")
         .map_err(fail_msg)?;
     let db_path = harness.db_path().to_path_buf();
@@ -9056,34 +9185,33 @@ fn check_d8_grand_epic_bosses_live(
             .0;
         let c1_id = c1.actor_id().ok_or_else(|| fail_msg("missing c1 actor_id"))?;
 
-        // Verify live spawn of the 4 currently implemented Grand Bosses (QA, Core, Orfen, Antharas).
-        let boss_spots: &[(i32, &str, &[(i32, i32, i32)])] = &[
-            (12_001, "Queen Ant", &[(-21_610, 181_594, -5_734)]),
-            (12_052, "Core", &[(17_726, 108_915, -6_480)]),
-            (12_169, "Orfen", &[(55_024, 17_368, -5_412), (53_504, 21_248, -5_496), (53_248, 24_576, -5_272)]),
-            (12_211, "Antharas", &[(185_708, 114_298, -8_221)]),
-        ];
-        let mut qa_info = None;
-        for &(boss_id, boss_name, spots) in boss_spots {
+        // 2. Verify live spawn of ALL 7 Grand Bosses and empty raid_boss_state while alive.
+        for &(boss_id, boss_name, _, _, spots) in expected_bosses {
             let mut found = None;
             for &(bx, by, bz) in spots {
                 let seq = c1.next_seq();
                 admin_teleport_and_appear(&mut c1, bx, by, bz, timeout).map_err(fail_msg)?;
                 c1.pump(Duration::from_millis(350));
-                if let Some(info) = find_nearest_npc_in_history(&c1, seq, Some(boss_id)) {
+                if let Some(info) = find_nearest_npc_in_history(&c1, seq, Some(boss_id as i32)) {
                     found = Some(info);
                     break;
                 }
             }
-            let Some(info) = found else {
+            if found.is_none() {
                 return Err(fail_ev("Grand Boss not spawned alive in world", format!("{boss_name} ({boss_id})")));
-            };
-            if boss_id == 12_001 {
-                qa_info = Some(info);
+            }
+            let alive_row = read_raid_boss_respawn_ro(&db_path, boss_id).map_err(fail_msg)?;
+            if alive_row.is_some() {
+                return Err(fail_ev(
+                    "alive Grand Boss unexpectedly has raid_boss_state row",
+                    format!("{boss_name} ({boss_id}): {alive_row:?}"),
+                ));
             }
         }
+        // Step away from Valakas immediately after sighting.
+        admin_teleport_and_appear(&mut c1, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
 
-        // Heart of Warding (12250) Antharas lair entry: negative without Portal Stone (3865), positive with 3865.
+        // 3. Heart of Warding (12250) Antharas lair entry: neg without Portal Stone (3865), pos with 3865.
         talk_to_npc_at(&mut c1, HEART_OF_WARDING_ID, HEART_OF_WARDING_SPOT, timeout)
             .map_err(|e| fail_ev("talk Heart of Warding 12250 failed", e))?;
         let seq_hw_neg = c1.next_seq();
@@ -9115,9 +9243,56 @@ fn check_d8_grand_epic_bosses_live(
         if dist_2d_i32(tp.x, tp.y, 173_826, 115_333) > 300.0 {
             return Err(fail_ev("Antharas lair teleport landed off target", format!("tp={tp:?}")));
         }
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_hw_pos).any(|p| p.opcode == Some(0x1b))
+            || read_item_total_ro(&db_path, CHAR_1, 3865).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("Heart of Warding did not consume Portal Stone (3865) 1 -> 0 with ItemsList (0x1b)"));
+        }
 
-        // Positive control: Lv 48 (== 40 + 8) Gladiator engages Queen Ant (12001) without Raid Curse.
-        let _ = qa_info.ok_or_else(|| fail_msg("Queen Ant info missing"))?;
+        // 4. Watcher of Valakas Klein (8540) lair entry: keeps Q618 quest link, neg without Floating Stone (7267), pos with 7267.
+        let (_, klein_html) = talk_to_npc_at(&mut c1, KLEIN_VALAKAS_ID, KLEIN_VALAKAS_SPOT, timeout)
+            .map_err(|e| fail_ev("talk Klein 8540 failed", e))?;
+        if !klein_html.contains("gatekeeper-teleport valakas") || !klein_html.contains("html 8540-quest") {
+            return Err(fail_ev("Klein 8540 dialog missing Valakas entry or Q618 quest link", klein_html));
+        }
+        let seq_k_neg = c1.next_seq();
+        c1.bypass("gatekeeper-teleport valakas").map_err(fail_msg)?;
+        let k_html = c1
+            .wait_packet(seq_k_neg, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        c1.pump(Duration::from_millis(200));
+        if !k_html.contains("Floating Stone")
+            || c1.packets_from(seq_k_neg).any(|p| p.opcode == Some(0x28))
+        {
+            return Err(fail_ev("Klein negative control failed", k_html));
+        }
+        admin_give_item_cmd(&mut c1, CHAR_1, 7267, 1, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut c1, KLEIN_VALAKAS_ID, KLEIN_VALAKAS_SPOT, timeout)
+            .map_err(|e| fail_ev("re-talk Klein after give stone failed", e))?;
+        let seq_k_pos = c1.next_seq();
+        c1.bypass("gatekeeper-teleport valakas").map_err(fail_msg)?;
+        let ktp_pkt = c1
+            .wait_packet(seq_k_pos, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+            })
+            .map_err(|e| fail_ev("Klein positive teleport 0x28 missing", e))?;
+        let ktp = decode_teleport_to_location(&ktp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if dist_2d_i32(ktp.x, ktp.y, 212_552, -114_842) > 300.0 {
+            return Err(fail_ev("Valakas lair teleport landed off target", format!("ktp={ktp:?}")));
+        }
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_k_pos).any(|p| p.opcode == Some(0x1b))
+            || read_item_total_ro(&db_path, CHAR_1, 7267).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("Klein did not consume Floating Stone (7267) 1 -> 0 with ItemsList (0x1b)"));
+        }
+
+        // 5. Positive control: Lv 48 (== 40 + 8) Gladiator engages Queen Ant (12001) without Raid Curse.
         admin_set_level(&mut c1, 48, timeout).map_err(fail_msg)?;
         admin_change_class(&mut c1, 1, timeout).map_err(fail_msg)?;
         admin_change_class(&mut c1, 2, timeout).map_err(fail_msg)?;
@@ -9152,6 +9327,7 @@ fn check_d8_grand_epic_bosses_live(
                 break;
             }
         }
+        admin_teleport_and_appear(&mut c1, 83_400, 147_943, -3_404, timeout).map_err(fail_msg)?;
         if !saw_hit {
             let attacks: Vec<(i32, i32)> = c1
                 .packets_from(seq_atk)
@@ -9164,7 +9340,7 @@ fn check_d8_grand_epic_bosses_live(
             return Err(fail_ev("did not observe live Lv48 Attack (0x05) against Queen Ant 12001", format!("c1_id={c1_id}, qa_obj={qa_obj}, attacks={attacks:?}")));
         }
 
-        // Negative control: Lv 76 (> 40 + 8) attacker triggers C4 Raid Curse Petrification (4515) & ActionFailed!
+        // Negative control: Lv 76 (> 40 + 8) attacker triggers C4 Raid Curse Petrification (4515) without Attack swing.
         let mut c2 = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout)
             .map_err(fail_msg)?
             .0;
@@ -9200,37 +9376,322 @@ fn check_d8_grand_epic_bosses_live(
                 format!("saw_curse={saw_curse}, c2_swung={c2_swung}"),
             ));
         }
+        let _ = c1.logout_graceful(Duration::from_secs(2));
 
-        // Verify respawn hours table covers the 4 existing bosses (12001, 12052, 12169, 12211).
-        for (bid, want) in [
-            (12_001u32, (36u32, 17u32)),
-            (12_052u32, (60u32, 23u32)),
-            (12_169u32, (48u32, 20u32)),
-            (12_211u32, (264u32, 72u32)),
-        ] {
-            if l2_world_data::spawn::grand_boss_respawn_hours(bid) != Some(want) {
-                return Err(fail_ev("grand_boss_respawn_hours mismatch", format!("boss={bid}, want={want:?}")));
+        // 6. Live TCP raid kill of Core (12052, Lv50, 162,561 HP, no healers) by a full 9x Lv58 Spellhowler raid (== 50 + 8):
+        //    positioned south of Core at ~500 range (away from north-side Death Knight minions), popping real
+        //    Greater Healing / CP / Mana potions, genuine Die (0x06), SpawnItem (0x0b) Ring of Core (6662),
+        //    live TCP pickup into inventory, raid_boss_state persistence in [37h, 83h], and suppression after restart.
+        struct Raider {
+            client: C4WireClient,
+            name: String,
+            rotation: Vec<i32>,
+            hp_pot_oid: Option<i32>,
+            cp_pot_oid: Option<i32>,
+            mp_pot_oid: Option<i32>,
+            combat_seq: u64,
+        }
+        let give_get_oid = |client: &mut C4WireClient, ch: &str, item_id: i32, qty: i32| -> Result<Option<i32>, String> {
+            open_admin_panel(client, timeout)?;
+            let seq = client.next_seq();
+            client.bypass(&format!("admin-give-item {ch} {item_id} {qty}"))?;
+            let pkt = client
+                .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+                .map_err(|e| format!("admin-give-item {ch} {item_id} {qty}: {e}"))?;
+            let inv = decode_items_list(&pkt.body).map_err(|e| e.to_string())?;
+            client.pump(Duration::from_millis(80));
+            Ok(inv.items.iter().find(|i| i.item_id == item_id).map(|i| i.object_id))
+        };
+        let mut raiders: Vec<Raider> = Vec::new();
+        for idx in 1..=9usize {
+            let acc = format!("headless_r{idx}");
+            let ch = format!("CoreRaider{idx}");
+            let mut r = login_or_create_char(game_port, &acc, &ch, 38, timeout)
+                .map_err(fail_msg)?
+                .0;
+            let seq_lv = r.next_seq();
+            admin_set_level(&mut r, 58, timeout).map_err(fail_msg)?;
+            admin_change_class(&mut r, 39, timeout).map_err(fail_msg)?;
+            admin_change_class(&mut r, 40, timeout).map_err(fail_msg)?;
+            r.pump(Duration::from_millis(250));
+            let learned: HashSet<i32> = r
+                .packets_from(seq_lv)
+                .filter(|p| p.opcode == Some(0x58))
+                .filter_map(|p| decode_skills_list(&p.body).ok())
+                .flat_map(|sl| sl.skills.into_iter().map(|s| s.id))
+                .collect();
+            let rotation: Vec<i32> = [1239, 1148, 1178, 1266]
+                .into_iter()
+                .filter(|sid| learned.contains(sid))
+                .collect();
+            if rotation.is_empty() {
+                return Err(fail_ev(
+                    "Spellhowler missing attack nukes",
+                    format!("char={ch}, learned={learned:?}"),
+                ));
+            }
+            for item_id in [210, 2406, 5716, 5732, 2415, 856, 887, 918] {
+                give_and_equip_item(&mut r, &ch, item_id, timeout).map_err(fail_msg)?;
+            }
+            admin_give_item_cmd(&mut r, &ch, 3950, 500, timeout).map_err(fail_msg)?;
+            admin_give_item_cmd(&mut r, &ch, 2508, 120, timeout).map_err(fail_msg)?;
+            let hp_pot_oid = give_get_oid(&mut r, &ch, 1539, 20).map_err(fail_msg)?;
+            let cp_pot_oid = give_get_oid(&mut r, &ch, 5592, 20).map_err(fail_msg)?;
+            let mp_pot_oid = give_get_oid(&mut r, &ch, 728, 20).map_err(fail_msg)?;
+            r.auto_soulshot(3950, true).map_err(fail_msg)?;
+            admin_full_buff(&mut r, timeout).map_err(fail_msg)?;
+            raiders.push(Raider {
+                client: r,
+                name: ch,
+                rotation,
+                hp_pot_oid,
+                cp_pot_oid,
+                mp_pot_oid,
+                combat_seq: 0,
+            });
+        }
+
+        let core_spot = (17_726, 108_915, -6_480);
+        let stand_spot = (17_726, 108_415, -6_480);
+        let before_kill_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| fail_msg(e.to_string()))?
+            .as_millis() as i64;
+        let mut core_obj = None;
+        let mut core_pos = core_spot;
+        for (idx, raider) in raiders.iter_mut().enumerate() {
+            let sx = stand_spot.0 + ((idx as i32) - 4) * 35;
+            let seq_sp = raider.client.next_seq();
+            admin_teleport_and_appear(&mut raider.client, sx, stand_spot.1, stand_spot.2, timeout).map_err(fail_msg)?;
+            raider.client.pump(Duration::from_millis(200));
+            let (oid, _, cx, cy, cz, _) = find_nearest_npc_in_history(&raider.client, seq_sp, Some(12_052))
+                .ok_or_else(|| fail_ev("Core 12052 missing for raider", raider.name.clone()))?;
+            core_obj = Some(oid);
+            core_pos = (cx, cy, cz);
+            select_target(&mut raider.client, oid, cx, cy, cz, timeout)
+                .map_err(|e| fail_ev("select_target Core 12052 failed", format!("{}: {e}", raider.name)))?;
+            raider.combat_seq = raider.client.next_seq();
+        }
+        let core_oid = core_obj.ok_or_else(|| fail_msg("Core 12052 oid missing"))?;
+        let kill_deadline = Instant::now() + Duration::from_secs(120);
+        let mut cast_idx = vec![0usize; raiders.len()];
+        let mut last_cast = vec![Instant::now() - Duration::from_secs(5); raiders.len()];
+        let mut last_pot = vec![Instant::now() - Duration::from_secs(5); raiders.len()];
+        let mut core_died = false;
+        while Instant::now() < kill_deadline && !core_died {
+            for (i, raider) in raiders.iter_mut().enumerate() {
+                if last_pot[i].elapsed() >= Duration::from_millis(1600) {
+                    if let Some(oid) = raider.hp_pot_oid {
+                        let _ = raider.client.use_item(oid);
+                    }
+                    if let Some(oid) = raider.cp_pot_oid {
+                        let _ = raider.client.use_item(oid);
+                    }
+                    if let Some(oid) = raider.mp_pot_oid {
+                        let _ = raider.client.use_item(oid);
+                    }
+                    last_pot[i] = Instant::now();
+                }
+                if last_cast[i].elapsed() >= Duration::from_millis(650) {
+                    let sid = raider.rotation[cast_idx[i] % raider.rotation.len()];
+                    cast_idx[i] += 1;
+                    let _ = raider.client.skill_use(sid, false, false);
+                    last_cast[i] = Instant::now();
+                }
+                while matches!(raider.client.poll_packet(Duration::from_millis(8)), Ok(Some(_))) {}
+                if raider.client.packets_from(raider.combat_seq).any(|p| {
+                    p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == core_oid)
+                }) {
+                    core_died = true;
+                    break;
+                }
+            }
+            if !core_died {
+                std::thread::sleep(Duration::from_millis(40));
             }
         }
-        // Verify restart preserves server cleanly and Queen Ant respawn row remains absent while alive.
-        let qa_respawn_alive = read_raid_boss_respawn_ro(&db_path, 12_001).map_err(fail_msg)?;
-        if qa_respawn_alive.is_some() {
-            return Err(fail_ev("alive Queen Ant unexpectedly has raid_boss_state row", format!("{qa_respawn_alive:?}")));
+        if !core_died {
+            let mut dmg_events = 0usize;
+            let mut dmg_sum = 0i64;
+            let mut dead_raiders = 0usize;
+            let mut last_core_hp: Option<(u32, u32)> = None;
+            let mut sample_sm: Vec<(i32, Vec<SysMsgParam>)> = Vec::new();
+            for raider in &raiders {
+                for p in raider.client.packets_from(raider.combat_seq) {
+                    if p.opcode == Some(0x64)
+                        && let Ok(m) = decode_system_message(&p.body)
+                    {
+                        if m.message_id == 2261 || m.message_id == 35 {
+                            dmg_events += 1;
+                            for pr in &m.params {
+                                if let SysMsgParam::Int { value, .. } = pr {
+                                    dmg_sum += i64::from(*value);
+                                }
+                            }
+                            if sample_sm.len() < 4 {
+                                sample_sm.push((m.message_id, m.params));
+                            }
+                        }
+                    } else if p.opcode == Some(0x0e)
+                        && let Ok(su) = decode_status_update(&p.body)
+                        && su.object_id == core_oid
+                    {
+                        let cur = su.attrs.iter().find(|(a, _)| *a == 9).map(|(_, v)| *v);
+                        let max = su.attrs.iter().find(|(a, _)| *a == 10).map(|(_, v)| *v);
+                        if let (Some(c), Some(m)) = (cur, max) {
+                            last_core_hp = Some((c, m));
+                        }
+                    }
+                }
+                if raider.client.packets_from(raider.combat_seq).any(|p| {
+                    p.opcode == Some(0x06)
+                        && decode_die(&p.body).is_ok_and(|d| Some(d.object_id) == raider.client.actor_id())
+                }) {
+                    dead_raiders += 1;
+                }
+            }
+            return Err(fail_ev(
+                "Core (12052) was not killed live over TCP within 120s",
+                format!(
+                    "core_oid={core_oid}, dmg_events={dmg_events}, dmg_sum={dmg_sum}, dead_raiders={dead_raiders}, last_core_hp={last_core_hp:?}, core_pos={core_pos:?}, sample_sm={sample_sm:?}"
+                ),
+            ));
         }
 
-        let _ = c1.logout_graceful(Duration::from_secs(2));
+        // Wait for active casts to finish and loot packets to arrive, then pick up Ring of Core (6662) live over TCP.
+        for raider in &mut raiders {
+            raider.client.pump(Duration::from_millis(1000));
+        }
+        std::thread::sleep(Duration::from_millis(3500));
+        for raider in &mut raiders {
+            raider.client.pump(Duration::from_millis(400));
+        }
+        let mut ring_drop: Option<(i32, i32, i32, i32)> = None;
+        for raider in &raiders {
+            for pkt in raider.client.packets_from(raider.combat_seq) {
+                if pkt.opcode == Some(0x0b)
+                    && let Ok(s) = decode_spawn_item(&pkt.body)
+                    && s.item_id == RING_OF_CORE_ID
+                {
+                    ring_drop = Some((s.object_id, s.x, s.y, s.z));
+                    break;
+                }
+                if pkt.opcode == Some(0x0c)
+                    && let Ok(d) = decode_drop_item(&pkt.body)
+                    && d.item_id == RING_OF_CORE_ID
+                {
+                    ring_drop = Some((d.object_id, d.x, d.y, d.z));
+                    break;
+                }
+            }
+            if ring_drop.is_some() {
+                break;
+            }
+        }
+        let Some((ring_oid, rx, ry, rz)) = ring_drop else {
+            return Err(fail_msg("Core (12052) died without dropping Ring of Core (6662)"));
+        };
+        let mut picked_char = None;
+        for raider in &mut raiders {
+            let is_dead = raider.client.packets_from(raider.combat_seq).any(|p| {
+                p.opcode == Some(0x06)
+                    && decode_die(&p.body).is_ok_and(|d| Some(d.object_id) == raider.client.actor_id())
+            });
+            if is_dead {
+                continue;
+            }
+            let _ = admin_teleport_and_appear(&mut raider.client, rx, ry, rz, timeout);
+            let _ = raider.client.pump(Duration::from_millis(500));
+            let seq_pick = raider.client.next_seq();
+            let _ = raider.client.action(ring_oid, rx, ry, rz, false);
+            let _ = raider.client.wait_packet(seq_pick, Duration::from_millis(1500), |p| {
+                p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(ring_oid)
+            });
+            raider.client.pump(Duration::from_millis(250));
+            if read_item_total_ro(&db_path, &raider.name, RING_OF_CORE_ID).map_err(fail_msg)? >= 1 {
+                picked_char = Some(raider.name.clone());
+                break;
+            }
+        }
+        let Some(picked_by) = picked_char else {
+            let alive = raiders
+                .iter()
+                .filter(|ra| {
+                    !ra.client.packets_from(ra.combat_seq).any(|p| {
+                        p.opcode == Some(0x06)
+                            && decode_die(&p.body).is_ok_and(|d| Some(d.object_id) == ra.client.actor_id())
+                    })
+                })
+                .count();
+            let mut sum_qty = 0i64;
+            let mut sm_dbg = Vec::new();
+            let mut af_cnt = 0usize;
+            for ra in &raiders {
+                sum_qty += read_item_total_ro(&db_path, &ra.name, RING_OF_CORE_ID).unwrap_or(0);
+                af_cnt += ra.client.packets_from(ra.combat_seq).filter(|p| p.opcode == Some(0x25)).count();
+                let pkts: Vec<_> = ra.client.packets_from(ra.combat_seq).collect();
+                for p in pkts.into_iter().rev().take(20) {
+                    if p.opcode == Some(0x64)
+                        && let Ok(m) = decode_system_message(&p.body)
+                        && sm_dbg.len() < 8
+                    {
+                        sm_dbg.push(m.message_id);
+                    }
+                }
+            }
+            return Err(fail_ev(
+                "Ring of Core (6662) dropped on ground but was not looted into inventory",
+                format!("ring_oid={ring_oid} @({rx},{ry},{rz}), alive={alive}, db_qty={sum_qty}, af={af_cnt}, sm={sm_dbg:?}"),
+            ));
+        };
+
+        // Verify raid_boss_state persisted for Core (12052) within [37h, 83h] (60 +- 23h) while all other 6 stay None.
+        let core_respawn = read_raid_boss_respawn_ro(&db_path, 12_052)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("killed Core (12052) missing from raid_boss_state"))?;
+        let delta_ms = core_respawn - before_kill_ms;
+        let min_ms = 37i64 * 3_600_000 - 60_000;
+        let max_ms = 83i64 * 3_600_000 + 60_000;
+        if !(min_ms..=max_ms).contains(&delta_ms) {
+            return Err(fail_ev(
+                "Core (12052) respawn timestamp outside C4 [37h, 83h] window",
+                format!("delta_ms={delta_ms}"),
+            ));
+        }
+        for other_id in [12_001u32, 12_169, 12_211, 12_372, 12_374, 12_899] {
+            if let Some(ts) = read_raid_boss_respawn_ro(&db_path, other_id).map_err(fail_msg)? {
+                return Err(fail_ev(
+                    "untouched Grand Boss unexpectedly has raid_boss_state row",
+                    format!("boss={other_id}, respawn_at={ts}"),
+                ));
+            }
+        }
+        for mut raider in raiders {
+            let _ = raider.client.logout_graceful(Duration::from_secs(2));
+        }
+
+        // Restart real server and prove killed Core stays suppressed while alive Queen Ant remains present.
         let _ = harness.restart(Duration::from_secs(45)).map_err(fail_msg)?;
-        let mut c1_re = login_or_create_char(harness.game_port(), ACCOUNT_1, CHAR_1, 0, timeout)
+        let mut c_re = login_or_create_char(harness.game_port(), ACCOUNT_1, CHAR_1, 0, timeout)
             .map_err(fail_msg)?
             .0;
-        let seq_re = c1_re.next_seq();
-        admin_teleport_and_appear(&mut c1_re, -21_610, 181_594, -5_734, timeout).map_err(fail_msg)?;
-        c1_re.pump(Duration::from_millis(350));
-        if find_nearest_npc_in_history(&c1_re, seq_re, Some(12_001)).is_none() {
-            return Err(fail_msg("alive Queen Ant 12001 vanished after restart"));
+        let seq_core_re = c_re.next_seq();
+        admin_teleport_and_appear(&mut c_re, core_spot.0, core_spot.1, core_spot.2, timeout).map_err(fail_msg)?;
+        c_re.pump(Duration::from_millis(400));
+        if find_nearest_npc_in_history(&c_re, seq_core_re, Some(12_052)).is_some() {
+            return Err(fail_msg("killed Core (12052) falsely respawned after restart"));
         }
-        let _ = c1_re.logout_graceful(Duration::from_secs(2));
-        Ok("Grand Boss live smoke verified (4/7 imported bosses: QA 12001, Core 12052, Orfen 12169, Antharas 12211): alive spawns, Heart of Warding 12250 Portal Stone neg/pos lair entry, Queen Ant Lv48 live attack + Lv76 Raid Curse 4515 neg, respawn schedule + restart sanity. Valakas/Baium/Zaken remain unimported (kept SmokeOnly).".to_string())
+        let seq_qa_post = c_re.next_seq();
+        admin_teleport_and_appear(&mut c_re, -21_610, 181_594, -5_734, timeout).map_err(fail_msg)?;
+        c_re.pump(Duration::from_millis(400));
+        if find_nearest_npc_in_history(&c_re, seq_qa_post, Some(12_001)).is_none() {
+            return Err(fail_msg("alive Queen Ant (12001) vanished after restart"));
+        }
+        let _ = c_re.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "All 7 C4 Grand Bosses verified live (12001,12052,12169,12211,12372,12374,12899) + 7 non-stackable Epic Jewels (6656..=6662), Heart of Warding 12250 & Klein 8540 neg/pos lair entry, Queen Ant Lv48 Attack vs Lv76 Raid Curse 4515, live 9x Lv58 Spellhowler kill of Core (12052) -> Ring of Core (6662) dropped & looted by {picked_by} -> raid_boss_state delta={}ms in [37h,83h] -> Core stays suppressed & QA stays alive after restart.",
+            delta_ms
+        ))
     })();
 
     finalize_harness(&mut OracleCtx::new(GROUP), harness);
