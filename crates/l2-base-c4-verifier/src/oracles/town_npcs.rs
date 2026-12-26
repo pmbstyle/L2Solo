@@ -47,6 +47,8 @@ use crate::wire_client::{
 pub(crate) const GROUP: &str = "npc_dialogs_town_services";
 const ACCOUNT: &str = "headless_1";
 const CHAR_NAME: &str = "HeadlessChar1";
+const INV_ACCOUNT: &str = "headless_inv";
+const INV_CHAR_NAME: &str = "HeadlessInvNpc";
 
 struct TownAnchor {
     name: &'static str,
@@ -420,6 +422,9 @@ fn grant_adena_and_verify(
     expected_total: i64,
     timeout: Duration,
 ) -> Result<(), String> {
+    let actor_id = client
+        .actor_id()
+        .ok_or_else(|| format!("missing_actor_id before admin-give-adena({amount})"))?;
     let seq = client.next_seq();
     client.bypass(&format!("admin-give-adena {char_name} {amount}"))?;
     let inv_pkt = client
@@ -429,6 +434,23 @@ fn grant_adena_and_verify(
     if wire_total != expected_total {
         return Err(format!(
             "wire adena mismatch after grant({amount}): got {wire_total}, expected {expected_total}"
+        ));
+    }
+    // Consume trailing CreatureSay (0x4a) emitted after ItemList (0x1b) by handle_bypass_admin_give_adena
+    // so subsequent refusal checks cannot match a stale admin-grant message across TCP reads.
+    let expected_msg = format!("Received {amount} Adena from Admin.");
+    let ack_pkt = client
+        .wait_packet(inv_pkt.seq.saturating_add(1), timeout, |p| {
+            p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.speaker_id == actor_id)
+        })
+        .map_err(|e| format!("wait 0x4a ack after admin-give-adena({amount}): {e}"))?;
+    let ack = decode_speak(&ack_pkt.body)
+        .map_err(|e| format!("decode 0x4a ack after admin-give-adena({amount}): {e:?}"))?;
+    if ack.text != expected_msg {
+        return Err(format!(
+            "unexpected 0x4a ack after admin-give-adena({amount}): got {:?}, expected {expected_msg:?}",
+            ack.text
         ));
     }
     let db_total = read_db_adena(db_path, char_name)?;
@@ -540,9 +562,9 @@ fn verify_rejected_teleport_bypass(
         .map_err(|e| format!("{label}(missing_0x25):{e}"))?;
     if client
         .packets_from(seq)
-        .any(|p| p.opcode == Some(0x28) || p.opcode == Some(0x0f))
+        .any(|p| matches!(p.opcode, Some(0x28) | Some(0x0f) | Some(0x4a)))
     {
-        return Err(format!("{label}(unexpected_0x28_or_0x0f)"));
+        return Err(format!("{label}(unexpected_0x28_0x0f_or_0x4a)"));
     }
     let adena_post = read_db_adena(db_path, char_name)?;
     let loc_post = read_db_loc(db_path, char_name)?;
@@ -3221,81 +3243,128 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     // Invalid NPC target negative guard paired with a full live Gatekeeper service transaction.
+    // Runs on an isolated character/session (INV_ACCOUNT / INV_CHAR_NAME) so shared balance/state
+    // cannot taint sibling check `all_town_live_sweep` on ACCOUNT / CHAR_NAME.
     let inv_npc_res: Result<String, String> = (|| {
-        let adena_start = read_db_adena(&db_path, CHAR_NAME)?;
-        let loc_start = read_db_loc(&db_path, CHAR_NAME)?;
-        if adena_start != 0 {
-            return Err(format!("expected fresh char adena=0 before invalid_npc_negative, got {adena_start}"));
-        }
+        ensure_char(game_port, INV_ACCOUNT, INV_CHAR_NAME, timeout)
+            .map_err(|e| format!("inv_char_create:{e}"))?;
+        let (mut inv_client, _inv_ui) = login_and_read(game_port, INV_ACCOUNT, true, 300, timeout)
+            .map_err(|e| format!("inv_enter_world:{e}"))?;
 
-        // Negative 1 & 2: nonexistent and negative NPC object IDs return ActionFailed (0x25) only.
-        for (label, bad_oid) in [("nonexistent_oid", 0x7fff_0001_i32), ("negative_oid", -1_i32)] {
-            let seq_neg = client.next_seq();
-            client
-                .action(bad_oid, -84108, 244604, -3729, false)
-                .map_err(|e| format!("{label}(send):{e}"))?;
-            client
-                .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25))
-                .map_err(|e| format!("{label}(missing_0x25):{e}"))?;
-            if client.packets_from(seq_neg).any(|p| {
-                matches!(p.opcode, Some(0x0f) | Some(0xa6) | Some(0x28))
-            }) {
-                return Err(format!("{label}(unexpected_0x0f_0xa6_or_0x28)"));
+        let body_res: Result<String, String> = (|| {
+            let seq_inv_adm = inv_client.next_seq();
+            inv_client
+                .say(".admin", 0, None)
+                .and_then(|()| inv_client.wait_packet(seq_inv_adm, timeout, |p| p.opcode == Some(0x0f)))
+                .and_then(|html_pkt| {
+                    inv_client.wait_packet(html_pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+                })
+                .map_err(|e| format!("inv_admin_open:{e}"))?;
+
+            let adena_start = read_db_adena(&db_path, INV_CHAR_NAME)?;
+            let loc_start = read_db_loc(&db_path, INV_CHAR_NAME)?;
+            if adena_start != 0 {
+                return Err(format!("expected fresh inv char adena=0, got {adena_start}"));
             }
+
+            // Negative 1 & 2: nonexistent and negative NPC object IDs return ActionFailed (0x25) only.
+            for (label, bad_oid) in [("nonexistent_oid", 0x7fff_0001_i32), ("negative_oid", -1_i32)] {
+                let seq_neg = inv_client.next_seq();
+                inv_client
+                    .action(bad_oid, -84108, 244604, -3729, false)
+                    .map_err(|e| format!("{label}(send):{e}"))?;
+                inv_client
+                    .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x25))
+                    .map_err(|e| format!("{label}(missing_0x25):{e}"))?;
+                if inv_client.packets_from(seq_neg).any(|p| {
+                    matches!(p.opcode, Some(0x0f) | Some(0xa6) | Some(0x28) | Some(0x4a))
+                }) {
+                    return Err(format!("{label}(unexpected_0x0f_0xa6_0x28_or_0x4a)"));
+                }
+            }
+
+            // Negative 3a: spoofed bypass to FREE route 30 (cannot be masked by 0 Adena) with no active talk.
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                FOREIGN_DEST_ID_FOR_ROXXY,
+                timeout,
+                "spoofed_no_active_talk_free_30",
+            )?;
+
+            if read_db_adena(&db_path, INV_CHAR_NAME)? != adena_start
+                || read_db_loc(&db_path, INV_CHAR_NAME)? != loc_start
+            {
+                return Err("invalid NPC/bypass actions mutated DB state".to_string());
+            }
+
+            // Positive control + paired full live service transaction at Talking Island Roxxy (7006).
+            let ti = &ALL_C4_TOWNS[0];
+            let (roxxy, _links) = open_gatekeeper_destinations(&mut inv_client, ti, timeout)?;
+            verify_insufficient_adena_teleport(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "zero_adena_refusal",
+            )?;
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                INVALID_DEST_ID,
+                timeout,
+                "invalid_dest_id",
+            )?;
+            // Fund 2x fee so after the live paid teleport completes, balance remains >= ti.tp_fee
+            // and neither stale-talk negative check below can be masked by insufficient Adena.
+            let funded_start = ti.tp_fee * 2;
+            grant_adena_and_verify(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                funded_start,
+                funded_start,
+                timeout,
+            )?;
+            execute_paid_teleport_and_verify(&mut inv_client, &db_path, INV_CHAR_NAME, ti, timeout)?;
+
+            // Negative 4a: stale talk bypass while standing far away with funded balance (>= ti.tp_fee).
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "stale_out_of_range_talk_funded_15",
+            )?;
+
+            // Negative 4b: return right next to Roxxy (within talk range) with funded balance (>= ti.tp_fee)
+            // and confirm teleport_to cleared session.active_npc_talk (cannot be masked by Adena OR distance).
+            let _ = teleport_and_sync_aoi(&mut inv_client, ti.x, ti.y, ti.z, timeout)?;
+            verify_rejected_teleport_bypass(
+                &mut inv_client,
+                &db_path,
+                INV_CHAR_NAME,
+                ti.tp_dest_id,
+                timeout,
+                "stale_talk_cleared_near_roxxy_funded_15",
+            )?;
+
+            Ok(format!(
+                "Invalid NPC IDs (0x7fff0001/-1), unmasked free/funded no-talk, stale out-of-range, stale in-range cleared-talk, invalid-dest, and zero-adena bypasses refused with no DB mutation; Roxxy(7006 obj={}) live paid teleport {} ({} Adena) verified on wire (0x1b/0x28) and SQLite (isolated {INV_CHAR_NAME})",
+                roxxy.object_id, ti.tp_dest_id, ti.tp_fee
+            ))
+        })();
+
+        let logout_res = inv_client.logout_and_close_ack(timeout);
+        match (body_res, logout_res) {
+            (Ok(msg), Ok(())) => Ok(msg),
+            (Err(err), _) => Err(err),
+            (Ok(_), Err(err)) => Err(format!("inv_logout:{err}")),
         }
-
-        // Negative 3: spoofed gatekeeper bypass with no active NPC talk is rejected.
-        let ti = &ALL_C4_TOWNS[0];
-        verify_rejected_teleport_bypass(
-            &mut client,
-            &db_path,
-            CHAR_NAME,
-            ti.tp_dest_id,
-            timeout,
-            "spoofed_no_active_talk",
-        )?;
-
-        if read_db_adena(&db_path, CHAR_NAME)? != adena_start
-            || read_db_loc(&db_path, CHAR_NAME)? != loc_start
-        {
-            return Err("invalid NPC/bypass actions mutated DB state".to_string());
-        }
-
-        // Positive control + paired full live service transaction at Talking Island Roxxy (7006).
-        let (roxxy, _links) = open_gatekeeper_destinations(&mut client, ti, timeout)?;
-        verify_insufficient_adena_teleport(
-            &mut client,
-            &db_path,
-            CHAR_NAME,
-            ti.tp_dest_id,
-            timeout,
-            "zero_adena_refusal",
-        )?;
-        verify_rejected_teleport_bypass(
-            &mut client,
-            &db_path,
-            CHAR_NAME,
-            INVALID_DEST_ID,
-            timeout,
-            "invalid_dest_id",
-        )?;
-        grant_adena_and_verify(&mut client, &db_path, CHAR_NAME, ti.tp_fee, ti.tp_fee, timeout)?;
-        execute_paid_teleport_and_verify(&mut client, &db_path, CHAR_NAME, ti, timeout)?;
-
-        // Negative 4: stale active talk bypass after teleporting out of range is rejected.
-        verify_rejected_teleport_bypass(
-            &mut client,
-            &db_path,
-            CHAR_NAME,
-            ti.tp_dest_id,
-            timeout,
-            "stale_out_of_range_talk",
-        )?;
-
-        Ok(format!(
-            "Invalid NPC IDs (0x7fff0001/-1), spoofed/invalid/zero-adena/out-of-range bypasses refused with no DB mutation; Roxxy(7006 obj={}) live paid teleport {} ({} Adena) verified on wire (0x1b/0x28) and SQLite",
-            roxxy.object_id, ti.tp_dest_id, ti.tp_fee
-        ))
     })();
     match inv_npc_res {
         Ok(msg) => ctx.pass("town_npcs::invalid_npc_negative", GROUP, msg),
