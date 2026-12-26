@@ -3868,8 +3868,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         });
 
         // Shared Ant Nest probe (reused across managed_spawns_gap, spawn_catalogue_full_gap, and npc_catalogue_audit).
-        // Midpoint (-21605, 180500, -5790) keeps 12001/12002/12003 (all 6) and static 12004 (15/25) within 2000u AoI.
-        let ant_nest_res: Result<(u32, u32, usize), String> = (|| {
+        // Midpoint (-21605, 180500, -5790) keeps 12001/12002/12003 (all 6), 12005 (all 8 at ~400u offset), and static 12004 (15/25) within 2000u AoI.
+        let ant_nest_res: Result<(u32, u32, usize, usize), String> = (|| {
             lv76_res.as_ref().map_err(Clone::clone)?;
             let (ax, ay, az) = (-21_605i32, 180_500i32, -5_790i32);
             let seq_tp = teleport_and_sync_aoi(&mut client, ax, ay, az, timeout)?;
@@ -3894,6 +3894,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             let c12002 = ids_by_tpl.get(&12002).map_or(0, HashSet::len);
             let c12003 = ids_by_tpl.get(&12003).map_or(0, HashSet::len);
             let c12004 = ids_by_tpl.get(&12004).map_or(0, HashSet::len);
+            let c12005 = ids_by_tpl.get(&12005).map_or(0, HashSet::len);
             let exp_static_12004 = count_static_coords_within(&config.data_dir, 12004, ax, ay, 2_000.0)?;
             if c12001 != 1 {
                 return Err(format!("Queen Ant (12001) count={c12001}, expected 1"));
@@ -3904,19 +3905,22 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             if c12003 != 6 {
                 return Err(format!("Nurse Ant (12003) count={c12003}, expected 6"));
             }
-            // c4_grand_bosses.json#ambientSpawns has 25x 12004 deduplicated against c4_mobius_monsters.json;
-            // Queen Ant (12001) also spawns 25x 12004 minions with random offsets around the boss.
-            if c12004 < exp_static_12004 || c12004 > exp_static_12004 + 25 {
+            if c12005 != 8 {
+                return Err(format!("Royal Guard Ant (12005) count={c12005}, expected 8"));
+            }
+            // data_loader.rs skips ambient: true entries in c4_grand_bosses.json#minions, so Queen Ant never
+            // spawns 12004 minions; c4_grand_bosses.json#ambientSpawns (25x 12004) are deduplicated against
+            // static c4_mobius_monsters.json spawns. Exact equality rejects both missing and double-spawned 12004.
+            if c12004 != exp_static_12004 {
                 return Err(format!(
-                    "Guard Ant (12004) count={c12004} outside deduplicated bound [{exp_static_12004}, {}]",
-                    exp_static_12004 + 25
+                    "deduplicated ambient 12004 (Guard Ant) live count={c12004}, expected exactly {exp_static_12004}"
                 ));
             }
             let qa = saw_12001.ok_or_else(|| "Queen Ant (12001) missing from Ant Nest AoI".to_string())?;
             let larva = saw_12002.ok_or_else(|| "Queen Ant Larva (12002) missing from Ant Nest AoI".to_string())?;
             let qa_max_hp = read_npc_max_hp(&mut client, &qa, timeout)?;
             let larva_max_hp = read_npc_max_hp(&mut client, &larva, timeout)?;
-            Ok((qa_max_hp, larva_max_hp, c12004))
+            Ok((qa_max_hp, larva_max_hp, c12004, exp_static_12004))
         })();
 
         // Shared Raid Boss probe: Greyclaw Kutus (10001) + exact minions 10002 (3x) & 10003 (1x).
@@ -3946,10 +3950,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         })();
 
         // 1) town_npcs::managed_spawns_gap: catalog + live seal suppression (8092) + GB minions
-        //    (12001/12002/12003 exact) + static-covered ambient deduplication (12004 bound, 12173 exact 2/2)
+        //    (12001/12002/12003/12005 exact) + static-covered ambient deduplication (12004 exact, 12173 exact 2/2)
         //    + GL (117 exact + 118 bounded) + RB (10001/10002/10003 exact).
         let managed_live_res: Result<String, String> = (|| {
-            let (_, _, c12004) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
+            let (_, _, c12004, exp_static_12004) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
             let rb_msg = rb_probe_res.as_ref().map_err(|e| format!("rb: {e}"))?;
 
             // Static-covered ambient deduplication check: c4_grand_bosses.json#ambientSpawns lists 2x 12173
@@ -4046,7 +4050,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 ));
             }
             Ok(format!(
-                "gb=12001(1)/12002(1)/12003(6) dedup_12004={c12004} dedup_12173={}/{exp_static_12173} gl_117({})/118({}) {rb_msg} ssq_period={period} mammon_8092=false goddard_aoi_pos_ctrl=ok",
+                "gb=12001(1)/12002(1)/12003(6)/12005(8) dedup_12004={c12004}/{exp_static_12004} dedup_12173={}/{exp_static_12173} gl_117({})/118({}) {rb_msg} ssq_period={period} mammon_8092=false goddard_aoi_pos_ctrl=ok",
                 riba_ids.len(),
                 ids_117.len(),
                 ids_118.len()
@@ -4137,7 +4141,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         //    d1.npc_catalogue_audit SmokeOnly.)
         let npc_live_res: Result<String, String> = (|| {
             adm_e2_res.as_ref().map_err(Clone::clone)?;
-            let (qa_hp, larva_hp, _) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
+            let (qa_hp, larva_hp, _, _) = ant_nest_res.as_ref().copied().map_err(|e| format!("ant_nest: {e}"))?;
             if qa_hp != 229_898 {
                 return Err(format!("Queen Ant (12001) overlay MAX_HP={qa_hp}, expected 229898 (base 60000)"));
             }
