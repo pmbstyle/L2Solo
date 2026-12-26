@@ -4058,7 +4058,7 @@
       "symbols": [
         "npcs"
       ],
-      "contentSha256": "784211a3d69eb6cce7134538a9857742f7e982e5c627317125713224cd840f08",
+      "contentSha256": "cd3d41f066bfd5b9a214292ef5f30fd53fc520429fb76cf813a838ed55ffc06d",
       "notes": "Quest-content NPC template snapshot: 28 NPCs used by quest content."
     },
     "l2solo-data-quest-content-spawns": {
@@ -4070,7 +4070,7 @@
       "symbols": [
         "spawns"
       ],
-      "contentSha256": "1ab1a82738df5b0b73e3eb5cce7491c9791502f9077d94974ffa1881aaa5a50b",
+      "contentSha256": "30f50e0f36877a159784023a7ed007a77068a11c1978eba01d7b818cec6c45ad",
       "notes": "Quest-content static spawn snapshot: 27 spawn definitions in one area (7989 chest is quest-spawn-only)."
     },
     "l2solo-data-wolf-quiz": {
@@ -7370,7 +7370,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "5adb7e039ac854d8e230fd1fef31ad668279c72647e478ed525a0c33e94ac80c",
+      "sha256": "7947de95a1a8e06ea2da7488a8a116198b2aa2b67e3317d593e4b6f130ba5283",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "2891b4e6cece9a2be58af4af0babb52ba788bd769d0745eb181c4cb943d949d1",
+      "sha256": "5a132841ce522185649fe62363385790ce2b05359c86c5798802c0d634da0661",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "bdec05da9fc59cdca8e201ef03128ea70e81907ae93ce6600f2948f15c190431",
+      "sha256": "03377b0974edc061a55cecc831fefeb9a2ab2d6c8e431f962ce769edc514a38e",
       "rules": [
         "shop.price_resolution"
       ],
@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "ed18fe5e5c2bdc4f181cef1b56e627f6b6b8fb5e61252a49270d834e3f266ecc",
+      "sha256": "b4d6ddc0921b1835a8966406d3b71048da2d96550c1024b5aea3025ad02a4a20",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "f9013331f799fc053c1e485c8ca325a783060355c44f62ba621ade1945221d5a",
+      "sha256": "a765a580beb398f36d1d2c8ebc10444d2a9c228272c135a4e664b89802e95da7",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "521582b2262c7b02b0bddf55db1c46e1231aae139745ebd7512da35380882abe",
+      "sha256": "a488dd5d6d3fb3400a5761a968e9f4325d67a6104392dc618e2509b8f96c2a17",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -8166,7 +8166,7 @@
       ]
     },
     "oracle-vectors/npc-ai.json": {
-      "sha256": "88f664ecbba8d11126981cc3e7eab2906aff048ff11003aced35792d097a7c86",
+      "sha256": "1860e8ccb060ac386debcab54c6cd3f2bc528a3fad7d813512596d750152c5a6",
       "rules": [
         "npc.ai.combat_skill_choice",
         "npc.ai.combat_loop",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "36416f957aa99f3e9bc475d9d314742ee1b8601687bdd7e31cc99e84b3aabb57",
+      "sha256": "1d8ee8b322e1da5d2ca98a69e2b90a22335d860455b9f219caeb599049d43f50",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8287,7 +8287,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "ffc75b87a96e9032808216c7d5417eb1c9ee537af030ca3535a478ed8f8258fd",
+      "sha256": "dc8de6713f594c5d9674affa03f780ebc4c2429ed7399bc756ea27e2bfa2c443",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -8554,7 +8554,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "cf00d553c4c65924257ef2a90c6fe9e669f734d09c62999c54b7a9ef388fb395",
+      "sha256": "55a090cb5f52791aa6dfe2f6ed6d983a13d05844aff245ba25d6d320bcaaa683",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -9105,7 +9105,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "ef825840f094a07f14db206d5d5fbc750e0957cbc2c2c24107d68410bb1b041b",
+      "sha256": "1f409c6407c1d449bdbf6f854ba9aca1ce50ed36a50b06ac07110e1fca790cde",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",

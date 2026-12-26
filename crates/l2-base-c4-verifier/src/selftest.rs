@@ -96,7 +96,7 @@ pub fn run_selftest(repo_root: &Path) -> Result<SelfTestResult, String> {
             return Err(format!("expected no leaks, got {:?}", res.leaked_crates));
         }
         if res.checked_crates.len() != 13 {
-            return Err(format!("expected 13 checked crates, got {}", res.checked_crates.len()));
+            return Err(format!("expected 13 checked crates, got {}",res.checked_crates.len()));
         }
         Ok(())
     })?;
@@ -1245,7 +1245,7 @@ exit 127\n",
             let raw_j = valid_jobs.to_string();
             let parsed = parse_args(["--module", "c4_combat_skills", "--jobs", &raw_j], cwd)?;
             if parsed.jobs != valid_jobs {
-                return Err(format!("expected jobs={valid_jobs}, got {}", parsed.jobs));
+                return Err(format!("expected jobs={valid_jobs}, got {}",parsed.jobs));
             }
         }
         let matched = crate::oracles::matching_checks_in_module(
@@ -1271,7 +1271,7 @@ exit 127\n",
             }
             let gate = crate::oracles::ServerSlotGate::new(2);
             if gate.max_slots() != 2 {
-                return Err(format!("expected max_slots=2, got {}", gate.max_slots()));
+                return Err(format!("expected max_slots=2, got {}",gate.max_slots()));
             }
             let current = AtomicUsize::new(0);
             let peak = AtomicUsize::new(0);
@@ -2372,20 +2372,20 @@ exit 127\n",
         validate_c4_map(Some(repo_root))?;
         let full = build_completeness_map_report(repo_root, None);
         if full.summary.domains.len() != 11 {
-            return Err(format!("expected 11 domains, got {}", full.summary.domains.len()));
+            return Err(format!("expected 11 domains, got {}",full.summary.domains.len()));
         }
-        if full.summary.mapped_oracle_checks != 210 {
+        if full.summary.mapped_oracle_checks != 212 {
             return Err(format!(
-                "expected 210 mapped oracle checks (incl. 4 harness infra), got {}",
+                "expected 212 mapped oracle checks (incl. 4 harness infra), got {}",
                 full.summary.mapped_oracle_checks
             ));
         }
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 153 {
+        if full.summary.verified_e2e_green != 165 {
             return Err(format!(
-                "expected exactly 153 VerifiedE2eGreen checks, got {}",
+                "expected exactly 165 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }

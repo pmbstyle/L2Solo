@@ -2860,6 +2860,23 @@ mod tests {
         assert_eq!(world.floor_z(-1, -1, 100), Some(150));
     }
 
+    #[test]
+    fn has_line_of_sight_treats_registered_missing_region_as_clear() {
+        let mut world = GeodataWorld::new();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let rx = region_x_of(83_400);
+        let ry = region_y_of(147_943);
+        world.register_missing_region(rx, ry).unwrap();
+        assert_eq!(
+            world.has_line_of_sight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            LosOutcome::Result(true),
+            "LOS matches canonical geodata.los missing-region-treated-clear vector"
+        );
+    }
+
     fn multilayer_cell_bytes(layers: &[(i16, u8)]) -> Vec<u8> {
         let mut out = vec![layers.len() as u8];
         for &(z, nswe) in layers {

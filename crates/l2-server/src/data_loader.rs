@@ -687,6 +687,8 @@ pub struct LoadedWorldData {
     pub clan_halls: Vec<ClanHallDef>,
     /// C4 clan hall doors catalog (`data/ClanHalls/doors.json`).
     pub clan_hall_doors: Vec<ClanHallDoorDef>,
+    /// C4 clan hall support buff tiers (`data/ClanHalls/support.json`).
+    pub clan_hall_support: HashMap<i64, Vec<ClanHallSupportBuff>>,
     /// C4 non-castle world doors (`data/World/{cruma,sepulcher,colosseum,valakas}_doors.json`).
     pub world_doors: Vec<WorldDoorDef>,
     /// C4 castle services catalog (`data/World/c4_castle_services.json`).
@@ -809,6 +811,14 @@ pub struct ClanHallDef {
     pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
     pub manager_ids: Vec<u32>,
     pub doorman_ids: Vec<u32>,
+}
+
+/// C4 Clan Hall support buff entry loaded from `data/ClanHalls/support.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanHallSupportBuff {
+    pub id: u32,
+    pub level: i32,
+    pub name: String,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -935,6 +945,7 @@ impl LoadedWorldData {
         let npc_rewards = load_npc_rewards(data_dir)?;
         let clan_halls = load_clan_halls(data_dir)?;
         let clan_hall_doors = load_clan_hall_doors(data_dir)?;
+        let clan_hall_support = load_clan_hall_support(data_dir)?;
         let world_doors = load_world_doors(data_dir)?;
         let env_zones = load_environmental_zones(data_dir)?;
         let castle_services = load_castle_services(data_dir)?;
@@ -997,6 +1008,7 @@ impl LoadedWorldData {
             env_zones,
             clan_halls,
             clan_hall_doors,
+            clan_hall_support,
             world_doors,
             castle_services,
             pet_catalog,
@@ -1525,6 +1537,7 @@ impl LoadedWorldData {
             env_zones: l2_world_data::zones::EnvironmentalZones::default(),
             clan_halls: Vec::new(),
             clan_hall_doors: Vec::new(),
+            clan_hall_support: HashMap::new(),
             world_doors: Vec::new(),
             castle_services: CastleServicesCatalog::default(),
             pet_catalog: PetCatalog::default(),
@@ -3597,6 +3610,65 @@ fn load_clan_hall_doors(data_dir: &Path) -> Result<Vec<ClanHallDoorDef>, DataLoa
     Ok(out)
 }
 
+fn load_clan_hall_support(
+    data_dir: &Path,
+) -> Result<HashMap<i64, Vec<ClanHallSupportBuff>>, DataLoadError> {
+    let path = data_dir.join("ClanHalls").join("support.json");
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(obj) = root.as_object() else {
+        return Err(DataLoadError::InvalidSchema {
+            path,
+            message: "expected top-level JSON object of support buff tiers".to_string(),
+        });
+    };
+    let mut out = HashMap::with_capacity(obj.len());
+    for (tier_key, val) in obj {
+        let Ok(tier) = tier_key.parse::<i64>() else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("invalid clan hall support tier key: {tier_key}"),
+            });
+        };
+        let Some(rows) = val.as_array() else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("clan hall support tier {tier} must be an array"),
+            });
+        };
+        let mut buffs = Vec::with_capacity(rows.len());
+        for raw in rows {
+            let (Some(id_i64), Some(lvl_i64)) = (
+                raw.get("id").and_then(JsonValue::as_i64),
+                raw.get("level").and_then(JsonValue::as_i64),
+            ) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!("clan hall support tier {tier} entry missing id/level"),
+                });
+            };
+            let (Ok(id), Ok(level)) = (u32::try_from(id_i64), i32::try_from(lvl_i64)) else {
+                return Err(DataLoadError::InvalidSchema {
+                    path,
+                    message: format!(
+                        "clan hall support tier {tier} entry out of range: id={id_i64} level={lvl_i64}"
+                    ),
+                });
+            };
+            let name = raw
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            buffs.push(ClanHallSupportBuff { id, level, name });
+        }
+        out.insert(tier, buffs);
+    }
+    Ok(out)
+}
+
 fn load_world_doors(data_dir: &Path) -> Result<Vec<WorldDoorDef>, DataLoadError> {
     let mut out = Vec::new();
     for filename in [
@@ -5568,8 +5640,13 @@ fn append_synthetic_gatekeeper_templates(out: &mut HashMap<u32, Arc<NpcTemplate>
 }
 
 fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
+    let static_ids: HashSet<u32> = out
+        .iter()
+        .flat_map(|a| a.spawns.iter().map(|s| s.self_id))
+        .collect();
     let late_spawns = LATE_TOWN_NPC_SPAWNS
         .iter()
+        .filter(|&&(self_id, ..)| !static_ids.contains(&self_id))
         .map(|&(self_id, name, _, _, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
             self_id,
             name: name.to_string(),
@@ -6451,7 +6528,28 @@ mod tests {
         // + 2 service NPCs (90001, 90002; 8126 now backed by c4_service_npcs.json) = 3,880.
         // + 9 C4 600-series quest NPCs (8388, 8517, 8518, 8519, 8521, 8522, 8539, 8540, 8683) = 3,889.
         // + 7 synthetic Wyvern Managers (8162..=8167, 8446) = 3,896.
-        assert_eq!(world.npc_templates.len(), 3896);
+        // + 24 net new C4 quest NPCs in c4_quest_content.json (8256 replaces synthetic entry) = 3,920.
+        assert_eq!(world.npc_templates.len(), 3920);
+        // Added quest NPCs must carry collision.size (not silently fall back to 16.0).
+        for &(id, expected_size) in &[
+            (8147_u32, 17.5_f64),
+            (8256, 23.0),
+            (8371, 26.0),
+            (8378, 26.0),
+            (8453, 23.0),
+            (8508, 30.0),
+            (8516, 30.0),
+            (8520, 22.5),
+            (8661, 28.0),
+            (8665, 12.0),
+            (8706, 18.0),
+        ] {
+            let tpl = world
+                .npc_templates
+                .get(&id)
+                .unwrap_or_else(|| panic!("missing quest NPC template {id}"));
+            assert_eq!(tpl.size, expected_size, "collision.size mismatch for NPC {id}");
+        }
 
         let overlay = read_json_file(&data_dir.join("RaidBoss").join("c4_grand_bosses.json"))
             .expect("read grand boss overlay");
@@ -6799,9 +6897,10 @@ mod tests {
         // stats, including grand-boss rows from c4_grand_bosses.json#skillRows.
         // Synthetic gatekeeper/Seven Signs templates add none of these.
         // + 9 C4 600-series quest NPCs carrying traits.race = 2,374.
+        // + 25 C4 quest NPCs carrying traits.race = 2,399 (incl. +1 animal 8706, +2 undead 8453/8538).
         assert_eq!(
             templates.iter().filter(|t| !t.race.is_empty()).count(),
-            2374,
+            2399,
             "templates with traits.race"
         );
         assert_eq!(
@@ -6809,12 +6908,12 @@ mod tests {
                 .iter()
                 .filter(|t| l2_hot_combat_core::race_stat(&t.race).is_some())
                 .count(),
-            796,
+            797,
             "templates mapping to a race bonus stat"
         );
         assert_eq!(
             templates.iter().filter(|t| t.undead).count(),
-            365,
+            367,
             "undead templates under NpcTraits.isUndead"
         );
         assert_eq!(

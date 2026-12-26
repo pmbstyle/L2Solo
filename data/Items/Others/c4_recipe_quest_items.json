@@ -1,0 +1,872 @@
+[
+  {
+    "selfId": 5868,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Snake Scale",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5888,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Karik Horn",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5889,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Cave Howler Skull",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5890,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Mysterious Book",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5922,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Giants Golem 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5923,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Giants Golem 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5924,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Giants Golem 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5925,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Giants Golem 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5926,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Giants Golem 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5927,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Basics of Giants Magic,Chapter 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5928,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Basics of Giants Magic,Chapter 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5929,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Basics of Giants Magic,Chapter 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5930,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Basics of Giants Magic,Chapter 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5931,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Basics of Giants Magic,Chapter 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5932,
+    "template": {
+      "kind": "Other.None",
+      "name": "Handbook: Giants Architecture,Chapter 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5933,
+    "template": {
+      "kind": "Other.None",
+      "name": "Handbook: Giants Architecture,Chapter 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5934,
+    "template": {
+      "kind": "Other.None",
+      "name": "Handbook: Giants Architecture,Chapter 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5935,
+    "template": {
+      "kind": "Other.None",
+      "name": "Handbook: Giants Architecture,Chapter 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5936,
+    "template": {
+      "kind": "Other.None",
+      "name": "Handbook: Giants Architecture,Chapter 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5937,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Medical Science,Chapter 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5938,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Medical Science,Chapter 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5939,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Medical Science,Chapter 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5940,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Medical Science,Chapter 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5941,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Medical Science,Chapter 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5944,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient Parchment",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5945,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Science & Technology,Chapter 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5946,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Science & Technology,Chapter 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5947,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Science & Technology,Chapter 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5948,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Science & Technology,Chapter 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5949,
+    "template": {
+      "kind": "Other.None",
+      "name": "Book: Giants Science & Technology,Chapter 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5950,
+    "template": {
+      "kind": "Other.None",
+      "name": "Almanac: Titan Culture,Chapter 1",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5951,
+    "template": {
+      "kind": "Other.None",
+      "name": "Almanac: Titan Culture,Chapter 2",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5952,
+    "template": {
+      "kind": "Other.None",
+      "name": "Almanac: Titan Culture,Chapter 3",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5953,
+    "template": {
+      "kind": "Other.None",
+      "name": "Almanac: Titan Culture,Chapter 4",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5954,
+    "template": {
+      "kind": "Other.None",
+      "name": "Almanac: Titan Culture,Chapter 5",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5955,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient Titan Book",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5966,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient Red Papyrus",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5967,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient Blue Papyrus",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5968,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient Black Papyrus",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5969,
+    "template": {
+      "kind": "Other.None",
+      "name": "Ancient White Papyrus",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5989,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,1st Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5990,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,2nd Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5991,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,3rd Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5992,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,4th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5993,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,5th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5994,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,6th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5995,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,7th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5996,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,8th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5997,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,9th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5998,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,10th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 5999,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,11th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6000,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,12th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 6001,
+    "template": {
+      "kind": "Other.None",
+      "name": "Blueprint: Tower of Insolence,13th Floor",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 400
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7075,
+    "template": {
+      "kind": "Other.None",
+      "name": "Entrance Pass to the Sepulcher",
+      "class1": 4,
+      "class2": 5,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7196,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Fee of Boiled Egg",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7198,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Fee of Special Drink",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7254,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Broken Relic Part",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  },
+  {
+    "selfId": 7255,
+    "template": {
+      "kind": "Other.Quest",
+      "name": "Sealed Box",
+      "class1": 4,
+      "class2": 3,
+      "mass": 0,
+      "price": 0
+    },
+    "etc": {
+      "stackable": true,
+      "consumable": false
+    }
+  }
+]

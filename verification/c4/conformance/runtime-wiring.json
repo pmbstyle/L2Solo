@@ -2811,7 +2811,7 @@
           "symbol": "is_game_night"
         },
         {
-          "file": "crates/l2-server/src/game_server/stat_sources.rs",
+          "file": "crates/l2-server/src/game_server/world_time.rs",
           "symbol": "game_is_night"
         }
       ]

@@ -1192,6 +1192,23 @@ impl QuestRegistry {
             quest_id: ClanQuestHandler::Q503_ID,
         }));
         handlers.extend(super::quest_adapters::build_family_handlers());
+        {
+            let mut contract_npcs: Vec<i32> = handlers
+                .iter()
+                .filter(|h| (1007..=1013).contains(&h.id()))
+                .flat_map(|h| h.npcs().iter().copied())
+                .collect();
+            contract_npcs.sort_unstable();
+            contract_npcs.dedup();
+            let mut expected: Vec<i32> =
+                l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS.to_vec();
+            expected.sort_unstable();
+            expected.dedup();
+            assert_eq!(
+                contract_npcs, expected,
+                "recipe contract NPC set drifted from l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS"
+            );
+        }
         #[cfg(test)]
         handlers.push(Box::new(test_hooks::TestHookHandler));
 

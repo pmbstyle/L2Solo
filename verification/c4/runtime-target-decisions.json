@@ -113,7 +113,7 @@
       "public_reference_repo": 134
     },
     "oracleVectorFiles": 103,
-    "oracleVectors": 7442,
+    "oracleVectors": 7446,
     "coverageRows": 377,
     "coverageOutOfScopeRows": 12,
     "depth": {
@@ -141,9 +141,9 @@
       "notExecuted": 9
     },
     "adapter": {
-      "handled": 7335,
-      "supported": 7211,
-      "pass": 7211,
+      "handled": 7339,
+      "supported": 7215,
+      "pass": 7215,
       "fail": 0,
       "unsupported": 124,
       "rulesWithAdapter": 304,
@@ -153,12 +153,12 @@
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionTotal": 7442,
+      "unionTotal": 7446,
       "unionPct": 97.61,
       "adapterSupportedPct": 96.9,
       "adapterHandledPct": 98.56,
-      "unionLower": 7264,
-      "unionUpper": 7264
+      "unionLower": 7268,
+      "unionUpper": 7268
     },
     "existingTests": {
       "binaries": 6,
@@ -4476,7 +4476,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7442
+      "oracleVectorCount": 7446
     },
     "bridgeCoverage": {
       "totalRules": 316,
