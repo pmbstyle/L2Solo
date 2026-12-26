@@ -1893,11 +1893,10 @@ impl GameRuntime {
         };
         let target_is_player = target_player_conn.is_some();
         let target_is_playable = target_is_bot || target_is_player;
-        if !target_is_playable
-            && state
-                .sessions
-                .get(&conn_id)
-                .is_some_and(|s| s.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID)
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID)
         {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -9704,5 +9703,91 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let (live_alive, live_bled) = run_case(500.0, 100);
         assert!(live_alive, "positive control attacker must survive non-lethal reflect");
         assert!(live_bled, "positive control live attacker must trigger on-crit weapon SA proc");
+    }
+
+    #[test]
+    fn wyvern_blocks_request_attack_on_both_monster_and_player() {
+        let (world_data, store, mut state, player_id, gremlin_id, _) = test_world_state(1000.0);
+        let peer_id: u32 = 900_002;
+        state.hot_world.upsert_entity(EntitySpec {
+            entity_id: peer_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: 100.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        }).unwrap();
+        let peer_conn = 2u64;
+        let mut peer_session = ConnSession::new([0u8; 8]);
+        peer_session.phase = ConnPhase::InWorld;
+        let mut peer_actor = state.sessions[&1].actor.clone().unwrap();
+        peer_actor.char_id = i64::from(peer_id);
+        peer_actor.name = "HeadlessPeer".to_string();
+        peer_session.actor = Some(peer_actor);
+        state.sessions.insert(peer_conn, peer_session);
+        state.char_to_conn.insert(i64::from(peer_id), peer_conn);
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.known_actors.insert(i64::from(peer_id));
+            s.known_npcs.insert(gremlin_id);
+            s.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = l2_siege_core::rules::WYVERN_NPC_ID;
+            }
+        }
+        let (_, _, dummy_state, _, _, _) = test_world_state(1000.0);
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::new(world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(dummy_state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+        let saw_opcode = |out: &[OutboundCmd], op: u8| -> bool {
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, f) => l2_c4_protocol::unframe_body(f).ok().is_some_and(|b| b.first() == Some(&op)),
+                _ => false,
+            })
+        };
+
+        // Wyvern rejects BOTH monster and playable player targets even with ctrl=true.
+        for (label, target_id) in [("monster", gremlin_id as i32), ("player", peer_id as i32)] {
+            let mut out = Vec::new();
+            runtime.on_attack_request(&mut state, 1, target_id, true, &mut out);
+            assert!(saw_opcode(&out, 0x25), "wyvern must emit ActionFailed attacking {label}");
+            assert!(!saw_opcode(&out, 0x05), "wyvern must not emit Attack (0x05) attacking {label}");
+        }
+
+        // Positive control: dismounting restores normal attack initiation on the player target.
+        if let Some(s) = state.sessions.get_mut(&1) {
+            s.mount_npc_id = 0;
+            if let Some(a) = s.actor.as_mut() {
+                a.mount_npc_id = 0;
+            }
+        }
+        let _ = state.hot_world.set_position(player_id, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_position(peer_id, 20.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        runtime.on_attack_request(&mut state, 1, peer_id as i32, true, &mut out);
+        assert!(!saw_opcode(&out, 0x25), "positive control: unmounted player attack must not be blocked by wyvern guard");
+        assert!(
+            state.sessions[&1].combat.auto_target_id == Some(peer_id)
+                || state.sessions[&1].player_approach.is_some(),
+            "positive control: unmounted player attack must initiate combat or approach"
+        );
     }
 }

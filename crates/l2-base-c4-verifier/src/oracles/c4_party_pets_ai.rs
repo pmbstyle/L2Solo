@@ -153,6 +153,7 @@ const DOOM_SHIELD_ID: i32 = 110;
 const SWORD_OF_VALHALLA_ID: i32 = 148;
 const SKILL_AGGRESSION: i32 = 28;
 const SKILL_IRON_WILL: i32 = 72;
+const SKILL_HOLY_BLADE: i32 = 196;
 const SKILL_DEATH_SPIKE: i32 = 1148;
 const SKILL_VAMPIRIC_CLAW: i32 = 1234;
 const BLESSED_SPIRITSHOT_B_ID: i32 = 3950;
@@ -7686,6 +7687,21 @@ fn check_d5_strider_wyvern_riding(
         gaps.push("dismounted_strider_bugle_still_locked_on_drop".to_string());
     }
 
+    // Activate toggle Holy Blade (196) on foot BEFORE mounting Wyvern so we can verify
+    // mid-flight toggle deactivation is allowed while activation is blocked.
+    let seq_tog_pre = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_tog_pre, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+        })
+        .is_err()
+    {
+        gaps.push("holy_blade_196_failed_to_activate_on_foot".to_string());
+    }
+
     // 7. Wyvern riding (12621): create clan, grant Gludio via sandbox admin bypass, mount at Wyvern Manager.
     talk_to_npc_at(c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
     let seq_cl = c1.next_seq();
@@ -7766,10 +7782,38 @@ fn check_d5_strider_wyvern_riding(
     if !c1.packets_from(seq_wsk).any(|p| p.opcode == Some(0x25)) {
         gaps.push("wyvern_magic_skill_72_missing_ActionFailed".to_string());
     }
+    // Toggle guard on Wyvern: deactivating active Holy Blade (196) MUST succeed,
+    // while re-activating it mid-flight MUST be blocked with ActionFailed (0x25).
+    let seq_tog_off = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_tog_off, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| !es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+        })
+        .is_err()
+    {
+        gaps.push("wyvern_blocked_active_toggle_deactivation_196".to_string());
+    }
+    let seq_tog_on = c1.next_seq();
+    c1.skill_use(SKILL_HOLY_BLADE, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_tog_on).any(|p| {
+        p.opcode == Some(0x7f)
+            && decode_abnormal_status_entries(&p.body)
+                .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_HOLY_BLADE))
+    }) {
+        gaps.push("wyvern_allowed_toggle_activation_196".to_string());
+    }
+    if !c1.packets_from(seq_tog_on).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_toggle_activation_196_missing_ActionFailed".to_string());
+    }
 
-    // 9. Wyvern 3D flight + mid-air dismount fall damage: climb +450u Z (> FALL_HEIGHT=333, <= 500 tol)
-    //    via MoveToLocation, verify server accepts flying destination without snapping down to ground
-    //    or dealing fall damage, then dismount mid-air and report landing Z to verify fall damage fires.
+    // 9. Wyvern 3D flight + airborne descent fall-immunity + mid-air dismount fall damage:
+    //    climb +450u Z (> FALL_HEIGHT=333, <= 500 tol), verify airborne ValidateLocation,
+    //    descend 450u while STILL mounted (must incur 0 fall damage and 0 msg 296),
+    //    climb back to +450u Z, dismount mid-air, and report ground Z to prove fall damage fires.
     let fly_x = GLUDIO_WYVERN_SPOT.0;
     let fly_y = GLUDIO_WYVERN_SPOT.1;
     let fly_z = GLUDIO_WYVERN_SPOT.2 + 450;
@@ -7788,7 +7832,7 @@ fn check_d5_strider_wyvern_riding(
         Some((_, to, _)) if to.2 >= GLUDIO_WYVERN_SPOT.2 + 400 => {}
         other => gaps.push(format!("wyvern_fly_move_to_clamped_or_missing({other:?})")),
     }
-    // Pump until Wyvern climbs to airborne Z, then ValidatePosition in mid-air (no fall damage, no snap).
+    // Pump until Wyvern climbs to airborne Z, then ValidatePosition in mid-air (no snap).
     c1.pump(Duration::from_millis(2600));
     let seq_val_air = c1.next_seq();
     c1.validate_position(fly_x, fly_y, fly_z, 0, 0).map_err(fail_msg)?;
@@ -7800,9 +7844,37 @@ fn check_d5_strider_wyvern_riding(
         Some((_, _, _, vz)) if vz >= GLUDIO_WYVERN_SPOT.2 + 380 => {}
         other => gaps.push(format!("wyvern_mid_air_snapped_or_missing(air_val={other:?}, ground={})", GLUDIO_WYVERN_SPOT.2)),
     }
-    let hp_in_air = latest_actor_hp(c1, c1_id, seq_val_air).unwrap_or(hp_before_fly);
-    if hp_in_air < hp_before_fly {
-        gaps.push(format!("wyvern_flying_dealt_fall_damage({hp_before_fly}->{hp_in_air})"));
+    // Mounted airborne descent (> 333u drop) MUST NOT deal fall damage, emit msg 296, or arm cooldown.
+    let hp_before_desc = latest_actor_hp(c1, c1_id, seq_val_air).unwrap_or(hp_before_fly);
+    let seq_desc = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, GLUDIO_WYVERN_SPOT.2, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let hp_after_desc = latest_actor_hp(c1, c1_id, seq_desc).unwrap_or(hp_before_desc);
+    if hp_after_desc < hp_before_desc {
+        gaps.push(format!("wyvern_mounted_descent_dealt_fall_damage({hp_before_desc}->{hp_after_desc})"));
+    }
+    let desc_msgs = console_int_messages_from(c1, seq_desc, CONSOLE_FALL_DAMAGE);
+    if !desc_msgs.is_empty() {
+        gaps.push(format!("wyvern_mounted_descent_emitted_msg_296({desc_msgs:?})"));
+    }
+    // Climb back up to fly_z (+450u) before testing mid-air dismount fall damage.
+    let seq_fly2 = c1.next_seq();
+    c1.move_to(fly_x, fly_y, fly_z, fly_x, fly_y, GLUDIO_WYVERN_SPOT.2)
+        .map_err(fail_msg)?;
+    let _ = c1.wait_packet(seq_fly2, Duration::from_secs(3), |p| {
+        p.opcode == Some(0x01)
+            && decode_move_to_location(&p.body).is_some_and(|(aid, _, _)| aid == c1_id)
+    });
+    c1.pump(Duration::from_millis(2600));
+    let seq_val_air2 = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, fly_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let air_val2 = c1.packets_from(seq_val_air2).find_map(|p| {
+        decode_validate_location_pkt(&p.body).filter(|&(aid, _, _, _)| aid == c1_id)
+    });
+    match air_val2 {
+        Some((_, _, _, vz)) if vz >= GLUDIO_WYVERN_SPOT.2 + 380 => {}
+        other => gaps.push(format!("wyvern_reclimb_snapped_or_missing(air_val={other:?}, ground={})", GLUDIO_WYVERN_SPOT.2)),
     }
 
     // Dismount in mid-air via ActionUse(38) -> speed returns to base, then ground ValidatePosition triggers fall damage.
@@ -7835,9 +7907,10 @@ fn check_d5_strider_wyvern_riding(
     c1.validate_position(fly_x, fly_y, GLUDIO_WYVERN_SPOT.2, 0, 0).map_err(fail_msg)?;
     c1.pump(Duration::from_millis(350));
     let hp_after_fall = latest_actor_hp(c1, c1_id, seq_fall).unwrap_or(hp_before_fall);
-    if hp_after_fall >= hp_before_fall {
+    let fall_msgs = console_int_messages_from(c1, seq_fall, CONSOLE_FALL_DAMAGE);
+    if hp_after_fall >= hp_before_fall || fall_msgs.is_empty() {
         gaps.push(format!(
-            "wyvern_mid_air_dismount_did_not_trigger_fall_damage({hp_before_fall}->{hp_after_fall}, air_val={air_val:?})"
+            "wyvern_mid_air_dismount_did_not_trigger_fall_damage({hp_before_fall}->{hp_after_fall}, msgs={fall_msgs:?}, air_val2={air_val2:?})"
         ));
     }
 
@@ -8073,15 +8146,31 @@ fn check_d5_servitor_combat_and_transfer_pain(
             if let Some(m_lost) = hit_m_lost {
                 client.pump(Duration::from_millis(80));
                 let mut s_lost = 0;
-                if let Some(new_s) = client
+                let latest_b5 = client
                     .packets_from(win_start)
                     .filter_map(|sp| {
                         decode_pet_status_update_pkt(&sp.body)
                             .filter(|ps| ps.object_id == srv_oid)
                             .map(|ps| ps.cur_hp)
                     })
-                    .last()
-                {
+                    .last();
+                let latest_su = client
+                    .packets_from(win_start)
+                    .filter_map(|sp| {
+                        if sp.opcode == Some(0x0e)
+                            && let Ok(su) = decode_status_update(&sp.body)
+                            && su.object_id == srv_oid
+                        {
+                            su.attrs
+                                .iter()
+                                .find(|&&(a, _)| a == ATTR_CUR_HP)
+                                .and_then(|&(_, v)| i32::try_from(v).ok())
+                        } else {
+                            None
+                        }
+                    })
+                    .last();
+                if let Some(new_s) = latest_b5.or(latest_su) {
                     *cur_s_hp = Some(new_s);
                     if let Some(ps) = prev_s && new_s < ps {
                         s_lost = ps - new_s;
@@ -8157,6 +8246,25 @@ fn check_d5_servitor_combat_and_transfer_pain(
         .map_err(|e| fail_ev("spawn out-of-range hitter 245 failed", e))?;
     let _ = admin_full_buff(c1, timeout);
     cur_m_hp = Some(u32::try_from(latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?.hp).unwrap_or(0));
+    // Refresh servitor HP strictly before Step 5(c) so intervening Transfer Pain hits
+    // or regen ticks during the walk cannot mask or spoof out-of-range redirection.
+    let seq_srv_refresh = c1.next_seq();
+    c1.action(srv_oid, spot.0, spot.1, spot.2, false).map_err(fail_msg)?;
+    let fresh_s_hp = c1
+        .wait_packet(seq_srv_refresh, timeout, |p| {
+            p.opcode == Some(0x0e)
+                && decode_status_update(&p.body).is_ok_and(|su| su.object_id == srv_oid)
+        })
+        .ok()
+        .and_then(|p| decode_status_update(&p.body).ok())
+        .and_then(|su| {
+            su.attrs
+                .iter()
+                .find(|&&(a, _)| a == ATTR_CUR_HP)
+                .and_then(|&(_, v)| i32::try_from(v).ok())
+        })
+        .ok_or_else(|| fail_msg("failed to refresh servitor HP via StatusUpdate (0x0e) before Step 5(c)"))?;
+    cur_s_hp = Some(fresh_s_hp);
     select_target(c1, far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, timeout).map_err(fail_msg)?;
     c1.attack(far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, false).map_err(fail_msg)?;
     c1.pump(Duration::from_millis(300));
