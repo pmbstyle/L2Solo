@@ -436,7 +436,11 @@ test('private Node runtime survives application changes, repairs corruption and 
     assert.equal(await sha256(cached), metadata.executableSha256);
     const movedApp = new RuntimeManager({ userData, bundledNode: path.join(temporary, 'old-app-removed'), defaultVersion: process.versions.node });
     assert.equal(await movedApp.ensure(), cached);
-    fs.writeFileSync(cached, 'damaged');
+    // Replace via atomic rename so Linux does not fail with ETXTBSY while the
+    // just-exited probe child finishes releasing its executable inode mapping.
+    const damaged = `${cached}.damaged`;
+    fs.writeFileSync(damaged, 'damaged');
+    fs.renameSync(damaged, cached);
     assert.equal(await runtime.ensure(), cached);
     assert.equal(await sha256(cached), await sha256(process.execPath));
     let requests = 0;
