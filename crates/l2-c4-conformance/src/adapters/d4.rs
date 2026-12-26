@@ -133,6 +133,7 @@ fn empty_barriers() -> l2_geodata_core::DynamicBarriers<'static> {
     l2_geodata_core::DynamicBarriers {
         garden_closed: false,
         siege_masks: &[],
+        clan_hall_closed_mask: 0,
     }
 }
 
@@ -509,6 +510,7 @@ fn geodata_los(vector: &Value) -> Outcome {
                     let barriers = l2_geodata_core::DynamicBarriers {
                         garden_closed: false,
                         siege_masks: &[1, 0],
+                        clan_hall_closed_mask: 0,
                     };
                     match world.has_line_of_sight(50.0, 100.0, 0.0, 150.0, 100.0, 0.0, barriers) {
                         l2_geodata_core::LosOutcome::Result(res) => finish_actual(expected, &json!({ "result": res })),
@@ -635,6 +637,7 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed: state == 1,
         siege_masks: &[],
+        clan_hall_closed_mask: 0,
     };
     match world.has_line_of_sight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
         l2_geodata_core::LosOutcome::Result(clear) => {
@@ -1889,6 +1892,7 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed: false,
         siege_masks: &masks,
+        clan_hall_closed_mask: 0,
     };
     // has_line_of_sight passes allow_door_target=true; walk_straight passes
     // allow_door_target=false, so each vector exercises the matching public

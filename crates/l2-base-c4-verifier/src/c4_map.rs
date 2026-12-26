@@ -1525,9 +1525,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.clan_hall_doors_and_catalog",
         domain: DomainId::Domain4,
         title: "Clan Hall door wire packets (0x4c/0x4d) & catalog",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::clan_hall_doors_and_catalog"],
-        gap_reason: "Live TCP DoorInfo (0x4c) for Giran CH 22220012, Cruma 20210001, Colosseum 24190001 (open), Sepulcher 25150001, Valakas 24210004, non-owner doorman guard, and all 6 door JSON catalogs pass (with unit test covering owner 0x4d open/close); live-TCP owner open/close requires >=1d auction settlement without SQL seeding or an unauthentic GM bypass.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {

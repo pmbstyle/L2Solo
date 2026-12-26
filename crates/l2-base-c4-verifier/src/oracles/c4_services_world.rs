@@ -36,18 +36,19 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, latest_actor_hp,
     latest_hp_mp_for, latest_user_info_for, login_or_create_char, open_admin_panel,
-    read_char_adena_ro, read_char_ro, record_check, send_purchase_raw, spawn_parity_harness,
-    talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
+    read_char_adena_ro, read_char_ro, read_clan_ro, record_check, send_purchase_raw,
+    spawn_parity_harness, talk_to_npc_at, ATTR_CUR_HP, ATTR_CUR_MP,
 };
 use crate::oracles::{open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx, OracleModuleResult};
 use crate::server_harness::{HarnessOptions, ServerHarness};
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_acquire_skill_info, decode_acquire_skill_list,
-    decode_change_wait_type, decode_char_info, decode_door_info,
-    decode_etc_status_update, decode_ex_storage_max_count, decode_friend_list,
-    decode_friend_recv_request, decode_items_list, decode_macro_list, decode_magic_skill_use,
-    decode_multi_sell_list, decode_npc_html_message, decode_package_sendable_list,
+    decode_change_wait_type, decode_char_info, decode_delete_object_id, decode_die,
+    decode_door_info, decode_door_status_update, decode_etc_status_update,
+    decode_ex_storage_max_count, decode_friend_list, decode_friend_recv_request,
+    decode_items_list, decode_macro_list, decode_magic_skill_use, decode_multi_sell_list,
+    decode_npc_html_message, decode_npc_info_header, decode_package_sendable_list,
     decode_package_to_list, decode_purchase_list, decode_quest_list, decode_shortcut_init,
     decode_shortcut_register, decode_show_board, decode_skills_list, decode_social_action,
     decode_spawn_item, decode_speak, decode_status_update, decode_stop_move_loc,
@@ -109,8 +110,15 @@ const FISHERMAN_KLAUS_ID: i32 = 8579;
 const FISHERMAN_KLAUS_SPOT: (i32, i32, i32) = (149_278, -57_653, -2_968);
 const OPEN_FIELD_SPOT: (i32, i32, i32) = (80_000, 140_000, -3_500);
 const GIRAN_CH_DOOR_ID: i32 = 22_220_012;
+const GIRAN_CH_DOOR_2_ID: i32 = 22_220_011;
 const GIRAN_CH_HALL_ID: i32 = 44;
 const GIRAN_CH_DOOR_SPOT: (i32, i32, i32) = (83_618, 145_382, -3_360);
+const GIRAN_CH_DOOR_OUTSIDE: (i32, i32, i32) = (83_664, 145_328, -3_392);
+const GIRAN_CH_DOOR_INSIDE: (i32, i32, i32) = (83_536, 145_328, -3_392);
+const GIRAN_CH_DOOR_MID_X: i32 = 83_600;
+const GIRAN_AUCTIONEER_ID: i32 = 7767;
+const GIRAN_AUCTIONEER_SPOT: (i32, i32, i32) = (81_424, 149_728, -3_464);
+const CH_DOOR_WEEK_SEC: i64 = 7 * 86_400;
 const CRUMA_DOOR_ID: i32 = 20_210_001;
 const CRUMA_DOOR_SPOT: (i32, i32, i32) = (17_624, 112_427, -6_456);
 const COLOSSEUM_DOOR_ID: i32 = 24_190_001;
@@ -3121,63 +3129,309 @@ fn check_4_13_skill_books_and_catalog(
     Ok(format!("skill book catalog ({book_count} entries, strict referential integrity), live 0x6c neg+busy+pos+cast+lineage controls, and {} schema-validated C4 skills verified", catalog.len()))
 }
 
-fn check_4_16_clan_hall_doors_and_catalog(
-    c1: &mut C4WireClient,
-    data_dir: &Path,
+fn decode_move_to_loc_dest_0x01(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    if body.len() < 17 || body[0] != 0x01 {
+        return None;
+    }
+    let oid = i32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    let tx = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    let ty = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
+    let tz = i32::from_le_bytes([body[13], body[14], body[15], body[16]]);
+    Some((oid, tx, ty, tz))
+}
+
+fn read_ch_door_row_ro(db_path: &Path, hall_id: i32) -> Result<Option<(i64, i64, bool)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    let mut stmt = conn
+        .prepare("SELECT ownerClanId, state, doorOpen FROM clan_halls WHERE hallId = ?1")
+        .map_err(|e| format!("prepare clan_halls ro: {e}"))?;
+    let mut rows = stmt
+        .query_map(rusqlite::params![hall_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)? != 0))
+        })
+        .map_err(|e| format!("query clan_halls ro: {e}"))?;
+    match rows.next() {
+        Some(r) => r.map(Some).map_err(|e| format!("row clan_halls ro: {e}")),
+        None => Ok(None),
+    }
+}
+
+fn ch_door_make_ini(epoch_offset_ms: i64) -> String {
+    format!(
+        "{}\n[General]\nspRate = 1500000\nepochOffsetMs = {epoch_offset_ms}\n",
+        oracle_base_ini_content(),
+    )
+}
+
+fn ch_door_send_bypass_html(
+    client: &mut C4WireClient,
+    cmd: &str,
     timeout: Duration,
-) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    // Live TCP: teleport right next to Giran Clan Hall door 22220012 and assert DoorInfo (0x4c) arrives.
-    let seq_tp = admin_teleport_and_appear(
-        c1,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    decode_npc_html_message(&pkt.body)
+        .map(|m| m.html)
+        .map_err(|e| format!("decode 0x0f for '{cmd}': {e:?}"))
+}
+
+fn ch_door_kill_keltir_for_sp(
+    c: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    const YOUNG_KELTIR_ID: i32 = 545;
+    const KELTIR_SPOT: (i32, i32, i32) = (-71_081, 254_981, -3_232);
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(c, KELTIR_SPOT.0, KELTIR_SPOT.1, KELTIR_SPOT.2, timeout)
+        .map_err(fail_msg)?;
+    let mut exclude = HashSet::new();
+    let mut last_err = String::new();
+    for _ in 0..4 {
+        let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &exclude, 2500.0, timeout)
+            .map_err(|e| fail_ev("wait for Young Keltir for CH door clan SP", e))?;
+        let mut pos = (keltir.x, keltir.y, keltir.z);
+        for p in c.packets_from(0) {
+            if p.opcode == Some(0x16)
+                && let Ok(info) = decode_npc_info_header(&p.body)
+                && info.object_id == keltir.object_id
+            {
+                pos = (info.x, info.y, info.z);
+            }
+        }
+        admin_teleport_and_appear(c, pos.0, pos.1, pos.2, timeout).map_err(fail_msg)?;
+        let seq_pre = c.next_seq();
+        c.pump(Duration::from_millis(80));
+        if c.packets_from(seq_pre)
+            .any(|p| decode_delete_object_id(&p.body).ok() == Some(keltir.object_id))
+        {
+            exclude.insert(keltir.object_id);
+            continue;
+        }
+        if select_target(c, keltir.object_id, pos.0, pos.1, pos.2, timeout).is_err() {
+            exclude.insert(keltir.object_id);
+            continue;
+        }
+        let seq_kill = c.next_seq();
+        let mut last_send = Instant::now() - Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut killed = false;
+        let mut retry = false;
+        while Instant::now() < deadline {
+            if last_send.elapsed() >= Duration::from_millis(3000) {
+                c.attack(keltir.object_id, pos.0, pos.1, pos.2, false)
+                    .map_err(fail_msg)?;
+                last_send = Instant::now();
+            }
+            let _ = c.poll_packet(Duration::from_millis(180));
+            for p in c.packets_from(seq_kill) {
+                if p.opcode == Some(0x06)
+                    && decode_die(&p.body).is_ok_and(|d| d.object_id == keltir.object_id)
+                {
+                    killed = true;
+                } else if decode_delete_object_id(&p.body).ok() == Some(keltir.object_id) {
+                    retry = true;
+                }
+            }
+            if killed || retry {
+                break;
+            }
+        }
+        if killed {
+            c.pump(Duration::from_millis(200));
+            return Ok(());
+        }
+        last_err = format!("keltir={} pos={pos:?} retry={retry}", keltir.object_id);
+        exclude.insert(keltir.object_id);
+    }
+    Err(fail_ev("failed to kill Young Keltir for CH door clan SP", last_err))
+}
+
+fn assert_ch_door_non_owner_refused(
+    client: &mut C4WireClient,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    talk_to_npc_at(client, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout)
+        .map_err(|e| fail_ev(format!("{label}: doorman talk failed"), e))?;
+    let seq = client.next_seq();
+    client
+        .bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}"))
+        .map_err(fail_msg)?;
+    client.pump(Duration::from_millis(300));
+    if client.packets_from(seq).any(|p| p.opcode == Some(0x4d)) {
+        return Err(fail_msg(format!(
+            "{label}: non-owner clan hall door toggle emitted DoorStatusUpdate (0x4d)"
+        )));
+    }
+    let saw_html = client
+        .packets_from(seq)
+        .filter(|p| p.opcode == Some(0x0f))
+        .filter_map(|p| decode_npc_html_message(&p.body).ok())
+        .any(|m| m.html.contains("Only authorized members of the owning clan"));
+    let saw_af = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if !saw_html || !saw_af {
+        return Err(fail_ev(
+            format!("{label}: non-owner refusal incomplete"),
+            format!("html={saw_html} action_failed={saw_af}"),
+        ));
+    }
+    Ok(())
+}
+
+fn assert_ch_door_walk_blocked(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let seq = admin_teleport_and_appear(
+        client,
+        GIRAN_CH_DOOR_OUTSIDE.0,
+        GIRAN_CH_DOOR_OUTSIDE.1,
+        GIRAN_CH_DOOR_OUTSIDE.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    client
+        .walk(
+            GIRAN_CH_DOOR_INSIDE.0,
+            GIRAN_CH_DOOR_INSIDE.1,
+            GIRAN_CH_DOOR_INSIDE.2,
+            GIRAN_CH_DOOR_OUTSIDE.0,
+            GIRAN_CH_DOOR_OUTSIDE.1,
+            GIRAN_CH_DOOR_OUTSIDE.2,
+        )
+        .map_err(fail_msg)?;
+    client.pump(Duration::from_millis(600));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_loc_dest_0x01(&p.body)
+            .is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x < GIRAN_CH_DOOR_MID_X)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_loc_dest_0x01(&p.body).is_some_and(|(oid, to_x, _, _)| {
+            oid == actor_id && to_x >= GIRAN_CH_DOOR_MID_X && to_x < GIRAN_CH_DOOR_OUTSIDE.0
+        })
+    });
+    let stopped = client
+        .packets_from(seq)
+        .any(|p| decode_stop_move_loc(&p.body).is_ok_and(|(oid, _, _, _)| oid == actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(fail_msg(format!(
+            "{label}: closed CH 44 allowed MoveToLocation(0x01) west of x={GIRAN_CH_DOOR_MID_X}"
+        )));
+    }
+    if !failed && !stopped && !clamped {
+        return Err(fail_msg(format!(
+            "{label}: closed CH 44 emitted neither ActionFailed(0x25), StopMove(0x47), nor clamped 0x01"
+        )));
+    }
+    Ok(())
+}
+
+fn assert_ch_door_walk_open(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let seq = admin_teleport_and_appear(
+        client,
+        GIRAN_CH_DOOR_OUTSIDE.0,
+        GIRAN_CH_DOOR_OUTSIDE.1,
+        GIRAN_CH_DOOR_OUTSIDE.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    client
+        .walk(
+            GIRAN_CH_DOOR_INSIDE.0,
+            GIRAN_CH_DOOR_INSIDE.1,
+            GIRAN_CH_DOOR_INSIDE.2,
+            GIRAN_CH_DOOR_OUTSIDE.0,
+            GIRAN_CH_DOOR_OUTSIDE.1,
+            GIRAN_CH_DOOR_OUTSIDE.2,
+        )
+        .map_err(fail_msg)?;
+    client
+        .wait_packet(seq, Duration::from_secs(3), |p| {
+            decode_move_to_loc_dest_0x01(&p.body)
+                .is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x <= GIRAN_CH_DOOR_INSIDE.0)
+        })
+        .map_err(|e| fail_ev(format!("{label}: open CH 44 blocked walk through doorway"), e))?;
+    Ok(())
+}
+
+fn wait_ch_door_info_exact(
+    client: &mut C4WireClient,
+    door_id: i32,
+    want_open: bool,
+    want_hp: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<i32, (String, Option<String>)> {
+    let seq = admin_teleport_and_appear(
+        client,
         GIRAN_CH_DOOR_SPOT.0,
         GIRAN_CH_DOOR_SPOT.1,
         GIRAN_CH_DOOR_SPOT.2,
         timeout,
     )
     .map_err(fail_msg)?;
-    let ch_door_info = c1
-        .packets_from(seq_tp)
+    let info = client
+        .packets_from(seq)
         .filter(|p| p.opcode == Some(0x4c))
         .filter_map(|p| decode_door_info(&p.body).ok())
-        .find(|d| d.door_id == GIRAN_CH_DOOR_ID);
-    match ch_door_info {
-        None => gaps.push(format!(
-            "live_clan_hall_door_{GIRAN_CH_DOOR_ID}_missing_DoorInfo_0x4c"
-        )),
-        Some(d) => {
-            if d.is_open != Some(false) || d.max_hp != Some(126_600) || d.hp != Some(126_600) {
-                gaps.push(format!(
-                    "live_clan_hall_door_{GIRAN_CH_DOOR_ID}_unexpected_state(open={:?},max_hp={:?},hp={:?})",
-                    d.is_open, d.max_hp, d.hp
-                ));
-            }
-        }
+        .find(|d| d.door_id == door_id)
+        .ok_or_else(|| fail_msg(format!("{label}: missing DoorInfo(0x4c) for door {door_id}")))?;
+    if info.is_open != Some(want_open) || info.max_hp != Some(want_hp) || info.hp != Some(want_hp) {
+        return Err(fail_ev(
+            format!("{label}: DoorInfo(0x4c) state mismatch for door {door_id}"),
+            format!("got={info:?} want_open={want_open} want_hp={want_hp}"),
+        ));
     }
-    // Negative control: talk to the real Giran CH 44 doorman NPC, then try toggling as non-owner.
-    if let Err(e) = talk_to_npc_at(c1, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, timeout) {
-        gaps.push(format!("giran_ch_doorman_talk_failed:{e}"));
-    } else {
-        let seq_tog = c1.next_seq();
-        c1.bypass(&format!("clan-hall door {GIRAN_CH_HALL_ID}")).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(300));
-        let denied_0x4d = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x4d));
-        if denied_0x4d {
-            gaps.push("non_owner_clan_hall_door_toggle_emitted_0x4d".to_string());
-        }
-        let saw_owner_denial_html = c1
-            .packets_from(seq_tog)
-            .filter(|p| p.opcode == Some(0x0f))
-            .filter_map(|p| decode_npc_html_message(&p.body).ok())
-            .any(|m| m.html.contains("Only authorized members of the owning clan"));
-        let saw_action_failed = c1.packets_from(seq_tog).any(|p| p.opcode == Some(0x25));
-        if !saw_owner_denial_html || !saw_action_failed {
-            gaps.push(format!(
-                "non_owner_clan_hall_door_toggle_missing_denial(html={saw_owner_denial_html},action_failed={saw_action_failed})"
-            ));
-        }
-    }
+    Ok(info.object_id)
+}
 
+fn wait_ch_door_status_exact(
+    client: &mut C4WireClient,
+    from_seq: u64,
+    door_obj_id: i32,
+    door_id: i32,
+    want_open: bool,
+    label: &str,
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let pkt = client
+        .wait_packet(from_seq, timeout, |p| {
+            p.opcode == Some(0x4d)
+                && decode_door_status_update(&p.body)
+                    .is_ok_and(|d| d.object_id == door_obj_id && d.door_id == door_id)
+        })
+        .map_err(|e| {
+            fail_ev(
+                format!("{label}: missing DoorStatusUpdate(0x4d) for door {door_id} (oid={door_obj_id})"),
+                e,
+            )
+        })?;
+    let ds = decode_door_status_update(&pkt.body)
+        .map_err(|e| fail_msg(format!("{label}: decode 0x4d: {e:?}")))?;
+    if ds.is_open != want_open || ds.max_hp != 126_600 || ds.hp != 126_600 {
+        return Err(fail_ev(
+            format!("{label}: DoorStatusUpdate(0x4d) mismatch for door {door_id}"),
+            format!("got={ds:?} want_open={want_open}"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_4_16_clan_hall_doors_and_catalog(
+    config: &OracleConfig,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let data_dir = &config.data_dir;
+    let mut gaps = Vec::new();
     let ch_doors_path = data_dir.join("ClanHalls/doors.json");
     let raw = fs::read_to_string(&ch_doors_path).map_err(|e| fail_msg(format!("read CH doors: {e}")))?;
     let doors: Value = serde_json::from_str(&raw).map_err(|e| fail_msg(format!("parse CH doors: {e}")))?;
@@ -3247,38 +3501,276 @@ fn check_4_16_clan_hall_doors_and_catalog(
             }
         }
     }
-    // Live TCP DoorInfo (0x4c) checks for Cruma, Colosseum (open by default), Sepulcher, and Valakas doors.
-    for &(label, door_id, spot, want_open, want_hp) in &[
-        ("cruma", CRUMA_DOOR_ID, CRUMA_DOOR_SPOT, false, 150_000),
-        ("colosseum", COLOSSEUM_DOOR_ID, COLOSSEUM_DOOR_SPOT, true, 687_500),
-        ("sepulcher", SEPULCHER_DOOR_ID, SEPULCHER_DOOR_SPOT, false, 158_250),
-        ("valakas", VALAKAS_DOOR_ID, VALAKAS_DOOR_SPOT, false, 158_250),
-    ] {
-        let seq = admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
-        let info = c1
-            .packets_from(seq)
-            .filter(|p| p.opcode == Some(0x4c))
-            .filter_map(|p| decode_door_info(&p.body).ok())
-            .find(|d| d.door_id == door_id);
-        match info {
-            None => gaps.push(format!("live_{label}_door_{door_id}_missing_DoorInfo_0x4c")),
-            Some(d) => {
-                if d.is_open != Some(want_open) || d.max_hp != Some(want_hp) || d.hp != Some(want_hp) {
-                    gaps.push(format!(
-                        "live_{label}_door_{door_id}_unexpected_state(open={:?},max_hp={:?},hp={:?},want_open={want_open},want_hp={want_hp})",
-                        d.is_open, d.max_hp, d.hp
-                    ));
-                }
-            }
-        }
-    }
     if !gaps.is_empty() {
         return Err(fail_ev(
-            format!("clan hall door wire packets (0x4c/0x4d) or door catalog incomplete (ch_doors={ch_door_count}, world_door_files={non_castle_files:?})"),
+            format!("door catalog validation failed (ch_doors={ch_door_count}, world_door_files={non_castle_files:?})"),
             gaps.join("; "),
         ));
     }
-    Ok(format!("clan hall + cruma/colosseum/sepulcher/valakas DoorInfo 0x4c, non-owner guard, and {ch_door_count} CH door catalogs verified"))
+
+    // Isolated server harness with fast SP rate for unseeded clan creation + auction settlement (zero SQL writes).
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ch_door_make_ini(0)),
+        temp_prefix: "l2-oracle-d4-ch-doors-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let ch_timeout = timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut owner, _) =
+            login_or_create_char(game_port, "ch_door_own", "ChDoorOwn", 0, ch_timeout)
+                .map_err(fail_msg)?;
+        let (mut non_owner, _) =
+            login_or_create_char(game_port, "ch_door_non", "ChDoorNon", 0, ch_timeout)
+                .map_err(fail_msg)?;
+        let own_oid = i32::try_from(read_char_ro(&db_path, "ChDoorOwn").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ChDoorOwn id out of i32 range"))?;
+        let non_oid = i32::try_from(read_char_ro(&db_path, "ChDoorNon").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ChDoorNon id out of i32 range"))?;
+
+        // Live TCP DoorInfo (0x4c) checks for Cruma, Colosseum (open by default), Sepulcher, and Valakas doors.
+        for &(label, door_id, spot, want_open, want_hp) in &[
+            ("cruma", CRUMA_DOOR_ID, CRUMA_DOOR_SPOT, false, 150_000),
+            ("colosseum", COLOSSEUM_DOOR_ID, COLOSSEUM_DOOR_SPOT, true, 687_500),
+            ("sepulcher", SEPULCHER_DOOR_ID, SEPULCHER_DOOR_SPOT, false, 158_250),
+            ("valakas", VALAKAS_DOOR_ID, VALAKAS_DOOR_SPOT, false, 158_250),
+        ] {
+            let seq = admin_teleport_and_appear(&mut owner, spot.0, spot.1, spot.2, ch_timeout)
+                .map_err(fail_msg)?;
+            let info = owner
+                .packets_from(seq)
+                .filter(|p| p.opcode == Some(0x4c))
+                .filter_map(|p| decode_door_info(&p.body).ok())
+                .find(|d| d.door_id == door_id)
+                .ok_or_else(|| fail_msg(format!("live_{label}_door_{door_id}_missing_DoorInfo_0x4c")))?;
+            if info.is_open != Some(want_open) || info.max_hp != Some(want_hp) || info.hp != Some(want_hp) {
+                return Err(fail_ev(
+                    format!("live_{label}_door_{door_id}_unexpected_state"),
+                    format!("got={info:?} want_open={want_open} want_hp={want_hp}"),
+                ));
+            }
+        }
+
+        // Wait for boot tick to ensure Giran CH 44 auction row is open.
+        let open_deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < open_deadline {
+            if read_ch_door_row_ro(&db_path, GIRAN_CH_HALL_ID)
+                .map_err(fail_msg)?
+                .is_some_and(|(_, st, _)| st == 1)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+
+        // Phase 1: closed-state DoorInfo (0x4c), non-owner refusal (both accounts), and geodata block.
+        let _ = wait_ch_door_info_exact(&mut owner, GIRAN_CH_DOOR_ID, false, 126_600, "p1 owner", ch_timeout)?;
+        let _ = wait_ch_door_info_exact(&mut non_owner, GIRAN_CH_DOOR_ID, false, 126_600, "p1 non-owner", ch_timeout)?;
+        assert_ch_door_non_owner_refused(&mut non_owner, "p1 non-owner", ch_timeout)?;
+        assert_ch_door_non_owner_refused(&mut owner, "p1 pre-owner", ch_timeout)?;
+        assert_ch_door_walk_blocked(&mut owner, own_oid, "p1 pre-owner", ch_timeout)?;
+        assert_ch_door_walk_blocked(&mut non_owner, non_oid, "p1 non-owner", ch_timeout)?;
+
+        // Unseeded acquisition: Lv20 -> kill Keltir for SP -> Lv2 clan -> bid 50M on Giran CH 44 -> settle after +7d.
+        const GRAND_MASTER_BITZ_ID: i32 = 7026;
+        const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+        admin_give_adena(&mut owner, "ChDoorOwn", 60_000_000, ch_timeout).map_err(fail_msg)?;
+        if let Ok(items) = admin_shop_buy(&mut owner, "weapon-none", 1, 1, ch_timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        {
+            owner.use_item(wpn.object_id).map_err(fail_msg)?;
+            owner.pump(Duration::from_millis(150));
+        }
+        ch_door_kill_keltir_for_sp(&mut owner, ch_timeout)?;
+        admin_set_level(&mut owner, 20, ch_timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut owner, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, ch_timeout)
+            .map_err(fail_msg)?;
+        let _ = ch_door_send_bypass_html(&mut owner, "clan create DoorOwnClan", ch_timeout)
+            .map_err(fail_msg)?;
+        for step in 1..=2 {
+            let html = ch_door_send_bypass_html(&mut owner, "clan level-up", ch_timeout)
+                .map_err(fail_msg)?;
+            let row = read_clan_ro(&db_path, "DoorOwnClan").map_err(fail_msg)?;
+            if row.as_ref().map(|r| r.level) != Some(step) {
+                return Err(fail_ev(
+                    format!("DoorOwnClan level-up to Lv{step} failed"),
+                    format!("db={row:?} html={html}"),
+                ));
+            }
+        }
+        let clan_id = read_clan_ro(&db_path, "DoorOwnClan")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("DoorOwnClan missing after create"))?
+            .id;
+
+        talk_to_npc_at(&mut owner, GIRAN_AUCTIONEER_ID, GIRAN_AUCTIONEER_SPOT, ch_timeout)
+            .map_err(fail_msg)?;
+        let pre_bid = read_char_adena_ro(&db_path, "ChDoorOwn").map_err(fail_msg)?;
+        let bid_html = ch_door_send_bypass_html(
+            &mut owner,
+            &format!("clan-hall bid {GIRAN_CH_HALL_ID} 50000000"),
+            ch_timeout,
+        )
+        .map_err(fail_msg)?;
+        let post_bid = read_char_adena_ro(&db_path, "ChDoorOwn").map_err(fail_msg)?;
+        if post_bid != pre_bid - 50_000_000 {
+            return Err(fail_ev(
+                "Giran CH 44 bid did not debit exact 50,000,000 Adena",
+                format!("pre={pre_bid} post={post_bid} html={bid_html}"),
+            ));
+        }
+
+        owner.logout_graceful(Duration::from_secs(2));
+        non_owner.logout_graceful(Duration::from_secs(2));
+        let ini_p2 = ch_door_make_ini((CH_DOOR_WEEK_SEC + 120) * 1000);
+        harness
+            .rewrite_ini_and_restart(&ini_p2, Duration::from_secs(45))
+            .map_err(fail_msg)?;
+
+        let mut settled = false;
+        let settle_deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < settle_deadline {
+            if read_ch_door_row_ro(&db_path, GIRAN_CH_HALL_ID)
+                .map_err(fail_msg)?
+                .is_some_and(|(o, st, open)| o == clan_id && st == 0 && !open)
+            {
+                settled = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !settled {
+            return Err(fail_msg("Giran CH 44 auction did not settle to DoorOwnClan (closed)"));
+        }
+
+        // Phase 2: post-settlement owner open/close toggle, 0x4d broadcast, AOI 0x4c state, and geodata passability flip.
+        let p2_port = harness.game_port();
+        let (mut owner, _) =
+            login_or_create_char(p2_port, "ch_door_own", "ChDoorOwn", 0, ch_timeout)
+                .map_err(fail_msg)?;
+        let (mut non_owner, _) =
+            login_or_create_char(p2_port, "ch_door_non", "ChDoorNon", 0, ch_timeout)
+                .map_err(fail_msg)?;
+        let (mut viewer, _) =
+            login_or_create_char(p2_port, "ch_door_vw", "ChDoorVw", 0, ch_timeout)
+                .map_err(fail_msg)?;
+
+        let door_oid = wait_ch_door_info_exact(&mut owner, GIRAN_CH_DOOR_ID, false, 126_600, "p2 owner closed", ch_timeout)?;
+        let door2_oid = wait_ch_door_info_exact(&mut owner, GIRAN_CH_DOOR_2_ID, false, 126_600, "p2 owner door2 closed", ch_timeout)?;
+        let _ = wait_ch_door_info_exact(&mut non_owner, GIRAN_CH_DOOR_ID, false, 126_600, "p2 non-owner closed", ch_timeout)?;
+
+        // Non-owner still refused when hall is owned.
+        assert_ch_door_non_owner_refused(&mut non_owner, "p2 non-owner", ch_timeout)?;
+
+        // Owner opens via doorman 8448 -> 0x4d open=true delivered to BOTH owner AND nearby non-owner.
+        talk_to_npc_at(&mut owner, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, ch_timeout)
+            .map_err(fail_msg)?;
+        let seq_open_own = owner.next_seq();
+        let seq_open_non = non_owner.next_seq();
+        let open_html = ch_door_send_bypass_html(
+            &mut owner,
+            &format!("clan-hall door {GIRAN_CH_HALL_ID}"),
+            ch_timeout,
+        )
+        .map_err(fail_msg)?;
+        if !open_html.contains("door is now open") {
+            return Err(fail_ev("owner open bypass unexpected HTML", open_html));
+        }
+        wait_ch_door_status_exact(&mut owner, seq_open_own, door_oid, GIRAN_CH_DOOR_ID, true, "owner open door1", ch_timeout)?;
+        wait_ch_door_status_exact(&mut owner, seq_open_own, door2_oid, GIRAN_CH_DOOR_2_ID, true, "owner open door2", ch_timeout)?;
+        wait_ch_door_status_exact(&mut non_owner, seq_open_non, door_oid, GIRAN_CH_DOOR_ID, true, "non-owner sees open door1", ch_timeout)?;
+        if !read_ch_door_row_ro(&db_path, GIRAN_CH_HALL_ID)
+            .map_err(fail_msg)?
+            .is_some_and(|(_, _, open)| open)
+        {
+            return Err(fail_msg("Giran CH 44 doorOpen did not persist as 1 on owner open"));
+        }
+
+        // Open-state passability: BOTH owner and non-owner walk straight through doorway, and fresh viewer sees 0x4c open=true.
+        assert_ch_door_walk_open(&mut owner, own_oid, "p2 owner open", ch_timeout)?;
+        assert_ch_door_walk_open(&mut non_owner, non_oid, "p2 non-owner open", ch_timeout)?;
+        let _ = wait_ch_door_info_exact(&mut viewer, GIRAN_CH_DOOR_ID, true, 126_600, "p2 fresh viewer open", ch_timeout)?;
+
+        // Keep non-owner near doorway (in AOI) before owner closes.
+        admin_teleport_and_appear(
+            &mut non_owner,
+            GIRAN_CH_DOOR_OUTSIDE.0,
+            GIRAN_CH_DOOR_OUTSIDE.1,
+            GIRAN_CH_DOOR_OUTSIDE.2,
+            ch_timeout,
+        )
+        .map_err(fail_msg)?;
+        talk_to_npc_at(&mut owner, GIRAN_CH_DOORMAN_ID, GIRAN_CH_DOORMAN_SPOT, ch_timeout)
+            .map_err(fail_msg)?;
+        let seq_close_own = owner.next_seq();
+        let seq_close_non = non_owner.next_seq();
+        let close_html = ch_door_send_bypass_html(
+            &mut owner,
+            &format!("clan-hall door {GIRAN_CH_HALL_ID}"),
+            ch_timeout,
+        )
+        .map_err(fail_msg)?;
+        if !close_html.contains("door is now closed") {
+            return Err(fail_ev("owner close bypass unexpected HTML", close_html));
+        }
+        wait_ch_door_status_exact(&mut owner, seq_close_own, door_oid, GIRAN_CH_DOOR_ID, false, "owner close door1", ch_timeout)?;
+        wait_ch_door_status_exact(&mut owner, seq_close_own, door2_oid, GIRAN_CH_DOOR_2_ID, false, "owner close door2", ch_timeout)?;
+        wait_ch_door_status_exact(&mut non_owner, seq_close_non, door_oid, GIRAN_CH_DOOR_ID, false, "non-owner sees close door1", ch_timeout)?;
+        if !read_ch_door_row_ro(&db_path, GIRAN_CH_HALL_ID)
+            .map_err(fail_msg)?
+            .is_some_and(|(_, _, open)| !open)
+        {
+            return Err(fail_msg("Giran CH 44 doorOpen did not persist as 0 on owner close"));
+        }
+
+        // Re-closed passability: BOTH owner and non-owner blocked again, and viewer AOI re-entry receives 0x4c open=false.
+        assert_ch_door_walk_blocked(&mut owner, own_oid, "p2 owner re-closed", ch_timeout)?;
+        assert_ch_door_walk_blocked(&mut non_owner, non_oid, "p2 non-owner re-closed", ch_timeout)?;
+        let seq_far = admin_teleport_and_appear(
+            &mut viewer,
+            DION_GK_DEST.0,
+            DION_GK_DEST.1,
+            DION_GK_DEST.2,
+            ch_timeout,
+        )
+        .map_err(fail_msg)?;
+        viewer
+            .wait_packet(seq_far, ch_timeout, |p| {
+                decode_delete_object_id(&p.body).ok() == Some(door_oid)
+            })
+            .map_err(|e| fail_ev("viewer leaving CH 44 AOI missing DeleteObject(0x12)", e))?;
+        let _ = wait_ch_door_info_exact(&mut viewer, GIRAN_CH_DOOR_ID, false, 126_600, "p2 viewer re-enter closed", ch_timeout)?;
+
+        owner.logout_graceful(Duration::from_secs(2));
+        non_owner.logout_graceful(Duration::from_secs(2));
+        viewer.logout_graceful(Duration::from_secs(2));
+
+        Ok(format!(
+            "unseeded Giran CH 44 auction -> owner open/close (0x4d+0x4c), non-owner refusal, owner+non-owner geodata walk flip, cruma/colosseum/sepulcher/valakas 0x4c, and {ch_door_count} CH + 5 world door catalogs verified"
+        ))
+    })();
+
+    if res.is_err() {
+        harness.shutdown();
+        return res;
+    }
+    let exit = harness.stop_strict("d4.clan_hall_doors_and_catalog").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d4.clan_hall_doors_and_catalog server did not exit cleanly"));
+    }
+    res
 }
 
 fn check_4_17_environmental_zones_and_arenas(
@@ -4264,12 +4756,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     let need_ms_tax = config.matches_check("c4_services_world::multisell_list_tax_enchant");
     let need_tax_live = config.matches_check("c4_services_world::castle_shop_tax_live");
+    let need_ch_doors = config.matches_check("c4_services_world::clan_hall_doors_and_catalog");
     let need_main_harness = all_ids
         .iter()
         .copied()
         .filter(|&id| {
             id != "c4_services_world::castle_shop_tax_live"
                 && id != "c4_services_world::multisell_list_tax_enchant"
+                && id != "c4_services_world::clan_hall_doors_and_catalog"
         })
         .any(|id| config.matches_check(id));
 
@@ -4289,7 +4783,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_services_world::quest_registry_completeness",
         "c4_services_world::consumable_skill_integrity",
         "c4_services_world::skill_books_and_catalog",
-        "c4_services_world::clan_hall_doors_and_catalog",
         "c4_services_world::karma_npc_refusal",
     ]
     .iter()
@@ -4343,11 +4836,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             let r_4_13 = check_4_13_skill_books_and_catalog(game_port, &mut c1, &db_path, &config.data_dir, timeout);
             record_check(&mut ctx, "c4_services_world::skill_books_and_catalog", GROUP, r_4_13);
         }
-        if config.matches_check("c4_services_world::clan_hall_doors_and_catalog") {
-            let r_4_16 = check_4_16_clan_hall_doors_and_catalog(&mut c1, &config.data_dir, timeout);
-            record_check(&mut ctx, "c4_services_world::clan_hall_doors_and_catalog", GROUP, r_4_16);
-        }
-
         c1.logout_graceful(Duration::from_secs(3));
         c2.logout_graceful(Duration::from_secs(3));
     }
@@ -4483,6 +4971,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if need_tax_live {
         let r = check_d1_castle_shop_tax_live(config, &mut ctx, timeout);
         record_check(&mut ctx, "c4_services_world::castle_shop_tax_live", GROUP, r);
+    }
+    if need_ch_doors {
+        let r = check_4_16_clan_hall_doors_and_catalog(config, timeout);
+        record_check(&mut ctx, "c4_services_world::clan_hall_doors_and_catalog", GROUP, r);
     }
 
 

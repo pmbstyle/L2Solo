@@ -816,10 +816,11 @@ fn check_bot_segment_with_world(
     {
         return SegmentCheck::Blocked;
     }
-    let (garden_closed, siege_masks) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT]), |b| b.snapshot());
+    let (garden_closed, siege_masks, clan_hall_closed_mask) = barriers.map_or((false, [0i32; crate::game_server::geodata::SIEGE_CASTLE_COUNT], 0u64), |b| b.snapshot());
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed,
         siege_masks: &siege_masks,
+        clan_hall_closed_mask,
     };
     match geo_world.walk_straight(
         f64::from(from.0),
@@ -2645,6 +2646,9 @@ impl LivingWorld {
             crate::game_server::geodata::register_default_virtual_obstacles(&mut w);
             let (castles, _) = crate::game_server::geodata::build_siege_castle_barriers();
             let _ = w.set_siege_castles(castles);
+            if let Some(halls) = self.geodata_barriers.as_ref().and_then(|b| b.clan_hall_barriers()) {
+                let _ = w.set_clan_hall_barriers(halls.to_vec());
+            }
             w
         });
         let Some(cache) = &self.geodata_cache else {
