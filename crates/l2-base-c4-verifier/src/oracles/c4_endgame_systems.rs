@@ -9266,6 +9266,12 @@ fn check_d8_grand_epic_bosses_live(
         if dist_2d_i32(tp.x, tp.y, 173_826, 115_333) > 300.0 {
             return Err(fail_ev("Antharas lair teleport landed off target", format!("tp={tp:?}")));
         }
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_hw_pos).any(|p| p.opcode == Some(0x1b))
+            || read_item_total_ro(&db_path, CHAR_1, 3865).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("Heart of Warding did not consume Portal Stone (3865) 1 -> 0 with ItemsList (0x1b)"));
+        }
 
         // 4. Watcher of Valakas Klein (8540) lair entry: keeps Q618 quest link, neg without Floating Stone (7267), pos with 7267.
         let (_, klein_html) = talk_to_npc_at(&mut c1, KLEIN_VALAKAS_ID, KLEIN_VALAKAS_SPOT, timeout)
@@ -9301,6 +9307,12 @@ fn check_d8_grand_epic_bosses_live(
         let ktp = decode_teleport_to_location(&ktp_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
         if dist_2d_i32(ktp.x, ktp.y, 212_552, -114_842) > 300.0 {
             return Err(fail_ev("Valakas lair teleport landed off target", format!("ktp={ktp:?}")));
+        }
+        c1.pump(Duration::from_millis(200));
+        if !c1.packets_from(seq_k_pos).any(|p| p.opcode == Some(0x1b))
+            || read_item_total_ro(&db_path, CHAR_1, 7267).map_err(fail_msg)? != 0
+        {
+            return Err(fail_msg("Klein did not consume Floating Stone (7267) 1 -> 0 with ItemsList (0x1b)"));
         }
 
         // 5. Positive control: Lv 48 (== 40 + 8) Gladiator engages Queen Ant (12001) without Raid Curse.

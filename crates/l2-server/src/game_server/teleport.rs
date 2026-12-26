@@ -1235,6 +1235,13 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
     }
 
     if let Some(entry) = lair_entry {
+        if !coords_within_world_bounds(entry.dest.0, entry.dest.1, entry.dest.2)
+            || super::olympiad::is_spectating(state, char_id)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let has_stone = runtime
             .store
             .lock()
@@ -1257,6 +1264,29 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
             return;
         }
+        let consumed = runtime
+            .store
+            .lock()
+            .ok()
+            .is_some_and(|mut st| st.consume_item_atomic(char_id, entry.stone_id, 1).is_ok());
+        if !consumed {
+            let html = format!(
+                "<html><body>{}:<br>You need a {} to enter {}.</body></html>",
+                entry.npc_title, entry.stone_name, entry.lair_name
+            );
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
         if !teleport_to(
             runtime,
             state,
@@ -1268,6 +1298,40 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
             false,
             outbound,
         ) {
+            match runtime.store.lock() {
+                Ok(mut st) => {
+                    let refund = crate::persistence::AddItemSpec {
+                        self_id: entry.stone_id,
+                        name: entry.stone_name.to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    };
+                    if let Err(err) = st.add_item(char_id, refund) {
+                        eprintln!(
+                            "grand boss lair teleport refund failed for char {char_id} ({}): {err}",
+                            entry.stone_name
+                        );
+                    }
+                }
+                Err(err) => {
+                    eprintln!(
+                        "grand boss lair teleport refund lock poisoned for char {char_id} ({}): {err}",
+                        entry.stone_name
+                    );
+                }
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
         }
@@ -2850,33 +2914,57 @@ pub(super) mod tests {
         assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
         let _ = state.hot_world.set_flags(char_id as u32, prev_flags | FLAG_ALIVE);
 
-        // 5. Negative: Antharas dead / suppressed blocks lair entry even with Portal Stone.
+        let stone_count = |runtime: &GameRuntime, cid: i64, sid: u32| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .map(|ch| ch.items.iter().filter(|it| it.self_id == sid).map(|it| it.amount).sum())
+                .unwrap_or(0)
+        };
+
+        // 5. Negative: Antharas absent / suppressed / corpse (dead == true) blocks lair entry and preserves Portal Stone.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
         let locked_pkts = packets_for(&out, 1);
         assert!(html_of(&locked_pkts).contains("slumbering"), "expected slumbering refusal when Antharas absent/dead");
         assert!(locked_pkts.iter().all(|p| p[0] != 0x28), "absent Antharas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain when Antharas absent");
 
         let antharas_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::ANTHARAS_SELF_ID, 185_708, 114_298, -8_221);
+        state.npc_world.npcs.get_mut(&antharas_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
+        let corpse_pkts = packets_for(&out, 1);
+        assert!(html_of(&corpse_pkts).contains("slumbering"), "corpse-window Antharas must refuse lair entry");
+        assert!(corpse_pkts.iter().all(|p| p[0] != 0x28), "corpse-window Antharas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain during corpse window");
+        state.npc_world.npcs.get_mut(&antharas_obj).unwrap().dead = false;
+
         state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::ANTHARAS_SELF_ID);
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
         let supp_pkts = packets_for(&out, 1);
         assert!(html_of(&supp_pkts).contains("slumbering"), "suppressed Antharas must refuse lair entry");
         assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 3865), 1, "Portal Stone must remain when Antharas suppressed");
         state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::ANTHARAS_SELF_ID);
         assert!(state.npc_world.npcs.contains_key(&antharas_obj));
 
-        // 6. Positive control: alive Antharas, alive player, 0 karma, nearby 12250, holding Portal Stone -> teleports to Antharas' Lair.
+        // 6. Positive control: alive Antharas, alive player, 0 karma, nearby 12250, holding Portal Stone -> consumes 1 stone & teleports.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport antharas", &mut out);
-        let tp = packets_for(&out, 1)
+        let pos_pkts = packets_for(&out, 1);
+        assert!(pos_pkts.iter().any(|p| p[0] == 0x1b), "expected ItemsList (0x1b) refresh after Portal Stone consumption");
+        let tp = pos_pkts
             .into_iter()
             .find(|p| p[0] == 0x28)
             .expect("expected TeleportToLocation (0x28) into Antharas' Lair");
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
         assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (173_826, 115_333, -7_708));
+        assert_eq!(stone_count(&runtime, char_id, 3865), 0, "Portal Stone must be consumed (1 -> 0) on entry");
     }
 
     #[test]
@@ -2932,40 +3020,65 @@ pub(super) mod tests {
             )
             .unwrap();
 
-        // 2. Negative: Valakas dead / absent blocks entry even with Floating Stone.
+        let stone_count = |runtime: &GameRuntime, cid: i64, sid: u32| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .map(|ch| ch.items.iter().filter(|it| it.self_id == sid).map(|it| it.amount).sum())
+                .unwrap_or(0)
+        };
+
+        // 2. Negative: Valakas absent / corpse (dead == true) / suppressed blocks entry and preserves Floating Stone.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
         let locked_pkts = packets_for(&out, 1);
         assert!(html_of(&locked_pkts).contains("slumbering"));
         assert!(locked_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when Valakas absent");
 
         let val_obj = spawn_npc_in_world(&runtime.world_data, &mut state, l2_world_data::spawn::VALAKAS_SELF_ID, 212_852, -114_842, -1_632);
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = true;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
+        let corpse_pkts = packets_for(&out, 1);
+        assert!(html_of(&corpse_pkts).contains("slumbering"), "corpse-window Valakas must refuse lair entry");
+        assert!(corpse_pkts.iter().all(|p| p[0] != 0x28), "corpse-window Valakas must block teleport");
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain during corpse window");
+        state.npc_world.npcs.get_mut(&val_obj).unwrap().dead = false;
+
         state.npc_world.suppressed_boss_spawns.insert(l2_world_data::spawn::VALAKAS_SELF_ID);
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
         let supp_pkts = packets_for(&out, 1);
         assert!(html_of(&supp_pkts).contains("slumbering"));
         assert!(supp_pkts.iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when Valakas suppressed");
         state.npc_world.suppressed_boss_spawns.remove(&l2_world_data::spawn::VALAKAS_SELF_ID);
         assert!(state.npc_world.npcs.contains_key(&val_obj));
 
-        // 3. Negative: karma > 0.
+        // 3. Negative: karma > 0 preserves Floating Stone.
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 50;
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
         assert!(packets_for(&out, 1).iter().all(|p| p[0] != 0x28));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 1, "Floating Stone must remain when karma blocks entry");
         state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
 
-        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> teleports into Valakas' Lair.
+        // 4. Positive control: alive Valakas + Floating Stone + 0 karma + nearby Klein -> consumes 1 stone & teleports.
         out.clear();
         runtime.on_html_link(&mut state, 1, "gatekeeper-teleport valakas", &mut out);
-        let tp = packets_for(&out, 1)
+        let pos_pkts = packets_for(&out, 1);
+        assert!(pos_pkts.iter().any(|p| p[0] == 0x1b), "expected ItemsList (0x1b) refresh after Floating Stone consumption");
+        let tp = pos_pkts
             .into_iter()
             .find(|p| p[0] == 0x28)
             .expect("expected TeleportToLocation (0x28) into Valakas' Lair");
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
         assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (212_552, -114_842, -1_632));
+        assert_eq!(stone_count(&runtime, char_id, 7267), 0, "Floating Stone must be consumed (1 -> 0) on entry");
     }
 
     #[test]
