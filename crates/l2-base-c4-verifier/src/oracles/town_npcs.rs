@@ -4592,6 +4592,517 @@ fn run_catalog_live_e2e(
     let _ = client.logout_and_close_ack(timeout);
 }
 
+fn db_quest_state_ro(
+    db_path: &Path,
+    char_name: &str,
+    quest_id: i32,
+) -> Result<Option<(String, String)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT q.state, q.variables FROM character_quests q \
+         JOIN characters c ON c.id = q.characterId \
+         WHERE c.name = ?1 AND q.questId = ?2",
+        rusqlite::params![char_name, quest_id],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("db_quest_state_ro({char_name}, q{quest_id}): {e}")),
+    }
+}
+
+fn db_char_class_ro(db_path: &Path, char_name: &str) -> Result<i32, String> {
+    let conn = open_db_readonly(db_path)?;
+    conn.query_row(
+        "SELECT classId FROM characters WHERE name = ?1",
+        [char_name],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("db_char_class_ro({char_name}): {e}"))
+}
+
+fn quest_cond_from_vars(vars_json: &str) -> i32 {
+    serde_json::from_str::<Value>(vars_json)
+        .ok()
+        .and_then(|v| {
+            let c = v.get("cond")?;
+            c.as_i64()
+                .or_else(|| c.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .and_then(|n| i32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn probe_quest_list_ids(client: &mut C4WireClient, timeout: Duration) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.quest_list()?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("wait QuestList (0x80): {e}"))?;
+    let entries = decode_quest_list(&pkt.body).map_err(|e| format!("decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn probe_open_admin(client: &mut C4WireClient, timeout: Duration) -> Result<(), String> {
+    let seq = client.next_seq();
+    client.say(".admin", 0, None)?;
+    let pkt = client.wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))?;
+    let _ = client.wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25));
+    Ok(())
+}
+
+fn probe_talk_quest_npc(
+    client: &mut C4WireClient,
+    npc_id: i32,
+    label: &str,
+    x: i32,
+    y: i32,
+    z: i32,
+    timeout: Duration,
+) -> Result<(i32, String), String> {
+    let seq_tp = teleport_and_sync_aoi(client, x, y, z, timeout)?;
+    let npc = find_nearest_npc_strict(
+        client,
+        seq_tp,
+        label,
+        |n| n.template_id == npc_id && dist_2d(n.x, n.y, x, y) <= 2500.0,
+        x,
+        y,
+    )?
+    .ok_or_else(|| format!("{label}(id_{npc_id}_not_in_aoi)"))?;
+    let seq_talk = client.next_seq();
+    select_target(client, npc.object_id, npc.x, npc.y, npc.z, timeout)?;
+    client.action(npc.object_id, npc.x, npc.y, npc.z, false)?;
+    let h_pkt = client.wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))?;
+    let _ = client.wait_packet(h_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+        p.opcode == Some(0x25)
+    });
+    let html = decode_npc_html_message(&h_pkt.body).map_err(|e| format!("{label}(html:{e:?})"))?;
+    if html.npc_object_id != npc.object_id {
+        return Err(format!(
+            "{label}(html_wrong_obj:{}!={})",
+            html.npc_object_id, npc.object_id
+        ));
+    }
+    let sub_link = extract_bypass_matching(&html.html, &format!("{npc_id}-quest"))
+        .or_else(|| extract_bypass_matching(&html.html, "gatekeeper-quest"));
+    let final_html = if let Some(q_cmd) = sub_link {
+        let seq_q = client.next_seq();
+        client.bypass(&q_cmd)?;
+        let q_pkt = client.wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))?;
+        let _ = client.wait_packet(q_pkt.seq.saturating_add(1), Duration::from_millis(500), |p| {
+            p.opcode == Some(0x25)
+        });
+        let q_html =
+            decode_npc_html_message(&q_pkt.body).map_err(|e| format!("{label}(quest_html:{e:?})"))?;
+        if q_html.npc_object_id != npc.object_id {
+            return Err(format!(
+                "{label}(quest_reply_wrong_obj:{}!={})",
+                q_html.npc_object_id, npc.object_id
+            ));
+        }
+        q_html.html
+    } else {
+        // Pure quest NPCs take `NpcDialogRoute::QuestDirect` and emit the quest page directly on Action.
+        let lower0 = html.html.to_ascii_lowercase();
+        if !lower0.contains("<html")
+            || lower0.contains("greetings, traveler")
+            || lower0.contains("what brings you here today")
+        {
+            let snip: String = html.html.chars().take(160).collect();
+            return Err(format!("{label}(missing_quest_bypass html={snip:?})"));
+        }
+        html.html
+    };
+    let lower = final_html.to_ascii_lowercase();
+    if !lower.contains("<html") || lower.contains("greetings, traveler") {
+        let snip: String = final_html.chars().take(160).collect();
+        return Err(format!("{label}(quest_reply_stub html={snip:?})"));
+    }
+    Ok((npc.object_id, final_html))
+}
+
+/// Sends a positive quest bypass and strictly drains the full `[NpcHtmlMessage 0x0f, ActionFailed 0x25]`
+/// reply barrier (skipping any preceding `QuestList 0x80` emitted by `handle_bypass_quest`).
+fn probe_send_quest_bypass_expect_html(
+    client: &mut C4WireClient,
+    expected_obj_id: i32,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("bypass({cmd}) wait 0x0f: {e}"))?;
+    let _ = client
+        .wait_packet(pkt.seq.saturating_add(1), timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("bypass({cmd}) wait trailing 0x25: {e}"))?;
+    let h = decode_npc_html_message(&pkt.body)
+        .map_err(|e| format!("bypass({cmd}) decode 0x0f: {e:?}"))?;
+    if h.npc_object_id != expected_obj_id {
+        return Err(format!(
+            "bypass({cmd}) wrong obj_id: {} != {expected_obj_id}",
+            h.npc_object_id
+        ));
+    }
+    Ok(h.html)
+}
+
+/// Sends a negative-control quest bypass expected to be silently rejected (`html_opt == None`),
+/// then synchronizes deterministically with an ordered `QuestList (0x63 -> 0x80)` round-trip barrier
+/// instead of waiting out the full timeout or swallowing socket errors.
+fn probe_send_rejected_quest_bypass(
+    client: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<Vec<i32>, String> {
+    let seq = client.next_seq();
+    client.bypass(cmd)?;
+    let seq_ql = client.next_seq();
+    client.quest_list()?;
+    let ql_pkt = client
+        .wait_packet(seq_ql, timeout, |p| p.opcode == Some(0x80))
+        .map_err(|e| format!("rejected bypass({cmd}) sync QuestList (0x80): {e}"))?;
+    if let Some(bad) = client
+        .packets_from(seq)
+        .take_while(|p| p.seq < ql_pkt.seq)
+        .find(|p| p.opcode == Some(0x0f))
+    {
+        return Err(format!(
+            "rejected bypass({cmd}) unexpectedly emitted NpcHtmlMessage (0x0f, len={})",
+            bad.body.len()
+        ));
+    }
+    let entries = decode_quest_list(&ql_pkt.body)
+        .map_err(|e| format!("rejected bypass({cmd}) decode 0x80: {e:?}"))?;
+    Ok(entries.into_iter().map(|e| e.quest_id).collect())
+}
+
+fn run_q325_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Result<String, String> {
+    const ACC: &str = "headless_qprb";
+    const CH: &str = "HeadlessQprb1";
+    const CURTIS_POS: (i32, i32, i32) = (-14_005, 126_542, -3_148);
+    const VARSAK_POS: (i32, i32, i32) = (-14_977, 126_035, -3_143);
+    const ZOMBIE_WARRIOR_POS: (i32, i32, i32) = (-20_696, 141_176, -3_896);
+
+    let (mut c, _) = ensure_char(game_port, ACC, CH, timeout)
+        .and_then(|()| login_and_read(game_port, ACC, true, 150, timeout))?;
+    let res = (|| -> Result<String, String> {
+        probe_open_admin(&mut c, timeout)?;
+
+        // Negative control 1: fresh Lv1 refused by Curtis (7336) for Q325 (min_level=15).
+        let (curtis_lv1_obj, lv1_html) = probe_talk_quest_npc(
+            &mut c,
+            7336,
+            "Curtis (Q325 lv1)",
+            CURTIS_POS.0,
+            CURTIS_POS.1,
+            CURTIS_POS.2,
+            timeout,
+        )?;
+        if lv1_html.contains("quest 325 start") {
+            return Err("q325_lv1_offered_start".to_string());
+        }
+        let lv1_ids = probe_send_rejected_quest_bypass(&mut c, "quest 325 start", timeout)?;
+        let _ = curtis_lv1_obj;
+        if lv1_ids.contains(&325) || db_quest_state_ro(db_path, CH, 325)?.is_some() {
+            return Err("q325_lv1_accepted_illegally".to_string());
+        }
+
+        // Level to 35 + full buff for deterministic fast kill on Lv22 Zombie Warrior (458).
+        admin_set_level_and_sync(&mut c, 35, timeout)?;
+        admin_full_buff_and_drain(&mut c, timeout)?;
+
+        // Accept Q325 at Curtis (7336).
+        let (curtis_obj, offer_html) = probe_talk_quest_npc(
+            &mut c,
+            7336,
+            "Curtis (Q325 start)",
+            CURTIS_POS.0,
+            CURTIS_POS.1,
+            CURTIS_POS.2,
+            timeout,
+        )?;
+        if !offer_html.contains("quest 325 start") {
+            return Err(format!("q325_missing_start_link:{offer_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, curtis_obj, "quest 325 start", timeout)?;
+        if !probe_quest_list_ids(&mut c, timeout)?.contains(&325) {
+            return Err("q325_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_cond_from_vars(&vars0) != 1 {
+            return Err(format!("q325_bad_start_state:st={st0} vars={vars0}"));
+        }
+
+        // Negative control 2: invalid event & wrong-NPC sell_parts at Curtis (7336).
+        let adena_neg = read_db_adena(db_path, CH)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 bogus_event", timeout)?;
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 325 sell_parts", timeout)?;
+        let (_, vars_neg) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_row_missing_after_neg".to_string())?;
+        if quest_cond_from_vars(&vars_neg) != 1 || read_db_adena(db_path, CH)? != adena_neg {
+            return Err("q325_wrong_npc_or_bogus_event_mutated_state".to_string());
+        }
+
+        // Progress Step 1: talk to Varsak (7434) -> cond=2 + Anatomy Diagram (1349).
+        let _ = probe_talk_quest_npc(
+            &mut c,
+            7434,
+            "Samed (Q325 step1)",
+            VARSAK_POS.0,
+            VARSAK_POS.1,
+            VARSAK_POS.2,
+            timeout,
+        )?;
+        let (_, vars1) = db_quest_state_ro(db_path, CH, 325)?
+            .ok_or_else(|| "q325_missing_row_after_samed".to_string())?;
+        if quest_cond_from_vars(&vars1) != 2 || db_char_item_qty_ro(db_path, CH, 1349)? != 1 {
+            return Err(format!(
+                "q325_samed_step1_failed: vars={vars1} diagram_1349={}",
+                db_char_item_qty_ro(db_path, CH, 1349)?
+            ));
+        }
+
+        // Progress Step 2: real kill on Zombie Warrior (458) -> guaranteed 100% part drop (1350/1351/1352).
+        let seq_mob = teleport_and_sync_aoi(
+            &mut c,
+            ZOMBIE_WARRIOR_POS.0,
+            ZOMBIE_WARRIOR_POS.1,
+            ZOMBIE_WARRIOR_POS.2,
+            timeout,
+        )?;
+        let mob = find_nearest_npc_strict(
+            &mut c,
+            seq_mob,
+            "Zombie Warrior (458)",
+            |n| n.template_id == 458 && dist_2d(n.x, n.y, ZOMBIE_WARRIOR_POS.0, ZOMBIE_WARRIOR_POS.1) <= 2500.0,
+            ZOMBIE_WARRIOR_POS.0,
+            ZOMBIE_WARRIOR_POS.1,
+        )?
+        .ok_or_else(|| "q325_zombie_warrior_458_not_in_aoi".to_string())?;
+        // Close distance if mob spawned far inside AOI so attack connects immediately.
+        let mut mob = mob;
+        if dist_2d(mob.x, mob.y, ZOMBIE_WARRIOR_POS.0, ZOMBIE_WARRIOR_POS.1) > 150.0 {
+            let seq_near = teleport_and_sync_aoi(&mut c, mob.x, mob.y, mob.z, timeout)?;
+            if let Some(m2) = find_nearest_npc_strict(
+                &c,
+                seq_near,
+                "Zombie Warrior (458 near)",
+                |n| n.object_id == mob.object_id,
+                mob.x,
+                mob.y,
+            )? {
+                mob = m2;
+            }
+        }
+        let seq_atk = c.next_seq();
+        select_target(&mut c, mob.object_id, mob.x, mob.y, mob.z, timeout)?;
+        let kill_deadline = Instant::now() + Duration::from_secs(25);
+        let mut killed = false;
+        while Instant::now() < kill_deadline {
+            c.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
+            if c.wait_packet(seq_atk, Duration::from_millis(1000), |p| {
+                p.opcode == Some(0x06)
+                    && decode_die(&p.body).is_ok_and(|d| d.object_id == mob.object_id)
+            })
+            .is_ok()
+            {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            return Err(format!(
+                "q325_wait_458_die: timed out killing mob obj={} at ({},{},{})",
+                mob.object_id, mob.x, mob.y, mob.z
+            ));
+        }
+        let c1350 = db_char_item_qty_ro(db_path, CH, 1350)?;
+        let c1351 = db_char_item_qty_ro(db_path, CH, 1351)?;
+        let c1352 = db_char_item_qty_ro(db_path, CH, 1352)?;
+        if c1350 + c1351 + c1352 < 1 {
+            return Err("q325_458_kill_dropped_zero_quest_parts".to_string());
+        }
+        let expected_payout = c1350 * 30 + c1351 * 20 + c1352 * 20;
+
+        // Turn-in / cashout at Varsak (7434): verify exact canonical Adena payout and part consumption.
+        let (varsak_obj, _) = probe_talk_quest_npc(
+            &mut c,
+            7434,
+            "Samed (Q325 cashout)",
+            VARSAK_POS.0,
+            VARSAK_POS.1,
+            VARSAK_POS.2,
+            timeout,
+        )?;
+        let adena_pre = read_db_adena(db_path, CH)?;
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 sell_parts", timeout)?;
+        let adena_post = read_db_adena(db_path, CH)?;
+        if adena_post - adena_pre != expected_payout {
+            return Err(format!(
+                "q325_sell_parts_payout_mismatch: {adena_pre}->{adena_post} expected +{expected_payout} (1350={c1350},1351={c1351},1352={c1352})"
+            ));
+        }
+        for part in [1350, 1351, 1352] {
+            let rem = db_char_item_qty_ro(db_path, CH, part)?;
+            if rem != 0 {
+                return Err(format!("q325_part_{part}_not_consumed:{rem}"));
+            }
+        }
+
+        // Quit Q325 at Varsak (7434) -> reclaim 1349 and remove from QuestList & DB.
+        let _ = probe_send_quest_bypass_expect_html(&mut c, varsak_obj, "quest 325 quit", timeout)?;
+        if db_char_item_qty_ro(db_path, CH, 1349)? != 0 {
+            return Err("q325_quit_did_not_reclaim_1349".to_string());
+        }
+        if probe_quest_list_ids(&mut c, timeout)?.contains(&325) {
+            return Err("q325_still_in_quest_list_after_quit".to_string());
+        }
+        if let Some((st_after, _)) = db_quest_state_ro(db_path, CH, 325)? {
+            if !st_after.eq_ignore_ascii_case("created") {
+                return Err(format!("q325_bad_state_after_quit:{st_after}"));
+            }
+        }
+
+        Ok(format!("Q325(kill458,payout+{expected_payout},quit_reclaim=ok)"))
+    })();
+    let _ = c.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_q212_live_probe(db_path: &Path, game_port: u16, timeout: Duration) -> Result<String, String> {
+    const ACC: &str = "headless_qprb2";
+    const CH: &str = "HeadlessQprb2";
+    const HANNAVALT_POS: (i32, i32, i32) = (85_655, 146_471, -3_399);
+    const TANFORD_POS: (i32, i32, i32) = (-6_774, 202_086, -3_649);
+
+    let (mut c, _) = ensure_char(game_port, ACC, CH, timeout)
+        .and_then(|()| login_and_read(game_port, ACC, true, 150, timeout))?;
+    let res = (|| -> Result<String, String> {
+        probe_open_admin(&mut c, timeout)?;
+
+        // Negative control 1: fresh Lv1 Human Fighter (classId=0) refused at Hannavalt (7109).
+        let (han_neg_obj, neg_html) = probe_talk_quest_npc(
+            &mut c,
+            7109,
+            "Hannavalt (Q212 lv1 neg)",
+            HANNAVALT_POS.0,
+            HANNAVALT_POS.1,
+            HANNAVALT_POS.2,
+            timeout,
+        )?;
+        if neg_html.contains("quest 212 start") {
+            return Err("q212_lv1_fighter_offered_start".to_string());
+        }
+        let neg_ids = probe_send_rejected_quest_bypass(&mut c, "quest 212 start", timeout)?;
+        let _ = han_neg_obj;
+        if neg_ids.contains(&212) || db_quest_state_ro(db_path, CH, 212)?.is_some() {
+            return Err("q212_lv1_fighter_accepted_illegally".to_string());
+        }
+
+        // Transfer to Human Knight (classId=4) and Lv35 via admin bypasses.
+        admin_set_level_and_sync(&mut c, 35, timeout)?;
+        // Re-open .admin so `using_admin` is active after talking to Hannavalt (7109).
+        probe_open_admin(&mut c, timeout)?;
+        let seq_cc = c.next_seq();
+        c.bypass("change-class 4")?;
+        let _ = c.wait_packet(seq_cc, timeout, |p| p.opcode == Some(0x04));
+        if db_char_class_ro(db_path, CH)? != 4 {
+            return Err(format!(
+                "q212_change_class_4_failed: classId={}",
+                db_char_class_ro(db_path, CH)?
+            ));
+        }
+
+        // Accept Q212 at Hannavalt (7109).
+        let (han_obj, offer_html) = probe_talk_quest_npc(
+            &mut c,
+            7109,
+            "Hannavalt (Q212 start)",
+            HANNAVALT_POS.0,
+            HANNAVALT_POS.1,
+            HANNAVALT_POS.2,
+            timeout,
+        )?;
+        if !offer_html.contains("quest 212 start") {
+            return Err(format!("q212_missing_start_link:{offer_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, han_obj, "quest 212 start", timeout)?;
+        if !probe_quest_list_ids(&mut c, timeout)?.contains(&212) {
+            return Err("q212_not_in_quest_list_after_start".to_string());
+        }
+        let (st0, vars0) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_missing_db_row_after_start".to_string())?;
+        if !st0.eq_ignore_ascii_case("started") || quest_cond_from_vars(&vars0) != 1 {
+            return Err(format!("q212_bad_start_state: st={st0} vars={vars0}"));
+        }
+
+        // Step 1: Sir Aron Tanford (7653) -> handin -> cond=2 + Old Knight's Sword (3027).
+        let (tan_obj, tan_html) = probe_talk_quest_npc(
+            &mut c,
+            7653,
+            "Tanford (Q212 step1)",
+            TANFORD_POS.0,
+            TANFORD_POS.1,
+            TANFORD_POS.2,
+            timeout,
+        )?;
+        if !tan_html.contains("quest 212 handin") {
+            return Err(format!("q212_tanford_missing_handin:{tan_html:.160}"));
+        }
+        let _ = probe_send_quest_bypass_expect_html(&mut c, tan_obj, "quest 212 handin", timeout)?;
+        let (_, vars1) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_missing_row_after_tanford".to_string())?;
+        if quest_cond_from_vars(&vars1) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
+            return Err(format!(
+                "q212_tanford_step1_failed: vars={vars1} sword_3027={}",
+                db_char_item_qty_ro(db_path, CH, 3027)?
+            ));
+        }
+
+        // Negative control 2: premature handin at Tanford without report piece (2635).
+        let _ = probe_send_rejected_quest_bypass(&mut c, "quest 212 handin", timeout)?;
+        let (_, vars_neg) = db_quest_state_ro(db_path, CH, 212)?
+            .ok_or_else(|| "q212_row_lost_after_premature_handin".to_string())?;
+        if quest_cond_from_vars(&vars_neg) != 2 || db_char_item_qty_ro(db_path, CH, 3027)? != 1 {
+            return Err("q212_premature_handin_mutated_state".to_string());
+        }
+
+        // Abort via QuestAbort (0x64) -> reclaim temporary tool 3027 and remove from QuestList & DB.
+        let seq_ab = c.next_seq();
+        c.quest_abort(212)?;
+        let _ = c.wait_packet(seq_ab, timeout, |p| p.opcode == Some(0x80))?;
+        if probe_quest_list_ids(&mut c, timeout)?.contains(&212) {
+            return Err("q212_still_in_quest_list_after_abort".to_string());
+        }
+        if db_char_item_qty_ro(db_path, CH, 3027)? != 0 {
+            return Err("q212_abort_did_not_reclaim_3027".to_string());
+        }
+        if let Some((st_ab, _)) = db_quest_state_ro(db_path, CH, 212)? {
+            if !st_ab.eq_ignore_ascii_case("created") {
+                return Err(format!("q212_bad_state_after_abort:{st_ab}"));
+            }
+        }
+
+        Ok("Q212(class4,step1_sword3027,neg_handin,abort_reclaim=ok)".to_string())
+    })();
+    let _ = c.logout_and_close_ack(timeout);
+    res
+}
+
+fn run_quest_live_npc_e2e_probe(
+    db_path: &Path,
+    game_port: u16,
+    timeout: Duration,
+) -> Result<String, String> {
+    let q325 = run_q325_live_probe(db_path, game_port, timeout)?;
+    let q212 = run_q212_live_probe(db_path, game_port, timeout)?;
+    Ok(format!("{q325}; {q212}"))
+}
+
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new("town_npcs");
@@ -5712,115 +6223,25 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         );
     }
 
-    // Step D: Live TCP quest NPC probe (positive control: Q325 Guard Curtis 7336; family handler: Q212 Hannavalt 7109)
-    let quest_probes: &[(i32, &str, i32, i32, i32)] = &[
-        (7336, "Curtis (Q325 Grim Collector)", -14005, 126542, -3148),
-        (7109, "Hannavalt (Q212 Trial of Duty)", 85655, 146471, -3399),
-    ];
-    let mut quest_ok = 0usize;
-    let mut quest_failed = Vec::new();
-    for &(qid, label, qx, qy, qz) in quest_probes {
-        let seq_tp = match teleport_and_sync_aoi(&mut client, qx, qy, qz, timeout) {
-            Ok(s) => s,
-            Err(err) => {
-                quest_failed.push(format!("{label}(tp:{err})"));
-                continue;
-            }
-        };
-        let npc_opt = match find_nearest_npc_strict(
-            &client,
-            seq_tp,
-            label,
-            |n| n.template_id == qid && dist_2d(n.x, n.y, qx, qy) <= 2500.0,
-            qx,
-            qy,
-        ) {
-            Ok(o) => o,
-            Err(err) => {
-                quest_failed.push(format!("{label}(decode:{err})"));
-                continue;
-            }
-        };
-        let Some(npc) = npc_opt else {
-            quest_failed.push(format!("{label}(id_{qid}_not_in_aoi)"));
-            continue;
-        };
-        let seq_talk = client.next_seq();
-        if let Err(err) = select_target(&mut client, npc.object_id, npc.x, npc.y, npc.z, timeout)
-            .and_then(|()| client.action(npc.object_id, npc.x, npc.y, npc.z, false))
-        {
-            quest_failed.push(format!("{label}(talk:{err})"));
-            continue;
-        }
-        let html = match client
-            .wait_packet(seq_talk, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| {
-                let _ = client.wait_packet(
-                    pkt.seq.saturating_add(1),
-                    Duration::from_millis(500),
-                    |p| p.opcode == Some(0x25),
-                );
-                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
-            })
-        {
-            Ok(h) => h,
-            Err(e) => {
-                quest_failed.push(format!("{label}(html:{e})"));
-                continue;
-            }
-        };
-        let Some(q_cmd) = extract_bypass_matching(&html.html, "quest") else {
-            let snippet: String = html.html.chars().take(160).collect();
-            quest_failed.push(format!("{label}(missing_quest_bypass html={snippet:?})"));
-            continue;
-        };
-        let seq_q = client.next_seq();
-        if let Err(err) = client.bypass(&q_cmd) {
-            quest_failed.push(format!("{label}(quest_bypass_send:{err})"));
-            continue;
-        }
-        match client
-            .wait_packet(seq_q, timeout, |p| p.opcode == Some(0x0f))
-            .and_then(|pkt| {
-                let _ = client.wait_packet(
-                    pkt.seq.saturating_add(1),
-                    Duration::from_millis(500),
-                    |p| p.opcode == Some(0x25),
-                );
-                decode_npc_html_message(&pkt.body).map_err(|e| format!("{e:?}"))
-            })
-        {
-            Ok(q_html) => {
-                let lower = q_html.html.to_ascii_lowercase();
-                if q_html.npc_object_id == npc.object_id
-                    && lower.contains("<html")
-                    && !lower.contains("greetings, traveler")
-                {
-                    quest_ok += 1;
-                } else {
-                    let snippet: String = q_html.html.chars().take(160).collect();
-                    quest_failed.push(format!("{label}(quest_reply_stub html={snippet:?})"));
-                }
-            }
-            Err(e) => quest_failed.push(format!("{label}(quest_reply:{e})")),
-        }
-    }
-    if quest_failed.is_empty() && quest_ok == quest_probes.len() {
-        ctx.pass_with_rule(
+    // Step D: Live TCP quest E2E probe on isolated characters (zero taint on HeadlessChar1):
+    // - Q325 Grim Collector (Curtis 7336 -> Varsak 7434 -> real Zombie Warrior 458 kill/drop -> sell_parts payout -> quit/reclaim)
+    // - Q212 Trial of Duty (Hannavalt 7109 -> class/level neg ctrl -> Knight class 4 accept -> Tanford 7653 step 1 + 3027 -> neg handin -> QuestAbort 0x64 reclaim)
+    let probe_res = run_quest_live_npc_e2e_probe(&db_path, game_port, timeout);
+    match probe_res {
+        Ok(summary) => ctx.pass_with_rule(
             "town_npcs::quest_live_npc_probe",
             GROUP,
             "quest.family_runtime_adapters",
-            format!("Live TCP quest bypasses responded cleanly on {quest_ok}/{} quest NPCs (Q325 & Q212)", quest_probes.len()),
-        );
-    } else {
-        ctx.fail(
+            format!("Live TCP quest E2E probe verified Q325 & Q212 end-to-end: {summary}"),
+        ),
+        Err(err) => ctx.fail(
             "town_npcs::quest_live_npc_probe",
             GROUP,
             Some("TON14/L2Solo#327"),
             Some("quest.family_runtime_adapters"),
-            format!("Live TCP quest NPC probe passed {quest_ok}/{}", quest_probes.len()),
-            Some(quest_failed.join(", ")),
-        );
+            "Live TCP quest E2E probe (Q325 / Q212) failed",
+            Some(err),
+        ),
     }
 
     // Step E: Live D1 catalog/spawn verification (managed spawns + ambient deduplication counts,
@@ -6505,7 +6926,6 @@ mod tests {
             "town_npcs::content_cross_reference_gap",
             "town_npcs::managed_spawns_gap",
             "town_npcs::dynamic_service_npcs_gap",
-            "town_npcs::quest_live_npc_probe",
         ];
         for c in &lobby.checks {
             if c.status == crate::oracles::OracleStatus::Fail {
