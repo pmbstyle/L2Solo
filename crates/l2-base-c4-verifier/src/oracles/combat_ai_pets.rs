@@ -22,10 +22,12 @@ use l2_hot_world_core::npc_ai::{
     decide_npc_combat_action, npc_attack_timed_out, npc_in_attack_range, npc_should_forget_target,
     NpcCombatLoopInput,
 };
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 use l2_stat_core::regen_state_multiplier;
 use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
 use serde_json::Value;
 
+use crate::oracles::parity_helpers::talk_to_npc_at;
 use crate::oracles::{
     dir_has_geodata_file, open_db_readonly, oracle_base_ini_content, oracle_env_with_geodata,
     OracleConfig, OracleCtx, OracleModuleResult,
@@ -35,9 +37,10 @@ use crate::smokes::{
     dist_2d, ensure_char, kill_mob, latest_user_info, login_and_read, select_target, wait_for_mob,
 };
 use crate::wire_client::{
-    decode_abnormal_status_entries, decode_items_list, decode_npc_info_header,
-    decode_skills_list, decode_speak, decode_status_update, decode_teleport_to_location,
-    decode_user_info, C4WireClient,
+    decode_abnormal_status_entries, decode_door_info, decode_door_status_update, decode_items_list,
+    decode_magic_skill_use, decode_npc_info_header, decode_skills_list, decode_speak,
+    decode_status_update, decode_system_message, decode_teleport_to_location, decode_user_info,
+    C4WireClient, DoorInfoPacket, DoorStatusUpdatePacket,
 };
 
 const GROUP_COMBAT: &str = "combat_skills_sa_effects";
@@ -103,9 +106,34 @@ const STRONG_MOB_CASES: [(i32, &str, (i32, i32, i32), u32); 3] = [
     (794, "2x", (75_910, 251_361, -8_816), 3186),
     (5165, "9x", (-81_247, 75_607, -3_360), 27_486),
 ];
+const ACCOUNT_GEO: &str = "headless_geo";
+const CHAR_GEO: &str = "HeadlessGeo";
+const ACCOUNT_AI: &str = "headless_ai";
+const CHAR_AI: &str = "HeadlessAi";
 const GLUDIO_CASTLE_DOOR_ID: i32 = 19_210_001; // GLUDIO_DEF.doors[0]
+const GLUDIO_CASTLE_DOOR_2_ID: i32 = 19_210_002; // GLUDIO_DEF.doors[1]
 const GLUDIO_CASTLE_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
+const GLUDIO_CASTLE_DOOR_2_X: i32 = -18_284;
 const GLUDIO_CASTLE_DOOR_MAX_Y: i32 = 113_071;
+const GLUDIO_CHAMBERLAIN_ID: i32 = 12_252;
+const GLUDIO_CHAMBERLAIN_SPOT: (i32, i32, i32) = (-18_184, 108_816, -2_480);
+const GRAND_MASTER_BITZ_ID: i32 = 7026;
+const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+const COLOSSEUM_DOOR_ID: i32 = 24_190_001;
+const COLOSSEUM_DOOR_SPOT: (i32, i32, i32) = (147_086, 46_721, -3_289);
+const CRUMA_DOOR_ID: i32 = 20_210_001;
+const CRUMA_DOOR_SPOT: (i32, i32, i32) = (17_624, 112_427, -6_456);
+const SYSMSG_CANT_SEE_TARGET: i32 = 181;
+const ANT_CLAN_SPOT: (i32, i32, i32) = (-17_900, 178_500, -5_385);
+const ANT_CLAN_IDS: [i32; 3] = [82, 84, 86];
+const SKELETON_INFANTRY_ID: i32 = 515; // Skeleton clan, helpRadius=300, passive, Lv16 (all-time)
+const RUIN_IMP_ID: i32 = 506; // Demonic clan, helpRadius=300, passive, Lv17 (all-time)
+const SHIELD_SKELETON_ID: i32 = 514; // Skeleton clan, helpRadius=300, passive, Lv15 (all-time)
+const MIXED_CLAN_SPOT: (i32, i32, i32) = (-17_702, 147_444, -3_752);
+const EVIL_EYE_ID: i32 = 426;
+const EVIL_EYE_SPOT: (i32, i32, i32) = (-28_800, -102_500, -3_050);
+const PAN_DRYAD_RB_ID: i32 = 10_019;
+const PAN_DRYAD_SPOT: (i32, i32, i32) = (7_352, 169_433, -3_172);
 const SUMMON_KAT_SKILL_ID: i32 = 1111;
 const SUMMON_STORM_CUBIC_SKILL_ID: i32 = 10;
 const ACTION_SUMMON_FOLLOW_STOP: i32 = 21;
@@ -349,6 +377,7 @@ fn decode_delete_object_id(body: &[u8]) -> Option<i32> {
     Some(i32::from_le_bytes([body[1], body[2], body[3], body[4]]))
 }
 
+#[cfg(test)]
 fn decode_door_info_id(body: &[u8]) -> Option<(i32, i32)> {
     if body.len() < 9 || body[0] != 0x4c {
         return None;
@@ -358,6 +387,7 @@ fn decode_door_info_id(body: &[u8]) -> Option<(i32, i32)> {
     Some((obj_id, door_id))
 }
 
+#[cfg(test)]
 fn decode_door_info_open(body: &[u8]) -> Option<bool> {
     if body.len() < 21 || body[0] != 0x4c {
         return None;
@@ -1982,6 +2012,321 @@ fn run_servitor_lifecycle(
     res
 }
 
+fn audit_all_door_catalogs(data_dir: &Path) -> Result<(usize, usize, usize, usize), String> {
+    let mut global_ids = HashSet::<i64>::new();
+    let ch_cat = read_json_file(&data_dir.join("ClanHalls").join("catalog.json"))?;
+    let valid_halls: HashSet<i64> = ch_cat
+        .get("halls")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "ClanHalls/catalog.json missing halls[]".to_string())?
+        .iter()
+        .filter_map(|h| h.get("id").and_then(Value::as_i64))
+        .collect();
+    let ch_val = read_json_file(&data_dir.join("ClanHalls").join("doors.json"))?;
+    let ch_arr = ch_val
+        .as_array()
+        .ok_or_else(|| "data/ClanHalls/doors.json must be a JSON array".to_string())?;
+    if ch_arr.is_empty() {
+        return Err("data/ClanHalls/doors.json is empty".to_string());
+    }
+    for (idx, d) in ch_arr.iter().enumerate() {
+        let id = d.get("id").and_then(Value::as_i64).ok_or_else(|| format!("ClanHalls/doors.json[{idx}] missing id"))?;
+        if id <= 0 || !global_ids.insert(id) {
+            return Err(format!("ClanHalls/doors.json[{idx}] invalid/duplicate id {id}"));
+        }
+        let hall_id = d.get("hallId").and_then(Value::as_i64).ok_or_else(|| format!("ClanHalls/doors.json[{idx}] missing hallId"))?;
+        if !valid_halls.contains(&hall_id) {
+            return Err(format!("ClanHalls/doors.json[{idx}] references unknown hallId {hall_id}"));
+        }
+        for field in ["locX", "locY", "locZ", "maxHp"] {
+            let v = d.get(field).and_then(Value::as_i64).ok_or_else(|| format!("ClanHalls/doors.json[{idx}] missing integer '{field}'"))?;
+            if field == "maxHp" && v <= 0 {
+                return Err(format!("ClanHalls/doors.json[{idx}] maxHp must be > 0"));
+            }
+        }
+    }
+    let check_bounds_obj = |label: &str, d: &Value| -> Result<(), String> {
+        let bd = d.get("bounds").and_then(Value::as_object).ok_or_else(|| format!("{label} missing bounds"))?;
+        let get = |k: &str| bd.get(k).and_then(Value::as_f64).ok_or_else(|| format!("{label} bounds missing {k}"));
+        let (min_x, max_x) = (get("minX")?, get("maxX")?);
+        let (min_y, max_y) = (get("minY")?, get("maxY")?);
+        let (min_z, max_z) = (get("minZ")?, get("maxZ")?);
+        if min_x > max_x || min_y > max_y || min_z > max_z {
+            return Err(format!("{label} inverted bounds"));
+        }
+        Ok(())
+    };
+    let check_world_file = |fname: &str, require_open_flag: bool, seen: &mut HashSet<i64>| -> Result<usize, String> {
+        let val = read_json_file(&data_dir.join("World").join(fname))?;
+        let arr = val.get("doors").and_then(Value::as_array).ok_or_else(|| format!("World/{fname} missing doors[]"))?;
+        if arr.is_empty() {
+            return Err(format!("World/{fname} doors[] is empty"));
+        }
+        for (idx, d) in arr.iter().enumerate() {
+            let label = format!("World/{fname}[{idx}]");
+            let id = d.get("id").and_then(Value::as_i64).ok_or_else(|| format!("{label} missing id"))?;
+            if id <= 0 || !seen.insert(id) {
+                return Err(format!("{label} invalid/duplicate id {id}"));
+            }
+            for field in ["locX", "locY", "locZ", "maxHp"] {
+                let v = d.get(field).and_then(Value::as_i64).ok_or_else(|| format!("{label} missing integer '{field}'"))?;
+                if field == "maxHp" && v <= 0 {
+                    return Err(format!("{label} maxHp must be > 0"));
+                }
+            }
+            if require_open_flag && d.get("openByDefault").and_then(Value::as_bool).is_none() {
+                return Err(format!("{label} missing boolean openByDefault"));
+            }
+            check_bounds_obj(&label, d)?;
+        }
+        Ok(arr.len())
+    };
+    let goe_n = check_world_file("garden_of_eva_doors.json", false, &mut global_ids)?;
+    let mut world_n = 0usize;
+    for fname in ["cruma_doors.json", "sepulcher_doors.json", "colosseum_doors.json", "valakas_doors.json"] {
+        world_n += check_world_file(fname, true, &mut global_ids)?;
+    }
+    let mut castle_n = 0usize;
+    for doors in std::iter::once(GLUDIO_DEF.doors).chain(CASTLE_DEFS.iter().map(|c| c.doors)) {
+        for def in doors {
+            let id = i64::from(def.id);
+            if def.id == 0 || !global_ids.insert(id) {
+                return Err(format!("castle door invalid/duplicate id {}", def.id));
+            }
+            if def.hp <= 0 {
+                return Err(format!("castle door {} hp must be > 0", def.id));
+            }
+            if def.bounds[0] > def.bounds[3] || def.bounds[1] > def.bounds[4] || def.bounds[2] > def.bounds[5] {
+                return Err(format!("castle door {} inverted bounds", def.id));
+            }
+            castle_n += 1;
+        }
+    }
+    Ok((ch_arr.len(), goe_n, world_n, castle_n))
+}
+
+fn validate_l2j_region_file(geo_dir: &Path, world_x: i32, world_y: i32) -> Result<String, String> {
+    let rx = region_x_of(world_x);
+    let ry = region_y_of(world_y);
+    let fname = format!("{rx}_{ry}.l2j");
+    let rf = geo_dir.join(&fname);
+    if !rf.is_file() {
+        return Err(format!("missing geodata region file {fname}"));
+    }
+    let bytes = fs::read(&rf).map_err(|e| format!("read {fname}: {e}"))?;
+    if bytes.is_empty() {
+        return Err(format!("empty geodata region file {fname}"));
+    }
+    let mut index = vec![0i32; 256 * 256];
+    let mut offset = 0usize;
+    for slot in &mut index {
+        *slot = i32::try_from(offset).map_err(|_| format!("{fname}: offset overflow"))?;
+        let &kind = bytes.get(offset).ok_or_else(|| format!("{fname}: truncated block header"))?;
+        offset += 1;
+        match kind {
+            0 => {
+                offset = offset.checked_add(2).filter(|&n| n <= bytes.len()).ok_or_else(|| format!("{fname}: truncated flat block"))?;
+            }
+            1 => {
+                offset = offset.checked_add(128).filter(|&n| n <= bytes.len()).ok_or_else(|| format!("{fname}: truncated complex block"))?;
+            }
+            2 => {
+                for _ in 0..64 {
+                    let &layers = bytes.get(offset).ok_or_else(|| format!("{fname}: truncated multilayer cell"))?;
+                    let step = 1usize.saturating_add(usize::from(layers) * 2);
+                    offset = offset.checked_add(step).filter(|&n| n <= bytes.len()).ok_or_else(|| format!("{fname}: truncated multilayer payload"))?;
+                }
+            }
+            other => return Err(format!("{fname}: unknown block type {other}")),
+        }
+    }
+    if offset != bytes.len() {
+        return Err(format!("{fname}: trailing bytes ({offset} != {})", bytes.len()));
+    }
+    let mut gw = GeodataWorld::new();
+    gw.register_region(rx, ry, index, bytes)
+        .map_err(|e| format!("{fname}: register_region failed: {e}"))?;
+    if !gw.has_loaded_region(world_x, world_y) {
+        return Err(format!("{fname}: has_loaded_region({world_x},{world_y}) returned false"));
+    }
+    Ok(fname)
+}
+
+fn wait_door_info(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    door_id: i32,
+    timeout: Duration,
+) -> Result<DoorInfoPacket, String> {
+    let pkt = client.wait_packet(since_seq, timeout, |p| {
+        p.opcode == Some(0x4c) && decode_door_info(&p.body).is_ok_and(|di| di.door_id == door_id)
+    })?;
+    decode_door_info(&pkt.body).map_err(|e| format!("decode DoorInfo(0x4c) {door_id}: {e:?}"))
+}
+
+fn wait_door_status(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    door_id: i32,
+    expected_open: bool,
+    timeout: Duration,
+) -> Result<DoorStatusUpdatePacket, String> {
+    let pkt = client.wait_packet(since_seq, timeout, |p| {
+        p.opcode == Some(0x4d)
+            && decode_door_status_update(&p.body)
+                .is_ok_and(|ds| ds.door_id == door_id && ds.is_open == expected_open)
+    })?;
+    decode_door_status_update(&pkt.body)
+        .map_err(|e| format!("decode DoorStatusUpdate(0x4d) {door_id}: {e:?}"))
+}
+
+fn assert_walk_blocked_y(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    max_y: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let seq = teleport_and_appear(client, from.0, from.1, from.2, timeout)?;
+    client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
+    client.pump(Duration::from_millis(900));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y > max_y)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y > from.1 && to_y <= max_y)
+    });
+    let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(format!("{label}: allowed MoveToLocation(0x01) past y={max_y} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+    }
+    if !stopped && !clamped && !failed {
+        return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
+    }
+    Ok((stopped, clamped, failed))
+}
+
+fn assert_walk_blocked_min_y(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    min_y: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let seq = teleport_and_appear(client, from.0, from.1, from.2, timeout)?;
+    client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
+    client.pump(Duration::from_millis(900));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y <= min_y)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y < from.1 && to_y > min_y)
+    });
+    let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(format!("{label}: allowed MoveToLocation(0x01) into y<={min_y} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+    }
+    if !stopped && !clamped && !failed {
+        return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
+    }
+    Ok((stopped, clamped, failed))
+}
+
+fn assert_walk_blocked_max_x(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    max_x: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let seq = teleport_and_appear(client, from.0, from.1, from.2, timeout)?;
+    client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
+    client.pump(Duration::from_millis(900));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x >= max_x)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x > from.0 && to_x < max_x)
+    });
+    let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(format!("{label}: allowed MoveToLocation(0x01) into x>={max_x} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+    }
+    if !stopped && !clamped && !failed {
+        return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
+    }
+    Ok((stopped, clamped, failed))
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SeenNpc {
+    object_id: i32,
+    npc_id: i32,
+    x: i32,
+    y: i32,
+    z: i32,
+}
+
+fn collect_visible_npcs(
+    client: &mut C4WireClient,
+    since_seq: u64,
+    template_ids: &[i32],
+    center_z: i32,
+    max_dz: i32,
+    window: Duration,
+) -> Vec<SeenNpc> {
+    client.pump(window);
+    let mut by_oid = std::collections::BTreeMap::<i32, SeenNpc>::new();
+    for pkt in client.packets_from(since_seq) {
+        if pkt.opcode != Some(0x16) {
+            continue;
+        }
+        let Ok(info) = decode_npc_info_header(&pkt.body) else {
+            continue;
+        };
+        if !template_ids.contains(&info.template_id) || (info.z - center_z).abs() > max_dz {
+            continue;
+        }
+        by_oid.insert(
+            info.object_id,
+            SeenNpc {
+                object_id: info.object_id,
+                npc_id: info.template_id,
+                x: info.x,
+                y: info.y,
+                z: info.z,
+            },
+        );
+    }
+    by_oid.into_values().collect()
+}
+
+fn admin_set_level_wait(client: &mut C4WireClient, level: i32, timeout: Duration) -> Result<(), String> {
+    open_admin_panel(client, timeout)?;
+    let seq = client.next_seq();
+    client.bypass(&format!("admin-set-level {level}"))?;
+    client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x58))
+        .map(|_| ())
+        .map_err(|e| format!("admin-set-level {level} wait 0x58: {e}"))
+}
+
+fn has_sysmsg(client: &C4WireClient, since_seq: u64, msg_id: i32) -> bool {
+    client.packets_from(since_seq).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body).is_ok_and(|m| m.message_id == msg_id)
+    })
+}
+
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new("combat_ai_pets");
@@ -2003,7 +2348,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let want_pet = config.matches_check("combat_ai_pets::pet_cubic_lifecycle");
     let want_servitor = config.matches_check("combat_ai_pets::servitor_lifecycle");
     let want_sa = config.matches_check("combat_ai_pets::sa_weapon_procs");
-    let need_killer = want_posture
+    let need_killer = want_doors
+        || want_posture
         || want_melee
         || want_skill
         || want_decay
@@ -2049,42 +2395,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         ))
     })();
 
-    // 2. Doors catalog integrity check
-    let doors_path = config.data_dir.join("ClanHalls").join("doors.json");
-    let doors_catalog_res: Result<usize, String> = (|| {
-        let val = read_json_file(&doors_path)?;
-        let arr = val
-            .as_array()
-            .ok_or_else(|| "data/ClanHalls/doors.json must be a JSON array".to_string())?;
-        if arr.is_empty() {
-            return Err("data/ClanHalls/doors.json is empty".to_string());
-        }
-        for (idx, d) in arr.iter().enumerate() {
-            for field in ["id", "locX", "locY", "locZ", "maxHp"] {
-                if d.get(field).and_then(Value::as_i64).is_none() {
-                    return Err(format!("doors.json[{idx}] missing integer field '{field}'"));
-                }
-            }
-        }
-        Ok(arr.len())
-    })();
-    if want_doors {
-        match &doors_catalog_res {
-            Ok(n) => ctx.pass(
-                "combat_ai_pets::doors_catalog_audit",
-                GROUP_AI_GEO,
-                format!("Parsed {n} clan hall doors with valid integer coordinates/HP from data/ClanHalls/doors.json"),
-            ),
-            Err(err) => ctx.fail(
-                "combat_ai_pets::doors_catalog_audit",
-                GROUP_AI_GEO,
-                None,
-                None,
-                "Failed validating data/ClanHalls/doors.json",
-                Some(err.clone()),
-            ),
-        }
-    }
+    // 2. Multi-catalog doors integrity check (paired with live multi-door state/LOS checks below)
+    let doors_catalog_res = audit_all_door_catalogs(&config.data_dir);
 
     // 3. Live TCP combat, posture, Gremlin exact EXP/SP + bystander control, paired skill positive/negative control
     let env = oracle_env_with_geodata(&config.data_dir);
@@ -2110,6 +2422,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         Ok(h) => h,
         Err(err) => {
             ctx.fail(
+                "combat_ai_pets::doors_catalog_audit",
+                GROUP_AI_GEO,
+                None,
+                None,
+                "Server failed to boot before live multi-door state/LOS checks",
+                Some(err.clone()),
+            );
+            ctx.fail(
                 "combat_ai_pets::server_boot",
                 GROUP_COMBAT,
                 None,
@@ -2132,6 +2452,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if let Err(err) = ensure_char(game_port, ACCOUNT_KILLER, CHAR_KILLER, timeout)
         .and_then(|()| ensure_char(game_port, ACCOUNT_IDLE, CHAR_IDLE, timeout))
     {
+        ctx.fail(
+            "combat_ai_pets::doors_catalog_audit",
+            GROUP_AI_GEO,
+            None,
+            None,
+            "Character setup failed before live multi-door state/LOS checks",
+            Some(err.clone()),
+        );
         ctx.fail(
             "combat_ai_pets::char_setup",
             GROUP_COMBAT,
@@ -2164,6 +2492,14 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             let (k_exp0, k_sp0, i_exp0, i_sp0) = match (k_ui.exp, k_ui.sp, i_ui.exp, i_ui.sp) {
                 (Some(ke), Some(ks), Some(ie), Some(is)) => (i64::from(ke), i64::from(ks), i64::from(ie), i64::from(is)),
                 other => {
+                    ctx.fail(
+                        "combat_ai_pets::doors_catalog_audit",
+                        GROUP_AI_GEO,
+                        None,
+                        None,
+                        "Initial login lacked exp/sp fields before live multi-door state/LOS checks",
+                        Some(format!("{other:?}")),
+                    );
                     ctx.fail(
                         "combat_ai_pets::login",
                         GROUP_COMBAT,
@@ -2921,7 +3257,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
             }
 
-            // 4d. npc.ai.combat_loop (17 l2-hot-world-core vectors + strict mob-originated aggro & leash check)
+            // 4d. npc.ai.combat_loop (17 core vectors + live aggro radius neg/pos, chase leash,
+            // social assist pos/neg, NPC active skill casting, and raid-boss spawn-home territory leash)
             if want_ai {
             let ai_res: Result<String, String> = (|| {
                 let exec_n = audit_npc_ai_vectors(&vectors_dir)?;
@@ -2932,33 +3269,37 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     killer.bypass("admin-set-level 5")?;
                     killer.wait_packet(s_lv, timeout, |p| p.opcode == Some(0x58))?;
                 }
+                // Reset any leftover engagement from posture_regen_check by kiting > 1500u first.
                 teleport_and_appear(&mut killer, HOSTILE_MOB_SPOT.0, HOSTILE_MOB_SPOT.1, HOSTILE_MOB_SPOT.2, timeout)?;
                 let mob = wait_for_mob(&mut killer, HOSTILE_MOB_ID, true, &killed_ids, 2500.0, timeout)?;
-                teleport_and_appear(&mut killer, mob.x, mob.y, mob.z, timeout)?;
-                let seq_eng = killer.next_seq();
-                killer.attack(mob.object_id, mob.x, mob.y, mob.z, false)?;
-                // Require strictly MOB-originated MoveToPawn (0x60 src==mob && dst==kid) or Attack (0x05 src==mob && dst==kid).
-                let aggroed = killer
-                    .wait_packet(seq_eng, Duration::from_secs(6), |p| {
+                let kite_x = mob.x.saturating_add(2200);
+                let _ = teleport_and_appear(&mut killer, kite_x, mob.y, mob.z, timeout)?;
+                killer.pump(Duration::from_millis(1_000));
+
+                // (a) Aggro radius (Gora Werewolf 12, aggro_radius = 500):
+                // Negative control: standing 750u away (> 500u) must NOT trigger autonomous aggro.
+                let seq_far = teleport_and_appear(&mut killer, mob.x.saturating_add(750), mob.y, mob.z, timeout)?;
+                killer.pump(Duration::from_millis(2_500));
+                let aggro_far = killer.packets_from(seq_far).any(|p| {
+                    decode_move_to_pawn_ids(&p.body) == Some((mob.object_id, kid))
+                        || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == mob.object_id && d == kid)
+                });
+                if aggro_far {
+                    return Err(format!("mob {HOSTILE_MOB_ID} (obj={}, aggro=500) auto-aggroed player at 750u", mob.object_id));
+                }
+                // Positive control: stepping to 250u (< 500u) WITHOUT attacking must trigger autonomous aggro.
+                let seq_near = teleport_and_appear(&mut killer, mob.x.saturating_add(250), mob.y, mob.z, timeout)?;
+                let auto_aggroed = killer
+                    .wait_packet(seq_near, Duration::from_secs(5), |p| {
                         decode_move_to_pawn_ids(&p.body) == Some((mob.object_id, kid))
-                            || decode_attack_header(&p.body)
-                                .is_some_and(|(s, d, _, _)| s == mob.object_id && d == kid)
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == mob.object_id && d == kid)
                     })
                     .is_ok();
-                if !aggroed {
-                    return Err(format!(
-                        "hostile mob {HOSTILE_MOB_ID} (obj={}) did not emit mob-originated MoveToPawn(0x60)/Attack(0x05) targeting player {kid}",
-                        mob.object_id
-                    ));
+                if !auto_aggroed {
+                    return Err(format!("mob {HOSTILE_MOB_ID} (obj={}, aggro=500) did not auto-aggro player at 250u", mob.object_id));
                 }
-                // Kite strictly > 1800 units from the mob's actual coordinates and wait 2500ms (> melee swing interval).
-                let kite_x = mob.x.saturating_add(2200);
-                let kite_y = mob.y;
-                let kite_z = mob.z;
-                if dist_2d(kite_x, kite_y, mob.x, mob.y) <= 1800.0 {
-                    return Err(format!("kite destination too close to mob ({kite_x},{kite_y}) vs ({},{})", mob.x, mob.y));
-                }
-                let seq_kite = teleport_and_appear(&mut killer, kite_x, kite_y, kite_z, timeout)?;
+                // Chase-range leash: kite 2200u (> NPC_CHASE_GIVEUP_RANGE 1500) and confirm disengage.
+                let seq_kite = teleport_and_appear(&mut killer, kite_x, mob.y, mob.z, timeout)?;
                 killer.pump(Duration::from_millis(2_500));
                 let still_engaged = killer.packets_from(seq_kite).any(|p| {
                     decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == mob.object_id && d == kid)
@@ -2967,9 +3308,190 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 if still_engaged {
                     return Err(format!("hostile mob {HOSTILE_MOB_ID} stayed engaged beyond leash distance (2200)"));
                 }
+
+                // Dedicated isolated client for social assist, casting, and raid-boss territory leash.
+                ensure_char_with_class(game_port, ACCOUNT_AI, CHAR_AI, 0, 0, timeout)?;
+                let (mut ai_cli, _ai_ui) = login_and_read(game_port, ACCOUNT_AI, true, 300, timeout)?;
+                let ai_id = ai_cli.actor_id().ok_or_else(|| "missing ai_cli actor_id".to_string())?;
+                let ai_sub_res: Result<String, String> = (|| {
+                    // (b) Social assist positive control: passive Ant clan pack (helpRadius=300) at Wasteland Ant Nest.
+                    admin_set_level_wait(&mut ai_cli, 50, timeout)?;
+                    let seq_ant = teleport_and_appear(&mut ai_cli, ANT_CLAN_SPOT.0, ANT_CLAN_SPOT.1, ANT_CLAN_SPOT.2, timeout)?;
+                    let ants = collect_visible_npcs(&mut ai_cli, seq_ant, &ANT_CLAN_IDS, ANT_CLAN_SPOT.2, 220, Duration::from_millis(1_800));
+                    let mut pair = None;
+                    for i in 0..ants.len() {
+                        for j in (i + 1)..ants.len() {
+                            let d = dist_2d(ants[i].x, ants[i].y, ants[j].x, ants[j].y);
+                            if d <= 280.0 && (ants[i].z - ants[j].z).abs() <= 120 {
+                                pair = Some((ants[i], ants[j], d));
+                                break;
+                            }
+                        }
+                        if pair.is_some() {
+                            break;
+                        }
+                    }
+                    let (ant_a, ant_b, ant_dist) = pair.ok_or_else(|| {
+                        format!("could not find two passive Ant clan mobs within 280u at {ANT_CLAN_SPOT:?} (saw {} ants)", ants.len())
+                    })?;
+                    teleport_and_appear(&mut ai_cli, ant_a.x, ant_a.y, ant_a.z, timeout)?;
+                    let seq_soc = ai_cli.next_seq();
+                    ai_cli.attack(ant_a.object_id, ant_a.x, ant_a.y, ant_a.z, false)?;
+                    let assisted = ai_cli
+                        .wait_packet(seq_soc, Duration::from_secs(6), |p| {
+                            decode_move_to_pawn_ids(&p.body) == Some((ant_b.object_id, ai_id))
+                                || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == ant_b.object_id && d == ai_id)
+                        })
+                        .is_ok();
+                    if !assisted {
+                        return Err(format!(
+                            "social assist failed: attacking Ant {} (obj={}) did not pull same-clan Ant {} (obj={}) at {ant_dist:.0}u (helpRadius=300)",
+                            ant_a.npc_id, ant_a.object_id, ant_b.npc_id, ant_b.object_id
+                        ));
+                    }
+                    // Disengage Ant pack cleanly.
+                    teleport_and_appear(&mut ai_cli, ant_a.x.saturating_add(2200), ant_a.y, ant_a.z, timeout)?;
+                    ai_cli.pump(Duration::from_millis(600));
+
+                    // (b2) Mandatory all-time clanned social-assist negative controls at Ruins of Despair (-17702, 147444, -3752):
+                    // Attacking Skeleton Infantryman (515, Skeleton clan, helpRadius=300) exercises can_social_assist and must NOT pull:
+                    //   1. Ruin Imp (506, Demonic clan, ~202u <= 300u — different clan inside helpRadius), nor
+                    //   2. Shield Skeleton (514, Skeleton clan, ~534u > 300u — same clan outside helpRadius).
+                    admin_set_level_wait(&mut ai_cli, 25, timeout)?;
+                    let seq_mix = teleport_and_appear(&mut ai_cli, MIXED_CLAN_SPOT.0, MIXED_CLAN_SPOT.1, MIXED_CLAN_SPOT.2, timeout)?;
+                    let skels = collect_visible_npcs(&mut ai_cli, seq_mix, &[SKELETON_INFANTRY_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(1_800));
+                    let imps = collect_visible_npcs(&mut ai_cli, seq_mix, &[RUIN_IMP_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(400));
+                    let shields = collect_visible_npcs(&mut ai_cli, seq_mix, &[SHIELD_SKELETON_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(400));
+                    let skel_near = skels
+                        .iter()
+                        .copied()
+                        .find(|m| dist_2d(m.x, m.y, MIXED_CLAN_SPOT.0, MIXED_CLAN_SPOT.1) <= 250.0)
+                        .ok_or_else(|| format!("Skeleton Infantryman ({SKELETON_INFANTRY_ID}) not found at {MIXED_CLAN_SPOT:?} (saw {})", skels.len()))?;
+                    let imp_near = imps
+                        .iter()
+                        .copied()
+                        .find(|v| dist_2d(v.x, v.y, skel_near.x, skel_near.y) <= 300.0 && (v.z - skel_near.z).abs() <= 120)
+                        .ok_or_else(|| format!("Ruin Imp ({RUIN_IMP_ID}) not found within 300u of Skeleton obj={} (saw {} imps)", skel_near.object_id, imps.len()))?;
+                    let shield_far = shields
+                        .iter()
+                        .copied()
+                        .find(|s| dist_2d(s.x, s.y, skel_near.x, skel_near.y) > 350.0)
+                        .ok_or_else(|| format!("out-of-radius Shield Skeleton ({SHIELD_SKELETON_ID}) >350u not found near {MIXED_CLAN_SPOT:?} (saw {} shields)", shields.len()))?;
+                    let imp_dist = dist_2d(imp_near.x, imp_near.y, skel_near.x, skel_near.y);
+                    let far_dist = dist_2d(shield_far.x, shield_far.y, skel_near.x, skel_near.y);
+                    let seq_neg_soc = ai_cli.next_seq();
+                    ai_cli.attack(skel_near.object_id, skel_near.x, skel_near.y, skel_near.z, false)?;
+                    ai_cli
+                        .wait_packet(seq_neg_soc, Duration::from_secs(5), |p| {
+                            decode_move_to_pawn_ids(&p.body) == Some((skel_near.object_id, ai_id))
+                                || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == skel_near.object_id && d == ai_id)
+                        })
+                        .map_err(|e| format!("Skeleton Infantryman ({SKELETON_INFANTRY_ID}, obj={}) did not engage: {e}", skel_near.object_id))?;
+                    ai_cli.pump(Duration::from_millis(2_500));
+                    let diff_clan_assisted = ai_cli.packets_from(seq_neg_soc).any(|p| {
+                        decode_move_to_pawn_ids(&p.body) == Some((imp_near.object_id, ai_id))
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == imp_near.object_id && d == ai_id)
+                    });
+                    if diff_clan_assisted {
+                        return Err(format!("different-clan Ruin Imp ({RUIN_IMP_ID}, obj={}) at {imp_dist:.0}u falsely assisted Skeleton clan Infantryman ({SKELETON_INFANTRY_ID}, obj={})", imp_near.object_id, skel_near.object_id));
+                    }
+                    let far_clan_assisted = ai_cli.packets_from(seq_neg_soc).any(|p| {
+                        decode_move_to_pawn_ids(&p.body) == Some((shield_far.object_id, ai_id))
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == shield_far.object_id && d == ai_id)
+                    });
+                    if far_clan_assisted {
+                        return Err(format!("out-of-radius same-clan Shield Skeleton ({SHIELD_SKELETON_ID}, obj={}) at {far_dist:.0}u (>300u) falsely assisted obj={}", shield_far.object_id, skel_near.object_id));
+                    }
+                    teleport_and_appear(&mut ai_cli, skel_near.x.saturating_add(2200), skel_near.y, skel_near.z, timeout)?;
+                    ai_cli.pump(Duration::from_millis(600));
+
+                    // (c) Mob active skill casting: Evil Eye (426, skills 4151/4160).
+                    admin_set_level_wait(&mut ai_cli, 12, timeout)?;
+                    let seq_ee = teleport_and_appear(&mut ai_cli, EVIL_EYE_SPOT.0, EVIL_EYE_SPOT.1, EVIL_EYE_SPOT.2, timeout)?;
+                    let eyes = collect_visible_npcs(&mut ai_cli, seq_ee, &[EVIL_EYE_ID], EVIL_EYE_SPOT.2, 400, Duration::from_millis(1_800));
+                    let eye = eyes.first().copied().ok_or_else(|| format!("Evil Eye ({EVIL_EYE_ID}) not found near {EVIL_EYE_SPOT:?}"))?;
+                    // Unequip starter weapon (from login ItemsList 0x1b) so single hit leaves Evil Eye alive to cast.
+                    let equipped_oids: Vec<i32> = ai_cli
+                        .packet_log()
+                        .iter()
+                        .rev()
+                        .find(|p| p.opcode == Some(0x1b))
+                        .and_then(|p| decode_items_list(&p.body).ok())
+                        .map(|list| list.items.into_iter().filter(|i| i.equipped).map(|i| i.object_id).collect())
+                        .unwrap_or_default();
+                    for oid in equipped_oids {
+                        let _ = ai_cli.use_item(oid);
+                    }
+                    ai_cli.pump(Duration::from_millis(250));
+                    teleport_and_appear(&mut ai_cli, eye.x.saturating_add(30), eye.y, eye.z, timeout)?;
+                    let seq_cast = ai_cli.next_seq();
+                    ai_cli.attack(eye.object_id, eye.x, eye.y, eye.z, false)?;
+                    // Wait for Evil Eye to start retaliating, then step back 200u so we stop swinging while staying inside 600u spell range.
+                    let _ = ai_cli.wait_packet(seq_cast, Duration::from_secs(4), |p| {
+                        decode_move_to_pawn_ids(&p.body) == Some((eye.object_id, ai_id))
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == eye.object_id && d == ai_id)
+                    });
+                    let _ = ai_cli.walk(eye.x.saturating_add(220), eye.y, eye.z, eye.x.saturating_add(30), eye.y, eye.z);
+                    let cast_pkt = ai_cli
+                        .wait_packet(seq_cast, Duration::from_secs(16), |p| {
+                            p.opcode == Some(0x48)
+                                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == eye.object_id && m.target_id == ai_id)
+                        })
+                        .map_err(|e| format!("Evil Eye ({EVIL_EYE_ID}, obj={}) did not cast active magic skill (4151/4160) on player {ai_id}: {e}", eye.object_id))?;
+                    let cast = decode_magic_skill_use(&cast_pkt.body).map_err(|e| format!("decode mob 0x48: {e:?}"))?;
+
+                    // (d) Spawn-home territory leash: pull regular Raid Boss Pan Dryad (10019, Lv25) > 1500u from home
+                    // in two <1500u hops so it exceeds RAID_BOSS_LEASH_RANGE (1500u) and teleports home (0x28).
+                    admin_set_level_wait(&mut ai_cli, 25, timeout)?;
+                    teleport_and_appear(&mut ai_cli, PAN_DRYAD_SPOT.0, PAN_DRYAD_SPOT.1, PAN_DRYAD_SPOT.2, timeout)?;
+                    let boss = wait_for_mob(&mut ai_cli, PAN_DRYAD_RB_ID, false, &killed_ids, 2500.0, timeout)?;
+                    let home = (boss.x, boss.y, boss.z);
+                    teleport_and_appear(&mut ai_cli, home.0.saturating_sub(80), home.1, home.2, timeout)?;
+                    let seq_rb = ai_cli.next_seq();
+                    ai_cli.attack(boss.object_id, home.0, home.1, home.2, false)?;
+                    ai_cli
+                        .wait_packet(seq_rb, Duration::from_secs(6), |p| {
+                            decode_move_to_pawn_ids(&p.body) == Some((boss.object_id, ai_id))
+                                || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == boss.object_id && d == ai_id)
+                        })
+                        .map_err(|e| format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not engage: {e}", boss.object_id))?;
+                    let hop1_x = home.0.saturating_sub(900);
+                    teleport_and_appear(&mut ai_cli, hop1_x, home.1, home.2, timeout)?;
+                    // Within-leash negative control: boss must NOT prematurely reset home at 900u (< 1500u leash).
+                    ai_cli.pump(Duration::from_millis(3_500));
+                    let seq_before_hop2 = ai_cli.next_seq();
+                    let premature_reset = ai_cli.packets_from(seq_rb).any(|p| {
+                        p.seq < seq_before_hop2
+                            && p.opcode == Some(0x28)
+                            && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
+                                tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
+                            })
+                    });
+                    if premature_reset {
+                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) prematurely reset home while within 900u (<1500u leash)", boss.object_id));
+                    }
+                    let hop2_x = home.0.saturating_sub(1_900);
+                    teleport_and_appear(&mut ai_cli, hop2_x, home.1, home.2, timeout)?;
+                    let rb_reset = ai_cli
+                        .wait_packet(seq_before_hop2, Duration::from_secs(8), |p| {
+                            p.opcode == Some(0x28)
+                                && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
+                                    tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
+                                })
+                        })
+                        .is_ok();
+                    if !rb_reset {
+                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not emit TeleportToLocation(0x28) home reset strictly after crossing 1500u leash", boss.object_id));
+                    }
+                    Ok(format!(
+                        "social_assist={}/{}@{ant_dist:.0}u(neg_diffclan={RUIN_IMP_ID}@{imp_dist:.0}u,neg_far={SHIELD_SKELETON_ID}@{far_dist:.0}u), mob_cast=426->skill_{}, rb_leash={PAN_DRYAD_RB_ID}(900u=stay,1900u=reset)",
+                        ant_a.npc_id, ant_b.npc_id, cast.skill_id
+                    ))
+                })();
+                let _ = ai_cli.logout_and_close_ack(timeout);
+                let sub_msg = ai_sub_res?;
                 Ok(format!(
-                    "npc_ai core_vecs={exec_n}; live mob {HOSTILE_MOB_ID} (obj={}) aggroed via mob->player 0x60/0x05 and disengaged at 2200-unit leash",
-                    mob.object_id
+                    "npc_ai core_vecs={exec_n}; mob {HOSTILE_MOB_ID} aggro(750u=none,250u=auto)+leash(2200u); {sub_msg}"
                 ))
             })();
             match ai_res {
@@ -3242,170 +3764,316 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
             }
 
-            // 4h. geodata.los (real l2-geodata-core barrier vectors + live Gludio Castle outer door 19210001 check;
-            // fails honestly whenever live terrain geodata files or castle doors are absent, and executes a real
-            // closed-door movement probe whenever both exist so DoorInfo alone can never false-green geodata.los)
-            if want_geo {
-            let geo_res: Result<String, String> = (|| {
-                let goe_n = audit_goe_barrier_vectors(&vectors_dir, &config.data_dir)?;
-                let doors_n = doors_catalog_res.as_ref().map_err(Clone::clone)?;
-                let kid = killer_id.ok_or_else(|| "missing killer actor_id".to_string())?;
-                let seq_door = teleport_and_appear(
-                    &mut killer,
-                    GLUDIO_CASTLE_DOOR_SPOT.0,
-                    GLUDIO_CASTLE_DOOR_SPOT.1,
-                    GLUDIO_CASTLE_DOOR_SPOT.2,
-                    timeout,
-                )?;
-                let door_pkt = killer
-                    .packets_from(seq_door)
-                    .find(|p| decode_door_info_id(&p.body).is_some_and(|(_, did)| did == GLUDIO_CASTLE_DOOR_ID));
-                let door_seen = door_pkt.is_some();
-                let door_open = door_pkt.and_then(|p| decode_door_info_open(&p.body));
+            // 4h. Live multi-door catalog & state/LOS transitions (`d4.doors_catalog_audit`)
+            // + live geodata terrain movement, virtual obstacle, double-gate movement, and ranged skill/attack LOS (`geodata.los`).
+            if want_doors || want_geo {
+            let (doors_res, geo_res): (Result<String, String>, Result<String, String>) = (|| {
+                let (ch_n, goe_doors_n, world_doors_n, castle_doors_n) = match &doors_catalog_res {
+                    Ok(counts) => *counts,
+                    Err(err) => return (Err(err.clone()), Err(format!("door catalog audit failed: {err}"))),
+                };
+                let goe_vecs = match audit_goe_barrier_vectors(&vectors_dir, &config.data_dir) {
+                    Ok(n) => n,
+                    Err(err) => return (Err(format!("GoE barrier vector check failed: {err}")), Err(err)),
+                };
                 let geo_dir = env
                     .iter()
                     .find(|(k, _)| k.as_str() == "L2NODE_GEODATA_DIR")
                     .map(|(_, v)| std::path::PathBuf::from(v));
-                let has_geodata = geo_dir
-                    .as_deref()
-                    .is_some_and(|p| p.is_dir() && dir_has_geodata_file(p));
-                let gludio_rx = region_x_of(GLUDIO_CASTLE_DOOR_SPOT.0);
-                let gludio_ry = region_y_of(GLUDIO_CASTLE_DOOR_SPOT.1);
-                let gludio_file = format!("{gludio_rx}_{gludio_ry}.l2j");
-                let has_gludio_region = geo_dir.as_deref().is_some_and(|p| {
-                    let rf = p.join(&gludio_file);
-                    rf.is_file() && rf.metadata().is_ok_and(|m| m.len() > 0)
-                });
-                // Validates on-disk `.l2j` region framing strictly (note: does not probe the
-                // server's private in-memory `GeodataWorld` directly — live barrier check below
-                // exercises dynamic castle door 19210001).
-                let gludio_region_file_valid = geo_dir.as_deref().is_some_and(|p| {
-                    let rf = p.join(&gludio_file);
-                    let Ok(bytes) = fs::read(rf) else {
-                        return false;
-                    };
-                    let mut index = vec![0i32; 256 * 256];
-                    let mut offset = 0usize;
-                    for slot in &mut index {
-                        let Ok(off_i32) = i32::try_from(offset) else {
-                            return false;
-                        };
-                        let Some(&kind) = bytes.get(offset) else {
-                            return false;
-                        };
-                        *slot = off_i32;
-                        offset += 1;
-                        match kind {
-                            0 => {
-                                offset = match offset.checked_add(2) {
-                                    Some(n) if n <= bytes.len() => n,
-                                    _ => return false,
-                                };
-                            }
-                            1 => {
-                                offset = match offset.checked_add(128) {
-                                    Some(n) if n <= bytes.len() => n,
-                                    _ => return false,
-                                };
-                            }
-                            2 => {
-                                for _ in 0..64 {
-                                    let Some(&layers) = bytes.get(offset) else {
-                                        return false;
-                                    };
-                                    let step = 1usize.saturating_add(usize::from(layers) * 2);
-                                    offset = match offset.checked_add(step) {
-                                        Some(n) if n <= bytes.len() => n,
-                                        _ => return false,
-                                    };
-                                }
-                            }
-                            _ => return false,
-                        }
-                    }
-                    if offset != bytes.len() {
-                        return false;
-                    }
-                    let mut gw = GeodataWorld::new();
-                    gw.register_region(gludio_rx, gludio_ry, index, bytes).is_ok()
-                        && gw.has_loaded_region(
-                            GLUDIO_CASTLE_DOOR_SPOT.0,
-                            GLUDIO_CASTLE_DOOR_SPOT.1,
-                        )
-                });
-                if !has_geodata || !has_gludio_region || !gludio_region_file_valid || !door_seen {
-                    return Err(format!(
-                        "geodata.los not verified live: geodata_files_present={has_geodata}, region_{gludio_file}={has_gludio_region}, region_file_valid={gludio_region_file_valid}, door_{GLUDIO_CASTLE_DOOR_ID}_0x4c={door_seen}, door_open={door_open:?} (doors_catalog={doors_n}, goe_core_vecs={goe_n})"
-                    ));
+                let Some(geo_path) = geo_dir.as_deref().filter(|p| p.is_dir() && dir_has_geodata_file(p)) else {
+                    let e = "L2NODE_GEODATA_DIR missing or contains no .l2j files".to_string();
+                    return (Err(e.clone()), Err(e));
+                };
+                let gludio_file = match validate_l2j_region_file(geo_path, GLUDIO_CASTLE_DOOR_SPOT.0, GLUDIO_CASTLE_DOOR_SPOT.1) {
+                    Ok(f) => f,
+                    Err(e) => return (Err(e.clone()), Err(e)),
+                };
+                let ti_file = match validate_l2j_region_file(geo_path, -84_600, 244_300) {
+                    Ok(f) => f,
+                    Err(e) => return (Err(e.clone()), Err(e)),
+                };
+                let Some(kid) = killer_id else {
+                    let e = "missing killer actor_id".to_string();
+                    return (Err(e.clone()), Err(e));
+                };
+                // target client logged in fresh since ACCOUNT_IDLE already logged out after bystander control.
+
+                // Terrain movement checks with paired local open-ground positive controls and explicit
+                // rejection/clamp assertions (ActionFailed 0x25, StopMove 0x47, or clamped MoveToLocation 0x01).
+                let terrain_res: Result<(), String> = (|| {
+                    let seq_plaza = teleport_and_appear(&mut killer, -84_600, 244_300, -3_728, timeout)?;
+                    killer.walk(-84_520, 244_300, -3_728, -84_600, 244_300, -3_728)?;
+                    killer
+                        .wait_packet(seq_plaza, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, to_x, _, _)| oid == kid && to_x > -84_600)
+                        })
+                        .map_err(|e| format!("TI open-plaza walk positive control failed: {e}"))?;
+
+                    let seq_ob_pos = teleport_and_appear(&mut killer, -84_260, 243_300, -3_728, timeout)?;
+                    killer.walk(-84_260, 243_380, -3_728, -84_260, 243_300, -3_728)?;
+                    killer
+                        .wait_packet(seq_ob_pos, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > 243_300)
+                        })
+                        .map_err(|e| format!("TI obelisk local open-ground positive control failed: {e}"))?;
+                    let _ = assert_walk_blocked_min_y(
+                        &mut killer,
+                        kid,
+                        (-84_260, 243_300, -3_728),
+                        (-84_260, 242_980, -3_728),
+                        243_187,
+                        "TI Center Obelisk virtual obstacle",
+                        timeout,
+                    )?;
+
+                    let seq_wall_pos = teleport_and_appear(&mut killer, -18_560, 113_065, -2_730, timeout)?;
+                    killer.walk(-18_560, 113_020, -2_730, -18_560, 113_065, -2_730)?;
+                    killer
+                        .wait_packet(seq_wall_pos, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y < 113_065)
+                        })
+                        .map_err(|e| format!("Gludio wall local open-ground positive control failed: {e}"))?;
+                    let _ = assert_walk_blocked_max_x(
+                        &mut killer,
+                        kid,
+                        (-18_560, 113_065, -2_730),
+                        (-18_496, 113_065, -2_768),
+                        -18_496,
+                        "Gludio 19_21 stone wall cell (-18496,113065)",
+                        timeout,
+                    )?;
+                    Ok(())
+                })();
+                if let Err(e) = terrain_res {
+                    return (Err(format!("skipped/blocked by terrain failure: {e}")), Err(e));
                 }
-                if door_open != Some(false) {
-                    return Err(format!(
-                        "Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} expected closed (open=false), got {door_open:?}"
-                    ));
+
+                // Multi-door & ranged skill LOS checks using dedicated Human Mystic `headless_geo` (class 10)
+                // and idle target `HeadlessChar2` (bumped to Lv40 so Wind Strike never kills it).
+                if let Err(e) = ensure_char_with_class(game_port, ACCOUNT_GEO, CHAR_GEO, 0, 10, timeout) {
+                    return (Err(e.clone()), Err(e));
                 }
-                // Live closed-door barrier probe paired with an open-ground positive control:
-                // 1) Positive control: walking on the south side (y: 112980 -> 113020) must emit MoveToLocation (0x01).
-                let start_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 112_980, GLUDIO_CASTLE_DOOR_SPOT.2);
-                let open_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_020, GLUDIO_CASTLE_DOOR_SPOT.2);
-                let target_pos = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_180, GLUDIO_CASTLE_DOOR_SPOT.2);
-                let seq_pos = teleport_and_appear(&mut killer, start_pos.0, start_pos.1, start_pos.2, timeout)?;
-                killer.walk(
-                    open_pos.0,
-                    open_pos.1,
-                    open_pos.2,
-                    start_pos.0,
-                    start_pos.1,
-                    start_pos.2,
-                )?;
-                let pos_moved = killer
-                    .wait_packet(seq_pos, Duration::from_secs(3), |p| {
+                let (mut mage, _m_ui) = match login_and_read(game_port, ACCOUNT_GEO, true, 300, timeout) {
+                    Ok(v) => v,
+                    Err(e) => return (Err(e.clone()), Err(e)),
+                };
+                let (mut target_cli, _t_ui) = match login_and_read(game_port, ACCOUNT_IDLE, true, 250, timeout) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        mage.logout_graceful(Duration::from_secs(2));
+                        return (Err(e.clone()), Err(e));
+                    }
+                };
+                let (Some(mid), Some(tid)) = (mage.actor_id(), target_cli.actor_id()) else {
+                    mage.logout_graceful(Duration::from_secs(2));
+                    target_cli.logout_graceful(Duration::from_secs(2));
+                    let e = "missing mage or target actor_id".to_string();
+                    return (Err(e.clone()), Err(e));
+                };
+                let live_res: Result<(String, String), String> = (|| {
+                    admin_set_level_wait(&mut mage, 20, timeout)?;
+                    admin_set_level_wait(&mut target_cli, 40, timeout)?;
+
+                    // 1) Multi-zone DoorInfo(0x4c) catalog-vs-live open state check (Colosseum=open, Cruma=closed, Gludio=closed x2).
+                    let seq_col = teleport_and_appear(&mut mage, COLOSSEUM_DOOR_SPOT.0, COLOSSEUM_DOOR_SPOT.1, COLOSSEUM_DOOR_SPOT.2, timeout)?;
+                    let col_di = wait_door_info(&mut mage, seq_col, COLOSSEUM_DOOR_ID, timeout)?;
+                    if col_di.is_open != Some(true) {
+                        return Err(format!("Colosseum door {COLOSSEUM_DOOR_ID} expected open=true, got {:?}", col_di.is_open));
+                    }
+                    let seq_cru = teleport_and_appear(&mut mage, CRUMA_DOOR_SPOT.0, CRUMA_DOOR_SPOT.1, CRUMA_DOOR_SPOT.2, timeout)?;
+                    let cru_di = wait_door_info(&mut mage, seq_cru, CRUMA_DOOR_ID, timeout)?;
+                    if cru_di.is_open != Some(false) {
+                        return Err(format!("Cruma door {CRUMA_DOOR_ID} expected open=false, got {:?}", cru_di.is_open));
+                    }
+                    let seq_gl = teleport_and_appear(&mut mage, GLUDIO_CASTLE_DOOR_SPOT.0, GLUDIO_CASTLE_DOOR_SPOT.1, GLUDIO_CASTLE_DOOR_SPOT.2, timeout)?;
+                    let g1_di = wait_door_info(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_ID, timeout)?;
+                    let g2_di = wait_door_info(&mut mage, seq_gl, GLUDIO_CASTLE_DOOR_2_ID, timeout)?;
+                    if g1_di.is_open != Some(false) || g2_di.is_open != Some(false) {
+                        return Err(format!("Gludio outer gates expected closed, got g1={:?} g2={:?}", g1_di.is_open, g2_di.is_open));
+                    }
+
+                    // 2) Non-owner negative control on Gludio Chamberlain (12252).
+                    let _ = talk_to_npc_at(&mut mage, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)?;
+                    let seq_deny = mage.next_seq();
+                    mage.bypass(&format!("castle-chamberlain door open {GLUDIO_CASTLE_DOOR_ID}"))?;
+                    mage.pump(Duration::from_millis(500));
+                    if mage.packets_from(seq_deny).any(|p| p.opcode == Some(0x4d)) {
+                        return Err("non-owner Chamberlain door open emitted DoorStatusUpdate(0x4d)".to_string());
+                    }
+
+                    // 3) Closed-door movement blocking on BOTH outer leaves + open-ground south positive controls.
+                    for (did, x) in [(GLUDIO_CASTLE_DOOR_ID, GLUDIO_CASTLE_DOOR_SPOT.0), (GLUDIO_CASTLE_DOOR_2_ID, GLUDIO_CASTLE_DOOR_2_X)] {
+                        let start_pos = (x, 112_980, GLUDIO_CASTLE_DOOR_SPOT.2);
+                        let open_pos = (x, 113_020, GLUDIO_CASTLE_DOOR_SPOT.2);
+                        let target_pos = (x, 113_180, GLUDIO_CASTLE_DOOR_SPOT.2);
+                        let seq_pos = teleport_and_appear(&mut mage, start_pos.0, start_pos.1, start_pos.2, timeout)?;
+                        mage.walk(open_pos.0, open_pos.1, open_pos.2, start_pos.0, start_pos.1, start_pos.2)?;
+                        mage.wait_packet(seq_pos, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, _, to_y, _)| oid == mid && to_y > start_pos.1)
+                        })
+                        .map_err(|e| format!("open-ground walk south of door {did} failed: {e}"))?;
+                        let _ = assert_walk_blocked_y(&mut mage, mid, start_pos, target_pos, GLUDIO_CASTLE_DOOR_MAX_Y, &format!("closed door {did}"), timeout)?;
+                    }
+
+                    // 4) Closed-door ranged skill (Wind Strike 1177) & attack LOS blocking.
+                    let south = (GLUDIO_CASTLE_DOOR_SPOT.0, 112_980, -2_761);
+                    let north = (GLUDIO_CASTLE_DOOR_SPOT.0, 113_150, -2_761);
+                    teleport_and_appear(&mut target_cli, north.0, north.1, north.2, timeout)?;
+                    teleport_and_appear(&mut mage, south.0, south.1, south.2, timeout)?;
+                    select_target(&mut mage, tid, north.0, north.1, north.2, timeout)?;
+                    let seq_sk_blk = mage.next_seq();
+                    mage.skill_use(WIND_STRIKE_SKILL_ID, true, false)?;
+                    mage.wait_packet(seq_sk_blk, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("closed-gate Wind Strike missing ActionFailed(0x25): {e}"))?;
+                    mage.pump(Duration::from_millis(250));
+                    if !has_sysmsg(&mage, seq_sk_blk, SYSMSG_CANT_SEE_TARGET) {
+                        return Err("closed-gate Wind Strike did not emit SYSMSG_CANT_SEE_TARGET (181)".to_string());
+                    }
+                    if mage.packets_from(seq_sk_blk).any(|p| p.opcode == Some(0x48) && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == mid)) {
+                        return Err("closed-gate Wind Strike emitted MagicSkillUse(0x48)".to_string());
+                    }
+                    let seq_atk_blk = mage.next_seq();
+                    mage.attack(tid, north.0, north.1, north.2, true)?;
+                    mage.wait_packet(seq_atk_blk, Duration::from_secs(3), |p| p.opcode == Some(0x25))
+                        .map_err(|e| format!("closed-gate attack missing ActionFailed(0x25): {e}"))?;
+                    mage.pump(Duration::from_millis(250));
+                    if !has_sysmsg(&mage, seq_atk_blk, SYSMSG_CANT_SEE_TARGET) {
+                        return Err("closed-gate attack did not emit SYSMSG_CANT_SEE_TARGET (181)".to_string());
+                    }
+                    if mage.packets_from(seq_atk_blk).any(|p| decode_attack_header(&p.body).is_some_and(|(s, _, _, _)| s == mid)) {
+                        return Err("closed-gate attack emitted Attack(0x05)".to_string());
+                    }
+
+                    // 5) Legitimately create clan at Grand Master Bitz (7026), assign Gludio owner via .admin,
+                    // then open BOTH outer gates via Chamberlain (12252) and prove DoorStatusUpdate(0x4d), walk, & LOS clear.
+                    let _ = talk_to_npc_at(&mut mage, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)?;
+                    let seq_cc = mage.next_seq();
+                    mage.bypass("clan create GeoDoorClan")?;
+                    mage.wait_packet(seq_cc, timeout, |p| p.opcode == Some(0x0f))?;
+                    open_admin_panel(&mut mage, timeout)?;
+                    let seq_own = mage.next_seq();
+                    mage.bypass("admin-castle-owner 1 15")?;
+                    mage.wait_packet(seq_own, timeout, |p| p.opcode == Some(0x0f))?;
+
+                    let _ = talk_to_npc_at(&mut mage, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)?;
+                    let seq_open = mage.next_seq();
+                    mage.bypass(&format!("castle-chamberlain door open {GLUDIO_CASTLE_DOOR_ID}"))?;
+                    let ds1_open = wait_door_status(&mut mage, seq_open, GLUDIO_CASTLE_DOOR_ID, true, timeout)?;
+                    let seq_open2 = mage.next_seq();
+                    mage.bypass(&format!("castle-chamberlain door open {GLUDIO_CASTLE_DOOR_2_ID}"))?;
+                    let ds2_open = wait_door_status(&mut mage, seq_open2, GLUDIO_CASTLE_DOOR_2_ID, true, timeout)?;
+                    let _ = (ds1_open, ds2_open);
+
+                    // Open-gate positive controls: walk past y=113071 AND cast Wind Strike (1177) through open gate.
+                    let seq_owalk = teleport_and_appear(&mut mage, south.0, south.1, south.2, timeout)?;
+                    mage.walk(south.0, 113_180, south.2, south.0, south.1, south.2)?;
+                    mage.wait_packet(seq_owalk, Duration::from_secs(3), |p| {
                         decode_move_to_location_dest(&p.body)
-                            .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > start_pos.1)
+                            .is_some_and(|(oid, _, to_y, _)| oid == mid && to_y > GLUDIO_CASTLE_DOOR_MAX_Y)
                     })
-                    .is_ok();
-                if !pos_moved {
-                    return Err(format!(
-                        "open-ground walk positive control south of door {GLUDIO_CASTLE_DOOR_ID} emitted no MoveToLocation (0x01)"
-                    ));
+                    .map_err(|e| format!("open Gludio gate {GLUDIO_CASTLE_DOOR_ID} blocked MoveToLocation past y={GLUDIO_CASTLE_DOOR_MAX_Y}: {e}"))?;
+
+                    teleport_and_appear(&mut mage, south.0, south.1, south.2, timeout)?;
+                    select_target(&mut mage, tid, north.0, north.1, north.2, timeout)?;
+                    let seq_oskill = mage.next_seq();
+                    mage.skill_use(WIND_STRIKE_SKILL_ID, true, false)?;
+                    let oskill_pkt = mage
+                        .wait_packet(seq_oskill, Duration::from_secs(3), |p| {
+                            p.opcode == Some(0x48)
+                                && decode_magic_skill_use(&p.body).is_ok_and(|m| {
+                                    m.actor_id == mid && m.target_id == tid && m.skill_id == WIND_STRIKE_SKILL_ID
+                                })
+                        })
+                        .map_err(|e| format!("open Gludio gate {GLUDIO_CASTLE_DOOR_ID} blocked Wind Strike(1177): {e}"))?;
+                    let oskill = decode_magic_skill_use(&oskill_pkt.body)
+                        .map_err(|e| format!("decode open-gate 0x48: {e:?}"))?;
+                    let oskill_at = Instant::now();
+                    let oskill_ready_after = Duration::from_millis(
+                        u64::try_from(oskill.hit_time_ms.max(0))
+                            .unwrap_or(4_000)
+                            .saturating_add(u64::try_from(oskill.reuse_ms.max(0)).unwrap_or(6_000))
+                            .saturating_add(500),
+                    );
+
+                    // 6) Re-close BOTH gates via Chamberlain (12252) and prove walk & LOS block again.
+                    let _ = talk_to_npc_at(&mut mage, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)?;
+                    let seq_close = mage.next_seq();
+                    mage.bypass(&format!("castle-chamberlain door close {GLUDIO_CASTLE_DOOR_ID}"))?;
+                    let _ = wait_door_status(&mut mage, seq_close, GLUDIO_CASTLE_DOOR_ID, false, timeout)?;
+                    let seq_close2 = mage.next_seq();
+                    mage.bypass(&format!("castle-chamberlain door close {GLUDIO_CASTLE_DOOR_2_ID}"))?;
+                    let _ = wait_door_status(&mut mage, seq_close2, GLUDIO_CASTLE_DOOR_2_ID, false, timeout)?;
+
+                    let (stopped, clamped, failed) = assert_walk_blocked_y(
+                        &mut mage,
+                        mid,
+                        south,
+                        (south.0, 113_180, south.2),
+                        GLUDIO_CASTLE_DOOR_MAX_Y,
+                        "re-closed Gludio outer gate 19210001",
+                        timeout,
+                    )?;
+                    let _ = assert_walk_blocked_y(
+                        &mut mage,
+                        mid,
+                        (GLUDIO_CASTLE_DOOR_2_X, 112_980, -2_761),
+                        (GLUDIO_CASTLE_DOOR_2_X, 113_180, -2_761),
+                        GLUDIO_CASTLE_DOOR_MAX_Y,
+                        "re-closed Gludio outer gate 19210002",
+                        timeout,
+                    )?;
+                    teleport_and_appear(&mut mage, south.0, south.1, south.2, timeout)?;
+                    // Wait out Wind Strike cast + reuse from Step 5 so 0x25 proves LOS denial, not cooldown.
+                    if let Some(rem) = oskill_ready_after.checked_sub(oskill_at.elapsed()) {
+                        mage.pump(rem);
+                    }
+                    select_target(&mut mage, tid, north.0, north.1, north.2, timeout)?;
+                    let seq_rblk = mage.next_seq();
+                    mage.skill_use(WIND_STRIKE_SKILL_ID, true, false)?;
+                    mage.wait_packet(seq_rblk, Duration::from_secs(3), |p| p.opcode == Some(0x25))?;
+                    mage.pump(Duration::from_millis(250));
+                    if !has_sysmsg(&mage, seq_rblk, SYSMSG_CANT_SEE_TARGET) {
+                        let ops: Vec<String> = mage.packets_from(seq_rblk).filter_map(|p| p.opcode.map(|o| format!("{o:02x}"))).collect();
+                        let msgs: Vec<i32> = mage.packets_from(seq_rblk).filter(|p| p.opcode == Some(0x64)).filter_map(|p| decode_system_message(&p.body).ok().map(|m| m.message_id)).collect();
+                        return Err(format!("re-closed gate Wind Strike missing SYSMSG_CANT_SEE_TARGET (181) (ops={ops:?}, sysmsgs={msgs:?})"));
+                    }
+                    if mage.packets_from(seq_rblk).any(|p| p.opcode == Some(0x48) && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == mid)) {
+                        return Err("re-closed gate Wind Strike emitted MagicSkillUse(0x48)".to_string());
+                    }
+
+                    let doors_msg = format!(
+                        "catalogs(ch={ch_n}, goe={goe_doors_n}, world={world_doors_n}, castle={castle_doors_n}); live 0x4c(colosseum=open, cruma=closed, gludio=closed x2); non-owner denied; owner 0x4d open->close verified on {GLUDIO_CASTLE_DOOR_ID}&{GLUDIO_CASTLE_DOOR_2_ID} with walk+LOS transitions"
+                    );
+                    let geo_msg = format!(
+                        "regions=({gludio_file},{ti_file}) valid; terrain(TI_plaza=ok, TI_obelisk=blocked, gludio_wall_-18496=blocked); closed 19210001&19210002 blocked walk(stopped={stopped},clamped={clamped},fail={failed})+skill/atk(181); open cleared walk+1177; re-closed blocked; goe_core_vecs={goe_vecs}"
+                    );
+                    Ok((doors_msg, geo_msg))
+                })();
+                let _ = mage.logout_and_close_ack(timeout);
+                let _ = target_cli.logout_and_close_ack(timeout);
+                match live_res {
+                    Ok((dm, gm)) => (Ok(dm), Ok(gm)),
+                    Err(e) => (Err(e.clone()), Err(e)),
                 }
-                // 2) Negative check: attempting to walk across closed door bounds (y: 113059..113071)
-                // must receive either StopMove (0x47) or a clamped MoveToLocation (0x01) with to_y <= GLUDIO_CASTLE_DOOR_MAX_Y.
-                let seq_walk = teleport_and_appear(&mut killer, start_pos.0, start_pos.1, start_pos.2, timeout)?;
-                killer.walk(
-                    target_pos.0,
-                    target_pos.1,
-                    target_pos.2,
-                    start_pos.0,
-                    start_pos.1,
-                    start_pos.2,
-                )?;
-                killer.pump(Duration::from_millis(1_500));
-                let crossed = killer.packets_from(seq_walk).any(|p| {
-                    decode_move_to_location_dest(&p.body)
-                        .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > GLUDIO_CASTLE_DOOR_MAX_Y)
-                });
-                let clamped = killer.packets_from(seq_walk).any(|p| {
-                    decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| {
-                        oid == kid && to_y > start_pos.1 && to_y <= GLUDIO_CASTLE_DOOR_MAX_Y
-                    })
-                });
-                let stopped = killer
-                    .packets_from(seq_walk)
-                    .any(|p| decode_stop_move_id(&p.body) == Some(kid));
-                if crossed {
-                    return Err(format!(
-                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} allowed MoveToLocation past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, clamped={clamped})"
-                    ));
-                }
-                if !stopped && !clamped {
-                    return Err(format!(
-                        "closed Gludio Castle outer door {GLUDIO_CASTLE_DOOR_ID} walk received neither StopMove (0x47) nor clamped MoveToLocation (0x01) within 1500ms"
-                    ));
-                }
-                Ok(format!(
-                    "geodata_files_present=true region={gludio_file} loaded=true DoorInfo(0x4c) door={GLUDIO_CASTLE_DOOR_ID} closed blocked movement past y={GLUDIO_CASTLE_DOOR_MAX_Y} (stopped={stopped}, clamped={clamped}, doors={doors_n}, goe_core_vecs={goe_n})"
-                ))
             })();
+            if want_doors {
+            match doors_res {
+                Ok(msg) => ctx.pass("combat_ai_pets::doors_catalog_audit", GROUP_AI_GEO, msg),
+                Err(err) => ctx.fail(
+                    "combat_ai_pets::doors_catalog_audit",
+                    GROUP_AI_GEO,
+                    None,
+                    None,
+                    "Doors catalog audit or live multi-door state/LOS transition check failed",
+                    Some(err),
+                ),
+            }
+            }
+            if want_geo {
             match geo_res {
                 Ok(msg) => ctx.pass_with_rule(
                     "combat_ai_pets::geodata_los_and_doors",
@@ -3418,9 +4086,10 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     GROUP_AI_GEO,
                     None,
                     Some("geodata.los"),
-                    "Live door visibility or geodata barrier check failed",
+                    "Live geodata terrain/door movement or ranged LOS barrier check failed",
                     Some(err),
                 ),
+            }
             }
 
             }

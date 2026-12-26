@@ -2154,10 +2154,11 @@ impl GameServer {
             &mut npc_world.siege_runtime,
             boot_epoch_ms,
         );
-        siege::hydrate_all_castle_doors(
+        siege::hydrate_castle_doors(
             sim.config.sieges.door_hp_scale,
-            &mut npc_world.siege_runtime,
             &mut aoi_grid,
+            &mut npc_world.siege_runtime,
+            &mut geodata,
         );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world);
         if let Ok(st) = store.lock() {
