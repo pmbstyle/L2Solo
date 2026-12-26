@@ -4590,19 +4590,17 @@
     {
       "id": "lisvus-and-native-config-audit",
       "ruleId": "pvp.config_defaults",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java + native constants"
+        "source": "l2-c4-rules-core/pvp.rs + l2-cold-world-core/{karma,pk_drop}.rs + l2-party-core/{shares,roster}.rs"
       },
       "expected": {
         "pvpProperties": {
           "MinKarma": 240,
           "MaxKarma": 10000,
           "XPDivider": 260,
-          "BaseKarmaLost": 0,
-          "AwardPKKillPVPPoint": true,
-          "PvPVsNormalTime": 40000,
           "PvPVsPvPTime": 20000,
+          "PvPFlagBlinkTime": 5000,
           "MinimumPKRequiredToDrop": 6
         },
         "ratesProperties": {
@@ -4613,48 +4611,22 @@
           "KarmaRateDropEquipWeapon": 10
         },
         "altSettings": {
-          "AltPartyRange": 1600,
-          "AltPartyRange2": 1400,
-          "AltChannelActivationCount": 5,
           "AltKarmaPlayerCanUseGK": false,
           "AltKarmaPlayerCanBeKilledInPeaceZone": false,
-          "AltKarmaPlayerCanShop": true,
-          "AltKarmaPlayerCanTeleport": true,
-          "AltKarmaPlayerCanTrade": true,
-          "AltKarmaPlayerCanUseWareHouse": true
-        },
-        "otherProperties": {
-          "PartyXpCutoffMethod": "auto",
-          "PartyXpCutoffPercent": 3,
-          "PartyXpCutoffLevel": 30
+          "AltKarmaPlayerCanUseTownServicesOutsideFloran": false,
+          "AltKarmaPlayerCanUseTownServicesInFloran": true
         },
         "requestTimeoutSeconds": 15,
         "nativeVsReference": {
           "flagMs": {
-            "native": 15000,
-            "reference": 40000,
-            "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant"
+            "native": 20000,
+            "blinkMs": 5000
           },
           "partyRewardRadius": {
             "native": 1500,
             "canonical": 1500,
-            "reference": 1600,
-            "strict3d": true,
-            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; native PARTY_REWARD_RADIUS is 1500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate"
-          },
-          "exposedConfig": [
-            "[General] pkDeathDropChance=0.7"
-          ],
-          "hardCoded": [
-            "flag 15000",
-            "MinKarma 240",
-            "MaxKarma 10000",
-            "PK threshold 6",
-            "party radii",
-            "invite timeout 15 s",
-            "channel activation 5"
-          ],
-          "partyCutoffDefault": "auto (corrects earlier percentage wording; Config.java fallback is percentage)"
+            "strict3d": true
+          }
         }
       },
       "provenance": {

@@ -948,6 +948,92 @@ fn parse_point3(v: &Value) -> Option<l2_siege_core::profiles_data::Point3> {
     })
 }
 
+static WORLD_DATA: OnceLock<Result<l2_server::data_loader::LoadedWorldData, String>> =
+    OnceLock::new();
+
+fn loaded_world_data() -> Result<&'static l2_server::data_loader::LoadedWorldData, String> {
+    match WORLD_DATA.get_or_init(|| {
+        let data_dir = d4_repo_root().join("data");
+        l2_server::data_loader::LoadedWorldData::load_from_dir(&data_dir)
+            .map_err(|e| format!("LoadedWorldData::load_from_dir: {e:?}"))
+    }) {
+        Ok(wd) => Ok(wd),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+/// Builds the 7 real C4 castle barrier sets and default closed-door bitmasks
+/// from `l2-siege-core::catalog_data` using `l2_geodata_core::castle_door_plane_from_geometry`,
+/// matching `l2-server/src/game_server/geodata.rs::build_siege_castle_barriers`.
+fn build_catalog_siege_barriers() -> (Vec<l2_geodata_core::CastleBarriers>, Vec<u32>, Vec<usize>, Vec<i32>) {
+    use l2_geodata_core::{castle_door_plane_from_geometry, CastleBarriers, CastleDoorPlane};
+    use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+
+    let entries: Vec<(u32, &[l2_siege_core::catalog_data::CatalogDoorDef])> =
+        std::iter::once((GLUDIO_DEF.id, GLUDIO_DEF.doors))
+            .chain(CASTLE_DEFS.iter().map(|c| (c.id, c.doors)))
+            .collect();
+    let mut barriers = Vec::with_capacity(entries.len());
+    let mut castle_ids = Vec::with_capacity(entries.len());
+    let mut door_counts = Vec::with_capacity(entries.len());
+    let mut default_masks = Vec::with_capacity(entries.len());
+
+    for (cid, door_defs) in entries {
+        let mut bounds = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        let mut doors = Vec::with_capacity(door_defs.len());
+        let mut mask = 0i32;
+        for (bit, def) in door_defs.iter().enumerate() {
+            bounds[0] = bounds[0].min(def.bounds[0] - 1.0);
+            bounds[1] = bounds[1].min(def.bounds[1] - 1.0);
+            bounds[2] = bounds[2].min(def.bounds[2]);
+            bounds[3] = bounds[3].max(def.bounds[3] + 1.0);
+            bounds[4] = bounds[4].max(def.bounds[4] + 1.0);
+            bounds[5] = bounds[5].max(def.bounds[5]);
+            let plane = castle_door_plane_from_geometry(
+                def.position.loc_x,
+                def.position.loc_y,
+                def.position.loc_z,
+                def.bounds,
+                def.footprint,
+                def.group == "wall",
+            )
+            .unwrap_or(CastleDoorPlane {
+                pos_x: def.position.loc_x,
+                pos_y: def.position.loc_y,
+                pos_z: def.position.loc_z,
+                tx: 1.0,
+                ty: 0.0,
+                nx: 0.0,
+                ny: 1.0,
+                min_z: def.bounds[2],
+                max_z: def.bounds[5],
+                min_along: 0.0,
+                max_along: 0.0,
+                plane: def.position.loc_y,
+            });
+            doors.push(plane);
+            if !def.default_open && bit < 31 {
+                mask |= 1i32 << bit;
+            }
+        }
+        if door_defs.is_empty() {
+            bounds = [0.0; 6];
+        }
+        barriers.push(CastleBarriers { bounds, doors });
+        castle_ids.push(cid);
+        door_counts.push(door_defs.len());
+        default_masks.push(mask);
+    }
+    (barriers, castle_ids, door_counts, default_masks)
+}
+
 fn zone_siege_battlefield(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
@@ -956,10 +1042,73 @@ fn zone_siege_battlefield(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "zone.siege_battlefield: castle catalog audit vector contains prose battlefieldFields/sideRules/dataAuthority fields (live siege_side and zero-alloc zone_contains are wired via l2_siege_core::rules)"
-                .to_string(),
-        );
+        use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+        use l2_siege_core::profiles_data::Point3;
+        use l2_siege_core::rules::{
+            contains_area_slice, contains_areas_slice, side as siege_side, SiegeSide,
+        };
+
+        let world_data = match loaded_world_data() {
+            Ok(wd) => wd,
+            Err(err) => return Outcome::Unsupported(format!("zone.siege_battlefield: {err}")),
+        };
+        let mut castle_ids: Vec<u32> = world_data.castle_services.castles.iter().map(|c| c.id).collect();
+        castle_ids.sort_unstable();
+        let catalog_entries = std::iter::once((
+            GLUDIO_DEF.id,
+            &GLUDIO_DEF.battlefield,
+            &GLUDIO_DEF.castle_grounds,
+            GLUDIO_DEF.defender_restart,
+        ))
+        .chain(CASTLE_DEFS.iter().map(|c| {
+            (c.id, &c.battlefield, &c.castle_grounds, c.defender_restart)
+        }))
+        .collect::<Vec<_>>();
+        let zone_has_geometry = |z: &l2_siege_core::catalog_data::ZoneAreaDef| {
+            !z.areas.is_empty()
+                || (z.bounds[0] < z.bounds[3] && z.bounds[1] < z.bounds[4] && z.bounds[2] <= z.bounds[5])
+        };
+        let zone_contains = |pt: Point3, z: &l2_siege_core::catalog_data::ZoneAreaDef| {
+            if !z.areas.is_empty() {
+                contains_areas_slice(pt, z.areas)
+            } else {
+                contains_area_slice(pt, z.bounds, z.points)
+            }
+        };
+        let far_outside = Point3 { loc_x: 400_000.0, loc_y: 400_000.0, loc_z: 0.0 };
+        let all_have_bf = catalog_entries.iter().all(|(_, bf, _, _)| zone_has_geometry(bf));
+        let all_have_cg = catalog_entries.iter().all(|(_, _, cg, _)| zone_has_geometry(cg));
+        let all_restarts_in_bf = catalog_entries.iter().all(|(_, bf, _, r)| {
+            zone_contains(
+                Point3 { loc_x: r.loc_x, loc_y: r.loc_y, loc_z: r.loc_z },
+                bf,
+            )
+        });
+        let all_restarts_in_cg = catalog_entries.iter().all(|(_, _, cg, r)| {
+            zone_contains(
+                Point3 { loc_x: r.loc_x, loc_y: r.loc_y, loc_z: r.loc_z },
+                cg,
+            )
+        });
+        let far_outside_excluded = catalog_entries.iter().all(|(_, bf, cg, _)| {
+            !zone_contains(far_outside, bf) && !zone_contains(far_outside, cg)
+        });
+        let catalog_ids: Vec<u32> = catalog_entries.iter().map(|(id, _, _, _)| *id).collect();
+        let actual = json!({
+            "castles": castle_ids.len(),
+            "castleIds": if castle_ids == catalog_ids { castle_ids } else { vec![] },
+            "allHaveBattlefieldZone": all_have_bf,
+            "allHaveCastleGroundsZone": all_have_cg,
+            "allDefenderRestartsInBattlefield": all_restarts_in_bf,
+            "allDefenderRestartsInCastleGrounds": all_restarts_in_cg,
+            "farOutsideExcludedForAllCastles": far_outside_excluded,
+            "sideOwnerIsDefender": siege_side(1, 1, None, true, 1, false) == Some(SiegeSide::Defender),
+            "sideAttackerRegIsAttacker": siege_side(1, 2, Some("attacker"), true, 1, false) == Some(SiegeSide::Attacker),
+            "sideFormerOwnerIsAttacker": siege_side(1, 2, None, true, 1, true) == Some(SiegeSide::Attacker),
+            "sideDefenderRegIdleIsDefender": siege_side(1, 2, Some("defender"), false, 2, false) == Some(SiegeSide::Defender),
+            "sideDefenderRegBattleOtherOwnerIsAttacker": siege_side(1, 2, Some("defender"), true, 2, false) == Some(SiegeSide::Attacker),
+        });
+        return finish_actual(expected, &actual);
     }
     if inputs.get("activeSiege").is_some() {
         let active = b(inputs, "activeSiege").unwrap_or(false);
@@ -1867,10 +2016,86 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)"
-                .to_string(),
-        );
+        use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+
+        let world_data = match loaded_world_data() {
+            Ok(wd) => wd,
+            Err(err) => return Outcome::Unsupported(format!("geodata.barrier_siege: {err}")),
+        };
+        let (castles, catalog_ids, door_counts, default_masks) = build_catalog_siege_barriers();
+        let mut service_ids: Vec<u32> = world_data.castle_services.castles.iter().map(|c| c.id).collect();
+        service_ids.sort_unstable();
+        let all_residence_services = world_data.castle_services.castles.len() == catalog_ids.len()
+            && world_data
+                .castle_services
+                .castles
+                .iter()
+                .all(|c| c.throne.is_some() && c.mass_bounds.is_some() && !c.npcs.is_empty());
+        let all_herald_and_artifact = GLUDIO_DEF.herald.npc_id > 0
+            && GLUDIO_DEF.artifact.npc_id > 0
+            && CASTLE_DEFS
+                .iter()
+                .all(|c| c.herald.npc_id > 0 && !c.artifacts.is_empty());
+        let castle_defs_with_doormen = CASTLE_DEFS
+            .iter()
+            .filter(|c| !c.doormen.is_empty())
+            .count();
+
+        let door0 = &GLUDIO_DEF.doors[0];
+        let (x0, y0, z0) = (door0.position.loc_x, door0.position.loc_y - 165.0, door0.position.loc_z);
+        let (x1, y1, z1) = (door0.position.loc_x, door0.position.loc_y + 165.0, door0.position.loc_z);
+        let mut world = l2_geodata_core::GeodataWorld::new();
+        if !register_flat(&mut world, x0, y0, z0 as i16)
+            || !register_flat(&mut world, x1, y1, z1 as i16)
+        {
+            return Outcome::Unsupported(
+                "geodata.barrier_siege: failed to register synthetic flat region for Gludio door".to_string(),
+            );
+        }
+        if world.set_siege_castles(castles).is_err() {
+            return Outcome::Unsupported(
+                "geodata.barrier_siege: set_siege_castles failed for 7-castle catalog".to_string(),
+            );
+        }
+        let closed_barriers = l2_geodata_core::DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &default_masks,
+            clan_hall_closed_mask: 0,
+        };
+        let open_masks = [0i32; 7];
+        let open_barriers = l2_geodata_core::DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &open_masks,
+            clan_hall_closed_mask: 0,
+        };
+        let closed_blocked = match world.walk_straight(x0, y0, z0, x1, y1, z1, closed_barriers) {
+            l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => !reached,
+            l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                return Outcome::Unsupported(format!(
+                    "geodata.barrier_siege: Gludio closed-door walk needed region {rx}_{ry}"
+                ));
+            }
+        };
+        let open_passes = match world.walk_straight(x0, y0, z0, x1, y1, z1, open_barriers) {
+            l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => reached,
+            l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                return Outcome::Unsupported(format!(
+                    "geodata.barrier_siege: Gludio open-door walk needed region {rx}_{ry}"
+                ));
+            }
+        };
+        let actual = json!({
+            "castles": service_ids.len(),
+            "castleIds": if service_ids == catalog_ids { service_ids } else { vec![] },
+            "doorCounts": door_counts,
+            "defaultClosedMasks": default_masks,
+            "allCastlesHaveResidenceServices": all_residence_services,
+            "allSevenHaveHeraldAndArtifact": all_herald_and_artifact,
+            "castleDefsWithDoormen": castle_defs_with_doormen,
+            "gludioDoorBlocksWhenClosed": closed_blocked,
+            "gludioDoorPassesWhenOpen": open_passes,
+        });
+        return finish_actual(expected, &actual);
     }
     let Some(mask_obj) = inputs.get("mask").and_then(Value::as_object) else {
         return Outcome::Unsupported("geodata.barrier_siege: missing mask".to_string());
@@ -1955,17 +2180,156 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
 }
 
 // ---------------------------------------------------------------------------
-// prototype.geodata_model (proof-inventory audit vector)
+// prototype.geodata_model (proof inventory + live l2-geodata-verified checks)
 // ---------------------------------------------------------------------------
 
 fn prototype_geodata_model(vector: &Value) -> Outcome {
-    if inputs_of(vector).is_none() || expected_of(vector).is_none() {
-        return Outcome::Unsupported("missing inputs/expected".to_string());
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected".to_string());
     }
-    Outcome::Unsupported(
-        "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)"
-            .to_string(),
-    )
+    let Some(module_rel) = s(inputs, "module") else {
+        return Outcome::Unsupported("prototype.geodata_model: missing module".to_string());
+    };
+    let repo_root = d4_repo_root();
+    let lean_path = repo_root.join(module_rel);
+    let lean_text = match std::fs::read_to_string(&lean_path) {
+        Ok(t) => t,
+        Err(e) => {
+            return Outcome::Unsupported(format!(
+                "prototype.geodata_model: cannot read {module_rel}: {e}"
+            ));
+        }
+    };
+    let theorems: Vec<String> = lean_text
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("theorem ")?;
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if name.is_empty() { None } else { Some(name) }
+        })
+        .collect();
+
+    // Exercise every exported l2-geodata-verified primitive with positive & negative controls.
+    let mut diffs = Vec::new();
+    let mut verified_fns: Vec<&str> = Vec::new();
+    if l2_geodata_verified::decode_cell_z(0xFFF8) == -8
+        && l2_geodata_verified::decode_cell_z(0x7FF0) == 16376
+        && l2_geodata_verified::decode_cell_z(0x8000) == -16384
+        && l2_geodata_verified::decode_cell_z(0x1235) % 8 == 0
+    {
+        verified_fns.push("decode_cell_z");
+    } else {
+        diffs.push("l2_geodata_verified::decode_cell_z sanity failed".to_string());
+    }
+    if l2_geodata_verified::decode_cell_nswe(0x000F) == 15
+        && l2_geodata_verified::decode_cell_nswe(0xFFF8) == 8
+        && l2_geodata_verified::decode_cell_nswe(0x8000) == 0
+    {
+        verified_fns.push("decode_cell_nswe");
+    } else {
+        diffs.push("l2_geodata_verified::decode_cell_nswe sanity failed".to_string());
+    }
+    if l2_geodata_verified::cell_step_allowed(15, 1, 15, 0, 64)
+        && !l2_geodata_verified::cell_step_allowed(15, 1, 15, 0, 65)
+        && !l2_geodata_verified::cell_step_allowed(15, 1, 0, 0, 0)
+    {
+        verified_fns.push("cell_step_allowed");
+    } else {
+        diffs.push("l2_geodata_verified::cell_step_allowed sanity failed".to_string());
+    }
+    if l2_geodata_verified::block_index_in_region(0, 0) == 0
+        && l2_geodata_verified::block_index_in_region(32767, 32767) == 65535
+    {
+        verified_fns.push("block_index_in_region");
+    } else {
+        diffs.push("l2_geodata_verified::block_index_in_region sanity failed".to_string());
+    }
+    if l2_geodata_verified::cell_in_block(0, 0) == 0
+        && l2_geodata_verified::cell_in_block(32767, 32767) == 63
+    {
+        verified_fns.push("cell_in_block");
+    } else {
+        diffs.push("l2_geodata_verified::cell_in_block sanity failed".to_string());
+    }
+    if l2_geodata_verified::vertical_heuristic_units(0, 0) == 0
+        && l2_geodata_verified::vertical_heuristic_units(0, 64) == 16
+        && l2_geodata_verified::vertical_heuristic_units(0, 65) == 32
+        && l2_geodata_verified::vertical_heuristic_units(65, 0) == 32
+    {
+        verified_fns.push("vertical_heuristic_units");
+    } else {
+        diffs.push("l2_geodata_verified::vertical_heuristic_units sanity failed".to_string());
+    }
+    if l2_geodata_verified::see_over_clear(64, 0) && !l2_geodata_verified::see_over_clear(65, 0) {
+        verified_fns.push("see_over_clear");
+    } else {
+        diffs.push("l2_geodata_verified::see_over_clear sanity failed".to_string());
+    }
+
+    let core_rules: Vec<&str> = [
+        "geodata.cell_decode",
+        "geodata.cell_step_rule",
+        "geodata.region_cell_index",
+        "geodata.los",
+        "geodata.astar_heuristic",
+    ]
+    .into_iter()
+    .filter(|r| adapter(r).is_some())
+    .collect();
+
+    if let Some(meta_unproven) = vector.get("unproven").and_then(Value::as_array) {
+        for item in meta_unproven {
+            if let Some(label) = item.as_str() {
+                if theorems.iter().any(|t| t == label) {
+                    diffs.push(format!("unproven metadata entry {label:?} unexpectedly exists as Lean theorem"));
+                }
+            }
+        }
+    }
+
+    if let Some(manifest_exp) = vector.get("geodataManifest") {
+        let rel_path = repo_root.join("scripts/geodata-release.json");
+        match std::fs::read_to_string(&rel_path)
+            .map_err(|e| format!("read geodata-release.json: {e}"))
+            .and_then(|s| serde_json::from_str::<Value>(&s).map_err(|e| format!("parse geodata-release.json: {e}")))
+        {
+            Ok(doc) => {
+                if let Some(m) = doc.get("manifest") {
+                    let regions = m.get("regions").and_then(Value::as_array);
+                    let actual_manifest = json!({
+                        "regions": regions.map(|a| a.len()).unwrap_or(0),
+                        "excludedRegions": m.get("excludedRegions").cloned().unwrap_or_else(|| json!([])),
+                        "bytes": regions
+                            .map(|a| a.iter().filter_map(|r| r.get("bytes").and_then(Value::as_i64)).sum::<i64>())
+                            .unwrap_or(0),
+                        "releaseSha256": doc.get("sha256").cloned().unwrap_or(Value::Null),
+                    });
+                    cmp_value("geodataManifest", manifest_exp, &actual_manifest, &mut diffs);
+                } else {
+                    diffs.push("scripts/geodata-release.json missing manifest key".to_string());
+                }
+            }
+            Err(e) => diffs.push(e),
+        }
+    }
+
+    let actual = json!({
+        "theorems": theorems,
+        "count": theorems.len(),
+        "rules": core_rules,
+        "verifiedFunctions": verified_fns,
+    });
+    cmp_value("out", expected, &actual, &mut diffs);
+    finish(diffs)
 }
 
 // ---------------------------------------------------------------------------
@@ -3486,8 +3850,71 @@ fn spawn_territory_point(vector: &Value) -> Outcome {
 // spawn.grand_boss_respawn
 // ---------------------------------------------------------------------------
 
+fn verify_raid_boss_state_sqlite_roundtrip() -> Result<Vec<String>, String> {
+    use l2_server::persistence::WorldStore;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TempDbCleanup(std::path::PathBuf);
+    impl Drop for TempDbCleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+            for suffix in ["-wal", "-shm"] {
+                let mut side = self.0.as_os_str().to_os_string();
+                side.push(suffix);
+                let _ = std::fs::remove_file(std::path::PathBuf::from(side));
+            }
+        }
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let db_path = std::env::temp_dir().join(format!(
+        "l2_conf_raid_boss_state_{}_{}.sqlite",
+        std::process::id(),
+        nanos
+    ));
+    let _guard = TempDbCleanup(db_path.clone());
+    let deadline_ms = 1_800_000_000_000i64;
+    {
+        let (store, _) = WorldStore::open(&db_path).map_err(|e| format!("open: {e}"))?;
+        store
+            .save_raid_boss_respawn(12001, deadline_ms, 1_700_000_000)
+            .map_err(|e| format!("save_raid_boss_respawn: {e}"))?;
+    }
+    {
+        let (reopened, _) = WorldStore::open(&db_path).map_err(|e| format!("reopen: {e}"))?;
+        let rows = reopened
+            .load_raid_boss_respawns()
+            .map_err(|e| format!("load_raid_boss_respawns: {e}"))?;
+        if rows != vec![(12001, deadline_ms)] {
+            return Err(format!("raid_boss_state mismatch after reopen: {rows:?}"));
+        }
+        reopened
+            .delete_raid_boss_respawn(12001)
+            .map_err(|e| format!("delete_raid_boss_respawn: {e}"))?;
+    }
+    let (after_del, _) = WorldStore::open(&db_path).map_err(|e| format!("reopen after delete: {e}"))?;
+    let rows_after = after_del
+        .load_raid_boss_respawns()
+        .map_err(|e| format!("load after delete: {e}"))?;
+    if !rows_after.is_empty() {
+        return Err(format!("raid_boss_state not empty after delete: {rows_after:?}"));
+    }
+    Ok(vec![
+        "boss_id".to_string(),
+        "respawn_at_ms".to_string(),
+        "updated_at".to_string(),
+    ])
+}
+
 fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
-    use l2_world_data::spawn::{compute_grand_boss_respawn_delay_ms, grand_boss_respawn_hours};
+    use l2_world_data::spawn::{
+        compute_grand_boss_respawn_delay_ms, grand_boss_respawn_hours, ANTHARAS_SELF_ID,
+        BAIUM_SELF_ID, CORE_SELF_ID, ORFEN_SELF_ID, QUEEN_ANT_SELF_ID, VALAKAS_SELF_ID,
+        ZAKEN_SELF_ID,
+    };
     let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
@@ -3498,10 +3925,55 @@ fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
         return Outcome::Unsupported("spawn.grand_boss_respawn: empty expected".to_string());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
-                .into(),
-        );
+        if expected.get("fields").is_some() {
+            let fields = match verify_raid_boss_state_sqlite_roundtrip() {
+                Ok(cols) => cols,
+                Err(err) => {
+                    return Outcome::Fail(format!(
+                        "spawn.grand_boss_respawn: raid_boss_state SQLite roundtrip failed: {err}"
+                    ));
+                }
+            };
+            return finish_actual(
+                expected,
+                &json!({
+                    "fields": fields,
+                    "persistsAcrossReopen": true,
+                    "deletesOnRespawn": true,
+                }),
+            );
+        }
+        let doc = match grand_bosses_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("spawn.grand_boss_respawn: {err}")),
+        };
+        let mut all_hours = serde_json::Map::new();
+        for boss_id in [
+            QUEEN_ANT_SELF_ID,
+            CORE_SELF_ID,
+            ORFEN_SELF_ID,
+            ANTHARAS_SELF_ID,
+            BAIUM_SELF_ID,
+            ZAKEN_SELF_ID,
+            VALAKAS_SELF_ID,
+        ] {
+            if let Some((base, bias)) = grand_boss_respawn_hours(boss_id) {
+                all_hours.insert(boss_id.to_string(), json!([base, bias]));
+            }
+        }
+        if grand_boss_respawn_hours(12002).is_some() {
+            return Outcome::Fail("non-Grand-Boss 12002 returned Some respawn hours".to_string());
+        }
+        let actual = json!({
+            "respawnHours": doc.get("respawnHours").cloned().unwrap_or(Value::Null),
+            "allGrandBossRespawnHours": Value::Object(all_hours),
+            "minions": doc.get("minions").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+            "ambientSpawns": doc.get("ambientSpawns").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+            "locations": doc.get("locations").and_then(Value::as_object).map(|m| m.len()).unwrap_or(0),
+            "orfenLair": doc.get("orfenLair").is_some_and(Value::is_object),
+            "orfenZonePoints": doc.get("orfenZone").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+        });
+        return finish_actual(expected, &actual);
     }
     let (Some(npc_id_u64), Some(roll)) = (u(inputs, "npcId"), f(inputs, "roll")) else {
         return Outcome::Unsupported("spawn.grand_boss_respawn: missing npcId/roll".into());
@@ -3528,8 +4000,22 @@ fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
 // spawn.managed_spawns
 // ---------------------------------------------------------------------------
 
+fn read_json_array_len_and_unique_minion_ids(rel: &str) -> Result<(usize, usize), String> {
+    let path = d4_repo_root().join(rel);
+    let raw = std::fs::read_to_string(&path).map_err(|e| format!("read {rel}: {e}"))?;
+    let val: Value = serde_json::from_str(&raw).map_err(|e| format!("parse {rel}: {e}"))?;
+    let arr = val
+        .as_array()
+        .ok_or_else(|| format!("{rel}: expected JSON array"))?;
+    let unique: std::collections::BTreeSet<u64> = arr
+        .iter()
+        .filter_map(|row| row.get("minionId").and_then(Value::as_u64))
+        .collect();
+    Ok((arr.len(), unique.len()))
+}
+
 fn spawn_managed_spawns(vector: &Value) -> Outcome {
-    use l2_world_data::spawn::is_seal_managed_spawn;
+    use l2_world_data::spawn::{is_seal_managed_spawn, SEAL_MANAGED_SPAWN_IDS};
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
@@ -3537,10 +4023,68 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
-                .into(),
-        );
+        let doc = match grand_bosses_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let world_data = match loaded_world_data() {
+            Ok(wd) => wd,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let (gl_tpl_len, _) = match read_json_array_len_and_unique_minion_ids(
+            "data/Npcs/c4_group_leader_minions.json",
+        ) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let (rm_tpl_len, _) = match read_json_array_len_and_unique_minion_ids(
+            "data/Npcs/c4_raid_boss_minions.json",
+        ) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let (gl_rows, gl_unique_minions) = match read_json_array_len_and_unique_minion_ids(
+            "data/Npcs/Minions/c4_group_leaders.json",
+        ) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let (rm_rows, _) = match read_json_array_len_and_unique_minion_ids(
+            "data/Npcs/Minions/c4_raid_bosses.json",
+        ) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let all_seal_ok = SEAL_MANAGED_SPAWN_IDS.iter().all(|&id| is_seal_managed_spawn(id))
+            && !is_seal_managed_spawn(12001);
+        let all_seal_loaded = SEAL_MANAGED_SPAWN_IDS
+            .iter()
+            .all(|&id| world_data.npc_templates.contains_key(&id));
+        let file_backed_seal: Vec<u32> = SEAL_MANAGED_SPAWN_IDS
+            .iter()
+            .copied()
+            .filter(|&id| matches!(id, 10283 | 10286 | 8092 | 8126))
+            .collect();
+        let synth_seal: Vec<u32> = SEAL_MANAGED_SPAWN_IDS
+            .iter()
+            .copied()
+            .filter(|&id| matches!(id, 8093 | 8094 | 8113))
+            .collect();
+        let actual = json!({
+            "grandBossMinions": doc.get("minions").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+            "ambientSpawns": doc.get("ambientSpawns").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+            "groupLeaderMinionTemplates": gl_tpl_len,
+            "groupLeaderSpawnRows": gl_rows,
+            "groupLeaderUniqueMinionIds": gl_unique_minions,
+            "raidBossMinionTemplates": rm_tpl_len,
+            "raidBossSpawnRows": rm_rows,
+            "sealManagedSpawnIds": file_backed_seal,
+            "synthesizedSealManagedSpawnIds": synth_seal,
+            "allSealManagedSpawnIds": SEAL_MANAGED_SPAWN_IDS,
+            "allSealManagedTemplatesLoaded": all_seal_loaded,
+            "skipsSealManagedInStaticSpawn": all_seal_ok,
+        });
+        return finish_actual(expected, &actual);
     }
     if expected.get("sealManaged").is_some() {
         let Some(self_id_u64) = u(inputs, "selfId") else {
@@ -3910,8 +4454,47 @@ fn npc_ai_combat_loop(vector: &Value) -> Outcome {
         return Outcome::Unsupported("npc.ai.combat_loop: empty expected".to_string());
     }
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "npc.ai.combat_loop: prose timing/pathing audit vector".to_string(),
+        use l2_hot_world_core::npc_ai::{
+            NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_CHASE_MAX_Z_DIFF,
+            NPC_COMBAT_START_DELAY_MS,
+        };
+        let invalid_ends = decide_npc_combat_action(&NpcCombatLoopInput {
+            target_valid: false,
+            ..Default::default()
+        })
+        .0 == "end_fight";
+        let dead_ends = decide_npc_combat_action(&NpcCombatLoopInput {
+            target_valid: true,
+            target_dead: true,
+            ..Default::default()
+        })
+        .0 == "end_fight";
+        let fake_dead_ends = decide_npc_combat_action(&NpcCombatLoopInput {
+            target_valid: true,
+            target_fake_dead: true,
+            ..Default::default()
+        })
+        .0 == "end_fight";
+        let in_range_attacks = decide_npc_combat_action(&NpcCombatLoopInput {
+            target_valid: true,
+            sees: Some(true),
+            in_range: Some(true),
+            ..Default::default()
+        })
+        .0 == "attack_or_skill";
+        return finish_actual(
+            expected,
+            &json!({
+                "combatStartDelayMs": NPC_COMBAT_START_DELAY_MS,
+                "nativeTickHz": l2_hot_world_core::BASE_HZ,
+                "chaseGiveUpRange": NPC_CHASE_GIVEUP_RANGE as i64,
+                "chaseMaxZDiff": NPC_CHASE_MAX_Z_DIFF as i64,
+                "attackTimeoutMs": NPC_ATTACK_TIMEOUT_MS,
+                "invalidTargetEndsFight": invalid_ends,
+                "deadTargetEndsFight": dead_ends,
+                "fakeDeadTargetEndsFight": fake_dead_ends,
+                "inRangeAttacks": in_range_attacks,
+            }),
         );
     }
     let is_action_vector = inputs.get("hatedCount").is_some()
@@ -4210,32 +4793,146 @@ mod barrier_zone_audit_tests {
     use super::*;
 
     #[test]
-    fn barrier_and_zone_audit_vectors_report_honest_unsupported() {
-        for (rule, vec_json, needle) in [
-            (
-                "geodata.barrier_siege",
-                json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
-                "managedGroups",
-            ),
-            (
-                "zone.siege_battlefield",
-                json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
-                "battlefieldFields",
-            ),
-            (
-                "prototype.geodata_model",
-                json!({ "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" }, "expected": { "count": 9 } }),
-                "expected.theorems",
-            ),
-        ] {
-            let f = adapter(rule).expect("adapter registered");
-            match f(&vec_json) {
-                Outcome::Unsupported(msg) => {
-                    assert!(msg.contains(needle), "{rule} missing {needle:?} in {msg:?}");
-                }
-                other => panic!("{rule} must return Unsupported, got {other:?}"),
+    fn barrier_and_zone_audit_vectors_execute_with_pos_and_neg_controls() {
+        let siege = adapter("geodata.barrier_siege").expect("geodata.barrier_siege registered");
+        let siege_ok = json!({
+            "inputs": { "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" },
+            "expected": {
+                "castles": 7,
+                "castleIds": [1, 2, 3, 4, 5, 6, 7],
+                "doorCounts": [9, 9, 9, 9, 20, 9, 15],
+                "defaultClosedMasks": [511, 511, 511, 511, 65535, 511, 13311],
+                "allCastlesHaveResidenceServices": true,
+                "allSevenHaveHeraldAndArtifact": true,
+                "castleDefsWithDoormen": 6,
+                "gludioDoorBlocksWhenClosed": true,
+                "gludioDoorPassesWhenOpen": true
             }
+        });
+        assert_eq!(siege(&siege_ok), Outcome::Pass);
+        let siege_bad = json!({
+            "inputs": { "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" },
+            "expected": { "castles": 7, "gludioDoorBlocksWhenClosed": false }
+        });
+        assert!(matches!(siege(&siege_bad), Outcome::Fail(_)));
+
+        let zone = adapter("zone.siege_battlefield").expect("zone.siege_battlefield registered");
+        let zone_ok = json!({
+            "inputs": { "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" },
+            "expected": {
+                "castles": 7,
+                "castleIds": [1, 2, 3, 4, 5, 6, 7],
+                "allHaveBattlefieldZone": true,
+                "allHaveCastleGroundsZone": true,
+                "allDefenderRestartsInBattlefield": true,
+                "allDefenderRestartsInCastleGrounds": true,
+                "farOutsideExcludedForAllCastles": true,
+                "sideOwnerIsDefender": true,
+                "sideAttackerRegIsAttacker": true,
+                "sideFormerOwnerIsAttacker": true,
+                "sideDefenderRegIdleIsDefender": true,
+                "sideDefenderRegBattleOtherOwnerIsAttacker": true
+            }
+        });
+        assert_eq!(zone(&zone_ok), Outcome::Pass);
+        let zone_bad = json!({
+            "inputs": { "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs" },
+            "expected": { "castles": 7, "farOutsideExcludedForAllCastles": false }
+        });
+        assert!(matches!(zone(&zone_bad), Outcome::Fail(_)));
+
+        let proto = adapter("prototype.geodata_model").expect("prototype.geodata_model registered");
+        let proto_ok = json!({
+            "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
+            "expected": {
+                "count": 9,
+                "rules": [
+                    "geodata.cell_decode",
+                    "geodata.cell_step_rule",
+                    "geodata.region_cell_index",
+                    "geodata.los",
+                    "geodata.astar_heuristic"
+                ],
+                "verifiedFunctions": [
+                    "decode_cell_z",
+                    "decode_cell_nswe",
+                    "cell_step_allowed",
+                    "block_index_in_region",
+                    "cell_in_block",
+                    "vertical_heuristic_units",
+                    "see_over_clear"
+                ]
+            },
+            "unproven": ["block-type dispatch/nearest-layer fallback"]
+        });
+        assert_eq!(proto(&proto_ok), Outcome::Pass);
+        let proto_empty = json!({
+            "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
+            "expected": {}
+        });
+        assert!(matches!(proto(&proto_empty), Outcome::Unsupported(_)));
+        for bad_expected in [
+            json!({ "count": 99 }),
+            json!({ "theorems": ["nonexistent_theorem"] }),
+            json!({ "rules": ["geodata.cell_decode"] }),
+            json!({ "verifiedFunctions": ["decode_cell_z"] }),
+            json!({ "unproven": ["should-not-echo"] }),
+        ] {
+            let proto_bad = json!({
+                "inputs": { "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean" },
+                "expected": bad_expected
+            });
+            assert!(matches!(proto(&proto_bad), Outcome::Fail(_)), "expected Fail for {bad_expected}");
         }
+
+        let ai = adapter("npc.ai.combat_loop").expect("npc.ai.combat_loop registered");
+        let ai_ok = json!({
+            "inputs": { "source": "l2-hot-world-core/npc_ai.rs + l2-hot-world-core/multi_rate.rs" },
+            "expected": { "combatStartDelayMs": 1000, "nativeTickHz": 32, "chaseGiveUpRange": 4000, "chaseMaxZDiff": 500, "attackTimeoutMs": 120000, "invalidTargetEndsFight": true }
+        });
+        assert_eq!(ai(&ai_ok), Outcome::Pass);
+        let ai_bad = json!({
+            "inputs": { "source": "l2-hot-world-core/npc_ai.rs + l2-hot-world-core/multi_rate.rs" },
+            "expected": { "nativeTickHz": 60 }
+        });
+        assert!(matches!(ai(&ai_bad), Outcome::Fail(_)));
+
+        let gb = adapter("spawn.grand_boss_respawn").expect("spawn.grand_boss_respawn registered");
+        let gb_schema_ok = json!({
+            "inputs": { "source": "l2-server/persistence.rs raid_boss_state" },
+            "expected": { "fields": ["boss_id", "respawn_at_ms", "updated_at"], "persistsAcrossReopen": true, "deletesOnRespawn": true }
+        });
+        assert_eq!(gb(&gb_schema_ok), Outcome::Pass);
+        let gb_schema_bad = json!({
+            "inputs": { "source": "l2-server/persistence.rs raid_boss_state" },
+            "expected": { "fields": ["npcId", "respawnTime"], "persistsAcrossReopen": true }
+        });
+        assert!(matches!(gb(&gb_schema_bad), Outcome::Fail(_)));
+
+        let ms = adapter("spawn.managed_spawns").expect("spawn.managed_spawns registered");
+        let ms_ok = json!({
+            "inputs": { "source": "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Minions/*.json + l2-world-data/spawn.rs" },
+            "expected": {
+                "grandBossMinions": 9,
+                "ambientSpawns": 27,
+                "groupLeaderMinionTemplates": 76,
+                "groupLeaderSpawnRows": 118,
+                "groupLeaderUniqueMinionIds": 115,
+                "raidBossMinionTemplates": 284,
+                "raidBossSpawnRows": 284,
+                "sealManagedSpawnIds": [10283, 10286, 8092, 8126],
+                "synthesizedSealManagedSpawnIds": [8093, 8094, 8113],
+                "allSealManagedSpawnIds": [10283, 10286, 8092, 8093, 8094, 8113, 8126],
+                "allSealManagedTemplatesLoaded": true,
+                "skipsSealManagedInStaticSpawn": true
+            }
+        });
+        assert_eq!(ms(&ms_ok), Outcome::Pass);
+        let ms_bad = json!({
+            "inputs": { "source": "data/RaidBoss/c4_grand_bosses.json + data/Npcs/Minions/*.json + l2-world-data/spawn.rs" },
+            "expected": { "groupLeaderUniqueMinionIds": 76 }
+        });
+        assert!(matches!(ms(&ms_bad), Outcome::Fail(_)));
 
         // Positive control: non-source GoE barrier vector executes and passes.
         let goe_runtime = json!({

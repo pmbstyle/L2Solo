@@ -966,10 +966,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 8,
+      "pass": 9,
       "ruleId": "geodata.barrier_siege",
-      "supported": 8,
-      "unsupported": 1,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
@@ -1186,10 +1186,10 @@
       "executed": 6,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 6,
       "ruleId": "karma.access_restrictions",
-      "supported": 5,
-      "unsupported": 1,
+      "supported": 6,
+      "unsupported": 0,
       "vectors": 6
     },
     {
@@ -1216,10 +1216,10 @@
       "executed": 21,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 20,
+      "pass": 21,
       "ruleId": "karma.pk_state",
-      "supported": 20,
-      "unsupported": 1,
+      "supported": 21,
+      "unsupported": 0,
       "vectors": 21
     },
     {
@@ -1376,10 +1376,10 @@
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 21,
+      "pass": 22,
       "ruleId": "npc.ai.combat_loop",
-      "supported": 21,
-      "unsupported": 1,
+      "supported": 22,
+      "unsupported": 0,
       "vectors": 22
     },
     {
@@ -1726,20 +1726,20 @@
       "executed": 1,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "prototype.geodata_model",
-      "supported": 0,
-      "unsupported": 1,
+      "supported": 1,
+      "unsupported": 0,
       "vectors": 1
     },
     {
       "executed": 1,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 1,
       "ruleId": "pvp.config_defaults",
-      "supported": 0,
-      "unsupported": 1,
+      "supported": 1,
+      "unsupported": 0,
       "vectors": 1
     },
     {
@@ -2826,20 +2826,20 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 13,
       "ruleId": "spawn.grand_boss_respawn",
-      "supported": 11,
-      "unsupported": 2,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
       "executed": 11,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 11,
       "ruleId": "spawn.managed_spawns",
-      "supported": 10,
-      "unsupported": 1,
+      "supported": 11,
+      "unsupported": 0,
       "vectors": 11
     },
     {
@@ -3136,10 +3136,10 @@
       "executed": 20,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 20,
       "ruleId": "zone.siege_battlefield",
-      "supported": 19,
-      "unsupported": 1,
+      "supported": 20,
+      "unsupported": 0,
       "vectors": 20
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7371,
     "fail": 0,
-    "pass": 7329,
+    "pass": 7339,
     "rules": 316,
     "rulesWithAdapter": 311,
-    "rulesWithAdapterExecution": 308,
-    "supported": 7329,
-    "unsupported": 42,
+    "rulesWithAdapterExecution": 310,
+    "supported": 7339,
+    "unsupported": 32,
     "vectors": 7446
   },
   "unsupported": [
@@ -3188,12 +3188,6 @@
       "message": "alliance.management: stale pre-cutover gap-audit expects implemented=false (handlers=0, opcodes=0, schemaTables=0), whereas l2-server clan.rs now implements alliance handlers, 8 alliance opcodes, and SQLite table alliances",
       "ruleId": "alliance.management",
       "vectorId": "gap-audit"
-    },
-    {
-      "file": "d4-prototype-boundary.json",
-      "message": "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)",
-      "ruleId": "prototype.geodata_model",
-      "vectorId": "geodata-proof-inventory"
     },
     {
       "file": "damage-modifiers.json",
@@ -3218,30 +3212,6 @@
       "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
       "ruleId": "effect.expiry_persistence",
       "vectorId": "restore-before-userinfo-order"
-    },
-    {
-      "file": "geodata-barriers.json",
-      "message": "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)",
-      "ruleId": "geodata.barrier_siege",
-      "vectorId": "castle-catalog-audit"
-    },
-    {
-      "file": "karma-pk.json",
-      "message": "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)",
-      "ruleId": "karma.pk_state",
-      "vectorId": "persistence-audit"
-    },
-    {
-      "file": "karma-pk.json",
-      "message": "karma.access_restrictions: AltSettings.properties config audit diverges from L2Solo closesTowns policy (shop/warehouse refused outside Floran)",
-      "ruleId": "karma.access_restrictions",
-      "vectorId": "alt-karma-defaults"
-    },
-    {
-      "file": "npc-ai.json",
-      "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
-      "ruleId": "npc.ai.combat_loop",
-      "vectorId": "loop-timing-constants"
     },
     {
       "file": "npc-content-audit.json",
@@ -3358,12 +3328,6 @@
       "vectorId": "noblesse-items-and-runtime-census"
     },
     {
-      "file": "pvp-flags.json",
-      "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, pvpProperties.PvPVsPvPTime, nativeVsReference.partyRewardRadius.native, requestTimeoutSeconds, altSettings.AltKarmaPlayerCanUseGK, altSettings.AltKarmaPlayerCanBeKilledInPeaceZone]; nativeVsReference.flagMs.native=15000 superseded by C4 PvPVsPvPTime=20000, but reference/runtime config fields are unverified or divergent (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime, altSettings.AltKarmaPlayerCanShop/Teleport/Trade/UseWareHouse/AltPartyRange*/AltChannelActivationCount, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, nativeVsReference reference values/notes)",
-      "ruleId": "pvp.config_defaults",
-      "vectorId": "lisvus-and-native-config-audit"
-    },
-    {
       "file": "pvp-kill-tally.json",
       "message": "flag-duration vector also pins Lisvus PvP-vs-normal timer (40000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches C4 PvP-vs-PvP 20000 ms (deliberate divergence from pre-cutover vector flagMs=15000)",
       "ruleId": "pvp.kill_tally",
@@ -3404,30 +3368,6 @@
       "message": "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])",
       "ruleId": "summon.servitor_lifecycle",
       "vectorId": "summon-action-map"
-    },
-    {
-      "file": "spawn-respawn.json",
-      "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)",
-      "ruleId": "spawn.grand_boss_respawn",
-      "vectorId": "grand-boss-respawn-audit"
-    },
-    {
-      "file": "spawn-respawn.json",
-      "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)",
-      "ruleId": "spawn.grand_boss_respawn",
-      "vectorId": "raid-boss-state-schema"
-    },
-    {
-      "file": "spawn-respawn.json",
-      "message": "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)",
-      "ruleId": "spawn.managed_spawns",
-      "vectorId": "special-groups-audit"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "zone.siege_battlefield: castle catalog audit vector contains prose battlefieldFields/sideRules/dataAuthority fields (live siege_side and zero-alloc zone_contains are wired via l2_siege_core::rules)",
-      "ruleId": "zone.siege_battlefield",
-      "vectorId": "castle-catalog-audit"
     }
   ],
   "vectorsDir": "verification/c4/oracle-vectors"

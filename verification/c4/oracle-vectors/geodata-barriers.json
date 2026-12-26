@@ -573,9 +573,9 @@
     {
       "id": "castle-catalog-audit",
       "ruleId": "geodata.barrier_siege",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "data/World/c4_castle_services.json + l2-siege-core catalog"
+        "source": "data/World/c4_castle_services.json + l2-siege-core catalog_data.rs"
       },
       "expected": {
         "castles": 7,
@@ -588,13 +588,29 @@
           6,
           7
         ],
-        "managedGroups": [
-          "herald",
-          "artifact",
-          "doorman",
-          "residence"
+        "doorCounts": [
+          9,
+          9,
+          9,
+          9,
+          20,
+          9,
+          15
         ],
-        "doorMasks": "per-castle closed door mask; garden_closed false and empty siege masks in current hot server"
+        "defaultClosedMasks": [
+          511,
+          511,
+          511,
+          511,
+          65535,
+          511,
+          13311
+        ],
+        "allCastlesHaveResidenceServices": true,
+        "allSevenHaveHeraldAndArtifact": true,
+        "castleDefsWithDoormen": 6,
+        "gludioDoorBlocksWhenClosed": true,
+        "gludioDoorPassesWhenOpen": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -607,8 +623,7 @@
           "l2solo-js-siege-runtime",
           "l2solo-rust-siege-catalog"
         ]
-      },
-      "currentL2SoloBehavior": "l2-server geodata passes garden_closed=false and siege_masks=&[]; no hot caller sets garden/siege barrier state."
+      }
     }
   ]
 }

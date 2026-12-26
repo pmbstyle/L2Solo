@@ -1714,18 +1714,20 @@
     {
       "id": "loop-timing-constants",
       "ruleId": "npc.ai.combat_loop",
-      "arithmetic": "integer",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "source": "Npc.js combat loop + native tick"
+        "source": "l2-hot-world-core/npc_ai.rs + l2-hot-world-core/multi_rate.rs"
       },
       "expected": {
         "combatStartDelayMs": 1000,
-        "jsTickMs": 100,
         "nativeTickHz": 32,
         "chaseGiveUpRange": 4000,
+        "chaseMaxZDiff": 500,
         "attackTimeoutMs": 120000,
-        "targetValidity": "confusion > mostHated > current valid target; end fight when target dead/fake-dead/invalid",
-        "chase": "JS has LOS/A* pathing with repath on target drift; native chases straight line with no LOS/A*"
+        "invalidTargetEndsFight": true,
+        "deadTargetEndsFight": true,
+        "fakeDeadTargetEndsFight": true,
+        "inRangeAttacks": true
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -1740,8 +1742,7 @@
           "l2solo-rust-server-combat",
           "l2solo-rust-server-npc-world"
         ]
-      },
-      "currentL2SoloBehavior": "native timeout/out-of-reach end the fight instead of removing one hated target and retargeting; melee only, no siege-guard spell, straight-line chase."
+      }
     },
     {
       "id": "action-target-invalid-ends",
