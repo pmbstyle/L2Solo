@@ -634,6 +634,7 @@ pub enum GameRequest {
     RecipeShopMessageSet { title: String },
     RecipeShopListSet { pairs_flat: Option<Vec<i32>> },
     RecipeShopManageQuit,
+    RecipeShopManageCancel,
     RecipeShopMakeInfo { crafter_id: i32, recipe_id: i32 },
     RecipeShopMakeItem { crafter_id: i32, recipe_id: i32, unknown: i32 },
     RecipeShopManagePrev,
@@ -760,6 +761,7 @@ impl GameRequest {
             Self::RecipeShopMessageSet { .. } => "RecipeShopMessageSet",
             Self::RecipeShopListSet { .. } => "RecipeShopListSet",
             Self::RecipeShopManageQuit => "RecipeShopManageQuit",
+            Self::RecipeShopManageCancel => "RecipeShopManageCancel",
             Self::RecipeShopMakeInfo { .. } => "RecipeShopMakeInfo",
             Self::RecipeShopMakeItem { .. } => "RecipeShopMakeItem",
             Self::RecipeShopManagePrev => "RecipeShopManagePrev",
@@ -1131,6 +1133,7 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
             pairs_flat: decode_recipe_shop_list_set(buf),
         }),
         0xb3 => Ok(GameRequest::RecipeShopManageQuit),
+        0xb4 => Ok(GameRequest::RecipeShopManageCancel),
         0xb5 => Ok(GameRequest::RecipeShopMakeInfo {
             crafter_id: r.read_d()?,
             recipe_id: r.read_d()?,
@@ -1596,7 +1599,7 @@ mod tests {
         );
 
         for op in [
-            0x4a, 0x4b, 0x57, 0x73, 0x76, 0x80, 0x81, 0x90, 0x93, 0x9d, 0xb0, 0xb3, 0xb7, 0xba, 0xcd,
+            0x4a, 0x4b, 0x57, 0x73, 0x76, 0x80, 0x81, 0x90, 0x93, 0x9d, 0xb0, 0xb3, 0xb4, 0xb7, 0xba, 0xcd,
         ] {
             assert!(
                 decode_game_request(&[op]).is_ok(),

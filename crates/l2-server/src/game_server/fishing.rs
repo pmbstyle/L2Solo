@@ -514,12 +514,63 @@ fn handle_cast_fishing(
         }
     };
 
+    let Some(lure_raw) = lure_id else {
+        send_fishing_msg(state, conn_id, "You need to equip a lure before you can fish.", outbound);
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    };
+    let Ok(lure_u32) = u32::try_from(lure_raw) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    };
+    let remaining_lure = match store.lock() {
+        Ok(mut st) => match st.exchange_items(char_id, &[(lure_u32, 1)], &[]) {
+            Ok(_) => st
+                .character_by_id(char_id)
+                .map(|ch| {
+                    ch.items
+                        .iter()
+                        .filter(|it| it.self_id == lure_u32 && it.amount > 0)
+                        .map(|it| it.amount)
+                        .fold(0i64, i64::saturating_add)
+                })
+                .unwrap_or(0),
+            Err(_) => {
+                drop(st);
+                if let Some(session) = state.sessions.get_mut(&conn_id)
+                    && session.equipped_lure_item_id == Some(lure_raw)
+                {
+                    session.equipped_lure_item_id = None;
+                }
+                send_fishing_msg(
+                    state,
+                    conn_id,
+                    "You need to equip a lure before you can fish.",
+                    outbound,
+                );
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return true;
+            }
+        },
+        Err(_) => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return true;
+        }
+    };
+
     let _ = state.hot_world.stop_movement(player_id);
     let rng = state.npc_world.rng.next_f64();
     let fight = FishingFightState::new_waiting(fish_lvl, shot_charged, rng);
     let wait_sec = fight.wait_remaining_sec;
-    let is_beginner_lure = is_beginner_lure_item(lure_id);
+    let is_beginner_lure = is_beginner_lure_item(Some(lure_raw));
     if let Some(session) = state.sessions.get_mut(&conn_id) {
+        if remaining_lure <= 0 && session.equipped_lure_item_id == Some(lure_raw) {
+            session.equipped_lure_item_id = None;
+        }
         session.fishing_shot_charged = false;
         session.fishing = Some(ActiveFishingSession {
             fight,
@@ -528,6 +579,9 @@ fn handle_cast_fishing(
             next_tick_ms: now_ms.saturating_add(FISHING_TICK_MS),
         });
     }
+    super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, false, false, true, outbound,
+    );
     let start_pkt = encode_ex_fishing_start(player_id as i32, 0, x, y, z, false);
     broadcast_to_player_and_viewers(state, conn_id, &start_pkt, outbound);
     send_fishing_msg(
@@ -550,7 +604,7 @@ fn handle_fight_action(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let Some((player_id, char_id, head, is_alive, is_busy, rod_id, lure_id, has_active)) = state
+    let Some((player_id, char_id, head, is_alive, is_busy, rod_id, active_lure_id)) = state
         .sessions
         .get(&conn_id)
         .filter(|s| s.phase == ConnPhase::InWorld)
@@ -562,6 +616,11 @@ fn handle_fight_action(
                 .get_entity(pid)
                 .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
             let busy = session_is_busy(s, actor, now_ms);
+            // The lure was consumed when casting; active fights stay valid even on the last lure.
+            let active_lure = s
+                .fishing
+                .as_ref()
+                .map(|f| if f.is_beginner_lure { 7807 } else { 6519 });
             Some((
                 pid,
                 actor.char_id,
@@ -569,21 +628,19 @@ fn handle_fight_action(
                 alive,
                 busy,
                 equipped_fishing_rod(actor).map(|(id, _)| id),
-                equipped_lure(s),
-                s.fishing.is_some(),
+                active_lure,
             ))
         })
     else {
         return true;
     };
 
-    if !has_active {
+    let Some(lure_id) = active_lure_id.map(Some) else {
         send_fishing_msg(state, conn_id, "You are not currently fishing.", outbound);
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return true;
-    }
-    let lure_id = owned_lure_id(store, state, conn_id, char_id, lure_id);
+    };
     let (x, y, z) = state
         .hot_world
         .get_entity(player_id)
@@ -1513,8 +1570,9 @@ mod tests {
         assert_eq!(item_sum(&runtime, char_id, 6537), 1, "mismatched shot must be retained");
         assert_eq!(item_sum(&runtime, char_id, 6536), 2, "one matching shot consumed");
 
-        // 4. Cast absorbs charged shot; lure toggle is blocked while fishing;
+        // 4. Cast consumes 1 lure & absorbs charged shot; lure toggle is blocked while fishing;
         //    mid-fight shot must NOT also set session.fishing_shot_charged (no 2x dupe!).
+        assert_eq!(item_sum(&runtime, char_id, 6519), 1);
         {
             let mut state = runtime.state.lock().unwrap();
             handle_fishing_skill(
@@ -1527,6 +1585,10 @@ mod tests {
             );
             assert!(state.sessions[&conn_id].fishing.as_ref().unwrap().fight.shot_charged);
             assert!(!state.sessions[&conn_id].fishing_shot_charged);
+            assert_eq!(
+                state.sessions[&conn_id].equipped_lure_item_id, None,
+                "consuming the last lure on cast clears equipped_lure_item_id"
+            );
 
             // Lure toggle blocked during active cast.
             assert!(!try_use_fishing_item(
@@ -1538,7 +1600,7 @@ mod tests {
                 6519,
                 &mut out,
             ));
-            assert_eq!(state.sessions[&conn_id].equipped_lure_item_id, Some(6519));
+            assert_eq!(state.sessions[&conn_id].equipped_lure_item_id, None);
 
             // Consume the active fight shot, then charge a new one mid-fight.
             let active = state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap();
@@ -1589,9 +1651,28 @@ mod tests {
             assert!(runtime.world_data.extractable_by_item_id(caught[0].self_id).is_some());
         }
 
+        assert_eq!(item_sum(&runtime, char_id, 6519), 0, "lure must be consumed on cast");
+
         // 6. Death clears both active fishing and stored shot charge.
         {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 6519,
+                        name: "Green Colored Lure".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
             let mut state = runtime.state.lock().unwrap();
+            state.sessions.get_mut(&conn_id).unwrap().equipped_lure_item_id = Some(6519);
             state.sessions.get_mut(&conn_id).unwrap().fishing_shot_charged = true;
             handle_fishing_skill(
                 &runtime.world_data,
@@ -1710,6 +1791,22 @@ mod tests {
                 ((z.min_z + z.max_z) / 2) as f32,
             );
             let _ = pos;
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 6519,
+                        name: "Green Colored Lure".to_string(),
+                        amount: 4,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
             state.sessions.get_mut(&conn_id).unwrap().equipped_lure_item_id = Some(6519);
             if let Some(a) = state.sessions.get_mut(&conn_id).unwrap().actor.as_mut() {
                 a.paperdoll[7] = PaperdollSlot { id: 900_001, self_id: 6530, enchant: 0 };
@@ -1746,18 +1843,19 @@ mod tests {
             handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
             assert!(state.sessions[&conn_id].fishing.is_some());
 
-            // Ghost lure dropped/removed after equip: mid-fight aborts and subsequent cast rejects & clears toggle.
+            // After consuming the last lure on cast, active fight keeps working,
+            // while a subsequent cast with 0 lures rejects and clears the ghost toggle.
             state.sessions.get_mut(&conn_id).unwrap().known_skills.insert(SKILL_PUMPING, (1, false));
-            {
-                let mut st = runtime.store.lock().unwrap();
-                st.exchange_items(char_id, &[(6519, 1)], &[]).unwrap();
-            }
+            assert_eq!(item_sum(&runtime, char_id, 6519), 0);
+            assert_eq!(state.sessions[&conn_id].equipped_lure_item_id, None);
+            state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap().fight.phase = FishingPhase::Fighting;
+            state.sessions.get_mut(&conn_id).unwrap().fishing.as_mut().unwrap().fight.behavior = FishBehavior::Resting;
             handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_PUMPING, &mut out);
             assert!(
-                state.sessions[&conn_id].fishing.is_none(),
-                "removing lure mid-fight must abort fishing session"
+                state.sessions[&conn_id].fishing.is_some(),
+                "active fight must continue after consuming the final lure on cast"
             );
-            assert_eq!(state.sessions[&conn_id].equipped_lure_item_id, None);
+            cancel_fishing(&mut state, conn_id, "", &mut out);
             state.sessions.get_mut(&conn_id).unwrap().equipped_lure_item_id = Some(6519);
             handle_fishing_skill(&runtime.world_data, &runtime.store, &mut state, conn_id, SKILL_FISHING, &mut out);
             assert!(

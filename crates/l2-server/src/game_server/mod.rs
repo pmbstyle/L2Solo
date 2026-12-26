@@ -1308,6 +1308,9 @@ impl GameRuntime {
             GameRequest::RecipeShopManageQuit => {
                 self.on_recipe_shop_manage_quit(state, conn_id, outbound);
             }
+            GameRequest::RecipeShopManageCancel => {
+                self.on_recipe_shop_manage_cancel(state, conn_id, outbound);
+            }
             GameRequest::RecipeShopMakeInfo {
                 crafter_id,
                 recipe_id,

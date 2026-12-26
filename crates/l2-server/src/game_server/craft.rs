@@ -770,7 +770,11 @@ impl GameRuntime {
                     return None;
                 }
                 let recipe = self.world_data.recipe_by_id(recipe_id)?;
-                if recipe.level > craft_lv {
+                let has_product = recipe.product_count > 0
+                    && u32::try_from(recipe.product_id)
+                        .ok()
+                        .is_some_and(|pid| self.world_data.item_wire.contains_key(&pid));
+                if recipe.level > craft_lv || !has_product {
                     return None;
                 }
                 entries.push(PlayerManufactureEntry { recipe_id, price });
@@ -830,6 +834,49 @@ impl GameRuntime {
             s.manufacture_shop = None;
             Some(actor.char_id)
         }) else {
+            return;
+        };
+
+        set_posture(state, conn_id, false, outbound);
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            true,
+            true,
+            false,
+            outbound,
+        );
+        clear_viewer_windows(state, char_id);
+    }
+
+    /// Handles `RequestRecipeShopManageCancel` (`0xb4`).
+    ///
+    /// Cancels an active manufacture setup window (`PRIVATE_STORE_MANUFACTURE_MANAGE`)
+    /// or clears a buyer's viewed manufacture shop window without closing an already
+    /// open workshop (`PRIVATE_STORE_MANUFACTURE`).
+    pub(super) fn on_recipe_shop_manage_cancel(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let exited_manage = state.sessions.get_mut(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            if let Some(actor) = s.actor.as_mut()
+                && actor.private_store_type == PRIVATE_STORE_MANUFACTURE_MANAGE
+            {
+                actor.private_store_type = PRIVATE_STORE_NONE;
+                s.manufacture_shop = None;
+                return Some(actor.char_id);
+            }
+            s.viewed_manufacture_crafter = None;
+            None
+        });
+        let Some(char_id) = exited_manage else {
             return;
         };
 
@@ -934,6 +981,9 @@ impl GameRuntime {
                 return None;
             }
             let buyer_id = s.actor.as_ref()?.char_id;
+            if buyer_id == crafter_id_i64 || s.fishing.is_some() {
+                return None;
+            }
             let c_conn = *state.char_to_conn.get(&crafter_id_i64)?;
             Some((buyer_id, c_conn))
         }) else {
@@ -952,7 +1002,8 @@ impl GameRuntime {
         let dx = f64::from(bsnap.x) - f64::from(csnap.x);
         let dy = f64::from(bsnap.y) - f64::from(csnap.y);
         let dz = f64::from(bsnap.z) - f64::from(csnap.z);
-        let listed = (csnap.flags & FLAG_ALIVE) != 0
+        let listed = (bsnap.flags & FLAG_ALIVE) != 0
+            && (csnap.flags & FLAG_ALIVE) != 0
             && (dx * dx + dy * dy + dz * dz) <= (MANUFACTURE_CRAFT_RANGE * MANUFACTURE_CRAFT_RANGE)
             && state.sessions.get(&crafter_conn_id).is_some_and(|cs| {
                 cs.phase == ConnPhase::InWorld
@@ -1023,6 +1074,7 @@ impl GameRuntime {
                 let in_combat = (snap.flags & FLAG_COMBAT) != 0;
                 if !alive
                     || in_combat
+                    || s.fishing.is_some()
                     || s.active_trade.is_some()
                     || s.active_enchant_item.is_some()
                     || s.combat.is_active()
@@ -1060,6 +1112,15 @@ impl GameRuntime {
                     return None;
                 }
                 let shop = cs.manufacture_shop.as_ref()?;
+                let craft_lv = craft_level_for(&self.world_data, cs, ca, shop.dwarven);
+                let book = if shop.dwarven {
+                    &cs.dwarven_recipes
+                } else {
+                    &cs.common_recipes
+                };
+                if craft_lv < recipe.level || !book.contains(&recipe_id) {
+                    return None;
+                }
                 let entry = shop.entries.iter().find(|e| e.recipe_id == recipe_id)?;
                 let csnap = state.hot_world.get_entity(crafter_id_i64 as u32)?;
                 let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
@@ -1288,6 +1349,9 @@ impl GameRuntime {
             }
             let buyer_id = s.actor.as_ref()?.char_id;
             let crafter_id = s.viewed_manufacture_crafter?;
+            if buyer_id == crafter_id {
+                return None;
+            }
             let c_conn = *state.char_to_conn.get(&crafter_id)?;
             let cs = state.sessions.get(&c_conn)?;
             if cs
@@ -1298,6 +1362,9 @@ impl GameRuntime {
                 return None;
             }
             let shop = cs.manufacture_shop.clone()?;
+            if shop.entries.is_empty() {
+                return None;
+            }
             let bsnap = state.hot_world.get_entity(buyer_id as u32)?;
             let csnap = state.hot_world.get_entity(crafter_id as u32)?;
             let dx = f64::from(bsnap.x) - f64::from(csnap.x);
@@ -2153,6 +2220,32 @@ mod tests {
         rt.on_use_item(&mut state, 1, rec_item_id as i32, &mut out);
         assert_eq!(state.sessions[&1].dwarven_recipes, vec![1]);
 
+        // Fishing must block opening manufacture manage mode.
+        state.sessions.get_mut(&1).unwrap().fishing = Some(super::fishing::ActiveFishingSession {
+            fight: l2_items_core::fishing::FishingFightState::new_waiting(10, false, 0.5),
+            rod_grade: l2_items_core::fishing::FishingGrade::D,
+            is_beginner_lure: false,
+            next_tick_ms: 1_000,
+        });
+        out.clear();
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(true), &mut out);
+        assert_eq!(unframe_opcodes(&out)[0].1, 0x25, "fishing must block manage list");
+        state.sessions.get_mut(&1).unwrap().fishing = None;
+
+        // Manage cancel (0xb4) exits PRIVATE_STORE_MANUFACTURE_MANAGE without leaving stale state.
+        out.clear();
+        rt.on_recipe_shop_manage_list(&mut state, 1, Some(true), &mut out);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_MANUFACTURE_MANAGE
+        );
+        rt.on_recipe_shop_manage_cancel(&mut state, 1, &mut out);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_NONE
+        );
+        assert!(state.sessions[&1].manufacture_shop.is_none());
+
         // Open manufacture manage list, set title, list recipe 1 for 250 Adena.
         // Also verify explicit common-mode selection (ActionUse 0x33) stays common
         // even when Create Item (172) is known, and dwarven mode (0x25) switches back.
@@ -2202,6 +2295,21 @@ mod tests {
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), 106);
         assert_eq!(ir.read_d().unwrap(), -1);
+
+        // Self-preview guard on 0xb5 must emit ActionFailed (0x25).
+        out.clear();
+        rt.on_recipe_shop_make_info(&mut state, 1, crafter_id as i32, 1, &mut out);
+        assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x25));
+
+        // Buyer 0xb4 cancel clears viewed window without closing the open workshop.
+        rt.on_recipe_shop_manage_cancel(&mut state, 2, &mut out);
+        assert_eq!(state.sessions[&2].viewed_manufacture_crafter, None);
+        assert_eq!(
+            state.sessions[&1].actor.as_ref().unwrap().private_store_type,
+            PRIVATE_STORE_MANUFACTURE
+        );
+        rt.on_interact_with_private_store(&mut state, 2, 1, &mut out);
+        assert_eq!(state.sessions[&2].viewed_manufacture_crafter, Some(crafter_id));
 
         // Positive control: buyer crafts recipe 1 -> fee 250 Adena conserved, 500 arrows added, crafter MP 106 -> 76.
         out.clear();
