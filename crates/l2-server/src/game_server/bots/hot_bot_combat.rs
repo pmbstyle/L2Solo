@@ -47,6 +47,13 @@ const PVE_MAX_RAYCAST_CANDIDATES: usize = 8;
 const PVE_RECHECK_MS: u64 = 500;
 const PVE_POST_KILL_DELAY_MS: u64 = 450;
 const PVE_PATH_THROTTLE_MS: u64 = 600;
+const PVE_PATH_FAILURE_BACKOFF_MS: u64 = 2_000;
+const PVE_FIND_PATH_MAX_NODES: u32 = 1_500;
+const PVE_MAX_PATHS_PER_TICK: usize = 4;
+const PVE_MAX_TARGET_SCANS_PER_TICK: usize = 24;
+const PVE_MOVE_STEP_INTERVAL_MS: u64 = 100;
+const PVE_STRAIGHT_RECHECK_MS: u64 = 250;
+const PVE_ENGAGE_RECHECK_MS: u64 = 250;
 const PVE_STALL_WINDOW_MS: u64 = 2_500;
 const PVE_STALL_MIN_DIST: f64 = 24.0;
 const PVE_BLACKLIST_MS: u64 = 15_000;
@@ -80,9 +87,14 @@ pub(super) struct BotPveState {
     next_action_ms: u64,
     pending_skill: Option<BotPvePendingSkill>,
     route: Vec<(i32, i32, i32)>,
+    route_cursor: usize,
     next_path_ms: u64,
     last_move_target: Option<(i32, i32, i32)>,
     last_move_step_ms: u64,
+    last_straight_check_ms: u64,
+    last_straight_dest: (i32, i32, i32),
+    last_straight_clear: bool,
+    last_engage_check_ms: u64,
     stall_anchor_ms: u64,
     stall_elapsed_ms: u64,
     stall_anchor_xy: (i32, i32),
@@ -90,6 +102,31 @@ pub(super) struct BotPveState {
     last_regen_ms: u64,
     last_regen_broadcast_ms: u64,
     blacklist: Vec<(u32, u64)>,
+}
+
+struct BotPveBudget {
+    paths_remaining: usize,
+    scans_remaining: usize,
+    deferred: bool,
+}
+
+impl BotPveBudget {
+    fn for_tick() -> Self {
+        Self {
+            paths_remaining: PVE_MAX_PATHS_PER_TICK,
+            scans_remaining: PVE_MAX_TARGET_SCANS_PER_TICK,
+            deferred: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn unlimited() -> Self {
+        Self {
+            paths_remaining: usize::MAX,
+            scans_remaining: usize::MAX,
+            deferred: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -125,7 +162,12 @@ impl BotPveState {
         self.target_npc_id = None;
         self.pending_skill = None;
         self.route.clear();
+        self.route_cursor = 0;
         self.last_move_target = None;
+        self.last_straight_check_ms = 0;
+        self.last_straight_dest = (0, 0, 0);
+        self.last_straight_clear = false;
+        self.last_engage_check_ms = 0;
         self.stall_anchor_ms = 0;
         self.stall_elapsed_ms = 0;
     }
@@ -887,12 +929,38 @@ pub(super) fn tick_bot_pve_combat(
         return;
     }
 
-    let bot_ids = state.sim.living.bot_visibility.tracked_bot_ids();
-    for bot_id in bot_ids {
-        tick_single_bot_pve(world_data, store, state, bot_id, epoch_now, wall_now, outbound);
+    let bot_ids = state.sim.living.bot_visibility.take_sorted_tracked_ids_buf();
+    let len = bot_ids.len();
+    let start = if len > 0 {
+        state.sim.living.bot_visibility.pve_cursor % len
+    } else {
+        0
+    };
+    let mut budget = BotPveBudget::for_tick();
+    let mut first_deferred: Option<usize> = None;
+    for offset in 0..len {
+        let idx = (start + offset) % len;
+        let bot_id = bot_ids[idx];
+        budget.deferred = false;
+        tick_single_bot_pve(
+            world_data,
+            store,
+            state,
+            bot_id,
+            epoch_now,
+            wall_now,
+            outbound,
+            &mut budget,
+        );
+        if budget.deferred && first_deferred.is_none() {
+            first_deferred = Some(idx);
+        }
     }
+    state.sim.living.bot_visibility.pve_cursor = first_deferred.unwrap_or(0);
+    state.sim.living.bot_visibility.restore_sorted_tracked_ids_buf(bot_ids);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tick_single_bot_pve(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -901,6 +969,7 @@ fn tick_single_bot_pve(
     epoch_now: u64,
     wall_now: u64,
     outbound: &mut Vec<OutboundCmd>,
+    budget: &mut BotPveBudget,
 ) {
     if state.char_to_conn.contains_key(&bot_id)
         || state.sim.living.bot_visibility.is_retaliating(bot_id)
@@ -1018,6 +1087,10 @@ fn tick_single_bot_pve(
         mut pve_next_path_ms,
         pve_last_move_step_ms,
         mut pve_last_move_target,
+        pve_last_straight_check_ms,
+        pve_last_straight_dest,
+        pve_last_straight_clear,
+        pve_last_engage_check_ms,
     ) = {
         let pve = state
             .sim
@@ -1036,10 +1109,14 @@ fn tick_single_bot_pve(
             pve.stall_anchor_ms,
             pve.stall_elapsed_ms,
             pve.stall_anchor_xy,
-            pve.route.is_empty(),
+            pve.route_cursor >= pve.route.len(),
             pve.next_path_ms,
             pve.last_move_step_ms,
             pve.last_move_target,
+            pve.last_straight_check_ms,
+            pve.last_straight_dest,
+            pve.last_straight_clear,
+            pve.last_engage_check_ms,
         )
     };
 
@@ -1077,6 +1154,11 @@ fn tick_single_bot_pve(
             .is_some_and(|n| !n.dead && n.combat.is_some_and(|c| c.target_id == entity))
     });
     if pve_resting && !attacked_now {
+        if pve_last_regen_ms > 0
+            && epoch_now.saturating_sub(pve_last_regen_ms) < PVE_MOVE_STEP_INTERVAL_MS
+        {
+            return;
+        }
         let dt_sec = if pve_last_regen_ms > 0 {
             ((epoch_now.saturating_sub(pve_last_regen_ms)) as f64 / 1_000.0).clamp(0.0, 1.0)
         } else {
@@ -1166,7 +1248,22 @@ fn tick_single_bot_pve(
     let by = f64::from(bot_snap.y);
     let bz = f64::from(bot_snap.z);
     let mut pivot_target: Option<u32> = None;
+    let reuse_engage_check = companion_anchor.is_none()
+        && epoch_now < pve_next_action_ms
+        && pve_last_engage_check_ms > 0
+        && epoch_now.saturating_sub(pve_last_engage_check_ms) < PVE_ENGAGE_RECHECK_MS;
     let current_target_ok = pve_target_npc_id.filter(|&tid| {
+        if reuse_engage_check {
+            return state
+                .npc_world
+                .npcs
+                .get(&tid)
+                .is_some_and(|n| !n.dead)
+                && state
+                    .hot_world
+                    .get_entity(tid)
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0 && s.hp > 0.0);
+        }
         let ok = is_huntable_mob(world_data, state, entity, tid)
             && state.hot_world.get_entity(tid).is_some_and(|s| {
                 distance_2d(bx, by, f64::from(s.x), f64::from(s.y)) <= PVE_MAX_TARGET_DIST
@@ -1197,6 +1294,11 @@ fn tick_single_bot_pve(
         }
         true
     });
+    if current_target_ok.is_some() && !reuse_engage_check {
+        if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+            pve.last_engage_check_ms = epoch_now;
+        }
+    }
     let target_npc_id = match current_target_ok {
         Some(tid) => tid,
         None => {
@@ -1206,6 +1308,11 @@ fn tick_single_bot_pve(
                     if epoch_now < pve_next_action_ms {
                         return;
                     }
+                    if budget.scans_remaining == 0 {
+                        budget.deferred = true;
+                        return;
+                    }
+                    budget.scans_remaining -= 1;
                     select_mob_target(
                         world_data,
                         state,
@@ -1301,6 +1408,12 @@ fn tick_single_bot_pve(
 
     // 4. Approach mob along wall-safe geodata path when out of engage range.
     if !in_range {
+        // Throttle approach updates to 10 Hz; client smoothly interpolates MoveToLocation legs.
+        if pve_last_move_step_ms > 0
+            && epoch_now.saturating_sub(pve_last_move_step_ms) < PVE_MOVE_STEP_INTERVAL_MS
+        {
+            return;
+        }
         // Stall check: accumulate capped step elapsed time so high worldTimeScale
         // never falsely blacklists reachable mobs after a single waypoint pop.
         let stall_dt_ms = if pve_last_move_step_ms > 0 {
@@ -1351,26 +1464,54 @@ fn tick_single_bot_pve(
         let dest_y = (ty - (ty - by) / dir_len * stop_gap).round() as i32;
         let dest_z = tz.round() as i32;
 
-        let straight_clear = state.geodata.can_walk_straight(
-            (bx.round() as i32, by.round() as i32, bz.round() as i32),
-            (dest_x, dest_y, dest_z),
-        );
+        let dest_moved_sq = {
+            let ddx = f64::from(dest_x - pve_last_straight_dest.0);
+            let ddy = f64::from(dest_y - pve_last_straight_dest.1);
+            ddx * ddx + ddy * ddy
+        };
+        let reuse_straight = pve_last_straight_check_ms > 0
+            && epoch_now.saturating_sub(pve_last_straight_check_ms) < PVE_STRAIGHT_RECHECK_MS
+            && dest_moved_sq <= (64.0 * 64.0);
+        let straight_clear = if reuse_straight {
+            pve_last_straight_clear
+        } else {
+            let clear = state.geodata.can_walk_straight(
+                (f64_to_i32(bx), f64_to_i32(by), f64_to_i32(bz)),
+                (dest_x, dest_y, dest_z),
+            );
+            if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
+                pve.last_straight_check_ms = epoch_now;
+                pve.last_straight_dest = (dest_x, dest_y, dest_z);
+                pve.last_straight_clear = clear;
+            }
+            clear
+        };
         let waypoint = if straight_clear {
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                 pve.route.clear();
+                pve.route_cursor = 0;
             }
             (dest_x, dest_y, dest_z)
         } else {
             let need_repath = pve_route_empty && epoch_now >= pve_next_path_ms;
             if need_repath {
-                let path = state.geodata.find_path(
+                if budget.paths_remaining == 0 {
+                    budget.deferred = true;
+                    return;
+                }
+                budget.paths_remaining -= 1;
+                let path = state.geodata.find_path_with_options(
                     (bot_loc.loc_x, bot_loc.loc_y, bot_loc.loc_z),
                     (dest_x, dest_y, dest_z),
+                    PVE_FIND_PATH_MAX_NODES,
+                    48.0,
+                    128.0,
                 );
                 match path {
                     Some(pts) if !pts.is_empty() => {
                         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                             pve.route = pts;
+                            pve.route_cursor = 0;
                             pve.next_path_ms = epoch_now.saturating_add(PVE_PATH_THROTTLE_MS);
                         }
                     }
@@ -1388,6 +1529,8 @@ fn tick_single_bot_pve(
                         if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
                             pve.blacklist_npc(target_npc_id, epoch_now);
                             pve.clear_target();
+                            pve.next_path_ms =
+                                epoch_now.saturating_add(PVE_PATH_FAILURE_BACKOFF_MS);
                             pve.next_action_ms = epoch_now.saturating_add(PVE_RECHECK_MS);
                         }
                         return;
@@ -1400,7 +1543,7 @@ fn tick_single_bot_pve(
                 .bot_visibility
                 .pve
                 .get(&bot_id)
-                .and_then(|p| p.route.first().copied());
+                .and_then(|p| p.route.get(p.route_cursor).copied());
             match next_wp {
                 Some(wp) => wp,
                 None => return,
@@ -1410,8 +1553,12 @@ fn tick_single_bot_pve(
         let wp_dist = distance_2d(bx, by, f64::from(waypoint.0), f64::from(waypoint.1));
         if wp_dist <= 24.0 && !straight_clear {
             if let Some(pve) = state.sim.living.bot_visibility.pve.get_mut(&bot_id) {
-                if !pve.route.is_empty() {
-                    pve.route.remove(0);
+                if pve.route_cursor < pve.route.len() {
+                    pve.route_cursor += 1;
+                    if pve.route_cursor >= pve.route.len() {
+                        pve.route.clear();
+                        pve.route_cursor = 0;
+                    }
                 }
             }
             return;
@@ -1718,6 +1865,123 @@ mod tests {
             vis.insert_test_tracked(id);
         }
         assert_eq!(vis.tracked_bot_ids(), vec![50, 100, 200, 250, 300]);
+        let buf = vis.take_sorted_tracked_ids_buf();
+        assert_eq!(buf, vec![50, 100, 200, 250, 300]);
+        vis.restore_sorted_tracked_ids_buf(buf);
+        let buf2 = vis.take_sorted_tracked_ids_buf();
+        assert_eq!(buf2, vec![50, 100, 200, 250, 300]);
+    }
+
+    #[test]
+    fn clear_target_resets_path_and_cache_cursors() {
+        let mut pve = BotPveState {
+            target_npc_id: Some(123),
+            route: vec![(1, 2, 3), (4, 5, 6)],
+            route_cursor: 1,
+            last_straight_check_ms: 5_000,
+            last_straight_dest: (10, 20, 30),
+            last_straight_clear: true,
+            last_engage_check_ms: 4_000,
+            stall_anchor_ms: 3_000,
+            ..BotPveState::default()
+        };
+        pve.clear_target();
+        assert_eq!(pve.target_npc_id, None);
+        assert!(pve.route.is_empty());
+        assert_eq!(pve.route_cursor, 0);
+        assert_eq!(pve.last_straight_check_ms, 0);
+        assert_eq!(pve.last_straight_dest, (0, 0, 0));
+        assert!(!pve.last_straight_clear);
+        assert_eq!(pve.last_engage_check_ms, 0);
+        assert_eq!(pve.stall_anchor_ms, 0);
+    }
+
+    #[test]
+    fn pve_budget_defers_target_scan_without_blacklisting() {
+        let (_temp, runtime) = super::super::super::teleport::tests::setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let bot = super::super::living_world::make_bot(
+            &runtime.world_data,
+            &[],
+            &runtime.store,
+            88,
+            "Giran",
+            0,
+            Some(20),
+            10_000,
+            78,
+        )
+        .expect("make_bot");
+        let bot_id = bot.id;
+        let entity = bot_id as u32;
+        let view = super::super::bot_visibility::build_bot_view_no_store(&bot, &runtime.world_data);
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+            entity_id: entity,
+            flags: FLAG_ALIVE,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 120_000.0,
+            y: 120_000.0,
+            z: -3_000.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.sim.living.bot_visibility.insert_test_tracked(bot_id);
+        state.sim.living.bot_visibility.insert_test_view(bot_id, view);
+
+        // Negative control: exhausted scan budget marks deferred without setting recheck backoff.
+        let mut out = Vec::new();
+        let mut exhausted = BotPveBudget {
+            paths_remaining: 0,
+            scans_remaining: 0,
+            deferred: false,
+        };
+        tick_single_bot_pve(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            bot_id,
+            20_000,
+            20_000,
+            &mut out,
+            &mut exhausted,
+        );
+        assert!(exhausted.deferred, "exhausted budget must defer scan");
+        assert_eq!(
+            state.sim.living.bot_visibility.pve[&bot_id].next_action_ms, 0,
+            "deferred scan must not push recheck backoff"
+        );
+
+        // Positive control: available scan budget consumes 1 scan and is not deferred.
+        let mut available = BotPveBudget {
+            paths_remaining: 0,
+            scans_remaining: 1,
+            deferred: false,
+        };
+        tick_single_bot_pve(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            bot_id,
+            20_000,
+            20_000,
+            &mut out,
+            &mut available,
+        );
+        assert!(!available.deferred, "available budget must run scan immediately");
+        assert_eq!(available.scans_remaining, 0, "scan budget must decrement by 1");
     }
 
     #[test]
@@ -1819,7 +2083,8 @@ mod tests {
         // Negative control: 20Hz ticks inside the 1s window must not broadcast StatusUpdate (0x0e).
         let mut out = Vec::new();
         for t in [10_050u64, 10_100, 10_200, 10_500] {
-            tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, t, t, &mut out);
+            let mut budget = BotPveBudget::unlimited();
+            tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, t, t, &mut out, &mut budget);
         }
         assert!(out.is_empty(), "resting bot must not broadcast StatusUpdate at 20Hz inside 1s window");
         assert_eq!(
@@ -1830,7 +2095,8 @@ mod tests {
         assert!(state.sim.living.bot_visibility.pve[&bot_id].resting);
 
         // Positive control: once >= 1s has elapsed and vitals changed, StatusUpdate (0x0e) is emitted to the viewer.
-        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, 11_100, 11_100, &mut out);
+        let mut budget = BotPveBudget::unlimited();
+        tick_single_bot_pve(&runtime.world_data, &runtime.store, &mut state, bot_id, 11_100, 11_100, &mut out, &mut budget);
         let bot_hp_after = state.hot_world.get_entity(entity).unwrap().hp;
         assert!(bot_hp_after > 100.0, "resting bot should regenerate HP");
         assert_eq!(

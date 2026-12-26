@@ -952,6 +952,69 @@ impl HotWorldEngine {
         }
 
         let mut results = Vec::new();
+        self.evaluate_lod_inner(
+            &players,
+            full_enter,
+            full_exit,
+            mid_radius,
+            vis_radius,
+            keep_hot_radius,
+            Some(&mut results),
+        );
+        Ok(results)
+    }
+
+    /// Zero-allocation variant of [`Self::evaluate_lod`] that updates every bot's
+    /// `lod_tier` in place without allocating or returning a result vector.
+    pub fn update_lod_tiers(
+        &mut self,
+        full_enter: f32,
+        full_exit: f32,
+        mid_radius: f32,
+        vis_radius: f32,
+        keep_hot_radius: f32,
+    ) -> Result<(), &'static str> {
+        if !valid_non_neg(full_enter)
+            || !valid_non_neg(full_exit)
+            || !valid_non_neg(mid_radius)
+            || !valid_non_neg(vis_radius)
+            || !valid_non_neg(keep_hot_radius)
+        {
+            return Err("LOD radii must be finite and non-negative");
+        }
+        let mut players: Vec<(f64, f64)> = Vec::with_capacity(self.real_players.len());
+        for &pid in &self.real_players {
+            if let Some(&pslot) = self.id_to_slot.get(&pid) {
+                let pblk = &self.blocks[pslot / LANES];
+                let pl = pslot % LANES;
+                if (pblk.flags[pl] & FLAG_ALIVE) != 0 {
+                    players.push((pblk.x[pl] as f64, pblk.y[pl] as f64));
+                }
+            }
+        }
+        self.evaluate_lod_inner(
+            &players,
+            full_enter,
+            full_exit,
+            mid_radius,
+            vis_radius,
+            keep_hot_radius,
+            None,
+        );
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate_lod_inner(
+        &mut self,
+        players: &[(f64, f64)],
+        full_enter: f32,
+        full_exit: f32,
+        mid_radius: f32,
+        vis_radius: f32,
+        keep_hot_radius: f32,
+        mut out: Option<&mut Vec<(u32, u8, f64)>>,
+    ) {
         let total = self.len;
         for (bi, blk) in self.blocks.iter_mut().enumerate() {
             let base = bi * LANES;
@@ -964,7 +1027,7 @@ impl HotWorldEngine {
                 let bx = blk.x[l] as f64;
                 let by = blk.y[l] as f64;
                 let mut best_sq = f64::INFINITY;
-                for &(px, py) in &players {
+                for &(px, py) in players {
                     let dx = bx - px;
                     let dy = by - py;
                     let d2 = dx * dx + dy * dy;
@@ -989,10 +1052,11 @@ impl HotWorldEngine {
                     keep_hot_radius as f64,
                 );
                 blk.lod_tier[l] = tier;
-                results.push((blk.entity_id[l], tier, nearest));
+                if let Some(results) = out.as_deref_mut() {
+                    results.push((blk.entity_id[l], tier, nearest));
+                }
             }
         }
-        Ok(results)
     }
 
     /// Cache-isolated 2.5D siege flow steering: keeps `FlowField25D` completely separate from
@@ -1345,7 +1409,21 @@ mod tests {
         world.upsert_entity(make_bot(2, 1000.0, 0.0, 0.0)).unwrap();
         world.upsert_entity(make_bot(3, 5000.0, 0.0, 0.0)).unwrap();
 
+        let mut world_zero_alloc = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        world_zero_alloc.upsert_entity(player).unwrap();
+        world_zero_alloc.upsert_entity(make_bot(2, 1000.0, 0.0, 0.0)).unwrap();
+        world_zero_alloc.upsert_entity(make_bot(3, 5000.0, 0.0, 0.0)).unwrap();
+        world_zero_alloc
+            .update_lod_tiers(1500.0, 2000.0, 3500.0, 6000.0, 9000.0)
+            .unwrap();
         let lods = world.evaluate_lod(1500.0, 2000.0, 3500.0, 6000.0, 9000.0).unwrap();
+        for (eid, tier, _) in &lods {
+            assert_eq!(
+                world_zero_alloc.get_entity(*eid).unwrap().lod_tier,
+                *tier,
+                "update_lod_tiers diverged from evaluate_lod for entity {eid}"
+            );
+        }
         assert_eq!(lods.len(), 2);
         assert_eq!(world.get_entity(2).unwrap().lod_tier, 0);
         assert_eq!(world.get_entity(3).unwrap().lod_tier, 3);
@@ -1387,6 +1465,7 @@ mod tests {
         assert!(world.step_movement(-1.0, false).is_empty());
         assert!(world.sweep_aggro(0, f32::NAN, 400.0, 250.0).is_empty());
         assert!(world.evaluate_lod(f32::NAN, 2000.0, 3500.0, 6000.0, 9000.0).is_err());
+        assert!(world.update_lod_tiers(f32::NAN, 2000.0, 3500.0, 6000.0, 9000.0).is_err());
 
         // Tiny cell_size that would overflow i32 cell coordinates on valid MAX_WORLD_COORD must reject.
         assert!(HotWorldEngine::new(0.001).is_err());

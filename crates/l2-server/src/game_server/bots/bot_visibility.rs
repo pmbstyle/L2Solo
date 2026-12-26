@@ -79,6 +79,8 @@ pub(in crate::game_server) struct BotVisibility {
     pub(super) scratch_desired_bots: std::collections::HashSet<i64>,
     pub(super) scratch_arrived_bots: Vec<i64>,
     pub(super) scratch_departed_bots: Vec<i64>,
+    pub(super) scratch_pve_ids: Vec<i64>,
+    pub(super) pve_cursor: usize,
 }
 
 impl BotVisibility {
@@ -90,11 +92,29 @@ impl BotVisibility {
         self.tracked.is_empty()
     }
 
+    pub(super) fn tracked_len(&self) -> usize {
+        self.tracked.len()
+    }
+
+    #[cfg(test)]
     pub(super) fn tracked_bot_ids(&self) -> Vec<i64> {
         let mut ids: Vec<i64> = self.tracked.keys().copied().collect();
         // Deterministic ordering so RNG draws and mob target selection never depend on HashMap hash seed.
         ids.sort_unstable();
         ids
+    }
+
+    pub(super) fn take_sorted_tracked_ids_buf(&mut self) -> Vec<i64> {
+        let mut ids = std::mem::take(&mut self.scratch_pve_ids);
+        ids.clear();
+        ids.extend(self.tracked.keys().copied());
+        // Deterministic ordering so RNG draws and mob target selection never depend on HashMap hash seed.
+        ids.sort_unstable();
+        ids
+    }
+
+    pub(super) fn restore_sorted_tracked_ids_buf(&mut self, buf: Vec<i64>) {
+        self.scratch_pve_ids = buf;
     }
 
     pub(super) fn is_retaliating(&self, bot_id: i64) -> bool {
@@ -1609,7 +1629,7 @@ pub(super) fn tick_bot_combat_with_stats(
 ) {
     tick_bot_combat_inner(Some((world_data, store)), state, outbound);
     let epoch_now = state.epoch_now_ms().max(0) as u64;
-    let wall_now = state.wall_clock.now_ms();
+    let wall_now = state.now_ms();
     super::hot_bot_combat::tick_bot_pve_combat(
         world_data, store, state, epoch_now, wall_now, outbound,
     );
@@ -1624,7 +1644,7 @@ fn tick_bot_combat_inner(
         return;
     }
     let epoch_now = state.epoch_now_ms().max(0) as u64;
-    let wall_now = state.wall_clock.now_ms();
+    let wall_now = state.now_ms();
     let bot_ids: Vec<i64> = state
         .sim
         .living
@@ -2223,11 +2243,11 @@ pub(super) fn sync_visible_bots(
     }
     // Bots already known to viewers whose view is rebuilt (clan/level/class change)
     // get a fresh CharInfo + RelationChanged after the rebuild.
-    let mut updated_views: Vec<i64> = Vec::new();
+    let mut updated_views: std::collections::HashSet<i64> = std::collections::HashSet::new();
     for &idx in &rebuild {
         let bot = &bots[idx];
         if bot_visibility.tracked.contains_key(&bot.id) {
-            updated_views.push(bot.id);
+            updated_views.insert(bot.id);
         }
     }
     if !rebuild.is_empty() {
@@ -2339,12 +2359,11 @@ pub(super) fn sync_visible_bots(
             continue;
         }
         // Existing tracked bot: refresh position, vitals, flags and events.
-        let (last_target, last_pos, last_store, was_dead, mut head, mut cp, mut max_cp_tracked) = {
+        let (last_target, last_pos, was_dead, mut head, mut cp, mut max_cp_tracked) = {
             let track = &bot_visibility.tracked[&bot_id];
             (
                 track.last_target,
                 track.last_pos,
-                track.last_store.clone(),
                 track.was_dead,
                 track.head,
                 track.cp,
@@ -2478,13 +2497,19 @@ pub(super) fn sync_visible_bots(
                 track.last_target = None;
             }
         }
-        // Private store title/type changes.
+        // Private store title/type changes (borrow cached store state; zero String clone when unchanged).
         let store_state = bot_store_state(bot);
         let mut pending_store_msg: Option<Vec<u8>> = None;
-        if last_store != store_state {
-            let store_type_changed =
+        let (store_changed, had_last_store, store_type_changed) = {
+            let last_store = &bot_visibility.tracked[&bot_id].last_store;
+            let changed = *last_store != store_state;
+            let had = last_store.is_some();
+            let type_changed =
                 last_store.as_ref().map(|(t, _)| *t) != store_state.as_ref().map(|(t, _)| *t);
-            if last_store.is_some() && store_type_changed {
+            (changed, had, type_changed)
+        };
+        if store_changed {
+            if had_last_store && store_type_changed {
                 // Shop closed or switched type (e.g. sell -> buy/craft): close open
                 // buyer windows so stale trade requests are rejected cleanly.
                 for session in sessions.values_mut() {
@@ -2500,11 +2525,9 @@ pub(super) fn sync_visible_bots(
                 // Defer PrivateStoreMsg until after CharInfo (0x03) so the client
                 // updates privateStoreType before applying the store title.
                 pending_store_msg = Some(encode_store_msg(bot_id as i32, *store_type, title));
-                if !updated_views.contains(&bot_id) {
-                    updated_views.push(bot_id);
-                }
-            } else if last_store.is_some() && !updated_views.contains(&bot_id) {
-                updated_views.push(bot_id);
+                updated_views.insert(bot_id);
+            } else if had_last_store {
+                updated_views.insert(bot_id);
             }
             if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
                 track.last_store = store_state;
