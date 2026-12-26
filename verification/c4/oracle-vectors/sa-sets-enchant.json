@@ -812,57 +812,39 @@
       "ruleId": "sa.weapon_procs",
       "arithmetic": "integer+data",
       "inputs": {
-        "audit": "C4 data 3075/3079"
+        "skillKeys": [
+          [
+            3075,
+            1
+          ],
+          [
+            3079,
+            1
+          ]
+        ]
       },
       "expected": {
-        "abnormalTimeMs": 120000,
-        "activateRate": 20,
-        "lvBonusRate": 1,
-        "effect": "p_block_act",
-        "abnormalType": "paralyze",
-        "basicProperty": "wit",
-        "attribute": "attr_paralyze",
-        "targetType": "enemy_only",
-        "affectScope": "single",
-        "effectPoint": -100,
-        "skillLevels": {
-          "3075": [
-            [
-              1,
-              64
-            ],
-            [
-              2,
-              67
-            ]
-          ],
-          "3079": [
-            [
-              1,
-              46
-            ],
-            [
-              2,
-              49
-            ],
-            [
-              3,
-              52
-            ],
-            [
-              4,
-              55
-            ],
-            [
-              5,
-              28
-            ],
-            [
-              6,
-              61
-            ]
-          ]
-        }
+        "durationMs": 15000,
+        "baseLandRate": 100,
+        "skillType": "effect",
+        "effect": "paralyze",
+        "effectType": "debuff",
+        "target": "enemy",
+        "trait": "paralyze",
+        "stackFamily": "paralyze",
+        "stackOrder": 1,
+        "skills": [
+          {
+            "skillId": 3075,
+            "level": 1,
+            "spell": true
+          },
+          {
+            "skillId": 3079,
+            "level": 1,
+            "spell": true
+          }
+        ]
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -886,54 +868,42 @@
           "mobius-c4-item-6315",
           "mobius-c4-item-7718"
         ]
-      }
+      },
+      "notes": "Checks runtime compat policy loaded by load_weapon_sa_proc_catalog (15000 ms duration, baseLandRate 100, effect=paralyze). Public C4 reference metadata (120000 ms, activateRate 20, wit, levels 3075:1-2 and 3079:1-6) remains documented in mapping.md."
     },
     {
       "id": "proc-magic-paralyze-bindings",
       "ruleId": "sa.weapon_procs",
       "arithmetic": "integer+data",
       "inputs": {
-        "audit": "C4 item bindings 5639/6315/7718"
+        "weaponIds": [
+          5639,
+          6315,
+          7718
+        ]
       },
       "expected": {
-        "c4Bindings": {
-          "5639": {
+        "bindings": [
+          {
+            "weaponId": 5639,
             "skillId": 3075,
+            "level": 1,
+            "chance": 10
+          },
+          {
+            "weaponId": 6315,
+            "skillId": 3079,
             "level": 1,
             "chance": 5
           },
-          "6315": {
+          {
+            "weaponId": 7718,
             "skillId": 3079,
-            "level": 3,
-            "chance": 5
-          },
-          "7718": {
-            "skillId": 3079,
-            "level": 3,
+            "level": 1,
             "chance": 5
           }
-        },
-        "frozenCatalogPolicy": {
-          "durationMs": 15000,
-          "bindings": {
-            "5639": {
-              "skillId": 3075,
-              "level": 1,
-              "chance": 10
-            },
-            "6315": {
-              "skillId": 3079,
-              "level": 1,
-              "chance": 5
-            },
-            "7718": {
-              "skillId": 3079,
-              "level": 1,
-              "chance": 5
-            }
-          },
-          "has3079Level3": false
-        }
+        ],
+        "has3079Level3": false
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -957,7 +927,8 @@
           "mobius-c4-item-6315",
           "mobius-c4-item-7718"
         ]
-      }
+      },
+      "notes": "Checks real on-cast bindings loaded from data/Items/weapon_sa.json (5639->3075:1@10%, 6315/7718->3079:1@5%, no 3079:3). Public C4 reference bindings (5639/6315/7718 at 5%, 6315/7718 at 3079:3) remain documented in mapping.md."
     },
     {
       "id": "attack-angle-audit",

@@ -526,10 +526,10 @@
       "executed": 55,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 54,
+      "pass": 55,
       "ruleId": "damage.target_modifiers",
-      "supported": 54,
-      "unsupported": 1,
+      "supported": 55,
+      "unsupported": 0,
       "vectors": 55
     },
     {
@@ -656,10 +656,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 15,
       "ruleId": "drop.ground_scatter_and_instances",
-      "supported": 14,
-      "unsupported": 1,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -706,10 +706,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 16,
       "ruleId": "effect.expiry_persistence",
-      "supported": 14,
-      "unsupported": 2,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -1786,10 +1786,10 @@
       "executed": 35,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 34,
+      "pass": 35,
       "ruleId": "pvp.kill_tally",
-      "supported": 34,
-      "unsupported": 1,
+      "supported": 35,
+      "unsupported": 0,
       "vectors": 35
     },
     {
@@ -2106,10 +2106,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "regen.posture_residence",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -2326,10 +2326,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 15,
       "ruleId": "sa.weapon_procs",
-      "supported": 13,
-      "unsupported": 2,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -2486,10 +2486,10 @@
       "executed": 56,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 55,
+      "pass": 56,
       "ruleId": "shop.castle_tax",
-      "supported": 55,
-      "unsupported": 1,
+      "supported": 56,
+      "unsupported": 0,
       "vectors": 56
     },
     {
@@ -3006,10 +3006,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 8,
       "ruleId": "summon.servitor_lifecycle",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7371,
     "fail": 0,
-    "pass": 7329,
+    "pass": 7339,
     "rules": 316,
     "rulesWithAdapter": 311,
     "rulesWithAdapterExecution": 308,
-    "supported": 7329,
-    "unsupported": 42,
+    "supported": 7339,
+    "unsupported": 32,
     "vectors": 7446
   },
   "unsupported": [
@@ -3194,30 +3194,6 @@
       "message": "prototype.geodata_model: proof-inventory audit vector lists verifiedFunctions/rules/unproven metadata alongside expected.theorems and top-level geodataManifest (not executable via pure-core adapter)",
       "ruleId": "prototype.geodata_model",
       "vectorId": "geodata-proof-inventory"
-    },
-    {
-      "file": "damage-modifiers.json",
-      "message": "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)",
-      "ruleId": "damage.target_modifiers",
-      "vectorId": "data-audit-loaded-npc-traits"
-    },
-    {
-      "file": "drop-instances.json",
-      "message": "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector",
-      "ruleId": "drop.ground_scatter_and_instances",
-      "vectorId": "rng-draw-order-audit"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
-      "ruleId": "effect.expiry_persistence",
-      "vectorId": "restore-persist-all-policy-audit"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
-      "ruleId": "effect.expiry_persistence",
-      "vectorId": "restore-before-userinfo-order"
     },
     {
       "file": "geodata-barriers.json",
@@ -3364,46 +3340,10 @@
       "vectorId": "lisvus-and-native-config-audit"
     },
     {
-      "file": "pvp-kill-tally.json",
-      "message": "flag-duration vector also pins Lisvus PvP-vs-normal timer (40000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches C4 PvP-vs-PvP 20000 ms (deliberate divergence from pre-cutover vector flagMs=15000)",
-      "ruleId": "pvp.kill_tally",
-      "vectorId": "flag-duration-ms"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "npc-unscaled-audit"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: 'proc-magic-paralyze-data' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-magic-paralyze-data"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: 'proc-magic-paralyze-bindings' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-magic-paralyze-bindings"
-    },
-    {
       "file": "seven-signs.json",
       "message": "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use",
       "ruleId": "seven_signs.record_item",
       "vectorId": "item-source-audit"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-tax-complement-audit"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])",
-      "ruleId": "summon.servitor_lifecycle",
-      "vectorId": "summon-action-map"
     },
     {
       "file": "spawn-respawn.json",

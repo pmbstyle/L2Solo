@@ -1079,8 +1079,8 @@
       },
       "conformanceStatus": {
         "not-executed": 2,
-        "pass": 289,
-        "unsupported": 25
+        "pass": 297,
+        "unsupported": 17
       },
       "handoffPriority": {
         "P1": 2,
@@ -1129,17 +1129,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 289,
+        "pass": 297,
         "fail": 0,
-        "unsupported": 25,
+        "unsupported": 17,
         "notExecuted": 2
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7329,
-        "pass": 7329,
+        "supported": 7339,
+        "pass": 7339,
         "fail": 0,
-        "unsupported": 42,
+        "unsupported": 32,
         "rulesWithAdapter": 311,
         "rulesWithAdapterExecution": 308,
         "rulesAllUnsupported": 3
@@ -1147,11 +1147,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7381,
-        "unionUpper": 7381,
+        "unionLower": 7390,
+        "unionUpper": 7390,
         "unionTotal": 7446,
-        "unionPct": 99.13,
-        "adapterSupportedPct": 98.43,
+        "unionPct": 99.25,
+        "adapterSupportedPct": 98.56,
         "adapterHandledPct": 98.99
       },
       "existingTests": {
@@ -1178,7 +1178,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 289,
+        "rules": 297,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1260,15 +1260,15 @@
         },
         "conformanceStatus": {
           "not-executed": 2,
-          "pass": 289,
-          "unsupported": 25
+          "pass": 297,
+          "unsupported": 17
         },
         "adapter": {
           "handled": 7371,
-          "supported": 7329,
-          "pass": 7329,
+          "supported": 7339,
+          "pass": 7339,
           "fail": 0,
-          "unsupported": 42,
+          "unsupported": 32,
           "rulesWithAdapter": 311,
           "rulesWithAdapterExecution": 308,
           "rulesAllUnsupported": 3
@@ -1279,7 +1279,7 @@
           "explainedRuntimeLag": 0,
           "unsupported": 0
         },
-        "blocking": 289,
+        "blocking": 297,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1289,11 +1289,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 7381,
-          "unionUpper": 7381,
+          "unionLower": 7390,
+          "unionUpper": 7390,
           "unionTotal": 7446,
-          "unionPct": 99.13,
-          "adapterSupportedPct": 98.43,
+          "unionPct": 99.25,
+          "adapterSupportedPct": 98.56,
           "adapterHandledPct": 98.99
         }
       },
@@ -5832,21 +5832,21 @@
       },
       "conformanceStatus": {
         "not-executed": 2,
-        "pass": 289,
-        "unsupported": 25
+        "pass": 297,
+        "unsupported": 17
       },
       "conformance": {
-        "pass": 289,
+        "pass": 297,
         "fail": 0,
-        "unsupported": 25,
+        "unsupported": 17,
         "notExecuted": 2
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7329,
-        "pass": 7329,
+        "supported": 7339,
+        "pass": 7339,
         "fail": 0,
-        "unsupported": 42,
+        "unsupported": 32,
         "rulesWithAdapter": 311,
         "rulesWithAdapterExecution": 308,
         "rulesAllUnsupported": 3
@@ -5857,7 +5857,7 @@
         "explainedRuntimeLag": 0,
         "unsupported": 0
       },
-      "blocking": 289,
+      "blocking": 297,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5867,11 +5867,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 7381,
-        "unionUpper": 7381,
+        "unionLower": 7390,
+        "unionUpper": 7390,
         "unionTotal": 7446,
-        "unionPct": 99.13,
-        "adapterSupportedPct": 98.43,
+        "unionPct": 99.25,
+        "adapterSupportedPct": 98.56,
         "adapterHandledPct": 98.99
       },
       "classes": {
@@ -5904,8 +5904,8 @@
     "statusBuckets": {
       "byStatus": {
         "not-executed": 2,
-        "pass": 289,
-        "unsupported": 25
+        "pass": 297,
+        "unsupported": 17
       },
       "failRuleIds": [],
       "mismatchRuleIds": [],
@@ -5960,6 +5960,7 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
+        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
@@ -5972,10 +5973,12 @@
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
+        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
+        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -6071,6 +6074,7 @@
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.abort_cleanup",
@@ -6102,6 +6106,7 @@
         "quest.third_profession_routes",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -6122,6 +6127,7 @@
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
+        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
@@ -6136,6 +6142,7 @@
         "seven_signs.standings_and_seals",
         "seven_signs.strife_effects",
         "shop.buy_guards",
+        "shop.castle_tax",
         "shop.price_resolution",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -6185,6 +6192,7 @@
         "store.limits_and_restrictions",
         "store.settlement_conservation",
         "summon.pet_cubic",
+        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -6202,8 +6210,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 42,
-      "rules": 25,
+      "vectors": 32,
+      "rules": 17,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 4
     },
@@ -6218,7 +6226,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 289,
+      "rules": 297,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6273,6 +6281,7 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "damage.rounding_and_minimum",
+        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
@@ -6285,10 +6294,12 @@
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
+        "drop.ground_scatter_and_instances",
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
         "effect.damage_reflection",
+        "effect.expiry_persistence",
         "effect.impairment_gates",
         "effect.periodic_ticks",
         "effect.stack_displacement",
@@ -6384,6 +6395,7 @@
         "pvp.flag_state",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.kill_tally",
         "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.abort_cleanup",
@@ -6415,6 +6427,7 @@
         "quest.third_profession_routes",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "regen.posture_residence",
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.condition_flags",
@@ -6435,6 +6448,7 @@
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
+        "sa.weapon_procs",
         "servitor.exp_penalty",
         "sets.armor_set_bonus",
         "seven_signs.certificates",
@@ -6449,6 +6463,7 @@
         "seven_signs.standings_and_seals",
         "seven_signs.strife_effects",
         "shop.buy_guards",
+        "shop.castle_tax",
         "shop.price_resolution",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -6498,6 +6513,7 @@
         "store.limits_and_restrictions",
         "store.settlement_conservation",
         "summon.pet_cubic",
+        "summon.servitor_lifecycle",
         "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
@@ -8913,7 +8929,7 @@
         ],
         "oracleVectorCount": 35,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -10167,7 +10183,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -10992,7 +11008,7 @@
         ],
         "oracleVectorCount": 56,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12266,7 +12282,7 @@
         ],
         "oracleVectorCount": 55,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12400,7 +12416,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13197,7 +13213,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13516,7 +13532,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14914,7 +14930,7 @@
         ],
         "oracleVectorCount": 8,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

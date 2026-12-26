@@ -2835,6 +2835,375 @@ pub(super) fn on_pet_use_item(
     send_summon_status_to_owner(state, npc_id, now_ms, outbound);
 }
 
+/// Summary of real `on_action_use_with_store` dispatch behavior on an isolated servitor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SummonActionDispatchProbe {
+    pub follow_actions: Vec<i32>,
+    pub stop_actions: Vec<i32>,
+    pub unsummon_actions: Vec<i32>,
+    pub move_to_pawn_actions: Vec<i32>,
+    pub skill_actions_dispatched: Vec<i32>,
+    pub unknown_action_emitted_packets: usize,
+}
+
+/// Exercises `on_action_use_with_store` directly across follow/stop/unsummon/move-to-pawn
+/// and servitor skill action IDs (plus negative control `9999`) in an isolated `WorldState`.
+pub fn probe_summon_action_dispatch() -> Result<SummonActionDispatchProbe, String> {
+    let world_data = LoadedWorldData::minimal_builtin();
+    let mk_state = || -> Result<WorldState, String> {
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("hot_world: {e:?}"))?;
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE)
+            .map_err(|e| format!("aoi_grid: {e:?}"))?;
+        let mut npc_world = NpcWorld::new(1);
+        let owner_id = 1u32;
+        let summon_id = 1_000_001u32;
+        let target_id = 1_000_002u32;
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: owner_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 500.0,
+                max_mp: 500.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .map_err(|e| format!("owner upsert: {e:?}"))?;
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: summon_id,
+                flags: FLAG_ALIVE | FLAG_NPC,
+                hp: 400.0,
+                max_hp: 400.0,
+                mp: 300.0,
+                max_mp: 300.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 20.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .map_err(|e| format!("summon upsert: {e:?}"))?;
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: target_id,
+                flags: FLAG_ALIVE | FLAG_NPC | l2_hot_world_core::FLAG_HOSTILE,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 1.0,
+                mp_regen: 1.0,
+                cp_regen: 0.0,
+                x: 200.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .map_err(|e| format!("target upsert: {e:?}"))?;
+        aoi_grid.upsert(owner_id, 0.0, 0.0);
+        aoi_grid.upsert(summon_id, 20.0, 0.0);
+        aoi_grid.upsert(target_id, 200.0, 0.0);
+        let tmpl = Arc::new(NpcTemplate {
+            self_id: 12006,
+            display_id: None,
+            kind: "Summon".to_string(),
+            name: "Probe Summon".to_string(),
+            title: String::new(),
+            level: 20,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 25,
+            p_atk: 50.0,
+            p_atk_rnd: 5.0,
+            p_def: 80.0,
+            m_atk: 30.0,
+            m_def: 60.0,
+            accur: 3.0,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 253,
+            cast_spd: 333,
+            atk_radius: 40,
+            walk_spd: 80,
+            run_spd: 120,
+            max_hp: 400.0,
+            max_mp: 300.0,
+            rev_hp: 3.0,
+            rev_mp: 1.5,
+            corpse_time_ms: 7000,
+            radius: 9.0,
+            size: 16.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 0.1,
+            sp: 1,
+            strong_type_max_hp_mul: 1.0,
+            strong_type_skill_ids: Vec::new(),
+            race: String::new(),
+            undead: false,
+            passive_damage_modifiers: Default::default(),
+        });
+        npc_world.npcs.insert(
+            summon_id,
+            NpcInstance {
+                id: summon_id,
+                template: Arc::clone(&tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 20,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let mut target_tmpl = (*tmpl).clone();
+        target_tmpl.self_id = 5198;
+        target_tmpl.kind = "Monster".to_string();
+        target_tmpl.hostile = true;
+        npc_world.npcs.insert(
+            target_id,
+            NpcInstance {
+                id: target_id,
+                template: Arc::new(target_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 200,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        npc_world
+            .owner_to_summon
+            .insert(i64::from(owner_id), summon_id);
+        npc_world.summons.insert(
+            summon_id,
+            SummonState::new_servitor(
+                i64::from(owner_id),
+                1111,
+                SummonControlMode::Idle,
+                false,
+                1_200_000,
+                1_200_000,
+                1,
+                4,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ),
+        );
+        let ch = CharacterRecord {
+            id: i64::from(owner_id),
+            username: "headless_1".to_string(),
+            name: "HeadlessChar1".to_string(),
+            title: String::new(),
+            class_id: 10,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 20,
+            exp: 0,
+            sp: 0,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            head: 0,
+            pvp: 0,
+            pk: 0,
+            karma: 0,
+            eval_score: 0,
+            rec_remain: 0,
+            clan_id: 0,
+            clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
+            clan_join_expiry_time: 0,
+            clan_create_expiry_time: 0,
+            items: Vec::new(),
+            passive_skills: Vec::new(),
+        };
+        let (_, view, _, _, _) = build_user_info_and_view_with_effects(
+            &ch,
+            &world_data,
+            0,
+            true,
+            0,
+            false,
+            &l2_hot_combat_core::EffectStatModifiers::default(),
+            0,
+            false,
+        );
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.target_id = Some(target_id as i32);
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(i64::from(owner_id), 1u64);
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        Ok(WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world,
+            ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        })
+    };
+    let ops_of = |out: &[OutboundCmd]| -> Vec<u8> {
+        out.iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let mut follow_actions = Vec::new();
+    for aid in [0x0f, 0x15] {
+        let mut st = mk_state()?;
+        let mut out = Vec::new();
+        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        if st.npc_world.summons.get(&1_000_001).is_some_and(|s| s.follow_owner) {
+            follow_actions.push(aid);
+        }
+    }
+    let mut stop_actions = Vec::new();
+    for aid in [0x11, 0x17] {
+        let mut st = mk_state()?;
+        if let Some(s) = st.npc_world.summons.get_mut(&1_000_001) {
+            s.follow_owner = true;
+            s.control_mode = SummonControlMode::Follow;
+        }
+        let mut out = Vec::new();
+        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        if st.npc_world.summons.get(&1_000_001).is_some_and(|s| !s.follow_owner) {
+            stop_actions.push(aid);
+        }
+    }
+    let mut unsummon_actions = Vec::new();
+    for aid in [0x34] {
+        let mut st = mk_state()?;
+        let mut out = Vec::new();
+        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        if st.npc_world.active_summon_for_owner(1).is_none() && ops_of(&out).contains(&0xb6) {
+            unsummon_actions.push(aid);
+        }
+    }
+    let mut move_to_pawn_actions = Vec::new();
+    for aid in [0x35, 0x36] {
+        let mut st = mk_state()?;
+        let mut out = Vec::new();
+        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        if st.npc_world.active_summon_for_owner(1).is_some() && ops_of(&out).contains(&0x60) {
+            move_to_pawn_actions.push(aid);
+        }
+    }
+    let mut skill_actions_dispatched = Vec::new();
+    for aid in [0x2d, 0x2e, 1005, 1016, 1017] {
+        let mut st = mk_state()?;
+        let mut out = Vec::new();
+        on_action_use_with_store(&world_data, &mut st, 1, aid, false, None, &mut out);
+        if !ops_of(&out).is_empty() {
+            skill_actions_dispatched.push(aid);
+        }
+    }
+    let mut st_neg = mk_state()?;
+    let mut out_neg = Vec::new();
+    on_action_use_with_store(&world_data, &mut st_neg, 1, 9999, false, None, &mut out_neg);
+    let unknown_action_emitted_packets = ops_of(&out_neg).len();
+
+    Ok(SummonActionDispatchProbe {
+        follow_actions,
+        stop_actions,
+        unsummon_actions,
+        move_to_pawn_actions,
+        skill_actions_dispatched,
+        unknown_action_emitted_packets,
+    })
+}
+
 pub(super) fn on_action_use_with_store(
     world_data: &LoadedWorldData,
     state: &mut WorldState,

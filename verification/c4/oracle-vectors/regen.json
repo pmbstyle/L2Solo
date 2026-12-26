@@ -820,12 +820,29 @@
       "ruleId": "regen.posture_residence",
       "arithmetic": "f64",
       "inputs": {
-        "audit": "NPC/summon regen"
+        "audit": "NPC/summon regen",
+        "revHp": 9,
+        "revMp": 3,
+        "clanHallHpLevel": 40,
+        "clanHallMpLevel": 5
       },
       "expected": {
-        "npcStateMultiplier": 1,
-        "npcUsesRevPerSecond": true,
-        "hallCastleRuntimeAbsent": true
+        "npcHpRegenPerSec": 3,
+        "npcMpRegenPerSec": 1,
+        "questNpcHpRegenPerSec": 3,
+        "questNpcMpRegenPerSec": 1,
+        "clanHallInsideActive": [
+          1.4,
+          1.05
+        ],
+        "clanHallOutsideActive": [
+          1,
+          1
+        ],
+        "clanHallInsideExpired": [
+          1,
+          1
+        ]
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -837,7 +854,8 @@
           "l2solo-js-toggle-skills",
           "l2solo-js-npc"
         ]
-      }
+      },
+      "notes": "Regular NPCs and quest NPCs (spawn_quest_npc) divide template rev_hp/rev_mp by 3.0 for per-second HotWorld regen; clan hall HP/MP regen multipliers apply only inside bounds while paid; castle regen bonus remains absent in runtime."
     }
   ]
 }

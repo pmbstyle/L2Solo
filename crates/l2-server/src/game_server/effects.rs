@@ -1418,6 +1418,216 @@ pub(super) fn restore_effects_from_json(
     restored
 }
 
+/// Summary returned by [`probe_effect_restore_roundtrip`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectRestoreProbe {
+    pub persisted_keys: Vec<String>,
+    pub restored_keys: Vec<String>,
+    pub toggle_expires_is_none: bool,
+    pub dot_preserved: bool,
+    pub dot_interval_ms: u64,
+    pub dot_remaining: u32,
+    pub dot_amount: f64,
+}
+
+/// Summary returned by [`probe_effect_restore_before_userinfo`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectRestoreOrderProbe {
+    pub restored_count: usize,
+    pub p_def_without: f64,
+    pub p_def_with: f64,
+    pub abnormal_packet_opcode: Option<u8>,
+    pub short_buff_packet_opcode: Option<u8>,
+}
+
+/// Runs the production `serialize_effects_json` -> `restore_effects_from_json`
+/// pipeline over a mixed buff/debuff/toggle/DoT/expired-boundary fixture.
+pub fn probe_effect_restore_roundtrip(now_ms: u64) -> EffectRestoreProbe {
+    let mk = |key: &str,
+              id: u32,
+              kind: EffectKind,
+              toggle: bool,
+              expires_at_ms: Option<u64>,
+              dot: Option<PeriodicTick>| ActiveEffect {
+        key: key.to_string(),
+        id,
+        level: 1,
+        name: key.to_string(),
+        kind,
+        category: key.to_string(),
+        stack_family: Some(key.to_string()),
+        stack_order: 1.0,
+        dispellable: !toggle,
+        toggle,
+        stats: vec![("pDefAdd".to_string(), 10.0)],
+        conditional_stats: Vec::new(),
+        bool_stats: Vec::new(),
+        dot,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 1,
+        expires_at_ms,
+        sequence: u64::from(id),
+    };
+    let dot_tick = PeriodicTick {
+        interval_ms: 3_000,
+        remaining: 4,
+        amount: 18.0,
+        next_at_ms: now_ms.saturating_add(1_500),
+    };
+    let input = vec![
+        mk("buff1", 1001, EffectKind::Buff, false, Some(now_ms + 60_000), None),
+        mk("debuff1", 1002, EffectKind::Debuff, false, Some(now_ms + 60_000), None),
+        mk("toggle1", 1003, EffectKind::Buff, true, None, None),
+        mk("dot1", 1004, EffectKind::Debuff, false, Some(now_ms + 12_000), Some(dot_tick)),
+        mk("expired_boundary", 1005, EffectKind::Buff, false, Some(now_ms), None),
+        mk("expired_past", 1006, EffectKind::Debuff, false, Some(now_ms.saturating_sub(100)), None),
+    ];
+    let serialized = serialize_effects_json(&input, now_ms);
+    let persisted_keys: Vec<String> = parse_json(&serialized)
+        .ok()
+        .and_then(|v| v.as_array().map(|slice| slice.to_vec()))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|row| row.get("key").and_then(JsonValue::as_str).map(str::to_string))
+        .collect();
+    let mut seq = 100;
+    let restored = restore_effects_from_json(&serialized, now_ms, &mut seq);
+    let restored_keys: Vec<String> = restored.iter().map(|e| e.key.clone()).collect();
+    let toggle_expires_is_none = restored
+        .iter()
+        .find(|e| e.key == "toggle1")
+        .is_some_and(|e| e.toggle && e.expires_at_ms.is_none());
+    let dot = restored.iter().find(|e| e.key == "dot1").and_then(|e| e.dot.as_ref());
+    EffectRestoreProbe {
+        persisted_keys,
+        restored_keys,
+        toggle_expires_is_none,
+        dot_preserved: dot.is_some(),
+        dot_interval_ms: dot.map_or(0, |t| t.interval_ms),
+        dot_remaining: dot.map_or(0, |t| t.remaining),
+        dot_amount: dot.map_or(0.0, |t| t.amount),
+    }
+}
+
+/// Runs the production `enter_world` ordering (`restore_effects_from_json` ->
+/// `compute_modifiers` -> `build_user_info_and_view_with_context` + status packets)
+/// and compares `p_def` with and without the restored buff.
+pub fn probe_effect_restore_before_userinfo(
+    p_def_add: f64,
+    duration_ms: u64,
+) -> EffectRestoreOrderProbe {
+    let world_data = LoadedWorldData::minimal_builtin();
+    let now_ms = 10_000u64;
+    let eff = ActiveEffect {
+        key: "might_pdef_probe".to_string(),
+        id: 1040,
+        level: 1,
+        name: "Shield".to_string(),
+        kind: EffectKind::Buff,
+        category: "shield".to_string(),
+        stack_family: Some("pDef".to_string()),
+        stack_order: 1.0,
+        dispellable: true,
+        toggle: false,
+        stats: vec![("pDefAdd".to_string(), p_def_add)],
+        conditional_stats: Vec::new(),
+        bool_stats: Vec::new(),
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 1,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 1,
+    };
+    let serialized = serialize_effects_json(std::slice::from_ref(&eff), now_ms);
+    let mut seq = 1;
+    let restored = restore_effects_from_json(&serialized, now_ms, &mut seq);
+    let ch = CharacterRecord {
+        id: 1,
+        username: "headless_1".to_string(),
+        name: "HeadlessChar1".to_string(),
+        title: String::new(),
+        class_id: 0,
+        race: 0,
+        sex: 0,
+        face: 0,
+        hair: 0,
+        hair_color: 0,
+        level: 20,
+        exp: 0,
+        sp: 0,
+        hp: 300.0,
+        max_hp: 300.0,
+        mp: 200.0,
+        max_mp: 200.0,
+        cp: 100.0,
+        max_cp: 100.0,
+        loc_x: 0,
+        loc_y: 0,
+        loc_z: 0,
+        head: 0,
+        pvp: 0,
+        pk: 0,
+        karma: 0,
+        eval_score: 0,
+        rec_remain: 0,
+        clan_id: 0,
+        clan_privileges: 0,
+        clan_crest_id: 0,
+        clan_large_crest_id: 0,
+        clan_ally_id: 0,
+        clan_ally_crest_id: 0,
+        clan_leader_id: 0,
+        clan_join_expiry_time: 0,
+        clan_create_expiry_time: 0,
+        items: Vec::new(),
+        passive_skills: Vec::new(),
+    };
+    let empty_mods = compute_modifiers(&[], now_ms);
+    let restored_mods = compute_modifiers(&restored, now_ms);
+    fn mk_ctx<'a>(
+        mods: &'a EffectStatModifiers,
+        effects: &'a [ActiveEffect],
+        now_ms: u64,
+    ) -> PlayerStatContext<'a> {
+        PlayerStatContext {
+            expand_inventory_level: 0,
+            use_computed_stats: true,
+            private_store_type: 0,
+            seated: false,
+            walking: false,
+            moving: false,
+            mods,
+            abnormal_mask: compute_abnormal_mask(effects, now_ms),
+            effects,
+            now_ms,
+            pvp_flag: 0,
+            siege_relation: 0,
+            is_noble: false,
+            is_hero: false,
+            is_night: Some(false),
+            mount_npc_id: 0,
+            cubics: &[],
+        }
+    }
+    let (_, view_without, _, _, _) =
+        build_user_info_and_view_with_context(&ch, &world_data, &mk_ctx(&empty_mods, &[], now_ms));
+    let (_, view_with, _, _, _) =
+        build_user_info_and_view_with_context(&ch, &world_data, &mk_ctx(&restored_mods, &restored, now_ms));
+    let abn = build_abnormal_status_update_packet(&restored, now_ms);
+    let short_buff = build_short_buff_status_update_packet(&restored, now_ms);
+    EffectRestoreOrderProbe {
+        restored_count: restored.len(),
+        p_def_without: view_without.combat.p_def,
+        p_def_with: view_with.combat.p_def,
+        abnormal_packet_opcode: abn.first().copied(),
+        short_buff_packet_opcode: short_buff.first().copied(),
+    }
+}
+
 /// Recomputes `PlayerActorView` and live `hot_world` caps, then emits `StatusUpdate`,
 /// `AbnormalStatusUpdate`, `ShortBuffStatusUpdate`, `UserInfo`, and `CharInfo` to viewers.
 pub(super) fn refresh_player_after_effect_change(

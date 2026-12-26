@@ -3676,29 +3676,32 @@
     {
       "id": "restore-persist-all-policy-audit",
       "ruleId": "effect.expiry_persistence",
-      "arithmetic": "boolean+data",
+      "arithmetic": "boolean+integer+data",
       "inputs": {
-        "audit": "persist-all active effect state"
+        "probe": "roundtrip",
+        "nowMs": 10000
       },
       "expected": {
-        "persistAll": true,
-        "debuffsPersisted": true,
-        "togglesPersisted": true,
-        "periodicTickStatePersisted": true,
-        "expiredAtBoundaryExcluded": true,
-        "restoreOrder": [
-          "parse",
-          "filterExpired",
-          "reapplyStackDisplacement",
-          "restorePeriodicPhase",
-          "restoreBeforeUserInfo",
-          "refreshStatsAndPackets"
+        "persistedKeys": [
+          "buff1",
+          "debuff1",
+          "toggle1",
+          "dot1"
         ],
-        "toggleExpiry": null,
-        "periodicNeverNoneForPersisted": true
+        "restoredKeys": [
+          "buff1",
+          "debuff1",
+          "toggle1",
+          "dot1"
+        ],
+        "toggleExpiresIsNone": true,
+        "dotPreserved": true,
+        "dotIntervalMs": 3000,
+        "dotRemaining": 4,
+        "dotAmount": 18
       },
       "provenance": {
-        "method": "reference_data_comparison",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-effect-store",
           "l2solo-js-effect-ticker",
@@ -3715,24 +3718,21 @@
     {
       "id": "restore-before-userinfo-order",
       "ruleId": "effect.expiry_persistence",
-      "arithmetic": "data",
+      "arithmetic": "boolean+integer",
       "inputs": {
-        "audit": "restore-before-UserInfo phase order"
+        "probe": "enter-world-order",
+        "pDefAdd": 50,
+        "durationMs": 60000
       },
       "expected": {
-        "order": [
-          "parse",
-          "filterExpired",
-          "reapplyStackDisplacement",
-          "restorePeriodicPhase",
-          "restoreBeforeUserInfo",
-          "refreshStatsAndPackets"
-        ],
-        "userInfoAfterRestore": true,
-        "statsAndPacketsRefreshedAfterRestore": true
+        "restoredCount": 1,
+        "pDefDelta": 50,
+        "pDefIncreased": true,
+        "abnormalPacketOpcode": 127,
+        "shortBuffPacketOpcode": 244
       },
       "provenance": {
-        "method": "reference_data_comparison",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-effect-store",
           "l2solo-js-effect-ticker",

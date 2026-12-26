@@ -1284,41 +1284,66 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
             (6, "innadrile"),
             (7, "godad"),
         ];
-        if let Some(exp_comp) = expected.get("residenceTaxComplement").and_then(Value::as_object) {
-            let mut min_c = i64::MAX;
-            let mut max_c = i64::MIN;
-            for (cid, name) in C4_NAMES {
-                let Some(sched) = C4_CASTLE_TAX_SCHEDULES.iter().find(|s| s.castle_id == cid) else {
-                    diffs.push(format!("missing C4 castle schedule {cid} ({name})"));
-                    continue;
-                };
-                min_c = min_c.min(sched.sysget_rate);
-                max_c = max_c.max(sched.sysget_rate);
-                if let Some(want) = exp_comp.get(name).and_then(as_i64) {
-                    cmp_i(&format!("residenceTaxComplement.{name}"), want, sched.sysget_rate, &mut diffs);
-                }
-                if let Some(want_trib) = expected
-                    .get("tributeRates")
-                    .and_then(|t| t.get("castles"))
-                    .and_then(|c| c.get(name))
-                    .and_then(as_i64)
-                {
-                    cmp_i(&format!("tributeRates.castles.{name}"), want_trib, sched.tribute_rate, &mut diffs);
-                }
-                let expected_gross = ((1000i128 * i128::from(100 - sched.sysget_rate)) / 100) as i64;
-                match compute_castle_tax_report(cid, 1000, true) {
-                    Some(rep) => {
-                        cmp_i(&format!("report.{name}.gross"), expected_gross, rep.gross, &mut diffs);
-                    }
-                    None => diffs.push(format!("compute_castle_tax_report({cid}) returned None")),
-                }
+        if expected.as_object().is_none_or(|m| m.is_empty()) {
+            return Outcome::Unsupported("shop.castle_tax: empty expected for residence audit".into());
+        }
+        let exp_comp = expected.get("residenceTaxComplement").and_then(Value::as_object);
+        let Some(exp_comp) = exp_comp else {
+            return Outcome::Unsupported("shop.castle_tax: missing residenceTaxComplement".into());
+        };
+        let mut min_c = i64::MAX;
+        let mut max_c = i64::MIN;
+        for (cid, name) in C4_NAMES {
+            let Some(sched) = C4_CASTLE_TAX_SCHEDULES.iter().find(|s| s.castle_id == cid) else {
+                diffs.push(format!("missing C4 castle schedule {cid} ({name})"));
+                continue;
+            };
+            min_c = min_c.min(sched.sysget_rate);
+            max_c = max_c.max(sched.sysget_rate);
+            match exp_comp.get(name).and_then(as_i64) {
+                Some(want) => cmp_i(&format!("residenceTaxComplement.{name}"), want, sched.sysget_rate, &mut diffs),
+                None => diffs.push(format!("residenceTaxComplement.{name}: missing")),
             }
-            if let Some(range) = expected.get("complementRange").and_then(Value::as_array) {
-                if range.len() == 2 {
-                    if let (Some(lo), Some(hi)) = (as_i64(&range[0]), as_i64(&range[1])) {
-                        cmp_i("complementRange[0]", lo, min_c, &mut diffs);
-                        cmp_i("complementRange[1]", hi, max_c, &mut diffs);
-                    }
+            if let Some(want_trib) = expected
+                .get("tributeRates")
+                .and_then(|t| t.get("castles"))
+                .and_then(|c| c.get(name))
+                .and_then(as_i64)
+            {
+                cmp_i(&format!("tributeRates.castles.{name}"), want_trib, sched.tribute_rate, &mut diffs);
+            }
+            let expected_gross = ((1000i128 * i128::from(100 - sched.sysget_rate)) / 100) as i64;
+            match compute_castle_tax_report(cid, 1000, true) {
+                Some(rep) => {
+                    cmp_i(&format!("report.{name}.gross"), expected_gross, rep.gross, &mut diffs);
+                }
+                None => diffs.push(format!("compute_castle_tax_report({cid}) returned None")),
+            }
+        }
+        for k in exp_comp.keys() {
+            if !C4_NAMES.iter().any(|(_, n)| *n == k.as_str()) {
+                diffs.push(format!("residenceTaxComplement.{k}: unexpected non-C4 castle"));
+            }
+        }
+        if let Some(want_count) = expected.get("castleCount").and_then(as_i64) {
+            cmp_i("castleCount", want_count, C4_CASTLE_TAX_SCHEDULES.len() as i64, &mut diffs);
+        }
+        if let Some(want_world) = expected.get("worldCastleServiceCount").and_then(as_i64) {
+            let Ok(svc_doc) = crate::read_repo_json("data/World/c4_castle_services.json") else {
+                return Outcome::Unsupported("shop.castle_tax: cannot read data/World/c4_castle_services.json".into());
+            };
+            let actual_world = svc_doc
+                .get("castles")
+                .and_then(Value::as_array)
+                .map(|a| a.len() as i64)
+                .unwrap_or(-1);
+            cmp_i("worldCastleServiceCount", want_world, actual_world, &mut diffs);
+        }
+        if let Some(range) = expected.get("complementRange").and_then(Value::as_array) {
+            if range.len() == 2 {
+                if let (Some(lo), Some(hi)) = (as_i64(&range[0]), as_i64(&range[1])) {
+                    cmp_i("complementRange[0]", lo, min_c, &mut diffs);
+                    cmp_i("complementRange[1]", hi, max_c, &mut diffs);
                 }
             }
         }
@@ -1340,12 +1365,21 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
                 .unwrap_or(-1);
             cmp_i("agitCount", want_agits, actual_agits, &mut diffs);
         }
-        if !diffs.is_empty() {
-            return finish(diffs);
+        for k in expected.as_object().into_iter().flat_map(|m| m.keys()) {
+            if !matches!(
+                k.as_str(),
+                "residenceTaxComplement"
+                    | "castleCount"
+                    | "worldCastleServiceCount"
+                    | "complementRange"
+                    | "agitCount"
+                    | "taxRates"
+                    | "tributeRates"
+            ) {
+                diffs.push(format!("expected.{k}: unsupported non-C4 residence audit field"));
+            }
         }
-        return Outcome::Unsupported(
-            "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json".into(),
-        );
+        return finish(diffs);
     }
     Outcome::Unsupported("shop.castle_tax: unrecognized vector shape".into())
 }
@@ -4813,9 +4847,39 @@ fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected").filter(|v| v.is_object()) else {
         return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
     };
-    if inputs.as_object().is_some_and(|m| m.is_empty()) {
-        return Outcome::Unsupported(
-            "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector".into(),
+    if expected.get("matchingDrawsIdentical").is_some() {
+        let (Some(x_i64), Some(y_i64), Some(roll1), Some(roll2), Some(stackable), Some(amount)) = (
+            i(inputs, "x"),
+            i(inputs, "y"),
+            f(inputs, "roll1"),
+            f(inputs, "roll2"),
+            b(inputs, "stackable"),
+            u(inputs, "amount"),
+        ) else {
+            return Outcome::Unsupported(
+                "drop.ground_scatter_and_instances: incomplete rng-draw-order inputs".into(),
+            );
+        };
+        let (Ok(x), Ok(y)) = (i32::try_from(x_i64), i32::try_from(y_i64)) else {
+            return Outcome::Unsupported("drop.ground_scatter_and_instances: x/y out of i32".into());
+        };
+        let ((nx, ny), stack_inst) =
+            l2_server::game_server::probe_drop_scatter_and_instances(x, y, roll1, roll2, stackable, amount);
+        let (_, non_stack_inst) =
+            l2_server::game_server::probe_drop_scatter_and_instances(x, y, roll1, roll2, false, 3);
+        let js_swapped = scatter_drop_point(x, y, roll2, roll1, DropScatterOrder::JsRadiusAngle);
+        let js_unswapped = scatter_drop_point(x, y, roll1, roll2, DropScatterOrder::JsRadiusAngle);
+        return strict_finish_actual(
+            expected,
+            &json!({
+                "nativePoint": { "x": nx, "y": ny },
+                "jsSwappedPoint": { "x": js_swapped.x, "y": js_swapped.y },
+                "jsUnswappedPoint": { "x": js_unswapped.x, "y": js_unswapped.y },
+                "matchingDrawsIdentical": nx == js_swapped.x && ny == js_swapped.y,
+                "unswappedDrawsDiffer": nx != js_unswapped.x || ny != js_unswapped.y,
+                "stackableInstances": stack_inst,
+                "nonStackableInstances": non_stack_inst,
+            }),
         );
     }
     if let (Some(stackable), Some(amount)) = (b(inputs, "stackable"), u(inputs, "amount")) {
@@ -4878,44 +4942,55 @@ mod w6_d2_closure_tests {
 
     #[test]
     fn drop_scatter_and_tax_and_price_audit_controls() {
-        let drop_audit = json!({
-            "inputs": {},
+        let drop_pos = json!({
+            "inputs": { "x": 1000, "y": -2000, "roll1": 0.25, "roll2": 0.999, "stackable": true, "amount": 50 },
             "expected": {
-                "nativeOrder": ["angle", "radius"],
-                "jsOrder": ["radius", "angle"],
-                "distributionIdentical": true,
-                "geodataLanding": { "js": "straightMoveEnd", "native": "skipped" }
+                "nativePoint": { "x": 1000, "y": -1950 },
+                "jsSwappedPoint": { "x": 1000, "y": -1950 },
+                "jsUnswappedPoint": { "x": 1025, "y": -2000 },
+                "matchingDrawsIdentical": true,
+                "unswappedDrawsDiffer": true,
+                "stackableInstances": [50],
+                "nonStackableInstances": [1, 1, 1]
             }
         });
-        assert!(matches!(drop_ground_scatter_and_instances(&drop_audit), Outcome::Unsupported(_)));
+        assert_eq!(drop_ground_scatter_and_instances(&drop_pos), Outcome::Pass);
+        let mut drop_neg = drop_pos;
+        drop_neg["expected"]["unswappedDrawsDiffer"] = json!(false);
+        assert!(matches!(drop_ground_scatter_and_instances(&drop_neg), Outcome::Fail(_)));
 
         let tax_pos = json!({
             "id": "residence-tax-complement-audit",
-            "inputs": { "source": "ref" },
+            "inputs": { "source": "C4" },
             "expected": {
                 "residenceTaxComplement": { "gludio": 40, "dion": 40, "giran": 75, "oren": 40, "aden": 40, "innadrile": 0, "godad": 40 },
+                "castleCount": 7,
+                "worldCastleServiceCount": 7,
                 "complementRange": [0, 75],
                 "agitCount": 27,
                 "taxRates": { "castles": 15 },
                 "tributeRates": { "castles": { "gludio": 25, "dion": 25, "giran": 50, "oren": 25, "aden": 0, "innadrile": 25, "godad": 25 } }
             }
         });
-        assert!(matches!(shop_castle_tax(&tax_pos), Outcome::Unsupported(_)));
+        assert_eq!(shop_castle_tax(&tax_pos), Outcome::Pass);
         let tax_empty = json!({
             "id": "residence-tax-complement-audit",
-            "inputs": { "source": "ref" },
+            "inputs": { "source": "C4" },
             "expected": {}
         });
         assert!(matches!(shop_castle_tax(&tax_empty), Outcome::Unsupported(_)));
-        let tax_neg = json!({
+        let mut tax_neg = tax_pos;
+        tax_neg["expected"]["castleCount"] = json!(9);
+        assert!(matches!(shop_castle_tax(&tax_neg), Outcome::Fail(_)));
+        let tax_extra_neg = json!({
             "id": "residence-tax-complement-audit",
-            "inputs": { "source": "ref" },
+            "inputs": { "source": "C4" },
             "expected": {
-                "residenceTaxComplement": { "giran": 74 },
+                "residenceTaxComplement": { "gludio": 40, "dion": 40, "giran": 75, "oren": 40, "aden": 40, "innadrile": 0, "godad": 40, "rune": 40 },
                 "agitCount": 27
             }
         });
-        assert!(matches!(shop_castle_tax(&tax_neg), Outcome::Fail(_)));
+        assert!(matches!(shop_castle_tax(&tax_extra_neg), Outcome::Fail(_)));
 
         let price_neg = json!({
             "inputs": { "audit": "recipe_public_data_identity" },

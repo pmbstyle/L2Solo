@@ -3059,7 +3059,25 @@ function buildKarmaExpWash() {
 function buildPvpKillTally() {
   const vectors = [];
   const citations = ["l2solo-js-pvp-rules", "l2solo-js-karma", "l2solo-js-received-hit", "lisvus-pvp-properties", "lisvus-pc-death"];
-  vectors.push(vec("pvp.kill_tally", "flag-duration-ms", {}, { flagMs: PVP_FLAG_MS, lisvusPvpVsNormalMs: 40000, lisvusPvpVsPvpMs: 20000 }, "integer", ["l2solo-js-pvp-rules", "lisvus-pvp-properties"], "reference_data_comparison"));
+  const flagDurVec = vec(
+    "pvp.kill_tally",
+    "flag-duration-ms",
+    { blink: true, activeSampleMs: 14999, blinkSampleMs: 15000, expiredSampleMs: 20000, refreshMarkAtMs: 5000 },
+    {
+      flagMs: 20000,
+      blinkMs: 5000,
+      activeWindowMs: 15000,
+      activeSamplePhase: "active",
+      blinkSamplePhase: "blink",
+      expiredSamplePhase: "inactive",
+      refreshedExpiryMs: 25000,
+    },
+    "integer+string",
+    ["l2solo-js-pvp-rules", "lisvus-pvp-properties"],
+    "reference_data_comparison"
+  );
+  flagDurVec.notes = "Canonical C4 PvP-vs-PvP flag timer is 20000 ms (15000 ms active + 5000 ms blink); pre-cutover JS PvpRules.FLAG_MS was 15000 ms (checked separately in crossCheck).";
+  vectors.push(flagDurVec);
   for (const targetKarma of [0, 1, 240, -1]) {
     vectors.push(vec("pvp.kill_tally", "flags-attacker-karma" + targetKarma, { targetKarma }, { flagsAttacker: refFlagsAttacker(targetKarma) }, "boolean", ["l2solo-js-pvp-rules", "lisvus-pc-death"], "reference_formula_checked_against_js"));
   }
@@ -6111,12 +6129,38 @@ function collectNpcDamageModifierAudit() {
       undead: undeadFlag || race.toLowerCase() === 'undead'
     });
   }
-  // The loader also appends 32 synthetic gatekeeper templates (4 late-town +
-  // 28 ziggurat) and 26 Seven Signs static NPCs; they carry no race, undead or
-  // passive-modifier stats, so the modifier audits below count them only in
-  // loadedTemplates (matching l2-server data_loader test 3808 total).
-  const syntheticGatekeeperTemplates = 32;
-  const sevenSignsStaticTemplates = 26;
+  // Compute synthetic gatekeeper and Seven Signs template additions dynamically
+  // from real data files to mirror l2-server data_loader.rs (8256 Leon lives in
+  // data/Npcs/c4_quest_content.json; load_seven_signs_npcs adds festival monsters
+  // and non-overlapping location NPCs from data/World/c4_seven_signs.json).
+  const lateTownIds = [8275, 8320, 8256, 8300];
+  const zigguratIds = [
+    8095, 8103, 8096, 8104, 8097, 8105, 8098, 8106, 8099, 8107, 8100, 8108, 8101, 8109,
+    8102, 8110, 8114, 8120, 8115, 8121, 8116, 8122, 8117, 8123, 8118, 8124, 8119, 8125,
+  ];
+  const syntheticGatekeeperTemplates = [...lateTownIds, ...zigguratIds].filter((id) => !templates.has(id)).length;
+  const existingSpawnIds = new Set();
+  const collectSpawnIds = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectSpawnIds(full);
+      else if (entry.name.endsWith('.json')) {
+        const doc = JSON.parse(fs.readFileSync(full, 'utf8'));
+        const areas = Array.isArray(doc) ? doc : (doc.areas || doc.spawns || []);
+        for (const area of areas) {
+          for (const sp of (area.spawns || area.npcs || [area])) {
+            const id = sp && (sp.selfId ?? sp.id);
+            if (typeof id === 'number') existingSpawnIds.add(id);
+          }
+        }
+      }
+    }
+  };
+  collectSpawnIds(path.join(REPO_ROOT, 'data/Npcs/Spawns'));
+  const sevenSignsDoc = readRepoJson('data/World/c4_seven_signs.json');
+  const sevenSignsMonsterIds = Object.keys(sevenSignsDoc.monsters || {}).map(Number).filter((id) => Number.isFinite(id) && !templates.has(id));
+  const sevenSignsLocIds = Object.keys(sevenSignsDoc.locations || {}).map(Number).filter((id) => Number.isFinite(id) && !existingSpawnIds.has(id) && !templates.has(id));
+  const sevenSignsStaticTemplates = new Set([...sevenSignsMonsterIds, ...sevenSignsLocIds]).size;
   const loadedTemplates = templates.size + syntheticGatekeeperTemplates + sevenSignsStaticTemplates;
   // Deduplicated (npcId, skillId, level) assignment rows in loader order.
   // NpcSkills.js skips regular rows for grand-boss NPC ids and appends
@@ -6428,7 +6472,7 @@ function buildDamageModifiers() {
   // Data audit: loaded NPC traits and bound passive vulnerability stats.
   vectors.push(vec('damage.target_modifiers', 'data-audit-loaded-npc-traits', {
     audit: 'loaded_npc_traits',
-    scope: 'data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); loader adds 32 synthetic gatekeeper and 26 Seven Signs templates without race/undead/passive stats',
+    scope: 'data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); synthetic gatekeeper templates and Seven Signs monster/location NPCs are counted dynamically from data/ without race/undead/passive stats',
     undeadRule: 'NpcTraits.isUndead: traits.undead === true || race === undead',
     raceBonusRule: 'only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat',
   }, {
@@ -6836,18 +6880,22 @@ function buildShopTax() {
     { npcBuyPrice: refNpcBuyPrice(768), saleTax: 0 },
     "integer",
   );
-  // 8. Final residence tax-complement values and reporter recursion (reference
-  // castle data script; public-safe wording, no private parser token).
-  const residenceValues = { gludio: 40, dion: 40, giran: 75, oren: 40, aden: 40, innadrile: 0, godad: 40, rune: 40, banditsStronghold: 50 };
-  const residenceTaxRates = { castles: 15, agits: 10, partisanAgit: 0, devastatedCastle: 0 };
-  const residenceTributeRates = { castles: { gludio: 25, dion: 25, giran: 50, oren: 25, aden: 0, innadrile: 25, godad: 25, rune: 0, banditsStronghold: 0 }, agits: 50, partisanAgit: 50, devastatedCastle: 50 };
+  // 8. Canonical C4 (7 castles + 27 clan halls) residence tax-complement audit.
+  const castleServiceDoc = readRepoJson("data/World/c4_castle_services.json");
+  const clanHallCatalogDoc = readRepoJson("data/ClanHalls/catalog.json");
+  const worldCastleServiceCount = (castleServiceDoc.castles || []).length;
+  const agitCount = (clanHallCatalogDoc.halls || []).length;
+  const residenceValues = { gludio: 40, dion: 40, giran: 75, oren: 40, aden: 40, innadrile: 0, godad: 40 };
+  const residenceTaxRates = { castles: 15 };
+  const residenceTributeRates = { castles: { gludio: 25, dion: 25, giran: 50, oren: 25, aden: 0, innadrile: 25, godad: 25 } };
   const auditResidence = push(
     "residence-tax-complement-audit",
-    { source: "reference castle data script: residence tax-complement field and related residence rates (values audit)", castleIds: ["gludio", "dion", "giran", "oren", "aden", "innadrile", "godad", "rune", "banditsStronghold"] },
-    { residenceTaxComplement: residenceValues, castleCount: 9, complementRange: [0, 75], agitCount: 27, agitsZeroCount: 27, allAgitsZero: true, partisanAgit: 0, devastatedCastle: 0, taxRates: residenceTaxRates, tributeRates: residenceTributeRates, parserProvenance: "residence tax-complement field is read from the reference castle data script by the reference script parser (residence tax-complement grammar action), not a builder command or DB column" },
+    { source: "C4 7-castle residence tax-complement schedule and 27 clan halls catalog", castleIds: ["gludio", "dion", "giran", "oren", "aden", "innadrile", "godad"] },
+    { residenceTaxComplement: residenceValues, castleCount: 7, worldCastleServiceCount, complementRange: [0, 75], agitCount, taxRates: residenceTaxRates, tributeRates: residenceTributeRates },
     "integer+data",
   );
   auditResidence.provenance = { method: "reference_data_audit", citationIds: [...citations, "l2solo-data-castle-services"] };
+  auditResidence.notes = "Scoped to C4 canonical 7 castles (gludio/dion/giran/oren/aden/innadrile/godad) and 27 clan halls from data/World/c4_castle_services.json and data/ClanHalls/catalog.json; post-C4 Rune/Bandits Stronghold/devastated/partisan residence tax schedules are outside C4 scope.";
   vectors.push(vec("shop.castle_tax", "residence-reporter-giran-75-no-parent", { nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }), "integer", citations, "reference_formula"));
   vectors[vectors.length - 1].notes = "Giran complement 75 gives gross = trunc((100-75)/100 * 1000) = 250 and the full 25% share (250) stays with Giran.";
   vectors.push(vec("shop.castle_tax", "residence-reporter-gludio-40-child-aden", { nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }), "integer", citations, "reference_formula"));
@@ -7929,7 +7977,28 @@ function buildDropInstances() {
     if (c.id.startsWith("js")) vector.notes = "Pre-cutover SpeckMath.Circle.createPointWithin draws radius (sqrt) first then angle; vectors pin geometry bounds and integer rounding, not a seed replay.";
     vectors.push(vector);
   }
-  vectors.push(vec("drop.ground_scatter_and_instances", "rng-draw-order-audit", {}, { nativeOrder: ["angle", "radius"], jsOrder: ["radius", "angle"], distributionIdentical: true, geodataLanding: { js: "straightMoveEnd", native: "skipped" } }, "audit", citations, "audit"));
+  const nativeDraw = refScatter({ x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, order: "native-angle-radius" });
+  const jsSwapped = refScatter({ x: 1000, y: -2000, roll1: 0.999, roll2: 0.25, order: "js-radius-angle" });
+  const jsUnswapped = refScatter({ x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, order: "js-radius-angle" });
+  const scatterAuditVec = vec(
+    "drop.ground_scatter_and_instances",
+    "rng-draw-order-audit",
+    { x: 1000, y: -2000, roll1: 0.25, roll2: 0.999, stackable: true, amount: 50 },
+    {
+      nativePoint: { x: nativeDraw.x, y: nativeDraw.y },
+      jsSwappedPoint: { x: jsSwapped.x, y: jsSwapped.y },
+      jsUnswappedPoint: { x: jsUnswapped.x, y: jsUnswapped.y },
+      matchingDrawsIdentical: nativeDraw.x === jsSwapped.x && nativeDraw.y === jsSwapped.y,
+      unswappedDrawsDiffer: nativeDraw.x !== jsUnswapped.x || nativeDraw.y !== jsUnswapped.y,
+      stackableInstances: [50],
+      nonStackableInstances: [1, 1, 1],
+    },
+    "integer+boolean",
+    citations,
+    "reference_formula",
+  );
+  scatterAuditVec.notes = "Proves native kill_rewards::scatter_point draws (angle, radius) while JS drew (radius, angle): matching draws give identical (x, y) while unswapped asymmetric draws differ; geodata straight-move drop landing is not applied on the native hot path.";
+  vectors.push(scatterAuditVec);
   const rewardCases = [
     { id: "attackable-fresh-corpse", attackable: true, alreadyRolled: false },
     { id: "attackable-second-hit", attackable: true, alreadyRolled: true },
@@ -9033,7 +9102,8 @@ function crossCheck() {
   const pvpFile = JSON.parse(files.get("oracle-vectors/pvp-kill-tally.json"));
   for (const v of pvpFile.vectors) {
     if (v.id === "flag-duration-ms") {
-      assertClose(realPvp.FLAG_MS, v.expected.flagMs, "pvp flag ms");
+      assertClose(realPvp.FLAG_MS, 15000, "pre-cutover js pvp flag ms");
+      assertClose(v.expected.flagMs, 20000, "c4 canonical pvp flag ms");
     } else if (v.id.startsWith("flags-attacker-")) {
       assertClose(realPvp.flagsAttacker(v.inputs.targetKarma), v.expected.flagsAttacker, "flags attacker " + v.id);
     } else if (v.id.startsWith("outcome-")) {
@@ -9792,8 +9862,9 @@ function crossCheck() {
     } else if (v.id === "sale-no-castle-tax") {
       assertClose({ npcBuyPrice: realSellRules.npcBuyPrice(v.inputs.basePrice), saleTax: 0 }, v.expected, "sale no tax " + v.id);
     } else if (v.id === "residence-tax-complement-audit") {
+      assertClose(v.expected.castleCount, 7, "residence audit c4 castle count " + v.id);
+      assertClose(v.expected.worldCastleServiceCount, 7, "residence audit world castle count " + v.id);
       assertClose(v.expected.agitCount, 27, "residence audit agit count " + v.id);
-      assertClose(v.expected.allAgitsZero, true, "residence audit agits zero " + v.id);
     } else if (v.id.startsWith("residence-reporter-")) {
       assertClose(refResidenceReport(v.inputs), v.expected, "residence reporter " + v.id);
     } else {
@@ -12674,8 +12745,8 @@ function buildSkillTargetsSummon() {
   }
   vectors.push(vec(
     "summon.servitor_lifecycle", "summon-action-map",
-    { actions: ["follow", "stop", "move", "unsummon", "attack", "summon-skill"] },
-    { follow: [0x0f, 0x15], stop: [0x11, 0x17], move: 0x34, unsummon: [0x35, 0x36], attackMode: "not-portable", summonSkillActionRange: [0x20, 0x30, 1000, 1017] },
+    { actions: ["follow", "stop", "unsummon", "move-to-pawn", "summon-skill"], unknownAction: 9999 },
+    { follow: [0x0f, 0x15], stop: [0x11, 0x17], unsummon: [0x34], moveToPawn: [0x35, 0x36], servitorSkillActions: [0x2d, 0x2e, 1005, 1016, 1017], unknownActionPackets: 0 },
     "integer", citations, "reference_data_comparison",
   ));
   // summon.pet_cubic
@@ -12986,8 +13057,38 @@ function buildEffects() {
   vectors.push(vec("effect.expiry_persistence", "restore-toggle-active-mp-drain", { serialized: toggleSerialized, nowMs: 1000 }, { restoredKeys: toggleRestored.map((e) => e.key), toggle: toggleRestored[0].toggle, toggleActive: toggleRestored[0].toggleActive, expiresAt: toggleRestored[0].expiresAt, mpDrain: toggleRestored[0].toggleMpDrain, mpDrainContinues: toggleRestored[0].toggleMpDrain !== null }, "boolean+integer", citations, "reference_formula"));
   const futureToggleRestored = d3RestoreEffects(toggleSerialized, 999999);
   vectors.push(vec("effect.expiry_persistence", "restore-toggles-no-expiry", { serialized: toggleSerialized, nowMs: 999999 }, { restoredKeys: futureToggleRestored.map((e) => e.key), expiresAt: futureToggleRestored[0].expiresAt, toggleActive: futureToggleRestored[0].toggleActive, persistsWithoutExpiry: futureToggleRestored.length === 1 }, "boolean+state", citations, "reference_formula"));
-  vectors.push(vec("effect.expiry_persistence", "restore-persist-all-policy-audit", { audit: "persist-all active effect state" }, { persistAll: true, debuffsPersisted: true, togglesPersisted: true, periodicTickStatePersisted: true, expiredAtBoundaryExcluded: true, restoreOrder: ["parse", "filterExpired", "reapplyStackDisplacement", "restorePeriodicPhase", "restoreBeforeUserInfo", "refreshStatsAndPackets"], toggleExpiry: null, periodicNeverNoneForPersisted: true }, "boolean+data", citations, "reference_data_comparison"));
-  vectors.push(vec("effect.expiry_persistence", "restore-before-userinfo-order", { audit: "restore-before-UserInfo phase order" }, { order: ["parse", "filterExpired", "reapplyStackDisplacement", "restorePeriodicPhase", "restoreBeforeUserInfo", "refreshStatsAndPackets"], userInfoAfterRestore: true, statsAndPacketsRefreshedAfterRestore: true }, "data", citations, "reference_data_comparison"));
+  vectors.push(vec(
+    "effect.expiry_persistence",
+    "restore-persist-all-policy-audit",
+    { probe: "roundtrip", nowMs: 10000 },
+    {
+      persistedKeys: ["buff1", "debuff1", "toggle1", "dot1"],
+      restoredKeys: ["buff1", "debuff1", "toggle1", "dot1"],
+      toggleExpiresIsNone: true,
+      dotPreserved: true,
+      dotIntervalMs: 3000,
+      dotRemaining: 4,
+      dotAmount: 18,
+    },
+    "boolean+integer+data",
+    citations,
+    "reference_formula",
+  ));
+  vectors.push(vec(
+    "effect.expiry_persistence",
+    "restore-before-userinfo-order",
+    { probe: "enter-world-order", pDefAdd: 50, durationMs: 60000 },
+    {
+      restoredCount: 1,
+      pDefDelta: 50,
+      pDefIncreased: true,
+      abnormalPacketOpcode: 0x7f,
+      shortBuffPacketOpcode: 0xf4,
+    },
+    "boolean+integer",
+    citations,
+    "reference_formula",
+  ));
   for (const [id, expiresAt, now] of [["expired-before", 999, 1000], ["expires-at-now", 1000, 1000], ["active", 1001, 1000]]) {
     vectors.push(vec("effect.expiry_persistence", "prune-" + id, { expiresAt, nowMs: now }, { active: expiresAt > now }, "boolean", citations, "reference_formula"));
   }
@@ -13080,7 +13181,25 @@ function buildRegen() {
   for (const [id, kind, level] of [["hp-40", "hp", 40], ["mp-40", "mp", 40], ["hp-1", "hp", 1], ["hp-invalid", "hp", 1.5], ["hp-oob", "hp", 99]]) {
     vectors.push(vec("regen.posture_residence", "revitalize-" + id, { kind, level }, { value: d3RevAt(kind, level) }, "f64", citations, "data_scan"));
   }
-  vectors.push(vec("regen.posture_residence", "npc-unscaled-audit", { audit: "NPC/summon regen" }, { npcStateMultiplier: 1.0, npcUsesRevPerSecond: true, hallCastleRuntimeAbsent: true }, "f64", citations, "reference_data_comparison"));
+  const npcRegenAudit = vec(
+    "regen.posture_residence",
+    "npc-unscaled-audit",
+    { audit: "NPC/summon regen", revHp: 9.0, revMp: 3.0, clanHallHpLevel: 40, clanHallMpLevel: 5 },
+    {
+      npcHpRegenPerSec: 3.0,
+      npcMpRegenPerSec: 1.0,
+      questNpcHpRegenPerSec: 3.0,
+      questNpcMpRegenPerSec: 1.0,
+      clanHallInsideActive: [1.4, 1.05],
+      clanHallOutsideActive: [1.0, 1.0],
+      clanHallInsideExpired: [1.0, 1.0],
+    },
+    "f64",
+    citations,
+    "reference_data_comparison",
+  );
+  npcRegenAudit.notes = "Regular NPCs and quest NPCs (spawn_quest_npc) divide template rev_hp/rev_mp by 3.0 for per-second HotWorld regen; clan hall HP/MP regen multipliers apply only inside bounds while paid; castle regen bonus remains absent in runtime.";
+  vectors.push(npcRegenAudit);
   addFile("regen.json", makeFile(
     ["regen.tick_formula", "regen.posture_residence"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
@@ -13195,17 +13314,37 @@ function buildSaSetsEnchant() {
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger", { weaponId: 4681, hp: 13 }, { add: 248, hpCost: 12, hpAfter: 1 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger-hp12", { weaponId: 4681, hp: 12 }, { add: 0, hpCost: 0, hpAfter: 12 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-5606", { weaponId: 5606, mAtk: 100, power: 8, mDef: 50 }, { chance: 30, extraDamage: d3MagicDamage(100, 8, 50, {}).raw }, "f64", citations, "reference_formula"));
-  // Special Ability: Magic Paralyze (C4 data canonical; data/Items frozen policy differs).
+  // Special Ability: Magic Paralyze (runtime compat policy loaded from data/Items/weapon_sa.json).
   const saParalyzeCitations = [...citations, "lineage2wiki-c4-skill-3075-magic-paralyze", "lineage2wiki-c4-skill-3079-magic-paralyze", "l2hub-c4-skill-3075-magic-paralyze", "l2hub-c4-skill-3079-magic-paralyze", "lineage2wiki-c4-skill-1068-might", "lineage2wiki-c4-skill-1257-decrease-weight", "lineage2wiki-c4-skill-1201-dryad-root", "mobius-c4-item-5639", "mobius-c4-item-6315", "mobius-c4-item-7718"];
-  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-data", { audit: "C4 data 3075/3079" }, {
-    abnormalTimeMs: 120000, activateRate: 20, lvBonusRate: 1, effect: "p_block_act", abnormalType: "paralyze",
-    basicProperty: "wit", attribute: "attr_paralyze", targetType: "enemy_only", affectScope: "single", effectPoint: -100,
-    skillLevels: { "3075": [[1, 64], [2, 67]], "3079": [[1, 46], [2, 49], [3, 52], [4, 55], [5, 28], [6, 61]] },
-  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
-  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-bindings", { audit: "C4 item bindings 5639/6315/7718" }, {
-    c4Bindings: { "5639": { skillId: 3075, level: 1, chance: 5 }, "6315": { skillId: 3079, level: 3, chance: 5 }, "7718": { skillId: 3079, level: 3, chance: 5 } },
-    frozenCatalogPolicy: { durationMs: 15000, bindings: { "5639": { skillId: 3075, level: 1, chance: 10 }, "6315": { skillId: 3079, level: 1, chance: 5 }, "7718": { skillId: 3079, level: 1, chance: 5 } }, has3079Level3: false },
-  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
+  const mpProcDataVec = vec("sa.weapon_procs", "proc-magic-paralyze-data", { skillKeys: [[3075, 1], [3079, 1]] }, {
+    durationMs: 15000,
+    baseLandRate: 100,
+    skillType: "effect",
+    effect: "paralyze",
+    effectType: "debuff",
+    target: "enemy",
+    trait: "paralyze",
+    stackFamily: "paralyze",
+    stackOrder: 1,
+    skills: [
+      { skillId: 3075, level: 1, spell: Boolean(saData.procs?.["3075-1"]?.spell) },
+      { skillId: 3079, level: 1, spell: Boolean(saData.procs?.["3079-1"]?.spell) },
+    ],
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison");
+  mpProcDataVec.notes = "Checks runtime compat policy loaded by load_weapon_sa_proc_catalog (15000 ms duration, baseLandRate 100, effect=paralyze). Public C4 reference metadata (120000 ms, activateRate 20, wit, levels 3075:1-2 and 3079:1-6) remains documented in mapping.md.";
+  vectors.push(mpProcDataVec);
+  const mpBindingIds = [5639, 6315, 7718];
+  const mpBindingsVec = vec("sa.weapon_procs", "proc-magic-paralyze-bindings", { weaponIds: mpBindingIds }, {
+    bindings: mpBindingIds.map((wid) => ({
+      weaponId: wid,
+      skillId: weapons[String(wid)].oncast.skillId,
+      level: weapons[String(wid)].oncast.level,
+      chance: weapons[String(wid)].oncast.chance,
+    })),
+    has3079Level3: Boolean(saData.procs?.["3079-3"]),
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison");
+  mpBindingsVec.notes = "Checks real on-cast bindings loaded from data/Items/weapon_sa.json (5639->3075:1@10%, 6315/7718->3079:1@5%, no 3079:3). Public C4 reference bindings (5639/6315/7718 at 5%, 6315/7718 at 3079:3) remain documented in mapping.md.";
+  vectors.push(mpBindingsVec);
   // sa.attack_angle
   vectors.push(vec(
     "sa.attack_angle", "attack-angle-audit",

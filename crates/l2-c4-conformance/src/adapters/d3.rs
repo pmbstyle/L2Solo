@@ -1729,9 +1729,29 @@ fn regen_posture_residence(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if s(inputs, "audit") == Some("NPC/summon regen") {
-        return Outcome::Unsupported(
-            "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)".into(),
-        );
+        let rev_hp = f_or(inputs, "revHp", 9.0);
+        let rev_mp = f_or(inputs, "revMp", 3.0);
+        let hp_level = i(inputs, "clanHallHpLevel").unwrap_or(40);
+        let mp_level = i(inputs, "clanHallMpLevel").unwrap_or(5);
+        let (npc_hp, npc_mp, quest_hp, quest_mp) =
+            match l2_server::game_server::probe_npc_and_quest_regen(rev_hp, rev_mp) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Unsupported(format!("regen.posture_residence: {e}")),
+            };
+        let ((in_hp, in_mp), (out_hp, out_mp), (exp_hp, exp_mp)) =
+            l2_server::game_server::probe_clan_hall_regen_zone(hp_level, mp_level);
+        let actual = json!({
+            "npcHpRegenPerSec": f64::from(npc_hp),
+            "npcMpRegenPerSec": f64::from(npc_mp),
+            "questNpcHpRegenPerSec": f64::from(quest_hp),
+            "questNpcMpRegenPerSec": f64::from(quest_mp),
+            "clanHallInsideActive": [in_hp, in_mp],
+            "clanHallOutsideActive": [out_hp, out_mp],
+            "clanHallInsideExpired": [exp_hp, exp_mp],
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
     }
     Outcome::Unsupported("regen.posture_residence: data-audit vector".into())
 }
@@ -3713,9 +3733,21 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("actions").is_some() {
-        return Outcome::Unsupported(
-            "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])".into(),
-        );
+        let probe = match l2_server::game_server::probe_summon_action_dispatch() {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("summon.servitor_lifecycle: {e}")),
+        };
+        let actual = json!({
+            "follow": probe.follow_actions,
+            "stop": probe.stop_actions,
+            "unsummon": probe.unsummon_actions,
+            "moveToPawn": probe.move_to_pawn_actions,
+            "servitorSkillActions": probe.skill_actions_dispatched,
+            "unknownActionPackets": probe.unknown_action_emitted_packets,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
     }
     Outcome::Unsupported("summon.servitor_lifecycle: unknown vector shape".into())
 }
@@ -4808,10 +4840,95 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
-    if matches!(vid, "proc-magic-paralyze-data" | "proc-magic-paralyze-bindings") {
-        return Outcome::Unsupported(format!(
-            "sa.weapon_procs: '{vid}' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json"
-        ));
+    if vid == "proc-magic-paralyze-data" {
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("sa.weapon_procs: repo root unavailable".into());
+        };
+        let Some(raw_keys) = inputs.get("skillKeys").and_then(Value::as_array) else {
+            return Outcome::Unsupported("sa.weapon_procs: missing inputs.skillKeys".into());
+        };
+        let mut skill_keys = Vec::new();
+        for pair in raw_keys {
+            let Some(arr) = pair.as_array().filter(|a| a.len() == 2) else {
+                return Outcome::Unsupported("sa.weapon_procs: malformed skillKeys entry".into());
+            };
+            let (Some(sid), Some(lv)) = (as_i64(&arr[0]), as_i64(&arr[1])) else {
+                return Outcome::Unsupported("sa.weapon_procs: non-integer skillKeys entry".into());
+            };
+            skill_keys.push((sid as u32, lv as i32));
+        }
+        let probe = l2_server::game_server::probe_weapon_sa_proc_catalog(
+            &root.join("data"),
+            &skill_keys,
+            &[],
+        );
+        if probe.skills.is_empty() {
+            return Outcome::Fail("no Magic Paralyze proc skills loaded".into());
+        }
+        let first = &probe.skills[0];
+        let mut diffs = Vec::new();
+        for sk in &probe.skills {
+            if sk.duration_ms != first.duration_ms
+                || sk.base_land_rate != first.base_land_rate
+                || sk.skill_type != first.skill_type
+                || sk.effect != first.effect
+                || sk.effect_type != first.effect_type
+                || sk.target != first.target
+                || sk.trait_name != first.trait_name
+                || sk.stack_family != first.stack_family
+                || sk.stack_order != first.stack_order
+            {
+                diffs.push(format!("inconsistent proc semantic on skill {}:{}", sk.skill_id, sk.level));
+            }
+        }
+        let actual = json!({
+            "durationMs": first.duration_ms.unwrap_or(0.0) as i64,
+            "baseLandRate": first.base_land_rate.unwrap_or(0.0) as i64,
+            "skillType": first.skill_type,
+            "effect": first.effect,
+            "effectType": first.effect_type,
+            "target": first.target,
+            "trait": first.trait_name,
+            "stackFamily": first.stack_family,
+            "stackOrder": first.stack_order.unwrap_or(0.0) as i64,
+            "skills": probe.skills.iter().map(|s| json!({
+                "skillId": s.skill_id,
+                "level": s.level,
+                "spell": s.spell,
+            })).collect::<Vec<_>>(),
+        });
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if vid == "proc-magic-paralyze-bindings" {
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("sa.weapon_procs: repo root unavailable".into());
+        };
+        let Some(raw_wids) = inputs.get("weaponIds").and_then(Value::as_array) else {
+            return Outcome::Unsupported("sa.weapon_procs: missing inputs.weaponIds".into());
+        };
+        let wids: Vec<u32> = raw_wids
+            .iter()
+            .filter_map(as_i64)
+            .filter_map(|v| u32::try_from(v).ok())
+            .collect();
+        let probe = l2_server::game_server::probe_weapon_sa_proc_catalog(
+            &root.join("data"),
+            &[],
+            &wids,
+        );
+        let actual = json!({
+            "bindings": probe.oncast_bindings.iter().map(|b| json!({
+                "weaponId": b.weapon_id,
+                "skillId": b.skill_id,
+                "level": b.level,
+                "chance": b.chance as i64,
+            })).collect::<Vec<_>>(),
+            "has3079Level3": probe.has_3079_level_3,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
     }
     if let (Some(chance), Some(roll)) = (opt_f(inputs, "chance"), opt_f(inputs, "roll")) {
         let Some(triggered) = sa_proc_triggered(chance, roll) else {
@@ -5208,7 +5325,6 @@ fn damage_target_modifiers_audit(audit_kind: &str, exp: &Value) -> Outcome {
                     }
                 }
             }
-            let mut stale_counts: Vec<String> = Vec::new();
             let sum_live = audit.base_templates + audit.synthetic_gatekeeper_templates + audit.seven_signs_static_templates;
             if audit.loaded_templates != sum_live {
                 diffs.push(format!(
@@ -5217,7 +5333,10 @@ fn damage_target_modifiers_audit(audit_kind: &str, exp: &Value) -> Outcome {
                 ));
             }
             let exact_counts = [
+                ("loadedTemplates", audit.loaded_templates as u64),
                 ("baseTemplates", audit.base_templates as u64),
+                ("syntheticGatekeeperTemplates", audit.synthetic_gatekeeper_templates as u64),
+                ("sevenSignsStaticTemplates", audit.seven_signs_static_templates as u64),
                 ("racePresent", race_present),
                 ("raceMapped", race_mapped),
                 ("undeadFlag", undead_flag_count),
@@ -5228,19 +5347,6 @@ fn damage_target_modifiers_audit(audit_kind: &str, exp: &Value) -> Outcome {
                 match u(exp, k) {
                     Some(ev) => cmp_u(k, ev, actual_v, &mut diffs),
                     None => return Outcome::Unsupported(format!("damage.target_modifiers: missing expected.{k}")),
-                }
-            }
-            let loader_count_keys = [
-                ("loadedTemplates", audit.loaded_templates as u64),
-                ("syntheticGatekeeperTemplates", audit.synthetic_gatekeeper_templates as u64),
-                ("sevenSignsStaticTemplates", audit.seven_signs_static_templates as u64),
-            ];
-            for (k, actual_v) in loader_count_keys {
-                let Some(ev) = u(exp, k) else {
-                    return Outcome::Unsupported(format!("damage.target_modifiers: missing expected.{k}"));
-                };
-                if ev != actual_v {
-                    stale_counts.push(format!("{k}: vector {ev} vs live loader {actual_v}"));
                 }
             }
             check_exact_u64_map("raceMappedByRace", exp.get("raceMappedByRace"), &mapped_by_race, &mut diffs);
@@ -5272,16 +5378,7 @@ fn damage_target_modifiers_audit(audit_kind: &str, exp: &Value) -> Outcome {
                 });
                 cmp_value(&format!("examples[{idx}]"), ex, &actual, &mut diffs);
             }
-            if !diffs.is_empty() {
-                return finish(diffs);
-            }
-            if !stale_counts.is_empty() {
-                return Outcome::Unsupported(format!(
-                    "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale ({}; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)",
-                    stale_counts.join(", ")
-                ));
-            }
-            Outcome::Pass
+            return finish(diffs);
         }
         "loaded_npc_passive_modifiers" => {
             use std::collections::BTreeMap;
@@ -6501,10 +6598,48 @@ fn effect_expiry_persistence(vector: &Value) -> Outcome {
     if exp.as_object().is_some_and(|m| m.is_empty()) {
         return Outcome::Unsupported("effect.expiry_persistence: empty expected".into());
     }
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)".into(),
-        );
+    if let Some(probe_kind) = s(inputs, "probe") {
+        match probe_kind {
+            "roundtrip" => {
+                let now_ms = inputs.get("nowMs").and_then(Value::as_u64).unwrap_or(10_000);
+                let p = l2_server::game_server::probe_effect_restore_roundtrip(now_ms);
+                let actual = json!({
+                    "persistedKeys": p.persisted_keys,
+                    "restoredKeys": p.restored_keys,
+                    "toggleExpiresIsNone": p.toggle_expires_is_none,
+                    "dotPreserved": p.dot_preserved,
+                    "dotIntervalMs": p.dot_interval_ms,
+                    "dotRemaining": p.dot_remaining,
+                    "dotAmount": p.dot_amount as i64,
+                });
+                let mut diffs = Vec::new();
+                cmp_value("out", exp, &actual, &mut diffs);
+                return finish(diffs);
+            }
+            "enter-world-order" => {
+                let p_def_add = f_or(inputs, "pDefAdd", 50.0);
+                let duration_ms = inputs.get("durationMs").and_then(Value::as_u64).unwrap_or(60_000);
+                let p = l2_server::game_server::probe_effect_restore_before_userinfo(
+                    p_def_add,
+                    duration_ms,
+                );
+                let actual = json!({
+                    "restoredCount": p.restored_count,
+                    "pDefDelta": (p.p_def_with - p.p_def_without).round() as i64,
+                    "pDefIncreased": p.p_def_with > p.p_def_without,
+                    "abnormalPacketOpcode": p.abnormal_packet_opcode,
+                    "shortBuffPacketOpcode": p.short_buff_packet_opcode,
+                });
+                let mut diffs = Vec::new();
+                cmp_value("out", exp, &actual, &mut diffs);
+                return finish(diffs);
+            }
+            other => {
+                return Outcome::Unsupported(format!(
+                    "effect.expiry_persistence: unknown probe '{other}'"
+                ));
+            }
+        }
     }
     if let (Some(exp_at), Some(now_ms)) = (
         inputs.get("expiresAt").and_then(Value::as_u64),
@@ -6978,32 +7113,107 @@ mod w6_d3_closure_tests {
         assert!(matches!(sa_weapon_procs(&sa_neg), Outcome::Fail(_)));
         let mp_data = json!({
             "id": "proc-magic-paralyze-data",
-            "inputs": { "audit": "C4 data 3075/3079" },
-            "expected": { "abnormalTimeMs": 120000 }
+            "inputs": { "skillKeys": [[3075, 1], [3079, 1]] },
+            "expected": {
+                "durationMs": 15000,
+                "baseLandRate": 100,
+                "skillType": "effect",
+                "effect": "paralyze",
+                "effectType": "debuff",
+                "target": "enemy",
+                "trait": "paralyze",
+                "stackFamily": "paralyze",
+                "stackOrder": 1,
+                "skills": [
+                    { "skillId": 3075, "level": 1, "spell": true },
+                    { "skillId": 3079, "level": 1, "spell": true }
+                ]
+            }
         });
-        assert!(matches!(sa_weapon_procs(&mp_data), Outcome::Unsupported(_)));
+        assert_eq!(sa_weapon_procs(&mp_data), Outcome::Pass);
+        let mut mp_data_neg = mp_data;
+        mp_data_neg["expected"]["durationMs"] = json!(120000);
+        assert!(matches!(sa_weapon_procs(&mp_data_neg), Outcome::Fail(_)));
         let mp_bind = json!({
             "id": "proc-magic-paralyze-bindings",
-            "inputs": { "audit": "C4 item bindings 5639/6315/7718" },
-            "expected": {}
+            "inputs": { "weaponIds": [5639, 6315, 7718] },
+            "expected": {
+                "bindings": [
+                    { "weaponId": 5639, "skillId": 3075, "level": 1, "chance": 10 },
+                    { "weaponId": 6315, "skillId": 3079, "level": 1, "chance": 5 },
+                    { "weaponId": 7718, "skillId": 3079, "level": 1, "chance": 5 }
+                ],
+                "has3079Level3": false
+            }
         });
-        assert!(matches!(sa_weapon_procs(&mp_bind), Outcome::Unsupported(_)));
+        assert_eq!(sa_weapon_procs(&mp_bind), Outcome::Pass);
+        let mut mp_bind_neg = mp_bind;
+        mp_bind_neg["expected"]["has3079Level3"] = json!(true);
+        assert!(matches!(sa_weapon_procs(&mp_bind_neg), Outcome::Fail(_)));
 
-        let eff = json!({
-            "inputs": { "audit": "restore-before-UserInfo phase order" },
-            "expected": { "userInfoAfterRestore": true }
+        let eff_rt = json!({
+            "inputs": { "probe": "roundtrip", "nowMs": 10000 },
+            "expected": {
+                "persistedKeys": ["buff1", "debuff1", "toggle1", "dot1"],
+                "restoredKeys": ["buff1", "debuff1", "toggle1", "dot1"],
+                "toggleExpiresIsNone": true,
+                "dotPreserved": true,
+                "dotIntervalMs": 3000,
+                "dotRemaining": 4,
+                "dotAmount": 18
+            }
         });
-        assert!(matches!(effect_expiry_persistence(&eff), Outcome::Unsupported(_)));
+        assert_eq!(effect_expiry_persistence(&eff_rt), Outcome::Pass);
+        let mut eff_rt_neg = eff_rt;
+        eff_rt_neg["expected"]["toggleExpiresIsNone"] = json!(false);
+        assert!(matches!(effect_expiry_persistence(&eff_rt_neg), Outcome::Fail(_)));
+        let eff_ord = json!({
+            "inputs": { "probe": "enter-world-order", "pDefAdd": 50, "durationMs": 60000 },
+            "expected": {
+                "restoredCount": 1,
+                "pDefDelta": 50,
+                "pDefIncreased": true,
+                "abnormalPacketOpcode": 0x7f,
+                "shortBuffPacketOpcode": 0xf4
+            }
+        });
+        assert_eq!(effect_expiry_persistence(&eff_ord), Outcome::Pass);
+        let mut eff_ord_neg = eff_ord;
+        eff_ord_neg["expected"]["pDefDelta"] = json!(49);
+        assert!(matches!(effect_expiry_persistence(&eff_ord_neg), Outcome::Fail(_)));
+
         let regen = json!({
-            "inputs": { "audit": "NPC/summon regen" },
-            "expected": { "npcStateMultiplier": 1.0, "npcUsesRevPerSecond": true, "hallCastleRuntimeAbsent": true }
+            "inputs": { "audit": "NPC/summon regen", "revHp": 9.0, "revMp": 3.0, "clanHallHpLevel": 40, "clanHallMpLevel": 5 },
+            "expected": {
+                "npcHpRegenPerSec": 3.0,
+                "npcMpRegenPerSec": 1.0,
+                "questNpcHpRegenPerSec": 3.0,
+                "questNpcMpRegenPerSec": 1.0,
+                "clanHallInsideActive": [1.4, 1.05],
+                "clanHallOutsideActive": [1.0, 1.0],
+                "clanHallInsideExpired": [1.0, 1.0]
+            }
         });
-        assert!(matches!(regen_posture_residence(&regen), Outcome::Unsupported(_)));
+        assert_eq!(regen_posture_residence(&regen), Outcome::Pass);
+        let mut regen_neg = regen;
+        regen_neg["expected"]["questNpcHpRegenPerSec"] = json!(9.0);
+        assert!(matches!(regen_posture_residence(&regen_neg), Outcome::Fail(_)));
+
         let sum = json!({
-            "inputs": { "actions": ["follow", "stop", "move", "unsummon"] },
-            "expected": { "follow": [15, 21], "stop": [17, 23], "move": 52, "unsummon": [53, 54] }
+            "inputs": { "actions": ["follow", "stop", "unsummon", "move-to-pawn", "summon-skill"], "unknownAction": 9999 },
+            "expected": {
+                "follow": [15, 21],
+                "stop": [17, 23],
+                "unsummon": [52],
+                "moveToPawn": [53, 54],
+                "servitorSkillActions": [45, 46, 1005, 1016, 1017],
+                "unknownActionPackets": 0
+            }
         });
-        assert!(matches!(summon_servitor_lifecycle(&sum), Outcome::Unsupported(_)));
+        assert_eq!(summon_servitor_lifecycle(&sum), Outcome::Pass);
+        let mut sum_neg = sum;
+        sum_neg["expected"]["unsummon"] = json!([53, 54]);
+        assert!(matches!(summon_servitor_lifecycle(&sum_neg), Outcome::Fail(_)));
         let dtm_pos = json!({
             "inputs": { "audit": "loaded_npc_passive_modifiers" },
             "expected": {

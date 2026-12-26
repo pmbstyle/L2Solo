@@ -291,6 +291,85 @@ pub(super) fn load_weapon_sa_proc_catalog(data_dir: &std::path::Path) -> WeaponS
     cat
 }
 
+/// Summary of one loaded weapon SA proc skill definition (`load_weapon_sa_proc_catalog`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaProcSkillProbe {
+    pub skill_id: u32,
+    pub level: i32,
+    pub spell: bool,
+    pub skill_type: String,
+    pub effect: Option<String>,
+    pub effect_type: Option<String>,
+    pub target: String,
+    pub trait_name: String,
+    pub duration_ms: Option<f64>,
+    pub base_land_rate: Option<f64>,
+    pub stack_family: Option<String>,
+    pub stack_order: Option<f64>,
+}
+
+/// Summary of one loaded weapon SA on-cast/on-crit binding (`load_weapon_sa_proc_catalog`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaProcBindingProbe {
+    pub weapon_id: u32,
+    pub skill_id: u32,
+    pub level: i32,
+    pub chance: f64,
+}
+
+/// Snapshot returned by [`probe_weapon_sa_proc_catalog`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaProcCatalogProbe {
+    pub skills: Vec<SaProcSkillProbe>,
+    pub oncast_bindings: Vec<SaProcBindingProbe>,
+    pub has_3079_level_3: bool,
+}
+
+/// Loads `data/Items/weapon_sa.json` via the production `load_weapon_sa_proc_catalog`
+/// loader and exposes the requested proc skills and on-cast bindings for C4 conformance.
+pub fn probe_weapon_sa_proc_catalog(
+    data_dir: &std::path::Path,
+    skill_keys: &[(u32, i32)],
+    weapon_ids: &[u32],
+) -> SaProcCatalogProbe {
+    let cat = load_weapon_sa_proc_catalog(data_dir);
+    let mut skills = Vec::new();
+    for &(skill_id, level) in skill_keys {
+        if let Some(def) = cat.procs.get(&(skill_id, level)) {
+            skills.push(SaProcSkillProbe {
+                skill_id: def.skill_id,
+                level: def.level,
+                spell: def.spell,
+                skill_type: def.semantic.skill_type.clone(),
+                effect: def.semantic.effect.clone(),
+                effect_type: def.semantic.effect_type.clone(),
+                target: def.semantic.target.clone(),
+                trait_name: def.semantic.trait_name.clone(),
+                duration_ms: def.semantic.duration_ms,
+                base_land_rate: def.semantic.base_land_rate,
+                stack_family: def.semantic.stack_family.clone(),
+                stack_order: def.semantic.stack_order,
+            });
+        }
+    }
+    let mut oncast_bindings = Vec::new();
+    for &weapon_id in weapon_ids {
+        if let Some(b) = cat.oncast.get(&weapon_id) {
+            oncast_bindings.push(SaProcBindingProbe {
+                weapon_id,
+                skill_id: b.skill_id,
+                level: b.level,
+                chance: b.chance,
+            });
+        }
+    }
+    SaProcCatalogProbe {
+        skills,
+        oncast_bindings,
+        has_3079_level_3: cat.procs.contains_key(&(3079, 3)),
+    }
+}
+
 pub(super) fn reflect_dam_for_entity(state: &WorldState, entity_id: u32, now_ms: u64) -> f64 {
     if let Some(&conn_id) = state.char_to_conn.get(&i64::from(entity_id)) {
         if let Some(session) = state.sessions.get(&conn_id) {
