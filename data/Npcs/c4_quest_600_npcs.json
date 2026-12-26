@@ -1,0 +1,425 @@
+[
+  {
+    "selfId": 8388,
+    "template": {
+      "kind": "Npc",
+      "name": "Mina",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 8,
+      "height": 24.5
+    },
+    "sex": "female"
+  },
+  {
+    "selfId": 8517,
+    "template": {
+      "kind": "Npc",
+      "name": "Hierarch",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 8,
+      "height": 22.5
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8518,
+    "template": {
+      "kind": "Npc",
+      "name": "Mysterious Necromancer",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 8,
+      "height": 23
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8519,
+    "template": {
+      "kind": "Npc",
+      "name": "Enfeux",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 20,
+      "height": 60
+    },
+    "sex": "etc"
+  },
+  {
+    "selfId": 8521,
+    "template": {
+      "kind": "Npc",
+      "name": "Jeremy",
+      "title": "Chef",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 8,
+      "height": 22
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8522,
+    "template": {
+      "kind": "Npc",
+      "name": "Mysterious Wizard",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 8,
+      "height": 22.5
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8539,
+    "template": {
+      "kind": "Npc",
+      "name": "Vulcan",
+      "title": "Blacksmith of Flame",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 7,
+      "height": 16.5
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8540,
+    "template": {
+      "kind": "Npc",
+      "name": "Klein",
+      "title": "Watcher of Valakas",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 88,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 11,
+      "height": 28.5
+    },
+    "sex": "male"
+  },
+  {
+    "selfId": 8683,
+    "template": {
+      "kind": "Npc",
+      "name": "Eye of Argos",
+      "title": "",
+      "level": 70,
+      "hostile": false
+    },
+    "traits": {
+      "race": "human"
+    },
+    "base": {
+      "str": 40,
+      "dex": 30,
+      "con": 43,
+      "int": 21,
+      "wit": 20,
+      "men": 10
+    },
+    "stats": {
+      "pAtk": 1314,
+      "pAtkRnd": 10,
+      "pDef": 470,
+      "mAtk": 780,
+      "mDef": 382,
+      "accur": 4.75,
+      "atkSpd": 278,
+      "castSpd": 253,
+      "atkRadius": 40
+    },
+    "speed": {
+      "walk": 55,
+      "run": 132
+    },
+    "vitals": {
+      "maxHp": 3862,
+      "maxMp": 1493,
+      "revHp": 11.85,
+      "revMp": 2.78
+    },
+    "collision": {
+      "radius": 205,
+      "height": 305
+    },
+    "sex": "etc"
+  }
+]

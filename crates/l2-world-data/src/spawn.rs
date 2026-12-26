@@ -13,9 +13,10 @@ pub const MAX_DECAY_FAILURES: i64 = 3;
 pub const QUEEN_ANT_SELF_ID: u32 = 12001;
 pub const CORE_SELF_ID: u32 = 12052;
 pub const ORFEN_SELF_ID: u32 = 12169;
+pub const ANTHARAS_SELF_ID: u32 = 12211;
 
 /// Seven Signs seal-managed spawn ids skipped from static live spawn.
-pub const SEAL_MANAGED_SPAWN_IDS: [u32; 4] = [10283, 10286, 8092, 8126];
+pub const SEAL_MANAGED_SPAWN_IDS: [u32; 5] = [10283, 10286, 8092, 8113, 8126];
 
 /// Maps an Orfen (12169) roll in `[0, 1)` to its three-coordinate spawn bucket
 /// (`40% / 30% / 30%`).
@@ -85,6 +86,7 @@ pub fn grand_boss_respawn_hours(npc_id: u32) -> Option<(u32, u32)> {
         QUEEN_ANT_SELF_ID => Some((36, 17)),
         CORE_SELF_ID => Some((60, 23)),
         ORFEN_SELF_ID => Some((48, 20)),
+        ANTHARAS_SELF_ID => Some((264, 72)),
         _ => None,
     }
 }

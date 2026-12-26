@@ -101,6 +101,11 @@ impl GroundItemWorld {
         self.items.len()
     }
 
+    #[cfg(test)]
+    pub(super) fn values(&self) -> impl Iterator<Item = &GroundItem> {
+        self.items.values()
+    }
+
     fn alloc_id(&mut self) -> u32 {
         loop {
             let id = self.next_id;
@@ -917,6 +922,14 @@ impl GameRuntime {
         };
 
         if !is_alive || is_blocked {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if state.sim.vehicles.boat_id_for_char(char_id) != 0 {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.pickup_approach = None;
+            }
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -1954,6 +1967,7 @@ mod tests {
                 dead: true,
                 lost_exp: 0,
                 name: "DeadWolf".to_string(),
+                inventory: Vec::new(),
             })
             .unwrap();
             cid

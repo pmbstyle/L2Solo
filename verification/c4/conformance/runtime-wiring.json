@@ -382,6 +382,19 @@
         }
       ]
     },
+    "clan_war.period_and_cooldown": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_war_expired"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "tick_clan_wars"
+        }
+      ]
+    },
     "clan_war.quartering_input": {
       "status": "runtime-wired",
       "calls": [
@@ -673,6 +686,25 @@
         }
       ]
     },
+    "death.npc_kill_item_drop": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "plan_npc_death_drop"
+        },
+        {
+          "file": "crates/l2-server/src/config.rs",
+          "symbol": "NPC_DEATH_DROP_RATE_PCT",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/config.rs",
+          "symbol": "NPC_DEATH_DROP_LIMIT",
+          "kind": "const"
+        }
+      ]
+    },
     "death.penalty_context_derivation": {
       "status": "runtime-wired",
       "calls": [
@@ -754,6 +786,19 @@
         {
           "file": "crates/l2-server/src/game_server/effects.rs",
           "symbol": "select_slot_evictions"
+        }
+      ]
+    },
+    "effect.damage_reflection": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "reflect_dam_for_entity"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "skill_reflect_allowed"
         }
       ]
     },
@@ -877,6 +922,19 @@
         {
           "file": "crates/l2-server/src/game_server/party_rewards.rs",
           "symbol": "calc_acquired_exp"
+        }
+      ]
+    },
+    "exp.exp_mul_application": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "actor_exp_mul"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "actor_exp_mul"
         }
       ]
     },
@@ -1760,6 +1818,15 @@
         }
       ]
     },
+    "quest.client_journal_condition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "evaluate_journal_entry"
+        }
+      ]
+    },
     "quest.declarative_cashout_bonus": {
       "status": "runtime-wired",
       "calls": [
@@ -2010,6 +2077,23 @@
         {
           "file": "crates/l2-server/src/game_server/skill_requirements.rs",
           "symbol": "compute_weapon_mask"
+        }
+      ]
+    },
+    "restart.arena_death": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "on_player_death"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "is_arena_death"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "is_arena_death"
         }
       ]
     },
@@ -2291,7 +2375,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
-          "symbol": "compute_festival_prize_split"
+          "symbol": "compute_festival_pool_payouts"
         },
         {
           "file": "crates/l2-server/src/game_server/mod.rs",
@@ -2727,7 +2811,7 @@
           "symbol": "is_game_night"
         },
         {
-          "file": "crates/l2-server/src/game_server/stat_sources.rs",
+          "file": "crates/l2-server/src/game_server/world_time.rs",
           "symbol": "game_is_night"
         }
       ]

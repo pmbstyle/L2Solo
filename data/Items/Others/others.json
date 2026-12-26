@@ -7616,7 +7616,7 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3031,
-    "template": { "kind": "Other.Material", "name": "Spirit Ore", "class1": 4, "class2": 5, "mass": 5, "price": 400 },
+    "template": { "kind": "Other.Material", "name": "Spirit Ore", "class1": 4, "class2": 5, "mass": 10, "price": 400 },
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 3032,
@@ -14192,23 +14192,23 @@
     "etc": { "stackable": true, "consumable": false }
 },{
     "selfId": 7554,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 30, "price": 0},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Talking Island", "class1": 4, "class2": 5, "mass": 0, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7555,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7556,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dark Elven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7557,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Orc Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7558,
-    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 30, "price": 0},
+    "template": {"kind": "Other.Scroll", "name": "Scroll of Escape to Dwarven Village", "class1": 4, "class2": 5, "mass": 0, "price": 0},
     "etc": {"stackable": true, "consumable": true}
 },{
     "selfId": 7563,

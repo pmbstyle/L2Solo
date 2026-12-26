@@ -23,7 +23,7 @@ pub(super) struct ShotLoadOutcome {
 }
 
 /// Equipped weapon `selfId` from paperdoll slot 7, else slot 14.
-fn equipped_weapon_self_id(actor: &PlayerActorView) -> Option<u32> {
+pub(super) fn equipped_weapon_self_id(actor: &PlayerActorView) -> Option<u32> {
     let raw = if actor.paperdoll[SLOT_WEAPON].self_id != 0 {
         actor.paperdoll[SLOT_WEAPON].self_id
     } else {
@@ -178,16 +178,34 @@ pub(super) fn try_load_shot(
 ) -> Option<ShotLoadOutcome> {
     let kind = ShotKind::from_item_id(item_id)?;
     let skill_id = shot_item_skill_id(item_id, kind);
-    let Some((char_id, rank, cost)) = state.sessions.get(&conn_id).and_then(|session| {
+    let Some((char_id, rank, base_cost, miser)) = state.sessions.get(&conn_id).and_then(|session| {
         if session.phase != ConnPhase::InWorld {
             return None;
         }
         let actor = session.actor.as_ref()?;
         let rank = actor_weapon_rank(world_data, actor);
         let cost = weapon_per_action(world_data, actor, kind);
-        Some((actor.char_id, rank, cost))
+        let miser = (kind == ShotKind::Soulshot)
+            .then(|| equipped_weapon_self_id(actor))
+            .flatten()
+            .and_then(|wid| state.sim.weapon_sa_procs.miser.get(&wid))
+            .map(|m| (m.count, m.chance));
+        Some((actor.char_id, rank, cost, miser))
     }) else {
         return None;
+    };
+    let cost = match miser {
+        Some((miser_count, chance)) if base_cost > 0 => {
+            let roll = state.npc_world.rng.next_f64();
+            let rolled = l2_hot_combat_core::shots::roll_miser_shots(
+                i64::from(base_cost),
+                i64::from(miser_count),
+                chance,
+                roll,
+            );
+            u32::try_from(rolled.max(0)).unwrap_or(base_cost)
+        }
+        _ => base_cost,
     };
     if !rules::is_compatible(kind, item_id, rank.as_str()) {
         return Some(ShotLoadOutcome {
@@ -361,4 +379,236 @@ pub(super) fn finish_melee_soulshot(
     let mut loaded = loaded_shots(state, conn_id);
     rules::finish_melee_swing(&mut loaded, swung_with_soulshot);
     set_loaded_shots(state, conn_id, loaded);
+}
+
+/// Broadcasts the 0x48 `SkillStarted` charge animation originating from a pet/servitor.
+pub(super) fn broadcast_beast_shot_charge(
+    state: &mut WorldState,
+    summon_id: u32,
+    owner_char_id: u32,
+    skill_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(snap) = state.hot_world.get_entity(summon_id) else {
+        return;
+    };
+    let pkt = encode_skill_started(
+        summon_id as i32,
+        summon_id as i32,
+        skill_id,
+        1,
+        0,
+        0,
+        f64_to_i32(f64::from(snap.x)),
+        f64_to_i32(f64::from(snap.y)),
+        f64_to_i32(f64::from(snap.z)),
+    );
+    broadcast_to_npc_viewers(state, summon_id, Some(owner_char_id), &pkt, outbound);
+}
+
+/// Attempts one beast shot charge (`6645`/`6646`/`6647`) for the owner's active
+/// living pet or servitor, consuming 1 shot from the owner's inventory and
+/// broadcasting `SkillStarted (0x48)` originating from the summon.
+pub(super) fn try_load_beast_shot(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    item_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<ShotLoadOutcome> {
+    let kind = ShotKind::from_beast_item_id(item_id)?;
+    let skill_id = l2_items_core::item_skills::resolve(item_id)
+        .map(|s| s.skill_id)
+        .unwrap_or_else(|| kind.beast_skill_id());
+    let Some(char_id) = state.sessions.get(&conn_id).and_then(|session| {
+        if session.phase != ConnPhase::InWorld {
+            return None;
+        }
+        Some(session.actor.as_ref()?.char_id)
+    }) else {
+        return None;
+    };
+    let summon_id = state.npc_world.active_summon_for_owner(char_id)?;
+    let (ss_loaded, sps_loaded, bsps_loaded) = state
+        .npc_world
+        .summons
+        .get(&summon_id)
+        .map(|s| (s.soulshot_loaded, s.spiritshot_loaded, s.blessed_spiritshot_loaded))?;
+    let already_loaded = match kind {
+        ShotKind::Soulshot => ss_loaded,
+        ShotKind::Spiritshot | ShotKind::BlessedSpiritshot => sps_loaded || bsps_loaded,
+    };
+    if already_loaded {
+        return Some(ShotLoadOutcome {
+            kind,
+            charged: false,
+            consumed: 0,
+            skill_id,
+        });
+    }
+    let item_u32 = u32::try_from(item_id).ok()?;
+    let consumed_ok = {
+        let Ok(mut st) = store.lock() else {
+            return None;
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return None;
+        };
+        let Some(row) = ch.items.iter().find(|it| it.self_id == item_u32 && it.amount > 0) else {
+            return Some(ShotLoadOutcome {
+                kind,
+                charged: false,
+                consumed: 0,
+                skill_id,
+            });
+        };
+        let stackable = world_data
+            .item_wire
+            .get(&item_u32)
+            .map(|wire| wire.stackable)
+            .unwrap_or(true);
+        st.consume_item(char_id, row.id, 1, stackable).is_ok()
+    };
+    if !consumed_ok {
+        return None;
+    }
+    if let Some(s) = state.npc_world.summons.get_mut(&summon_id) {
+        match kind {
+            ShotKind::Soulshot => s.soulshot_loaded = true,
+            ShotKind::Spiritshot => {
+                s.spiritshot_loaded = true;
+                s.blessed_spiritshot_loaded = false;
+            }
+            ShotKind::BlessedSpiritshot => {
+                s.spiritshot_loaded = true;
+                s.blessed_spiritshot_loaded = true;
+            }
+        }
+    }
+    let _ = super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, false, false, true, outbound,
+    );
+    super::client_requests::send_self_load_status_update(state, conn_id, outbound);
+    broadcast_beast_shot_charge(state, summon_id, char_id as u32, skill_id, outbound);
+    Some(ShotLoadOutcome {
+        kind,
+        charged: true,
+        consumed: 1,
+        skill_id,
+    })
+}
+
+/// Immediately charges an auto-enabled beast shot (`6645`/`6646`/`6647`) onto the owner's pet/summon.
+pub(super) fn charge_first_beast_shot(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    item_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    try_load_beast_shot(world_data, store, state, conn_id, item_id, outbound)
+        .is_some_and(|outcome| outcome.charged)
+}
+
+/// Reloads auto-enabled Beast Soulshot (`6645`) before a pet/summon melee swing.
+pub(super) fn charge_beast_shot_for_attack(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    owner_char_id: i64,
+    summon_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if state
+        .npc_world
+        .summons
+        .get(&summon_id)
+        .is_some_and(|s| s.soulshot_loaded)
+    {
+        return true;
+    }
+    let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) else {
+        return false;
+    };
+    let auto_enabled = state
+        .sessions
+        .get(&owner_conn)
+        .is_some_and(|s| s.auto_soulshots.contains(&rules::BEAST_SOULSHOT_ID));
+    if !auto_enabled {
+        return false;
+    }
+    try_load_beast_shot(
+        world_data,
+        store,
+        state,
+        owner_conn,
+        rules::BEAST_SOULSHOT_ID,
+        outbound,
+    )
+    .is_some_and(|outcome| outcome.charged)
+}
+
+/// Reloads auto-enabled beast shot for a pet/summon skill (`6646` -> `6647` priority for magic,
+/// `6645` for physical) and returns `(soulshot, spiritshot, blessed_spiritshot)` currently loaded.
+pub(super) fn charge_beast_shot_for_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    owner_char_id: i64,
+    summon_id: u32,
+    magic_skill: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> (bool, bool, bool) {
+    let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) else {
+        return (false, false, false);
+    };
+    if magic_skill {
+        let already = state
+            .npc_world
+            .summons
+            .get(&summon_id)
+            .is_some_and(|s| s.spiritshot_loaded || s.blessed_spiritshot_loaded);
+        if !already {
+            let (want_sps, want_bsps) = state
+                .sessions
+                .get(&owner_conn)
+                .map(|s| {
+                    (
+                        s.auto_soulshots.contains(&rules::BEAST_SPIRITSHOT_ID),
+                        s.auto_soulshots.contains(&rules::BLESSED_BEAST_SPIRITSHOT_ID),
+                    )
+                })
+                .unwrap_or((false, false));
+            let sps_charged = want_sps
+                && try_load_beast_shot(
+                    world_data,
+                    store,
+                    state,
+                    owner_conn,
+                    rules::BEAST_SPIRITSHOT_ID,
+                    outbound,
+                )
+                .is_some_and(|outcome| outcome.charged);
+            if !sps_charged && want_bsps {
+                let _ = try_load_beast_shot(
+                    world_data,
+                    store,
+                    state,
+                    owner_conn,
+                    rules::BLESSED_BEAST_SPIRITSHOT_ID,
+                    outbound,
+                );
+            }
+        }
+    } else {
+        let _ = charge_beast_shot_for_attack(world_data, store, state, owner_char_id, summon_id, outbound);
+    }
+    state
+        .npc_world
+        .summons
+        .get(&summon_id)
+        .map(|s| (s.soulshot_loaded, s.spiritshot_loaded, s.blessed_spiritshot_loaded))
+        .unwrap_or((false, false, false))
 }

@@ -3,7 +3,7 @@
 //! `WorldSim` inside `WorldState`.
 
 use crate::config::{
-    BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, SevenSignsConfig,
+    BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, OlympiadConfig, RiftConfig, SevenSignsConfig,
     SiegesConfig, ServerConfig, ProgressionConfig,
 };
 use crate::observer::ObserverShared;
@@ -20,6 +20,8 @@ pub struct SimulationConfig {
     pub general: GeneralConfig,
     pub progression: ProgressionConfig,
     pub seven_signs: SevenSignsConfig,
+    pub olympiad: OlympiadConfig,
+    pub rift: RiftConfig,
     pub bot_population: BotPopulationConfig,
     pub clan_simulation: ClanSimulationConfig,
     pub sieges: SiegesConfig,
@@ -49,6 +51,7 @@ impl std::fmt::Debug for SimulationConfig {
         f.debug_struct("SimulationConfig")
             .field("general", &self.general)
             .field("seven_signs", &self.seven_signs)
+            .field("olympiad", &self.olympiad)
             .field("bot_population", &self.bot_population)
             .field("clan_simulation", &self.clan_simulation)
             .field("sieges", &self.sieges)
@@ -73,6 +76,8 @@ impl Default for SimulationConfig {
                 enabled: false,
                 ..SevenSignsConfig::default()
             },
+            olympiad: OlympiadConfig::default(),
+            rift: RiftConfig::default(),
             bot_population: BotPopulationConfig {
                 enabled: false,
                 ..BotPopulationConfig::default()
@@ -104,6 +109,8 @@ impl SimulationConfig {
             general: config.general.clone(),
             progression: config.progression.clone(),
             seven_signs: config.seven_signs.clone(),
+            olympiad: config.olympiad.clone(),
+            rift: config.rift.clone(),
             bot_population: config.bot_population.clone(),
             clan_simulation: config.clan_simulation.clone(),
             sieges: config.sieges.clone(),
@@ -141,7 +148,6 @@ pub(super) struct WorldSim {
     pub last_siege_tick_ms: i64,
     pub cleared_siege_registrations: Vec<u32>,
     pub living: BotsRuntime,
-    pub last_observer_publish_ms: i64,
     pub last_status_write_ms: i64,
     pub last_manor_tick_ms: i64,
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
@@ -151,9 +157,26 @@ pub(super) struct WorldSim {
     pub parties: super::party::PartyRegistry,
     /// Active Dimensional Rift room registry (runtime-only).
     pub rift: super::rift::RiftState,
+    /// Scheduled C4 boats & ferries (Layer 1, runtime-only).
+    pub vehicles: super::vehicles::VehicleManager,
     /// Active persisted player clan wars `(attacker_clan_id, defender_clan_id)`.
     pub player_clan_wars: std::collections::HashSet<(i64, i64)>,
     pub next_clan_hall_tick_ms: i64,
+    /// Owned clan-hall HP/MP regen zones keyed by `owner_clan_id` for lock-free
+    /// movement/restart regen updates.
+    pub clan_hall_regen_zones: std::collections::HashMap<i64, ClanHallRegenZone>,
+    /// Active SA procs, Cheap Shot, and Miser tables loaded from `config.data_dir`.
+    pub weapon_sa_procs: Arc<super::combat::WeaponSaProcCatalog>,
+}
+
+/// Cached owned clan-hall bounds and HP/MP regen multipliers for one owning clan.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ClanHallRegenZone {
+    pub hall_id: i64,
+    pub spawn: (i32, i32, i32),
+    pub bounds: Option<(i32, i32, i32, i32, i32, i32)>,
+    pub hp_mul: f64,
+    pub mp_mul: f64,
 }
 
 impl WorldSim {
@@ -162,7 +185,10 @@ impl WorldSim {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        let epoch_origin_ms = now_epoch_ms.saturating_sub(wall_clock_elapsed_ms as i64);
+        let epoch_origin_ms = now_epoch_ms
+            .saturating_add(config.general.epoch_offset_ms)
+            .saturating_sub(wall_clock_elapsed_ms as i64);
+        let weapon_sa_procs = Arc::new(super::combat::load_weapon_sa_proc_catalog(&config.data_dir));
         Self {
             config,
             seven_signs: SevenSignsState::default(),
@@ -172,14 +198,16 @@ impl WorldSim {
             last_siege_tick_ms: 0,
             cleared_siege_registrations: Vec::new(),
             living: BotsRuntime::default(),
-            last_observer_publish_ms: 0,
             last_status_write_ms: 0,
             last_manor_tick_ms: 0,
             epoch_origin_ms,
             parties: Default::default(),
             rift: Default::default(),
+            vehicles: Default::default(),
             player_clan_wars: std::collections::HashSet::new(),
             next_clan_hall_tick_ms: 0,
+            clan_hall_regen_zones: std::collections::HashMap::new(),
+            weapon_sa_procs,
         }
     }
 }

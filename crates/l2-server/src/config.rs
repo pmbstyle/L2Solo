@@ -197,12 +197,25 @@ pub struct GeneralConfig {
     /// `[General] raidBossBalance`: optional 0.75x scaling for raid boss and minion templates
     /// (default `false` preserves raw C4 overlay stats).
     pub raid_boss_balance: bool,
+    /// `[General] raidMinionRespawnSec`: respawn delay (seconds) for slain raid-boss minions
+    /// while their boss stays alive (default `300` seconds = 5 minutes).
+    pub raid_minion_respawn_sec: u32,
     /// `[General] autoLearnSkills`: temporary opt-in shortcut that auto-grants eligible C4
     /// class skills on level-up, class change, and EnterWorld (default `false` = canonical C4).
     pub auto_learn_skills: bool,
     /// `[General] autoClassMaster`: temporary opt-in shortcut exposing `.class` and the
     /// `auto-class-master` menu at Lv 20/40/76 without quests (default `false` = canonical C4).
     pub auto_class_master: bool,
+    /// `[General] petFeedIntervalMs`: C4 pet hunger tick cadence (default `10_000` ms).
+    pub pet_feed_interval_ms: u64,
+    /// `[General] petStarvationGraceMs`: grace duration at `fed == 0` before pet leaves (default `60_000` ms).
+    pub pet_starvation_grace_ms: u64,
+    /// `[General] petCorpseVanishMs`: C4 dead pet corpse persistence window before permanent vanish
+    /// (default `1_200_000` ms = 20 minutes).
+    pub pet_corpse_vanish_ms: u64,
+    /// `[General] epochOffsetMs`: optional signed epoch offset in ms (default `0`).
+    /// Used by isolated tests to position the wall clock inside C4 UTC windows without altering rules.
+    pub epoch_offset_ms: i64,
 }
 
 impl Default for GeneralConfig {
@@ -221,13 +234,18 @@ impl Default for GeneralConfig {
             quest_sp_rate: None,
             quest_adena_rate: None,
             pk_death_drop_chance: 0.7,
-            player_rate_drop: 5.0,
-            player_drop_limit: 3,
+            player_rate_drop: l2_c4_rules_core::NPC_DEATH_DROP_RATE_PCT as f64,
+            player_drop_limit: l2_c4_rules_core::NPC_DEATH_DROP_LIMIT,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
             raid_boss_balance: false,
+            raid_minion_respawn_sec: 300,
             auto_learn_skills: false,
             auto_class_master: false,
+            pet_feed_interval_ms: 10_000,
+            pet_starvation_grace_ms: 60_000,
+            pet_corpse_vanish_ms: l2_c4_rules_core::pet_rules::PET_CORPSE_VANISH_MS,
+            epoch_offset_ms: 0,
         }
     }
 }
@@ -408,6 +426,11 @@ pub struct SiegesConfig {
     pub duration_minutes: f64,
     /// Per-castle `*FirstStartAt` overrides keyed by lowercase castle name.
     pub castle_first_start_at: BTreeMap<String, String>,
+    /// `[Sieges] doorHpScale`: multiplier applied when initializing castle doors (default `1.0`).
+    pub door_hp_scale: f64,
+    /// `[Sieges] sealCastMs`: optional override for Seal of Ruler (246) cast time in ms
+    /// (`0` = canonical C4 180,000 ms static cast).
+    pub seal_cast_ms: u64,
 }
 
 impl Default for SiegesConfig {
@@ -416,10 +439,12 @@ impl Default for SiegesConfig {
             enabled: true,
             bot_sieges: true,
             first_start_at: String::new(),
-            interval_days: 7.0,
+            interval_days: 14.0,
             registration_lead_minutes: 1440.0,
             duration_minutes: 120.0,
             castle_first_start_at: BTreeMap::new(),
+            door_hp_scale: 1.0,
+            seal_cast_ms: 0,
         }
     }
 }
@@ -468,7 +493,54 @@ impl Default for SevenSignsConfig {
     }
 }
 
-/// Complete typed server configuration.
+/// Grand Olympiad settings (`[Olympiad]`, canonical C4 defaults).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OlympiadConfig {
+    pub window_start_hour: i64,
+    pub window_end_hour: i64,
+    pub pre_notice_seconds: i64,
+    pub prep_seconds: i64,
+    pub match_seconds: i64,
+    pub min_participants: usize,
+    /// When `0` (default), weekly `+3` bonus fires every `7` calendar days.
+    /// When `> 0`, accelerates each weekly bonus step for isolated tests.
+    pub week_seconds: i64,
+    /// When `0` (default), Olympiad cycles use real UTC monthly boundaries.
+    /// When `> 0`, accelerates cycle rollover duration for isolated tests.
+    pub cycle_seconds: i64,
+}
+
+impl Default for OlympiadConfig {
+    fn default() -> Self {
+        Self {
+            window_start_hour: 20,
+            window_end_hour: 24,
+            pre_notice_seconds: l2_siege_core::olympiad::OLYMPIAD_PRE_NOTICE_SECONDS,
+            prep_seconds: l2_siege_core::olympiad::OLYMPIAD_PREP_SECONDS,
+            match_seconds: l2_siege_core::olympiad::OLYMPIAD_MATCH_SECONDS,
+            min_participants: l2_siege_core::olympiad::OLYMPIAD_MIN_PARTICIPANTS,
+            week_seconds: 0,
+            cycle_seconds: 0,
+        }
+    }
+}
+
+/// Complete typed server configuration./// Optional `[Rift]` settings with C4 defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RiftConfig {
+    pub room_duration_seconds: i64,
+    pub max_rotations: u32,
+}
+
+impl Default for RiftConfig {
+    fn default() -> Self {
+        Self {
+            room_duration_seconds: l2_siege_core::rift::RIFT_ROOM_DURATION_MS / 1_000,
+            max_rotations: l2_siege_core::rift::RIFT_MAX_ROTATIONS,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ServerConfig {
     pub auth: AuthConfig,
@@ -483,6 +555,8 @@ pub struct ServerConfig {
     pub sieges: SiegesConfig,
     pub clan_wars: ClanWarsConfig,
     pub seven_signs: SevenSignsConfig,
+    pub olympiad: OlympiadConfig,
+    pub rift: RiftConfig,
     pub enchant: l2_items_core::enchant_rules::EnchantConfig,
 }
 
@@ -746,6 +820,17 @@ fn parse_u32(section: &str, key: &str, raw: &str) -> Result<u32, ConfigError> {
         })
 }
 
+fn parse_i64(section: &str, key: &str, raw: &str) -> Result<i64, ConfigError> {
+    raw.trim()
+        .parse::<i64>()
+        .map_err(|err| ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: err.to_string(),
+        })
+}
+
 fn parse_u64(section: &str, key: &str, raw: &str) -> Result<u64, ConfigError> {
     raw.trim()
         .parse::<u64>()
@@ -980,11 +1065,28 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "raidBossBalance") {
         cfg.general.raid_boss_balance = parse_bool("General", "raidBossBalance", v)?;
     }
+    if let Some(v) = get_opt(ini, "General", "raidMinionRespawnSec") {
+        let secs = parse_u64("General", "raidMinionRespawnSec", v)?;
+        cfg.general.raid_minion_respawn_sec = secs.clamp(1, u64::from(u32::MAX)) as u32;
+    }
+    if let Some(v) = get_opt(ini, "General", "epochOffsetMs") {
+        cfg.general.epoch_offset_ms = parse_i64("General", "epochOffsetMs", v)?;
+    }
     if let Some(v) = get_opt(ini, "General", "playerRateDrop") {
         cfg.general.player_rate_drop = parse_nonneg_f64("General", "playerRateDrop", v)?.clamp(0.0, 100.0);
     }
     if let Some(v) = get_opt(ini, "General", "playerDropLimit") {
         cfg.general.player_drop_limit = parse_u32("General", "playerDropLimit", v)? as usize;
+    }
+    if let Some(v) = get_opt(ini, "General", "petFeedIntervalMs") {
+        cfg.general.pet_feed_interval_ms = u64::from(parse_u32("General", "petFeedIntervalMs", v)?).max(10);
+    }
+    if let Some(v) = get_opt(ini, "General", "petStarvationGraceMs") {
+        cfg.general.pet_starvation_grace_ms = u64::from(parse_u32("General", "petStarvationGraceMs", v)?);
+    }
+    if let Some(v) = get_opt(ini, "General", "petCorpseVanishMs") {
+        cfg.general.pet_corpse_vanish_ms =
+            u64::from(parse_u32("General", "petCorpseVanishMs", v)?).max(10);
     }
     if let Some(v) = get_opt(ini, "General", "autoLearnSkills")
         .or_else(|| get_opt(ini, "General", "auto_learn_skills"))
@@ -1143,6 +1245,21 @@ fn build_server_config(
         cfg.sieges.duration_minutes =
             parse_nonneg_f64("Sieges", "durationMinutes", v)?;
     }
+    if let Some(v) = get_opt(ini, "Sieges", "doorHpScale") {
+        let scale = parse_nonneg_f64("Sieges", "doorHpScale", v)?;
+        if scale <= 0.0 {
+            return Err(ConfigError::InvalidValue {
+                section: "Sieges".to_string(),
+                key: "doorHpScale".to_string(),
+                value: v.to_string(),
+                reason: "must be > 0".to_string(),
+            });
+        }
+        cfg.sieges.door_hp_scale = scale;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "sealCastMs") {
+        cfg.sieges.seal_cast_ms = parse_u64("Sieges", "sealCastMs", v)?;
+    }
 
     // [ClanWars]
     if let Some(v) = get_opt(ini, "ClanWars", "enabled") {
@@ -1190,6 +1307,114 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "SevenSigns", "mammonMinutes") {
         cfg.seven_signs.mammon_minutes = parse_u32("SevenSigns", "mammonMinutes", v)?;
+    }
+
+    // [Olympiad]
+    if let Some(v) = get_opt(ini, "Olympiad", "windowStartHour") {
+        let h = parse_i64_nonneg("Olympiad", "windowStartHour", v)?;
+        if h > 23 {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "windowStartHour".to_string(),
+                value: v.to_string(),
+                reason: "must be in 0..=23".to_string(),
+            });
+        }
+        cfg.olympiad.window_start_hour = h;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "windowEndHour") {
+        let h = parse_i64_nonneg("Olympiad", "windowEndHour", v)?;
+        if !(1..=24).contains(&h) {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "windowEndHour".to_string(),
+                value: v.to_string(),
+                reason: "must be in 1..=24".to_string(),
+            });
+        }
+        cfg.olympiad.window_end_hour = h;
+    }
+    if cfg.olympiad.window_start_hour >= cfg.olympiad.window_end_hour {
+        return Err(ConfigError::InvalidValue {
+            section: "Olympiad".to_string(),
+            key: "windowEndHour".to_string(),
+            value: cfg.olympiad.window_end_hour.to_string(),
+            reason: format!(
+                "must be greater than windowStartHour ({})",
+                cfg.olympiad.window_start_hour
+            ),
+        });
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "preNoticeSeconds") {
+        cfg.olympiad.pre_notice_seconds = parse_i64_nonneg("Olympiad", "preNoticeSeconds", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "prepSeconds") {
+        let s = parse_i64_nonneg("Olympiad", "prepSeconds", v)?;
+        if !(1..=300).contains(&s) {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "prepSeconds".to_string(),
+                value: v.to_string(),
+                reason: "must be in 1..=300".to_string(),
+            });
+        }
+        cfg.olympiad.prep_seconds = s;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "matchSeconds") {
+        let s = parse_i64_nonneg("Olympiad", "matchSeconds", v)?;
+        if !(5..=600).contains(&s) {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "matchSeconds".to_string(),
+                value: v.to_string(),
+                reason: "must be in 5..=600".to_string(),
+            });
+        }
+        cfg.olympiad.match_seconds = s;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "minParticipants") {
+        let m = parse_u32("Olympiad", "minParticipants", v)? as usize;
+        if m < 2 {
+            return Err(ConfigError::InvalidValue {
+                section: "Olympiad".to_string(),
+                key: "minParticipants".to_string(),
+                value: v.to_string(),
+                reason: "must be >= 2".to_string(),
+            });
+        }
+        cfg.olympiad.min_participants = m;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "weekSeconds") {
+        cfg.olympiad.week_seconds = parse_i64_nonneg("Olympiad", "weekSeconds", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Olympiad", "cycleSeconds") {
+        cfg.olympiad.cycle_seconds = parse_i64_nonneg("Olympiad", "cycleSeconds", v)?;
+    }
+
+    // [Rift]
+    if let Some(v) = get_opt(ini, "Rift", "roomDurationSeconds") {
+        let s = parse_i64_nonneg("Rift", "roomDurationSeconds", v)?;
+        if !(1..=3600).contains(&s) {
+            return Err(ConfigError::InvalidValue {
+                section: "Rift".to_string(),
+                key: "roomDurationSeconds".to_string(),
+                value: v.to_string(),
+                reason: "must be in 1..=3600".to_string(),
+            });
+        }
+        cfg.rift.room_duration_seconds = s;
+    }
+    if let Some(v) = get_opt(ini, "Rift", "maxRotations") {
+        let r = parse_u32("Rift", "maxRotations", v)?;
+        if !(1..=20).contains(&r) {
+            return Err(ConfigError::InvalidValue {
+                section: "Rift".to_string(),
+                key: "maxRotations".to_string(),
+                value: v.to_string(),
+                reason: "must be in 1..=20".to_string(),
+            });
+        }
+        cfg.rift.max_rotations = r;
     }
     if let Some(v) = get_opt(ini, "Enchant", "weaponChance") {
         cfg.enchant.weapon_chance = parse_chance_pct("Enchant", "weaponChance", v)?;
@@ -1795,6 +2020,9 @@ mod native_section_tests {
         assert!(cfg.observer.enabled);
         assert_eq!(cfg.observer.port, 28088);
         assert!(cfg.game.allow_direct_zero_auth);
+        assert_eq!(cfg.general.epoch_offset_ms, 0);
+        assert_eq!(cfg.sieges.door_hp_scale, 1.0);
+        assert_eq!(cfg.sieges.seal_cast_ms, 0);
     }
 
     #[test]
@@ -1938,6 +2166,56 @@ mod native_section_tests {
         std::fs::write(&path, "[General]\nplayerRateDrop = 250\n").unwrap();
         let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
         assert_eq!(cfg.general.player_rate_drop, 100.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_reversed_or_empty_olympiad_window() {
+        let dir = std::env::temp_dir().join(format!(
+            "l2_cfg_oly_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+
+        for bad in [
+            "[Olympiad]\nwindowStartHour = 22\nwindowEndHour = 20\n",
+            "[Olympiad]\nwindowStartHour = 20\nwindowEndHour = 20\n",
+        ] {
+            std::fs::write(&path, bad).unwrap();
+            let err = load_config_with_env(Some(&path), None, None, &CliOverrides::default())
+                .expect_err("reversed/empty Olympiad window must fail");
+            assert!(err.to_string().contains("windowEndHour"), "unexpected err: {err}");
+        }
+
+        std::fs::write(&path, "[Olympiad]\nwindowStartHour = 0\nwindowEndHour = 24\n").unwrap();
+        let ok = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!((ok.olympiad.window_start_hour, ok.olympiad.window_end_hour), (0, 24));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn raid_minion_respawn_sec_defaults_and_clamps() {
+        let dir = std::env::temp_dir().join(format!("l2_cfg_raid_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.ini");
+        std::fs::write(&path, "[General]\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 300);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 3\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 3);
+
+        std::fs::write(&path, "[General]\nraidMinionRespawnSec = 0\n").unwrap();
+        let cfg = load_config_with_env(Some(&path), None, None, &CliOverrides::default()).unwrap();
+        assert_eq!(cfg.general.raid_minion_respawn_sec, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -273,17 +273,28 @@ pub fn evaluate_clan_hall_reserve(spendable: i64, due: i64, weekly_rent: i64) ->
     (disable, reserve)
 }
 
+/// Returns `true` when bidding on a new hall while the clan already holds an active bid
+/// on a different clan hall (raising an existing bid on the same hall stays allowed).
+#[inline]
+pub fn clan_hall_multi_bid_blocked(previous_bid_on_hall: i64, has_any_active_bid: bool) -> bool {
+    previous_bid_on_hall <= 0 && has_any_active_bid
+}
+
 /// Evaluates `(fee, regen_multiplier, exp_restore)` for a clan hall function.
-/// Mirrors the pre-cutover oracle table formula `fee ? 1 + fee / 100 : 1`.
+/// In C4: HP/MP function levels denote percentage bonus (`1 + level / 100`),
+/// EXP denotes percent of lost death EXP restored on hall restart (regen `1.0x`),
+/// and support buffs do not modify regeneration rates.
 #[inline]
 pub fn evaluate_clan_hall_regen(kind: &str, level: i64) -> (Option<i64>, f64, i64) {
     let fee = clan_hall_function_fee(kind, level);
-    let mult = match fee {
-        Some(f) if f != 0 => 1.0 + (f as f64) / 100.0,
-        _ => 1.0,
-    };
-    let exp_restore = if kind == "exp" { level } else { 0 };
-    (fee, mult, exp_restore)
+    if fee.is_none() || level <= 0 {
+        return (fee, 1.0, 0);
+    }
+    match kind {
+        "hp" | "mp" => (fee, 1.0 + (level as f64) / 100.0, 0),
+        "exp" => (fee, 1.0, level),
+        _ => (fee, 1.0, 0),
+    }
 }
 
 /// Evaluates clan hall door toggle permission.
@@ -386,8 +397,19 @@ mod tests {
         assert_eq!(evaluate_clan_hall_function_set(true, true, true, true, 3, "hp", 999).error, Some("invalid_function"));
         assert_eq!(evaluate_clan_hall_reserve(999_999, 100_000, 500_000), (true, 1_000_000));
         assert_eq!(evaluate_clan_hall_reserve(1_100_000, 100_000, 500_000), (false, 1_000_000));
-        assert_eq!(evaluate_clan_hall_regen("hp", 180), (Some(2250), 23.5, 0));
-        assert_eq!(evaluate_clan_hall_regen("exp", 50), (Some(30000), 301.0, 50));
+        assert_eq!(evaluate_clan_hall_regen("hp", 20), (Some(700), 1.2, 0));
+        assert_eq!(evaluate_clan_hall_regen("hp", 180), (Some(2250), 2.8, 0));
+        assert_eq!(evaluate_clan_hall_regen("hp", 200), (Some(2500), 3.0, 0));
+        assert_eq!(evaluate_clan_hall_regen("hp", 300), (Some(5167), 4.0, 0));
+        assert_eq!(evaluate_clan_hall_regen("mp", 30), (Some(13750), 1.3, 0));
+        assert_eq!(evaluate_clan_hall_regen("mp", 40), (Some(20000), 1.4, 0));
+        assert_eq!(evaluate_clan_hall_regen("exp", 50), (Some(30000), 1.0, 50));
+        assert_eq!(evaluate_clan_hall_regen("support", 8), (Some(52000), 1.0, 0));
+        assert_eq!(evaluate_clan_hall_regen("hp", 0), (None, 1.0, 0));
+        assert_eq!(evaluate_clan_hall_regen("hp", 999), (None, 1.0, 0));
+        assert!(clan_hall_multi_bid_blocked(0, true));
+        assert!(!clan_hall_multi_bid_blocked(0, false));
+        assert!(!clan_hall_multi_bid_blocked(20_000_000, true));
         assert!(clan_hall_can_toggle_door(true));
         assert!(!clan_hall_can_toggle_door(false));
     }

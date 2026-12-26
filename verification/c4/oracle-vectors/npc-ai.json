@@ -1510,11 +1510,11 @@
       "currentL2SoloBehavior": "cold l2-cold-world-core npc_choice is an exact port and is used by cold mob_action/fight_loop; hot NPC loop only melee-swings and never selects combat skills (#191)."
     },
     {
-      "id": "out-of-reach-1499",
+      "id": "out-of-reach-3999",
       "ruleId": "npc.ai.combat_loop",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "distance2d": 1499
+        "distance2d": 3999
       },
       "expected": {
         "forgetTarget": false
@@ -1535,11 +1535,11 @@
       }
     },
     {
-      "id": "out-of-reach-1500",
+      "id": "out-of-reach-4000",
       "ruleId": "npc.ai.combat_loop",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "distance2d": 1500
+        "distance2d": 4000
       },
       "expected": {
         "forgetTarget": true
@@ -1560,11 +1560,11 @@
       }
     },
     {
-      "id": "out-of-reach-1501",
+      "id": "out-of-reach-4001",
       "ruleId": "npc.ai.combat_loop",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "distance2d": 1501
+        "distance2d": 4001
       },
       "expected": {
         "forgetTarget": true
@@ -1722,7 +1722,7 @@
         "combatStartDelayMs": 1000,
         "jsTickMs": 100,
         "nativeTickHz": 32,
-        "chaseGiveUpRange": 1500,
+        "chaseGiveUpRange": 4000,
         "attackTimeoutMs": 120000,
         "targetValidity": "confusion > mostHated > current valid target; end fight when target dead/fake-dead/invalid",
         "chase": "JS has LOS/A* pathing with repath on target drift; native chases straight line with no LOS/A*"
@@ -1822,11 +1822,11 @@
       "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
     },
     {
-      "id": "action-distance-1500-forgets-one-target",
+      "id": "action-distance-4000-forgets-one-target",
       "ruleId": "npc.ai.combat_loop",
       "arithmetic": "boolean+integer",
       "inputs": {
-        "distance2d": 1500,
+        "distance2d": 4000,
         "hatedCount": 2
       },
       "expected": {
@@ -1983,6 +1983,110 @@
         ]
       },
       "currentL2SoloBehavior": "hot loop keeps one target, melee-only, no LOS/A* pathing; timeout/out-of-reach ends fight."
+    },
+    {
+      "id": "chase-3d-below-4000",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 3999,
+        "dz": 500
+      },
+      "expected": {
+        "forgetTarget": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-3d-diagonal-4005",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 4005.36,
+        "dz": 450
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-dz-501-drops",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 501,
+        "dz": 501
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
+    },
+    {
+      "id": "chase-dz-neg-501-drops",
+      "ruleId": "npc.ai.combat_loop",
+      "arithmetic": "boolean+float",
+      "inputs": {
+        "distance3d": 501,
+        "dz": -501
+      },
+      "expected": {
+        "forgetTarget": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-combat-choice",
+          "l2solo-js-npc-wander",
+          "l2solo-js-npc",
+          "l2solo-data-wander-exclusions",
+          "l2solo-js-attack-request",
+          "lisvus-attackable-ai",
+          "l2solo-rust-cold-world",
+          "l2solo-rust-server-combat",
+          "l2solo-rust-server-npc-world"
+        ]
+      }
     },
     {
       "id": "eligible-eligible-monster",

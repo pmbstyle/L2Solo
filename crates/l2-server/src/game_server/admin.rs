@@ -59,6 +59,59 @@ pub(super) fn is_temple_priest(npc_self_id: u32) -> bool {
 }
 
 #[inline]
+pub(super) fn is_skill_trainer_npc(kind: &str, title: &str) -> bool {
+    is_guild_master_npc(kind, title)
+}
+
+#[inline]
+pub(super) fn is_subclass_master_npc(npc_self_id: u32, kind: &str, title: &str) -> bool {
+    if is_temple_priest(npc_self_id) {
+        return true;
+    }
+    let tl = title.to_ascii_lowercase();
+    matches!(kind, "Guild Master" | "VillageMaster")
+        || tl.contains("grand master")
+        || tl.contains("grand magister")
+        || tl.contains("high priest")
+        || tl.contains("high prefect")
+        || tl.contains("head blacksmith")
+        || tl.contains("warehouse chief")
+}
+
+/// Returns the Layer-1 C4 class lineage from starter class to `class_id` (root-to-leaf).
+pub(super) fn class_lineage(class_id: i32) -> Vec<i32> {
+    let mut chain = vec![class_id];
+    let mut cur = class_id;
+    for _ in 0..4 {
+        let parent = if let Some(r) = l2_quest_core::third_profession::by_third_class(cur) {
+            Some(r.parent_class_id)
+        } else if let Some(&(p, _)) = SECOND_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else if let Some(&(p, _)) = FIRST_PROF_MAP
+            .iter()
+            .find(|&&(_, children)| children.contains(&cur))
+        {
+            Some(p)
+        } else {
+            None
+        };
+        let Some(parent) = parent else {
+            break;
+        };
+        if chain.contains(&parent) {
+            break;
+        }
+        chain.push(parent);
+        cur = parent;
+    }
+    chain.reverse();
+    chain
+}
+
+#[inline]
 pub(super) fn is_guild_master_npc(kind: &str, title: &str) -> bool {
     let tl = title.to_ascii_lowercase();
     matches!(
@@ -80,7 +133,7 @@ pub(super) fn is_guild_master_npc(kind: &str, title: &str) -> bool {
         || tl.contains("hierarch")
 }
 
-const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
+pub(super) const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (0, &[1, 4, 7]),
     (10, &[11, 15]),
     (18, &[19, 22]),
@@ -92,7 +145,7 @@ const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
     (53, &[54, 56]),
 ];
 
-const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
+pub(super) const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
     (1, &[2, 3]),
     (4, &[5, 6]),
     (7, &[8, 9]),
@@ -194,7 +247,7 @@ pub(super) fn open_admin_panel(
     send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
 }
 
-fn broadcast_char_info_to_viewers(
+pub(super) fn broadcast_char_info_to_viewers(
     state: &mut WorldState,
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -254,6 +307,9 @@ pub(super) fn handle_bypass_admin_set_level(
 
     let exp = exp_table.exp_for_level(level as u32).unwrap_or(0) as i64;
 
+    let skip_auto_learn = parts
+        .get(2)
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("nolearn"));
     let skills = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
@@ -266,13 +322,17 @@ pub(super) fn handle_bypass_admin_set_level(
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        award_skills_for_class_and_level(
-            &mut st,
-            &runtime.world_data,
-            char_id,
-            class_id,
-            level,
-        )
+        if skip_auto_learn {
+            st.skills_for_character(char_id)
+        } else {
+            award_skills_for_class_and_level(
+                &mut st,
+                &runtime.world_data,
+                char_id,
+                class_id,
+                level,
+            )
+        }
     };
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -347,6 +407,84 @@ fn parse_positive_int32(raw: Option<&str>) -> Option<i64> {
     } else {
         None
     }
+}
+
+/// Handles `bypass -h admin-give-sp <targetName> <amount>`.
+pub(super) fn handle_bypass_admin_give_sp(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_name) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        Some(s.actor.as_ref()?.name.clone())
+    }) else {
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(amount) = parse_positive_int32(parts.get(2).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if target_name.is_empty() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let updated_ok = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let next_sp = ch.sp.saturating_add(amount).min(i64::from(i32::MAX));
+        st.record_experience(target_char_id, ch.level, ch.exp, next_sp, true)
+            .is_ok()
+    };
+    if !updated_ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, target_conn, target_char_id)
+        && let Some((_, _, ui_pkt, _, _, _)) = refresh_actor_after_progression_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            target_conn,
+            ch,
+            outbound,
+        )
+    {
+        queue_send(&mut state.sessions, target_conn, &ui_pkt, outbound);
+    }
+    let speak = encode_speak(
+        i32::try_from(target_char_id).unwrap_or(0),
+        CHAT_ALL,
+        &admin_name,
+        &format!("Gave {amount} SP to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
 }
 
 /// Handles `bypass -h admin-give-adena <targetName> <amount>` (`AdminGiveAdena.js`).
@@ -520,63 +658,6 @@ pub(super) fn handle_bypass_admin_give_adena(
     }
 }
 
-/// Handles `bypass -h admin-give-sp <amount>`: grants SP to the calling character (capped at i32::MAX).
-pub(super) fn handle_bypass_admin_give_sp(
-    runtime: &GameRuntime,
-    state: &mut WorldState,
-    conn_id: u64,
-    parts: &[&str],
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let Some((char_id, actor_name)) = state.sessions.get(&conn_id).and_then(|s| {
-        if s.phase != ConnPhase::InWorld {
-            return None;
-        }
-        let actor = s.actor.as_ref()?;
-        Some((actor.char_id, actor.name.clone()))
-    }) else {
-        return;
-    };
-    let Some(amount) = parts.get(1).and_then(|v| v.parse::<i64>().ok()).filter(|&n| n > 0) else {
-        let fail = encode_action_failed();
-        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return;
-    };
-    let updated_sp = {
-        let Ok(mut st) = runtime.store.lock() else {
-            return;
-        };
-        let Some(existing) = st.character_by_id(char_id) else {
-            return;
-        };
-        let next_sp = existing.sp.saturating_add(amount).min(i64::from(i32::MAX));
-        if st
-            .record_experience(char_id, existing.level, existing.exp, next_sp, true)
-            .is_err()
-        {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-        next_sp
-    };
-    if let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id)
-        && let Some((_, _, user_info_pkt, _, _, _)) = refresh_actor_after_progression_change(
-            &runtime.world_data,
-            &runtime.store,
-            state,
-            conn_id,
-            ch,
-            outbound,
-        )
-    {
-        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-    }
-    let msg = format!("Successfully added {amount} SP (total {updated_sp}).");
-    let speak = encode_speak(i32::try_from(char_id).unwrap_or(0), CHAT_ALL, &actor_name, &msg);
-    queue_send(&mut state.sessions, conn_id, &speak, outbound);
-}
-
 /// Handles `bypass -h admin-teleport <x> <y> <z>` (`AdminTeleport.js`).
 pub(super) fn handle_bypass_admin_teleport(
     runtime: &GameRuntime,
@@ -641,6 +722,75 @@ fn point_in_polygon(px: f64, py: f64, poly: &[(i32, i32)]) -> bool {
 }
 
 /// Handles `bypass admin-teleport-random` (`AdminTeleportRandom.js`).
+pub(super) fn handle_bypass_admin_spawn(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((px, py, pz, head)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.active_admin_panel)
+        .and_then(|s| {
+            let a = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(a.char_id as u32)?;
+            Some((
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                a.head,
+            ))
+        })
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(npc_id) = parts
+        .get(1)
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|&id| id > 0)
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let parse_coord = |idx: usize, fallback: i32| -> Option<i32> {
+        match parts.get(idx) {
+            None => Some(fallback),
+            Some(v) => v.trim().parse::<i32>().ok(),
+        }
+    };
+    let (Some(x), Some(y), Some(z)) = (parse_coord(2, px), parse_coord(3, py), parse_coord(4, pz))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if !super::coords_within_world_bounds(x, y, z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if super::npc_world::spawn_admin_npc(
+        &runtime.world_data,
+        state,
+        npc_id,
+        x,
+        y,
+        z,
+        head,
+        outbound,
+    )
+    .is_none()
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
 pub(super) fn handle_bypass_admin_teleport_random(
     runtime: &GameRuntime,
     state: &mut WorldState,
@@ -1014,6 +1164,175 @@ fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Opt
     }
 }
 
+/// Handles `bypass -h admin-give-item <targetName> <selfId> <amount>` (requires open `.admin` panel).
+pub(super) fn handle_bypass_admin_give_item(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        Some(s.actor.as_ref()?.char_id)
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(self_id) = parts.get(2).and_then(|s| s.parse::<u32>().ok()).filter(|&id| id > 0) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(amount) = parse_positive_int32(parts.get(3).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let item_name = wire.name.clone();
+    let stackable = wire.stackable;
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+    let Some((target_conn, target_char_id, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let granted = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(target_char_id) else {
+            return;
+        };
+        let held: i64 = ch
+            .items
+            .iter()
+            .filter(|i| i.self_id == self_id)
+            .fold(0i64, |acc, i| acc.saturating_add(i.amount.max(0)));
+        if stackable && held.checked_add(amount).is_none_or(|sum| sum > i64::from(i32::MAX)) {
+            false
+        } else if !stackable && amount != 1 {
+            false
+        } else {
+            st.add_item(
+                target_char_id,
+                AddItemSpec {
+                    self_id,
+                    name: item_name.clone(),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .is_ok()
+        }
+    };
+    if !granted {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        false,
+        false,
+        true,
+        outbound,
+    );
+    let msg = encode_speak(
+        admin_char_id as i32,
+        10,
+        "Admin",
+        &format!("Granted {amount}x {item_name} (#{self_id}) to {target_real_name}."),
+    );
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+}
+
+/// Handles `bypass -h admin-grant-noblesse <targetName>` (requires open `.admin` panel).
+/// Delegates to `olympiad::grant_noblesse_if_eligible` with GM path-quest override.
+pub(super) fn handle_bypass_admin_grant_noblesse(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((admin_char_id, self_level, self_name)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.level, a.name.clone()))
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let online_target = if target_name.is_empty() {
+        Some((conn_id, self_level, self_name))
+    } else {
+        state.sessions.iter().find_map(|(&cid, s)| {
+            if s.phase == ConnPhase::InWorld {
+                let a = s.actor.as_ref()?;
+                if a.name.eq_ignore_ascii_case(target_name) {
+                    return Some((cid, a.level, a.name.clone()));
+                }
+            }
+            None
+        })
+    };
+    let Some((target_conn, target_level, target_real_name)) = online_target else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    match super::olympiad::grant_noblesse_if_eligible(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        target_conn,
+        i64::from(target_level),
+        true,
+        outbound,
+    ) {
+        Ok((true, true)) => {
+            let msg = encode_speak(
+                admin_char_id as i32,
+                10,
+                "Admin",
+                &format!("Granted Noblesse status to {target_real_name}."),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        _ => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
 /// Handles `bypass -h admin-shop <category>` (`AdminShop.js`).
 pub(super) fn handle_bypass_admin_shop(
     runtime: &GameRuntime,
@@ -1183,39 +1502,175 @@ fn build_admin_buff_effect(
     )
 }
 
-/// Grants Noblesse status through the real `olympiad::grant_noblesse_if_eligible`
-/// pipeline (still enforces Lv75+ and persists `olympiad_nobles` + `NOBLESSE_SKILL_IDS`).
-pub(super) fn handle_bypass_admin_grant_noblesse(
+/// Handles `bypass -h admin-settle-olympiad`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_settle_olympiad(
     runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
     _parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, actor_name, level)) = state.sessions.get(&conn_id).and_then(|s| {
-        if s.phase != ConnPhase::InWorld {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some(admin_char_id) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
             return None;
         }
-        let actor = s.actor.as_ref()?;
-        Some((actor.char_id, actor.name.clone(), actor.level))
+        s.actor.as_ref().map(|a| a.char_id)
     }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return;
     };
-    let msg = match super::olympiad::grant_noblesse_if_eligible(
+    match super::olympiad::settle_olympiad_cycle(
         &runtime.world_data,
         &runtime.store,
         state,
-        conn_id,
-        i64::from(level),
-        true,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
         outbound,
     ) {
-        Ok((_elig, true)) => "Noblesse status granted.".to_string(),
-        Ok((_elig, false)) => "Noblesse requires level 75 or higher.".to_string(),
-        Err(err) => format!("Failed to grant Noblesse: {err}"),
+        Ok(settlement) => {
+            let epoch_now = state.epoch_now_ms();
+            let (month_start, next_end) =
+                l2_siege_core::olympiad::olympiad_month_bounds_utc(epoch_now);
+            let next_start = epoch_now.max(month_start);
+            state.sim.olympiad.cycle_start_ms = Some(next_start);
+            state.sim.olympiad.cycle_end_ms = Some(next_end);
+            state.sim.olympiad.weekly_bonus_step = 0;
+            if state.sim.config.olympiad.week_seconds > 0 {
+                state.sim.olympiad.bonus_origin_ms = Some(epoch_now);
+            }
+            let speaker_id = i32::try_from(admin_char_id).unwrap_or(0);
+            let msg = encode_speak(
+                speaker_id,
+                10,
+                "Admin",
+                &format!(
+                    "Settled Olympiad cycle {} -> {} (new_heroes={}, cleared={}, impounded={}).",
+                    settlement.completed_cycle,
+                    settlement.new_cycle,
+                    settlement.new_hero_ids.len(),
+                    settlement.cleared_hero_ids.len(),
+                    settlement.impounded_weapon_chars.len(),
+                ),
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        }
+        Err(err) => {
+            eprintln!("l2-server: admin-settle-olympiad failed: {err}");
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
+/// Handles `bypass -h admin-castle-owner <castle_id> [tax_pct]`.
+/// Restricted to zero-auth sandbox sessions with `.admin` panel open.
+pub(super) fn handle_bypass_admin_castle_owner(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !runtime.opts.allow_direct_zero_auth {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let Some((char_id, clan_id)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.active_admin_panel {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.clan_id))
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
     };
-    let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
-    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+    let Some(castle_id) = parts.get(1).and_then(|s| s.parse::<u32>().ok()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let tax_limit = l2_siege_core::tax::tax_limit_pct(state.sim.seven_signs.strife());
+    let tax_pct = match parts.get(2) {
+        Some(raw) => match raw.parse::<i64>() {
+            Ok(v) if (0..=tax_limit).contains(&v) => v,
+            _ => {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        },
+        None => l2_siege_core::tax::STARTING_TAX_PCT.min(tax_limit),
+    };
+    let Some((prev_owner, treasury)) = state
+        .sim
+        .sieges
+        .iter()
+        .find(|c| c.id == castle_id)
+        .map(|c| (c.owner_clan_id, c.treasury))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if clan_id <= 0 {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    let mut former = state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .get(&castle_id)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(prev) = prev_owner.filter(|&id| id > 0 && id != clan_id) {
+        if !former.contains(&prev) {
+            former.push(prev);
+        }
+    }
+    let persist_res = runtime
+        .store
+        .lock()
+        .map_err(|_| std::io::Error::new(std::io::ErrorKind::Other, "store lock poisoned"))
+        .and_then(|mut st| {
+            st.set_castle_owner_and_finance_atomic(
+                i64::from(castle_id),
+                clan_id,
+                &former,
+                tax_pct,
+                treasury,
+            )
+        });
+    if let Err(err) = persist_res {
+        eprintln!("l2-server: admin-castle-owner failed for castle {castle_id}: {err}");
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    state
+        .npc_world
+        .siege_runtime
+        .former_owners
+        .insert(castle_id, former);
+    if let Some(castle) = state.sim.sieges.iter_mut().find(|c| c.id == castle_id) {
+        castle.owner_clan_id = Some(clan_id);
+        castle.tax_percent = tax_pct;
+    }
+    let html = format!(
+        "<html><body>Castle {castle_id} assigned to clan {clan_id} (tax {tax_pct}%).</body></html>"
+    );
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &html, outbound);
 }
 
 /// Handles `bypass admin-full-buff` (`AdminFullBuff.js`).
@@ -1668,6 +2123,22 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
+
     let is_first_prof = is_first_profession_target(current_class_id, target_class_id);
     if is_first_prof {
         let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
@@ -1877,6 +2348,21 @@ pub(super) fn handle_bypass_auto_class_master(
         );
         return;
     }
+    if runtime
+        .store
+        .lock()
+        .ok()
+        .is_some_and(|st| st.active_subclass_index(char_id) != 0)
+    {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            char_id as u32,
+            "<html><body>Class Master:<br>Subclasses cannot perform class transfers.</body></html>",
+            outbound,
+        );
+        return;
+    }
     let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
     else {
         let fail = encode_action_failed();
@@ -1922,7 +2408,7 @@ pub(super) fn handle_bypass_auto_class_master(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::persistence::WorldStore;
     use std::path::{Path, PathBuf};
@@ -1931,7 +2417,7 @@ mod tests {
 
     static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
-    struct LocalTempDir {
+    pub(in crate::game_server) struct LocalTempDir {
         path: PathBuf,
     }
 
@@ -1955,7 +2441,7 @@ mod tests {
         }
     }
 
-    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+    pub(in crate::game_server) fn setup_runtime() -> (LocalTempDir, GameRuntime) {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
         let temp = LocalTempDir::new("admin");
@@ -2006,7 +2492,7 @@ mod tests {
         (temp, runtime)
     }
 
-    fn spawn_player(
+    pub(in crate::game_server) fn spawn_player(
         runtime: &GameRuntime,
         state: &mut WorldState,
         conn_id: u64,

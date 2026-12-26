@@ -19530,9 +19530,9 @@
     {
       "domain": "D6",
       "inScope": true,
-      "title": "24h clan join cooldown on leave/oust",
-      "formula": "Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
-      "model": "Clean-room C4Spec join-cooldown model: 24h constant, expiry write (now + 86,400,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
+      "title": "5-day clan join cooldown on leave/oust",
+      "formula": "Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms (5 days, pre-C5 C4); leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms (not voluntary leave); the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "model": "Clean-room C4Spec join-cooldown model: 5-day (432,000,000 ms) pre-C5 C4 constant, expiry write (now + 432,000,000 ms), strict `now < expiry` active boundary, clamped remaining milliseconds and success/reset clearing; 16 audited theorems.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "classification": "modeled-invariant",
@@ -19604,7 +19604,7 @@
         "D7"
       ],
       "plan": "Write now+24h on removal, read it in create/invite/accept, clear on join, and add boundary tests.",
-      "description": "24h clan join cooldown on leave/oust. Removing a member sets clanJoinExpiryTime = now + 86,400,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
+      "description": "5-day clan join cooldown on leave/oust (pre-C5 C4). Removing a member sets clanJoinExpiryTime = now + 432,000,000 ms; leader oust also sets clan charPenaltyExpiryTime = now + 432,000,000 ms; the character cannot join or create a clan while it is active; success clears it; create expiry is reset-only.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/Clan.lean",
@@ -19764,7 +19764,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Voluntary leave and leader oust",
-      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
+      "formula": "Voluntary leave and leader oust: any non-leader member may leave; the leader must dissolve. Oust is leader-only by name (non-leader returns not_authorized), cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day (432,000,000 ms) join cooldown (plus 5-day clan invite penalty on leader oust, none on voluntary leave), and broadcasts list/info/appearance updates.",
       "model": "Clean-room C4Spec leave/oust transition model: non-leader leave, leader-cannot-leave, leader-only oust by name (offline allowed, self rejected, missing member rejected), removal clearing clan/privileges/title and writing the 24h join expiry; 17 audited theorems.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
@@ -19843,7 +19843,7 @@
           "note": "No pre-cutover onRequestOustPledgeMember helper; RequestOustPledgeMember.js exports requestOustPledgeMember and calls ClanService.removeMemberById; current Rust handler is on_request_oust_pledge_member."
         }
       ],
-      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 24h join cooldown, and broadcasts list/info/appearance updates.",
+      "description": "Voluntary leave and leader oust. Any non-leader member may leave; the leader must dissolve. Oust is leader-only by name, cannot target self and may remove offline members. Removal clears clanId/privileges/title, sets 5-day join cooldown (plus 5-day clan invite penalty on oust), and broadcasts list/info/appearance updates.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/Clan.lean",
@@ -19882,8 +19882,8 @@
       "domain": "D6",
       "inScope": true,
       "title": "Clan dissolve releases members and clears titles",
-      "formula": "Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
-      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid refusal, member release clearing clan/privileges/title/expiries, clan row removal and name reuse; 9 audited theorems.",
+      "formula": "Only the leader may dissolve; refused while the clan owns or bids on a clan hall or has dissolvingExpiryTime > 0; schedules 7-day pending dissolution (dissolvingExpiryTime = now + 7d) and 10-day leader create cooldown (clanCreateExpiryTime = now + 10d); tick finalization releases all members (online/offline) with clanId 0, privileges 0, title empty, joinExpiry 0 while preserving leader create expiry, removes the clan row, and makes the name reusable; evaluate_clan_dissolve models the post-finalization eligibility/reset contract.",
+      "model": "Clean-room C4Spec dissolve model: leader-only, hall-owned/bid and alreadyDissolving refusal, 7-day pending dissolution and 10-day leader create cooldown (dissolveExpiries), member release clearing clan/privileges/title/joinExpiry while preserving createExpiry, clan row removal and name reuse; 9 audited theorems.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "classification": "modeled-invariant",
@@ -19941,7 +19941,7 @@
         "D7"
       ],
       "plan": "Clear title in dissolve and add the hall precondition once hall state lands; add dissolve vectors/tests.",
-      "description": "Clan dissolve releases members and clears titles. Only the leader may dissolve; JS refuses while the clan owns or bids on a clan hall; all members (online/offline) get clanId 0, privileges 0, title empty and expiries 0; the clan row is removed, no penalty is applied and the name becomes reusable; no 7-day dissolve timer in JS/native.",
+      "description": "Clan dissolve schedules 7d pending dissolution and 10d leader create cooldown. Only the leader may dissolve; refused while the clan owns or bids on a clan hall or is already pending dissolution; after 7 days tick finalization releases all members (clanId 0, privileges 0, title empty, joinExpiry 0) while preserving the leader's 10-day clanCreateExpiryTime, removes the clan row, and makes the name reusable.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/Clan.lean",
@@ -20120,8 +20120,8 @@
       "domain": "D6",
       "inScope": true,
       "title": "Clan member title and crest constraints",
-      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
-      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=256 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
+      "formula": "Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "model": "Clean-room C4Spec title/crest model: ordered title gate (GIVE_TITLE, clan level>=3, same-clan target, 32-code-unit limit), title clearing on exit/dissolve, ordered crest gate (MANAGE_CREST, not dissolving, empty clear, <=3072 bytes, level>=3), high-range crest id 0x10000000..0x7fffffff and legacy BMP (>=54 bytes, 'BM') transcode dispatch/pass-through; 23 audited theorems.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
       "classification": "modeled-invariant",
@@ -20213,7 +20213,7 @@
           "note": "Packet/opcode label; module exports requestGiveNickName; current Rust handler on_request_give_nick_name."
         }
       ],
-      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 256 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
+      "description": "Clan member title and crest constraints. Title requires GIVE_TITLE=2, clan level >= 3, same-clan target, UTF-16 length <= 32; cleared on leave/oust/dissolve. Crest upload requires MANAGE_CREST=8, not dissolving, non-empty bytes <= 3072 and level >= 3 (empty clears); stored crest id uses high range 0x10000000..=0x7fffffff; legacy 8x? BMP payloads are transcoded, other payloads pass through.",
       "leanSpec": {
         "crate": "formal/c4-spec",
         "module": "C4Spec/Clan.lean",
@@ -22903,7 +22903,7 @@
       "domain": "D6",
       "inScope": true,
       "title": "Clan-hall managed functions, support tiers and regen",
-      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + fee/100 for hp/mp/exp; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
+      "formula": "Managed functions hp/mp/exp/support with fees and allowed levels by hall grade: HP {20:700,40:800,80:1000,100:1167,120:1500,140:1750,160:2000,180:2250,200:2500,220:3250,240:3750,260:4250,300:5167}, grade 1 levels [40,100,160], grade 2 [80,140,200,260], grade 3 [80,120,180,240,300]; MP fees {5:2000,10:3750,15:6500,25:11250,30:13750,40:20000}, levels grade1 [5,15,25], grade2 [5,15,30], grade3 [5,15,30,40]; EXP fees {5:3000,10:6000,15:9000,25:15000,30:18000,35:21000,40:23334,50:30000}, levels [1:5,15,30; 2:5,15,25,40; 3:15,25,35,50]; support fees {1:2500,2:5000,3:7000,4:11000,5:21000,6:36000,7:37000,8:52000}, levels [1:1,2,4; 2:3,4,5; 3:3,5,7,8]; set/disable requires manager NPC, owner clan, leader, paid service (serviceDueAt > now), a valid function/level for the hall grade and a non-null fee table entry; level 0 is a valid disable (fee 0, removes the function) and level > 0 must be in the grade's allowed list with a fee table entry; an out-of-range or grade-disallowed level returns invalid_function and leaves state unchanged; setting/disabling writes functionsJson only and never changes serviceDueAt (serviceDueAtDeltaMs 0); configure/upgrade error labels follow the JS codes where they exist (not_authorized, invalid_function, budget_reserved), while service_not_due and the manager-present check are coverage taxonomy labels (JS invokes configure from the manager NPC and does not re-check serviceDueAt during configure); support buffs from data/ClanHalls/support.json (8 tiers); regen multiplier 1 + level/100 for hp/mp, 1.0x for exp (level% lost-EXP restore on CH restart) and support; clan-hall service disable uses a 2-week rent reserve (spendable < due + 2*weeklyRent), unlike castle services; doors and leave teleport.",
       "model": "Clean-room C4Spec clan-hall function tables and gating: 13/6/8/8 fee rows, allowed level sets by grade, ordered configure/disable gate (manager/owner/leader, service due, valid function/level), state write/remove semantics, two-week reserve and permille regen / exp-restore formulas; 25 audited theorems.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "semanticOwner": "l2-siege-core rules/manor/catalog data and l2-server siege/castle/clan-hall paths",

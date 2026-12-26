@@ -19,15 +19,17 @@ pub(super) fn live_char_info_for_session(
     let y = f64_to_i32(f64::from(snap.y));
     let z = f64_to_i32(f64::from(snap.z));
     let is_dead = (snap.flags & FLAG_ALIVE) == 0;
-    Some((
-        actor.char_id,
-        build_char_info_packet(actor, x, y, z, is_dead),
-    ))
+    let mut pkt = build_char_info_packet(actor, x, y, z, is_dead);
+    let boat_id = state.sim.vehicles.boat_id_for_char(actor.char_id);
+    if boat_id != 0 {
+        super::vehicles::patch_entity_boat_id(&mut pkt, boat_id);
+    }
+    Some((actor.char_id, pkt))
 }
 
 /// Vertical window for NPC visibility. Multi-level catacombs sit ~1,700u
 /// below the surface while normal hills/walls stay inside this window.
-const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
+pub(super) const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
 
 pub(super) fn refresh_all_aoi(
     state: &mut WorldState,
@@ -271,6 +273,7 @@ pub(super) fn refresh_all_aoi(
         }
 
         super::siege::sync_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
+        super::clan_hall::sync_clan_hall_door_aoi(state, conn_id, x, y, z, aoi_radius, outbound);
     }
 }
 

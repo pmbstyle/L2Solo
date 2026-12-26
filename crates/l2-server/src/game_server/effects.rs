@@ -32,6 +32,11 @@ const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 pub(super) const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
+pub(super) const RAID_CURSE_SKILL_ID: u32 = 4215;
+pub(super) const BLESSING_OF_NOBLESSE_SKILL_ID: u32 = 1323;
+pub(super) const RAID_PETRIFICATION_SKILL_ID: u32 = 4515;
+const RAID_CURSE_DURATION_MS: u64 = 60 * 60 * 1000;
+const RAID_PETRIFICATION_DURATION_MS: u64 = 120 * 1000;
 
 pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 
@@ -588,7 +593,7 @@ fn emit_caster_attack_failed(state: &mut WorldState, caster_id: u32, outbound: &
 /// returns `true` when it lands. Self/party buffs and non-offensive effects do
 /// not roll. On a resisted roll the caster receives ConsoleText 158.
 #[allow(clippy::too_many_arguments)]
-fn roll_effect_land(
+pub(super) fn roll_effect_land(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     caster_id: u32,
@@ -596,6 +601,7 @@ fn roll_effect_land(
     magic: bool,
     semantic: &SkillSemantic,
     level_magic_level: Option<i32>,
+    suppress_loaded_shot: bool,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
@@ -632,7 +638,12 @@ fn roll_effect_land(
     // `HitRules.effectLandChance`: loaded shot flags transform the land rate
     // (150 soulshot/spiritshot, 200 blessed); the flags are read before the
     // landing branch clears them.
-    let shots = super::shots::loaded_shots_for_actor(state, caster_id);
+    let (shot_ss, shot_sps, shot_blessed) = if suppress_loaded_shot {
+        (false, false, false)
+    } else {
+        let shots = super::shots::loaded_shots_for_actor(state, caster_id);
+        (shots.soulshot, shots.spiritshot, shots.blessed_active())
+    };
     let (stat_code, stat_val) = match resist_stat {
         STAT_CON => (STAT_CON, js_round(target_info.base_con).clamp(0.0, 99.0) as i32),
         STAT_MEN => (STAT_MEN, js_round(target_info.base_men).clamp(0.0, 99.0) as i32),
@@ -644,9 +655,9 @@ fn roll_effect_land(
         magic,
         attacker_m_atk,
         target_info.m_def,
-        shots.soulshot,
-        shots.spiritshot,
-        shots.blessed_active(),
+        shot_ss,
+        shot_sps,
+        shot_blessed,
         attacker_level,
         target_info.level,
         level_magic_level
@@ -1169,13 +1180,19 @@ pub(super) fn refresh_player_after_effect_change(
         abnormal_pkt,
         short_buff_pkt,
         effects,
+        mount_npc_id,
     )) = state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let expand_inv = s
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
-        let mods = compute_modifiers(&s.effects, now_ms);
+        let mut mods = compute_modifiers(&s.effects, now_ms);
+        super::movement::apply_env_zone_mods(
+            &mut mods,
+            s.env_swamp_move_mul,
+            s.env_mother_tree.map(|(_, hp, mp, _)| (hp, mp)),
+        );
         let mask = compute_abnormal_mask(&s.effects, now_ms);
         let abn = build_abnormal_status_update_packet(&s.effects, now_ms);
         let sb = build_short_buff_status_update_packet(&s.effects, now_ms);
@@ -1194,6 +1211,7 @@ pub(super) fn refresh_player_after_effect_change(
             abn,
             sb,
             s.effects.clone(),
+            s.mount_npc_id,
         ))
     })
     else {
@@ -1239,6 +1257,7 @@ pub(super) fn refresh_player_after_effect_change(
                 })
                 .unwrap_or(0);
             let (is_noble, is_hero) = super::olympiad::actor_noble_hero_flags(state, ch.id);
+            let cubics = super::summon::active_cubic_ids(state, conn_id);
             let ctx = PlayerStatContext {
                 expand_inventory_level: expand_inv_level,
                 use_computed_stats: true,
@@ -1254,6 +1273,9 @@ pub(super) fn refresh_player_after_effect_change(
                 siege_relation,
                 is_noble,
                 is_hero,
+                is_night: state.npc_world.last_is_night,
+                mount_npc_id,
+                cubics: &cubics,
             };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
                 build_user_info_and_view_with_context(ch, world_data, &ctx);
@@ -1275,10 +1297,19 @@ pub(super) fn refresh_player_after_effect_change(
                     clamped_cp as f32,
                     max_cp as f32,
                 );
+                let (ch_hp_regen, ch_mp_regen) = super::clan_hall::scaled_regen_with_clan_hall(
+                    world_data,
+                    store,
+                    state,
+                    char_id,
+                    view.clan_id,
+                    view.hp_regen_per_s,
+                    view.mp_regen_per_s,
+                );
                 let _ = state.hot_world.set_regen(
                     entity_id,
-                    view.hp_regen_per_s as f32,
-                    view.mp_regen_per_s as f32,
+                    ch_hp_regen as f32,
+                    ch_mp_regen as f32,
                     view.cp_regen_per_s as f32,
                 );
                 if (snap.flags & FLAG_MOVING) != 0 {
@@ -1312,6 +1343,11 @@ pub(super) fn refresh_player_after_effect_change(
                 super::stat_sources::expertise_penalty_grade(world_data, ch),
                 weight_penalty,
             ));
+            let boat_id = state.sim.vehicles.boat_id_for_char(char_id);
+            let mut ui_pkt = ui_pkt;
+            if boat_id != 0 {
+                super::vehicles::patch_entity_boat_id(&mut ui_pkt, boat_id);
+            }
             user_info_pkt = Some(ui_pkt);
         }
     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -1339,6 +1375,8 @@ pub(super) fn refresh_player_after_effect_change(
             }
         }
     }
+
+    super::party::broadcast_party_spelled_for_char(state, char_id, now_ms, outbound);
 }
 
 /// C4 `EffectRestrictions.interruptOnApply` for a player target: control
@@ -1438,7 +1476,7 @@ fn interrupt_player_on_effect(
 /// C4 `EffectRestrictions.interruptOnApply` for an NPC target: control/root
 /// stops travel and drops the in-flight swing, but keeps the combat target/hate
 /// so the loop resumes when the effect is released.
-fn interrupt_npc_on_effect(
+pub(super) fn interrupt_npc_on_effect(
     state: &mut WorldState,
     npc_id: u32,
     caster_id: u32,
@@ -1475,6 +1513,141 @@ fn interrupt_npc_on_effect(
     }
 }
 
+/// Applies a C4 Raid Boss level-gap guardian curse directly to a player session.
+///
+/// Matches the C4/reference `RaidCurse` contract:
+/// - `is_skill == true`: skill `4215` (Silence, 60 min, undispellable, blocks physical & magic skills)
+/// - `is_skill == false`: skill `4515` (Petrification, 120 s, undispellable, blocks actions)
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_raid_curse(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    boss_id: u32,
+    is_skill: bool,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(player_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().and_then(|a| u32::try_from(a.char_id).ok()))
+    else {
+        return false;
+    };
+    let (id, key, name, category, bool_stats, duration_ms) = if is_skill {
+        (
+            RAID_CURSE_SKILL_ID,
+            "raid_curse",
+            "Raid Curse",
+            "silence",
+            vec![
+                ("physicalMute".to_string(), true),
+                ("magicMute".to_string(), true),
+            ],
+            RAID_CURSE_DURATION_MS,
+        )
+    } else {
+        (
+            RAID_PETRIFICATION_SKILL_ID,
+            "raid_petrification",
+            "Petrification",
+            "paralyze",
+            Vec::new(),
+            RAID_PETRIFICATION_DURATION_MS,
+        )
+    };
+    let effect = ActiveEffect {
+        key: key.to_string(),
+        id,
+        level: 1,
+        name: name.to_string(),
+        kind: EffectKind::Debuff,
+        category: category.to_string(),
+        stack_family: None,
+        stack_order: 0.0,
+        dispellable: false,
+        toggle: false,
+        stats: Vec::new(),
+        conditional_stats: Vec::new(),
+        bool_stats,
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: boss_id,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 0,
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&conn_id)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, conn_id, player_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        conn_id,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
+}
+
+/// Applies a pre-constructed non-resistable effect (e.g. Raid Anti-Strider Slow `4258:1`)
+/// directly to an online player, emitting `AbnormalStatusUpdate` and refreshing stats.
+pub(super) fn apply_direct_effect_to_player(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    effect: ActiveEffect,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
+        return false;
+    };
+    let new_has_stats = effect.has_stats();
+    let mut next_seq = state.npc_world.next_effect_seq;
+    let removed_opt = state
+        .sessions
+        .get_mut(&target_conn)
+        .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+    state.npc_world.next_effect_seq = next_seq;
+    let Some(removed) = removed_opt else {
+        return false;
+    };
+    if let Some(s) = state.sessions.get_mut(&target_conn) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+    }
+    let recompute = new_has_stats || removed.iter().any(ActiveEffect::has_stats);
+    interrupt_player_on_effect(state, target_conn, target_id, now_ms, outbound);
+    refresh_player_after_effect_change(
+        world_data,
+        store,
+        state,
+        target_conn,
+        now_ms,
+        recompute,
+        outbound,
+    );
+    true
+}
+
 /// Applies a skill's abnormal effect to `target_id` (player or NPC/summon).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn apply_skill_effect_to_target(
@@ -1505,6 +1678,45 @@ pub(super) fn apply_skill_effect_to_target(
         f64::from(def.distance),
     );
     let magic = semantic.is_magic.unwrap_or(def.spell);
+    apply_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        level_def.level,
+        &def.name,
+        magic,
+        f64::from(def.buff),
+        level_def.magic_level,
+        &semantic,
+        false,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    magic: bool,
+    fallback_buff_ms: f64,
+    magic_level: Option<i32>,
+    semantic: &SkillSemantic,
+    suppress_loaded_shot: bool,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     // Offensive effects roll the C4 land chance before touching the target:
     // resistance from trait resists/vulnerabilities and CON/MEN/WIT base stats,
     // magic M.Atk/M.Def scaling and the level/levelDepend modifier.
@@ -1514,19 +1726,95 @@ pub(super) fn apply_skill_effect_to_target(
         caster_id,
         target_id,
         magic,
-        &semantic,
-        level_def.magic_level,
+        semantic,
+        magic_level,
+        suppress_loaded_shot,
         now_ms,
         outbound,
     ) {
         return false;
     }
-    let mut duration_ms = semantic
-        .duration_ms
-        .or(semantic.seed_duration_ms)
-        .unwrap_or(f64::from(def.buff))
-        .round()
-        .max(0.0) as u64;
+    apply_landed_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        skill_level,
+        name,
+        fallback_buff_ms,
+        semantic,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+/// Applies a skill effect whose land roll has already succeeded (avoids double-rolling
+/// for aggro skills that also carry a debuff such as Bluff 358 or Curse of Shade 4705/4706).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_landed_skill_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(def) = world_data.skill_def(skill_id) else {
+        return false;
+    };
+    let Some(level_def) = def.resolve_level_def(skill_level) else {
+        return false;
+    };
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    apply_landed_semantic_effect_to_target(
+        world_data,
+        store,
+        state,
+        caster_id,
+        target_id,
+        skill_id,
+        level_def.level,
+        &def.name,
+        f64::from(def.buff),
+        &semantic,
+        now_ms,
+        show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_landed_semantic_effect_to_target(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    caster_id: u32,
+    target_id: u32,
+    skill_id: u32,
+    skill_level: i32,
+    name: &str,
+    fallback_buff_ms: f64,
+    semantic: &SkillSemantic,
+    now_ms: u64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let mut duration_ms = u64::try_from(f64_to_i32(semantic.duration_ms.or(semantic.seed_duration_ms).unwrap_or(fallback_buff_ms)).max(0)).unwrap_or(0);
     if duration_ms == 0 {
         if let Some(tick) = semantic.hot.as_ref().or(semantic.mana_hot.as_ref()) {
             let interval = if tick.interval_ms > 0 {
@@ -1541,10 +1829,10 @@ pub(super) fn apply_skill_effect_to_target(
     }
     let Some(mut effect) = build_effect_from_semantic(
         skill_id,
-        level_def.level,
-        &def.name,
+        skill_level,
+        name,
         duration_ms,
-        &semantic,
+        semantic,
         now_ms,
     ) else {
         return false;
@@ -1756,6 +2044,35 @@ pub(super) fn clear_effects_preserving_henna(effects: &mut Vec<ActiveEffect>) ->
         e.kind == EffectKind::ItemPassive && e.key == super::henna::HENNA_EFFECT_KEY
     });
     effects.len() != before
+}
+
+/// Clears active effects on player death. If `Blessing of Noblesse` (1323) is
+/// active and unexpired, consumes 1323 and removes debuffs while preserving all
+/// remaining buffs (songs/dances/buffs) and Henna stats.
+/// Returns `(changed, preserved_buffs)`.
+pub(super) fn clear_effects_on_death(effects: &mut Vec<ActiveEffect>, now_ms: u64) -> (bool, bool) {
+    let has_noblesse_blessing = effects.iter().any(|e| {
+        e.id == BLESSING_OF_NOBLESSE_SKILL_ID
+            && e.kind == EffectKind::Buff
+            && !e.toggle
+            && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+    });
+    if !has_noblesse_blessing {
+        return (clear_effects_preserving_henna(effects), false);
+    }
+    let before = effects.len();
+    effects.retain(|e| {
+        if e.kind == EffectKind::ItemPassive && e.key == super::henna::HENNA_EFFECT_KEY {
+            return true;
+        }
+        if e.id == BLESSING_OF_NOBLESSE_SKILL_ID && e.kind == EffectKind::Buff {
+            return false;
+        }
+        e.kind == EffectKind::Buff
+            && !e.toggle
+            && e.expires_at_ms.is_none_or(|exp| exp > now_ms)
+    });
+    (effects.len() != before, true)
 }
 
 #[cfg(test)]
@@ -2371,6 +2688,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
                 SkillLevelDef { level: 1, power: 1.0, mp: 10.0, mp_consume1: 0.0, mp_consume2: 0.0, hp: 0.0, magic_level: None, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
@@ -2393,6 +2713,9 @@ mod tests {
             summon_item_id_ot: 0,
             summon_item_consume_steps: 0,
             summon_is_cubic: false,
+                summon_activation_time_s: 0,
+                summon_activation_chance: 0,
+                summon_save_cubic_on_exit: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
                 SkillLevelDef { level: 1, power: 1.0, mp: 10.0, mp_consume1: 0.0, mp_consume2: 0.0, hp: 0.0, magic_level: None, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
@@ -2816,5 +3139,59 @@ mod tests {
             "unrelated poison debuff must still apply"
         );
         assert_eq!(store.len(), 2);
+    }
+
+    #[test]
+    fn clear_effects_on_death_preserves_buffs_drops_debuffs_and_toggles() {
+        let now = 10_000u64;
+        let mk = |id: u32, key: &str, kind: EffectKind, category: &str, toggle: bool, exp: Option<u64>| ActiveEffect {
+            key: key.to_string(),
+            id,
+            level: 1,
+            name: key.to_string(),
+            kind,
+            category: category.to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle,
+            stats: Vec::new(),
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: exp,
+            sequence: u64::from(id),
+        };
+        let mut with_blessing = vec![
+            mk(1323, "blessing_of_noblesse", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(1068, "might", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(1040, "shield_expired", EffectKind::Buff, "buff", false, Some(now)),
+            mk(0, super::super::henna::HENNA_EFFECT_KEY, EffectKind::ItemPassive, "henna", false, None),
+            mk(9001, "other_passive", EffectKind::ItemPassive, "buff", false, None),
+            mk(129, "poison", EffectKind::Debuff, "poison", false, Some(now + 30_000)),
+            mk(4515, "raid_petrification", EffectKind::Debuff, "paralyze", false, Some(now + 120_000)),
+            mk(1376, "heroic_dread", EffectKind::Debuff, "fear", false, Some(now + 30_000)),
+            mk(312, "vicious_stance", EffectKind::Buff, "buff", true, None),
+        ];
+        let (changed, preserved) = clear_effects_on_death(&mut with_blessing, now);
+        assert!(changed);
+        assert!(preserved);
+        let kept_keys: Vec<&str> = with_blessing.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(kept_keys, vec!["might", super::super::henna::HENNA_EFFECT_KEY]);
+
+        let mut without_blessing = vec![
+            mk(1068, "might", EffectKind::Buff, "buff", false, Some(now + 60_000)),
+            mk(0, super::super::henna::HENNA_EFFECT_KEY, EffectKind::ItemPassive, "henna", false, None),
+            mk(129, "poison", EffectKind::Debuff, "poison", false, Some(now + 30_000)),
+        ];
+        let (changed2, preserved2) = clear_effects_on_death(&mut without_blessing, now);
+        assert!(changed2);
+        assert!(!preserved2);
+        let kept_keys2: Vec<&str> = without_blessing.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(kept_keys2, vec![super::super::henna::HENNA_EFFECT_KEY]);
     }
 }

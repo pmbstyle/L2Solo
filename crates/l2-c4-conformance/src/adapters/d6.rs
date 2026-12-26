@@ -1475,20 +1475,23 @@ fn clan_dissolve(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let (Some(in_clan), Some(is_leader), Some(hall)) = (
+    let (Some(in_clan), Some(is_leader), Some(hall), Some(already_dissolving), Some(now_ms)) = (
         b(inputs, "inClan"),
         b(inputs, "isLeader"),
         b(inputs, "hallOwnedOrBid"),
+        b(inputs, "alreadyDissolving"),
+        inputs.get("now").and_then(Value::as_i64),
     ) else {
         return Outcome::Unsupported("clan.dissolve: incomplete inputs".into());
     };
-    let out = evaluate_clan_dissolve(in_clan, is_leader, hall);
+    let out = evaluate_clan_dissolve(in_clan, is_leader, hall, already_dissolving, now_ms);
     if out.ok {
         strict_cmp(
             expected,
             &json!({
                 "ok": true,
                 "code": Value::Null,
+                "dissolvingExpiry": out.dissolving_expiry,
                 "memberClanId": out.member_clan_id,
                 "memberPrivileges": out.member_privileges,
                 "memberTitle": out.member_title,
@@ -2633,7 +2636,7 @@ fn seven_signs_record_item(vector: &Value) -> Outcome {
     };
     if inputs.get("item5707Present").is_some() {
         return Outcome::Unsupported(
-            "seven_signs.record_item: item-source-audit includes usePathPresent/acquisitionSourcePresent and check_record_use is not yet wired in l2-server"
+            "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use"
                 .into(),
         );
     }
@@ -3042,7 +3045,7 @@ fn alliance_management(vector: &Value) -> Outcome {
 
 fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
     use l2_clan_core::clan_rules_ext::{
-        C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_DAYS,
+        clan_war_expired, C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_DAYS,
         C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_TIMEOUT_MS, C4_WAR_TIMEOUT_SEC,
         PRE_CUTOVER_JS_AUTO_EXPIRY,
     };
@@ -3065,10 +3068,39 @@ fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
     if redeclare_ms < 0 || quiet_ms < 0 || op_ms < 0 {
         return Outcome::Unsupported("clan_war.period_and_cooldown: negative config timer".into());
     }
-    let _ = (expected, C4_WAR_TIMEOUT_SEC, C4_WAR_TIMEOUT_MS, C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_REDECLARE_COOLDOWN_DAYS, PRE_CUTOVER_JS_AUTO_EXPIRY);
-    Outcome::Unsupported(
-        "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime".into(),
-    )
+    let timeout_ms_i64 = i64::try_from(C4_WAR_TIMEOUT_MS).unwrap_or(i64::MAX);
+    let expiry_ok = !clan_war_expired(PRE_CUTOVER_JS_AUTO_EXPIRY, 0, timeout_ms_i64, C4_WAR_TIMEOUT_MS)
+        && !clan_war_expired(true, 0, timeout_ms_i64 - 1, C4_WAR_TIMEOUT_MS)
+        && clan_war_expired(true, 0, timeout_ms_i64, C4_WAR_TIMEOUT_MS);
+    let actual = serde_json::json!({
+        "c4WarTimeoutSec": C4_WAR_TIMEOUT_SEC,
+        "c4WarTimeoutMs": C4_WAR_TIMEOUT_MS,
+        "c4ServerRedeclareCooldownCheck": C4_SERVER_REDECLARE_COOLDOWN_CHECK,
+        "publicIntendedRedeclareCooldownSec": C4_WAR_REDECLARE_COOLDOWN_SEC,
+        "publicIntendedRedeclareDays": C4_WAR_REDECLARE_COOLDOWN_DAYS,
+        "preCutoverJsAutoExpiry": PRE_CUTOVER_JS_AUTO_EXPIRY,
+        "redeclareCooldownMs": redeclare_ms,
+        "quietWithdrawMs": quiet_ms,
+        "operationMs": op_ms,
+        "authority": "internal-provisional-canonical-with-public-divergence",
+    });
+    if !expiry_ok {
+        return Outcome::Fail("clan_war_expired boundary check failed".into());
+    }
+    let Some(exp_map) = expected.as_object() else {
+        return Outcome::Fail("expected must be a JSON object".into());
+    };
+    let Some(act_map) = actual.as_object() else {
+        return Outcome::Fail("actual must be a JSON object".into());
+    };
+    for (k, exp_v) in exp_map {
+        match act_map.get(k) {
+            Some(act_v) if act_v == exp_v => {}
+            Some(act_v) => return Outcome::Fail(format!("field {k}: expected {exp_v}, got {act_v}")),
+            None => return Outcome::Fail(format!("field {k}: missing from actual")),
+        }
+    }
+    Outcome::Pass
 }
 
 // ---------------------------------------------------------------------------

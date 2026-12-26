@@ -133,6 +133,7 @@ fn empty_barriers() -> l2_geodata_core::DynamicBarriers<'static> {
     l2_geodata_core::DynamicBarriers {
         garden_closed: false,
         siege_masks: &[],
+        clan_hall_closed_mask: 0,
     }
 }
 
@@ -490,9 +491,35 @@ fn geodata_los(vector: &Value) -> Outcome {
                 &json!({ "result": l2_geodata_core::los_near_2d_clear(dist, z, tz) }),
             )
         }
-        "barrier" => Outcome::Unsupported(
-            "geodata.los: abstract barrier branch without door/castle coordinates".to_string(),
-        ),
+        "barrier" => {
+            let Some(barrier_kind) = s(inputs, "barrier") else {
+                return Outcome::Unsupported("geodata.los: missing barrier kind".to_string());
+            };
+            match barrier_kind {
+                "garden" => Outcome::Unsupported(
+                    "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server"
+                        .to_string(),
+                ),
+                "siege" => {
+                    let mut world = l2_geodata_core::GeodataWorld::new();
+                    let _ = register_flat(&mut world, 50.0, 100.0, 0);
+                    let _ = register_flat(&mut world, 150.0, 100.0, 0);
+                    if world.set_siege_castles(siege_fixture_castles()).is_err() {
+                        return Outcome::Unsupported("geodata.los: set_siege_castles failed".to_string());
+                    }
+                    let barriers = l2_geodata_core::DynamicBarriers {
+                        garden_closed: false,
+                        siege_masks: &[1, 0],
+                        clan_hall_closed_mask: 0,
+                    };
+                    match world.has_line_of_sight(50.0, 100.0, 0.0, 150.0, 100.0, 0.0, barriers) {
+                        l2_geodata_core::LosOutcome::Result(res) => finish_actual(expected, &json!({ "result": res })),
+                        l2_geodata_core::LosOutcome::NeedRegion(_, _) => Outcome::Unsupported("geodata.los: siege barrier needed region".to_string()),
+                    }
+                }
+                other => Outcome::Unsupported(format!("geodata.los: unknown barrier {other:?}")),
+            }
+        }
         "missing_region" => {
             let loaded = b(inputs, "loaded").unwrap_or(false);
             if loaded {
@@ -579,7 +606,7 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "geodata.barrier_garden_of_eva: data-invariant door table audit vector; runtime geodata.rs still hardcodes garden_closed=false"
+            "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server"
                 .to_string(),
         );
     }
@@ -610,6 +637,7 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed: state == 1,
         siege_masks: &[],
+        clan_hall_closed_mask: 0,
     };
     match world.has_line_of_sight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
         l2_geodata_core::LosOutcome::Result(clear) => {
@@ -894,7 +922,7 @@ fn zone_siege_battlefield(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "zone.siege_battlefield: data-invariant castle catalogue audit vector; runtime siege.rs still duplicates zone_contains/siege_side without rules::{contains_area,contains_zone,side}"
+            "zone.siege_battlefield: castle catalog audit vector contains prose battlefieldFields/sideRules/dataAuthority fields (live siege_side and zero-alloc zone_contains are wired via l2_siege_core::rules)"
                 .to_string(),
         );
     }
@@ -1805,7 +1833,7 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         return Outcome::Unsupported(
-            "geodata.barrier_siege: data-invariant castle catalogue audit vector; runtime geodata.rs still hardcodes siege_masks=&[]"
+            "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)"
                 .to_string(),
         );
     }
@@ -1864,6 +1892,7 @@ fn geodata_barrier_siege(vector: &Value) -> Outcome {
     let barriers = l2_geodata_core::DynamicBarriers {
         garden_closed: false,
         siege_masks: &masks,
+        clan_hall_closed_mask: 0,
     };
     // has_line_of_sight passes allow_door_target=true; walk_straight passes
     // allow_door_target=false, so each vector exercises the matching public
@@ -3823,7 +3852,7 @@ fn zone_arena_giran(vector: &Value) -> Outcome {
 fn npc_ai_combat_loop(vector: &Value) -> Outcome {
     use l2_hot_world_core::npc_ai::{
         decide_npc_combat_action, npc_attack_timed_out, npc_in_attack_range,
-        npc_should_forget_target, NpcCombatLoopInput,
+        npc_should_forget_target, npc_should_forget_target_3d, NpcCombatLoopInput,
     };
     let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
         return Outcome::Unsupported("missing inputs".to_string());
@@ -3927,6 +3956,15 @@ fn npc_ai_combat_loop(vector: &Value) -> Outcome {
             actual["nativeAction"] = json!(na);
         }
         return finish_actual(expected, &actual);
+    }
+    if let (Some(dist3d), Some(dz)) = (
+        inputs.get("distance3d").and_then(Value::as_f64),
+        inputs.get("dz").and_then(Value::as_f64),
+    ) {
+        return finish_actual(
+            expected,
+            &json!({ "forgetTarget": npc_should_forget_target_3d(dist3d, dz) }),
+        );
     }
     if let Some(dist2d) = inputs.get("distance2d").and_then(Value::as_f64) {
         return finish_actual(
@@ -4131,17 +4169,17 @@ mod barrier_zone_audit_tests {
             (
                 "geodata.barrier_garden_of_eva",
                 json!({ "inputs": { "source": "data/World/garden_of_eva_doors.json" }, "expected": { "doors": 24 } }),
-                "garden_closed=false",
+                "420s open/close",
             ),
             (
                 "geodata.barrier_siege",
                 json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
-                "siege_masks",
+                "managedGroups",
             ),
             (
                 "zone.siege_battlefield",
                 json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
-                "zone_contains/siege_side",
+                "battlefieldFields",
             ),
             (
                 "prototype.geodata_model",

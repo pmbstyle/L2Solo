@@ -23,8 +23,9 @@ pub use command_channel::{
     CC_MIN_CLAN_LEVEL,
 };
 pub use roster::{
-    allocate_party_loot, evaluate_non_hostility, split_party_adena, DismissOutcome, LeaveOutcome,
-    NonHostilityContext, OustOutcome, PartyError, PartyRoster,
+    allocate_party_loot, evaluate_non_hostility, evaluate_party_decline, split_party_adena,
+    DismissOutcome, LeaveOutcome, NonHostilityContext, OustOutcome, PartyDeclineOutcome,
+    PartyError, PartyRoster,
 };
 pub use shares::{
     bonus_index, comp_shares_experience, low_level_count, max_level_in, normalized_level,

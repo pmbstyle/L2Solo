@@ -188,13 +188,112 @@ pub struct StandingsOutcome {
     pub owners: [u8; 4],
 }
 
-/// JS `Math.round` for non-negative finite `f64` values.
-#[inline]
-fn round_nonneg(value: f64) -> i64 {
-    value.round() as i64
+/// Festival bracket payout bundle produced by cross-bracket fee redistribution.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FestivalPoolPayout {
+    /// Winning bracket member share payouts `(bracket -> (member_shares, residual_pot))`.
+    pub winning_payouts: BTreeMap<u8, (Vec<(i64, i64)>, i64)>,
+    /// Final residual pot balance for every bracket touched by redistribution (losing brackets = `0`).
+    pub residual_pots: BTreeMap<u8, i64>,
+}
+
+/// Pools all losing/tied festival bracket pots and redistributes them proportionally by
+/// `FESTIVAL_POINTS` across the winning side's strictly winning brackets.
+/// Conserves total fee value (`sum(member_shares) + sum(residual_pots) == sum(initial_pots)`).
+pub fn compute_festival_pool_payouts(
+    winner: u8,
+    pots: &BTreeMap<u8, i64>,
+    records_by_bracket_side: &BTreeMap<(u8, u8), FestivalRecord>,
+) -> FestivalPoolPayout {
+    let mut out = FestivalPoolPayout::default();
+    let loser = match winner {
+        SIDE_DAWN => SIDE_DUSK,
+        SIDE_DUSK => SIDE_DAWN,
+        _ => return out,
+    };
+
+    let mut losing_pool: i128 = 0;
+    let mut win_weight_sum: i128 = 0;
+    let mut winning_brackets: Vec<(u8, i128)> = Vec::new();
+    let mut losing_brackets: Vec<u8> = Vec::new();
+
+    for (idx, &weight_i32) in FESTIVAL_POINTS.iter().enumerate() {
+        let Ok(bracket) = u8::try_from(idx) else {
+            break;
+        };
+        let win_rec = records_by_bracket_side.get(&(bracket, winner));
+        let lose_score = records_by_bracket_side
+            .get(&(bracket, loser))
+            .map_or(0, |r| r.score.max(0));
+        let win_score = win_rec.map_or(0, |r| r.score.max(0));
+        let pot = pots.get(&bracket).copied().unwrap_or(0).max(0);
+        if win_score > lose_score && win_rec.is_some_and(|r| !r.members.is_empty()) {
+            let weight = i128::from(weight_i32);
+            win_weight_sum += weight;
+            winning_brackets.push((bracket, weight));
+        } else if pot > 0 {
+            losing_pool += i128::from(pot);
+            losing_brackets.push(bracket);
+        }
+    }
+
+    if winning_brackets.is_empty() || win_weight_sum <= 0 {
+        return out;
+    }
+
+    let mut distributed_pool: i128 = 0;
+    for (idx, &(bracket, weight)) in winning_brackets.iter().enumerate() {
+        let own_pot = i128::from(pots.get(&bracket).copied().unwrap_or(0).max(0));
+        let bonus = if losing_pool > 0 {
+            let share = (losing_pool * weight) / win_weight_sum;
+            distributed_pool += share;
+            share
+        } else {
+            0
+        };
+        let mut total_pot = own_pot + bonus;
+        // Retain exact integer division remainder on the last winning bracket so zero fees vanish.
+        if idx + 1 == winning_brackets.len() && losing_pool > distributed_pool {
+            total_pot += losing_pool - distributed_pool;
+        }
+        let Some(rec) = records_by_bracket_side.get(&(bracket, winner)) else {
+            continue;
+        };
+        let member_count = i128::from(rec.members.len() as u64);
+        if member_count <= 0 || total_pot <= 0 {
+            let clamped = i64::try_from(total_pot.clamp(0, i128::from(i64::MAX))).unwrap_or(i64::MAX);
+            out.residual_pots.insert(bracket, clamped);
+            continue;
+        }
+        let per_member_i128 = (total_pot / member_count).clamp(0, i128::from(i64::MAX));
+        let per_member = i64::try_from(per_member_i128).unwrap_or(i64::MAX);
+        let residual_i128 = total_pot - per_member_i128 * member_count;
+        let residual = i64::try_from(residual_i128.clamp(0, i128::from(i64::MAX))).unwrap_or(i64::MAX);
+        let own_pot_i64 = i64::try_from(own_pot.clamp(0, i128::from(i64::MAX))).unwrap_or(i64::MAX);
+        let shares: Vec<(i64, i64)> = rec.members.iter().map(|&m| (m, per_member)).collect();
+        if per_member > 0 || residual != own_pot_i64 {
+            out.winning_payouts.insert(bracket, (shares, residual));
+            out.residual_pots.insert(bracket, residual);
+        }
+    }
+
+    if losing_pool > 0 {
+        for bracket in losing_brackets {
+            out.residual_pots.insert(bracket, 0);
+        }
+    }
+    out
 }
 
 /// Computes Seven Signs team standings, winning cabal, and new seal ownership.
+///
+/// Uses canonical C4 50/50 weighting and exact integer floor semantics:
+/// - Each strictly won festival bracket (`0..5`) contributes `FESTIVAL_POINTS[bracket]`
+///   (`[60, 70, 100, 120, 150]`, total `500`), never raw blood-offering counts.
+/// - Stone score display floors `500 * raw / total_raw`, while winner comparison uses
+///   exact cross-multiplied arithmetic so narrow leads are never erased by rounding.
+/// - Seal vote percentages exclude non-voters (`seal == 0`) from the denominator and
+///   floor `100 * votes / voted_total`; thresholds are `10%` to retain and `35%` to claim.
 pub fn compute_standings(
     players: &BTreeMap<i64, SsqPlayerRecord>,
     records: &BTreeMap<u8, FestivalRecord>,
@@ -213,32 +312,55 @@ pub fn compute_standings(
         if seal > 0 {
             team.votes[seal] += 1;
         }
-        team.raw = team.raw.saturating_add(p.contribution);
+        team.raw = team.raw.saturating_add(p.contribution.max(0));
     }
-    for rec in records.values() {
+    for (&bracket, rec) in records {
+        if rec.score <= 0 {
+            continue;
+        }
+        let Some(&bracket_pts) = FESTIVAL_POINTS.get(usize::from(bracket)) else {
+            continue;
+        };
         let team = match rec.side {
             SIDE_DUSK => &mut dusk,
             SIDE_DAWN => &mut dawn,
             _ => continue,
         };
-        team.festival = team.festival.saturating_add(rec.score);
+        team.festival = team.festival.saturating_add(i64::from(bracket_pts));
     }
-    let total_raw = dusk.raw.saturating_add(dawn.raw).max(1);
-    let dusk_stones = round_nonneg(500.0 * (dusk.raw as f64) / (total_raw as f64));
-    let dawn_stones = round_nonneg(500.0 * (dawn.raw as f64) / (total_raw as f64));
+    let total_raw_i128 = i128::from(dusk.raw) + i128::from(dawn.raw);
+    let denom_i128 = total_raw_i128.max(1);
+    let dusk_stones = if total_raw_i128 == 0 {
+        0
+    } else {
+        i64::try_from((500_i128 * i128::from(dusk.raw)) / denom_i128).unwrap_or(i64::MAX)
+    };
+    let dawn_stones = if total_raw_i128 == 0 {
+        0
+    } else {
+        i64::try_from((500_i128 * i128::from(dawn.raw)) / denom_i128).unwrap_or(i64::MAX)
+    };
     for (team, stones) in [(&mut dusk, dusk_stones), (&mut dawn, dawn_stones)] {
         team.stones = stones;
         team.total = stones.saturating_add(team.festival);
-        if team.members > 0 {
+        let voted_total = team.votes[1]
+            .saturating_add(team.votes[2])
+            .saturating_add(team.votes[3]);
+        if voted_total > 0 {
             for seal in 1..=3usize {
-                team.percent[seal] =
-                    round_nonneg(100.0 * (team.votes[seal] as f64) / (team.members as f64));
+                team.percent[seal] = i64::try_from(
+                    (i128::from(team.votes[seal]) * 100) / i128::from(voted_total),
+                )
+                .unwrap_or(i64::MAX);
             }
         }
     }
-    let winner = if dusk.total == dawn.total {
+    // Exact unrounded comparison: 500 * raw / denom + festival.
+    let dusk_lhs = 500_i128 * i128::from(dusk.raw) + i128::from(dusk.festival) * denom_i128;
+    let dawn_rhs = 500_i128 * i128::from(dawn.raw) + i128::from(dawn.festival) * denom_i128;
+    let winner = if dusk_lhs == dawn_rhs {
         SIDE_NONE
-    } else if dusk.total > dawn.total {
+    } else if dusk_lhs > dawn_rhs {
         SIDE_DUSK
     } else {
         SIDE_DAWN
@@ -246,10 +368,15 @@ pub fn compute_standings(
     let mut owners = [0u8; 4];
     if winner != SIDE_NONE {
         let win_team = if winner == SIDE_DUSK { &dusk } else { &dawn };
-        for seal in 1..=3usize {
-            let threshold = if prior_owners[seal] == winner { 10 } else { 35 };
-            if win_team.percent[seal] >= threshold {
-                owners[seal] = winner;
+        let voted_total = win_team.votes[1]
+            .saturating_add(win_team.votes[2])
+            .saturating_add(win_team.votes[3]);
+        if voted_total > 0 {
+            for seal in 1..=3usize {
+                let threshold: i128 = if prior_owners[seal] == winner { 10 } else { 35 };
+                if i128::from(win_team.votes[seal]) * 100 >= threshold * i128::from(voted_total) {
+                    owners[seal] = winner;
+                }
             }
         }
     }
@@ -323,21 +450,26 @@ impl SevenSignsCycleState {
                 self.previous_owners = Some(self.owners);
                 self.owners = standings.owners;
                 if self.winner != SIDE_NONE {
-                    for (&bracket, rec) in &self.records {
-                        if rec.side != self.winner || rec.members.is_empty() {
-                            continue;
-                        }
-                        if let Some(pot) = self.pots.get_mut(&bracket) {
-                            let count = rec.members.len() as i64;
-                            let share = *pot / count;
-                            let distributed = share * count;
-                            *pot -= distributed;
-                            for &member_id in &rec.members {
+                    let by_side: BTreeMap<(u8, u8), FestivalRecord> = self
+                        .records
+                        .iter()
+                        .map(|(&b, r)| ((b, r.side), r.clone()))
+                        .collect();
+                    let pool_out = compute_festival_pool_payouts(self.winner, &self.pots, &by_side);
+                    for (bracket, (shares, _residual)) in pool_out.winning_payouts {
+                        for (member_id, share) in shares {
+                            if share > 0 {
                                 if let Some(p) = self.players.get_mut(&member_id) {
                                     p.bonus = p.bonus.saturating_add(share);
                                 }
                             }
                         }
+                        if let Some(res) = pool_out.residual_pots.get(&bracket) {
+                            self.pots.insert(bracket, *res);
+                        }
+                    }
+                    for (bracket, res) in pool_out.residual_pots {
+                        self.pots.insert(bracket, res);
                     }
                 }
             } else {
@@ -1090,6 +1222,81 @@ mod tests {
         assert!(far.counted && far.offerings_added == 0 && far.score_after == Some(3) && far.respawn_ms == Some(61_500));
         let no_run = evaluate_festival_kill(Some(&tag), false, None, 7, true, 1500, 10.0, None);
         assert!(no_run.handled_by_festival && !no_run.counted && no_run.respawn_ms.is_none());
+    }
+
+    #[test]
+    fn standings_50_50_floor_seal_denom_and_festival_pool() {
+        // Negative: 501 offerings in bracket 0 (= 60 pts) must NOT beat 100% stones (= 500 pts).
+        let mut p_neg = BTreeMap::new();
+        p_neg.insert(1, SsqPlayerRecord { side: SIDE_DAWN, seal: 1, contribution: 100_000, credit: 0, bonus: 0, count: 1 });
+        let mut r_neg = BTreeMap::new();
+        r_neg.insert(0, FestivalRecord { side: SIDE_DUSK, members: vec![2], score: 501 });
+        let st_neg = compute_standings(&p_neg, &r_neg, [0; 4]);
+        assert_eq!(st_neg.dusk.festival, 60);
+        assert_eq!(st_neg.dawn.stones, 500);
+        assert_eq!(st_neg.winner, SIDE_DAWN);
+
+        // Positive: winning all 5 brackets with score 1 yields 60+70+100+120+150 = 500 pts.
+        let mut r_all = BTreeMap::new();
+        for b in 0u8..5 {
+            r_all.insert(b, FestivalRecord { side: SIDE_DUSK, members: vec![2], score: 1 });
+        }
+        let st_all = compute_standings(&p_neg, &r_all, [0; 4]);
+        assert_eq!(st_all.dusk.festival, 500);
+        assert_eq!(st_all.winner, SIDE_NONE); // 500 vs 500 exact tie
+
+        // Floor display + exact unrounded winner: 2505 vs 2495 => 250 + 249 = 499 (winner Dawn).
+        let mut p_narrow = BTreeMap::new();
+        p_narrow.insert(1, SsqPlayerRecord { side: SIDE_DAWN, seal: 1, contribution: 2505, credit: 0, bonus: 0, count: 1 });
+        p_narrow.insert(2, SsqPlayerRecord { side: SIDE_DUSK, seal: 1, contribution: 2495, credit: 0, bonus: 0, count: 1 });
+        let st_narrow = compute_standings(&p_narrow, &BTreeMap::new(), [0; 4]);
+        assert_eq!((st_narrow.dawn.stones, st_narrow.dusk.stones), (250, 249));
+        assert_eq!(st_narrow.winner, SIDE_DAWN);
+
+        // 35% claim boundary: 69/200 (34.5%) fails, 70/200 (35.0%) succeeds.
+        let mk_votes = |yes: i64, total: i64| -> BTreeMap<i64, SsqPlayerRecord> {
+            (1..=total).map(|id| (id, SsqPlayerRecord {
+                side: SIDE_DAWN,
+                seal: if id <= yes { 1 } else { 2 },
+                contribution: 10, credit: 0, bonus: 0, count: 1,
+            })).collect()
+        };
+        let st_69 = compute_standings(&mk_votes(69, 200), &BTreeMap::new(), [0; 4]);
+        assert_eq!((st_69.dawn.percent[1], st_69.owners[1]), (34, 0));
+        let st_70 = compute_standings(&mk_votes(70, 200), &BTreeMap::new(), [0; 4]);
+        assert_eq!((st_70.dawn.percent[1], st_70.owners[1]), (35, SIDE_DAWN));
+
+        // 10% retain boundary: 19/200 (9.5%) fails, 20/200 (10.0%) succeeds.
+        let st_19 = compute_standings(&mk_votes(19, 200), &BTreeMap::new(), [0, SIDE_DAWN, 0, 0]);
+        assert_eq!((st_19.dawn.percent[1], st_19.owners[1]), (9, 0));
+        let st_20 = compute_standings(&mk_votes(20, 200), &BTreeMap::new(), [0, SIDE_DAWN, 0, 0]);
+        assert_eq!((st_20.dawn.percent[1], st_20.owners[1]), (10, SIDE_DAWN));
+
+        // seal==0 excluded from percentage denominator.
+        let p_zero: BTreeMap<i64, SsqPlayerRecord> = (1..=10).map(|id| (id, SsqPlayerRecord {
+            side: SIDE_DAWN,
+            seal: if id <= 3 { 1 } else { 0 },
+            contribution: 10, credit: 0, bonus: 0, count: 1,
+        })).collect();
+        let st_zero = compute_standings(&p_zero, &BTreeMap::new(), [0; 4]);
+        assert_eq!(st_zero.dawn.percent[1], 100);
+        assert_eq!(st_zero.owners[1], SIDE_DAWN);
+
+        // Festival fee pool redistribution conserves total fees across winning & losing brackets.
+        let mut pots = BTreeMap::new();
+        pots.insert(0, 2_700);
+        pots.insert(1, 4_500);
+        pots.insert(2, 9_000);
+        let mut by_side = BTreeMap::new();
+        by_side.insert((0, SIDE_DAWN), FestivalRecord { side: SIDE_DAWN, members: vec![10, 11], score: 50 });
+        by_side.insert((1, SIDE_DAWN), FestivalRecord { side: SIDE_DAWN, members: vec![12], score: 80 });
+        by_side.insert((2, SIDE_DUSK), FestivalRecord { side: SIDE_DUSK, members: vec![20], score: 100 });
+        let pooled = compute_festival_pool_payouts(SIDE_DAWN, &pots, &by_side);
+        assert_eq!(pooled.residual_pots.get(&2), Some(&0));
+        let total_in: i64 = pots.values().sum();
+        let total_shares: i64 = pooled.winning_payouts.values().flat_map(|(s, _)| s.iter().map(|&(_, a)| a)).sum();
+        let total_res: i64 = pooled.residual_pots.values().sum();
+        assert_eq!(total_shares + total_res, total_in);
     }
 }
 

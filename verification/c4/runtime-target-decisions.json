@@ -75,16 +75,16 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 298,
-      "known-divergence": 2,
+      "vector-executable": 299,
+      "known-divergence": 1,
       "uncovered": 2,
       "runtime-path": 1,
       "data-only": 11,
       "model-only": 2
     },
     "conformanceStatus": {
-      "pass": 253,
-      "unsupported": 54,
+      "pass": 256,
+      "unsupported": 51,
       "not-executed": 9
     },
     "handoffPriority": {
@@ -113,7 +113,7 @@
       "public_reference_repo": 134
     },
     "oracleVectorFiles": 103,
-    "oracleVectors": 7440,
+    "oracleVectors": 7446,
     "coverageRows": 377,
     "coverageOutOfScopeRows": 12,
     "depth": {
@@ -135,30 +135,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 253,
+      "pass": 256,
       "fail": 0,
-      "unsupported": 54,
+      "unsupported": 51,
       "notExecuted": 9
     },
     "adapter": {
-      "handled": 7333,
-      "supported": 7204,
-      "pass": 7204,
+      "handled": 7339,
+      "supported": 7215,
+      "pass": 7215,
       "fail": 0,
-      "unsupported": 129,
+      "unsupported": 124,
       "rulesWithAdapter": 304,
-      "rulesWithAdapterExecution": 295,
-      "rulesAllUnsupported": 9
+      "rulesWithAdapterExecution": 296,
+      "rulesAllUnsupported": 8
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionTotal": 7440,
-      "unionPct": 97.54,
-      "adapterSupportedPct": 96.83,
+      "unionTotal": 7446,
+      "unionPct": 97.61,
+      "adapterSupportedPct": 96.9,
       "adapterHandledPct": 98.56,
-      "unionLower": 7257,
-      "unionUpper": 7257
+      "unionLower": 7268,
+      "unionUpper": 7268
     },
     "existingTests": {
       "binaries": 6,
@@ -172,7 +172,9 @@
       "rules": 0,
       "vectors": 0,
       "documentedRules": 0,
-      "documentedVectors": 0
+      "documentedVectors": 0,
+      "newFindingRules": 0,
+      "newFindingVectors": 0
     },
     "crosswalk": {
       "entries": 1,
@@ -182,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 249,
+      "rules": 255,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true
@@ -4474,7 +4476,7 @@
         "unsupported": 0
       },
       "oracleVectorFiles": 103,
-      "oracleVectorCount": 7440
+      "oracleVectorCount": 7446
     },
     "bridgeCoverage": {
       "totalRules": 316,

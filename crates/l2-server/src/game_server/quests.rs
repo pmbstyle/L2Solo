@@ -1192,6 +1192,23 @@ impl QuestRegistry {
             quest_id: ClanQuestHandler::Q503_ID,
         }));
         handlers.extend(super::quest_adapters::build_family_handlers());
+        {
+            let mut contract_npcs: Vec<i32> = handlers
+                .iter()
+                .filter(|h| (1007..=1013).contains(&h.id()))
+                .flat_map(|h| h.npcs().iter().copied())
+                .collect();
+            contract_npcs.sort_unstable();
+            contract_npcs.dedup();
+            let mut expected: Vec<i32> =
+                l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS.to_vec();
+            expected.sort_unstable();
+            expected.dedup();
+            assert_eq!(
+                contract_npcs, expected,
+                "recipe contract NPC set drifted from l2_quest_core::recipe_contract::ACTIVE_CONTRACT_NPC_IDS"
+            );
+        }
         #[cfg(test)]
         handlers.push(Box::new(test_hooks::TestHookHandler));
 
@@ -4172,7 +4189,7 @@ mod tests {
     }
 
     #[test]
-    fn registry_activates_all_164_c4_quests_and_excludes_disabled() {
+    fn registry_activates_all_174_c4_quests_and_excludes_disabled() {
         let reg = QuestRegistry::global();
         let active_ids: std::collections::BTreeSet<i32> = reg
             .by_id
@@ -4182,8 +4199,8 @@ mod tests {
             .collect();
         assert_eq!(
             active_ids.len(),
-            164,
-            "expected all 164 active quests registered in QuestRegistry, got {}",
+            174,
+            "expected all 174 active quests registered in QuestRegistry, got {}",
             active_ids.len()
         );
 
@@ -4196,7 +4213,7 @@ mod tests {
         }
 
         // Exact per-family reachability counts:
-        // 5 beginner + 36 low-level + 66 scripted + 17 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 164
+        // 5 beginner + 36 low-level + 66 scripted + 27 mid + 25 second-prof + 5 forest + 7 recipe + 1 third-prof + 2 clan = 174
         let beginner: usize = l2_quest_core::beginner_defs::definitions()
             .iter()
             .filter(|d| active_ids.contains(&d.id))
@@ -4226,7 +4243,7 @@ mod tests {
         let clan = usize::from(active_ids.contains(&501)) + usize::from(active_ids.contains(&503));
         assert_eq!(
             (beginner, low_level, scripted, mid, second_prof, forest, recipe, third_prof, clan),
-            (5, 36, 66, 17, 25, 5, 7, 1, 2),
+            (5, 36, 66, 27, 25, 5, 7, 1, 2),
             "per-family active quest counts mismatch"
         );
 
@@ -4405,7 +4422,7 @@ mod tests {
             let manacles_id = db.character_by_id(charm).unwrap().items.iter().find(|it| it.self_id == 4425).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
                 object_id: manacles_id,
-                npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(),
+                npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(), inventory: Vec::new(),
             }).unwrap();
         }
         {
@@ -4433,7 +4450,7 @@ mod tests {
             }).unwrap();
             let manacles_id = db.character_by_id(charm2).unwrap().items.iter().find(|it| it.self_id == 4425).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: manacles_id, npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(),
+                object_id: manacles_id, npc_id: 12564, level: 42, exp: 0, sp: 0, hp: 500.0, mp: 100.0, fed: 100, dead: false, lost_exp: 0, name: "Sin Eater".to_string(), inventory: Vec::new(),
             }).unwrap();
         }
         {
@@ -4718,7 +4735,7 @@ mod tests {
             }).unwrap();
             let hid = db.character_by_id(chare).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "Draco".to_string(),
+                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "Draco".to_string(), inventory: vec![crate::persistence::PetInventoryItemRecord { id: 901, self_id: 3913, name: "Hatchling's Scale Mail".to_string(), amount: 1, enchant: 0, equipped: true }],
             }).unwrap();
             hid
         };
@@ -4764,6 +4781,10 @@ mod tests {
             pet_state.pet_fed = 100;
             pet_state.pet_max_fed = 100;
             pet_state.pet_name = "Draco".to_string();
+            pet_state.pet_inventory = vec![crate::persistence::PetInventoryItemRecord {
+                id: 901, self_id: 3913, name: "Hatchling's Scale Mail".to_string(),
+                amount: 1, enchant: 0, equipped: true,
+            }];
             st.npc_world.summons.insert(pet_oid, pet_state);
             st.npc_world.owner_to_summon.insert(chare, pet_oid);
             st.sessions.get_mut(&conne).unwrap().active_npc_talk = Some(ActiveNpcTalk {
@@ -4778,6 +4799,8 @@ mod tests {
             let pd = db.load_pet_data(bugle.id).unwrap().expect("strider bugle must carry pet_data");
             assert_eq!(pd.npc_id, 12526);
             assert_eq!(pd.name, "Draco");
+            assert_eq!(pd.inventory.len(), 1);
+            assert!(!pd.inventory[0].equipped, "Q421 evolution must unequip Hatchling gear so it is never stranded");
             assert!(st.npc_world.active_summon_for_owner(chare).is_none());
         }
         // Negative control: Q421 CAS failure must preserve hatchling flute 3500 and pet_data intact.
@@ -4794,7 +4817,7 @@ mod tests {
             }).unwrap();
             let hid = db.character_by_id(chare2).unwrap().items.iter().find(|it| it.self_id == 3500).unwrap().id;
             db.save_pet_data(&crate::persistence::PetDataRecord {
-                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "KeepMe".to_string(),
+                object_id: hid, npc_id: 12311, level: 55, exp: 1234, sp: 55, hp: 900.0, mp: 200.0, fed: 100, dead: false, lost_exp: 0, name: "KeepMe".to_string(), inventory: Vec::new(),
             }).unwrap();
             hid
         };

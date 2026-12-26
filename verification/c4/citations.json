@@ -4058,7 +4058,7 @@
       "symbols": [
         "npcs"
       ],
-      "contentSha256": "784211a3d69eb6cce7134538a9857742f7e982e5c627317125713224cd840f08",
+      "contentSha256": "cd3d41f066bfd5b9a214292ef5f30fd53fc520429fb76cf813a838ed55ffc06d",
       "notes": "Quest-content NPC template snapshot: 28 NPCs used by quest content."
     },
     "l2solo-data-quest-content-spawns": {
@@ -4070,7 +4070,7 @@
       "symbols": [
         "spawns"
       ],
-      "contentSha256": "1ab1a82738df5b0b73e3eb5cce7491c9791502f9077d94974ffa1881aaa5a50b",
+      "contentSha256": "30f50e0f36877a159784023a7ed007a77068a11c1978eba01d7b818cec6c45ad",
       "notes": "Quest-content static spawn snapshot: 27 spawn definitions in one area (7989 chest is quest-spawn-only)."
     },
     "l2solo-data-wolf-quiz": {
@@ -7370,7 +7370,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "6aedb0648826a6d4b973c8dd7555ae09e36a08cafe0510746b42588e745edb74",
+      "sha256": "bfcd3916b6727b98593a3f62e4f754218f965b744e6fd9e7904c0bdeda343f2b",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -7383,7 +7383,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "0dee3976590584ab919ced08779aabf234fd18c2927f074c8f6597ceb04f133b",
+      "sha256": "22586541b000fa6f8af16c96ee3cd5f3541fc6c43c241598a4a48dc0bc47ba7e",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -7423,7 +7423,7 @@
       ]
     },
     "oracle-vectors/clan-lifecycle.json": {
-      "sha256": "06fa57d30894a3abd6412a3bdc83ba1ef6be0b66e2d93bb554b782b5acf880a3",
+      "sha256": "db9f5ab6312effd0f95a8db14e4834d042822d503bc8b5a0a3815134b8bf89ae",
       "rules": [
         "clan.creation_requirements",
         "clan.name_validation",
@@ -7490,7 +7490,7 @@
       ]
     },
     "oracle-vectors/content-audit.json": {
-      "sha256": "f2f0749e15816c9e77c8a317838d971d6e982785d57db0969aedc5d7fe91c434",
+      "sha256": "5a132841ce522185649fe62363385790ce2b05359c86c5798802c0d634da0661",
       "rules": [
         "content.cross_reference_integrity",
         "content.hash_manifest",
@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "057b42349f05851d5d331db2ac10fb302ddfca5b3a220349727726b13ed79389",
+      "sha256": "2093f014b0d7a11b310ed19e1cb3ef5522f962e9463dbad24d811b989cc8831a",
       "rules": [
         "shop.price_resolution"
       ],
@@ -7596,7 +7596,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "b9533a01fdebdb891617f406538d4780f6d05c7588d2bbd39666a0e7a7057bb3",
+      "sha256": "f840ab2f0b72b25f5003537aa9d5b1d09c2f8fd8e4946e84fd31b62cefc05625",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -7726,7 +7726,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "bfb6cde1fed2d6ef3dbca6d5620db624391d68cac07991a9390f4230d48ea59c",
+      "sha256": "b7e4bf7bde07f9d13459012fd5808c1d9e6d749b2414cb832da264a72fe35064",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -7827,7 +7827,7 @@
       ]
     },
     "oracle-vectors/exp-level-gap.json": {
-      "sha256": "ccffeb882cf3bdc7aa49bd708fea5d52cf2933bbf4dde88ee800f30d42084d0a",
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
       "rules": [
         "exp.level_gap_factor"
       ],
@@ -8008,7 +8008,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "c6746cb703fb77eb2e121d0a5b8409cb813e500018cfb9c305ff8bd16a356340",
+      "sha256": "59b8cc53e13fa9e52b44b7b01e8d045e966c71d3bce67c9925763ef7088b4b02",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -8032,7 +8032,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "ce0a898fa1394a48ebfc0f498ca402b88355ac3e37227baa00dd5127823b6585",
+      "sha256": "1bfc4b805c9196ca3c107a1a73bf4cf3deef0f5b33525d43db71a5233985f880",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -8099,7 +8099,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "ae74046a72186f92789f029bbefb3387e5df95dbaa00103742f62a9ab85609c8",
+      "sha256": "597578259a1fd64a14a21792667972e10bb114ebb5a746cb81611b83b5306c6c",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -8166,7 +8166,7 @@
       ]
     },
     "oracle-vectors/npc-ai.json": {
-      "sha256": "88f664ecbba8d11126981cc3e7eab2906aff048ff11003aced35792d097a7c86",
+      "sha256": "1860e8ccb060ac386debcab54c6cd3f2bc528a3fad7d813512596d750152c5a6",
       "rules": [
         "npc.ai.combat_skill_choice",
         "npc.ai.combat_loop",
@@ -8205,7 +8205,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "8934f54e647788f6497bbc5e4744931972009111fe114b2448dd302fdd83cafe",
+      "sha256": "1d8ee8b322e1da5d2ca98a69e2b90a22335d860455b9f219caeb599049d43f50",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -8287,7 +8287,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "5520840ee474a578ea42d39db68861aba297b86af921736fde81a8d05cd7778f",
+      "sha256": "dc8de6713f594c5d9674affa03f780ebc4c2429ed7399bc756ea27e2bfa2c443",
       "rules": [
         "npc.grand_boss_overlay"
       ],
@@ -8308,7 +8308,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "a3ac33eb2d50784750f193f18e63fd2640dd3a2fc1517071eef2ddf7717e4106",
+      "sha256": "ae3e5ad06cec06d2983d32f727cb7b94b2237cdb7aadafa82994789ae25f6b10",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -8554,7 +8554,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "f49b9659941825aa6a387cc0dd4b333cf7db531eb5347cc228f649dabfd3e827",
+      "sha256": "55a090cb5f52791aa6dfe2f6ed6d983a13d05844aff245ba25d6d320bcaaa683",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -8891,7 +8891,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "c037f4672698597ffdbffc452e5c92321dd63a19bcf3e9b791602d5d44380ed9",
+      "sha256": "b83409950a2b4e2cadfd5f4a803bdeb3339ad96d8aa422bb285bab595cbb7939",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",
@@ -8977,7 +8977,7 @@
       ]
     },
     "oracle-vectors/shots.json": {
-      "sha256": "8a5054dfd8a1604907cbb5f54b4ab1c77a5eda828c1c2cff0f788dc66c76bdbe",
+      "sha256": "b25ae6d06ad0433f9f9ad07ccb8b118eb2c6e22ed32b4bc5c5e8150146c635ab",
       "rules": [
         "shot.item_grade_compatibility",
         "shot.loading_consumption",
@@ -9105,7 +9105,7 @@
       ]
     },
     "oracle-vectors/spawn-respawn.json": {
-      "sha256": "491c3f864a34b47d72bad1e7d9b33639878c781f43cbf8b3d1bb9e6c13c8135d",
+      "sha256": "1f409c6407c1d449bdbf6f854ba9aca1ce50ed36a50b06ac07110e1fca790cde",
       "rules": [
         "spawn.territory_point",
         "spawn.respawn_delay",

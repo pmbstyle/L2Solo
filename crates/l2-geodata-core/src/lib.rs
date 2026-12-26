@@ -438,10 +438,84 @@ pub struct CastleBarriers {
     pub doors: Vec<CastleDoorPlane>,
 }
 
+/// Builds a `CastleDoorPlane` matching `Siege/Barriers.js` `footprintFor`:
+/// compares only edges `(0, 1)` and `(1, 2)`, centers `plane` across the
+/// footprint corners, and pads non-wall gate leaves by `1.0` world unit to
+/// close the C4 double-gate seam.
+pub fn castle_door_plane_from_geometry(
+    pos_x: f64,
+    pos_y: f64,
+    pos_z: f64,
+    bounds: [f64; 6],
+    footprint: Option<[f64; 8]>,
+    is_wall: bool,
+) -> Option<CastleDoorPlane> {
+    let [min_x, min_y, min_z, max_x, max_y, max_z] = bounds;
+    let corners: [[f64; 2]; 4] = match footprint {
+        Some([x0, y0, x1, y1, x2, y2, x3, y3]) => [[x0, y0], [x1, y1], [x2, y2], [x3, y3]],
+        None => [
+            [min_x, min_y],
+            [max_x, min_y],
+            [max_x, max_y],
+            [min_x, max_y],
+        ],
+    };
+    let e0 = (corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]);
+    let e1 = (corners[2][0] - corners[1][0], corners[2][1] - corners[1][1]);
+    let len0 = e0.0.hypot(e0.1);
+    let len1 = e1.0.hypot(e1.1);
+    let (dx, dy, len) = if len1 > len0 {
+        (e1.0, e1.1, len1)
+    } else {
+        (e0.0, e0.1, len0)
+    };
+    if !len.is_finite() || len <= 1e-9 {
+        return None;
+    }
+    let tx = dx / len;
+    let ty = dy / len;
+    let nx = -ty;
+    let ny = tx;
+    let mut min_along = f64::INFINITY;
+    let mut max_along = f64::NEG_INFINITY;
+    let mut min_across = f64::INFINITY;
+    let mut max_across = f64::NEG_INFINITY;
+    for &[cx, cy] in &corners {
+        let along = cx * tx + cy * ty;
+        let across = cx * nx + cy * ny;
+        min_along = min_along.min(along);
+        max_along = max_along.max(along);
+        min_across = min_across.min(across);
+        max_across = max_across.max(across);
+    }
+    let padding = if is_wall { 0.0 } else { 1.0 };
+    let min_along = min_along - padding;
+    let max_along = max_along + padding;
+    let plane = (min_across + max_across) * 0.5;
+    if !min_along.is_finite() || !max_along.is_finite() || !plane.is_finite() {
+        return None;
+    }
+    Some(CastleDoorPlane {
+        pos_x,
+        pos_y,
+        pos_z,
+        tx,
+        ty,
+        nx,
+        ny,
+        min_z,
+        max_z,
+        min_along,
+        max_along,
+        plane,
+    })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct DynamicBarriers<'a> {
     pub garden_closed: bool,
     pub siege_masks: &'a [i32],
+    pub clan_hall_closed_mask: u64,
 }
 
 #[inline]
@@ -635,6 +709,7 @@ pub struct GeodataWorld {
     region_map: FxHashMap<u64, usize>,
     obstacles_by_region: FxHashMap<u64, Vec<ObstacleShape>>,
     siege_castles: Vec<CastleBarriers>,
+    clan_hall_barriers: Vec<CastleBarriers>,
     goe_has_bounds: bool,
     goe_bounds: [f64; 6],
     goe_doors: Vec<[f64; 6]>,
@@ -658,6 +733,7 @@ impl GeodataWorld {
             region_map: FxHashMap::default(),
             obstacles_by_region: FxHashMap::default(),
             siege_castles: Vec::new(),
+            clan_hall_barriers: Vec::new(),
             goe_has_bounds: false,
             goe_bounds: [0.0; 6],
             goe_doors: Vec::new(),
@@ -851,6 +927,19 @@ impl GeodataWorld {
         Ok(())
     }
 
+    pub fn set_clan_hall_barriers(&mut self, halls: Vec<CastleBarriers>) -> Result<(), &'static str> {
+        if halls.len() > 64 {
+            return Err("too many clan hall barrier groups");
+        }
+        for h in &halls {
+            if h.doors.len() > MAX_DOORS_PER_CASTLE {
+                return Err("too many doors in clan hall");
+            }
+        }
+        self.clan_hall_barriers = halls;
+        Ok(())
+    }
+
     pub fn set_garden_of_eva_doors(&mut self, doors: Vec<[f64; 6]>) -> Result<(), &'static str> {
         if doors.len() > MAX_GOE_DOORS {
             return Err("too many Garden of Eva doors");
@@ -883,6 +972,57 @@ impl GeodataWorld {
     }
 
     #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn door_group_blocks(
+        group: &CastleBarriers,
+        mask: i32,
+        x: f64,
+        y: f64,
+        z: f64,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+        dx: f64,
+        dy: f64,
+        dz: f64,
+        allow_door_target: bool,
+    ) -> bool {
+        if mask == 0 || !box_overlaps(&group.bounds, x, y, z, tx, ty, tz) {
+            return false;
+        }
+        for (bit, door) in group.doors.iter().enumerate() {
+            if (mask & (1i32 << bit)) == 0 {
+                continue;
+            }
+            if allow_door_target
+                && ((tx == door.pos_x && ty == door.pos_y && tz == door.pos_z)
+                    || (x == door.pos_x && y == door.pos_y && z == door.pos_z))
+            {
+                continue;
+            }
+            let delta = dx * door.nx + dy * door.ny;
+            if delta == 0.0 {
+                continue;
+            }
+            let ratio = (door.plane - (x * door.nx + y * door.ny)) / delta;
+            if !(0.0..=1.0).contains(&ratio) {
+                continue;
+            }
+            let height = z + ratio * dz;
+            let along = (x + ratio * dx) * door.tx + (y + ratio * dy) * door.ty;
+            if height >= door.min_z
+                && height <= door.max_z
+                && along >= door.min_along
+                && along <= door.max_along
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
     fn siege_blocks(
         &self,
         masks: &[i32],
@@ -899,41 +1039,52 @@ impl GeodataWorld {
         let dz = tz - z;
         let n = self.siege_castles.len().min(masks.len());
         for idx in 0..n {
-            let mask = masks[idx];
-            if mask == 0 {
-                continue;
+            if Self::door_group_blocks(
+                &self.siege_castles[idx],
+                masks[idx],
+                x,
+                y,
+                z,
+                tx,
+                ty,
+                tz,
+                dx,
+                dy,
+                dz,
+                allow_door_target,
+            ) {
+                return true;
             }
-            let castle = &self.siege_castles[idx];
-            if !box_overlaps(&castle.bounds, x, y, z, tx, ty, tz) {
-                continue;
-            }
-            for (bit, door) in castle.doors.iter().enumerate() {
-                if (mask & (1i32 << bit)) == 0 {
-                    continue;
-                }
-                if allow_door_target
-                    && ((tx == door.pos_x && ty == door.pos_y && tz == door.pos_z)
-                        || (x == door.pos_x && y == door.pos_y && z == door.pos_z))
-                {
-                    continue;
-                }
-                let delta = dx * door.nx + dy * door.ny;
-                if delta == 0.0 {
-                    continue;
-                }
-                let ratio = (door.plane - (x * door.nx + y * door.ny)) / delta;
-                if !(0.0..=1.0).contains(&ratio) {
-                    continue;
-                }
-                let height = z + ratio * dz;
-                let along = (x + ratio * dx) * door.tx + (y + ratio * dy) * door.ty;
-                if height >= door.min_z
-                    && height <= door.max_z
-                    && along >= door.min_along
-                    && along <= door.max_along
-                {
-                    return true;
-                }
+        }
+        false
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    fn clan_hall_blocks(
+        &self,
+        closed_mask: u64,
+        x: f64,
+        y: f64,
+        z: f64,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+    ) -> bool {
+        if closed_mask == 0 || self.clan_hall_barriers.is_empty() {
+            return false;
+        }
+        let dx = tx - x;
+        let dy = ty - y;
+        let dz = tz - z;
+        let mut bits = closed_mask;
+        while bits != 0 {
+            let idx = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            if let Some(group) = self.clan_hall_barriers.get(idx)
+                && Self::door_group_blocks(group, !0i32, x, y, z, tx, ty, tz, dx, dy, dz, false)
+            {
+                return true;
             }
         }
         false
@@ -1249,6 +1400,15 @@ impl GeodataWorld {
                 to_z,
                 false,
             )
+            || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                from_x,
+                from_y,
+                from_z,
+                to_x,
+                to_y,
+                to_z,
+            )
         {
             let scx = fx_i >> 4;
             let scy = fy_i >> 4;
@@ -1457,6 +1617,14 @@ impl GeodataWorld {
             to_y,
             to_z,
             true,
+        ) || self.clan_hall_blocks(
+            barriers.clan_hall_closed_mask,
+            from_x,
+            from_y,
+            from_z,
+            to_x,
+            to_y,
+            to_z,
         ) {
             return LosOutcome::Result(false);
         }
@@ -1672,12 +1840,12 @@ impl GeodataWorld {
                     if !clear(cur_geo_z) {
                         return LosOutcome::Result(false);
                     }
-                    let ns_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ew) {
+                    let ns_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ns) {
                         slots[2].nearest_z(prev_geo_z)
                     } else {
                         slots[2].next_higher_z(prev_geo_z)
                     };
-                    let ew_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ns) {
+                    let ew_geo_z = if slots[prev_idx].opens_toward(prev_geo_z, ew) {
                         slots[3].nearest_z(prev_geo_z)
                     } else {
                         slots[3].next_higher_z(prev_geo_z)
@@ -1913,6 +2081,14 @@ impl GeodataWorld {
                 end_y,
                 end_z,
                 false,
+            ) || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                start_x,
+                start_y,
+                start_z,
+                end_x,
+                end_y,
+                end_z,
             ) {
                 return StepFindPathOutcome::NotFound {
                     exhausted: false,
@@ -2083,6 +2259,14 @@ impl GeodataWorld {
                         n_wy_f,
                         n_cell_z,
                         false,
+                    ) || self.clan_hall_blocks(
+                        barriers.clan_hall_closed_mask,
+                        cur_wx_f,
+                        cur_wy_f,
+                        cur_cz_f,
+                        n_wx_f,
+                        n_wy_f,
+                        n_cell_z,
                     ) {
                         continue;
                     }
@@ -2236,6 +2420,14 @@ impl GeodataWorld {
                 pt.1,
                 pt.2,
                 false,
+            ) || self.clan_hall_blocks(
+                barriers.clan_hall_closed_mask,
+                previous.0,
+                previous.1,
+                previous.2,
+                pt.0,
+                pt.1,
+                pt.2,
             ) {
                 self.shrink_search_buffers();
                 return StepFindPathOutcome::NotFound {
@@ -2457,6 +2649,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[0],
+            clan_hall_closed_mask: 0,
         };
 
         let res = world.find_path(1000.0, 1000.0, -3000.0, 1160.0, 1000.0, -3000.0, opts, empty_b);
@@ -2492,6 +2685,7 @@ mod tests {
         let closed_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[1],
+            clan_hall_closed_mask: 0,
         };
         // Straight walk is blocked by closed gate!
         match world.walk_straight(1000.0, 1000.0, -3000.0, 1160.0, 1000.0, -3000.0, closed_b) {
@@ -2505,6 +2699,38 @@ mod tests {
             }
             other => panic!("expected detour Found, got {other:?}"),
         }
+
+        // Door plane builder matches Siege/Barriers.js: edge(0,1)/edge(1,2), centered plane, non-wall pad=1.
+        let axis_plane = castle_door_plane_from_geometry(
+            1080.0, 1000.0, -3000.0,
+            [1075.0, 900.0, -3200.0, 1085.0, 1100.0, -2800.0],
+            None,
+            false,
+        ).expect("axis-aligned gate door plane");
+        assert!((axis_plane.tx.abs()) < 1e-9 && (axis_plane.ty.abs() - 1.0).abs() < 1e-9);
+        assert!((axis_plane.max_along - axis_plane.min_along - 202.0).abs() < 1e-6, "non-wall leaf padded +/-1");
+        let wall_plane = castle_door_plane_from_geometry(
+            1080.0, 1000.0, -3000.0,
+            [1075.0, 900.0, -3200.0, 1085.0, 1100.0, -2800.0],
+            None,
+            true,
+        ).expect("wall door plane");
+        assert!((wall_plane.max_along - wall_plane.min_along - 200.0).abs() < 1e-6, "wall unpadded");
+        // Goddard wall 24160022: edge(3,0) is longer than edge(0,1), but reference compares only (0,1) and (1,2).
+        let g22 = castle_door_plane_from_geometry(
+            144791.0, -47484.0, -2560.0,
+            [144296.0, -47957.0, -2572.0, 145286.0, -47011.0, -2112.0],
+            Some([144296.0, -47803.0, 145059.0, -47957.0, 145286.0, -47357.0, 144600.0, -47011.0]),
+            true,
+        ).expect("Goddard wall 24160022");
+        let e0x = 145059.0_f64 - 144296.0;
+        let e0y = -47957.0_f64 - (-47803.0);
+        let e0l = e0x.hypot(e0y);
+        assert!((g22.tx - e0x / e0l).abs() < 1e-9 && (g22.ty - e0y / e0l).abs() < 1e-9);
+        let anchor_across = 144791.0 * g22.nx + (-47484.0) * g22.ny;
+        assert!((g22.plane - anchor_across).abs() > 1.0, "plane must center on footprint, not anchor");
+        assert!(castle_door_plane_from_geometry(0.0, 0.0, 0.0, [0.0; 6], None, false).is_none());
+
     }
 
     #[test]
@@ -2514,6 +2740,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         match world.walk_straight(100.0, 100.0, 0.0, 200.0, 100.0, 0.0, empty_b) {
             WalkStraightOutcome::NeedRegion(20, 18) => {}
@@ -2536,6 +2763,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let expected = world.find_path(1000.0, 1000.0, -3000.0, 1320.0, 1160.0, -3000.0, opts, empty_b);
 
@@ -2605,6 +2833,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         // Step i=5 has floatCx + xInc == 0.49999999999999994 -> must round to 0, avoiding closed cell (1,6).
         match world.walk_straight(8.0, 8.0, 0.0, 24.0, 200.0, 0.0, empty_b) {
@@ -2630,6 +2859,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let opts = FindPathOptions {
             max_nodes: 200,
@@ -2665,6 +2895,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         // Region 17_25 is NOT registered; hint=false mirrors pure JS hasGeo === false without NeedRegion.
         let mut slot = CellSlot::new();
@@ -2705,6 +2936,7 @@ mod tests {
         let empty_b = DynamicBarriers {
             garden_closed: false,
             siege_masks: &[],
+            clan_hall_closed_mask: 0,
         };
         let zone = l2_spatial_core::ZoneArea {
             min_x: 700.0,
@@ -2753,5 +2985,127 @@ mod tests {
         world.register_region(19, 17, nidx, nbytes).unwrap();
         assert!(world.has_loaded_region(-1, -1));
         assert_eq!(world.floor_z(-1, -1, 100), Some(150));
+    }
+
+    #[test]
+    fn has_line_of_sight_treats_registered_missing_region_as_clear() {
+        let mut world = GeodataWorld::new();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let rx = region_x_of(83_400);
+        let ry = region_y_of(147_943);
+        world.register_missing_region(rx, ry).unwrap();
+        assert_eq!(
+            world.has_line_of_sight(83_400.0, 147_943.0, -3_400.0, 83_600.0, 147_943.0, -3_400.0, barriers),
+            LosOutcome::Result(true),
+            "LOS matches canonical geodata.los missing-region-treated-clear vector"
+        );
+    }
+
+    fn multilayer_cell_bytes(layers: &[(i16, u8)]) -> Vec<u8> {
+        let mut out = vec![layers.len() as u8];
+        for &(z, nswe) in layers {
+            let shifted = ((z / 8) as i16) << 4;
+            let raw = (shifted as u16 & 0xFFF0) | u16::from(nswe & 0x0F);
+            out.extend_from_slice(&raw.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn diagonal_los_checks_matching_ns_and_ew_edges_and_slope_64_threshold() {
+        let mut index = vec![0i32; 65_536];
+        let mut bytes = vec![0u8, 0x00, 0x00]; // flat z=0
+
+        // Multilayer block at (0, 0) covering world x/y 0..127.
+        let multi_off = bytes.len() as i32;
+        bytes.push(2u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let layers: &[(i16, u8)] = match (cx, cy) {
+                    // Start cell (0,0): SOUTH open (4), EAST closed (not 1) -> nswe = 6 (W|S).
+                    // Moving SE into (1,1): ns neighbor (0,1) is reached via SOUTH (open),
+                    // ew neighbor (1,0) is reached via EAST (closed).
+                    (0, 0) => &[(-3584, 6), (-3192, 6)],
+                    (0, 1) => &[(-3584, 15), (-3208, 6)],
+                    (1, 0) => &[(-3176, 6)],
+                    (1, 1) => &[(-3584, 6), (-3192, 6)],
+                    _ => &[(-3584, 15), (-3192, 15)],
+                };
+                bytes.extend_from_slice(&multilayer_cell_bytes(layers));
+            }
+        }
+        index[0] = multi_off;
+        // Slope threshold 64 vs 72 on block (1, 0) -> world x=128..255, y=0..127.
+        let slope_off = bytes.len() as i32;
+        bytes.push(1u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let z: i16 = if cx == 2 && cy == 0 {
+                    64
+                } else if cx == 2 && cy == 3 {
+                    72
+                } else {
+                    0
+                };
+                let shifted = ((z / 8) as i16) << 4;
+                let raw = (shifted as u16 & 0xFFF0) | 15u16;
+                bytes.extend_from_slice(&raw.to_le_bytes());
+            }
+        }
+        index[256] = slope_off;
+
+        let mut world = GeodataWorld::new();
+        world.register_region(20, 18, index, bytes).unwrap();
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+            clan_hall_closed_mask: 0,
+        };
+        let mut slots = [CellSlot::new(), CellSlot::new(), CellSlot::new(), CellSlot::new()];
+        assert_eq!(
+            world.has_line_of_sight_with(136.0, 8.0, 0.0, 216.0, 8.0, 0.0, barriers, &mut slots),
+            LosOutcome::Result(true),
+            "crest at +64 must remain clear"
+        );
+        assert_eq!(
+            world.has_line_of_sight_with(136.0, 56.0, 0.0, 216.0, 56.0, 0.0, barriers, &mut slots),
+            LosOutcome::Result(false),
+            "crest at +72 (>64) must block LOS"
+        );
+        assert_eq!(
+            world.has_line_of_sight_with(8.0, 8.0, -3192.0, 72.0, 72.0, -3192.0, barriers, &mut slots),
+            LosOutcome::Result(true),
+            "open SOUTH edge in multilayer diagonal step must not be rejected by closed EAST edge"
+        );
+
+        let mut idx2 = vec![0i32; 65_536];
+        let mut bytes2 = vec![0u8, 0x00, 0x00];
+        let m2_off = bytes2.len() as i32;
+        bytes2.push(2u8);
+        for cx in 0..8 {
+            for cy in 0..8 {
+                let layers: &[(i16, u8)] = match (cx, cy) {
+                    // SOUTH closed (not 4), EAST open (1) -> nswe = 1.
+                    // NS neighbor (0,1) has a raised wall layer at -3000 (> -3192 + 64).
+                    // Previously ns_geo_z checked EAST (open) and returned false-clear.
+                    (0, 0) => &[(-3584, 1), (-3192, 1)],
+                    (0, 1) => &[(-3200, 15), (-3000, 15)],
+                    _ => &[(-3192, 15)],
+                };
+                bytes2.extend_from_slice(&multilayer_cell_bytes(layers));
+            }
+        }
+        idx2[0] = m2_off;
+        let mut world2 = GeodataWorld::new();
+        world2.register_region(20, 18, idx2, bytes2).unwrap();
+        assert_eq!(
+            world2.has_line_of_sight_with(8.0, 8.0, -3192.0, 72.0, 72.0, -3192.0, barriers, &mut slots),
+            LosOutcome::Result(false),
+            "closed SOUTH edge with raised NS wall layer must block diagonal LOS"
+        );
     }
 }

@@ -31,7 +31,8 @@ pub use multi_rate::*;
 pub use npc_ai::{
     compute_wander_destination, decide_npc_combat_action, is_npc_wander_eligible,
     npc_attack_timed_out, npc_in_attack_range, npc_is_away_from_home, npc_should_forget_target,
-    should_wander_this_tick, NpcCombatLoopInput, WanderEligibilityInput, NPC_ATTACK_TIMEOUT_MS,
-    NPC_CHASE_GIVEUP_RANGE, NPC_COMBAT_START_DELAY_MS, WANDER_AWAY_THRESHOLD, WANDER_DRIFT_RANGE,
+    npc_should_forget_target_3d, should_wander_this_tick, NpcCombatLoopInput,
+    WanderEligibilityInput, NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_CHASE_MAX_Z_DIFF,
+    NPC_COMBAT_START_DELAY_MS, WANDER_AWAY_THRESHOLD, WANDER_DRIFT_RANGE,
     WANDER_MAX_ACTIVE_WALKS, WANDER_MAX_GEO_CHECKS, WANDER_TERRITORY_RADIUS, WANDER_WALK_RATE,
 };

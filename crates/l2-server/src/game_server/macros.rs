@@ -8,8 +8,8 @@ use crate::persistence::MacroRecord;
 
 use super::*;
 
-/// C4 client macro limits (12 command lines, 24 macros per character).
-const MAX_MACROS: usize = 24;
+/// C4 client macro limits (12 command lines, 48 macros per character).
+const MAX_MACROS: usize = 48;
 const MAX_COMMANDS: usize = 12;
 const MAX_NAME_LEN: usize = 12;
 const MAX_DESCRIPTION_LEN: usize = 32;
@@ -186,6 +186,7 @@ impl GameRuntime {
                 .filter(|stored| stored.id != id)
                 .collect();
             updated.push(record);
+            updated.sort_by_key(|m| m.id);
             updated
         };
 
@@ -216,10 +217,7 @@ impl GameRuntime {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
-            if store.delete_macro(char_id, macro_id).is_err() {
-                return;
-            }
-            if store.delete_macro_shortcuts(char_id, macro_id).is_err() {
+            if store.delete_macro_and_shortcuts(char_id, macro_id).is_err() {
                 return;
             }
             store.fetch_macros(char_id)

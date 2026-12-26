@@ -243,11 +243,11 @@ test('castle siege settings display hours and preserve the server INI units and 
     await assert.rejects(saveSettings(root, [change('intervalDays', '26')]), /time to register/);
     assert.equal(previewConfig(root, [change('intervalDays', '24'), change('registrationLeadMinutes', '12')]).Sieges.intervalDays, '1');
     assert.deepEqual(siegeFields().map(field => field.type), ['boolean', 'boolean', 'text', 'text', 'text']);
-    assert.deepEqual(values(), ['true', 'true', '168', '24', '120']);
-    await put(root, 'config/local.ini', '; Keep this comment\n[Sieges]\nbotSieges = FALSE\nintervalDays = 14\nregistrationLeadMinutes = 90\n' +
+    assert.deepEqual(values(), ['true', 'true', '336', '24', '120']);
+    await put(root, 'config/local.ini', '; Keep this comment\n[Sieges]\nbotSieges = FALSE\nintervalDays = 21\nregistrationLeadMinutes = 90\n' +
         'firstStartAt = 2027-01-16T20:00:00Z\ngiranFirstStartAt = 2027-01-17T20:00:00Z\n');
     assert.deepEqual(siegeFields().map(field => field.key), ['enabled', 'botSieges', 'intervalDays', 'registrationLeadMinutes', 'durationMinutes']);
-    assert.deepEqual(values(), ['true', 'false', '336', '1.5', '120']);
+    assert.deepEqual(values(), ['true', 'false', '504', '1.5', '120']);
     const edits = [change('intervalDays', '84'), change('registrationLeadMinutes', '0'), change('durationMinutes', '90.5')];
     const expected = {
         enabled: 'true', botSieges: 'FALSE', intervalDays: '3.5', registrationLeadMinutes: '0', durationMinutes: '90.5',

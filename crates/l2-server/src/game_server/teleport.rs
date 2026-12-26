@@ -17,6 +17,24 @@ use super::summon::{begin_summon_travel, finish_summon_travel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
+const NOBLESSE_GATE_PASS_ID: u32 = 6651;
+const NOBLESSE_DESTINATIONS: &[(u32, &str, i32, i32, i32, i64)] = &[
+    (1, "Giran Castle Town", 83_400, 147_943, -3_404, 1),
+    (2, "Aden Castle Town", 146_783, 25_808, -2_008, 1),
+    (3, "Goddard Castle Town", 147_725, -56_517, -2_780, 1),
+    (4, "Antharas' Lair Entrance", 131_116, 114_333, -3_704, 1),
+    (5, "Coliseum", 146_440, 46_723, -3_432, 1),
+];
+
+fn noblesse_teleport_html() -> String {
+    let mut links = String::new();
+    for &(id, label, _, _, _, cost) in NOBLESSE_DESTINATIONS {
+        links.push_str(&format!(
+            r#"<a action="bypass -h gatekeeper-teleport noble-{id}" msg="811;{label}">{label} - {cost} Noblesse Gate Pass</a><br1>"#
+        ));
+    }
+    format!("<html><body>Noblesse Exclusive Teleport:<br>{links}<br></body></html>")
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct GatekeeperDestination {
@@ -541,10 +559,15 @@ pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
     ))
 }
 
-pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
+pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool, is_noble: bool) -> Option<String> {
     if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == npc_id) {
         return None;
     }
+    let noblesse = if is_noble {
+        r#"<a action="bypass -h gatekeeper-teleport noblesse-list">Noblesse Only Teleport</a><br1>"#
+    } else {
+        ""
+    };
     let diamonds = if DIAMOND_EXCHANGE_NPCS.contains(&npc_id) {
         r#"<a action="bypass -h diamond-exchange">Exchange Dimensional Diamonds</a><br1>"#
     } else {
@@ -556,7 +579,7 @@ pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
         ""
     };
     Some(format!(
-        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{diamonds}{quest}</body></html>"#
+        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{noblesse}{diamonds}{quest}</body></html>"#
     ))
 }
 
@@ -793,7 +816,7 @@ pub(super) fn teleport_to_with_deps(
     }) else {
         return false;
     };
-    if !is_alive && !allow_dead {
+    if (!is_alive && !allow_dead) || super::olympiad::is_spectating(state, char_id) {
         return false;
     }
 
@@ -822,6 +845,8 @@ pub(super) fn teleport_to_with_deps(
             actor.seated = false;
         }
     }
+    let _ = super::vehicles::on_player_teleported(state, conn_id, outbound);
+    super::trade::cancel_active_trade_for_char(state, char_id, outbound);
 
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
@@ -829,20 +854,28 @@ pub(super) fn teleport_to_with_deps(
     let moved_summon = begin_summon_travel(state, char_id, outbound);
 
     // Clear all origin visibility sets before relocating so both departing viewers and
-    // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
-    let (old_actors, old_bots, old_npcs, old_ground): (Vec<i64>, Vec<i64>, Vec<u32>, Vec<u32>) =
-        state
-            .sessions
-            .get_mut(&conn_id)
-            .map(|s| {
-                (
-                    s.known_actors.drain().collect(),
-                    s.known_bots.drain().collect(),
-                    s.known_npcs.drain().collect(),
-                    s.known_ground_items.drain().collect(),
-                )
-            })
-            .unwrap_or_default();
+    // short-range teleports (e.g. Cruma floors / Ziggurats / CH doors) reload cleanly at the destination.
+    let (old_actors, old_bots, old_npcs, old_ground, old_doors, old_ch_doors): (
+        Vec<i64>,
+        Vec<i64>,
+        Vec<u32>,
+        Vec<u32>,
+        Vec<u32>,
+        Vec<u32>,
+    ) = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|s| {
+            (
+                s.known_actors.drain().collect(),
+                s.known_bots.drain().collect(),
+                s.known_npcs.drain().collect(),
+                s.known_ground_items.drain().collect(),
+                s.known_doors.drain().collect(),
+                s.known_ch_doors.drain().collect(),
+            )
+        })
+        .unwrap_or_default();
 
     let del_self = encode_delete_ob(char_id as i32);
     for other_id in old_actors {
@@ -869,6 +902,14 @@ pub(super) fn teleport_to_with_deps(
     for ground_id in old_ground {
         let del_ground = encode_delete_ob(ground_id as i32);
         queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+    for door_id in old_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
+    }
+    for door_id in old_ch_doors {
+        let del_door = encode_delete_ob(door_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_door, outbound);
     }
 
     let _ = state
@@ -922,6 +963,17 @@ pub(super) fn teleport_to_with_deps(
         now_ms,
         outbound,
     );
+    super::movement::sync_environmental_zones(
+        world_data,
+        store,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        now_ms,
+        outbound,
+    );
 
     true
 }
@@ -946,7 +998,12 @@ pub(super) fn on_npc_talk_teleport(
     }
     if gatekeeper_html(npc_self_id).is_some() {
         let has_quest = super::quests::handles_npc(npc_self_id);
-        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest) {
+        let is_noble = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| s.actor.as_ref())
+            .is_some_and(|a| super::olympiad::is_noblesse(state, a.char_id));
+        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest, is_noble) {
             send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
             return true;
         }
@@ -990,8 +1047,46 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         return;
     };
 
+    if raw_dest == "noblesse-list" {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id)
+            || has_nearby_talk_npc(state, conn_id) != Some((talk.object_id, talk.self_id))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let html = noblesse_teleport_html();
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    let noble_dest = raw_dest.strip_prefix("noble-").and_then(|s| {
+        if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == talk.self_id) {
+            return None;
+        }
+        let id = s.parse::<u32>().ok()?;
+        NOBLESSE_DESTINATIONS.iter().copied().find(|&(did, _, _, _, _, _)| did == id)
+    });
+    if raw_dest.starts_with("noble-") && noble_dest.is_none() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     let is_antharas_entry = talk.self_id == 12_250 && raw_dest == "antharas";
-    let opt_dest = if is_antharas_entry {
+    let opt_dest = if is_antharas_entry || noble_dest.is_some() {
         None
     } else {
         let Some(dest) = raw_dest
@@ -1020,9 +1115,61 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         .hot_world
         .get_entity(char_id as u32)
         .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
-    if !is_alive || super::olympiad::is_in_active_olympiad_match(state, char_id) {
+    if !is_alive || super::olympiad::is_olympiad_locked(state, char_id) {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if let Some((_, _label, nx, ny, nz, pass_cost)) = noble_dest {
+        if !super::olympiad::is_noblesse(state, char_id) {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>Only Noblesse characters may use this teleport service.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if !coords_within_world_bounds(nx, ny, nz) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let charged = runtime
+            .store
+            .lock()
+            .ok()
+            .is_some_and(|mut st| st.consume_item_atomic(char_id, NOBLESSE_GATE_PASS_ID, pass_cost).is_ok());
+        if !charged {
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                talk.object_id,
+                "<html><body>You do not have enough Noblesse Gate Passes.</body></html>",
+                outbound,
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+        if !teleport_to(runtime, state, conn_id, nx, ny, nz, head, false, outbound) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
         return;
     }
 
@@ -1064,6 +1211,12 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
     let Some(dest) = opt_dest else {
         return;
     };
+
+    if !coords_within_world_bounds(dest.loc_x, dest.loc_y, dest.loc_z) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
     if dest.price > 0 {
         let charged = {
@@ -1115,6 +1268,36 @@ pub(super) fn handle_bypass_gatekeeper_teleport(
         false,
         outbound,
     ) {
+        if dest.price > 0 {
+            match runtime.store.lock() {
+                Ok(mut st) => {
+                    let refund = crate::persistence::AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: dest.price,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    };
+                    if let Err(err) = st.add_item(char_id, refund) {
+                        eprintln!("gatekeeper teleport refund failed for char {char_id} ({} adena): {err}", dest.price);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("gatekeeper teleport refund lock poisoned for char {char_id} ({} adena): {err}", dest.price);
+                }
+            }
+            refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                false,
+                false,
+                true,
+                outbound,
+            );
+        }
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
     }
@@ -1455,6 +1638,20 @@ pub(super) fn handle_bypass_cruma_tower_teleport(
         return;
     };
 
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     if refuse_karma_teleport(state, conn_id, outbound) {
         return;
     }
@@ -1490,7 +1687,8 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
         let actor = s.actor.as_ref()?;
         let busy = actor.private_store_type != 0
             || s.active_merchant_trade.is_some()
-            || s.active_enchant_item.is_some();
+            || s.active_enchant_item.is_some()
+            || super::olympiad::is_olympiad_locked(state, actor.char_id);
         Some((actor.head, busy, s.active_npc_talk.clone()))
     }) else {
         return;
@@ -1556,6 +1754,20 @@ pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
             );
             return;
         }
+    }
+
+    if state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .is_some_and(|a| {
+            super::olympiad::is_in_active_olympiad_match(state, a.char_id)
+                || super::olympiad::is_spectating(state, a.char_id)
+        })
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
     }
 
     if refuse_karma_teleport(state, conn_id, outbound) {
@@ -2582,5 +2794,75 @@ pub(super) mod tests {
         let mut r = PacketReader::new(&tp);
         let _oid = r.read_d().unwrap();
         assert_eq!((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()), (173_826, 115_333, -7_708));
+    }
+
+    #[test]
+    fn teleport_drains_known_ch_doors_and_cancels_active_trade() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "DoorTp1", 83_500, 145_400, -3_360, 0);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "DoorTp2", 83_520, 145_400, -3_360, 0);
+        let door_oid = 600_044u32;
+        state.npc_world.clan_hall_doors.insert(
+            door_oid,
+            super::super::clan_hall::ClanHallDoorState {
+                object_id: door_oid,
+                door_id: 22_220_012,
+                hall_id: Some(44),
+                x: 83_618.0,
+                y: 145_382.0,
+                z: -3_360.0,
+                max_hp: 126_600,
+                open: false,
+            },
+        );
+        let mut init_out = Vec::new();
+        refresh_all_aoi(&mut state, runtime.opts.aoi_radius, runtime.opts.show_monster_level, &mut init_out);
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid));
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p2,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        state.sessions.get_mut(&2).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: p1,
+            items: Vec::new(),
+            confirmed: false,
+        });
+
+        // Short-range teleport staying well within AOI of Giran CH door 22220012.
+        let mut out = Vec::new();
+        let ok = teleport_to_with_deps(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            83_600,
+            145_400,
+            -3_360,
+            0,
+            false,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert!(ok);
+        assert!(state.sessions[&1].active_trade.is_none(), "teleported player trade must clear");
+        assert!(state.sessions[&2].active_trade.is_none(), "partner trade must clear on teleport");
+        assert!(state.sessions[&1].known_ch_doors.contains(&door_oid), "CH door must be re-added after AOI refresh");
+        let p1_pkts = packets_for(&out, 1);
+        let p2_pkts = packets_for(&out, 2);
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x12 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must emit DeleteObject (0x12) for previously known CH door"
+        );
+        assert!(
+            p1_pkts.iter().any(|b| b.len() >= 9 && b[0] == 0x4c && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == door_oid as i32),
+            "short-range teleport must re-emit DoorInfo (0x4c) for CH door at destination"
+        );
+        assert!(
+            p2_pkts.iter().any(|b| b.len() >= 5 && b[0] == 0x22 && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == 0),
+            "trade partner must receive TradeDone(false) (0x22)"
+        );
     }
 }

@@ -104,10 +104,11 @@ pub(super) struct SevenSignsState {
     pub festival_pots: HashMap<u8, i64>,
     pub festival_rounds: HashMap<String, ActiveFestivalRound>,
     pub festival_mob_tags: HashMap<u32, ssq_core::FestivalTag>,
-    pub pending_prize_splits: Vec<(i32, u8, Vec<(i64, i64)>, i64)>,
+    pub pending_prize_batches: Vec<(i32, Vec<(u8, Vec<(i64, i64)>)>, Vec<(u8, i64)>)>,
     pub pending_cleanup_npcs: Vec<u32>,
     pub pending_cleanup_members: Vec<i64>,
     pub last_festival_tick_ms: i64,
+    pub mammon_npcs: Vec<(u32, u32)>,
 }
 
 /// `Rules.periods[period]`.
@@ -180,31 +181,28 @@ impl SevenSignsState {
                 self.winner = outcome.winner;
                 self.previous_owners = Some(self.owners);
                 self.owners = outcome.owners;
-                // Winning-side festival prize pots are paid exclusively through
-                // `seven_signs_festival_prizes` (claimed at the Festival Guide)
+                // Winning-side festival prize pots (including pooled losing/tied
+                // bracket fees weighted by `FESTIVAL_POINTS`) are paid exclusively
+                // through `seven_signs_festival_prizes` (claimed at the Festival Guide)
                 // and must not also be credited into `SsqPlayer::bonus`.
                 if self.winner != 0 {
-                    for (&bracket, rec) in &fest_records {
-                        let pot = self.festival_pots.get(&bracket).copied().unwrap_or(0);
-                        let split = ssq_core::compute_festival_prize_split(
-                            pot,
-                            rec.members.len() as i64,
-                            self.winner,
-                            rec.side,
-                        );
-                        if split.eligible && split.share > 0 {
-                            let shares: Vec<(i64, i64)> =
-                                rec.members.iter().map(|&m| (m, split.share)).collect();
-                            self.pending_prize_splits.push((
-                                self.cycle,
-                                bracket,
-                                shares,
-                                split.pot_residual,
-                            ));
-                            if let Some(p) = self.festival_pots.get_mut(&bracket) {
-                                *p = split.pot_residual;
-                            }
-                        }
+                    let by_side = self.core_festival_records_by_side();
+                    let pool_out = ssq_core::compute_festival_pool_payouts(
+                        self.winner,
+                        &self.festival_pots.iter().map(|(&k, &v)| (k, v)).collect(),
+                        &by_side,
+                    );
+                    let mut payouts: Vec<(u8, Vec<(i64, i64)>)> = Vec::new();
+                    for (bracket, (shares, _res)) in pool_out.winning_payouts {
+                        payouts.push((bracket, shares));
+                    }
+                    let mut residuals: Vec<(u8, i64)> = Vec::new();
+                    for (bracket, res) in pool_out.residual_pots {
+                        self.festival_pots.insert(bracket, res);
+                        residuals.push((bracket, res));
+                    }
+                    if !payouts.is_empty() || !residuals.is_empty() {
+                        self.pending_prize_batches.push((self.cycle, payouts, residuals));
                     }
                 }
             } else {
@@ -251,25 +249,43 @@ impl SevenSignsState {
         self.festival_mob_tags.clear();
     }
 
-    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
-        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
-            std::collections::BTreeMap::new();
-        for (&(bracket, side), entry) in &self.festival_scores {
-            if entry.score <= 0 || !matches!(side, SIDE_DUSK | SIDE_DAWN) {
-                continue;
-            }
-            let replace = best
-                .get(&bracket)
-                .is_none_or(|prev| entry.score > prev.score);
-            if replace {
-                best.insert(
-                    bracket,
+    fn core_festival_records_by_side(&self) -> std::collections::BTreeMap<(u8, u8), FestivalRecord> {
+        self.festival_scores
+            .iter()
+            .filter(|((_, side), entry)| entry.score > 0 && matches!(*side, SIDE_DUSK | SIDE_DAWN))
+            .map(|(&(bracket, side), entry)| {
+                (
+                    (bracket, side),
                     FestivalRecord {
                         side,
                         members: entry.members.clone(),
                         score: entry.score,
                     },
-                );
+                )
+            })
+            .collect()
+    }
+
+    fn core_festival_records(&self) -> std::collections::BTreeMap<u8, FestivalRecord> {
+        let mut best: std::collections::BTreeMap<u8, FestivalRecord> =
+            std::collections::BTreeMap::new();
+        let by_side = self.core_festival_records_by_side();
+        for idx in 0..FESTIVAL_POINTS.len() {
+            let Ok(bracket) = u8::try_from(idx) else {
+                break;
+            };
+            let dusk = by_side.get(&(bracket, SIDE_DUSK));
+            let dawn = by_side.get(&(bracket, SIDE_DAWN));
+            let ds = dusk.map_or(0, |r| r.score);
+            let dw = dawn.map_or(0, |r| r.score);
+            if ds > dw {
+                if let Some(r) = dusk {
+                    best.insert(bracket, r.clone());
+                }
+            } else if dw > ds {
+                if let Some(r) = dawn {
+                    best.insert(bracket, r.clone());
+                }
             }
         }
         best
@@ -301,19 +317,19 @@ impl SevenSignsState {
     }
 
     pub(super) fn flush_pending_prizes(&mut self, store: &Arc<Mutex<WorldStore>>) {
-        if self.pending_prize_splits.is_empty() {
+        if self.pending_prize_batches.is_empty() {
             return;
         }
-        let pending = std::mem::take(&mut self.pending_prize_splits);
+        let pending = std::mem::take(&mut self.pending_prize_batches);
         let Ok(mut st) = store.lock() else {
-            self.pending_prize_splits = pending;
+            self.pending_prize_batches = pending;
             return;
         };
-        for (cycle, bracket, shares, residual_pot) in pending {
-            if let Err(err) = st.upsert_festival_prizes(cycle, bracket, &shares, Some(residual_pot)) {
-                eprintln!("[seven-signs] failed to persist festival prizes cycle={cycle} bracket={bracket}: {err}");
-                self.pending_prize_splits
-                    .push((cycle, bracket, shares, residual_pot));
+        for (cycle, payouts, residuals) in pending {
+            if let Err(err) = st.upsert_festival_prizes_batch_atomic(cycle, &payouts, &residuals) {
+                eprintln!("[seven-signs] failed to persist festival prize batch cycle={cycle}: {err}");
+                self.pending_prize_batches
+                    .push((cycle, payouts, residuals));
             }
         }
     }
@@ -355,11 +371,14 @@ impl SevenSignsState {
         let dawn_fest = dawn_team.festival.clamp(0, i64::from(i32::MAX)) as i32;
         let dusk_total = dusk_team.total.clamp(0, i64::from(i32::MAX)) as i32;
         let dawn_total = dawn_team.total.clamp(0, i64::from(i32::MAX)) as i32;
-        let total = dusk_total + dawn_total;
-        let dusk_percent = if total > 0 {
-            (100.0 * dusk_total as f64 / total as f64).round() as u8
+        let total = i64::from(dusk_total) + i64::from(dawn_total);
+        let (dusk_percent, dawn_percent) = if total > 0 {
+            (
+                u8::try_from(((i64::from(dusk_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+                u8::try_from(((i64::from(dawn_total) * 100) / total).clamp(0, 100)).unwrap_or(0),
+            )
         } else {
-            50
+            (0, 0)
         };
         let remaining = if timefmt::utc_day(self.next_ms) == timefmt::utc_day(now_ms) {
             1287
@@ -384,7 +403,7 @@ impl SevenSignsState {
             dawn_stone_score: dawn_stones,
             dawn_festival_score: dawn_fest,
             dawn_total_score: dawn_total,
-            dawn_percent: 100u8.saturating_sub(dusk_percent),
+            dawn_percent,
         };
         encode_ssq_status(&params)
     }
@@ -404,8 +423,19 @@ impl SevenSignsState {
     }
 
     fn status_page3(&self) -> Vec<u8> {
+        let (dusk_team, dawn_team) = self.team_standings();
         let owners = [self.owners[1], self.owners[2], self.owners[3]];
-        encode_ssq_status_page3(self.period, owners, [0; 3], [0; 3])
+        let dusk_pct = [
+            u8::try_from(dusk_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dusk_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        let dawn_pct = [
+            u8::try_from(dawn_team.percent[1].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[2].clamp(0, 100)).unwrap_or(0),
+            u8::try_from(dawn_team.percent[3].clamp(0, 100)).unwrap_or(0),
+        ];
+        encode_ssq_status_page3(self.period, owners, dusk_pct, dawn_pct)
     }
 
     fn status_page4(&self, page: u8) -> Vec<u8> {
@@ -1144,6 +1174,134 @@ pub(super) fn drain_pending_festival_cleanup(
     }
 }
 
+fn mammon_spawn_coords(world_data: &LoadedWorldData, self_id: u32) -> Option<(i32, i32, i32, i32)> {
+    for area in &world_data.seven_signs_npcs {
+        for def in &area.spawns {
+            if def.self_id == self_id {
+                if let Some(pt) = def.coords.first() {
+                    return Some((pt.loc_x, pt.loc_y, pt.loc_z, pt.head));
+                }
+            }
+        }
+    }
+    match self_id {
+        MAMMON_NPC_MERCHANT => Some((-52_172, 78_884, -4_741, 0)),
+        MAMMON_NPC_BLACKSMITH => Some((-19_360, 13_278, -4_901, 0)),
+        _ => None,
+    }
+}
+
+/// Spawns Merchant of Mammon (`8113`, Seal of Avarice) and Blacksmith of Mammon
+/// (`8126`, Seal of Gnosis) dynamically during Seal Validation (`SSQ_VALIDATE`),
+/// and despawns them once Seal Validation ends or control is lost.
+fn sync_mammon_npcs(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let validating = state.sim.seven_signs.period == SSQ_VALIDATE && state.sim.seven_signs.winner != 0;
+    let want_merchant = validating && controls_seal(&state.sim.seven_signs, 1);
+    let want_blacksmith = validating && controls_seal(&state.sim.seven_signs, 2);
+
+    let mut keep = Vec::new();
+    let mut despawn = Vec::new();
+    for (obj_id, self_id) in std::mem::take(&mut state.sim.seven_signs.mammon_npcs) {
+        let still_wanted = (self_id == MAMMON_NPC_MERCHANT && want_merchant)
+            || (self_id == MAMMON_NPC_BLACKSMITH && want_blacksmith);
+        if still_wanted {
+            keep.push((obj_id, self_id));
+        } else {
+            despawn.push(obj_id);
+        }
+    }
+    if !despawn.is_empty() {
+        despawn_festival_npcs(state, &despawn, outbound);
+    }
+
+    let now_u64 = state.wall_clock.now_ms();
+    for (wanted, self_id, fallback_name) in [
+        (want_merchant, MAMMON_NPC_MERCHANT, "Merchant of Mammon"),
+        (want_blacksmith, MAMMON_NPC_BLACKSMITH, "Blacksmith of Mammon"),
+    ] {
+        if !wanted || keep.iter().any(|&(_, sid)| sid == self_id) {
+            continue;
+        }
+        let Some((x, y, z, head)) = mammon_spawn_coords(world_data, self_id) else {
+            continue;
+        };
+        let tmpl = world_data
+            .npc_templates
+            .get(&self_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                std::sync::Arc::new(super::rift::synthetic_npc_template(
+                    self_id,
+                    fallback_name,
+                    "",
+                    "Npc",
+                ))
+            });
+        let npc_id = state.npc_world.allocate_id();
+        let max_hp = tmpl.effective_max_hp() as f32;
+        let spec = EntitySpec {
+            entity_id: npc_id,
+            flags: FLAG_ALIVE | FLAG_NPC,
+            hp: max_hp,
+            max_hp,
+            mp: tmpl.max_mp as f32,
+            max_mp: tmpl.max_mp as f32,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: tmpl.walk_spd as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: now_u64,
+            lod_tier: 0,
+        };
+        if state.hot_world.upsert_entity(spec).is_err() {
+            continue;
+        }
+        state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+        state.npc_world.npcs.insert(
+            npc_id,
+            NpcInstance {
+                id: npc_id,
+                template: tmpl,
+                blueprint: None,
+                head,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: x,
+                home_y: y,
+                home_z: z,
+            },
+        );
+        super::aoi::notify_npc_spawned_to_nearby(
+            state,
+            npc_id,
+            f64::from(x),
+            f64::from(y),
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+        keep.push((npc_id, self_id));
+    }
+    state.sim.seven_signs.mammon_npcs = keep;
+}
+
 /// Handles a lethal hit on a festival mob via `ssq_core::evaluate_festival_kill`.
 /// Awards Blood Offerings (`5901`) and increments `round.offerings_earned` without
 /// double-counting `round.score` (score is credited strictly on `festival submit-score`).
@@ -1336,6 +1494,7 @@ pub(super) fn tick_festival_rounds(
     state.sim.seven_signs.hydrate_from_store(store);
     state.sim.seven_signs.flush_pending_prizes(store);
     drain_pending_festival_cleanup(state, outbound);
+    sync_mammon_npcs(world_data, state, aoi_radius, show_monster_level, outbound);
 
     let keys: Vec<String> = state
         .sim
@@ -1544,16 +1703,6 @@ pub(super) fn seven_signs_npc_talk(
         send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
         return true;
     }
-    if let Some(castle_id) = chamberlain_castle_id(npc_self_id) {
-        let issued = store
-            .lock()
-            .ok()
-            .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
-            .unwrap_or(0);
-        let html = chamberlain_cert_html(npc_name, castle_id, issued, "");
-        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
-        return true;
-    }
     if is_mammon_npc(npc_self_id) {
         let actor_side = state
             .sim
@@ -1648,6 +1797,21 @@ pub(super) fn seven_signs_bypass(
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
                 send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
             }
+        }
+        "certificate_menu" => {
+            let Some(castle_id) = chamberlain_castle_id(npc_self) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let issued = runtime
+                .store
+                .lock()
+                .ok()
+                .and_then(|st| st.ssq_certificates_issued(castle_id, state.sim.seven_signs.cycle).ok())
+                .unwrap_or(0);
+            let html = chamberlain_cert_html(&npc_name, castle_id, issued, "");
+            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
         }
         "certificate" => {
             let Some(castle_id) = chamberlain_castle_id(npc_self) else {
@@ -2706,7 +2870,7 @@ pub(super) fn seven_signs_bypass(
                         .players
                         .get(&actor_id)
                         .map_or(0, |p| p.side);
-                    if let Ok(out) = ssq_core::check_faction_join(
+                    match ssq_core::check_faction_join(
                         period,
                         side,
                         seal,
@@ -2717,14 +2881,47 @@ pub(super) fn seven_signs_bypass(
                         0,
                         existing_side,
                     ) {
-                        let entry = state
-                            .sim
-                            .seven_signs
-                            .players
-                            .entry(actor_id)
-                            .or_default();
-                        entry.side = out.side;
-                        entry.seal = out.seal;
+                        Ok(out) => {
+                            let entry = state
+                                .sim
+                                .seven_signs
+                                .players
+                                .entry(actor_id)
+                                .or_default();
+                            entry.side = out.side;
+                            entry.seal = out.seal;
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                &format!(
+                                    "Registered with {} for the Seal of {}.",
+                                    SIDE_NAMES.get(usize::from(out.side)).copied().unwrap_or("None"),
+                                    SEAL_NAMES.get(usize::from(out.seal)).copied().unwrap_or("Closed"),
+                                ),
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
+                        Err(err) => {
+                            let notice = if err == "invalid_join" && existing_side != 0 {
+                                "You cannot switch cabals during the same cycle."
+                            } else {
+                                ssq_error_text(err)
+                            };
+                            let html = dialog_html_with_notice(
+                                &state.sim.seven_signs,
+                                &cfg,
+                                &npc_name,
+                                side,
+                                actor_id,
+                                notice,
+                            );
+                            send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
+                            return;
+                        }
                     }
                 }
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
@@ -3287,11 +3484,6 @@ pub(super) fn send_record_status(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let cfg = state.sim.config.seven_signs.clone();
-    let now = now_ms(state);
-    state.sim.seven_signs.initialize(&cfg, now);
-    state.sim.seven_signs.hydrate_from_store(store);
-    state.sim.seven_signs.flush_pending_prizes(store);
     let Some(actor_id) = state
         .sessions
         .get(&conn_id)
@@ -3299,7 +3491,35 @@ pub(super) fn send_record_status(
     else {
         return false;
     };
-    let pkt = state.sim.seven_signs.status_packet(actor_id, 1, now);
+    let held_item_id = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(actor_id))
+        .map(|ch| {
+            if held_unequipped_amount(&ch.items, ssq_core::RECORD_OF_SEVEN_SIGNS) > 0 {
+                ssq_core::RECORD_OF_SEVEN_SIGNS
+            } else {
+                0
+            }
+        })
+        .unwrap_or(0);
+    let check = ssq_core::check_record_use(held_item_id, 1);
+    if !check.ok {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    }
+    let Ok(page) = u8::try_from(check.page) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return false;
+    };
+    let cfg = state.sim.config.seven_signs.clone();
+    let now = now_ms(state);
+    state.sim.seven_signs.initialize(&cfg, now);
+    state.sim.seven_signs.hydrate_from_store(store);
+    state.sim.seven_signs.flush_pending_prizes(store);
+    let pkt = state.sim.seven_signs.status_packet(actor_id, page, now);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     true
 }
@@ -3639,7 +3859,7 @@ mod tests {
             *b = 0xee;
         }
         let mut expected = from_hex(
-            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000032000000000000000000000000320000000000",
+            "f501010100000098040000eeeeeeee0000000000000000000000000000000000000000000000000000000000000000000000000000000000",
         );
         for b in expected.iter_mut().take(15).skip(11) {
             *b = 0xee;
@@ -3804,12 +4024,38 @@ mod tests {
         assert_eq!(item_count(&rt, char_id, ssq_core::ANCIENT_ADENA), 60);
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 640);
 
+        // Negative: using Record of Seven Signs before owning item 5707 is refused.
+        out.clear();
+        assert!(!send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5)),
+            _ => false,
+        }));
+
         // Positive: buy Record of Seven Signs (500 Adena -> item 5707).
         out.clear();
         seven_signs_bypass(&rt, &mut state, conn_id, &["seven-signs", "record"], &mut out);
         assert!(html_of(&out).contains("Purchased Record of the Seven Signs"));
         assert_eq!(item_count(&rt, char_id, ssq_core::ADENA), 140);
         assert_eq!(item_count(&rt, char_id, ssq_core::RECORD_OF_SEVEN_SIGNS), 1);
+
+        // Positive: using Record of Seven Signs while holding item 5707 emits SsqStatus (0xf5, page 1).
+        out.clear();
+        assert!(send_record_status(&rt.store, &mut state, conn_id, &mut out));
+        assert!(out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => {
+                unframe_body(frame).is_ok_and(|b| b.first() == Some(&0xf5) && b.get(1) == Some(&1))
+            }
+            _ => false,
+        }));
+        assert!(!out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+            _ => false,
+        }));
 
         // Negative: buying another Record with only 140 Adena is refused.
         out.clear();

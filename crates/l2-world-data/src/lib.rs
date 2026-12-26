@@ -61,6 +61,7 @@ pub const ITEM_FLAG_STACKABLE_STRICT: u16 = 1 << 3;
 pub const SKILL_TARGET_OTHER: u8 = 0;
 pub const SKILL_TARGET_SELF: u8 = 1;
 pub const SKILL_TARGET_ENEMY: u8 = 2;
+pub const SKILL_TARGET_FRIENDLY: u8 = 3;
 
 // Canonical NPC combat skill categories (`NpcCombatChoice.category`).
 pub const SKILL_CAT_HARD_CONTROL: u8 = 0;
@@ -69,6 +70,7 @@ pub const SKILL_CAT_ROOT: u8 = 2;
 pub const SKILL_CAT_MUTE: u8 = 3;
 pub const SKILL_CAT_DEBUFF: u8 = 4;
 pub const SKILL_CAT_DAMAGE: u8 = 5;
+pub const SKILL_CAT_HEAL: u8 = 6;
 
 // Canonical NPC combat skill bitmask flags.
 pub const NPC_SKILL_FLAG_SPELL: u16 = 1 << 0;
