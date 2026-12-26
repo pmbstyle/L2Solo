@@ -1136,10 +1136,10 @@
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7328,
-        "pass": 7328,
+        "supported": 7329,
+        "pass": 7329,
         "fail": 0,
-        "unsupported": 43,
+        "unsupported": 42,
         "rulesWithAdapter": 311,
         "rulesWithAdapterExecution": 308,
         "rulesAllUnsupported": 3
@@ -1151,7 +1151,7 @@
         "unionUpper": 7381,
         "unionTotal": 7446,
         "unionPct": 99.13,
-        "adapterSupportedPct": 98.42,
+        "adapterSupportedPct": 98.43,
         "adapterHandledPct": 98.99
       },
       "existingTests": {
@@ -1178,7 +1178,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 287,
+        "rules": 289,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1265,10 +1265,10 @@
         },
         "adapter": {
           "handled": 7371,
-          "supported": 7328,
-          "pass": 7328,
+          "supported": 7329,
+          "pass": 7329,
           "fail": 0,
-          "unsupported": 43,
+          "unsupported": 42,
           "rulesWithAdapter": 311,
           "rulesWithAdapterExecution": 308,
           "rulesAllUnsupported": 3
@@ -1279,7 +1279,7 @@
           "explainedRuntimeLag": 0,
           "unsupported": 0
         },
-        "blocking": 287,
+        "blocking": 289,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1293,7 +1293,7 @@
           "unionUpper": 7381,
           "unionTotal": 7446,
           "unionPct": 99.13,
-          "adapterSupportedPct": 98.42,
+          "adapterSupportedPct": 98.43,
           "adapterHandledPct": 98.99
         }
       },
@@ -5843,10 +5843,10 @@
       },
       "adapter": {
         "handled": 7371,
-        "supported": 7328,
-        "pass": 7328,
+        "supported": 7329,
+        "pass": 7329,
         "fail": 0,
-        "unsupported": 43,
+        "unsupported": 42,
         "rulesWithAdapter": 311,
         "rulesWithAdapterExecution": 308,
         "rulesAllUnsupported": 3
@@ -5857,7 +5857,7 @@
         "explainedRuntimeLag": 0,
         "unsupported": 0
       },
-      "blocking": 287,
+      "blocking": 289,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5871,7 +5871,7 @@
         "unionUpper": 7381,
         "unionTotal": 7446,
         "unionPct": 99.13,
-        "adapterSupportedPct": 98.42,
+        "adapterSupportedPct": 98.43,
         "adapterHandledPct": 98.99
       },
       "classes": {
@@ -6202,7 +6202,7 @@
       ]
     },
     "unsupported": {
-      "vectors": 43,
+      "vectors": 42,
       "rules": 25,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 4
@@ -6218,7 +6218,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 287,
+      "rules": 289,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6255,6 +6255,7 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
         "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
@@ -6385,6 +6386,7 @@
         "pvp.kill_credit",
         "pvp.relation_state",
         "pvp.zone_suppression",
+        "quest.abort_cleanup",
         "quest.adena_scaling",
         "quest.authored_reward_data",
         "quest.beginner_reward_policy",

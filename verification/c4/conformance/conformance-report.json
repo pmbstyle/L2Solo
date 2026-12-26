@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "f127b16685ad19beeaa5b7f0aa6e16b80bc3d0568d6f7e9fc6c76dd1ffc3610e",
+        "sha256": "4babee96e54e24b50e8c0627b26a4aecf1917215c5ad80f53621a84384b0e831",
         "bytes": 627886
       },
       "adapter-results.json": {
-        "sha256": "6ab1f73da0f26b07a2a35f7f8f006dc90d570da6fc3557f02d167c1bbeb16ee0",
-        "bytes": 78911
+        "sha256": "84842cf2ec80eb4252432c359e7769e560f1baee0a35615521a3cb52562b2194",
+        "bytes": 80209
       },
       "existing-test-results.json": {
         "sha256": "e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa",
         "bytes": 6352
       },
       "blocking-rules.json": {
-        "sha256": "e280a7fd38b8bb4db45c652dea62528999f91e34b7abf8ca1882d69b0003a428",
-        "bytes": 9646
+        "sha256": "0daf315e8c4de6da674946a5bbec3bfcd11b8730d9e21a3a203c71afc36045d1",
+        "bytes": 9703
       },
       "runtime-wiring.json": {
-        "sha256": "61de18dff48204842d47fe726d5894cd9e6e8b9ebc4d28979569629bc713ccf0",
-        "bytes": 98822
+        "sha256": "34211ad61046dcc3688856a09591fc1984c1b2da2e89f6ae5bea4e984b678d60",
+        "bytes": 99323
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7371,
-      "adapterSupported": 7328,
-      "adapterPass": 7328,
+      "adapterSupported": 7329,
+      "adapterPass": 7329,
       "adapterFail": 0,
-      "adapterUnsupported": 43,
+      "adapterUnsupported": 42,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,8 +100,8 @@
           "restart.town_destination",
           "store.limits_and_restrictions"
         ],
-        "vectorsLowerBound": 496,
-        "vectorsUpperBound": 496
+        "vectorsLowerBound": 497,
+        "vectorsUpperBound": 497
       },
       "union": {
         "lowerBound": 7381,
@@ -109,7 +109,7 @@
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 98.42,
+        "adapterVerdictPct": 98.43,
         "adapterHandledPct": 98.99,
         "existingOracleTestsPct": 7.37,
         "combinedLowerBoundPct": 99.13,
@@ -136,11 +136,11 @@
       "rulesAllUnsupported": 3,
       "vectors": 7446,
       "executed": 7371,
-      "supported": 7328,
+      "supported": 7329,
       "rulesWithAdapterExecution": 308,
-      "pass": 7328,
+      "pass": 7329,
       "fail": 0,
-      "unsupported": 43
+      "unsupported": 42
     },
     "failures": {
       "adapter": 0,
@@ -163,7 +163,7 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 43,
+      "vectors": 42,
       "rules": 25,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 4
@@ -182,26 +182,26 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 287,
+      "rules": 289,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 287,
-        "runtimeWired": 280,
+        "total": 289,
+        "runtimeWired": 281,
         "coreOnly": 0,
-        "dataOnly": 7
+        "dataOnly": 8
       }
     }
   },
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 29
+      "ruleCount": 27
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 287,
+      "ruleCount": 289,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -235,6 +235,7 @@
         "clan_war.quartering_input",
         "clan_war.relation_bits",
         "command_channel.membership_invariants",
+        "content.audit_coverage",
         "content.cross_reference_integrity",
         "content.hash_manifest",
         "craft.craft_level_and_learning",
@@ -365,6 +366,7 @@
         "pvp.kill_credit",
         "pvp.relation_state",
         "pvp.zone_suppression",
+        "quest.abort_cleanup",
         "quest.adena_scaling",
         "quest.authored_reward_data",
         "quest.beginner_reward_policy",
@@ -520,18 +522,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7367,
-        "adapterSupported": 7328,
+        "adapterSupported": 7329,
         "unionLowerBound": 7381,
         "unionUpperBound": 7381
       },
       "adapter": {
         "rulesWithAdapter": 308,
         "rulesExecuted": 308,
-        "supported": 7328,
+        "supported": 7329,
         "executed": 7367,
-        "pass": 7328,
+        "pass": 7329,
         "fail": 0,
-        "unsupported": 39,
+        "unsupported": 38,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -862,18 +864,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2228,
+        "adapterSupported": 2229,
         "unionLowerBound": 2233,
         "unionUpperBound": 2233
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2228,
+        "supported": 2229,
         "executed": 2236,
-        "pass": 2228,
+        "pass": 2229,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 7,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1117,10 +1119,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7371,
-    "adapterSupported": 7328,
-    "adapterPass": 7328,
+    "adapterSupported": 7329,
+    "adapterPass": 7329,
     "adapterFail": 0,
-    "adapterUnsupported": 43,
+    "adapterUnsupported": 42,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1139,8 +1141,8 @@
         "restart.town_destination",
         "store.limits_and_restrictions"
       ],
-      "vectorsLowerBound": 496,
-      "vectorsUpperBound": 496
+      "vectorsLowerBound": 497,
+      "vectorsUpperBound": 497
     },
     "union": {
       "lowerBound": 7381,
@@ -1148,7 +1150,7 @@
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 98.42,
+      "adapterVerdictPct": 98.43,
       "adapterHandledPct": 98.99,
       "existingOracleTestsPct": 7.37,
       "combinedLowerBoundPct": 99.13,
@@ -1255,11 +1257,11 @@
     "rulesAllUnsupported": 3,
     "vectors": 7446,
     "executed": 7371,
-    "supported": 7328,
+    "supported": 7329,
     "rulesWithAdapterExecution": 308,
-    "pass": 7328,
+    "pass": 7329,
     "fail": 0,
-    "unsupported": 43
+    "unsupported": 42
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1460,7 +1462,7 @@
     }
   },
   "unsupported": {
-    "vectors": 43,
+    "vectors": 42,
     "rules": 25,
     "withMatchingDivergence": 21,
     "allUnsupported": {
@@ -1599,57 +1601,6 @@
         }
       },
       {
-        "ruleId": "damage.target_modifiers",
-        "vectors": 2,
-        "messages": [
-          "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
-        ],
-        "matchingDivergenceIds": [
-          "damage.target_modifiers#1",
-          "damage.target_modifiers#2",
-          "damage.target_modifiers#3",
-          "damage.target_modifiers#4"
-        ],
-        "divergences": [
-          {
-            "id": "damage.target_modifiers#1",
-            "classification": "reference_data",
-            "severity": "low",
-            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#2",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#3",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#4",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4"
-        }
-      },
-      {
         "ruleId": "effect.expiry_persistence",
         "vectors": 2,
         "messages": [
@@ -1680,8 +1631,8 @@
         "ruleId": "npc.skill_catalogue_composition",
         "vectors": 2,
         "messages": [
-          "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates",
-          "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+          "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json",
+          "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -1734,7 +1685,7 @@
         "ruleId": "spawn.grand_boss_respawn",
         "vectors": 2,
         "messages": [
-          "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+          "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
         ],
         "matchingDivergenceIds": [
           "spawn.grand_boss_respawn#1"
@@ -1807,6 +1758,57 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "damage.target_modifiers",
+        "vectors": 1,
+        "messages": [
+          "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)"
+        ],
+        "matchingDivergenceIds": [
+          "damage.target_modifiers#1",
+          "damage.target_modifiers#2",
+          "damage.target_modifiers#3",
+          "damage.target_modifiers#4"
+        ],
+        "divergences": [
+          {
+            "id": "damage.target_modifiers#1",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#3",
+            "classification": "testing_note",
+            "severity": "low",
+            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#4",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4"
         }
       },
       {
@@ -1910,7 +1912,7 @@
         "ruleId": "karma.pk_state",
         "vectors": 1,
         "messages": [
-          "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+          "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
         ],
         "matchingDivergenceIds": [
           "karma.pk_state#1"
@@ -1964,7 +1966,7 @@
         "ruleId": "npc.ai_type_assignment",
         "vectors": 1,
         "messages": [
-          "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
+          "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -2221,7 +2223,7 @@
         "ruleId": "spawn.managed_spawns",
         "vectors": 1,
         "messages": [
-          "spawn.managed_spawns: prose questExclusiveHandling audit"
+          "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
         ],
         "matchingDivergenceIds": [
           "spawn.managed_spawns#1"
@@ -2314,15 +2316,9 @@
       },
       {
         "ruleId": "damage.target_modifiers",
-        "vectorId": "data-audit-loaded-npc-passive-modifiers",
-        "file": "damage-modifiers.json",
-        "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
-      },
-      {
-        "ruleId": "damage.target_modifiers",
         "vectorId": "data-audit-loaded-npc-traits",
         "file": "damage-modifiers.json",
-        "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
+        "message": "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)"
       },
       {
         "ruleId": "drop.ground_scatter_and_instances",
@@ -2358,7 +2354,7 @@
         "ruleId": "karma.pk_state",
         "vectorId": "persistence-audit",
         "file": "karma-pk.json",
-        "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+        "message": "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
       },
       {
         "ruleId": "noblesse.grant_and_status",
@@ -2412,19 +2408,19 @@
         "ruleId": "npc.ai_type_assignment",
         "vectorId": "explicit-vs-derived",
         "file": "npc-content-audit.json",
-        "message": "npc.ai_type_assignment: canonicalDecision is unresolved and LoadedWorldData::npc_ai_type has zero production runtime callers"
+        "message": "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
       },
       {
         "ruleId": "npc.skill_catalogue_composition",
         "vectorId": "source-composition",
         "file": "npc-content-audit.json",
-        "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates"
+        "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json"
       },
       {
         "ruleId": "npc.skill_catalogue_composition",
         "vectorId": "threat-and-combat-filter",
         "file": "npc-content-audit.json",
-        "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks notUsedInC4/negative-distance filtering"
+        "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
       },
       {
         "ruleId": "olympiad.competition",
@@ -2532,19 +2528,19 @@
         "ruleId": "spawn.grand_boss_respawn",
         "vectorId": "grand-boss-respawn-audit",
         "file": "spawn-respawn.json",
-        "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+        "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
       },
       {
         "ruleId": "spawn.grand_boss_respawn",
         "vectorId": "raid-boss-state-schema",
         "file": "spawn-respawn.json",
-        "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit"
+        "message": "spawn.grand_boss_respawn: audit vector asserts stale nativeBehavior prose (grand_boss_respawn_hours and raid_boss_state are now wired) and pre-cutover JS RaidBossState schema (npcId/respawnTime/hp/mp/updatedAt + prose transitions; native uses boss_id/respawn_at_ms/updated_at)"
       },
       {
         "ruleId": "spawn.managed_spawns",
         "vectorId": "special-groups-audit",
         "file": "spawn-respawn.json",
-        "message": "spawn.managed_spawns: prose questExclusiveHandling audit"
+        "message": "spawn.managed_spawns: audit vector asserts stale questExclusiveHandling prose (spawn_initial_npcs_for_period now skips seal-managed and suppressed bosses in addition to 12053) and groupLeaderMinionTemplates=76 (c4_group_leaders.json has 118 rows / 115 unique minionIds)"
       },
       {
         "ruleId": "summon.servitor_lifecycle",
@@ -2843,6 +2839,7 @@
       "clan_war.quartering_input",
       "clan_war.relation_bits",
       "command_channel.membership_invariants",
+      "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
       "craft.craft_level_and_learning",
@@ -2973,6 +2970,7 @@
       "pvp.kill_credit",
       "pvp.relation_state",
       "pvp.zone_suppression",
+      "quest.abort_cleanup",
       "quest.adena_scaling",
       "quest.authored_reward_data",
       "quest.beginner_reward_policy",
@@ -3290,6 +3288,12 @@
         "ruleId": "command_channel.membership_invariants",
         "status": "pass",
         "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "content.audit_coverage",
+        "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
@@ -4073,6 +4077,12 @@
         "reasons": []
       },
       {
+        "ruleId": "quest.abort_cleanup",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "quest.adena_scaling",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -4824,10 +4834,10 @@
       }
     ],
     "runtimeWiring": {
-      "total": 287,
-      "runtimeWired": 280,
+      "total": 289,
+      "runtimeWired": 281,
       "coreOnly": 0,
-      "dataOnly": 7
+      "dataOnly": 8
     },
     "existingTestsPass": true,
     "existingTests": {
@@ -13130,7 +13140,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors; l2-c4-conformance adapter supported 53/55 vectors (pass 53, fail 0, unsupported 2).",
+      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors; l2-c4-conformance adapter supported 54/55 vectors (pass 54, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier",
@@ -13158,7 +13168,7 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 2 vector(s) unsupported",
+        "adapter: 1 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -13166,7 +13176,7 @@
         "executableByExistingOracleTests": 55,
         "executedByExistingOracleTests": 55,
         "adapterHandled": 55,
-        "adapterSupported": 53,
+        "adapterSupported": 54,
         "unionLowerBound": 55,
         "unionUpperBound": 55
       },
@@ -13234,10 +13244,10 @@
         "hasAdapter": true,
         "vectors": 55,
         "executed": 55,
-        "supported": 53,
-        "pass": 53,
+        "supported": 54,
+        "pass": 54,
         "fail": 0,
-        "unsupported": 2,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -26324,7 +26334,7 @@
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -27273,7 +27283,7 @@
           "crates/l2-server/src/game_server/quests.rs::on_quest_abort"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [

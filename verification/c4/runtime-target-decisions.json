@@ -139,10 +139,10 @@
     },
     "adapter": {
       "handled": 7371,
-      "supported": 7328,
-      "pass": 7328,
+      "supported": 7329,
+      "pass": 7329,
       "fail": 0,
-      "unsupported": 43,
+      "unsupported": 42,
       "rulesWithAdapter": 311,
       "rulesWithAdapterExecution": 308,
       "rulesAllUnsupported": 3
@@ -152,7 +152,7 @@
       "fileLevel": 626,
       "unionTotal": 7446,
       "unionPct": 99.13,
-      "adapterSupportedPct": 98.42,
+      "adapterSupportedPct": 98.43,
       "adapterHandledPct": 98.99,
       "unionLower": 7381,
       "unionUpper": 7381
