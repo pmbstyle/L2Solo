@@ -54,8 +54,8 @@ use l2_siege_core::olympiad::{
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 use l2_siege_core::manor::MANOR_WINDOW_START_MS;
 use l2_siege_core::rules::{
-    check_siege_registration_limits, classify_siege_skill, scale_siege_door_hp, settings,
-    siege_hq_max_hp, territory_castle_id, SiegeSettingsInput, ADVANCED_HEADQUARTERS,
+    classify_siege_skill, scale_siege_door_hp, siege_hq_max_hp, territory_castle_id,
+    ADVANCED_HEADQUARTERS,
     DEFAULT_SIEGE_DOOR_HP_SCALE, HEADQUARTERS, SEAL, WYVERN_MOUNT_CRYSTAL_COUNT,
     WYVERN_MOUNT_CRYSTAL_ID, WYVERN_MIN_STRIDER_LEVEL, WYVERN_NPC_ID,
 };
@@ -7944,6 +7944,139 @@ fn read_castle_functions_count_ro(db_path: &Path, castle_id: i64) -> Result<i64,
     .map_err(|e| format!("count castle_functions ro: {e}"))
 }
 
+fn read_castle_reg_count_by_side_ro(db_path: &Path, castle_id: i64, side: &str) -> Result<usize, String> {
+    Ok(read_castle_state_json_ro(db_path, castle_id)?
+        .and_then(|v| v.get("registrations")?.as_array().cloned())
+        .map_or(0, |arr| {
+            arr.iter()
+                .filter(|e| e.get("side").and_then(Value::as_str) == Some(side))
+                .count()
+        }))
+}
+
+fn oracle_days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn parse_next_siege_utc_min(html: &str) -> Result<i64, String> {
+    let marker = "Next siege: ";
+    let start = html
+        .find(marker)
+        .ok_or_else(|| format!("missing 'Next siege:' in herald html: {html}"))?
+        + marker.len();
+    let rest = &html[start..];
+    if rest.len() < 20 || &rest[16..20] != " UTC" {
+        return Err(format!("unexpected Next siege UTC format: {rest:.32}"));
+    }
+    let y: i64 = rest[0..4].parse().map_err(|e| format!("bad year: {e}"))?;
+    let mo: i64 = rest[5..7].parse().map_err(|e| format!("bad month: {e}"))?;
+    let d: i64 = rest[8..10].parse().map_err(|e| format!("bad day: {e}"))?;
+    let h: i64 = rest[11..13].parse().map_err(|e| format!("bad hour: {e}"))?;
+    let mi: i64 = rest[14..16].parse().map_err(|e| format!("bad minute: {e}"))?;
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || !(0..=23).contains(&h) || !(0..=59).contains(&mi) {
+        return Err(format!("out-of-range Next siege UTC fields in {rest:.20}"));
+    }
+    Ok(oracle_days_from_civil(y, mo, d) * 1440 + h * 60 + mi)
+}
+
+fn expected_default_siege_start_min(now_ms: i64, offset_hours: i64) -> i64 {
+    const SUNDAY_UTC_MIN: i64 = 1_771_185_600_000 / 60_000;
+    const INTERVAL_MIN: i64 = 14 * 24 * 60;
+    const LEAD_MIN: i64 = 1440;
+    let anchor = SUNDAY_UTC_MIN + offset_hours * 60;
+    let now_min_ceil = now_ms.div_euclid(60_000) + i64::from(now_ms.rem_euclid(60_000) > 0 || now_ms % 60_000 == 0);
+    let delta = now_min_ceil + LEAD_MIN - anchor;
+    let steps = (delta + INTERVAL_MIN - 1).div_euclid(INTERVAL_MIN);
+    anchor + steps * INTERVAL_MIN
+}
+
+fn quick_create_lv4_and_siege_bypass(
+    game_port: u16,
+    db_path: &Path,
+    account: &str,
+    char_name: &str,
+    clan_name: &str,
+    action: &str,
+    timeout: Duration,
+) -> Result<(i64, String), String> {
+    let (mut c, _) = login_or_create_char(game_port, account, char_name, 0, timeout)?;
+    let out = (|| -> Result<(i64, String), String> {
+        admin_give_adena(&mut c, char_name, 4_000_000, timeout)?;
+        admin_set_level(&mut c, 10, timeout)?;
+        let seq_sp = c.next_seq();
+        c.bypass(&format!("admin-give-sp {char_name} 3000000"))?;
+        c.wait_packet(seq_sp, timeout, |p| p.opcode == Some(0x04))
+            .map_err(|e| format!("admin-give-sp {char_name} wait UserInfo: {e}"))?;
+        admin_shop_buy(&mut c, "clan-proofs", 1419, 1, timeout)?;
+        admin_shop_buy(&mut c, "clan-proofs", 3874, 1, timeout)?;
+        talk_to_npc_at(&mut c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)?;
+        let _ = send_bypass_html(&mut c, &format!("clan create {clan_name}"), timeout)?;
+        for step in 1..=4 {
+            let html = send_bypass_html(&mut c, "clan level-up", timeout)?;
+            if read_clan_ro(db_path, clan_name)?.map(|r| r.level) != Some(step) {
+                return Err(format!("bulk clan {clan_name} failed level-up to Lv{step}: {html}"));
+            }
+        }
+        let clan_id = read_clan_ro(db_path, clan_name)?
+            .ok_or_else(|| format!("bulk clan {clan_name} missing after Lv4"))?
+            .id;
+        talk_to_npc_at(&mut c, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout)?;
+        let html = send_bypass_html(&mut c, &format!("castle-siege {action}"), timeout)?;
+        Ok((clan_id, html))
+    })();
+    c.logout_graceful(Duration::from_millis(500));
+    out
+}
+
+fn register_bulk_clans_parallel(
+    game_port: u16,
+    db_path: &Path,
+    acct_prefix: &str,
+    char_prefix: &str,
+    clan_prefix: &str,
+    action: &str,
+    range: std::ops::RangeInclusive<usize>,
+    timeout: Duration,
+) -> Result<Vec<(i64, String)>, String> {
+    let ids: Vec<usize> = range.collect();
+    let workers = 4usize.min(ids.len().max(1));
+    let chunk_size = ids.len().div_ceil(workers);
+    let results: Result<Vec<Vec<(i64, String)>>, String> = std::thread::scope(|s| {
+        let mut handles = Vec::new();
+        for chunk in ids.chunks(chunk_size) {
+            handles.push(s.spawn(move || -> Result<Vec<(i64, String)>, String> {
+                let mut out = Vec::with_capacity(chunk.len());
+                for &i in chunk {
+                    let acct = format!("{acct_prefix}{i:03}");
+                    let ch = format!("{char_prefix}{i:03}");
+                    let cl = format!("{clan_prefix}{i:03}");
+                    let (cid, html) = quick_create_lv4_and_siege_bypass(
+                        game_port, db_path, &acct, &ch, &cl, action, timeout,
+                    )?;
+                    if html.contains("limit") || html.contains("must be at least") || html.contains("closed") {
+                        return Err(format!("unexpected rejection for {cl} ({action}): {html}"));
+                    }
+                    out.push((cid, html));
+                }
+                Ok(out)
+            }));
+        }
+        let mut all = Vec::new();
+        for h in handles {
+            let part = h.join().map_err(|_| "bulk clan worker panicked".to_string())??;
+            all.push(part);
+        }
+        Ok(all)
+    });
+    Ok(results?.into_iter().flatten().collect())
+}
+
 fn admin_set_pet_level(c: &mut C4WireClient, level: i32, timeout: Duration) -> Result<(), String> {
     let seq_adm = c.next_seq();
     c.say(".admin", 0, None)?;
@@ -12550,46 +12683,22 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
     config: &OracleConfig,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
-    // 1. Canonical 7-castle C4 catalog (Rune is C5) + 14d default cycle + 256/255/ally guard boundaries.
+    // Canonical 7-castle C4 catalog check (Rune is C5).
     let catalog_count = 1 + CASTLE_DEFS.len();
     if catalog_count != 7 {
         gaps.push(format!("castle_catalog_count={catalog_count}_expected_7"));
     }
-    let def_cfg = settings(&SiegeSettingsInput {
-        enabled: true,
-        first_start_ms: None,
-        schedule_offset_hours: 0.0,
-        interval_days: None,
-        registration_lead_minutes: None,
-        bot_assembly_lead_minutes: None,
-        duration_minutes: None,
-    });
-    let expected_ms = 14.0 * DAY_MS as f64;
-    if (def_cfg.interval - expected_ms).abs() > 1.0 {
-        gaps.push(format!(
-            "default_siege_interval_days={:.1}_expected_14.0",
-            def_cfg.interval / DAY_MS as f64
-        ));
-    }
-    if check_siege_registration_limits("attack", 255, 0, false).is_err()
-        || check_siege_registration_limits("attack", 255, 0, true) != Err("allied_with_owner")
-        || check_siege_registration_limits("attack", 256, 0, false) != Err("attacker_limit_reached")
-        || check_siege_registration_limits("attack", 0, 0, true) != Err("allied_with_owner")
-        || check_siege_registration_limits("defend", 0, 254, true).is_err()
-        || check_siege_registration_limits("defend", 0, 255, false) != Err("defender_limit_reached")
-        || check_siege_registration_limits("approve", 0, 254, false).is_err()
-        || check_siege_registration_limits("approve", 0, 255, false) != Err("defender_limit_reached")
-    {
-        gaps.push("siege_registration_limits_or_ally_guard_mismatch".to_string());
-    }
 
     let _slot = config.acquire_server_slot();
-    let now_ms = now_epoch_ms();
-    // Peace phase: Gludio starts 2 hours out with default 14d interval (no intervalDays override).
-    let peace_ini = make_siege_ini(0, now_ms + 7_200_000, 5_000_000, 1.0, 2_500);
+    // Phase 1A: Default siege config (NO intervalDays, NO firstStartAt, NO epochOffsetMs)
+    // exercises SiegesConfig::default().interval_days == 14.0 live across all 7 C4 Heralds.
+    let default_ini = format!(
+        "{}\n[Sieges]\nenabled = true\nbotSieges = false\n",
+        oracle_base_ini_content()
+    );
     let opts = HarnessOptions {
         data_dir: Some(config.data_dir.clone()),
-        ini_content: Some(peace_ini),
+        ini_content: Some(default_ini),
         temp_prefix: "l2-oracle-d7-siege-lim-",
         ..HarnessOptions::default()
     };
@@ -12614,14 +12723,9 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
 
         let (mut owner, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
             .map_err(fail_msg)?;
-        let (mut ally, _) = login_or_create_char(harness.game_port(), "slim_ally_2", "SlimAlly2", 0, timeout)
-            .map_err(fail_msg)?;
-        let (mut third, _) = login_or_create_char(harness.game_port(), "slim_thrd_3", "SlimThrd3", 0, timeout)
-            .map_err(fail_msg)?;
 
-        // 2. Live check all 7 C4 castle Heralds respond with scheduled siege dates (14d cycle).
         #[allow(clippy::cast_possible_truncation)]
-        let mut heralds: Vec<(u32, &str, i32, (i32, i32, i32))> = vec![(
+        let mut heralds: Vec<(u32, &str, i32, (i32, i32, i32), i64)> = vec![(
             GLUDIO_DEF.id,
             GLUDIO_DEF.name,
             i32::try_from(GLUDIO_DEF.herald.npc_id).unwrap_or(0),
@@ -12630,6 +12734,7 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
                 GLUDIO_DEF.herald.position.loc_y.round() as i32,
                 GLUDIO_DEF.herald.position.loc_z.round() as i32,
             ),
+            0,
         )];
         #[allow(clippy::cast_possible_truncation)]
         for def in CASTLE_DEFS {
@@ -12642,15 +12747,68 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
                     def.herald.position.loc_y.round() as i32,
                     def.herald.position.loc_z.round() as i32,
                 ),
+                i64::from(def.schedule_offset_hours),
             ));
         }
-        for (cid, cname, h_id, h_spot) in &heralds {
+        let mut gludio_t0_min = 0i64;
+        for (cid, cname, h_id, h_spot, offset_h) in &heralds {
+            let now_before = now_epoch_ms();
             let (_, h_html) = talk_to_npc_at(&mut owner, *h_id, *h_spot, timeout)
                 .map_err(|e| fail_ev(format!("talk to {cname} Herald ({h_id}) failed"), e))?;
-            if !h_html.contains(&format!("{cname} Castle Siege")) || !h_html.contains("Next siege:") {
-                gaps.push(format!("herald_{cid}_{cname}_missing_schedule"));
+            let now_after = now_epoch_ms();
+            if !h_html.contains(&format!("{cname} Castle Siege")) {
+                gaps.push(format!("herald_{cid}_{cname}_missing_title"));
+                continue;
+            }
+            let actual_min = parse_next_siege_utc_min(&h_html)
+                .map_err(|e| fail_ev(format!("parse {cname} Next siege failed"), e))?;
+            let exp_before = expected_default_siege_start_min(now_before, *offset_h);
+            let exp_after = expected_default_siege_start_min(now_after, *offset_h);
+            if actual_min != exp_before && actual_min != exp_after {
+                gaps.push(format!(
+                    "herald_{cid}_{cname}_schedule_mismatch(actual={actual_min},exp_before={exp_before},exp_after={exp_after},offset_h={offset_h})"
+                ));
+            }
+            if *cid == 1 {
+                gludio_t0_min = actual_min;
             }
         }
+        owner.logout_graceful(Duration::from_secs(2));
+
+        // Phase 1B: Advance epochOffsetMs 3h past Gludio T0 with gludioFirstStartAt=T0 and default
+        // intervalDays unset -> l2-server MUST advance via next_start_at by EXACTLY 14 days (20,160 min).
+        let t0_ms = gludio_t0_min * 60_000;
+        let offset_after_ms = t0_ms - now_epoch_ms() + 3 * 3_600_000;
+        let advance_ini = format!(
+            "{}\n[General]\nepochOffsetMs = {offset_after_ms}\n             [Sieges]\nenabled = true\nbotSieges = false\n             gludioFirstStartAt = {}\n",
+            oracle_base_ini_content(),
+            format_iso_utc(t0_ms),
+        );
+        harness.rewrite_ini_and_restart(&advance_ini, Duration::from_secs(45)).map_err(fail_msg)?;
+        let (mut owner_adv, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
+            .map_err(fail_msg)?;
+        let (_, adv_html) = talk_to_npc_at(&mut owner_adv, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout)
+            .map_err(|e| fail_ev("talk to Gludio Herald after +14d epoch advance failed", e))?;
+        let gludio_t1_min = parse_next_siege_utc_min(&adv_html)
+            .map_err(|e| fail_ev("parse Gludio Next siege after epoch advance failed", e))?;
+        if gludio_t1_min - gludio_t0_min != 14 * 24 * 60 {
+            gaps.push(format!(
+                "live_14d_cycle_advance_mismatch(t0={gludio_t0_min},t1={gludio_t1_min},delta_min={})",
+                gludio_t1_min - gludio_t0_min
+            ));
+        }
+        owner_adv.logout_graceful(Duration::from_secs(2));
+
+        // Phase 2: Peace registration window (intervalDays still unset) — alliance, ally-attacker guard,
+        // owner approve/reject, LIVE 256-attacker / 255-defender caps, and peace Chamberlain positive controls.
+        let peace_ini = make_siege_ini(0, now_epoch_ms() + 7_200_000, 5_000_000, 1.0, 2_500);
+        harness.rewrite_ini_and_restart(&peace_ini, Duration::from_secs(45)).map_err(fail_msg)?;
+        let (mut owner, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut ally, _) = login_or_create_char(harness.game_port(), "slim_ally_2", "SlimAlly2", 0, timeout)
+            .map_err(fail_msg)?;
+        let (mut third, _) = login_or_create_char(harness.game_port(), "slim_thrd_3", "SlimThrd3", 0, timeout)
+            .map_err(fail_msg)?;
 
         // Negative control: clanless attack rejected by Gludio Herald; non-owner door rejected by Chamberlain.
         talk_to_npc_at(&mut third, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
@@ -12674,7 +12832,7 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
             .wait_packet(ndoor_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
             .map_err(|e| fail_ev("chamberlain non-owner door open 0x25 missing", e))?;
 
-        // 3. Create Lv5 owner clan + alliance, Lv4 allied clan (joined via 0x82->0xa8->0x83), Lv4 third clan.
+        // Create Lv5 owner clan + alliance, Lv4 allied clan (0x82->0xa8->0x83), Lv4 third clan via organic Keltir SP kills.
         let (owner_clan_id, _owner_id) =
             earn_clan_sp_and_raise(&mut owner, &db_path, "SlimOwn1", "SlimOwnC", 5, timeout)?;
         let (ally_clan_id, ally_id) =
@@ -12702,7 +12860,7 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
             return Err(fail_ev("alliance join failed before ally-attacker test", format!("{owner_ally} vs {ally_ally}")));
         }
 
-        // 4. Live ally-attacker guard & owner automatic-defender message.
+        // Live ally-attacker guard & owner automatic-defender message.
         talk_to_npc_at(&mut owner, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
         let own_atk_html = send_bypass_html(&mut owner, "castle-siege attack", timeout).map_err(fail_msg)?;
         if !own_atk_html.contains("automatically a defender") {
@@ -12716,7 +12874,7 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
             gaps.push(format!("ally_attacker_guard_failed({ally_atk_html})"));
         }
 
-        // 5. Defender pending + owner approve/reject (plus non-owner approve/reject refusal).
+        // Defender pending + owner approve/reject (plus non-owner approve/reject refusal).
         let ally_def_html = send_bypass_html(&mut ally, "castle-siege defend", timeout).map_err(fail_msg)?;
         if !ally_def_html.contains("awaiting owner approval")
             || read_castle_reg_side_ro(&db_path, 1, ally_clan_id).map_err(fail_msg)?.as_deref() != Some("defender_pending")
@@ -12754,13 +12912,95 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
         {
             gaps.push(format!("owner_approve_defender_failed({app_html})"));
         }
-        // Positive control: rejected third clan can now register as attacker.
+        // Positive control: rejected third clan can now register as attacker (first attacker).
         let _ = send_bypass_html(&mut third, "castle-siege attack", timeout).map_err(fail_msg)?;
         if read_castle_reg_side_ro(&db_path, 1, third_clan_id).map_err(fail_msg)?.as_deref() != Some("attacker") {
             gaps.push("rejected_third_clan_could_not_register_attacker".to_string());
         }
+        third.logout_graceful(Duration::from_millis(500));
+        ally.logout_graceful(Duration::from_millis(500));
 
-        // 6. Peace Chamberlain positive control: tax 10% and door open succeed before siege.
+        // Live 256-attacker cap: add 255 real Lv4 clans (total = 256), then verify 257th is rejected.
+        let _ = register_bulk_clans_parallel(
+            harness.game_port(), &db_path, "sa_", "SAtk", "SA", "attack", 1..=255, timeout,
+        ).map_err(|e| fail_ev("bulk 255 attacker registration failed", e))?;
+        let atk_count = read_castle_reg_count_by_side_ro(&db_path, 1, "attacker").map_err(fail_msg)?;
+        if atk_count != 256 {
+            gaps.push(format!("expected_256_attackers_got_{atk_count}"));
+        }
+        let (satk256_cid, satk256_html) = quick_create_lv4_and_siege_bypass(
+            harness.game_port(), &db_path, "sa_256", "SAtk256", "SA256", "attack", timeout,
+        ).map_err(|e| fail_ev("257th attacker cap check failed", e))?;
+        if !satk256_html.contains("Attacker registration limit (256) has been reached.")
+            || satk256_html.encode_utf16().count() > 8192
+            || read_castle_reg_side_ro(&db_path, 1, satk256_cid).map_err(fail_msg)?.is_some()
+            || read_castle_reg_count_by_side_ro(&db_path, 1, "attacker").map_err(fail_msg)? != 256
+        {
+            gaps.push(format!("live_256_attacker_cap_not_enforced({satk256_html})"));
+        }
+
+        // Live 255-defender queue & approved cap: add 255 pending defenders (SDef001..SDef255),
+        // verify HTML bounding and pending queue cap at 255, approve 254 (total 255 with ally),
+        // verify approve and defend caps reject at 255, and verify reject still works at 255.
+        let def_pending = register_bulk_clans_parallel(
+            harness.game_port(), &db_path, "sd_", "SDef", "SD", "defend", 1..=255, timeout,
+        ).map_err(|e| fail_ev("bulk 255 defender_pending registration failed", e))?;
+        let pend_count = read_castle_reg_count_by_side_ro(&db_path, 1, "defender_pending").map_err(fail_msg)?;
+        if pend_count != 255 {
+            gaps.push(format!("expected_255_pending_defenders_got_{pend_count}"));
+        }
+        let own_big_html = send_bypass_html(&mut owner, "castle-siege status", timeout).map_err(fail_msg)?;
+        if own_big_html.encode_utf16().count() > 8192
+            || !own_big_html.contains("Attackers: ")
+            || !own_big_html.contains("(+231 more)")
+            || !own_big_html.contains("... and 235 more pending defender(s).")
+        {
+            gaps.push(format!("herald_html_overflow_or_missing_summary(len={})", own_big_html.encode_utf16().count()));
+        }
+        let (sdef256_cid, sdef256_qhtml) = quick_create_lv4_and_siege_bypass(
+            harness.game_port(), &db_path, "sd_256", "SDef256", "SD256", "defend", timeout,
+        ).map_err(|e| fail_ev("256th pending defender check failed", e))?;
+        if !sdef256_qhtml.contains("Pending defender queue limit (255) has been reached.")
+            || read_castle_reg_side_ro(&db_path, 1, sdef256_cid).map_err(fail_msg)?.is_some()
+        {
+            gaps.push(format!("live_255_pending_queue_cap_not_enforced({sdef256_qhtml})"));
+        }
+        for (dcid, _) in &def_pending[..254] {
+            let h = send_bypass_html(&mut owner, &format!("castle-siege approve {dcid}"), timeout).map_err(fail_msg)?;
+            if !h.contains("Approved defender clan") {
+                gaps.push(format!("bulk_approve_defender_{dcid}_failed({h})"));
+                break;
+            }
+        }
+        let def_approved = read_castle_reg_count_by_side_ro(&db_path, 1, "defender").map_err(fail_msg)?;
+        if def_approved != 255 {
+            gaps.push(format!("expected_255_approved_defenders_got_{def_approved}"));
+        }
+        let last_pending_cid = def_pending[254].0;
+        let over_app_html = send_bypass_html(&mut owner, &format!("castle-siege approve {last_pending_cid}"), timeout).map_err(fail_msg)?;
+        if !over_app_html.contains("Defender registration limit (255) has been reached.")
+            || read_castle_reg_side_ro(&db_path, 1, last_pending_cid).map_err(fail_msg)?.as_deref() != Some("defender_pending")
+        {
+            gaps.push(format!("live_255_approve_cap_not_enforced({over_app_html})"));
+        }
+        let (mut sdef256_c, _) = login_or_create_char(harness.game_port(), "sd_256", "SDef256", 0, timeout)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut sdef256_c, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, timeout).map_err(fail_msg)?;
+        let over_def_html = send_bypass_html(&mut sdef256_c, "castle-siege defend", timeout).map_err(fail_msg)?;
+        if !over_def_html.contains("Defender registration limit (255) has been reached.")
+            || read_castle_reg_side_ro(&db_path, 1, sdef256_cid).map_err(fail_msg)?.is_some()
+        {
+            gaps.push(format!("live_255_defend_cap_not_enforced({over_def_html})"));
+        }
+        sdef256_c.logout_graceful(Duration::from_millis(500));
+        let rej_at_cap_html = send_bypass_html(&mut owner, &format!("castle-siege reject {last_pending_cid}"), timeout).map_err(fail_msg)?;
+        if !rej_at_cap_html.contains("Rejected defender clan")
+            || read_castle_reg_count_by_side_ro(&db_path, 1, "defender_pending").map_err(fail_msg)? != 0
+        {
+            gaps.push(format!("owner_reject_at_255_cap_failed({rej_at_cap_html})"));
+        }
+
+        // Peace Chamberlain positive control: tax 10% and door open succeed before siege.
         talk_to_npc_at(&mut owner, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
         let tax_ok_html = send_bypass_html(&mut owner, "castle-chamberlain tax 10", timeout).map_err(fail_msg)?;
         if !tax_ok_html.contains("tax rate updated to 10%")
@@ -12772,12 +13012,9 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
         if !door_ok_html.contains("Updated ") {
             gaps.push(format!("peace_chamberlain_door_failed({door_ok_html})"));
         }
-
-        third.logout_graceful(Duration::from_secs(2));
-        ally.logout_graceful(Duration::from_secs(2));
         owner.logout_graceful(Duration::from_secs(2));
 
-        // 7. Rewrite INI so Gludio siege activates shortly on the SAME DB (zero SQL writes) and verify active-siege lockouts.
+        // Phase 3: Active-siege Chamberlain lockouts on SAME DB (zero SQL writes).
         let active_ini = make_siege_ini(0, now_epoch_ms() + 10_000, 5_000_000, 1.0, 2_500);
         harness.rewrite_ini_and_restart(&active_ini, Duration::from_secs(45)).map_err(fail_msg)?;
         let (mut owner2, _) = login_or_create_char(harness.game_port(), "slim_own_1", "SlimOwn1", 0, timeout)
@@ -12846,7 +13083,8 @@ fn check_d7_siege_limits_ally_attacker_14d_cycle_chamberlain(
             return Err(fail_ev("d7.siege_limits_ally_attacker_14d_cycle_chamberlain failed", gaps.join("; ")));
         }
         Ok(format!(
-            "7-castle Heralds live, 14d cycle, 256/255 guards, live ally-attacker block, owner Herald approve/reject, and active-siege Chamberlain lockouts verified"
+            "7-castle Heralds & exact schedules live, +14d ({}m) post-siege advance live, live 256-attacker & 255-defender/pending caps + HTML bounding, ally-attacker guard, owner approve/reject, and active-siege Chamberlain lockouts verified",
+            gludio_t1_min - gludio_t0_min
         ))
     })();
     let exit = harness.stop_strict("d7.siege_limits_ally_attacker_14d_cycle_chamberlain");

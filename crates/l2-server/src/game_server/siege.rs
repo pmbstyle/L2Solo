@@ -353,15 +353,23 @@ pub(super) fn render_herald_html(
         ));
         html.push_str("<br>");
     }
+    const MAX_HERALD_ATTACKERS_SHOWN: usize = 25;
+    const MAX_HERALD_PENDING_SHOWN: usize = 20;
     if !view.attackers.is_empty() {
-        html.push_str(&format!(
-            "Attackers: {}<br>",
-            view.attackers
-                .iter()
-                .map(|n| escape_html(n))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        let total = view.attackers.len();
+        let shown = view
+            .attackers
+            .iter()
+            .take(MAX_HERALD_ATTACKERS_SHOWN)
+            .map(|n| escape_html(n))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let suffix = if total > MAX_HERALD_ATTACKERS_SHOWN {
+            format!(", ... (+{} more)", total - MAX_HERALD_ATTACKERS_SHOWN)
+        } else {
+            String::new()
+        };
+        html.push_str(&format!("Attackers: {shown}{suffix}<br>"));
     }
     if let Some(entry) = &view.registration {
         html.push_str(&format!("Your registration: {}.<br>", escape_html(entry)));
@@ -373,10 +381,17 @@ pub(super) fn render_herald_html(
     {
         let owner_clan = view.castle.as_ref().and_then(|c| c.owner_clan_id);
         if owner_clan == Some(view.viewer_clan_id) {
-            for (cid, cname) in &view.pending_defenders {
+            let pending_total = view.pending_defenders.len();
+            for (cid, cname) in view.pending_defenders.iter().take(MAX_HERALD_PENDING_SHOWN) {
                 html.push_str(&format!(
                     "Pending defender: {} <a action=\"bypass -h castle-siege approve {cid}\">Approve</a> | <a action=\"bypass -h castle-siege reject {cid}\">Reject</a><br>",
                     escape_html(cname)
+                ));
+            }
+            if pending_total > MAX_HERALD_PENDING_SHOWN {
+                html.push_str(&format!(
+                    "... and {} more pending defender(s).<br>",
+                    pending_total - MAX_HERALD_PENDING_SHOWN
                 ));
             }
         } else {
@@ -6368,6 +6383,35 @@ mod tests {
             assert!(extract_opcodes(&out, 1).contains(&0x25), "{cmd:?} missing 0x25");
         }
         assert_eq!(state.sim.sieges[0].tax_percent, 5);
+
+        // Herald HTML stays bounded under MAX_NPC_HTML_CHARS at 256 attackers + 255 pending defenders.
+        let mut peace_castle = state.sim.sieges[0].clone();
+        peace_castle.active = false;
+        let big_view = HeraldView {
+            castle: Some(peace_castle),
+            owner_name: Some("OwnerClanNameMax".to_string()),
+            attackers: (0..256).map(|i| format!("AttackerClan{i:04}")).collect(),
+            pending_defenders: (0..255).map(|i| (i64::from(50_000 + i), format!("PendingClan{i:05}"))).collect(),
+            viewer_clan_id: owner_clan,
+            viewer_is_leader: true,
+            viewer_clan_level: 5,
+            registration: None,
+        };
+        let big_html = render_herald_html(
+            &state.sim.config.sieges,
+            1,
+            now,
+            "Attacker registration limit (256) has been reached.",
+            &big_view,
+        );
+        assert!(
+            big_html.encode_utf16().count() <= super::npc_dialog::MAX_NPC_HTML_CHARS,
+            "herald HTML overflowed MAX_NPC_HTML_CHARS: {}",
+            big_html.encode_utf16().count()
+        );
+        assert!(big_html.contains("Attacker registration limit (256) has been reached."));
+        assert!(big_html.contains("Attackers: ") && big_html.contains("(+231 more)"));
+        assert!(big_html.contains("... and 235 more pending defender(s)."));
 
         // Missing Herald hydration is idempotent and spawns Innadril (12601) and Goddard (12792).
         let s_ref = &mut *state;
