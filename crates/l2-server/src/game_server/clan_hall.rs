@@ -373,11 +373,21 @@ pub(super) fn clan_hall_restart_coords(
     Some(def.spawn)
 }
 
-/// Returns the EXP-restore percentage (`0..=50`) configured on `clan_id`'s owned clan hall.
-pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64) -> i64 {
+/// `service_due_at` stores the paid-through expiry timestamp (`0` = unset / active in fixtures).
+#[inline]
+fn service_is_active(service_due_at: i64, now_sec: i64) -> bool {
+    service_due_at == 0 || now_sec < service_due_at
+}
+
+/// Returns the EXP-restore percentage (`0..=50`) configured on `clan_id`'s owned clan hall
+/// while its paid service period is active.
+pub(super) fn clan_hall_exp_restore_pct(store: &WorldStore, clan_id: i64, now_sec: i64) -> i64 {
     let Some(row) = store.clan_hall_for_clan(clan_id) else {
         return 0;
     };
+    if !service_is_active(row.service_due_at, now_sec) {
+        return 0;
+    }
     evaluate_clan_hall_regen("exp", row.exp_level).2
 }
 
@@ -396,6 +406,7 @@ fn regen_zone_from_row(
         bounds: def.bounds,
         hp_mul: evaluate_clan_hall_regen("hp", row.hp_level).1,
         mp_mul: evaluate_clan_hall_regen("mp", row.mp_level).1,
+        service_due_at: row.service_due_at,
     })
 }
 
@@ -405,7 +416,11 @@ fn regen_multipliers_for_zone(
     x: i32,
     y: i32,
     z: i32,
+    now_sec: i64,
 ) -> (f64, f64) {
+    if !service_is_active(zone.service_due_at, now_sec) {
+        return (1.0, 1.0);
+    }
     let inside = match zone.bounds {
         Some((min_x, max_x, min_y, max_y, min_z, max_z)) => {
             x >= min_x && x <= max_x && y >= min_y && y <= max_y && z >= min_z && z <= max_z
@@ -473,6 +488,7 @@ pub(super) fn clan_hall_regen_multipliers_for_actor(
     x: i32,
     y: i32,
     z: i32,
+    now_sec: i64,
 ) -> (f64, f64) {
     if clan_id <= 0 {
         return (1.0, 1.0);
@@ -483,7 +499,7 @@ pub(super) fn clan_hall_regen_multipliers_for_actor(
     let Some(zone) = regen_zone_from_row(world_data, &row) else {
         return (1.0, 1.0);
     };
-    regen_multipliers_for_zone(&zone, x, y, z)
+    regen_multipliers_for_zone(&zone, x, y, z, now_sec)
 }
 
 /// Applies the clan hall HP/MP regen multipliers for `char_id` if it belongs to a clan
@@ -503,12 +519,14 @@ pub(super) fn scaled_regen_with_clan_hall(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return (hp_regen, mp_regen);
     };
+    let now_sec = state.epoch_now_ms() / 1000;
     let (hp_mul, mp_mul) = if let Some(zone) = state.sim.clan_hall_regen_zones.get(&clan_id) {
         regen_multipliers_for_zone(
             zone,
             snap.x.round() as i32,
             snap.y.round() as i32,
             snap.z.round() as i32,
+            now_sec,
         )
     } else {
         let Ok(st) = store.lock() else {
@@ -521,6 +539,7 @@ pub(super) fn scaled_regen_with_clan_hall(
             snap.x.round() as i32,
             snap.y.round() as i32,
             snap.z.round() as i32,
+            now_sec,
         )
     };
     (hp_regen * hp_mul, mp_regen * mp_mul)
@@ -539,6 +558,7 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
     let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
         return;
     };
+    let now_sec = state.epoch_now_ms() / 1000;
     let (hp_mul, mp_mul) = if clan_id > 0 {
         state
             .sim
@@ -550,6 +570,7 @@ pub(super) fn sync_actor_clan_hall_regen_from_cache(
                     snap.x.round() as i32,
                     snap.y.round() as i32,
                     snap.z.round() as i32,
+                    now_sec,
                 )
             })
             .unwrap_or((1.0, 1.0))
@@ -660,9 +681,16 @@ pub(super) fn on_npc_talk_clan_hall(
             hall_id: def.id,
             ..Default::default()
         });
-        let (_hp_fee, hp_mult, _) = evaluate_clan_hall_regen("hp", row.hp_level);
-        let (_mp_fee, mp_mult, _) = evaluate_clan_hall_regen("mp", row.mp_level);
-        let (_exp_fee, _, exp_restore) = evaluate_clan_hall_regen("exp", row.exp_level);
+        let active = service_is_active(row.service_due_at, state.epoch_now_ms() / 1000);
+        let (_hp_fee, raw_hp_mult, _) = evaluate_clan_hall_regen("hp", row.hp_level);
+        let (_mp_fee, raw_mp_mult, _) = evaluate_clan_hall_regen("mp", row.mp_level);
+        let (_exp_fee, _, raw_exp_restore) = evaluate_clan_hall_regen("exp", row.exp_level);
+        let (hp_mult, mp_mult, exp_restore) = if active {
+            (raw_hp_mult, raw_mp_mult, raw_exp_restore)
+        } else {
+            (1.0, 1.0, 0)
+        };
+        let status_note = if active { "" } else { " (overdue)" };
         if is_doorman {
             format!(
                 "{} ({})<br>Door: {}<br><a action=\"bypass -h clan-hall door {}\">Toggle Door</a>",
@@ -673,7 +701,7 @@ pub(super) fn on_npc_talk_clan_hall(
             )
         } else {
             format!(
-                "{} ({}, Grade {})<br>Owner Clan ID: {}<br>HP Regen x{:.2} (Lv {}) | MP Regen x{:.2} (Lv {}) | EXP Restore {}% (Lv {}) | Support Lv {}<br>\
+                "{} ({}, Grade {})<br>Owner Clan ID: {}<br>HP Regen x{:.2} (Lv {}){} | MP Regen x{:.2} (Lv {}) | EXP Restore {}% (Lv {}) | Support Lv {}<br>\
                  <a action=\"bypass -h clan-hall support {}\">Support magic</a><br>\
                  <a action=\"bypass -h clan-hall leave {}\">Teleport to town</a><br>\
                  <a action=\"bypass -h clan-hall door {}\">Toggle Door</a><br>\
@@ -684,6 +712,7 @@ pub(super) fn on_npc_talk_clan_hall(
                 row.owner_clan_id,
                 hp_mult,
                 row.hp_level,
+                status_note,
                 mp_mult,
                 row.mp_level,
                 exp_restore,
@@ -1321,10 +1350,7 @@ pub(super) fn set_function(
             return;
         };
         let owner_clan = clan_id > 0 && row.owner_clan_id == clan_id;
-        // `service_due_at` stores the paid-through expiry timestamp (set to `now + 7d` on
-        // auction win and extended on weekly rent collection). Service is active while
-        // `now_sec < service_due_at` (matching `C4Spec.Siege.hallConfigureCode`).
-        let service_due = row.service_due_at == 0 || now_sec < row.service_due_at;
+        let service_due = service_is_active(row.service_due_at, now_sec);
         let out = evaluate_clan_hall_function_set(
             manager_npc,
             owner_clan,
@@ -1398,7 +1424,7 @@ fn show_support_menu(
         };
         if clan_id == 0 || row.owner_clan_id != clan_id {
             Err("Only members of the owning clan can use this hall.")
-        } else if row.service_due_at > 0 && now_sec >= row.service_due_at {
+        } else if !service_is_active(row.service_due_at, now_sec) {
             Err("Support magic is unavailable because clan hall service is overdue.")
         } else if row.support_level <= 0 {
             Ok(format!("{}<br>Support magic is not enabled.", def.name))
@@ -1468,7 +1494,7 @@ fn cast_support_buff(
         };
         if clan_id == 0 || row.owner_clan_id != clan_id {
             Err("not_authorized")
-        } else if row.service_due_at > 0 && now_sec >= row.service_due_at {
+        } else if !service_is_active(row.service_due_at, now_sec) {
             Err("service_not_due")
         } else if row.support_level <= 0 {
             Err("invalid_function")
@@ -1836,7 +1862,7 @@ pub(super) fn tick_clan_halls(
                 }
                 if let Err(err) = st.upsert_clan_hall(&row) {
                     eprintln!("clan_hall rent failure tick error (hall {}): {err}", row.hall_id);
-                } else if repossessing {
+                } else if repossessing || !service_is_active(row.service_due_at, now_sec) {
                     regen_refresh_clans.push(prev_owner);
                     cache_updates.push((row, prev_owner));
                 }
@@ -2331,7 +2357,8 @@ mod tests {
                     clan_id,
                     def_a.spawn.0,
                     def_a.spawn.1,
-                    def_a.spawn.2
+                    def_a.spawn.2,
+                    1_700_000_000
                 ),
                 (1.0 + hp_lvl as f64 / 100.0, 1.0 + mp_lvl as f64 / 100.0)
             );
@@ -2342,11 +2369,31 @@ mod tests {
                     clan_id,
                     def_a.spawn.0 + 50_000,
                     def_a.spawn.1 + 50_000,
-                    def_a.spawn.2
+                    def_a.spawn.2,
+                    1_700_000_000
                 ),
                 (1.0, 1.0)
             );
-            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id), exp_lvl);
+            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id, 1_700_000_000), exp_lvl);
+
+            // Overdue service_due_at disables regen multipliers and EXP restore immediately.
+            row.service_due_at = 1_699_999_999;
+            st.upsert_clan_hall(&row).unwrap();
+            assert_eq!(
+                clan_hall_regen_multipliers_for_actor(
+                    &runtime.world_data,
+                    &st,
+                    clan_id,
+                    def_a.spawn.0,
+                    def_a.spawn.1,
+                    def_a.spawn.2,
+                    1_700_000_000
+                ),
+                (1.0, 1.0)
+            );
+            assert_eq!(clan_hall_exp_restore_pct(&st, clan_id, 1_700_000_000), 0);
+            row.service_due_at = 0;
+            st.upsert_clan_hall(&row).unwrap();
         }
 
         // Manager NPC HTML displays HP mult, MP mult, and EXP restore %.

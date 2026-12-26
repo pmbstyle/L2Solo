@@ -2807,7 +2807,40 @@ fn check_new_3_3_alliance_oust_24h(db_path: &Path) -> Result<String, (String, Op
     ))
 }
 
-fn check_new_3_4_clan_hall_billing_and_regen() -> Result<String, (String, Option<String>)> {
+fn trash_adena_to_target(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    target_adena: i64,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    let cur = read_char_adena_ro(db_path, char_name).map_err(fail_msg)?;
+    if cur <= target_adena {
+        return Ok(cur);
+    }
+    let inv = request_items_list(c, timeout).map_err(fail_msg)?;
+    let adena_item = inv
+        .items
+        .iter()
+        .find(|i| i.item_id == 57)
+        .ok_or_else(|| fail_msg(format!("{char_name} inventory missing Adena stack")))?;
+    let trash_amt = i32::try_from(cur - target_adena).map_err(|_| fail_msg("trash amount overflow"))?;
+    send_trash_item_raw(c, adena_item.object_id, trash_amt).map_err(fail_msg)?;
+    c.pump(Duration::from_millis(300));
+    let after = read_char_adena_ro(db_path, char_name).map_err(fail_msg)?;
+    if after != target_adena {
+        return Err(fail_ev(
+            format!("trash_adena_to_target failed for {char_name}"),
+            format!("before={cur} target={target_adena} after={after}"),
+        ));
+    }
+    Ok(after)
+}
+
+fn check_new_3_4_clan_hall_billing_and_regen(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    // 1. Canonical C4 function fee, regen multiplier, and EXP restore table sanity.
     let mut gaps = Vec::new();
     for (kind, level, expected_fee, expected_mul, expected_exp) in [
         ("hp", 20, Some(700), 1.2, 0),
@@ -2833,13 +2866,682 @@ fn check_new_3_4_clan_hall_billing_and_regen() -> Result<String, (String, Option
             gaps.join("; "),
         ));
     }
-    Ok("clan hall HP(1.2x..4.0x), MP(1.3x..1.4x), EXP(50%), and support(1.0x) regen multipliers verified".to_string())
+
+    // 2. Unseeded live TCP E2E on isolated server (zero SQL writes!).
+    let _slot = config.acquire_server_slot();
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_d7_ini(0, 1_500_000)),
+        temp_prefix: "l2-oracle-d7-ch-bill-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let open_deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < open_deadline {
+            if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+                .map_err(fail_msg)?
+                .is_some_and(|r| r.state == 1)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+
+        let game_port = harness.game_port();
+        let (mut ch_a, _) = login_or_create_char(game_port, "chb_lead_a", "ChBillLeadA", 0, timeout).map_err(fail_msg)?;
+        let _clan_a = create_and_level_clan_live(&mut ch_a, &db_path, "ChBillLeadA", "ChBillClanA", 2, false, timeout)?;
+        let ch_a_oid = i32::try_from(read_char_ro(&db_path, "ChBillLeadA").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ch_a_oid overflow"))?;
+        admin_set_level(&mut ch_a, 20, timeout).map_err(fail_msg)?;
+
+        let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+        let clan_b = create_and_level_clan_live(&mut ch_b, &db_path, "ChBillLeadB", "ChBillClanB", 2, true, timeout)?;
+        let ch_b_oid = i32::try_from(read_char_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ch_b_oid overflow"))?;
+        admin_set_level(&mut ch_b, 20, timeout).map_err(fail_msg)?;
+        let cur_b = read_char_adena_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?;
+        if cur_b < 25_000_000 {
+            admin_give_adena(&mut ch_b, "ChBillLeadB", 25_000_000 - cur_b, timeout).map_err(fail_msg)?;
+        }
+
+        // Measure baseline HP/MP regen rate inside Moonstone Hall before ownership/functions.
+        let (base_hp_rate, base_mp_rate) =
+            measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
+
+        // Phase 1: win Moonstone Hall (22, Grade 2, weekly_rent=500,000) via live Auctioneer 7767.
+        talk_to_npc_at(&mut ch_b, GIRAN_AUCTIONEER_ID, GIRAN_AUCTIONEER_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut ch_b, &format!("clan-hall bid {MOONSTONE_HALL_ID} 20000000"), timeout).map_err(fail_msg)?;
+        ch_a.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+
+        // Phase 2: advance +7d+120s so auction settles atomically to ChBillClanB.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC + 120) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut settled = None;
+        let dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.owner_clan_id == clan_b
+                && r.state == 0
+            {
+                settled = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let settled = settled.ok_or_else(|| fail_msg("Moonstone Hall auction did not settle to ChBillClanB"))?;
+
+        let game_port = harness.game_port();
+        let (mut ch_a, _) = login_or_create_char(game_port, "chb_lead_a", "ChBillLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+
+        // Negative control: non-owner cannot configure hall functions.
+        talk_to_npc_at(&mut ch_a, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let seq_neg = ch_a.next_seq();
+        ch_a.bypass(&format!("clan-hall func {MOONSTONE_HALL_ID} hp 200")).map_err(fail_msg)?;
+        let nhp = ch_a
+            .wait_packet(seq_neg, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("non-owner CH func missing 0x0f", e))?;
+        let nhtml = decode_npc_html_message(&nhp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !nhtml.contains("not_authorized") && !nhtml.contains("rejected") {
+            return Err(fail_ev("non-owner CH func unexpected html", nhtml));
+        }
+        ch_a.wait_packet(nhp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("non-owner CH func missing 0x25", e))?;
+
+        // Positive: activate hp=200 (3.0x, 2500), mp=30 (1.3x, 13750), exp=40 (40%, 23334), support=5 (21000).
+        talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        for (kind, lvl) in [("hp", 200), ("mp", 30), ("exp", 40), ("support", 5)] {
+            let html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} {kind} {lvl}"), timeout).map_err(fail_msg)?;
+            if !html.contains(&format!("Function {kind} set to level {lvl}")) {
+                return Err(fail_ev(format!("CH func {kind}={lvl} failed"), html));
+            }
+        }
+        let fn_row = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.ok_or_else(|| fail_msg("hall 22 missing"))?;
+        if fn_row.service_due_at != settled.service_due_at {
+            return Err(fail_ev("CH func change altered serviceDueAt", format!("{fn_row:?}")));
+        }
+
+        // Verify live boosted HP & MP regen inside Moonstone Hall.
+        let (boost_hp_rate, boost_mp_rate) =
+            measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
+        if base_hp_rate <= 0.0 || boost_hp_rate < base_hp_rate * 2.0 {
+            return Err(fail_ev(
+                "CH HP regen 3.0x (lv200) did not boost live regen",
+                format!("base_hp={base_hp_rate:.2}/s boost_hp={boost_hp_rate:.2}/s"),
+            ));
+        }
+        if base_mp_rate <= 0.0 || boost_mp_rate < base_mp_rate * 1.1 {
+            return Err(fail_ev(
+                "CH MP regen 1.3x (lv30) did not boost live regen",
+                format!("base_mp={base_mp_rate:.2}/s boost_mp={boost_mp_rate:.2}/s"),
+            ));
+        }
+
+        // Verify live 40% EXP restore on CH restart_point(1).
+        let _ = admin_full_buff(&mut ch_a, timeout);
+        kill_player_live(&mut ch_a, &mut ch_b, ch_b_oid, OPEN_FIELD_COMBAT_SPOT, true, timeout)
+            .map_err(|e| fail_ev("killing ChBillLeadB for EXP restore check failed", e))?;
+        let (_, exp_lost, exp_after_death, pending_d) = read_death_exp_ro(&db_path, i64::from(ch_b_oid))
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("death EXP record missing"))?;
+        if exp_lost <= 0 || pending_d != 1 {
+            return Err(fail_ev("death EXP loss not recorded", format!("lost={exp_lost} pending={pending_d}")));
+        }
+        let seq_rst = ch_b.next_seq();
+        ch_b.restart_point(1).map_err(fail_msg)?;
+        ch_b.wait_packet(seq_rst, timeout, |p| {
+            decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)
+        })
+        .map_err(|e| fail_ev("CH restart_point(1) missing TeleportToLocation(0x28)", e))?;
+        ch_b.pump(Duration::from_millis(250));
+        let exp_after_rst = read_char_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?.exp;
+        let expected_restore = (exp_lost * 40) / 100;
+        let actual_restore = exp_after_rst - exp_after_death;
+        if (actual_restore - expected_restore).abs() > 1 {
+            return Err(fail_ev(
+                "CH 40% EXP restore mismatch",
+                format!("lost={exp_lost} actual={actual_restore} expected={expected_restore}"),
+            ));
+        }
+
+        // Phase 3: weekly billing deduction WITH sufficient reserve (2,500,000 - 560,584 = 1,939,416 >= 1,560,584).
+        let expected_weekly = 500_000 + 2_500 + 13_750 + 23_334 + 21_000;
+        let pre_p3 = trash_adena_to_target(&mut ch_b, &db_path, "ChBillLeadB", 2_500_000, timeout)?;
+        ch_a.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 2 + 240) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p3_row = None;
+        let dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.rent_due_at >= settled.rent_due_at + CH_WEEK_SEC
+            {
+                p3_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let p3_row = p3_row.ok_or_else(|| fail_msg("Phase 3 weekly CH billing did not advance rentDueAt"))?;
+        let post_p3 = read_char_adena_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?;
+        if post_p3 != pre_p3 - expected_weekly
+            || p3_row.cost_fail != 0
+            || p3_row.hp_level != 200
+            || p3_row.mp_level != 30
+            || p3_row.exp_level != 40
+            || p3_row.support_level != 5
+        {
+            return Err(fail_ev(
+                "Phase 3 weekly billing mismatch",
+                format!("pre={pre_p3} post={post_p3} expected_fee={expected_weekly} row={p3_row:?}"),
+            ));
+        }
+
+        // Phase 4: insufficient reserve deactivation (1,200,000 pays 560,584 -> 639,416 < 1,560,584 reserve!).
+        let game_port = harness.game_port();
+        let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+        let pre_p4 = trash_adena_to_target(&mut ch_b, &db_path, "ChBillLeadB", 1_200_000, timeout)?;
+        ch_b.logout_graceful(Duration::from_secs(2));
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 3 + 360) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p4_row = None;
+        let dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.rent_due_at >= p3_row.rent_due_at + CH_WEEK_SEC
+            {
+                p4_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let p4_row = p4_row.ok_or_else(|| fail_msg("Phase 4 reserve-deactivation billing did not advance rentDueAt"))?;
+        let post_p4 = read_char_adena_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?;
+        if post_p4 != pre_p4 - expected_weekly
+            || p4_row.owner_clan_id != clan_b
+            || p4_row.hp_level != 0
+            || p4_row.mp_level != 0
+            || p4_row.exp_level != 0
+            || p4_row.support_level != 0
+        {
+            return Err(fail_ev(
+                "insufficient-reserve billing did not deactivate all CH functions while retaining ownership",
+                format!("pre={pre_p4} post={post_p4} row={p4_row:?}"),
+            ));
+        }
+
+        // Verify live regen returned to baseline & support buff rejected after deactivation.
+        let game_port = harness.game_port();
+        let (mut ch_a, _) = login_or_create_char(game_port, "chb_lead_a", "ChBillLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+        let (deact_hp_rate, _deact_mp_rate) =
+            measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
+        if deact_hp_rate >= boost_hp_rate * 0.7 || deact_hp_rate > base_hp_rate * 1.6 {
+            return Err(fail_ev(
+                "deactivated CH kept elevated HP regen rate",
+                format!("base={base_hp_rate:.2}/s boost={boost_hp_rate:.2}/s deact={deact_hp_rate:.2}/s"),
+            ));
+        }
+        talk_to_npc_at(&mut ch_b, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let seq_bd = ch_b.next_seq();
+        ch_b.bypass(&format!("clan-hall buff {MOONSTONE_HALL_ID} 1204")).map_err(fail_msg)?;
+        let bd_hp = ch_b.wait_packet(seq_bd, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("deactivated CH buff missing 0x0f", e))?;
+        let bd_html = decode_npc_html_message(&bd_hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !bd_html.contains("invalid_function") {
+            return Err(fail_ev("deactivated CH buff unexpected HTML", bd_html));
+        }
+        ch_b.wait_packet(bd_hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("deactivated CH buff missing 0x25", e))?;
+
+        // Re-enable functions while paid window is open, then drain Adena below weekly fee -> overdue grace week!
+        for (kind, lvl) in [("hp", 200), ("mp", 30), ("exp", 40), ("support", 5)] {
+            let html = send_bypass_html(&mut ch_b, &format!("clan-hall func {MOONSTONE_HALL_ID} {kind} {lvl}"), timeout).map_err(fail_msg)?;
+            if !html.contains(&format!("Function {kind} set to level {lvl}")) {
+                return Err(fail_ev(format!("re-enable CH func {kind}={lvl} failed"), html));
+            }
+        }
+        let _ = trash_adena_to_target(&mut ch_b, &db_path, "ChBillLeadB", 100_000, timeout)?;
+        ch_a.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+
+        // Phase 5: overdue grace week (cost_fail>=1) disables EXP restore (0%), regen (1.0x), and buffs (service_not_due)!
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 4 + 480) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p5_row = None;
+        let dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.cost_fail >= 1
+            {
+                p5_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let p5_row = p5_row.ok_or_else(|| fail_msg("overdue CH rent did not increment costFail"))?;
+        if p5_row.owner_clan_id != clan_b {
+            return Err(fail_ev("CH repossessed prematurely on first missed rent", format!("{p5_row:?}")));
+        }
+        let game_port = harness.game_port();
+        let (mut ch_a, _) = login_or_create_char(game_port, "chb_lead_a", "ChBillLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut ch_b, _) = login_or_create_char(game_port, "chb_lead_b", "ChBillLeadB", 10, timeout).map_err(fail_msg)?;
+        let (overdue_hp_rate, _overdue_mp_rate) =
+            measure_regen_in_hall(&mut ch_b, &mut ch_a, ch_b_oid, ch_a_oid, timeout)?;
+        if overdue_hp_rate >= boost_hp_rate * 0.7 || overdue_hp_rate > base_hp_rate * 1.6 {
+            return Err(fail_ev(
+                "overdue CH kept elevated HP regen during unpaid grace week",
+                format!("base={base_hp_rate:.2}/s boost={boost_hp_rate:.2}/s overdue={overdue_hp_rate:.2}/s"),
+            ));
+        }
+        let _ = admin_full_buff(&mut ch_a, timeout);
+        kill_player_live(&mut ch_a, &mut ch_b, ch_b_oid, OPEN_FIELD_COMBAT_SPOT, true, timeout)
+            .map_err(|e| fail_ev("killing ChBillLeadB for overdue EXP restore check failed", e))?;
+        let (_, od_exp_lost, od_exp_after_death, _) = read_death_exp_ro(&db_path, i64::from(ch_b_oid))
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("overdue death EXP record missing"))?;
+        let seq_orst = ch_b.next_seq();
+        ch_b.restart_point(1).map_err(fail_msg)?;
+        ch_b.wait_packet(seq_orst, timeout, |p| {
+            decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_b_oid)
+        })
+        .map_err(|e| fail_ev("overdue CH restart_point(1) missing 0x28", e))?;
+        ch_b.pump(Duration::from_millis(250));
+        let od_exp_after_rst = read_char_ro(&db_path, "ChBillLeadB").map_err(fail_msg)?.exp;
+        if od_exp_after_rst != od_exp_after_death || od_exp_lost <= 0 {
+            return Err(fail_ev(
+                "overdue CH unexpectedly restored EXP on restart_point(1)",
+                format!("lost={od_exp_lost} death={od_exp_after_death} after_rst={od_exp_after_rst}"),
+            ));
+        }
+        ch_a.logout_graceful(Duration::from_secs(2));
+        ch_b.logout_graceful(Duration::from_secs(2));
+
+        // Phase 6: advance past grace week (+5w+600s) -> hall repossessed and all functions cleared!
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC * 5 + 600) * 1000, 1_500_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let mut p6_row = None;
+        let dl = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < dl {
+            if let Some(r) = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?
+                && r.owner_clan_id == 0
+                && r.state == 1
+            {
+                p6_row = Some(r);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let p6_row = p6_row.ok_or_else(|| fail_msg("unpaid CH was not repossessed after grace week"))?;
+        if p6_row.hp_level != 0 || p6_row.mp_level != 0 || p6_row.exp_level != 0 || p6_row.support_level != 0 {
+            return Err(fail_ev("repossessed CH kept non-zero function levels", format!("{p6_row:?}")));
+        }
+
+        Ok(format!(
+            "CH billing & regen E2E verified: table(1.2x..4.0x/1.3x..1.4x/50%), live HP {base_hp_rate:.2}->{boost_hp_rate:.2}->deact {deact_hp_rate:.2}->overdue {overdue_hp_rate:.2}/s MP {base_mp_rate:.2}->{boost_mp_rate:.2}/s, EXP restore +{actual_restore} (40%) / overdue +0, billing -{expected_weekly}, reserve deact, grace-week disable, repossessed"
+        ))
+    })();
+
+    if res.is_err() {
+        harness.shutdown();
+        return res;
+    }
+    let exit = harness.stop_strict("d7.clan_hall_function_billing_and_regen_mul").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d7.clan_hall_function_billing_and_regen_mul server did not exit cleanly"));
+    }
+    res
+}
+
+const ADEN_HERALD_ID: i32 = 12_259;
+const ADEN_HERALD_SPOT: (i32, i32, i32) = (147_551, 19_577, -1_991);
+const ADEN_OUTER_DOOR_ID: i32 = 24_180_001;
+const ADEN_OUTER_DOOR_SPOT: (i32, i32, i32) = (147_370, 8_484, -483);
+const ADEN_ARTIFACT_ID: i32 = 12_291;
+const ADEN_ARTIFACT_SPOT: (i32, i32, i32) = (147_463, 1_529, -373);
+const ADEN_CHAMBERLAIN_ID: i32 = 12_255;
+const ADEN_CHAMBERLAIN_SPOT: (i32, i32, i32) = (147_412, 3_355, -40);
+const GIRAN_GROCERY_HELVETIA_ID: i32 = 7_081;
+const GIRAN_GROCERY_SPOT: (i32, i32, i32) = (80_518, 147_922, -3_506);
+const GEMSTONE_C_ITEM_ID: i32 = 2_131;
+const SIEGE_HQ_NPC_ID: i32 = 12_024;
+const GLUDIO_HQ_FIELD_SPOT: (i32, i32, i32) = (-21_500, 115_500, -2_800);
+
+fn make_dual_siege_ini(
+    start_epoch_ms: i64,
+    sp_rate: i64,
+    door_hp_scale: f64,
+    seal_cast_ms: u64,
+) -> String {
+    let iso = format_iso_utc(start_epoch_ms);
+    format!(
+        "{}\n[General]\nspRate = {sp_rate}\nepochOffsetMs = 0\n\
+         [Sieges]\nenabled = true\nbotSieges = false\n\
+         gludioFirstStartAt = {iso}\nadenFirstStartAt = {iso}\n\
+         registrationLeadMinutes = 0\ndurationMinutes = 30\n\
+         doorHpScale = {door_hp_scale}\nsealCastMs = {seal_cast_ms}\n",
+        oracle_base_ini_content(),
+    )
+}
+
+fn read_castle_function_row_ro(
+    db_path: &Path,
+    castle_id: i64,
+    func_type: i32,
+) -> Result<Option<(i32, i64, i64)>, String> {
+    let conn = open_db_readonly(db_path)?;
+    match conn.query_row(
+        "SELECT level, lease, rate FROM castle_functions WHERE castleId=?1 AND type=?2",
+        rusqlite::params![castle_id, func_type],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    ) {
+        Ok(row) => Ok(Some(row)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(e) => Err(format!("read castle_functions ro: {e}")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_lv4_castle_attacker_live(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    clan_name: &str,
+    castle_id: i64,
+    herald_id: i32,
+    herald_spot: (i32, i32, i32),
+    keltir_spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(i64, i32), (String, Option<String>)> {
+    admin_give_adena(c, char_name, 10_000_000, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_teleport_and_appear(
+        c,
+        keltir_spot.0,
+        keltir_spot.1,
+        keltir_spot.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let empty = HashSet::new();
+    let keltir = wait_for_mob(c, YOUNG_KELTIR_ID, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev("wait for Young Keltir for clan SP", e))?;
+    select_target(c, keltir.object_id, keltir.x, keltir.y, keltir.z, timeout).map_err(fail_msg)?;
+    let seq_kill = c.next_seq();
+    let mut last_send = Instant::now() - Duration::from_secs(2);
+    let kill_deadline = Instant::now() + Duration::from_secs(18);
+    let mut killed = false;
+    while Instant::now() < kill_deadline {
+        if last_send.elapsed() >= Duration::from_millis(1100) {
+            c.attack(keltir.object_id, keltir.x, keltir.y, keltir.z, false).map_err(fail_msg)?;
+            last_send = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(180));
+        if c.packets_from(seq_kill).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == keltir.object_id
+        }) {
+            killed = true;
+            break;
+        }
+    }
+    if !killed {
+        return Err(fail_ev("failed to kill Young Keltir for clan SP", format!("char={char_name}")));
+    }
+    c.pump(Duration::from_millis(200));
+    admin_set_level(c, 76, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-s", 6372, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 6372)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(150));
+    }
+    let _ = admin_full_buff(c, timeout);
+    admin_shop_buy(c, "clan-proofs", 1419, 1, timeout).map_err(fail_msg)?;
+    admin_shop_buy(c, "clan-proofs", 3874, 1, timeout).map_err(fail_msg)?;
+    talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let _ = send_bypass_html(c, &format!("clan create {clan_name}"), timeout).map_err(fail_msg)?;
+    for step in 1..=4 {
+        let html = send_bypass_html(c, "clan level-up", timeout).map_err(fail_msg)?;
+        let row = read_clan_ro(db_path, clan_name).map_err(fail_msg)?;
+        if row.as_ref().map(|r| r.level) != Some(step) {
+            return Err(fail_ev(format!("{clan_name} level-up to Lv{step} failed"), format!("{row:?} html={html}")));
+        }
+    }
+    let clan_id = read_clan_ro(db_path, clan_name)
+        .map_err(fail_msg)?
+        .ok_or_else(|| fail_msg(format!("{clan_name} missing")))?
+        .id;
+    talk_to_npc_at(c, herald_id, herald_spot, timeout).map_err(fail_msg)?;
+    let reg_html = send_bypass_html(c, "castle-siege attack", timeout).map_err(fail_msg)?;
+    if !read_castle_has_reg_ro(db_path, castle_id, clan_id).map_err(fail_msg)? {
+        return Err(fail_ev(
+            format!("castle {castle_id} siege registration failed"),
+            format!("clan_id={clan_id} html={reg_html}"),
+        ));
+    }
+    let char_id = i32::try_from(read_char_ro(db_path, char_name).map_err(fail_msg)?.id)
+        .map_err(|_| fail_msg("char_id overflow"))?;
+    Ok((clan_id, char_id))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn capture_registered_castle_live(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    castle_id: i64,
+    clan_id: i64,
+    char_id: i32,
+    outer_door_id: i32,
+    outer_door_spot: (i32, i32, i32),
+    artifact_id: i32,
+    artifact_spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(), (String, Option<String>)> {
+    let seq_tp_gate = admin_teleport_and_appear(
+        c,
+        outer_door_spot.0,
+        outer_door_spot.1,
+        outer_door_spot.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let mut door_oid = 0i32;
+    let mut door_attackable = false;
+    let start_deadline = Instant::now() + Duration::from_secs(105);
+    while Instant::now() < start_deadline {
+        let _ = c.poll_packet(Duration::from_millis(250));
+        for pkt in c.packets_from(seq_tp_gate) {
+            if pkt.opcode == Some(0x4c)
+                && let Ok(di) = decode_door_info(&pkt.body)
+                && di.door_id == outer_door_id
+            {
+                door_oid = di.object_id;
+            } else if pkt.opcode == Some(0x4d)
+                && let Ok(ds) = decode_door_status_update(&pkt.body)
+                && ds.door_id == outer_door_id
+            {
+                door_oid = ds.object_id;
+                if ds.attackable {
+                    door_attackable = true;
+                }
+            }
+        }
+        if door_oid > 0 && door_attackable {
+            break;
+        }
+    }
+    if door_oid == 0 || !door_attackable {
+        return Err(fail_ev(
+            format!("castle {castle_id} outer gate {outer_door_id} did not become attackable"),
+            format!("door_oid={door_oid} attackable={door_attackable}"),
+        ));
+    }
+    let seq_break = c.next_seq();
+    let mut gate_broken = false;
+    let mut last_atk = Instant::now() - Duration::from_secs(2);
+    let break_deadline = Instant::now() + Duration::from_secs(45);
+    while Instant::now() < break_deadline {
+        if last_atk.elapsed() >= Duration::from_millis(900) {
+            c.attack(door_oid, outer_door_spot.0, outer_door_spot.1, outer_door_spot.2, false)
+                .map_err(fail_msg)?;
+            last_atk = Instant::now();
+        }
+        let _ = c.poll_packet(Duration::from_millis(200));
+        if c.packets_from(seq_break).any(|p| {
+            p.opcode == Some(0x4d)
+                && decode_door_status_update(&p.body)
+                    .is_ok_and(|ds| ds.object_id == door_oid && ds.hp == 0 && ds.is_open)
+        }) {
+            gate_broken = true;
+            break;
+        }
+    }
+    if !gate_broken {
+        return Err(fail_msg(format!("failed to break castle {castle_id} outer gate {outer_door_id}")));
+    }
+    admin_teleport_and_appear(c, artifact_spot.0, artifact_spot.1, artifact_spot.2, timeout).map_err(fail_msg)?;
+    let empty = HashSet::new();
+    let art = wait_for_mob(c, artifact_id, false, &empty, 2500.0, timeout)
+        .map_err(|e| fail_ev(format!("wait for castle {castle_id} artifact {artifact_id}"), e))?;
+    select_target(c, art.object_id, art.x, art.y, art.z, timeout).map_err(fail_msg)?;
+    let seq_seal = c.next_seq();
+    c.skill_use(SEAL, false, false).map_err(fail_msg)?;
+    c.wait_packet(seq_seal, Duration::from_secs(5), |p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
+    })
+    .map_err(|e| fail_ev(format!("castle {castle_id} Seal of Ruler (246) missing 0x48"), e))?;
+    c.pump(Duration::from_millis(3_500));
+    let owner_after = read_castle_owner_ro(db_path, castle_id).map_err(fail_msg)?;
+    if owner_after != clan_id {
+        return Err(fail_ev(
+            format!("castle {castle_id} ownership did not transfer"),
+            format!("expected={clan_id} got={owner_after}"),
+        ));
+    }
+    Ok(())
+}
+
+fn find_spawned_hq_oid_local(
+    c: &C4WireClient,
+    since_seq: u64,
+    exclude_oid: Option<i32>,
+) -> Option<(i32, bool)> {
+    c.packets_from(since_seq).find_map(|p| {
+        if p.opcode != Some(0x16) {
+            return None;
+        }
+        let info = decode_npc_info_header(&p.body).ok()?;
+        (info.template_id == SIEGE_HQ_NPC_ID && Some(info.object_id) != exclude_oid)
+            .then_some((info.object_id, info.attackable != 0))
+    })
+}
+
+fn wait_for_npc_info_oid_local(
+    c: &mut C4WireClient,
+    since_seq: u64,
+    target_oid: i32,
+    timeout: Duration,
+) -> Result<(i32, i32, i32, bool), (String, Option<String>)> {
+    let dl = Instant::now() + timeout;
+    while Instant::now() < dl {
+        if let Some(info) = c.packets_from(since_seq).find_map(|p| {
+            (p.opcode == Some(0x16))
+                .then(|| decode_npc_info_header(&p.body).ok())
+                .flatten()
+                .filter(|n| n.object_id == target_oid)
+        }) {
+            return Ok((info.x, info.y, info.z, info.attackable != 0));
+        }
+        let _ = c.poll_packet(Duration::from_millis(120));
+    }
+    Err(fail_msg(format!("timed out waiting for NpcInfo(0x16) oid={target_oid}")))
+}
+
+fn extract_status_hp_local(c: &C4WireClient, since_seq: u64, oid: i32) -> (Option<u32>, Option<u32>) {
+    let mut max_hp = None;
+    let mut min_hp = None;
+    for p in c.packets_from(since_seq) {
+        if p.opcode == Some(0x0e)
+            && let Ok(su) = decode_status_update(&p.body)
+            && su.object_id == oid
+        {
+            for &(attr, val) in &su.attrs {
+                if attr == 10 {
+                    max_hp = Some(val);
+                } else if attr == 9 {
+                    min_hp = Some(min_hp.map_or(val, |cur: u32| cur.min(val)));
+                }
+            }
+        }
+    }
+    (max_hp, min_hp)
+}
+
+fn has_msg_text_local(c: &C4WireClient, since_seq: u64, needle: &str) -> bool {
+    c.packets_from(since_seq).any(|p| {
+        (p.opcode == Some(0x64)
+            && decode_system_message(&p.body).is_ok_and(|sm| {
+                sm.params.iter().any(|pr| matches!(pr, SysMsgParam::Text(t) if t.contains(needle)))
+            }))
+            || (p.opcode == Some(0x4a)
+                && decode_speak(&p.body).is_ok_and(|sp| sp.text.contains(needle)))
+    })
+}
+
+fn open_npc_buy_list_local(
+    c: &mut C4WireClient,
+    npc_id: i32,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<(i32, Vec<(i32, i64)>), (String, Option<String>)> {
+    let (_, talk_html) = talk_to_npc_at(c, npc_id, spot, timeout)
+        .map_err(|e| fail_ev(format!("talk to merchant {npc_id} failed"), e))?;
+    let buy_link = talk_html
+        .split("bypass -h ")
+        .skip(1)
+        .filter_map(|s| s.split('"').next())
+        .find(|cmd| cmd.starts_with("buy-shop "))
+        .ok_or_else(|| fail_ev(format!("{npc_id} missing buy-shop link"), talk_html.clone()))?
+        .to_string();
+    let seq_pl = c.next_seq();
+    c.bypass(&buy_link).map_err(fail_msg)?;
+    let pl_pkt = c
+        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+        .map_err(|e| fail_ev(format!("{npc_id} missing PurchaseList 0x11"), e))?;
+    let pl = decode_purchase_list(&pl_pkt.body)
+        .map_err(|e| fail_ev(format!("decode {npc_id} PurchaseList"), e.to_string()))?;
+    Ok((pl.list_id, pl.entries))
 }
 
 fn check_new_3_5_castle_sales_tax_and_tribute(
-    c1: &mut C4WireClient,
-    db_path: &Path,
-    timeout: Duration,
+    config: &OracleConfig,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
     // 1. All 7 C4 castles' sysget complement + parent tribute schedule (matches shop-tax.json).
@@ -2865,9 +3567,7 @@ fn check_new_3_5_castle_sales_tax_and_tribute(
                 if r.gross == exp_gross
                     && r.parent_tribute == exp_trib
                     && r.child_temporary_income == exp_child => {}
-            other => gaps.push(format!(
-                "castle_{cid}_owned_report_mismatch(got={other:?},expected=({exp_gross},{exp_trib},{exp_child}))"
-            )),
+            other => gaps.push(format!("castle_{cid}_owned_report_mismatch({other:?})")),
         }
         match compute_castle_tax_report(cid, n_tax, false) {
             Some(r)
@@ -2875,56 +3575,31 @@ fn check_new_3_5_castle_sales_tax_and_tribute(
                     && r.parent_tribute == 0
                     && r.child_temporary_income == exp_gross
                     && !r.reported_to_parent => {}
-            other => gaps.push(format!(
-                "castle_{cid}_unowned_aden_report_mismatch(got={other:?},expected_gross={exp_gross})"
-            )),
+            other => gaps.push(format!("castle_{cid}_unowned_aden_report_mismatch({other:?})")),
         }
-        // Check shop tax distribution for both owned Aden and unowned Aden.
-        let seller = CastleFinance {
-            castle_id: cid,
-            owner_clan_id: Some(10),
-            tax_pct: 15,
-            treasury: 0,
-        };
-        let aden_owned = CastleFinance {
-            castle_id: 5,
-            owner_clan_id: Some(20),
-            tax_pct: 5,
-            treasury: 0,
-        };
-        let aden_unowned = CastleFinance {
-            castle_id: 5,
-            owner_clan_id: None,
-            tax_pct: 5,
-            treasury: 0,
-        };
-        let d_unowned = distribute_tax(seller, Some(aden_unowned), 15, 100);
-        if d_unowned.is_none_or(|d| d.tribute != 0 || d.seller_credit != 100) {
-            gaps.push(format!("castle_{cid}_distribute_tax_unowned_aden_mismatch({d_unowned:?})"));
+        let seller = CastleFinance { castle_id: cid, owner_clan_id: Some(10), tax_pct: 15, treasury: 0 };
+        let aden_owned = CastleFinance { castle_id: 5, owner_clan_id: Some(20), tax_pct: 5, treasury: 0 };
+        let aden_unowned = CastleFinance { castle_id: 5, owner_clan_id: None, tax_pct: 5, treasury: 0 };
+        if distribute_tax(seller, Some(aden_unowned), 15, 100).is_none_or(|d| d.tribute != 0 || d.seller_credit != 100) {
+            gaps.push(format!("castle_{cid}_distribute_tax_unowned_aden_mismatch"));
         }
-        let d_owned = distribute_tax(seller, Some(aden_owned), 15, 100);
         let exp_shop_trib = if cid == 5 { 0 } else { 5 };
-        if d_owned.is_none_or(|d| d.tribute != exp_shop_trib || d.seller_credit != 100 - exp_shop_trib) {
-            gaps.push(format!("castle_{cid}_distribute_tax_owned_aden_mismatch({d_owned:?})"));
+        if distribute_tax(seller, Some(aden_owned), 15, 100)
+            .is_none_or(|d| d.tribute != exp_shop_trib || d.seller_credit != 100 - exp_shop_trib)
+        {
+            gaps.push(format!("castle_{cid}_distribute_tax_owned_aden_mismatch"));
         }
     }
-    if compute_castle_tax_report(8, 1000, true).is_some() {
-        gaps.push("non_c4_castle_8_should_not_have_tax_schedule".to_string());
-    }
-    // Truncation and clamp edge cases: n_tax=1001, 0, and negative.
-    if compute_castle_tax_report(3, 1001, true)
-        .is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (250, 125, 125))
-        || compute_castle_tax_report(1, 1001, true)
-            .is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (600, 150, 450))
-        || compute_castle_tax_report(6, 1001, true)
-            .is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (1001, 250, 751))
+    if compute_castle_tax_report(8, 1000, true).is_some()
+        || compute_castle_tax_report(3, 1001, true).is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (250, 125, 125))
+        || compute_castle_tax_report(1, 1001, true).is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (600, 150, 450))
+        || compute_castle_tax_report(6, 1001, true).is_none_or(|r| (r.gross, r.parent_tribute, r.child_temporary_income) != (1001, 250, 751))
         || compute_castle_tax_report(3, 0, true).is_none_or(|r| r.gross != 0 || r.parent_tribute != 0)
         || compute_castle_tax_report(3, -100, true).is_none_or(|r| r.gross != 0 || r.parent_tribute != 0)
     {
-        gaps.push("castle_tax_report_truncation_or_negative_clamp_mismatch".to_string());
+        gaps.push("castle_tax_report_bounds_mismatch".to_string());
     }
-    // 2. All 7 C4 castle territories (Rune Castle is C5, so RUNE_TOWN_SPOT maps to None in C4).
-    let expected_regions: &[(i32, i32, Option<i32>, &str)] = &[
+    for &(x, y, exp, label) in &[
         (-18_408, 113_250, Some(1), "Gludio"),
         (17_433, 147_442, Some(2), "Dion"),
         (83_400, 147_943, Some(3), "Giran"),
@@ -2933,78 +3608,236 @@ fn check_new_3_5_castle_sales_tax_and_tribute(
         (110_788, 220_506, Some(6), "Innadril"),
         (147_699, -56_530, Some(7), "Goddard"),
         (RUNE_TOWN_SPOT.0, RUNE_TOWN_SPOT.1, None, "Rune(C5)"),
-    ];
-    for &(x, y, exp, label) in expected_regions {
-        let actual = territory_castle_id(x, y);
-        if actual != exp {
-            gaps.push(format!("territory_{label}_({x},{y})={actual:?}_expected_{exp:?}"));
+    ] {
+        if territory_castle_id(x, y) != exp {
+            gaps.push(format!("territory_{label}_mismatch"));
         }
-    }
-    // 3. Live unowned-castle NPC shop purchase in Giran (7082): 0 tax charged, treasuries remain 0.
-    admin_give_adena(c1, CHAR_1, 100_000, timeout).map_err(fail_msg)?;
-    let (_, talk_html) = talk_to_npc_at(c1, GIRAN_MERCHANT_ID, GIRAN_MERCHANT_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to Giran merchant 7082 failed", e))?;
-    let buy_link = talk_html
-        .split("bypass -h ")
-        .skip(1)
-        .filter_map(|s| s.split('"').next())
-        .find(|cmd| cmd.starts_with("buy-shop "))
-        .ok_or_else(|| fail_ev("7082 missing buy-shop link", talk_html.clone()))?
-        .to_string();
-    let seq_pl = c1.next_seq();
-    c1.bypass(&buy_link).map_err(fail_msg)?;
-    let pl_pkt = c1
-        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
-        .map_err(|e| fail_ev("7082 did not send PurchaseList 0x11", e))?;
-    let pl = decode_purchase_list(&pl_pkt.body)
-        .map_err(|e| fail_ev("decode 7082 PurchaseList", e.to_string()))?;
-    if let Some(&(item_id, price)) = pl.entries.iter().filter(|&&(_, p)| p > 0).min_by_key(|&&(_, p)| p) {
-        let adena_before = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
-        let seq_buy = c1.next_seq();
-        send_purchase_raw(c1, pl.list_id, item_id, 1).map_err(fail_msg)?;
-        c1.wait_packet(seq_buy, timeout, |p| p.opcode == Some(0x1b))
-            .map_err(|e| fail_ev("7082 purchase did not send ItemList 0x1b", e))?;
-        let adena_after = read_char_adena_ro(db_path, CHAR_1).map_err(fail_msg)?;
-        if adena_before - adena_after != price {
-            gaps.push(format!(
-                "unowned_giran_shop_charged_{}_expected_{price}",
-                adena_before - adena_after
-            ));
-        }
-    } else {
-        gaps.push("7082_purchase_list_empty_or_nonpositive".to_string());
-    }
-    let treasuries = read_castle_treasuries_ro(db_path).map_err(fail_msg)?;
-    if treasuries.len() > 7 || treasuries.iter().any(|&(cid, t)| !(1..=7).contains(&cid) || t != 0) {
-        gaps.push(format!("unowned_castle_treasuries_invalid_or_nonzero({treasuries:?})"));
     }
     if !gaps.is_empty() {
-        return Err(fail_ev(
-            "castle sales tax / sysget / Aden tribute parity gap",
-            gaps.join("; "),
-        ));
+        return Err(fail_ev("castle tax schedule/region parity gap", gaps.join("; ")));
     }
-    Ok("all 7 C4 castle tax/sysget/tribute schedules, regions, and live unowned Giran purchase verified".to_string())
+
+    // 2. Unseeded live TCP E2E: unowned Giran 0-tax control -> Gludio capture + Chamberlain tax 10%
+    //    + taxed purchase (Aden unowned) -> Aden capture + Aden tax 10% -> live Gludio->Aden tribute split!
+    let _slot = config.acquire_server_slot();
+    let now_ms = now_epoch_ms();
+    let ini = make_dual_siege_ini(now_ms + 90_000, 1_500_000, 0.002, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-tax-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut lead_a, _) = login_or_create_char(game_port, "tax_lead_a", "TaxLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut lead_b, _) = login_or_create_char(game_port, "tax_lead_b", "TaxLeadB", 0, timeout).map_err(fail_msg)?;
+        admin_give_adena(&mut lead_a, "TaxLeadA", 500_000, timeout).map_err(fail_msg)?;
+
+        // Negative control A: unowned Giran (7082) charges exact base price (0 tax), all treasuries 0.
+        let (g_list, g_entries) = open_npc_buy_list_local(&mut lead_a, GIRAN_MERCHANT_ID, GIRAN_MERCHANT_SPOT, timeout)?;
+        let (g_item, g_price) = g_entries
+            .iter()
+            .copied()
+            .filter(|&(_, p)| p > 0)
+            .min_by_key(|&(_, p)| p)
+            .ok_or_else(|| fail_msg("7082 purchase list empty"))?;
+        let g_before = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        let seq_gb = lead_a.next_seq();
+        send_purchase_raw(&mut lead_a, g_list, g_item, 1).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_gb, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("7082 buy missing 0x1b", e))?;
+        let g_after = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        if g_before - g_after != g_price {
+            return Err(fail_ev("unowned Giran shop taxed buyer", format!("delta={} price={g_price}", g_before - g_after)));
+        }
+        let treas_zero = read_castle_treasuries_ro(&db_path).map_err(fail_msg)?;
+        if treas_zero.iter().any(|&(_, t)| t != 0) {
+            return Err(fail_ev("unowned castle treasuries nonzero", format!("{treas_zero:?}")));
+        }
+
+        // Snapshot Simplon (7253) untaxed base price BEFORE Gludio capture.
+        let (_, base_entries) = open_npc_buy_list_local(&mut lead_a, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)?;
+        let (shop_item_id, shop_base_price) = base_entries
+            .iter()
+            .copied()
+            .filter(|&(_, p)| (500..=100_000).contains(&p))
+            .min_by_key(|&(_, p)| p)
+            .ok_or_else(|| fail_ev("Simplon 7253 lacks item in 500..=100000", format!("{base_entries:?}")))?;
+
+        // Register BOTH TaxClanA (Gludio=1) and TaxClanB (Aden=5) BEFORE the simultaneous siege start!
+        let (gludio_clan, lead_a_id) = prepare_lv4_castle_attacker_live(
+            &mut lead_a, &db_path, "TaxLeadA", "TaxClanA", 1, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, YOUNG_KELTIR_SPOT, timeout,
+        )?;
+        let (aden_clan, lead_b_id) = prepare_lv4_castle_attacker_live(
+            &mut lead_b, &db_path, "TaxLeadB", "TaxClanB", 5, ADEN_HERALD_ID, ADEN_HERALD_SPOT, D7_YOUNG_KELTIR_SPOT, timeout,
+        )?;
+
+        // Capture Gludio (1) live (Aden still unowned).
+        capture_registered_castle_live(
+            &mut lead_a, &db_path, 1, gludio_clan, lead_a_id,
+            GLUDIO_OUTER_DOOR_ID, GLUDIO_OUTER_DOOR_SPOT, GLUDIO_ARTIFACT_ID, GLUDIO_ARTIFACT_SPOT, timeout,
+        )?;
+
+        // Non-owner Chamberlain tax negative control.
+        talk_to_npc_at(&mut lead_b, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let seq_ntax = lead_b.next_seq();
+        lead_b.bypass("castle-chamberlain tax 10").map_err(fail_msg)?;
+        let ntax_pkt = lead_b.wait_packet(seq_ntax, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("non-owner tax bypass missing 0x0f", e))?;
+        let ntax_html = decode_npc_html_message(&ntax_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !ntax_html.contains("Only the castle owner clan") {
+            return Err(fail_ev("non-owner tax bypass unexpected html", ntax_html));
+        }
+        lead_b.wait_packet(ntax_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("non-owner tax bypass missing 0x25", e))?;
+
+        // Owner sets Gludio tax to 10% (20% rejected > 15% Strife limit), checks live tax_report (Aden unowned).
+        talk_to_npc_at(&mut lead_a, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let seq_over = lead_a.next_seq();
+        lead_a.bypass("castle-chamberlain tax 20").map_err(fail_msg)?;
+        let over_pkt = lead_a.wait_packet(seq_over, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("over-limit tax 20 bypass missing 0x0f", e))?;
+        let over_html = decode_npc_html_message(&over_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !over_html.contains("outside the allowed Seven Signs limit") {
+            return Err(fail_ev("over-limit tax 20 unexpected html", over_html));
+        }
+        lead_a.wait_packet(over_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("over-limit tax 20 missing 0x25", e))?;
+
+        let tax_ok_html = send_bypass_html(&mut lead_a, "castle-chamberlain tax 10", timeout).map_err(fail_msg)?;
+        if !tax_ok_html.contains("Castle tax rate updated to 10%.") {
+            return Err(fail_ev("Gludio tax 10% failed", tax_ok_html));
+        }
+        let rep_unowned = send_bypass_html(&mut lead_a, "castle-chamberlain tax_report 1000", timeout).map_err(fail_msg)?;
+        if !rep_unowned.contains("sysget=40%, tribute=0%")
+            || !rep_unowned.contains("gross=600, parent_tribute=0, castle_share=600")
+        {
+            return Err(fail_ev("Gludio tax_report (Aden unowned) mismatch", rep_unowned));
+        }
+
+        // Positive A: live taxed purchase in Gludio while Aden is unowned (100% tax -> Gludio, 0 -> Aden).
+        let (gl_list_1, gl_entries_1) = open_npc_buy_list_local(&mut lead_a, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)?;
+        let disp_price = gl_entries_1
+            .iter()
+            .find(|&&(id, _)| id == shop_item_id)
+            .map(|&(_, p)| p)
+            .ok_or_else(|| fail_msg("Simplon item vanished after capture"))?;
+        let expected_disp = shop_base_price + (shop_base_price * 10) / 100;
+        if disp_price != expected_disp {
+            return Err(fail_ev(
+                "Gludio taxed display price mismatch",
+                format!("item={shop_item_id} base={shop_base_price} got={disp_price} expected={expected_disp}"),
+            ));
+        }
+        let qty = 1i32;
+        let expected_tax_1 = (shop_base_price * 10) / 100;
+        let expected_charge_1 = shop_base_price + expected_tax_1;
+        let adena_before_1 = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        let seq_b1 = lead_a.next_seq();
+        send_purchase_raw(&mut lead_a, gl_list_1, shop_item_id, qty).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_b1, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("Gludio taxed buy 1 missing 0x1b", e))?;
+        let adena_after_1 = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        let gludio_t1 = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let aden_t1 = read_castle_treasury_ro(&db_path, 5).map_err(fail_msg)?;
+        if adena_before_1 - adena_after_1 != expected_charge_1 || gludio_t1 != expected_tax_1 || aden_t1 != 0 {
+            return Err(fail_ev(
+                "Gludio taxed purchase (Aden unowned) mismatch",
+                format!("paid={} expected={expected_charge_1} gludio_t={gludio_t1} expected_tax={expected_tax_1} aden_t={aden_t1}", adena_before_1 - adena_after_1),
+            ));
+        }
+
+        // Capture Aden (5) live & set Aden tax to 10%.
+        capture_registered_castle_live(
+            &mut lead_b, &db_path, 5, aden_clan, lead_b_id,
+            ADEN_OUTER_DOOR_ID, ADEN_OUTER_DOOR_SPOT, ADEN_ARTIFACT_ID, ADEN_ARTIFACT_SPOT, timeout,
+        )?;
+        talk_to_npc_at(&mut lead_b, ADEN_CHAMBERLAIN_ID, ADEN_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let aden_tax_html = send_bypass_html(&mut lead_b, "castle-chamberlain tax 10", timeout).map_err(fail_msg)?;
+        if !aden_tax_html.contains("Castle tax rate updated to 10%.") {
+            return Err(fail_ev("Aden tax 10% failed", aden_tax_html));
+        }
+
+        // Verify Gludio live tax_report now shows Aden parent tribute (25% -> 150 of 600).
+        talk_to_npc_at(&mut lead_a, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let rep_owned = send_bypass_html(&mut lead_a, "castle-chamberlain tax_report 1000", timeout).map_err(fail_msg)?;
+        if !rep_owned.contains("sysget=40%, tribute=25%")
+            || !rep_owned.contains("gross=600, parent_tribute=150, castle_share=450")
+        {
+            return Err(fail_ev("Gludio tax_report (Aden owned) mismatch", rep_owned));
+        }
+
+        // Positive B: live taxed purchase in Gludio with Aden owned -> tribute split (Aden gets floor(tax*10/100))!
+        let (gl_list_2, _) = open_npc_buy_list_local(&mut lead_a, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)?;
+        let adena_before_2 = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        let seq_b2 = lead_a.next_seq();
+        send_purchase_raw(&mut lead_a, gl_list_2, shop_item_id, qty).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_b2, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("Gludio taxed buy 2 missing 0x1b", e))?;
+        let adena_after_2 = read_char_adena_ro(&db_path, "TaxLeadA").map_err(fail_msg)?;
+        let gludio_t2 = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let aden_t2 = read_castle_treasury_ro(&db_path, 5).map_err(fail_msg)?;
+        let expected_tribute = (expected_tax_1 * 10) / 100;
+        let expected_gludio_delta = expected_tax_1 - expected_tribute;
+        if expected_tribute <= 0
+            || adena_before_2 - adena_after_2 != expected_charge_1
+            || gludio_t2 - gludio_t1 != expected_gludio_delta
+            || aden_t2 - aden_t1 != expected_tribute
+        {
+            return Err(fail_ev(
+                "Gludio->Aden tribute split mismatch",
+                format!(
+                    "paid={} expected={expected_charge_1} gludio_delta={} exp_gludio={expected_gludio_delta} aden_delta={} exp_trib={expected_tribute}",
+                    adena_before_2 - adena_after_2, gludio_t2 - gludio_t1, aden_t2 - aden_t1
+                ),
+            ));
+        }
+
+        lead_a.logout_graceful(Duration::from_secs(2));
+        lead_b.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "castle sales tax E2E verified: unowned Giran 0-tax, Gludio 10% (base={shop_base_price}->disp={disp_price}, tax={expected_tax_1}), Aden tribute split (+{expected_gludio_delta} Gludio / +{expected_tribute} Aden), tax_report sysget=40%/tribute=25%"
+        ))
+    })();
+
+    if res.is_err() {
+        harness.shutdown();
+        return res;
+    }
+    let exit = harness.stop_strict("d7.castle_sales_tax_sysget_and_aden_tribute").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d7.castle_sales_tax_sysget_and_aden_tribute server did not exit cleanly"));
+    }
+    res
 }
 
 fn check_new_3_6_chamberlain_and_siege_hq(
-    c1: &mut C4WireClient,
-    data_dir: &Path,
-    db_path: &Path,
-    timeout: Duration,
+    config: &OracleConfig,
 ) -> Result<String, (String, Option<String>)> {
+    let data_dir = &config.data_dir;
     let mut gaps = Vec::new();
-    // 1. Strict C4 castle services travel pricing (fail hard if absent; exact 0 / 500 prices).
+    // 1. Strict C4 castle services travel pricing (56 routes; tier 1 == 0, tier 2 == 0 or 500).
     let svc_path = data_dir.join("World/c4_castle_services.json");
     if !svc_path.is_file() {
         return Err(fail_ev("missing required data file", svc_path.display().to_string()));
     }
-    let raw = fs::read_to_string(&svc_path).map_err(|e| fail_msg(format!("read services: {e}")))?;
-    let val: Value = serde_json::from_str(&raw).map_err(|e| fail_msg(format!("parse services: {e}")))?;
+    let val: Value = serde_json::from_str(&fs::read_to_string(&svc_path).map_err(|e| fail_msg(format!("read services: {e}")))?)
+        .map_err(|e| fail_msg(format!("parse services: {e}")))?;
     let mut routes_inspected = 0usize;
-    let castles = val
-        .get("castles")
-        .and_then(Value::as_array)
+    let castles = val.get("castles").and_then(Value::as_array)
         .ok_or_else(|| fail_ev("castle_services missing castles array", ""))?;
     if castles.len() != 7 {
         gaps.push(format!("castle_services_count={}_expected_7", castles.len()));
@@ -3015,23 +3848,21 @@ fn check_new_3_6_chamberlain_and_siege_hq(
             gaps.push(format!("castle_{cid}_missing_travel_object"));
             continue;
         };
-        {
-            for (tier, routes) in travel {
-                if let Some(arr) = routes.as_array() {
-                    for row in arr {
-                        let Some(price) = row.as_array().and_then(|cols| cols.get(5)).and_then(Value::as_i64) else {
-                            gaps.push(format!("castle_{cid}_tier_{tier}_missing_price"));
-                            continue;
-                        };
-                        routes_inspected += 1;
-                        let valid = match tier.as_str() {
-                            "1" => price == 0,
-                            "2" => price == 0 || price == 500,
-                            _ => false,
-                        };
-                        if !valid {
-                            gaps.push(format!("castle_{cid}_tier_{tier}_unexpected_price_{price}"));
-                        }
+        for (tier, routes) in travel {
+            if let Some(arr) = routes.as_array() {
+                for row in arr {
+                    let Some(price) = row.as_array().and_then(|cols| cols.get(5)).and_then(Value::as_i64) else {
+                        gaps.push(format!("castle_{cid}_tier_{tier}_missing_price"));
+                        continue;
+                    };
+                    routes_inspected += 1;
+                    let valid = match tier.as_str() {
+                        "1" => price == 0,
+                        "2" => price == 0 || price == 500,
+                        _ => false,
+                    };
+                    if !valid {
+                        gaps.push(format!("castle_{cid}_tier_{tier}_unexpected_price_{price}"));
                     }
                 }
             }
@@ -3040,46 +3871,29 @@ fn check_new_3_6_chamberlain_and_siege_hq(
     if routes_inspected != 56 {
         gaps.push(format!("routes_inspected={routes_inspected}_expected_56"));
     }
-    // 2. HQ 247 (158_000 HP from NPC 12024) and Advanced HQ 326 (2x = 316_000 HP).
-    if HEADQUARTERS != 247 || ADVANCED_HEADQUARTERS != 326 {
-        gaps.push(format!("hq_skill_ids=({HEADQUARTERS},{ADVANCED_HEADQUARTERS})_expected_(247,326)"));
-    }
-    if siege_hq_max_hp(247) != Some(158_000) || siege_hq_max_hp(326) != Some(316_000) {
-        gaps.push(format!(
-            "siege_hq_max_hp=({:?},{:?})_expected_(158000,316000)",
-            siege_hq_max_hp(247),
-            siege_hq_max_hp(326)
-        ));
-    }
-    if classify_siege_skill(326, true, true, true, 4) != (true, false, true)
+    // 2. HQ 247 (158_000 HP from NPC 12024) and Advanced HQ 326 (316_000 HP) data + pure-core sanity.
+    if HEADQUARTERS != 247
+        || ADVANCED_HEADQUARTERS != 326
+        || siege_hq_max_hp(247) != Some(158_000)
+        || siege_hq_max_hp(326) != Some(316_000)
+        || classify_siege_skill(326, true, true, true, 4) != (true, false, true)
         || classify_siege_skill(326, true, true, false, 4) != (false, false, true)
     {
-        gaps.push("classify_siege_skill_326_mismatch".to_string());
+        gaps.push("hq_247_326_constants_or_classify_mismatch".to_string());
     }
-    let npcs_path = data_dir.join("Npcs/npcs.json");
-    if !npcs_path.is_file() {
-        return Err(fail_ev("missing required npcs.json", npcs_path.display().to_string()));
-    }
-    let npcs_raw = fs::read_to_string(&npcs_path).map_err(|e| fail_msg(format!("read npcs: {e}")))?;
-    let npcs_val: Value = serde_json::from_str(&npcs_raw).map_err(|e| fail_msg(format!("parse npcs: {e}")))?;
-    let hq_npc_hp = npcs_val
-        .as_array()
+    let npcs_val: Value = serde_json::from_str(&fs::read_to_string(data_dir.join("Npcs/npcs.json")).map_err(|e| fail_msg(format!("read npcs: {e}")))?)
+        .map_err(|e| fail_msg(format!("parse npcs: {e}")))?;
+    if npcs_val.as_array()
         .and_then(|arr| arr.iter().find(|n| n.get("selfId").and_then(Value::as_i64) == Some(12_024)))
         .and_then(|n| n.get("vitals"))
         .and_then(|v| v.get("maxHp"))
-        .and_then(Value::as_i64);
-    if hq_npc_hp != Some(158_000) {
-        gaps.push(format!("npc_12024_maxHp={hq_npc_hp:?}_expected_Some(158000)"));
+        .and_then(Value::as_i64) != Some(158_000)
+    {
+        gaps.push("npc_12024_maxHp_not_158000".to_string());
     }
-    let active_skills_path = data_dir.join("Skills/Active/active.json");
-    if !active_skills_path.is_file() {
-        return Err(fail_ev("missing required active.json", active_skills_path.display().to_string()));
-    }
-    let active_raw = fs::read_to_string(&active_skills_path).map_err(|e| fail_msg(format!("read active.json: {e}")))?;
-    let active_val: Value = serde_json::from_str(&active_raw).map_err(|e| fail_msg(format!("parse active.json: {e}")))?;
-    let active_arr = active_val
-        .as_array()
-        .ok_or_else(|| fail_ev("active.json is not an array", ""))?;
+    let active_val: Value = serde_json::from_str(&fs::read_to_string(data_dir.join("Skills/Active/active.json")).map_err(|e| fail_msg(format!("read active.json: {e}")))?)
+        .map_err(|e| fail_msg(format!("parse active.json: {e}")))?;
+    let active_arr = active_val.as_array().ok_or_else(|| fail_ev("active.json is not an array", ""))?;
     for (sid, sname) in [(247_i64, "Build Headquarters"), (326_i64, "Build Advanced Headquarters")] {
         let ok = active_arr.iter().any(|s| {
             s.get("selfId").and_then(Value::as_i64) == Some(sid)
@@ -3094,48 +3908,332 @@ fn check_new_3_6_chamberlain_and_siege_hq(
             gaps.push(format!("active_json_missing_or_bad_hq_skill_{sid}"));
         }
     }
-    // 3. Live Gludio Chamberlain (12252) renders exact C4 fees and rejects non-owner func_buy.
-    let (_, ch_html) = talk_to_npc_at(c1, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to Gludio Chamberlain 12252 failed", e))?;
-    for needle in [
-        "Upgrade Teleport Lv.1 (7000 Adena/week)",
-        "Upgrade Support Lv.1 (7000 Adena/day)",
-        "Upgrade HP Recovery Lv.1 (1000 Adena/day)",
-        "Upgrade MP Recovery Lv.1 (2000 Adena/day)",
-        "Upgrade EXP Recovery Lv.1 (9000 Adena/day)",
-        "seven-signs certificate_menu",
-    ] {
-        if !ch_html.contains(needle) {
-            gaps.push(format!("chamberlain_html_missing({needle})"));
-        }
-    }
-    if ch_html.contains("100000 Adena") {
-        gaps.push("chamberlain_html_contains_stale_100000_fee".to_string());
-    }
-    // Wait for 0x0f first because send_npc_html appends a trailing 0x25 after talk_to_npc_at.
-    let seq_rej = c1.next_seq();
-    c1.bypass("castle-chamberlain func_buy 1 2").map_err(fail_msg)?;
-    let rej_pkt = c1
-        .wait_packet(seq_rej, timeout, |p| p.opcode == Some(0x0f))
-        .map_err(|e| fail_ev("non-owner chamberlain func_buy did not emit 0x0f", e))?;
-    let rej_html = decode_npc_html_message(&rej_pkt.body)
-        .map_err(|e| fail_ev("decode chamberlain func_buy refusal html", e.to_string()))?
-        .html;
-    if !rej_html.contains("Only the castle owner clan") {
-        gaps.push(format!("non_owner_chamberlain_func_buy_unexpected_html({rej_html})"));
-    }
-    c1.wait_packet(rej_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
-        .map_err(|e| fail_ev("non-owner chamberlain func_buy did not emit 0x25", e))?;
-    if count_castle_functions_ro(db_path).map_err(fail_msg)? != 0 {
-        gaps.push("non_owner_chamberlain_func_buy_wrote_castle_functions".to_string());
-    }
     if !gaps.is_empty() {
-        return Err(fail_ev(
-            "chamberlain pricing or siege HQ (247/326) parity gap",
-            gaps.join("; "),
-        ));
+        return Err(fail_ev("chamberlain pricing or siege HQ data parity gap", gaps.join("; ")));
     }
-    Ok("chamberlain C4 fees (live 12252 + 56 JSON routes) and HQ 247/326 HP (158k/316k) verified".to_string())
+
+    // 3. Unseeded live TCP E2E: non-owner rejection -> active siege HQ 247 (158k) & Advanced HQ 326 (316k)
+    //    -> capture Gludio -> owner Chamberlain C4 fees (7k/14k), Dawn cert menu, non-leader rejection, func_buy debits!
+    let _slot = config.acquire_server_slot();
+    let now_ms = now_epoch_ms();
+    let ini = make_siege_ini(0, now_ms + 75_000, 1_500_000, 0.002, 2_500);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini),
+        temp_prefix: "l2-oracle-d7-chmb-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut lead, _) = login_or_create_char(game_port, "chmb_lead", "ChmbLead1", 0, timeout).map_err(fail_msg)?;
+        let (mut atk1, _) = login_or_create_char(game_port, "chmb_atk1", "ChmbAtk1", 44, timeout).map_err(fail_msg)?;
+        let (mut atk2, _) = login_or_create_char(game_port, "chmb_atk2", "ChmbAtk2", 44, timeout).map_err(fail_msg)?;
+        let (mut atk3, _) = login_or_create_char(game_port, "chmb_atk3", "ChmbAtk3", 44, timeout).map_err(fail_msg)?;
+
+        // Non-owner Chamberlain talk renders C4 fees + Dawn cert link and rejects func_buy (0 rows).
+        let (_, non_html) = talk_to_npc_at(&mut lead, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout)
+            .map_err(|e| fail_ev("talk to Gludio Chamberlain 12252 failed", e))?;
+        for needle in [
+            "Upgrade Teleport Lv.1 (7000 Adena/week)",
+            "Upgrade Support Lv.1 (7000 Adena/day)",
+            "Upgrade HP Recovery Lv.1 (1000 Adena/day)",
+            "Upgrade MP Recovery Lv.1 (2000 Adena/day)",
+            "Upgrade EXP Recovery Lv.1 (9000 Adena/day)",
+            "seven-signs certificate_menu",
+        ] {
+            if !non_html.contains(needle) {
+                return Err(fail_ev("Chamberlain HTML missing C4 fee/link", format!("missing={needle}")));
+            }
+        }
+        if non_html.contains("100000 Adena") {
+            return Err(fail_msg("Chamberlain HTML contains stale 100000 fee"));
+        }
+        let seq_rej = lead.next_seq();
+        lead.bypass("castle-chamberlain func_buy 1 2").map_err(fail_msg)?;
+        let rej_pkt = lead.wait_packet(seq_rej, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("non-owner func_buy missing 0x0f", e))?;
+        let rej_html = decode_npc_html_message(&rej_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !rej_html.contains("Only the castle owner clan") {
+            return Err(fail_ev("non-owner func_buy unexpected html", rej_html));
+        }
+        lead.wait_packet(rej_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("non-owner func_buy missing 0x25", e))?;
+        if count_castle_functions_ro(&db_path).map_err(fail_msg)? != 0 {
+            return Err(fail_msg("non-owner func_buy persisted a castle_functions row"));
+        }
+
+        // Prepare Lv4 Noblesse attacker + 3 Lv76 neutral Titan attackers + 600 Gemstone C (2131).
+        let (clan_id, lead_id) = prepare_lv4_castle_attacker_live(
+            &mut lead, &db_path, "ChmbLead1", "ChmbClanA", 1, GLUDIO_HERALD_ID, GLUDIO_HERALD_SPOT, YOUNG_KELTIR_SPOT, timeout,
+        )?;
+        open_admin_panel(&mut lead, timeout).map_err(fail_msg)?;
+        let seq_nob = lead.next_seq();
+        lead.bypass("admin-grant-noblesse ChmbLead1").map_err(fail_msg)?;
+        lead.wait_packet(seq_nob, timeout, |p| p.opcode == Some(0x58))
+            .map_err(|e| fail_ev("admin-grant-noblesse missing 0x58", e))?;
+        let (hl_list, hl_entries) = open_npc_buy_list_local(&mut lead, GIRAN_GROCERY_HELVETIA_ID, GIRAN_GROCERY_SPOT, timeout)?;
+        if !hl_entries.iter().any(|&(id, _)| id == GEMSTONE_C_ITEM_ID) {
+            return Err(fail_msg("Helvetia 7081 missing Gemstone C 2131"));
+        }
+        let seq_gem = lead.next_seq();
+        send_purchase_raw(&mut lead, hl_list, GEMSTONE_C_ITEM_ID, 600).map_err(fail_msg)?;
+        lead.wait_packet(seq_gem, timeout, |p| p.opcode == Some(0x1b))
+            .map_err(|e| fail_ev("Helvetia Gemstone C buy missing 0x1b", e))?;
+        if read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 600 {
+            return Err(fail_msg("expected 600 Gemstone C after Helvetia buy"));
+        }
+
+        let mut atk_seqs = [0u64; 3];
+        for (idx, (atk, cname, dx)) in [
+            (&mut atk1, "ChmbAtk1", 40),
+            (&mut atk2, "ChmbAtk2", -40),
+            (&mut atk3, "ChmbAtk3", 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            admin_give_adena(atk, cname, 10_000_000, timeout).map_err(fail_msg)?;
+            admin_set_level(atk, 76, timeout).map_err(fail_msg)?;
+            for cid in [45, 46, 113] {
+                admin_change_class(atk, cid, timeout).map_err(fail_msg)?;
+            }
+            if let Ok(items) = admin_shop_buy(atk, "weapon-s", 6372, 1, timeout)
+                && let Some(wpn) = items.iter().find(|i| i.item_id == 6372)
+            {
+                atk.use_item(wpn.object_id).map_err(fail_msg)?;
+                atk.pump(Duration::from_millis(120));
+            }
+            let _ = admin_shop_buy(atk, "supply-soulshots", 1467, 2_000, timeout);
+            atk.auto_soulshot(1467, true).map_err(fail_msg)?;
+            atk.pump(Duration::from_millis(120));
+            let _ = admin_full_buff(atk, timeout);
+            atk_seqs[idx] = admin_teleport_and_appear(
+                atk, GLUDIO_HQ_FIELD_SPOT.0 + dx, GLUDIO_HQ_FIELD_SPOT.1 + 35, GLUDIO_HQ_FIELD_SPOT.2, timeout,
+            ).map_err(fail_msg)?;
+        }
+
+        // Wait for Gludio siege start.
+        let seq_wait = admin_teleport_and_appear(&mut lead, GLUDIO_OUTER_DOOR_SPOT.0, GLUDIO_OUTER_DOOR_SPOT.1, GLUDIO_OUTER_DOOR_SPOT.2, timeout).map_err(fail_msg)?;
+        let mut gate_open = false;
+        let dl = Instant::now() + Duration::from_secs(95);
+        while Instant::now() < dl {
+            let _ = lead.poll_packet(Duration::from_millis(250));
+            if lead.packets_from(seq_wait).any(|p| {
+                p.opcode == Some(0x4d)
+                    && decode_door_status_update(&p.body)
+                        .is_ok_and(|ds| ds.door_id == GLUDIO_OUTER_DOOR_ID && ds.attackable)
+            }) {
+                gate_open = true;
+                break;
+            }
+        }
+        if !gate_open {
+            return Err(fail_msg("Gludio siege did not start (outer gate not attackable)"));
+        }
+
+        // Negative control: HQ inside no_headquarters zone rejected without consuming Gemstones.
+        let seq_zn = lead.next_seq();
+        lead.skill_use(HEADQUARTERS, false, false).map_err(fail_msg)?;
+        lead.pump(Duration::from_millis(450));
+        if !lead.packets_from(seq_zn).any(|p| p.opcode == Some(0x25))
+            || !has_msg_text_local(&lead, seq_zn, "Siege Headquarters cannot be placed here.")
+            || read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 600
+        {
+            return Err(fail_msg("no_headquarters zone did not reject Build HQ (247)"));
+        }
+
+        // Positive A: summon HQ (247) in valid HQ field -> NpcInfo 12024, 300 Gemstone C spent, max_hp == 158,000!
+        admin_teleport_and_appear(&mut lead, GLUDIO_HQ_FIELD_SPOT.0, GLUDIO_HQ_FIELD_SPOT.1, GLUDIO_HQ_FIELD_SPOT.2, timeout).map_err(fail_msg)?;
+        let seq_hq1 = lead.next_seq();
+        lead.skill_use(HEADQUARTERS, false, false).map_err(fail_msg)?;
+        lead.wait_packet(seq_hq1, Duration::from_secs(5), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == lead_id && m.skill_id == HEADQUARTERS)
+        })
+        .map_err(|e| fail_ev("Build HQ (247) missing 0x48", e))?;
+        let mut hq1_oid = None;
+        let dl = Instant::now() + Duration::from_secs(14);
+        while Instant::now() < dl {
+            if let Some((oid, atk)) = find_spawned_hq_oid_local(&lead, seq_hq1, None) {
+                if !atk {
+                    return Err(fail_msg("spawned HQ1 (247) is not attackable"));
+                }
+                hq1_oid = Some(oid);
+                break;
+            }
+            let _ = lead.poll_packet(Duration::from_millis(120));
+        }
+        let hq1_oid = hq1_oid.ok_or_else(|| fail_msg("Build HQ (247) did not emit NpcInfo 12024"))?;
+        if read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 300 {
+            return Err(fail_msg("Build HQ (247) did not consume 300 Gemstone C"));
+        }
+
+        // Hit & destroy HQ1 with 3 Lv76 Titans -> verify StatusUpdate max_hp == 158,000!
+        let mut hq1_pos = (0, 0, 0);
+        for (idx, atk) in [&mut atk1, &mut atk2, &mut atk3].into_iter().enumerate() {
+            let (hx, hy, hz, _) = wait_for_npc_info_oid_local(atk, atk_seqs[idx], hq1_oid, timeout)?;
+            hq1_pos = (hx, hy, hz);
+            select_target(atk, hq1_oid, hx, hy, hz, timeout).map_err(fail_msg)?;
+        }
+        let seq_d1 = atk1.next_seq();
+        let mut last_atk = Instant::now() - Duration::from_secs(2);
+        let mut hq1_dead = false;
+        let dl = Instant::now() + Duration::from_secs(180);
+        while Instant::now() < dl {
+            if last_atk.elapsed() >= Duration::from_millis(1_000) {
+                for atk in [&mut atk1, &mut atk2, &mut atk3] {
+                    atk.attack(hq1_oid, hq1_pos.0, hq1_pos.1, hq1_pos.2, false).map_err(fail_msg)?;
+                }
+                last_atk = Instant::now();
+            }
+            for atk in [&mut atk1, &mut atk2, &mut atk3] {
+                let _ = atk.poll_packet(Duration::from_millis(80));
+            }
+            if atk1.packets_from(seq_d1).any(|p| p.opcode == Some(0x06) && decode_die(&p.body).is_ok_and(|d| d.object_id == hq1_oid)) {
+                hq1_dead = true;
+                break;
+            }
+        }
+        let (hq1_max, hq1_min) = extract_status_hp_local(&atk1, seq_d1, hq1_oid);
+        if !hq1_dead || hq1_max != Some(158_000) || hq1_min.is_none_or(|hp| hp >= 158_000) {
+            return Err(fail_ev(
+                "HQ1 (247) HP/destruction mismatch",
+                format!("dead={hq1_dead} max_hp={hq1_max:?} min_hp={hq1_min:?}"),
+            ));
+        }
+
+        // Positive B: summon Advanced HQ (326) -> 300 Gemstone C spent, StatusUpdate max_hp == 316,000!
+        let seq_hq2 = lead.next_seq();
+        let atk1_pre_hq2 = atk1.next_seq();
+        lead.skill_use(ADVANCED_HEADQUARTERS, false, false).map_err(fail_msg)?;
+        lead.wait_packet(seq_hq2, Duration::from_secs(5), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == lead_id && m.skill_id == ADVANCED_HEADQUARTERS)
+        })
+        .map_err(|e| fail_ev("Build Advanced HQ (326) missing 0x48", e))?;
+        let mut hq2_oid = None;
+        let dl = Instant::now() + Duration::from_secs(14);
+        while Instant::now() < dl {
+            if let Some((oid, atk)) = find_spawned_hq_oid_local(&lead, seq_hq2, Some(hq1_oid)) {
+                if !atk {
+                    return Err(fail_msg("spawned Advanced HQ2 (326) is not attackable"));
+                }
+                hq2_oid = Some(oid);
+                break;
+            }
+            let _ = lead.poll_packet(Duration::from_millis(120));
+        }
+        let hq2_oid = hq2_oid.ok_or_else(|| fail_msg("Build Advanced HQ (326) did not emit NpcInfo 12024"))?;
+        if read_char_item_qty_ro(&db_path, "ChmbLead1", GEMSTONE_C_ITEM_ID).map_err(fail_msg)? != 0 {
+            return Err(fail_msg("Build Advanced HQ (326) did not consume final 300 Gemstone C"));
+        }
+        let (h2x, h2y, h2z, _) = wait_for_npc_info_oid_local(&mut atk1, atk1_pre_hq2, hq2_oid, timeout)?;
+        select_target(&mut atk1, hq2_oid, h2x, h2y, h2z, timeout).map_err(fail_msg)?;
+        let seq_hit2 = atk1.next_seq();
+        let mut last_h2 = Instant::now() - Duration::from_secs(2);
+        let mut hq2_hp = (None, None);
+        let dl = Instant::now() + Duration::from_secs(12);
+        while Instant::now() < dl {
+            if last_h2.elapsed() >= Duration::from_millis(1_000) {
+                atk1.attack(hq2_oid, h2x, h2y, h2z, false).map_err(fail_msg)?;
+                last_h2 = Instant::now();
+            }
+            let _ = atk1.poll_packet(Duration::from_millis(120));
+            hq2_hp = extract_status_hp_local(&atk1, seq_hit2, hq2_oid);
+            if hq2_hp.0 == Some(316_000) && hq2_hp.1.is_some_and(|hp| hp < 316_000) {
+                break;
+            }
+        }
+        if hq2_hp.0 != Some(316_000) || hq2_hp.1.is_none_or(|hp| hp >= 316_000) {
+            return Err(fail_ev(
+                "Advanced HQ2 (326) StatusUpdate max_hp mismatch",
+                format!("max_hp={:?} min_hp={:?} (expected 316000)", hq2_hp.0, hq2_hp.1),
+            ));
+        }
+        atk1.logout_graceful(Duration::from_secs(2));
+        atk2.logout_graceful(Duration::from_secs(2));
+        atk3.logout_graceful(Duration::from_secs(2));
+
+        // Capture Gludio live and verify owner Chamberlain fees (7k/14k), Dawn cert menu, non-leader rejection, func_buy!
+        capture_registered_castle_live(
+            &mut lead, &db_path, 1, clan_id, lead_id,
+            GLUDIO_OUTER_DOOR_ID, GLUDIO_OUTER_DOOR_SPOT, GLUDIO_ARTIFACT_ID, GLUDIO_ARTIFACT_SPOT, timeout,
+        )?;
+        let mut mem = recruit_one_member_live(
+            game_port, &mut lead, "chmb_mem1", "ChmbMem1", GRAND_MASTER_BITZ_SPOT, &db_path, clan_id, timeout,
+        )?;
+        talk_to_npc_at(&mut mem, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let seq_ml = mem.next_seq();
+        mem.bypass("castle-chamberlain func_buy 1 1").map_err(fail_msg)?;
+        let ml_pkt = mem.wait_packet(seq_ml, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("non-leader func_buy missing 0x0f", e))?;
+        let ml_html = decode_npc_html_message(&ml_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        if !ml_html.contains("lack privilege") {
+            return Err(fail_ev("non-leader func_buy unexpected html", ml_html));
+        }
+        mem.wait_packet(ml_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("non-leader func_buy missing 0x25", e))?;
+        if count_castle_functions_ro(&db_path).map_err(fail_msg)? != 0 {
+            return Err(fail_msg("non-leader func_buy persisted castle_functions row"));
+        }
+        mem.logout_graceful(Duration::from_secs(2));
+
+        // Owner verifies Dawn cert menu + buys Teleport Lv.1 (7000) and Teleport Lv.2 (14000)!
+        talk_to_npc_at(&mut lead, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let cert_html = send_bypass_html(&mut lead, "seven-signs certificate_menu", timeout).map_err(fail_msg)?;
+        if !cert_html.contains("Lords of Dawn Certificates") || !cert_html.contains("10000 Adena") {
+            return Err(fail_ev("Dawn certificate menu unexpected html", cert_html));
+        }
+        talk_to_npc_at(&mut lead, GLUDIO_CHAMBERLAIN_ID, GLUDIO_CHAMBERLAIN_SPOT, timeout).map_err(fail_msg)?;
+        let adena_p0 = read_char_adena_ro(&db_path, "ChmbLead1").map_err(fail_msg)?;
+        let buy1_html = send_bypass_html(&mut lead, "castle-chamberlain func_buy 1 1", timeout).map_err(fail_msg)?;
+        let adena_p1 = read_char_adena_ro(&db_path, "ChmbLead1").map_err(fail_msg)?;
+        if adena_p0 - adena_p1 != 7_000
+            || !buy1_html.contains("Upgrade Teleport Lv.2 (14000 Adena/week)")
+            || buy1_html.contains("100000 Adena")
+            || read_castle_function_row_ro(&db_path, 1, 1).map_err(fail_msg)? != Some((1, 7_000, 1))
+        {
+            return Err(fail_ev(
+                "owner Chamberlain func_buy Teleport Lv.1 (7k) mismatch",
+                format!("delta={} row={:?} html={buy1_html}", adena_p0 - adena_p1, read_castle_function_row_ro(&db_path, 1, 1)),
+            ));
+        }
+        let buy2_html = send_bypass_html(&mut lead, "castle-chamberlain func_buy 1 2", timeout).map_err(fail_msg)?;
+        let adena_p2 = read_char_adena_ro(&db_path, "ChmbLead1").map_err(fail_msg)?;
+        if adena_p1 - adena_p2 != 14_000
+            || !buy2_html.contains("Teleport stage: 2")
+            || read_castle_function_row_ro(&db_path, 1, 1).map_err(fail_msg)? != Some((2, 14_000, 2))
+        {
+            return Err(fail_ev(
+                "owner Chamberlain func_buy Teleport Lv.2 (14k) mismatch",
+                format!("delta={} row={:?} html={buy2_html}", adena_p1 - adena_p2, read_castle_function_row_ro(&db_path, 1, 1)),
+            ));
+        }
+        lead.logout_graceful(Duration::from_secs(2));
+        Ok("chamberlain C4 fees (live 12252 owner func_buy 7k/14k + Dawn cert + non-owner/non-leader refusal + 56 JSON routes) and live HQ 247/326 HP (158k/316k) verified".to_string())
+    })();
+
+    if res.is_err() {
+        harness.shutdown();
+        return res;
+    }
+    let exit = harness.stop_strict("d7.chamberlain_prices_and_siege_hq_hp").map_err(fail_msg)?;
+    if !exit.clean {
+        return Err(fail_msg("d7.chamberlain_prices_and_siege_hq_hp server did not exit cleanly"));
+    }
+    res
 }
 
 fn check_new_3_7_manor_5pct_seller_fee(
@@ -10636,9 +11734,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let timeout = config.timeout.max(Duration::from_secs(6));
 
     // Pure core & catalog checks run immediately.
-    if config.matches_check("c4_endgame_systems::clan_hall_function_billing_and_regen_mul") {
-        record_check(&mut ctx, "c4_endgame_systems::clan_hall_function_billing_and_regen_mul", GROUP, check_new_3_4_clan_hall_billing_and_regen());
-    }
+    // clan_hall_function_billing_and_regen_mul runs as an independent live E2E loop below.
     if config.matches_check("c4_endgame_systems::seven_signs_festival_50_50_weighting") {
         record_check(&mut ctx, "c4_endgame_systems::seven_signs_festival_50_50_weighting", GROUP, check_new_3_8_seven_signs_festival_50_50(config, timeout));
     }
@@ -10661,8 +11757,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
         "c4_endgame_systems::clan_penalties_5d_7d_10d",
         "c4_endgame_systems::alliance_oust_24h_penalty",
-        "c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute",
-        "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp",
         "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
         "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
         "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
@@ -10694,54 +11788,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     if !live_ids.iter().any(|id| config.matches_check(id)) {
-        if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::castle_siege_full_loop",
-                GROUP,
-                check_d7_castle_siege_full_loop(config),
-            );
-        }
-        if config.matches_check("c4_endgame_systems::manor_full_loop") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::manor_full_loop",
-                GROUP,
-                check_d7_manor_full_loop(config),
-            );
-        }
-        if config.matches_check("c4_endgame_systems::clan_war_full_combat") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::clan_war_full_combat",
-                GROUP,
-                check_d7_clan_war_full_combat(config),
-            );
-        }
-        if config.matches_check("c4_endgame_systems::clan_hall_auction_and_functions") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::clan_hall_auction_and_functions",
-                GROUP,
-                check_d7_clan_hall_auction_and_functions(config),
-            );
-        }
-        if config.matches_check("c4_endgame_systems::clan_lv3_to_5_skills_notices") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::clan_lv3_to_5_skills_notices",
-                GROUP,
-                check_d7_clan_lv3_to_5_skills_notices(config),
-            );
-        }
-        if config.matches_check("c4_endgame_systems::alliance_full_lifecycle") {
-            record_check(
-                &mut ctx,
-                "c4_endgame_systems::alliance_full_lifecycle",
-                GROUP,
-                check_d7_alliance_full_lifecycle(config),
-            );
-        }
+        run_independent_d7_loops(config, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -10793,8 +11840,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
         "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
         "c4_endgame_systems::clan_penalties_5d_7d_10d",
-        "c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute",
-        "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp",
         "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
         "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
         "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
@@ -10804,6 +11849,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     if !need_clients && !want_crystallize && !want_craft && !want_manufacture && !want_fishing_full {
         finalize_harness(&mut ctx, harness);
+        drop(shared_slot);
+        run_independent_d7_loops(config, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -10926,12 +11973,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     // 5. Castle tax/siege/chamberlain, Manor, Olympiad, and Seven Signs live NPC probes.
-    if config.matches_check("c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute") {
-        record_check(&mut ctx, "c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute", GROUP, check_new_3_5_castle_sales_tax_and_tribute(&mut c1, &db_path, timeout));
-    }
-    if config.matches_check("c4_endgame_systems::chamberlain_prices_and_siege_hq_hp") {
-        record_check(&mut ctx, "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp", GROUP, check_new_3_6_chamberlain_and_siege_hq(&mut c1, &config.data_dir, &db_path, timeout));
-    }
+    // castle_sales_tax_sysget_and_aden_tribute and chamberlain_prices_and_siege_hq_hp run as independent live E2E loops below.
     if config.matches_check("c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain") {
         record_check(&mut ctx, "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain", GROUP, check_new_3_11_siege_14d_cycle(&mut c1, &db_path, timeout));
     }
@@ -12363,6 +13405,30 @@ fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
             "c4_endgame_systems::clan_hall_auction_and_functions",
             GROUP,
             check_d7_clan_hall_auction_and_functions(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::clan_hall_function_billing_and_regen_mul") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::clan_hall_function_billing_and_regen_mul",
+            GROUP,
+            check_new_3_4_clan_hall_billing_and_regen(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::castle_sales_tax_sysget_and_aden_tribute",
+            GROUP,
+            check_new_3_5_castle_sales_tax_and_tribute(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::chamberlain_prices_and_siege_hq_hp") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::chamberlain_prices_and_siege_hq_hp",
+            GROUP,
+            check_new_3_6_chamberlain_and_siege_hq(config),
         );
     }
     if config.matches_check("c4_endgame_systems::clan_lv3_to_5_skills_notices") {
