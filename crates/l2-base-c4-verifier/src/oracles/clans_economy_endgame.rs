@@ -9657,6 +9657,7 @@ const SIEGE_YOUNG_KELTIR_ID: i32 = 545;
 const SIEGE_YOUNG_KELTIR_SPOT: (i32, i32, i32) = (-87_140, 251_482, -3_608);
 const SIEGE_GLUDIO_OUTER_DOOR_ID: i32 = 19_210_001;
 const SIEGE_GLUDIO_OUTER_DOOR_SPOT: (i32, i32, i32) = (-18_416, 113_065, -2_787);
+const SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT: (i32, i32, i32) = (-18_416, 113_450, -2_787);
 const SIEGE_GLUDIO_ARTIFACT_ID: i32 = 7_250;
 const SIEGE_GLUDIO_ARTIFACT_SPOT: (i32, i32, i32) = (-18_113, 107_972, -2_480);
 const SIEGE_GLUDIO_HQ_FIELD_SPOT: (i32, i32, i32) = (-21_500, 115_500, -2_800);
@@ -10005,6 +10006,7 @@ fn wait_gludio_outer_gate_attackable(
 fn assert_seal_of_ruler_rejected(
     c: &mut C4WireClient,
     char_id: i32,
+    expected_reason: &str,
     timeout: Duration,
     label: &str,
 ) -> Result<(), String> {
@@ -10029,8 +10031,23 @@ fn assert_seal_of_ruler_rejected(
             && decode_magic_skill_use(&p.body)
                 .is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
     });
-    if !rejected || started {
-        return Err(format!("{label}: Seal of Ruler (246) not rejected (rejected={rejected}, started={started})"));
+    let matched_reason = c.packets_from(seq).any(|p| {
+        p.opcode == Some(0x64)
+            && decode_system_message(&p.body).is_ok_and(|sm| {
+                sm.params
+                    .iter()
+                    .any(|pr| matches!(pr, SysMsgParam::Text(t) if t.contains(expected_reason)))
+            })
+    });
+    if !rejected || started || !matched_reason {
+        let msgs: Vec<String> = c
+            .packets_from(seq)
+            .filter(|p| p.opcode == Some(0x64))
+            .filter_map(|p| decode_system_message(&p.body).ok().map(|sm| format!("{sm:?}")))
+            .collect();
+        return Err(format!(
+            "{label}: Seal of Ruler (246) not rejected for expected reason {expected_reason:?} (rejected={rejected}, started={started}, matched_reason={matched_reason}, sysmsgs={msgs:?})"
+        ));
     }
     Ok(())
 }
@@ -10076,7 +10093,13 @@ fn run_live_siege_artifacts_capture_e2e(
             let (door_oid, door_max_hp) = wait_gludio_outer_gate_attackable(&mut c, timeout)?;
 
             // Negative control: Seal of Ruler (246) rejected while outer gate closed.
-            assert_seal_of_ruler_rejected(&mut c, char_id, timeout, "closed_gate")?;
+            assert_seal_of_ruler_rejected(
+                &mut c,
+                char_id,
+                "Seal of Ruler preconditions not met.",
+                timeout,
+                "closed_gate",
+            )?;
             let owner_neg = read_castle_owner_ro_local(&db_path, 1)?;
             if owner_neg == clan_id {
                 return Err(format!("closed-gate Seal of Ruler transferred ownership to {clan_id}"));
@@ -10150,6 +10173,7 @@ fn run_live_siege_artifacts_capture_e2e(
                             .is_ok_and(|m| m.actor_id == char_id && m.skill_id == SEAL)
                 })
                 .map_err(|e| format!("Seal of Ruler (246) did not emit MagicSkillUse (0x48): {e}"))?;
+            let seal_cast_started = Instant::now();
             let msu = decode_magic_skill_use(&start_pkt.body).map_err(|e| e.to_string())?;
             c.pump(Duration::from_millis(3_500));
             let canceled = c.packets_from(seq_seal).any(|p| {
@@ -10167,11 +10191,29 @@ fn run_live_siege_artifacts_capture_e2e(
                 return Err(format!("captured Gludio still lists new owner {clan_id} in registrations"));
             }
 
-            // Post-capture negative control: new owner cannot re-engrave Seal of Ruler (246).
-            assert_seal_of_ruler_rejected(&mut c, char_id, timeout, "post_capture_owner")?;
+            // Wait out the full Seal of Ruler (246) reuse cooldown (5000ms base) so the
+            // post-capture refusal proves the new owner switched to defender rather than
+            // hitting a bare reuse ActionFailed(0x25).
+            let reuse_wait = Duration::from_millis(
+                u64::try_from(msu.reuse_ms.max(5_000))
+                    .unwrap_or(5_000)
+                    .saturating_add(700),
+            );
+            while seal_cast_started.elapsed() < reuse_wait {
+                c.pump(Duration::from_millis(150));
+            }
+
+            // Post-capture negative control: new owner (now defender) cannot re-engrave Seal of Ruler (246).
+            assert_seal_of_ruler_rejected(
+                &mut c,
+                char_id,
+                "You cannot use this siege skill.",
+                timeout,
+                "post_capture_owner",
+            )?;
 
             Ok(format!(
-                "live_e2e(Lv3_refused,Lv4_246_247,door_max_hp={door_max_hp},closed_gate_246_rejected,gate_broken,seal_246_owner={owner_after},reg_cleared,post_capture_rejected)"
+                "live_e2e(Lv3_refused,Lv4_246_247,door_max_hp={door_max_hp},closed_gate_246_rejected_msg,gate_broken,seal_246_owner={owner_after},reg_cleared,post_capture_reuse_waited_defender_rejected_msg)"
             ))
         })();
         c.logout_graceful(Duration::from_secs(2));
@@ -10242,6 +10284,44 @@ fn wait_for_npc_info_oid(
         let _ = c.poll_packet(Duration::from_millis(120));
     }
     Err(format!("timed out waiting for NpcInfo(0x16) for oid={target_oid}"))
+}
+
+fn kill_lead_and_wait_die(
+    atk: &mut C4WireClient,
+    lead: &mut C4WireClient,
+    lead_id: i32,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+    label: &str,
+) -> Result<bool, String> {
+    select_target(atk, lead_id, spot.0, spot.1, spot.2, timeout)?;
+    let seq_pvp = lead.next_seq();
+    let pvp_deadline = Instant::now() + Duration::from_secs(25);
+    let mut last_pvp = Instant::now() - Duration::from_secs(2);
+    while Instant::now() < pvp_deadline {
+        if last_pvp.elapsed() >= Duration::from_millis(900) {
+            atk.attack(lead_id, spot.0, spot.1, spot.2, true)?;
+            last_pvp = Instant::now();
+        }
+        let _ = lead.poll_packet(Duration::from_millis(120));
+        let _ = atk.poll_packet(Duration::from_millis(40));
+        if let Some(d) = lead.packets_from(seq_pvp).find_map(|p| {
+            if p.opcode == Some(0x06) {
+                decode_die(&p.body).ok().filter(|d| d.object_id == lead_id)
+            } else {
+                None
+            }
+        }) {
+            return Ok(d.to_headquarters);
+        }
+    }
+    Err(format!("{label}: SiegeHq1 did not die at {spot:?}"))
+}
+
+fn packet_is_revive_for(p: &crate::wire_client::LoggedPacket, expected_id: i32) -> bool {
+    p.opcode == Some(0x07)
+        && p.body.len() >= 5
+        && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == expected_id
 }
 
 fn run_live_siege_hq_and_skills_e2e(
@@ -10344,7 +10424,13 @@ fn run_live_siege_hq_and_skills_e2e(
             let _ = wait_gludio_outer_gate_attackable(&mut lead, timeout)?;
 
             // Neg control A: closed outer gate blocks Seal of Ruler (246).
-            assert_seal_of_ruler_rejected(&mut lead, lead_id, timeout, "hq_check_closed_gate")?;
+            assert_seal_of_ruler_rejected(
+                &mut lead,
+                lead_id,
+                "Seal of Ruler preconditions not met.",
+                timeout,
+                "hq_check_closed_gate",
+            )?;
 
             let has_sysmsg_text = |c: &C4WireClient, seq: u64, needle: &str| -> bool {
                 c.packets_from(seq).any(|p| {
@@ -10568,6 +10654,69 @@ fn run_live_siege_hq_and_skills_e2e(
                 ));
             }
 
+            // Negative control F (no-HQ restart): after HQ1 dies and before HQ2 exists,
+            // dying in the Gludio battlefield sets Die(0x06).to_headquarters == false and
+            // RequestRestartPoint(3) rejects with ActionFailed(0x25) without reviving.
+            stop_auto_attack(&mut atk1, SIEGE_GLUDIO_HQ_FIELD_SPOT)?;
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.0,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.1,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.2,
+                timeout,
+            )?;
+            let _ = admin_teleport_and_appear(
+                &mut atk1,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.0 + 40,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.1,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.2,
+                timeout,
+            )?;
+            let no_hq_to_flag = kill_lead_and_wait_die(
+                &mut atk1,
+                &mut lead,
+                lead_id,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT,
+                timeout,
+                "no_hq",
+            )?;
+            if no_hq_to_flag {
+                return Err("Die(0x06) unexpectedly set to_headquarters=true with no alive HQ".to_string());
+            }
+            drain_trailing_packets(&mut lead);
+            let seq_no_hq_rp = lead.next_seq();
+            lead.restart_point(3)?;
+            lead.pump(Duration::from_millis(450));
+            let no_hq_rp_rej = lead.packets_from(seq_no_hq_rp).any(|p| p.opcode == Some(0x25));
+            let no_hq_rp_revived = lead.packets_from(seq_no_hq_rp).any(|p| {
+                packet_is_revive_for(p, lead_id)
+                    || (p.opcode == Some(0x28)
+                        && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == lead_id))
+            });
+            if !no_hq_rp_rej || no_hq_rp_revived {
+                return Err(format!(
+                    "no-HQ RequestRestartPoint(3) not rejected cleanly (rej={no_hq_rp_rej}, revived={no_hq_rp_revived})"
+                ));
+            }
+            let seq_vil = lead.next_seq();
+            lead.restart_point(0)?;
+            lead.wait_packet(seq_vil, timeout, |p| packet_is_revive_for(p, lead_id))
+                .map_err(|e| format!("village restart_point(0) missing Revive(0x07): {e}"))?;
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.0,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.1,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                timeout,
+            )?;
+            let _ = admin_teleport_and_appear(
+                &mut atk1,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.0 + 40,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.1 + 35,
+                SIEGE_GLUDIO_HQ_FIELD_SPOT.2,
+                timeout,
+            )?;
+
             // Positive control 3: After HQ1 dies, Build Advanced Headquarters (326) succeeds with 316,000 HP.
             drain_trailing_packets(&mut lead);
             let seq_hq2 = lead.next_seq();
@@ -10622,34 +10771,49 @@ fn run_live_siege_hq_and_skills_e2e(
                 ));
             }
 
-            // Positive control 4: Live Die(0x06) to_headquarters==true + RequestRestartPoint(3) lands at HQ2.
+            // Positive control 4: Move lead & atk1 well away (>1000 units) from HQ2 inside the
+            // Gludio battlefield so an in-place revive stub cannot pass, then verify
+            // Die(0x06).to_headquarters == true, TeleportToLocation(0x28) to HQ2, and Revive(0x07).
             stop_auto_attack(&mut atk1, SIEGE_GLUDIO_HQ_FIELD_SPOT)?;
-            select_target(&mut atk1, lead_id, SIEGE_GLUDIO_HQ_FIELD_SPOT.0, SIEGE_GLUDIO_HQ_FIELD_SPOT.1, SIEGE_GLUDIO_HQ_FIELD_SPOT.2, timeout)?;
-            let seq_pvp = lead.next_seq();
-            let pvp_deadline = Instant::now() + Duration::from_secs(25);
-            let mut last_pvp = Instant::now() - Duration::from_secs(2);
-            let mut lead_die = None;
-            while Instant::now() < pvp_deadline {
-                if last_pvp.elapsed() >= Duration::from_millis(900) {
-                    atk1.attack(lead_id, SIEGE_GLUDIO_HQ_FIELD_SPOT.0, SIEGE_GLUDIO_HQ_FIELD_SPOT.1, SIEGE_GLUDIO_HQ_FIELD_SPOT.2, true)?;
-                    last_pvp = Instant::now();
-                }
-                let _ = lead.poll_packet(Duration::from_millis(120));
-                let _ = atk1.poll_packet(Duration::from_millis(40));
-                if let Some(d) = lead.packets_from(seq_pvp).find_map(|p| {
-                    if p.opcode == Some(0x06) {
-                        decode_die(&p.body).ok().filter(|d| d.object_id == lead_id)
-                    } else {
-                        None
-                    }
-                }) {
-                    lead_die = Some(d);
-                    break;
-                }
+            let seq_move_lead = lead.next_seq();
+            let _ = admin_teleport_and_appear(
+                &mut lead,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.0,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.1,
+                SIEGE_GLUDIO_BATTLEFIELD_OUTSIDE_SPOT.2,
+                timeout,
+            )?;
+            let death_tp = lead
+                .packets_from(seq_move_lead)
+                .filter(|p| p.opcode == Some(0x28))
+                .filter_map(|p| decode_teleport_to_location(&p.body).ok())
+                .filter(|t| t.target_id == lead_id)
+                .last()
+                .ok_or_else(|| "pre-death teleport away from HQ2 missing 0x28".to_string())?;
+            let death_spot = (death_tp.x, death_tp.y, death_tp.z);
+            let death_dist_from_hq2 = dist_2d(death_spot.0, death_spot.1, h2x, h2y);
+            if death_dist_from_hq2 <= 1_000.0 {
+                return Err(format!(
+                    "pre-death location too close to HQ2 ({death_dist_from_hq2:.1} <= 1000.0)"
+                ));
             }
-            let die_pkt = lead_die.ok_or_else(|| "SiegeHq1 did not die near HQ2 for restart check".to_string())?;
-            if !die_pkt.to_headquarters {
-                return Err(format!("Die(0x06) missing to_headquarters=true while HQ2 standing: {die_pkt:?}"));
+            let _ = admin_teleport_and_appear(
+                &mut atk1,
+                death_spot.0 + 40,
+                death_spot.1,
+                death_spot.2,
+                timeout,
+            )?;
+            let hq2_to_flag = kill_lead_and_wait_die(
+                &mut atk1,
+                &mut lead,
+                lead_id,
+                death_spot,
+                timeout,
+                "with_hq2",
+            )?;
+            if !hq2_to_flag {
+                return Err("Die(0x06) missing to_headquarters=true while HQ2 standing".to_string());
             }
             let seq_rp = lead.next_seq();
             lead.restart_point(3)?;
@@ -10662,12 +10826,25 @@ fn run_live_siege_hq_and_skills_e2e(
             let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| e.to_string())?;
             let (rx, ry) = (tp.x, tp.y);
             let dist_hq2 = dist_2d(rx, ry, h2x, h2y);
-            if dist_hq2 > 250.0 {
-                return Err(format!("HQ restart landed too far from HQ2: dist={dist_hq2:.1} ({rx},{ry}) vs ({h2x},{h2y})"));
+            let dist_from_death = dist_2d(rx, ry, death_spot.0, death_spot.1);
+            if dist_hq2 > 250.0 || dist_from_death <= 1_000.0 {
+                return Err(format!(
+                    "HQ restart landed at wrong location: dist_hq2={dist_hq2:.1} dist_from_death={dist_from_death:.1} ({rx},{ry}) vs hq2=({h2x},{h2y}) death=({},{})",
+                    death_spot.0, death_spot.1
+                ));
+            }
+            lead.wait_packet(seq_rp, timeout, |p| packet_is_revive_for(p, lead_id))
+                .map_err(|e| format!("RequestRestartPoint(3) to HQ2 missing Revive(0x07) for {lead_id}: {e}"))?;
+            lead.pump(Duration::from_millis(200));
+            let revived_ui = latest_user_info_for(&lead, lead_id, seq_rp)
+                .ok_or_else(|| format!("RequestRestartPoint(3) to HQ2 missing UserInfo(0x04) for {lead_id}"))?;
+            if revived_ui.hp <= 0 {
+                return Err(format!("HQ restart left player dead (hp={})", revived_ui.hp));
             }
 
             Ok(format!(
-                "live_hq_e2e(Lv3_no_skills,Lv4_246_247,noblesse_326,closed_gate_246_rej,nonleader_247_rej,no_hq_zone_rej,gem299_rej,hq1_247_oid={hq1_oid}_hp=158000,dup_326_rej,hq1_destroyed_{destroy_ms}ms,hq2_326_oid={hq2_oid}_hp=316000,gem_900->600->300,hq_restart_dist={dist_hq2:.1})"
+                "live_hq_e2e(Lv3_no_skills,Lv4_246_247,noblesse_326,closed_gate_246_rej_msg,nonparticipant_326_rej,no_hq_zone_rej,gem299_rej,hq1_247_oid={hq1_oid}_hp=158000,dup_326_rej,hq1_destroyed_{destroy_ms}ms,no_hq_rp3_rej,hq2_326_oid={hq2_oid}_hp=316000,gem_900->600->300,death_dist={death_dist_from_hq2:.1},hq_restart_dist={dist_hq2:.1},moved_from_death={dist_from_death:.1},revived_hp={})",
+                revived_ui.hp
             ))
         })();
         lead.logout_graceful(Duration::from_secs(2));
