@@ -129,6 +129,23 @@
         }
       ]
     },
+    "alliance.management": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_formation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "evaluate_alliance_cooldowns"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "create_alliance"
+        }
+      ]
+    },
     "arena.buff_eligibility": {
       "status": "runtime-wired",
       "calls": [
@@ -384,6 +401,43 @@
         {
           "file": "crates/l2-server/src/game_server/clan_hall.rs",
           "symbol": "evaluate_clan_hall_function_set"
+        }
+      ]
+    },
+    "clan_hall.functions": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_function_set"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_reserve"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_regen"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_toggle_door"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_can_banish"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "clan_hall_should_banish"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_teleport"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan_hall.rs",
+          "symbol": "evaluate_clan_hall_item_purchase"
         }
       ]
     },
@@ -1148,6 +1202,23 @@
         }
       ]
     },
+    "fishing.activity": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "validate_fishing_start"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "new_waiting"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/fishing.rs",
+          "symbol": "can_award_fish_catch"
+        }
+      ]
+    },
     "fishing.extractable_catch": {
       "status": "runtime-wired",
       "calls": [
@@ -1673,6 +1744,23 @@
         }
       ]
     },
+    "noblesse.grant_and_status": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "grant_noblesse_if_eligible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "noblesse_available_on_class"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "is_noblesse_tiara_id"
+        }
+      ]
+    },
     "npc.ai.combat_loop": {
       "status": "runtime-wired",
       "calls": [
@@ -1744,6 +1832,23 @@
         {
           "file": "crates/l2-server/src/game_server/npc_world.rs",
           "symbol": "compute_wander_destination"
+        }
+      ]
+    },
+    "npc.ai_type_assignment": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_ai_types"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "npc_ai_type"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "ai_type_for"
         }
       ]
     },
@@ -1829,6 +1934,19 @@
         }
       ]
     },
+    "npc.skill_catalogue_composition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "load_npc_combat_skills"
+        },
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "collect_npc_skill_bindings"
+        }
+      ]
+    },
     "npc.spawn_catalogue_integrity": {
       "status": "runtime-wired",
       "calls": [
@@ -1886,6 +2004,57 @@
         {
           "file": "crates/l2-server/src/data_loader.rs",
           "symbol": "apply_grand_boss_npc_overlay"
+        }
+      ]
+    },
+    "olympiad.competition": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_eligible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_window_open"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "olympiad_match_win_gate_passes"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "is_olympiad_forbidden_skill"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/items.rs",
+          "symbol": "is_olympiad_forbidden_item"
+        }
+      ]
+    },
+    "olympiad.hero_selection_and_status": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "hero_weapon_item_flags"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "is_hero_circlet_id"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "settle_olympiad_cycle_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/olympiad.rs",
+          "symbol": "activate_hero_at_monument_atomic"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "HERO_VOICE_COOLDOWN_MS",
+          "kind": "const"
         }
       ]
     },
@@ -2799,6 +2968,23 @@
         }
       ]
     },
+    "rift.passage_access": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "validate_rift_passage"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "validate_rift_entry"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/rift.rs",
+          "symbol": "new_entry"
+        }
+      ]
+    },
     "rng.roll_semantics": {
       "status": "runtime-wired",
       "calls": [
@@ -3034,6 +3220,19 @@
         {
           "file": "crates/l2-server/src/game_server/seven_signs.rs",
           "symbol": "ssq_priest_blessing_spec"
+        }
+      ]
+    },
+    "seven_signs.record_item": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_record_buy"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_record_use"
         }
       ]
     },

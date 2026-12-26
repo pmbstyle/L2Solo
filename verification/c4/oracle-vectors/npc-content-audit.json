@@ -503,20 +503,15 @@
           "c4_phantom_summons.json templates",
           "c4_grand_bosses.json skillTemplates"
         ],
-        "bindingsFrom": [
-          "guardSkills",
-          "quest-NPC skills",
-          "skills.json",
-          "phantom rows",
-          "legacy rows",
-          "zone files",
-          "epic skillRows"
-        ]
-      },
-      "expected": {
-        "preCutoverSelectedSkillTemplates": 465,
-        "preCutoverSelectedSkillIds": 513,
-        "specialPetSkillRows": [
+        "petCatalogSkillIds": [
+          4710,
+          4711,
+          4712,
+          4713,
+          4717,
+          4718
+        ],
+        "probePetNpcIds": [
           12311,
           12526,
           12312,
@@ -524,9 +519,36 @@
           12780,
           12781,
           12782
+        ]
+      },
+      "expected": {
+        "distinctSkillTemplates": 472,
+        "distinctSkillIds": 518,
+        "grandBossSkillTemplates": 11,
+        "grandBossTemplatesLoaded": 11,
+        "phantomSkillTemplates": 8,
+        "phantomTemplatesLoaded": 8,
+        "allOverlayTemplatesInSkillDefs": true,
+        "petCatalogSkillsLoaded": [
+          4710,
+          4711,
+          4712,
+          4713,
+          4717,
+          4718
         ],
-        "nativeFullCatalogueLoaded": true,
-        "nativeStrongTypeSubsetLoaded": true
+        "petSkillBindingsPresent": [
+          12311,
+          12312,
+          12526,
+          12527
+        ],
+        "babyPetBindingsAbsentFromSkillsJson": [
+          12780,
+          12781,
+          12782
+        ],
+        "nativeFullCatalogueLoaded": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -542,25 +564,18 @@
     {
       "id": "threat-and-combat-filter",
       "ruleId": "npc.skill_catalogue_composition",
-      "arithmetic": "data",
+      "arithmetic": "boolean+data",
       "inputs": {
-        "filter": [
-          "passive",
-          "notUsedInC4",
-          "skillType",
-          "target",
-          "distance",
-          "auraException"
-        ],
-        "summary": "threat membership prepared for every loaded NPC; combat skills filter passive/notUsedInC4/type/target/distance"
+        "excludedNotDoneSkillId": 4125,
+        "friendlyHealProbe": true
       },
       "expected": {
-        "threatMembershipPrepared": true,
-        "nativeNpcActiveSkillExecution": true,
-        "crossLink": [
-          "skill.npc_skill_execution",
-          "npc.ai.combat_skill_choice"
-        ]
+        "notDoneFiltered": true,
+        "notUsedInC4FlagVerified": true,
+        "passiveFiltered": true,
+        "activeCombatSkillRetained": true,
+        "friendlyTargetAllowedForNpcHeals": true,
+        "nativeNpcCombatSkillsLoaded": true
       },
       "provenance": {
         "method": "reference_data_audit",
@@ -604,7 +619,7 @@
     {
       "id": "explicit-vs-derived",
       "ruleId": "npc.ai_type_assignment",
-      "arithmetic": "data",
+      "arithmetic": "data+state",
       "inputs": {
         "explicitTypes": [
           "FIGHTER",
@@ -613,13 +628,74 @@
           "ARCHER",
           "CORPSE"
         ],
-        "coldDerivation": "npc_choice::ai_type_for falls back to skills/attack radius"
+        "probes": [
+          {
+            "npcId": 1,
+            "atkRadius": 500
+          },
+          {
+            "npcId": 44,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 66,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 301,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 576,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 12789,
+            "atkRadius": 40
+          },
+          {
+            "npcId": 999999,
+            "atkRadius": 500
+          }
+        ]
       },
       "expected": {
-        "canonicalDecision": "unresolved",
-        "doNotClaimBoth": true,
-        "crossLink": [
-          "npc.ai.combat_skill_choice"
+        "probeResults": [
+          {
+            "npcId": 1,
+            "explicitLabel": "FIGHTER",
+            "resolvedAi": "FIGHTER"
+          },
+          {
+            "npcId": 44,
+            "explicitLabel": "BALANCED",
+            "resolvedAi": "BALANCED"
+          },
+          {
+            "npcId": 66,
+            "explicitLabel": "FIGHTER",
+            "resolvedAi": "FIGHTER"
+          },
+          {
+            "npcId": 301,
+            "explicitLabel": "ARCHER",
+            "resolvedAi": "ARCHER"
+          },
+          {
+            "npcId": 576,
+            "explicitLabel": "MAGE",
+            "resolvedAi": "MAGE"
+          },
+          {
+            "npcId": 12789,
+            "explicitLabel": "CORPSE",
+            "resolvedAi": "BALANCED"
+          },
+          {
+            "npcId": 999999,
+            "explicitLabel": null,
+            "resolvedAi": "ARCHER"
+          }
         ]
       },
       "provenance": {
@@ -628,7 +704,8 @@
           "l2solo-js-ai-data",
           "l2solo-js-datacache"
         ]
-      }
+      },
+      "notes": "Canonical decision: explicit_first_with_derived_fallback (LoadedWorldData::npc_ai_type via parse_npc_ai_type, falling back to npc_choice::ai_type_for)."
     },
     {
       "id": "live-quest-npc-closure",

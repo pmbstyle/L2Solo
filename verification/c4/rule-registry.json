@@ -66973,7 +66973,7 @@
       ]
     },
     "oracle-vectors/c4-table-schema.json": {
-      "sha256": "bfcd3916b6727b98593a3f62e4f754218f965b744e6fd9e7904c0bdeda343f2b",
+      "sha256": "f5c4999e4487ac58dd966d1fcc676947bd71a65e3e627dcccb0e9784345ec129",
       "rules": [
         "data.c4_table_schema"
       ],
@@ -66986,7 +66986,7 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "22586541b000fa6f8af16c96ee3cd5f3541fc6c43c241598a4a48dc0bc47ba7e",
+      "sha256": "b833cb01f78d10b4e59882232553f7de71ad7de1f8c026f6be854456cbeeab74",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
@@ -67058,7 +67058,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "b96656c9477ca043803b6ac8f0f14819e95585723be7452b59784aa7ec9a59b4",
+      "sha256": "2bb450a52613bb28edf09e7fb39622b3a5624ee4a7c1ff4d0f8452a97b26ab9a",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -67146,7 +67146,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "b5b6e8cea83eb6fd84c4a0869ab3ad761c1d9c87f54d2d86c5ae8cd764939f44",
+      "sha256": "1e1999f1faa61bbe0e05a4e2e08712c4829866b09dbc5ea12568e741f3a3e499",
       "rules": [
         "shop.price_resolution"
       ],
@@ -67611,7 +67611,7 @@
       ]
     },
     "oracle-vectors/item-data-invariants.json": {
-      "sha256": "54fb084e809cd04069fad0e0395c047d8b3a33fa8b741a41eb12272bb3e4f9a3",
+      "sha256": "4af1ca1df8257e07ee187398f9410ff5442f25f1e285a1502feeae68fae78109",
       "rules": [
         "item.data_reference_integrity",
         "craft.recipe_data"
@@ -67635,7 +67635,7 @@
       ]
     },
     "oracle-vectors/item-rules.json": {
-      "sha256": "8fbd51b13a40c7c51c2e11c0a9c3cdb31eb45b9b6adbda5bdabb007fa33e30f4",
+      "sha256": "1ecb13b4fcbb7e56774813a423b597ff54ffe5ea7d4a2ed02edddfa7f8223f2d",
       "rules": [
         "item.stackable_semantics",
         "item.data_bounds",
@@ -67702,7 +67702,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "597578259a1fd64a14a21792667972e10bb114ebb5a746cb81611b83b5306c6c",
+      "sha256": "733038920cdcee22b48ad09d04c9e00a740c86a1c914ae4d3a5b911f61d36ac1",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -67808,7 +67808,7 @@
       ]
     },
     "oracle-vectors/npc-content-audit.json": {
-      "sha256": "0ffd2dd93c6e3d84e759a197bef24454c473eaa06fb7964bc53044742a14ee0a",
+      "sha256": "72178266533480322e24009eb316faa05a7a7442ea6de9ea7f5119148b0d3c4c",
       "rules": [
         "npc.template_precedence",
         "npc.raid_entity_balance",
@@ -67911,7 +67911,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "ae3e5ad06cec06d2983d32f727cb7b94b2237cdb7aadafa82994789ae25f6b10",
+      "sha256": "ea7422c4266d833f79c4c1addad8f663a00090102b4df2243d727ea24515a723",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -68494,7 +68494,7 @@
       ]
     },
     "oracle-vectors/seven-signs.json": {
-      "sha256": "b83409950a2b4e2cadfd5f4a803bdeb3339ad96d8aa422bb285bab595cbb7939",
+      "sha256": "cb9ba14ea19fcc069b0097fde2a886ffa6f47554cc319ea54940216d8503e432",
       "rules": [
         "seven_signs.cycle_periods",
         "seven_signs.standings_and_seals",

@@ -1475,21 +1475,23 @@
       }
     },
     {
-      "id": "gap-audit",
+      "id": "runtime-schema-and-policy",
       "ruleId": "alliance.management",
-      "arithmetic": "data",
+      "arithmetic": "boolean+state",
       "inputs": {
-        "handlers": 0,
-        "opcodes": 0,
-        "schemaTables": 0
+        "schemaTable": "alliances",
+        "maxClans": 12,
+        "creationClanLevel": 5,
+        "daysSinceDissolve": 10,
+        "hoursSinceOust": 24
       },
       "expected": {
-        "implemented": false,
+        "implemented": true,
+        "schemaTablePresent": true,
         "maxAllianceClans": 12,
         "creationMinClanLevel": 5,
         "createAfterDissolveDays": 10,
         "oustDismissPenaltyHours": 24,
-        "authority": "internal-provisional-canonical-with-public-corroboration",
         "chronicleDifferingLimits": {
           "c1": 5,
           "c5plus": 3

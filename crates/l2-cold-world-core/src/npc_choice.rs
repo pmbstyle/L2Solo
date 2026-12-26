@@ -59,6 +59,30 @@ impl SelectedActionKind {
     }
 }
 
+/// Maps a raw `data/Npcs/ai.json` label to `l2_world_data::CHOICE_AI_*`.
+/// Matches canonical C4 (`NpcCombatChoice.aiTypeOfModel`): `corpse` and
+/// `healer` fight as `balanced`; missing or unknown labels yield `CHOICE_AI_NONE`.
+#[inline]
+pub fn parse_npc_ai_type(label: Option<&str>) -> u8 {
+    let Some(raw) = label.map(str::trim) else {
+        return CHOICE_AI_NONE;
+    };
+    if raw.eq_ignore_ascii_case("fighter") {
+        CHOICE_AI_FIGHTER
+    } else if raw.eq_ignore_ascii_case("mage") {
+        CHOICE_AI_MAGE
+    } else if raw.eq_ignore_ascii_case("balanced")
+        || raw.eq_ignore_ascii_case("corpse")
+        || raw.eq_ignore_ascii_case("healer")
+    {
+        CHOICE_AI_BALANCED
+    } else if raw.eq_ignore_ascii_case("archer") {
+        CHOICE_AI_ARCHER
+    } else {
+        CHOICE_AI_NONE
+    }
+}
+
 /// Exact `NpcCombatChoice.aiTypeFor(explicit, skills, attackRadius)`.
 pub fn ai_type_for(explicit_ai: u8, skills: &[NpcCombatSkill], attack_radius: f64) -> u8 {
     if explicit_ai <= CHOICE_AI_ARCHER && explicit_ai != CHOICE_AI_NONE {

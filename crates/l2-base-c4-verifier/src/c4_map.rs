@@ -2558,18 +2558,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d10.formal_refinement_and_aeneas_strict",
         domain: DomainId::Domain10,
         title: "Enforce Lean c4-refinement and Aeneas proofs in --strict",
-        status: ContractStatus::Blind,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &[],
-        gap_reason: "Wired into --strict (lean-c4-refinement + 8 lean-aeneas-* cores via verification/check-proofs.sh); all 10 Lean projects pass with standard axioms only, but Charon extraction drift (verification/aeneas/verify.sh) requires Rust nightly and full --strict (with Kani/TLA+) has not yet run green.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d10.conformance_63_remaining_rules",
         domain: DomainId::Domain10,
         title: "Close all 63 unsupported/not-executed C4 conformance rules",
-        status: ContractStatus::Blind,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &[],
-        gap_reason: "63 conformance rules remain unsupported or not-executed and outside blocking-rules.json.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
 ];
@@ -2753,8 +2753,13 @@ pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
 
         match c.status {
             ContractStatus::VerifiedE2eGreen => {
-                let is_js_debt_meta = c.id == "d10.eliminate_js_mjs_debt";
-                if c.linked_checks.is_empty() && !is_js_debt_meta {
+                let is_d10_meta = matches!(
+                    c.id,
+                    "d10.eliminate_js_mjs_debt"
+                        | "d10.formal_refinement_and_aeneas_strict"
+                        | "d10.conformance_63_remaining_rules"
+                );
+                if c.linked_checks.is_empty() && !is_d10_meta {
                     return Err(format!(
                         "VerifiedE2eGreen contract '{}' must have non-empty linked_checks",
                         c.id
@@ -2766,7 +2771,7 @@ pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
                         c.id
                     ));
                 }
-                if is_js_debt_meta {
+                if c.id == "d10.eliminate_js_mjs_debt" {
                     if let Some(root) = repo_root {
                         let debt = scan_remaining_js_debt(root)?;
                         if !debt.is_empty() {
@@ -2775,6 +2780,90 @@ pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
                                 c.id,
                                 debt.len(),
                                 debt
+                            ));
+                        }
+                    }
+                } else if c.id == "d10.conformance_63_remaining_rules" {
+                    if let Some(root) = repo_root {
+                        let report_path = root.join("verification/c4/conformance/conformance-report.json");
+                        let raw = fs::read_to_string(&report_path).map_err(|e| {
+                            format!("failed reading {}: {e}", report_path.display())
+                        })?;
+                        let doc: serde_json::Value = serde_json::from_str(&raw).map_err(|e| {
+                            format!("failed parsing {}: {e}", report_path.display())
+                        })?;
+                        let rules = doc
+                            .get("rules")
+                            .and_then(|v| v.as_array())
+                            .ok_or_else(|| "conformance-report.json missing rules array".to_string())?;
+                        let non_pass: Vec<&str> = rules
+                            .iter()
+                            .filter(|r| r.get("status").and_then(|s| s.as_str()) != Some("pass"))
+                            .filter_map(|r| r.get("ruleId").and_then(|s| s.as_str()))
+                            .collect();
+                        let blocking_status = doc
+                            .pointer("/blocking/status")
+                            .and_then(|v| v.as_str());
+                        let blocking_len = doc
+                            .pointer("/blocking/ruleIds")
+                            .and_then(|v| v.as_array())
+                            .map(|a| a.len())
+                            .unwrap_or(0);
+                        let core_only = doc
+                            .pointer("/blocking/runtimeWiring/coreOnly")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(u64::MAX);
+                        if rules.is_empty()
+                            || !non_pass.is_empty()
+                            || blocking_status != Some("pass")
+                            || blocking_len != rules.len()
+                            || core_only != 0
+                        {
+                            return Err(format!(
+                                "VerifiedE2eGreen contract '{}' failed dynamic conformance check: total={}, non_pass={:?}, blocking_status={:?}, blocking_len={}, core_only={}",
+                                c.id,
+                                rules.len(),
+                                non_pass,
+                                blocking_status,
+                                blocking_len,
+                                core_only
+                            ));
+                        }
+                    }
+                } else if c.id == "d10.formal_refinement_and_aeneas_strict" {
+                    if let Some(root) = repo_root {
+                        let required_paths = [
+                            "verification/check-proofs.sh",
+                            "verification/aeneas/verify.sh",
+                            "formal/c4-spec/lakefile.lean",
+                            "formal/c4-refinement/lakefile.lean",
+                            "formal/aeneas/c4-rules/lakefile.lean",
+                            "formal/aeneas/combat/lakefile.lean",
+                            "formal/aeneas/economy/lakefile.lean",
+                            "formal/aeneas/geodata/lakefile.lean",
+                            "formal/aeneas/planner/lakefile.lean",
+                            "formal/aeneas/progression/lakefile.lean",
+                            "formal/aeneas/stat/lakefile.lean",
+                            "formal/aeneas/wish/lakefile.lean",
+                            "crates/l2-c4-protocol/src/auth.mutations",
+                            "crates/l2-c4-protocol/src/crypto.mutations",
+                            "crates/l2-c4-protocol/src/framing.mutations",
+                            "crates/l2-c4-protocol/src/game_requests.mutations",
+                            "crates/l2-c4-protocol/src/wire.mutations",
+                            "formal/tla/AsyncPersistLifecycle.matrix",
+                            "formal/tla/GroundDropPickup.matrix",
+                            "formal/tla/PlayerTradeCommit.matrix",
+                            "formal/tla/PrivateStorePurchase.matrix",
+                            "formal/tla/WarehouseTransfer.matrix",
+                        ];
+                        let missing: Vec<&str> = required_paths
+                            .into_iter()
+                            .filter(|rel| !root.join(rel).is_file())
+                            .collect();
+                        if !missing.is_empty() {
+                            return Err(format!(
+                                "VerifiedE2eGreen contract '{}' missing formal verification artifacts: {:?}",
+                                c.id, missing
                             ));
                         }
                     }

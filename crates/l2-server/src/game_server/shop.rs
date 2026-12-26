@@ -212,6 +212,7 @@ pub(super) fn can_sell_item(world_data: &LoadedWorldData, item: &ItemRecord) -> 
         kind,
         false,
     ) && !l2_siege_core::olympiad::is_hero_weapon_id(i64::from(item.self_id))
+        && !super::olympiad::is_hero_circlet(item.self_id)
 }
 
 fn sell_unit_price(world_data: &LoadedWorldData, self_id: u32) -> i64 {
@@ -1044,6 +1045,7 @@ impl GameRuntime {
                     || amount > item.amount
                     || unit_price < 0
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                    || super::olympiad::is_hero_circlet(item.self_id)
                 {
                     break;
                 }

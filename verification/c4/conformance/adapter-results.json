@@ -96,10 +96,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 7,
       "ruleId": "alliance.management",
-      "supported": 6,
-      "unsupported": 1,
+      "supported": 7,
+      "unsupported": 0,
       "vectors": 7
     },
     {
@@ -276,10 +276,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "clan_hall.functions",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -526,10 +526,10 @@
       "executed": 55,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 54,
+      "pass": 55,
       "ruleId": "damage.target_modifiers",
-      "supported": 54,
-      "unsupported": 1,
+      "supported": 55,
+      "unsupported": 0,
       "vectors": 55
     },
     {
@@ -656,10 +656,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 15,
       "ruleId": "drop.ground_scatter_and_instances",
-      "supported": 14,
-      "unsupported": 1,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -706,10 +706,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 16,
       "ruleId": "effect.expiry_persistence",
-      "supported": 14,
-      "unsupported": 2,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -913,14 +913,14 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 10,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "fishing.activity",
-      "supported": 0,
+      "supported": 10,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 10
     },
     {
       "executed": 7,
@@ -1366,10 +1366,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 16,
       "ruleId": "noblesse.grant_and_status",
-      "supported": 9,
-      "unsupported": 7,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -1416,10 +1416,10 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 2,
       "ruleId": "npc.ai_type_assignment",
-      "supported": 1,
-      "unsupported": 1,
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
@@ -1486,10 +1486,10 @@
       "executed": 2,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 2,
       "ruleId": "npc.skill_catalogue_composition",
-      "supported": 0,
-      "unsupported": 2,
+      "supported": 2,
+      "unsupported": 0,
       "vectors": 2
     },
     {
@@ -1536,20 +1536,20 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 16,
       "ruleId": "olympiad.competition",
-      "supported": 12,
-      "unsupported": 4,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 18,
       "ruleId": "olympiad.hero_selection_and_status",
-      "supported": 13,
-      "unsupported": 5,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -1786,10 +1786,10 @@
       "executed": 35,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 34,
+      "pass": 35,
       "ruleId": "pvp.kill_tally",
-      "supported": 34,
-      "unsupported": 1,
+      "supported": 35,
+      "unsupported": 0,
       "vectors": 35
     },
     {
@@ -2106,10 +2106,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "regen.posture_residence",
-      "supported": 15,
-      "unsupported": 1,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -2283,14 +2283,14 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "rift.passage_access",
-      "supported": 0,
+      "supported": 13,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 13
     },
     {
       "executed": 37,
@@ -2326,10 +2326,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 13,
+      "pass": 15,
       "ruleId": "sa.weapon_procs",
-      "supported": 13,
-      "unsupported": 2,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -2446,10 +2446,10 @@
       "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 5,
       "ruleId": "seven_signs.record_item",
-      "supported": 4,
-      "unsupported": 1,
+      "supported": 5,
+      "unsupported": 0,
       "vectors": 5
     },
     {
@@ -2486,10 +2486,10 @@
       "executed": 56,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 55,
+      "pass": 56,
       "ruleId": "shop.castle_tax",
-      "supported": 55,
-      "unsupported": 1,
+      "supported": 56,
+      "unsupported": 0,
       "vectors": 56
     },
     {
@@ -3006,10 +3006,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 8,
       "ruleId": "summon.servitor_lifecycle",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -3166,209 +3166,16 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7371,
+    "executed": 7394,
     "fail": 0,
-    "pass": 7339,
+    "pass": 7394,
     "rules": 316,
-    "rulesWithAdapter": 311,
-    "rulesWithAdapterExecution": 310,
-    "supported": 7339,
-    "unsupported": 32,
-    "vectors": 7446
+    "rulesWithAdapter": 313,
+    "rulesWithAdapterExecution": 313,
+    "supported": 7394,
+    "unsupported": 0,
+    "vectors": 7467
   },
-  "unsupported": [
-    {
-      "file": "clan-hall.json",
-      "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy",
-      "ruleId": "clan_hall.functions",
-      "vectorId": "door-and-leave"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "alliance.management: stale pre-cutover gap-audit expects implemented=false (handlers=0, opcodes=0, schemaTables=0), whereas l2-server clan.rs now implements alliance handlers, 8 alliance opcodes, and SQLite table alliances",
-      "ruleId": "alliance.management",
-      "vectorId": "gap-audit"
-    },
-    {
-      "file": "damage-modifiers.json",
-      "message": "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)",
-      "ruleId": "damage.target_modifiers",
-      "vectorId": "data-audit-loaded-npc-traits"
-    },
-    {
-      "file": "drop-instances.json",
-      "message": "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector",
-      "ruleId": "drop.ground_scatter_and_instances",
-      "vectorId": "rng-draw-order-audit"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
-      "ruleId": "effect.expiry_persistence",
-      "vectorId": "restore-persist-all-policy-audit"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.expiry_persistence: audit pending live schema/order execution test (not source-text grep)",
-      "ruleId": "effect.expiry_persistence",
-      "vectorId": "restore-before-userinfo-order"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json",
-      "ruleId": "npc.skill_catalogue_composition",
-      "vectorId": "source-composition"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks",
-      "ruleId": "npc.skill_catalogue_composition",
-      "vectorId": "threat-and-combat-filter"
-    },
-    {
-      "file": "npc-content-audit.json",
-      "message": "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)",
-      "ruleId": "npc.ai_type_assignment",
-      "vectorId": "explicit-vs-derived"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.competition: static audit vector 'olympiad-default-params' includes unimplemented classless bonus / forbidden item-skill lists in l2-server",
-      "ruleId": "olympiad.competition",
-      "vectorId": "olympiad-default-params"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.competition: vector specifies local server time month boundary while l2_siege_core::olympiad::olympiad_month_bounds_utc uses UTC",
-      "ruleId": "olympiad.competition",
-      "vectorId": "olympiad-month-end-nomination"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.competition: non-classed 50 Gate Pass win reward is not yet implemented in l2-server olympiad.rs",
-      "ruleId": "olympiad.competition",
-      "vectorId": "olympiad-non-classed-bonus"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.competition: static audit vector 'olympiad-arena-and-forbidden-audit' includes unimplemented classless bonus / forbidden item-skill lists in l2-server",
-      "ruleId": "olympiad.competition",
-      "vectorId": "olympiad-arena-and-forbidden-audit"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-default-params"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: item 6842 (Wings of Destiny Circlet) is absent from data/Items/ pending full hero-item gating, and heroItemsPresent=false is stale",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-tiara-circlet-audit"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: stale pre-cutover census expects olympiadHandlers=0, olympiadStateTables=0, heroItemsPresent=false, whereas l2-server now has olympiad.rs, 4 Olympiad/Hero SQLite tables, and c4_hero_weapons.json",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-runtime-census"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: vector expects activeHeroSkillIdsPresentInReferenceData=[] while data/Skills/Active/active.json contains templates 395/396/1374/1375/1376 (runtime activate_hero_at_monument_atomic excludes them in C4)",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-skill-exclusion-audit"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "olympiad.hero_selection_and_status: critSideSkillIds (3579..3598) mapping is not yet modeled in l2-items-core/equipment_skills_data.rs or l2-server",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "vectorId": "hero-weapon-passive-pvp-audit"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-blessing-fortune'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-skill-data-blessing-fortune"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-harmony-symphony'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-skill-data-harmony-symphony"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-siege'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-skill-data-siege"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-cp-potion'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-skill-data-cp-potion"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-entitlements"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-pvp-teleport-model'",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-pvp-teleport-model"
-    },
-    {
-      "file": "olympiad-noblesse.json",
-      "message": "noblesse.grant_and_status: stale pre-cutover census expects noblesseStatePresent=false, thirdProfessionQuestRuntime=false, and heroItemsPresent=false, whereas l2-server now has olympiad_nobles, 3rd-prof quests, and c4_hero_weapons.json (6611..=6621)",
-      "ruleId": "noblesse.grant_and_status",
-      "vectorId": "noblesse-items-and-runtime-census"
-    },
-    {
-      "file": "pvp-kill-tally.json",
-      "message": "flag-duration vector also pins Lisvus PvP-vs-normal timer (40000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches C4 PvP-vs-PvP 20000 ms (deliberate divergence from pre-cutover vector flagMs=15000)",
-      "ruleId": "pvp.kill_tally",
-      "vectorId": "flag-duration-ms"
-    },
-    {
-      "file": "regen.json",
-      "message": "regen.posture_residence: npc-unscaled-audit diverges from runtime (regular NPCs and summons divide tmpl.rev_hp/rev_mp by 3.0; clan hall regen is live while castle regen remains absent)",
-      "ruleId": "regen.posture_residence",
-      "vectorId": "npc-unscaled-audit"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: 'proc-magic-paralyze-data' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-magic-paralyze-data"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: 'proc-magic-paralyze-bindings' pins C4 reference metadata/bindings (120s, activateRate=20, WIT, 5639/6315/7718) that diverge from runtime compat policy (15s) and frozen weapon_sa.json",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-magic-paralyze-bindings"
-    },
-    {
-      "file": "seven-signs.json",
-      "message": "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use",
-      "ruleId": "seven_signs.record_item",
-      "vectorId": "item-source-audit"
-    },
-    {
-      "file": "shop-tax.json",
-      "message": "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json",
-      "ruleId": "shop.castle_tax",
-      "vectorId": "residence-tax-complement-audit"
-    },
-    {
-      "file": "skill-targets-summon.json",
-      "message": "summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0x2e/1005/1016/1017 are implemented vs range [32,48,1000,1017])",
-      "ruleId": "summon.servitor_lifecycle",
-      "vectorId": "summon-action-map"
-    }
-  ],
+  "unsupported": [],
   "vectorsDir": "verification/c4/oracle-vectors"
 }

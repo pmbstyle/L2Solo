@@ -812,7 +812,8 @@ impl GameRuntime {
                 .is_some_and(|t| t.is_quest());
             let restricted = is_drop_restricted(item.self_id)
                 || is_quest
-                || super::olympiad::is_hero_weapon_undroppable(item.self_id);
+                || super::olympiad::is_hero_weapon_undroppable(item.self_id)
+                || super::olympiad::is_hero_circlet(item.self_id);
             if check_drop_item_allowed(
                 is_alive,
                 amount_req,

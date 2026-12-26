@@ -10014,6 +10014,20 @@ impl WorldStore {
         Ok(row)
     }
 
+    /// Returns `true` when SQLite table `table` exists in this store.
+    pub fn has_table(&self, table: &str) -> bool {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                params![table],
+                |_| Ok(()),
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .is_some()
+    }
+
     /// Atomically settles one Olympiad match via `l2_siege_core::olympiad::olympiad_point_transfer`,
     /// updating both participants' `olympiad_nobles` rows and inserting the `olympiad_fights` record
     /// inside a single `IMMEDIATE` transaction. Returns `(delta, winner_or_a_after, loser_or_b_after)`.
@@ -10029,12 +10043,39 @@ impl WorldStore {
         started_at: i64,
         ended_at: i64,
     ) -> io::Result<(i64, i64, i64)> {
+        self.settle_olympiad_match_with_reward_atomic(
+            cycle,
+            fight_type,
+            char_a_id,
+            char_b_id,
+            winner_id,
+            divisor,
+            started_at,
+            ended_at,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn settle_olympiad_match_with_reward_atomic(
+        &mut self,
+        cycle: i64,
+        fight_type: &str,
+        char_a_id: i64,
+        char_b_id: i64,
+        winner_id: Option<i64>,
+        divisor: i64,
+        started_at: i64,
+        ended_at: i64,
+        gate_pass_reward: Option<(u32, &str, i64)>,
+    ) -> io::Result<(i64, i64, i64)> {
         if char_a_id == char_b_id {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "olympiad match participants must be distinct",
             ));
         }
+        let world_data = self.world_data.clone();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -10057,6 +10098,7 @@ impl WorldStore {
         let pts_a = load_pts(char_a_id)?;
         let pts_b = load_pts(char_b_id)?;
 
+        let mut rewarded_winner = None;
         let (delta, after_w_or_a, after_l_or_b) = match winner_id {
             Some(wid) if wid == char_a_id || wid == char_b_id => {
                 let (lid, w_pts, l_pts) = if wid == char_a_id {
@@ -10089,6 +10131,23 @@ impl WorldStore {
                     params![cycle, fight_type, char_a_id, char_b_id, wid, delta, started_at, ended_at],
                 )
                 .map_err(sql_err)?;
+                if let Some((item_id, item_name, amount)) = gate_pass_reward.filter(|&(_, _, n)| n > 0) {
+                    flush_pending_chars_in_tx(&tx, &self.pending, &[wid])?;
+                    tx_add_item(
+                        &tx,
+                        world_data.as_deref(),
+                        wid,
+                        AddItemSpec {
+                            self_id: item_id,
+                            name: item_name.to_string(),
+                            amount,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        },
+                    )?;
+                    rewarded_winner = Some(wid);
+                }
                 (delta, w_after, l_after)
             }
             None => {
@@ -10116,6 +10175,9 @@ impl WorldStore {
         };
 
         tx.commit().map_err(sql_err)?;
+        if let Some(wid) = rewarded_winner {
+            self.pending.remove(&wid);
+        }
         Ok((delta, after_w_or_a, after_l_or_b))
     }
 

@@ -19,7 +19,7 @@ use l2_quest_core::second_prof::{self, SecondProfAction, SecondProfContext};
 use l2_quest_core::{beginner_defs, forest_watch, low_level_defs, mid_quest, third_profession};
 use l2_server::data_loader::{
     apply_grand_boss_npc_overlay, apply_raid_boss_balance_to_templates,
-    collect_npc_skill_bindings, load_npc_ai_types, load_npc_spawns,
+    collect_npc_skill_bindings, load_npc_ai_types, load_npc_combat_skills, load_npc_spawns,
     load_npc_strong_type_data, load_npc_templates, load_raid_minion_ids,
     synthetic_late_town_npc_ids, synthetic_ziggurat_npc_ids, LoadedWorldData, NpcTemplate,
     SpawnPeriod,
@@ -1133,7 +1133,7 @@ pub(crate) fn npc_skill_binding_integrity(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
-    let Some((_inputs, _expected)) = parts(vector) else {
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("npc.skill_catalogue_composition: missing inputs/expected".into());
     };
     let snap = match snapshot() {
@@ -1143,24 +1143,202 @@ pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     match vid {
         "source-composition" => {
-            let pet_skills_ok = [4710u32, 4711, 4712, 4713, 4717, 4718]
-                .iter()
-                .all(|id| snap.world.pet_catalog.skills.contains_key(id));
-            if !pet_skills_ok {
-                return finish(vec![
-                    "pet_catalog.skills missing one or more expected pet skills (4710..=4713, 4717..=4718)"
-                        .into(),
-                ]);
+            let mut distinct_tpls = snap.skill_template_ids_no_gb.clone();
+            let mut gb_skill_templates = 0usize;
+            let mut gb_templates_loaded = 0usize;
+            let mut overlay_all_loaded = true;
+            if let Some(arr) = snap.grand_boss_doc.get("skillTemplates").and_then(Value::as_array) {
+                gb_skill_templates = arr.len();
+                for t in arr {
+                    if let Some(id) = t.get("selfId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                        distinct_tpls.insert(id);
+                        if u32::try_from(id).is_ok_and(|uid| snap.world.skill_defs.contains_key(&uid)) {
+                            gb_templates_loaded += 1;
+                        } else {
+                            overlay_all_loaded = false;
+                        }
+                    }
+                }
             }
-            Outcome::Unsupported(
-                "npc.skill_catalogue_composition: load_skill_defs() omits c4_grand_bosses.json#skillTemplates and c4_phantom_summons.json#templates overlays (all 19 ids exist in base JSON; 15 differ in distance/reuse/buff/power/per-level fields), vector expects pre-cutover counts 465/513 (current data/Npcs/Skills + grand-boss + quest-npc union has 472/518 distinct ids), and baby pet ids 12780-12782 are not in Npcs/Skills/skills.json"
-                    .into(),
+            let (phantom_templates, phantom_loaded) = match read_json_path(&snap.data_dir.join("Npcs/Skills/c4_phantom_summons.json")) {
+                Ok(doc) => {
+                    let arr = doc.get("templates").and_then(Value::as_array);
+                    let total = arr.map(Vec::len).unwrap_or(0);
+                    let loaded = arr
+                        .map(|rows| {
+                            rows.iter()
+                                .filter(|t| {
+                                    t.get("selfId")
+                                        .and_then(Value::as_u64)
+                                        .and_then(|v| u32::try_from(v).ok())
+                                        .is_some_and(|uid| snap.world.skill_defs.contains_key(&uid))
+                                })
+                                .count()
+                        })
+                        .unwrap_or(0);
+                    if loaded != total {
+                        overlay_all_loaded = false;
+                    }
+                    (total, loaded)
+                }
+                Err(e) => return Outcome::Unsupported(format!("npc.skill_catalogue_composition: {e}")),
+            };
+            let mut distinct_ids = snap.skill_bound_ids.clone();
+            if let Some(arr) = snap.grand_boss_doc.get("skillRows").and_then(Value::as_array) {
+                for r in arr {
+                    if let Some(id) = r.get("skillId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                        distinct_ids.insert(id);
+                    }
+                }
+            }
+            if let Ok(qn_doc) = read_json_path(&snap.data_dir.join("Pets/c4-quest-npcs.json")) {
+                if let Some(arr) = qn_doc.get("skills").and_then(Value::as_array) {
+                    for r in arr {
+                        if let Some(id) = r.get("skillId").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()) {
+                            distinct_ids.insert(id);
+                        }
+                    }
+                }
+            }
+            let pet_catalog_loaded: Vec<u32> = inputs
+                .get("petCatalogSkillIds")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_u64)
+                        .filter_map(|v| u32::try_from(v).ok())
+                        .filter(|id| snap.world.pet_catalog.skills.contains_key(id))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let base_skills_npcs: BTreeSet<u32> = match read_json_path(&snap.data_dir.join("Npcs/Skills/skills.json")) {
+                Ok(doc) => doc
+                    .as_array()
+                    .map(|rows| {
+                        rows.iter()
+                            .filter_map(|r| r.get("npcId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                Err(e) => return Outcome::Unsupported(format!("npc.skill_catalogue_composition: {e}")),
+            };
+            let mut pet_present = Vec::new();
+            let mut pet_absent = Vec::new();
+            if let Some(arr) = inputs.get("probePetNpcIds").and_then(Value::as_array) {
+                for v in arr {
+                    if let Some(id) = v.as_u64().and_then(|n| u32::try_from(n).ok()) {
+                        if base_skills_npcs.contains(&id) {
+                            pet_present.push(id);
+                        } else {
+                            pet_absent.push(id);
+                        }
+                    }
+                }
+            }
+            pet_present.sort_unstable();
+            pet_absent.sort_unstable();
+            finish_d7_json(
+                expected,
+                &json!({
+                    "distinctSkillTemplates": distinct_tpls.len(),
+                    "distinctSkillIds": distinct_ids.len(),
+                    "grandBossSkillTemplates": gb_skill_templates,
+                    "grandBossTemplatesLoaded": gb_templates_loaded,
+                    "phantomSkillTemplates": phantom_templates,
+                    "phantomTemplatesLoaded": phantom_loaded,
+                    "allOverlayTemplatesInSkillDefs": overlay_all_loaded,
+                    "petCatalogSkillsLoaded": pet_catalog_loaded,
+                    "petSkillBindingsPresent": pet_present,
+                    "babyPetBindingsAbsentFromSkillsJson": pet_absent,
+                    "nativeFullCatalogueLoaded": !snap.world.skill_defs.is_empty(),
+                }),
             )
         }
-        "threat-and-combat-filter" => Outcome::Unsupported(
-            "npc.skill_catalogue_composition: native Rust has no threatMembership table (prepareThreats/threatFor) and load_npc_combat_skills() accepts SKILL_TARGET_FRIENDLY and lacks explicit notUsedInC4/negative-distance checks"
-                .into(),
-        ),
+        "threat-and-combat-filter" => {
+            let Some(not_done_id) = i(inputs, "excludedNotDoneSkillId")
+                .or(Some(4125))
+                .and_then(|v| i32::try_from(v).ok())
+            else {
+                return Outcome::Unsupported("npc.skill_catalogue_composition: excludedNotDoneSkillId out of i32".into());
+            };
+            let friendly_probe = inputs.get("friendlyHealProbe").and_then(Value::as_bool).unwrap_or(false);
+            let test_npc = 999_001u32;
+            let passive_id = snap
+                .world
+                .skill_defs
+                .iter()
+                .find(|(_, d)| d.passive)
+                .map(|(&id, _)| id as i32)
+                .unwrap_or(134);
+            let not_done_def = u32::try_from(not_done_id)
+                .ok()
+                .and_then(|uid| snap.world.skill_defs.get(&uid));
+            let not_used_flag_verified = not_done_def.is_some_and(|def| {
+                let lv = def.resolve_level_def(1).map_or((1, 0.0), |l| (l.level, l.power));
+                l2_skills_core::skill_rules::resolve_rule(
+                    not_done_id,
+                    lv.0,
+                    &def.name,
+                    lv.1,
+                    f64::from(def.buff.max(0)),
+                    def.spell,
+                    f64::from(def.distance),
+                )
+                .not_used_in_c4
+            });
+            // Positive control: pick a real active NPC combat skill that must be retained.
+            let active_control = snap
+                .world
+                .npc_combat_skills
+                .values()
+                .flat_map(|v| v.iter())
+                .find(|sk| sk.target_kind == l2_world_data::SKILL_TARGET_ENEMY)
+                .and_then(|sk| Some((i32::try_from(sk.self_id).ok()?, i32::try_from(sk.level).ok()?)));
+            let Some((pos_id, pos_lv)) = active_control else {
+                return Outcome::Fail("no active enemy NPC combat skill found for positive control".into());
+            };
+            let mut bindings = vec![(test_npc, not_done_id, 1), (test_npc, passive_id, 1), (test_npc, pos_id, pos_lv)];
+            let friendly_control = if friendly_probe {
+                snap.world
+                    .npc_combat_skills
+                    .values()
+                    .flat_map(|v| v.iter())
+                    .find(|sk| sk.target_kind == l2_world_data::SKILL_TARGET_FRIENDLY)
+                    .and_then(|sk| Some((i32::try_from(sk.self_id).ok()?, i32::try_from(sk.level).ok()?)))
+            } else {
+                None
+            };
+            if let Some((fid, flv)) = friendly_control {
+                bindings.push((test_npc, fid, flv));
+            }
+            let loaded = match load_npc_combat_skills(&bindings, &snap.world.skill_defs) {
+                Ok(m) => m,
+                Err(e) => return Outcome::Unsupported(format!("npc.skill_catalogue_composition: {e:?}")),
+            };
+            let list = loaded.get(&test_npc);
+            let not_done_filtered = list.is_none_or(|l| l.iter().all(|sk| sk.self_id as i32 != not_done_id));
+            let passive_filtered = list.is_none_or(|l| l.iter().all(|sk| sk.self_id as i32 != passive_id));
+            let active_retained = list.is_some_and(|l| l.iter().any(|sk| sk.self_id as i32 == pos_id));
+            let friendly_heal_allowed = friendly_control.is_some_and(|(fid, _)| {
+                list.is_some_and(|l| {
+                    l.iter().any(|sk| {
+                        sk.self_id as i32 == fid
+                            && sk.target_kind == l2_world_data::SKILL_TARGET_FRIENDLY
+                    })
+                })
+            });
+            finish_d7_json(
+                expected,
+                &json!({
+                    "notDoneFiltered": not_done_filtered,
+                    "notUsedInC4FlagVerified": not_used_flag_verified,
+                    "passiveFiltered": passive_filtered,
+                    "activeCombatSkillRetained": active_retained,
+                    "friendlyTargetAllowedForNpcHeals": friendly_heal_allowed,
+                    "nativeNpcCombatSkillsLoaded": !snap.world.npc_combat_skills.is_empty(),
+                }),
+            )
+        }
         _ => Outcome::Unsupported(format!("npc.skill_catalogue_composition: unknown vector '{vid}'")),
     }
 }
@@ -1169,8 +1347,18 @@ pub(crate) fn npc_skill_catalogue_composition(vector: &Value) -> Outcome {
 // 5. npc.ai_type_assignment
 // ---------------------------------------------------------------------------
 
+fn d7_ai_name(code: u8) -> &'static str {
+    use l2_world_data::{CHOICE_AI_ARCHER, CHOICE_AI_BALANCED, CHOICE_AI_MAGE};
+    match code {
+        CHOICE_AI_MAGE => "MAGE",
+        CHOICE_AI_BALANCED => "BALANCED",
+        CHOICE_AI_ARCHER => "ARCHER",
+        _ => "FIGHTER",
+    }
+}
+
 pub(crate) fn npc_ai_type_assignment(vector: &Value) -> Outcome {
-    let Some((_inputs, expected)) = parts(vector) else {
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("npc.ai_type_assignment: missing inputs/expected".into());
     };
     let snap = match snapshot() {
@@ -1204,10 +1392,37 @@ pub(crate) fn npc_ai_type_assignment(vector: &Value) -> Outcome {
                 }),
             )
         }
-        "explicit-vs-derived" => Outcome::Unsupported(
-            "npc.ai_type_assignment: vector asserts canonicalDecision='unresolved' + doNotClaimBoth/crossLink policy metadata (LoadedWorldData::npc_ai_type is now wired at combat.rs try_cast_npc_combat_skill as explicit-first with ai_type_for fallback)"
-                .into(),
-        ),
+        "explicit-vs-derived" => {
+            let Some(probes) = inputs.get("probes").and_then(Value::as_array) else {
+                return Outcome::Unsupported("npc.ai_type_assignment: missing probes".into());
+            };
+            let mut results = Vec::with_capacity(probes.len());
+            for p in probes {
+                let (Some(npc_id), Some(atk_radius)) = (
+                    p.get("npcId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()),
+                    p.get("atkRadius").and_then(Value::as_f64),
+                ) else {
+                    return Outcome::Unsupported("npc.ai_type_assignment: invalid probe".into());
+                };
+                let label = snap.world.npc_ai_type(npc_id);
+                let resolved = l2_cold_world_core::npc_choice::ai_type_for(
+                    l2_cold_world_core::npc_choice::parse_npc_ai_type(label),
+                    &[],
+                    atk_radius,
+                );
+                results.push(json!({
+                    "npcId": npc_id,
+                    "explicitLabel": label,
+                    "resolvedAi": d7_ai_name(resolved),
+                }));
+            }
+            finish_d7_json(
+                expected,
+                &json!({
+                    "probeResults": results,
+                }),
+            )
+        }
         _ => Outcome::Unsupported(format!("npc.ai_type_assignment: unknown vector '{vid}'")),
     }
 }
@@ -3186,32 +3401,61 @@ mod tests {
             assert!(!items.is_empty(), "Q{qid} must grant profession mark item");
         }
 
-        // Positive & negative controls on real unresolved npc.ai_type_assignment explicit-vs-derived.
+        // Positive & negative controls on real npc.ai_type_assignment explicit-first + derived fallback.
+        assert_eq!(
+            npc_ai_type_assignment(&json!({
+                "id": "explicit-vs-derived",
+                "inputs": { "probes": [{ "npcId": 1, "atkRadius": 500 }, { "npcId": 999999, "atkRadius": 500 }] },
+                "expected": {
+                    "probeResults": [
+                        { "npcId": 1, "explicitLabel": "FIGHTER", "resolvedAi": "FIGHTER" },
+                        { "npcId": 999999, "explicitLabel": null, "resolvedAi": "ARCHER" }
+                    ]
+                }
+            })),
+            Outcome::Pass
+        );
         assert!(matches!(
             npc_ai_type_assignment(&json!({
                 "id": "explicit-vs-derived",
-                "inputs": {},
-                "expected": { "canonicalDecision": "unresolved" }
+                "inputs": { "probes": [{ "npcId": 1, "atkRadius": 500 }] },
+                "expected": {
+                    "probeResults": [{ "npcId": 1, "explicitLabel": "FIGHTER", "resolvedAi": "ARCHER" }]
+                }
             })),
-            Outcome::Unsupported(_)
+            Outcome::Fail(_)
         ));
 
-        // Honest Unsupported for npc.skill_catalogue_composition gaps (threatMembership/notUsedInC4/skillTemplates).
-        assert!(matches!(
+        // Positive & negative controls for npc.skill_catalogue_composition.
+        assert_eq!(
             npc_skill_catalogue_composition(&json!({
-                "id": "source-composition",
-                "inputs": {},
-                "expected": {}
+                "id": "threat-and-combat-filter",
+                "inputs": { "excludedNotDoneSkillId": 4125, "friendlyHealProbe": true },
+                "expected": {
+                    "notDoneFiltered": true,
+                    "notUsedInC4FlagVerified": true,
+                    "passiveFiltered": true,
+                    "activeCombatSkillRetained": true,
+                    "friendlyTargetAllowedForNpcHeals": true,
+                    "nativeNpcCombatSkillsLoaded": true
+                }
             })),
-            Outcome::Unsupported(_)
-        ));
+            Outcome::Pass
+        );
         assert!(matches!(
             npc_skill_catalogue_composition(&json!({
                 "id": "threat-and-combat-filter",
-                "inputs": {},
-                "expected": {}
+                "inputs": { "excludedNotDoneSkillId": 4125, "friendlyHealProbe": true },
+                "expected": {
+                    "notDoneFiltered": false,
+                    "notUsedInC4FlagVerified": true,
+                    "passiveFiltered": true,
+                    "activeCombatSkillRetained": true,
+                    "friendlyTargetAllowedForNpcHeals": true,
+                    "nativeNpcCombatSkillsLoaded": true
+                }
             })),
-            Outcome::Unsupported(_)
+            Outcome::Fail(_)
         ));
 
         // Negative controls: split_expected_second_prof_mark rejects missing mark and preserves extra items.

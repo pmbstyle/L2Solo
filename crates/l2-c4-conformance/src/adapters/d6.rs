@@ -72,6 +72,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "manor.harvest_chance_and_yield" => Some(manor_harvest_chance_and_yield),
         "fishing.rod_and_shot" => Some(fishing_rod_and_shot),
         "fishing.extractable_catch" => Some(fishing_extractable_catch),
+        "fishing.activity" => Some(fishing_activity),
         "seven_signs.strife_effects" => Some(seven_signs_strife_effects),
         "seven_signs.cycle_periods" => Some(seven_signs_cycle_periods),
         "seven_signs.standings_and_seals" => Some(seven_signs_standings_and_seals),
@@ -82,6 +83,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "seven_signs.festival_round" => Some(seven_signs_festival_round),
         "seven_signs.record_item" => Some(seven_signs_record_item),
         "rift.diamond_exchange" => Some(rift_diamond_exchange),
+        "rift.passage_access" => Some(rift_passage_access),
         "alliance.identity_and_relations" => Some(alliance_identity_and_relations),
         "alliance.management" => Some(alliance_management),
         "clan_war.period_and_cooldown" => Some(clan_war_period_and_cooldown),
@@ -3168,15 +3170,487 @@ fn seven_signs_festival_round(vector: &Value) -> Outcome {
     Outcome::Unsupported("seven_signs.festival_round: unrecognized shape".into())
 }
 
+fn collect_all_item_ids_under(dir: &Path, out: &mut HashSet<i64>) -> Result<(), String> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let mut entries: Vec<_> = fs::read_dir(dir)
+        .map_err(|e| format!("read_dir {}: {e}", dir.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("read_dir entry {}: {e}", dir.display()))?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if path.is_dir() {
+            collect_all_item_ids_under(&path, out)?;
+        } else if name.ends_with(".json") && !name.starts_with('.') {
+            let raw = fs::read_to_string(&path)
+                .map_err(|e| format!("read {}: {e}", path.display()))?;
+            let val: Value = serde_json::from_str(&raw)
+                .map_err(|e| format!("parse {}: {e}", path.display()))?;
+            let rows = val
+                .as_array()
+                .or_else(|| val.get("items").and_then(Value::as_array));
+            if let Some(arr) = rows {
+                for row in arr {
+                    if let Some(id) = row.get("selfId").and_then(as_i64) {
+                        out.insert(id);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn data_item_ids() -> Result<HashSet<i64>, String> {
+    let root = repo_roots()
+        .into_iter()
+        .find(|r| r.join("data/Items").is_dir())
+        .ok_or_else(|| "data/Items directory not found".to_string())?;
+    let mut out = HashSet::new();
+    collect_all_item_ids_under(&root.join("data/Items"), &mut out)?;
+    Ok(out)
+}
+
+fn data_active_skills_by_id() -> Result<std::collections::HashMap<i64, Value>, String> {
+    let root = repo_roots()
+        .into_iter()
+        .find(|r| r.join("data/Skills/Active/active.json").is_file())
+        .ok_or_else(|| "data/Skills/Active/active.json not found".to_string())?;
+    let raw = fs::read_to_string(root.join("data/Skills/Active/active.json"))
+        .map_err(|e| format!("read active.json: {e}"))?;
+    let arr: Value = serde_json::from_str(&raw).map_err(|e| format!("parse active.json: {e}"))?;
+    let Some(rows) = arr.as_array() else {
+        return Err("active.json is not an array".into());
+    };
+    let mut out = std::collections::HashMap::with_capacity(rows.len());
+    for row in rows {
+        if let Some(id) = row.get("selfId").and_then(as_i64) {
+            out.insert(id, row.clone());
+        }
+    }
+    Ok(out)
+}
+
+fn data_skill_json(skills: &std::collections::HashMap<i64, Value>, skill_id: i64) -> Option<Value> {
+    let row = skills.get(&skill_id)?;
+    let tmpl = row.get("template")?;
+    let time = row.get("time")?;
+    let lv0 = row.get("levels").and_then(Value::as_array)?.first()?;
+    Some(json!({
+        "skillId": skill_id,
+        "name": tmpl.get("name")?.as_str()?,
+        "spell": tmpl.get("spell")?.as_bool()?,
+        "castRange": tmpl.get("distance")?.as_i64()?,
+        "hitTimeMs": time.get("hitTime")?.as_i64()?,
+        "reuseMs": time.get("reuse")?.as_i64()?,
+        "buffMs": time.get("buff")?.as_i64()?,
+        "power": lv0.get("power")?.as_i64()?,
+        "mpCost": lv0.get("mp")?.as_i64()?,
+        "reagentItemId": lv0.get("itemId")?.as_i64()?,
+        "reagentCount": lv0.get("itemCount")?.as_i64()?,
+    }))
+}
+
+fn pick_fields(obj: &Value, keys: &[&str]) -> Value {
+    let mut m = serde_json::Map::new();
+    for k in keys {
+        if let Some(v) = obj.get(*k) {
+            m.insert((*k).to_string(), v.clone());
+        }
+    }
+    Value::Object(m)
+}
+
+fn fishing_activity(vector: &Value) -> Outcome {
+    use l2_items_core::fishing::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("fishing.activity: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "activity-skills-and-rods" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("fishing.activity: {e}")),
+        };
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("fishing.activity: {e}")),
+        };
+        let active_ids = [SKILL_FISHING, SKILL_PUMPING, SKILL_REELING];
+        let active_in_data = active_ids
+            .iter()
+            .all(|&id| skills.contains_key(&i64::from(id)) && is_fishing_active_skill(id));
+        let rod_present = FISHING_ROD_IDS
+            .iter()
+            .filter(|&&id| items.contains(&i64::from(id)))
+            .count();
+        let missing_rods: Vec<i32> = FISHING_ROD_IDS
+            .iter()
+            .copied()
+            .filter(|&id| !items.contains(&i64::from(id)))
+            .collect();
+        let fisherman_match: Vec<bool> = inputs
+            .get("fishermanNpcIds")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(as_i64)
+                    .map(|id| u32::try_from(id).is_ok_and(is_fisherman_npc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let lure_match: Vec<bool> = inputs
+            .get("lureIds")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(as_i64)
+                    .map(|id| i32::try_from(id).is_ok_and(is_fishing_lure))
+                    .collect()
+            })
+            .unwrap_or_default();
+        return strict_cmp(
+            expected,
+            &json!({
+                "activeSkillIds": active_ids,
+                "expertiseSkillId": SKILL_FISHING_EXPERTISE,
+                "activeSkillsInData": active_in_data,
+                "rodItemTemplatesPresent": rod_present,
+                "missingRodItemTemplates": missing_rods,
+                "fishermanMatch": fisherman_match,
+                "lureMatch": lure_match,
+                "implemented": true,
+            }),
+        );
+    }
+    if inputs.get("inWater").is_some() {
+        let (Some(alive), Some(busy), Some(already), Some(water)) = (
+            b(inputs, "isAlive"),
+            b(inputs, "isBusy"),
+            b(inputs, "alreadyFishing"),
+            b(inputs, "inWater"),
+        ) else {
+            return Outcome::Unsupported("fishing.activity: invalid start inputs".into());
+        };
+        let input = FishingStartInput {
+            is_alive: alive,
+            is_busy: busy,
+            already_fishing: already,
+            in_water: water,
+            rod_item_id: i(inputs, "rodItemId").and_then(|v| i32::try_from(v).ok()),
+            lure_item_id: i(inputs, "lureItemId").and_then(|v| i32::try_from(v).ok()),
+        };
+        let (ok, grade, error) = match validate_fishing_start(input) {
+            Ok(g) => (true, Some(g.as_str()), None),
+            Err(FishingStartError::Dead) => (false, None, Some("dead")),
+            Err(FishingStartError::Busy) => (false, None, Some("busy")),
+            Err(FishingStartError::AlreadyFishing) => (false, None, Some("already_fishing")),
+            Err(FishingStartError::NotNearWater) => (false, None, Some("not_near_water")),
+            Err(FishingStartError::NoRod) => (false, None, Some("no_rod")),
+            Err(FishingStartError::NoLure) => (false, None, Some("no_lure")),
+        };
+        return strict_cmp(
+            expected,
+            &json!({ "ok": ok, "grade": grade, "error": error }),
+        );
+    }
+    if vid == "activity-pump-reel-fight" {
+        let (Some(fish_lv), Some(shot), Some(skill_lv), Some(grade_s), Some(catch_rng)) = (
+            i(inputs, "fishLevel").and_then(|v| i32::try_from(v).ok()),
+            b(inputs, "shotCharged"),
+            i(inputs, "skillLevel").and_then(|v| i32::try_from(v).ok()),
+            s(inputs, "rodGrade"),
+            f(inputs, "catchRng"),
+        ) else {
+            return Outcome::Unsupported("fishing.activity: invalid fight inputs".into());
+        };
+        let Some(grade) = FishingGrade::parse(grade_s) else {
+            return Outcome::Unsupported("fishing.activity: invalid rodGrade".into());
+        };
+        let mut st_rest = FishingFightState::new_waiting(fish_lv, shot, 0.0);
+        st_rest.phase = FishingPhase::Fighting;
+        st_rest.behavior = FishBehavior::Resting;
+        let (pump_dmg, pump_shot_used) = match st_rest.apply_pump(skill_lv, grade, catch_rng) {
+            FishingActionOutcome::Hit { damage, shot_used, .. }
+            | FishingActionOutcome::Caught { damage, shot_used, .. } => (damage, shot_used),
+            _ => (-1, false),
+        };
+        let mut st_wrong = FishingFightState::new_waiting(fish_lv, false, 0.0);
+        st_wrong.phase = FishingPhase::Fighting;
+        st_wrong.behavior = FishBehavior::Resting;
+        let (reel_pen, reel_regen) = match st_wrong.apply_reel(skill_lv, grade, catch_rng) {
+            FishingActionOutcome::WrongPhasePenalty { regen, penalty, .. } => (penalty, regen),
+            _ => (-1, -1),
+        };
+        let mut st_pull = FishingFightState::new_waiting(fish_lv, false, 0.0);
+        st_pull.phase = FishingPhase::Fighting;
+        st_pull.behavior = FishBehavior::Pulling;
+        let reel_pull_dmg = match st_pull.apply_reel(skill_lv, grade, catch_rng) {
+            FishingActionOutcome::Hit { damage, .. }
+            | FishingActionOutcome::Caught { damage, .. } => damage,
+            _ => -1,
+        };
+        let catch_item = resolve_fish_catch_item(fish_lv, catch_rng);
+        return strict_cmp(
+            expected,
+            &json!({
+                "maxHp": fish_max_hp(fish_lv),
+                "pumpRestingDamage": pump_dmg,
+                "pumpRestingShotUsed": pump_shot_used,
+                "reelRestingPenalty": reel_pen,
+                "reelRestingRegen": reel_regen,
+                "reelPullingDamage": reel_pull_dmg,
+                "catchItemId": catch_item,
+                "catchIsExtractable": is_extractable_fish_item(catch_item),
+            }),
+        );
+    }
+    if vid == "activity-catch-and-capacity" {
+        let Some(levels) = inputs.get("levelProbes").and_then(Value::as_array) else {
+            return Outcome::Unsupported("fishing.activity: missing levelProbes".into());
+        };
+        let Some(caps) = inputs.get("capacityProbes").and_then(Value::as_array) else {
+            return Outcome::Unsupported("fishing.activity: missing capacityProbes".into());
+        };
+        let mut max_hps = Vec::with_capacity(levels.len());
+        let mut catch_items = Vec::with_capacity(levels.len());
+        let mut all_ext = true;
+        for lv_v in levels {
+            let Some(lv) = as_i64(lv_v).and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported("fishing.activity: invalid levelProbe".into());
+            };
+            max_hps.push(fish_max_hp(lv));
+            let cid = resolve_fish_catch_item(lv, 0.0);
+            all_ext &= is_extractable_fish_item(cid);
+            catch_items.push(cid);
+        }
+        let mut cap_res = Vec::with_capacity(caps.len());
+        for c in caps {
+            let (Some(id), Some(used), Some(limit), Some(stack), Some(load), Some(mass), Some(max_load)) = (
+                s(c, "id"),
+                i(c, "usedSlots").and_then(|v| usize::try_from(v).ok()),
+                i(c, "slotLimit").and_then(|v| usize::try_from(v).ok()),
+                b(c, "hasExistingStack"),
+                f(c, "currentLoad"),
+                f(c, "itemMass"),
+                f(c, "maxLoad"),
+            ) else {
+                return Outcome::Unsupported("fishing.activity: invalid capacityProbe".into());
+            };
+            cap_res.push(json!({
+                "id": id,
+                "allowed": can_award_fish_catch(used, limit, stack, load, mass, max_load),
+            }));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "maxHps": max_hps,
+                "catchItems": catch_items,
+                "allExtractable": all_ext,
+                "capacityResults": cap_res,
+            }),
+        );
+    }
+    Outcome::Unsupported("fishing.activity: unrecognized shape".into())
+}
+
+fn rift_passage_access(vector: &Value) -> Outcome {
+    use l2_siege_core::rift::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("rift.passage_access: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "rift-brackets-and-npcs" {
+        let brackets: Vec<Value> = RiftBracket::ALL
+            .iter()
+            .map(|&br| {
+                let (min_lv, max_lv) = br.level_range();
+                json!({
+                    "slug": br.slug(),
+                    "postNpcId": br.post_npc_id(),
+                    "minLevel": min_lv,
+                    "maxLevel": max_lv,
+                    "fragmentCost": br.fragment_cost(),
+                    "bossNpcId": br.boss_npc_id(),
+                })
+            })
+            .collect();
+        let keeper_match: Vec<bool> = inputs
+            .get("keeperIds")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(as_i64)
+                    .map(|id| u32::try_from(id).is_ok_and(is_dimension_keeper_npc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let q635_registered = l2_server::game_server::registered_has_quest(635);
+        return strict_cmp(
+            expected,
+            &json!({
+                "implemented": true,
+                "dimensionFragmentId": DIMENSION_FRAGMENT_ID,
+                "minPartySize": RIFT_MIN_PARTY_SIZE,
+                "passageMinLevel": RIFT_PASSAGE_MIN_LEVEL,
+                "standardRooms": RIFT_STANDARD_ROOMS,
+                "bossRoomIndex": RIFT_BOSS_ROOM_INDEX,
+                "brackets": brackets,
+                "keeperMatch": keeper_match,
+                "q635Registered": q635_registered,
+            }),
+        );
+    }
+    if let (Some(level), Some(frags)) = (i(inputs, "level"), i(inputs, "fragmentsHeld")) {
+        let Ok(lv) = i32::try_from(level) else {
+            return Outcome::Unsupported("rift.passage_access: level out of i32".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({ "ok": validate_rift_passage(lv, frags).is_ok() }),
+        );
+    }
+    if let Some(slug) = s(inputs, "bracket") {
+        let Some(bracket) = RiftBracket::from_slug(slug) else {
+            return Outcome::Unsupported("rift.passage_access: unknown bracket".into());
+        };
+        if vid == "room-jump-and-rotation" {
+            let (Some(party_id), Some(now_ms), Some(init_rng), Some(boss_rng), Some(norm_rng)) = (
+                i(inputs, "partyId").and_then(|v| u64::try_from(v).ok()),
+                i(inputs, "nowMs"),
+                f(inputs, "initialRng"),
+                f(inputs, "bossRng"),
+                f(inputs, "normalRng"),
+            ) else {
+                return Outcome::Unsupported("rift.passage_access: invalid room inputs".into());
+            };
+            let mut st = RiftRoomState::new_entry(bracket, party_id, now_ms, init_rng);
+            let initial_room = st.room_index;
+            let mv1 = st.try_change_room(now_ms + 1000, norm_rng, boss_rng);
+            let (first_boss, first_room) = match mv1 {
+                Ok(m) => (m.is_boss_room, m.room_index),
+                Err(_) => (false, usize::MAX),
+            };
+            let second_rejected = st.try_change_room(now_ms + 2000, norm_rng, boss_rng).is_err();
+            let mut rotations = 0u32;
+            let mut t = now_ms + 1000;
+            let mut expired_on_fifth = false;
+            for step in 1..=5 {
+                t += RIFT_ROOM_DURATION_MS;
+                match st.tick_timer(t, norm_rng, 0.99) {
+                    RiftTickOutcome::Rotated(_) => rotations += 1,
+                    RiftTickOutcome::Expired if step == 5 => expired_on_fifth = true,
+                    _ => {}
+                }
+            }
+            return strict_cmp(
+                expected,
+                &json!({
+                    "initialRoom": initial_room,
+                    "firstChangeIsBoss": first_boss,
+                    "firstChangeRoom": first_room,
+                    "secondChangeRejected": second_rejected,
+                    "rotationsBeforeExpiry": rotations,
+                    "expiredOnFifthTick": expired_on_fifth,
+                }),
+            );
+        }
+        let (Some(in_party), Some(leader), Some(already), Some(levels_arr), Some(alive), Some(frags)) = (
+            b(inputs, "isInParty"),
+            b(inputs, "isLeader"),
+            b(inputs, "alreadyInRift"),
+            inputs.get("memberLevels").and_then(Value::as_array),
+            b(inputs, "allAlive"),
+            i(inputs, "fragmentsHeld"),
+        ) else {
+            return Outcome::Unsupported("rift.passage_access: incomplete entry inputs".into());
+        };
+        let levels: Option<Vec<i32>> = levels_arr
+            .iter()
+            .map(|v| as_i64(v).and_then(|n| i32::try_from(n).ok()))
+            .collect();
+        let Some(levels) = levels else {
+            return Outcome::Unsupported("rift.passage_access: invalid memberLevels".into());
+        };
+        let res = validate_rift_entry(RiftEntryInput {
+            bracket,
+            is_in_party: in_party,
+            is_leader: leader,
+            already_in_rift: already,
+            member_levels: &levels,
+            all_alive: alive,
+            fragments_held: frags,
+        });
+        let (ok, cost, error) = match res {
+            Ok(c) => (true, Some(c), None),
+            Err(RiftEntryError::NotInParty) => (false, None, Some("not_in_party")),
+            Err(RiftEntryError::PartyTooSmall) => (false, None, Some("party_too_small")),
+            Err(RiftEntryError::NotPartyLeader) => (false, None, Some("not_party_leader")),
+            Err(RiftEntryError::AlreadyInRift) => (false, None, Some("already_in_rift")),
+            Err(RiftEntryError::MemberDead) => (false, None, Some("member_dead")),
+            Err(RiftEntryError::LevelOutOfRange { .. }) => (false, None, Some("level_out_of_range")),
+            Err(RiftEntryError::InsufficientFragments { .. }) => {
+                (false, None, Some("insufficient_fragments"))
+            }
+        };
+        return strict_cmp(expected, &json!({ "ok": ok, "cost": cost, "error": error }));
+    }
+    Outcome::Unsupported("rift.passage_access: unrecognized shape".into())
+}
+
 fn seven_signs_record_item(vector: &Value) -> Outcome {
-    use l2_siege_core::seven_signs::{check_record_buy, check_record_use};
+    use l2_siege_core::seven_signs::{
+        check_record_buy, check_record_use, ADENA, RECORD_OF_SEVEN_SIGNS,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
     if inputs.get("item5707Present").is_some() {
-        return Outcome::Unsupported(
-            "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use"
-                .into(),
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("seven_signs.record_item: {e}")),
+        };
+        let ss_doc = match seven_signs_doc() {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("seven_signs.record_item: {e}")),
+        };
+        let store_price = ss_doc
+            .get("store")
+            .and_then(Value::as_array)
+            .and_then(|rows| {
+                rows.iter().find_map(|r| {
+                    let a = r.as_array()?;
+                    if a.len() >= 5
+                        && a[0].as_i64() == Some(i64::from(RECORD_OF_SEVEN_SIGNS))
+                        && a[3].as_i64() == Some(i64::from(ADENA))
+                    {
+                        a[4].as_i64()
+                    } else {
+                        None
+                    }
+                })
+            });
+        let Some(adena_cost) = store_price else {
+            return Outcome::Fail("item 5707 missing from data/World/c4_seven_signs.json#store".into());
+        };
+        let adena_held = i(inputs, "adenaHeld").unwrap_or(adena_cost);
+        let inv_free = b(inputs, "inventoryFree").unwrap_or(true);
+        let buy = check_record_buy(adena_held, adena_cost, inv_free);
+        let use_ok = check_record_use(RECORD_OF_SEVEN_SIGNS, 1).ok;
+        return strict_cmp(
+            expected,
+            &json!({
+                "item5707PresentInItemsData": items.contains(&i64::from(RECORD_OF_SEVEN_SIGNS)),
+                "item5707InSevenSignsStore": true,
+                "acquisitionSourcePresent": buy.ok && buy.item_gained == Some(RECORD_OF_SEVEN_SIGNS),
+                "acquisitionPriceAdena": adena_cost,
+                "acquisitionItemGained": buy.item_gained,
+                "usePathPresent": use_ok,
+            }),
         );
     }
     if let (Some(adena_held), Some(adena_cost), Some(inv_free)) = (
@@ -3568,9 +4042,42 @@ fn alliance_management(vector: &Value) -> Outcome {
     if expected.as_object().is_some_and(|m| m.is_empty()) {
         return Outcome::Unsupported("alliance.management: empty expected".into());
     }
-    if inputs.get("handlers").is_some() {
-        return Outcome::Unsupported(
-            "alliance.management: stale pre-cutover gap-audit expects implemented=false (handlers=0, opcodes=0, schemaTables=0), whereas l2-server clan.rs now implements alliance handlers, 8 alliance opcodes, and SQLite table alliances".into(),
+    if let Some(table_name) = s(inputs, "schemaTable") {
+        let (_dir, store) = match open_temp_store("alliance-mgmt") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("alliance.management: {e}")),
+        };
+        let (Some(max_clans_i), Some(creation_lv_i), Some(days), Some(hours)) = (
+            i(inputs, "maxClans"),
+            i(inputs, "creationClanLevel"),
+            i(inputs, "daysSinceDissolve"),
+            i(inputs, "hoursSinceOust"),
+        ) else {
+            return Outcome::Unsupported("alliance.management: incomplete runtime-schema inputs".into());
+        };
+        let Ok(max_clans) = usize::try_from(max_clans_i) else {
+            return Outcome::Unsupported("alliance.management: invalid maxClans".into());
+        };
+        let Ok(creation_lv) = i32::try_from(creation_lv_i) else {
+            return Outcome::Unsupported("alliance.management: invalid creationClanLevel".into());
+        };
+        let table_present = store.has_table(table_name);
+        let form = evaluate_alliance_formation(1, max_clans, Some(creation_lv), None);
+        let (dissolve_ok, oust_ok) = evaluate_alliance_cooldowns(days, hours);
+        return strict_cmp(
+            expected,
+            &json!({
+                "implemented": table_present && form.form_ok && dissolve_ok && oust_ok,
+                "schemaTablePresent": table_present,
+                "maxAllianceClans": form.max_alliance_clans,
+                "creationMinClanLevel": ALLIANCE_CREATION_MIN_CLAN_LEVEL,
+                "createAfterDissolveDays": ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+                "oustDismissPenaltyHours": ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
+                "chronicleDifferingLimits": {
+                    "c1": ALLIANCE_LIMIT_C1,
+                    "c5plus": ALLIANCE_LIMIT_C5PLUS,
+                },
+            }),
         );
     }
     if let (Some(days), Some(hours)) = (i(inputs, "daysSinceDissolve"), i(inputs, "hoursSinceOust")) {
@@ -4400,21 +4907,141 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
         );
     }
     if vid == "noblesse-items-and-runtime-census" {
-        return Outcome::Unsupported(
-            "noblesse.grant_and_status: stale pre-cutover census expects noblesseStatePresent=false, thirdProfessionQuestRuntime=false, and heroItemsPresent=false, whereas l2-server now has olympiad_nobles, 3rd-prof quests, and c4_hero_weapons.json (6611..=6621)".into(),
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let wd = match loaded_world_data() {
+            Ok(w) => w,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let (_dir, store) = match open_temp_store("noblesse-census") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let hero_ids: Vec<i64> = (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX).collect();
+        let all_present = hero_ids.iter().all(|id| items.contains(id));
+        let npcs_present: Vec<u32> = [GRAND_OLYMPIAD_MANAGER_NPC_ID, MONUMENT_OF_HEROES_NPC_ID]
+            .into_iter()
+            .filter(|id| wd.npc_templates.contains_key(id))
+            .collect();
+        return strict_cmp(
+            expected,
+            &json!({
+                "noblesseTiaraId": NOBLESSE_TIARA_ITEM_ID,
+                "tiaraPresentInItemsData": items.contains(&NOBLESSE_TIARA_ITEM_ID),
+                "heroWeaponIds": hero_ids,
+                "heroWeaponsAllPresent": all_present,
+                "heroCircletId": HERO_CIRCLET_ITEM_ID,
+                "circletPresentInItemsData": items.contains(&HERO_CIRCLET_ITEM_ID),
+                "thirdProfessionRoutes": l2_quest_core::third_profession::ROUTES.len(),
+                "noblesseStateTablePresent": store.has_table("olympiad_nobles"),
+                "npcTemplatesPresent": npcs_present,
+            }),
         );
     }
-    if matches!(
-        vid,
-        "noblesse-skill-data-blessing-fortune"
-            | "noblesse-skill-data-harmony-symphony"
-            | "noblesse-skill-data-siege"
-            | "noblesse-skill-data-cp-potion"
-            | "noblesse-pvp-teleport-model"
-    ) {
-        return Outcome::Unsupported(format!(
-            "noblesse.grant_and_status: static audit/prose vector '{vid}'"
-        ));
+    if vid == "noblesse-skill-data-blessing-fortune" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let (Some(b), Some(f)) = (data_skill_json(&skills, 1323), data_skill_json(&skills, 1325)) else {
+            return Outcome::Fail("missing noblesse skill 1323 or 1325 in active.json".into());
+        };
+        let keys = ["skillId", "name", "spell", "castRange", "reuseMs", "buffMs", "reagentItemId", "reagentCount", "mpCost"];
+        return strict_cmp(expected, &json!({ "blessing": pick_fields(&b, &keys), "fortune": pick_fields(&f, &keys) }));
+    }
+    if vid == "noblesse-skill-data-harmony-symphony" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let (Some(h), Some(sy)) = (data_skill_json(&skills, 1326), data_skill_json(&skills, 1327)) else {
+            return Outcome::Fail("missing noblesse skill 1326 or 1327 in active.json".into());
+        };
+        let keys = ["skillId", "name", "spell", "power", "castRange", "reuseMs", "hitTimeMs", "mpCost"];
+        return strict_cmp(expected, &json!({ "harmony": pick_fields(&h, &keys), "symphony": pick_fields(&sy, &keys) }));
+    }
+    if vid == "noblesse-skill-data-siege" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let (Some(s325), Some(s326), Some(s247), Some(s327)) = (
+            data_skill_json(&skills, 325),
+            data_skill_json(&skills, 326),
+            data_skill_json(&skills, 247),
+            data_skill_json(&skills, 327),
+        ) else {
+            return Outcome::Fail("missing siege skill 247/325/326/327 in active.json".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "striderSiegeAssault": pick_fields(&s325, &["skillId", "name", "power", "castRange", "reuseMs", "reagentItemId", "reagentCount", "mpCost"]),
+                "buildAdvancedHeadquarters": pick_fields(&s326, &["skillId", "name", "reuseMs", "reagentItemId", "reagentCount", "mpCost"]),
+                "buildHeadquarters": pick_fields(&s247, &["skillId", "name", "reuseMs", "reagentItemId", "reagentCount", "mpCost"]),
+                "wyvernAegis": pick_fields(&s327, &["skillId", "name", "buffMs", "reuseMs", "reagentItemId", "reagentCount", "mpCost"]),
+            }),
+        );
+    }
+    if vid == "noblesse-skill-data-cp-potion" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let Some(s1324) = data_skill_json(&skills, 1324) else {
+            return Outcome::Fail("missing noblesse skill 1324 in active.json".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "summonCpPotion": pick_fields(&s1324, &["skillId", "name", "hitTimeMs", "reuseMs", "reagentItemId", "reagentCount", "mpCost"]),
+            }),
+        );
+    }
+    if vid == "noblesse-pvp-teleport-model" {
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let hero_pvp_ok = (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX).all(|wid| {
+            let Some(sid) = hero_weapon_passive_skill_id(wid) else { return false };
+            l2_items_core::equipment_skills_data::SKILLS
+                .iter()
+                .find(|s| s.skill_id == sid)
+                .and_then(|s| s.levels.first())
+                .is_some_and(|lv| {
+                    let has = |k: &str| lv.stats.iter().any(|kv| kv.key == k && (kv.val - 1.05).abs() < 1e-9);
+                    has("pvpPhysDmg") && has("pvpMagicalDmg") && has("pvpPhysSkillsDmg")
+                })
+        });
+        let entitled: Vec<bool> = inputs
+            .get("statusProbes")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_bool)
+                    .map(|st| noblesse_available_on_class(st, true, true))
+                    .collect()
+            })
+            .unwrap_or_default();
+        return strict_cmp(
+            expected,
+            &json!({
+                "entitledForStatus": entitled,
+                "nonNoblesseRefused": !noblesse_available_on_class(false, true, true),
+                "gatePassItemId": NOBLESSE_GATE_PASS_ITEM_ID,
+                "gatePassPresentInItemsData": items.contains(&i64::from(NOBLESSE_GATE_PASS_ITEM_ID)),
+                "gatePassesPerPoint": OLYMPIAD_GATE_PASSES_PER_POINT,
+                "heroWeaponCount": HERO_WEAPON_PASSIVE_SKILLS.len(),
+                "heroWeaponPvpBonusesPct": {
+                    "physicalAttack": if hero_pvp_ok { 5 } else { 0 },
+                    "magicalSkill": if hero_pvp_ok { 5 } else { 0 },
+                    "physicalSkill": if hero_pvp_ok { 5 } else { 0 },
+                },
+            }),
+        );
     }
     if vid == "noblesse-skill-ids" {
         return strict_cmp(
@@ -4423,9 +5050,34 @@ fn noblesse_grant_and_status(vector: &Value) -> Outcome {
         );
     }
     if vid == "noblesse-entitlements" {
-        return Outcome::Unsupported(
-            "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate"
-                .into(),
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let avail: Vec<Value> = inputs
+            .get("statusProbes")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_bool)
+                    .map(|st| {
+                        json!({
+                            "status": st,
+                            "available": noblesse_available_on_class(st, true, true),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tiara_id = i(inputs, "tiaraId").unwrap_or(0);
+        return strict_cmp(
+            expected,
+            &json!({
+                "classAvailability": avail,
+                "tiaraIdValid": is_noblesse_tiara_id(tiara_id),
+                "nonTiaraIdValid": is_noblesse_tiara_id(tiara_id + 1),
+                "tiaraPresentInItemsData": items.contains(&tiara_id),
+            }),
         );
     }
     if let Some(cases) = inputs.get("cases").and_then(Value::as_array) {
@@ -4508,23 +5160,139 @@ fn olympiad_competition(vector: &Value) -> Outcome {
         return Outcome::Unsupported("olympiad.competition: missing inputs/expected".into());
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "olympiad-default-params" {
+        let p = OlympiadParams::default();
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "minLevel": p.min_level,
+                "requiresNoblesse": p.requires_noblesse,
+                "requiresThirdClass": p.requires_third_class,
+                "requiresMainClass": p.requires_main_class,
+                "requirePositivePoints": p.require_positive_points,
+                "initialPoints": OLYMPIAD_INITIAL_POINTS,
+                "weeklyPoints": OLYMPIAD_WEEKLY_POINTS,
+                "weeklyBonusCount": OLYMPIAD_WEEKLY_BONUS_COUNT,
+                "winTransferDivisor": OLYMPIAD_WIN_TRANSFER_DIVISOR,
+                "heroCountPerClass": HERO_COUNT_PER_CLASS,
+                "heroDurationMonths": HERO_DURATION_MONTHS,
+                "heroMinMatches": p.hero_min_matches,
+                "heroMinWins": p.hero_min_wins,
+                "windowStartHourLocal": OLYMPIAD_WINDOW_START_HOUR,
+                "windowEndHourLocal": OLYMPIAD_WINDOW_END_HOUR,
+                "prepSeconds": OLYMPIAD_PREP_SECONDS,
+                "matchSeconds": OLYMPIAD_MATCH_SECONDS,
+                "exchangeThreshold": OLYMPIAD_EXCHANGE_THRESHOLD,
+                "exchangeCapPoints": OLYMPIAD_EXCHANGE_CAP_POINTS,
+                "heroStandbyBonusPoints": OLYMPIAD_HERO_STANDBY_BONUS_POINTS,
+                "classlessBonusPasses": OLYMPIAD_NON_CLASSED_WIN_GATE_PASSES,
+            }),
+            &["authority"],
+        );
+    }
     if vid == "olympiad-non-classed-bonus" {
-        return Outcome::Unsupported(
-            "olympiad.competition: non-classed 50 Gate Pass win reward is not yet implemented in l2-server olympiad.rs".into(),
+        let Some(fight_types) = inputs.get("fightTypes").and_then(Value::as_array) else {
+            return Outcome::Unsupported("olympiad.competition: missing fightTypes".into());
+        };
+        let mut by_type = std::collections::HashMap::new();
+        for ft_v in fight_types {
+            let Some(ft) = ft_v.as_str() else {
+                return Outcome::Unsupported("olympiad.competition: invalid fightType".into());
+            };
+            by_type.insert(ft, olympiad_match_win_gate_passes(ft));
+        }
+        let (Some(&nc), Some(&cl), Some(&dr)) = (
+            by_type.get("non_classed"),
+            by_type.get("classed"),
+            by_type.get("draw"),
+        ) else {
+            return Outcome::Unsupported("olympiad.competition: fightTypes must include non_classed/classed/draw".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "nonClassedBonusGatePasses": nc,
+                "classlessBonusAppliesToNonClassedWin": nc > 0,
+                "classlessBonusPasses": nc,
+                "classedBonusGatePasses": cl,
+                "drawBonusGatePasses": dr,
+            }),
         );
     }
     if vid == "olympiad-month-end-nomination" {
-        return Outcome::Unsupported(
-            "olympiad.competition: vector specifies local server time month boundary while l2_siege_core::olympiad::olympiad_month_bounds_utc uses UTC".into(),
+        let (Some(probe_days), Some(leap_ms), Some(non_leap_ms), Some(dec_ms)) = (
+            inputs.get("probeDays").and_then(Value::as_array),
+            i(inputs, "leapYearEpochMs"),
+            i(inputs, "nonLeapEpochMs"),
+            i(inputs, "decRolloverEpochMs"),
+        ) else {
+            return Outcome::Unsupported("olympiad.competition: invalid month boundary inputs".into());
+        };
+        let (l0, l1) = olympiad_month_bounds_utc(leap_ms);
+        let (n0, n1) = olympiad_month_bounds_utc(non_leap_ms);
+        let (d0, d1) = olympiad_month_bounds_utc(dec_ms);
+        let bonus_days: Vec<i64> = (1..=OLYMPIAD_WEEKLY_BONUS_COUNT).map(|w| w * 7).collect();
+        let pts: Vec<i64> = probe_days
+            .iter()
+            .filter_map(as_i64)
+            .map(|d| olympiad_points_at_day(d, OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WEEKLY_BONUS_COUNT))
+            .collect();
+        return strict_cmp(
+            expected,
+            &json!({
+                "periodMonths": OLYMPIAD_PERIOD_MONTHS,
+                "nominationDayOfMonth": OLYMPIAD_NOMINATION_DAY_OF_MONTH,
+                "leapFebDays": (l1 - l0) / 86_400_000,
+                "nonLeapFebDays": (n1 - n0) / 86_400_000,
+                "decRolloverDays": (d1 - d0) / 86_400_000,
+                "weeklyBonusDays": bonus_days,
+                "pointsAtProbeDays": pts,
+                "heroDurationMonths": HERO_DURATION_MONTHS,
+            }),
         );
     }
-    if matches!(
-        vid,
-        "olympiad-default-params" | "olympiad-arena-and-forbidden-audit"
-    ) {
-        return Outcome::Unsupported(format!(
-            "olympiad.competition: static audit vector '{vid}' includes unimplemented classless bonus / forbidden item-skill lists in l2-server"
-        ));
+    if vid == "olympiad-arena-and-forbidden-audit" {
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("olympiad.competition: {e}")),
+        };
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("olympiad.competition: {e}")),
+        };
+        let forbidden_weapons: Vec<i64> = inputs
+            .get("forbiddenWeaponIds")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(as_i64).collect())
+            .unwrap_or_default();
+        let forbidden_skills: Vec<i32> = inputs
+            .get("forbiddenSkillIds")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(as_i64).filter_map(|v| i32::try_from(v).ok()).collect())
+            .unwrap_or_default();
+        let forbidden_items: Vec<u32> = inputs
+            .get("forbiddenItemIds")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(as_i64).filter_map(|v| u32::try_from(v).ok()).collect())
+            .unwrap_or_default();
+        let allowed_skill = i(inputs, "allowedSkillControl").and_then(|v| i32::try_from(v).ok()).unwrap_or(0);
+        let allowed_item = i(inputs, "allowedItemControl").and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
+        let arena_ids: Vec<usize> = (1..=OLYMPIAD_ARENA_COUNT).collect();
+        return strict_cmp(
+            expected,
+            &json!({
+                "arenaCount": OLYMPIAD_ARENA_COUNT,
+                "arenaIds": arena_ids,
+                "forbiddenWeaponCount": forbidden_weapons.iter().filter(|&&id| is_olympiad_forbidden_weapon(id)).count(),
+                "forbiddenSkillCount": forbidden_skills.iter().filter(|&&id| is_olympiad_forbidden_skill(id)).count(),
+                "allForbiddenSkillsBlocked": forbidden_skills.iter().all(|&id| is_olympiad_forbidden_skill(id)),
+                "allForbiddenSkillsInActiveData": forbidden_skills.iter().all(|&id| skills.contains_key(&i64::from(id))),
+                "allForbiddenItemsBlocked": forbidden_items.iter().all(|&id| is_olympiad_forbidden_item(id)),
+                "allForbiddenItemsInData": forbidden_items.iter().all(|&id| items.contains(&i64::from(id))),
+                "allowedSkillControlBlocked": is_olympiad_forbidden_skill(allowed_skill),
+                "allowedItemControlBlocked": is_olympiad_forbidden_item(allowed_item),
+            }),
+        );
     }
     if vid == "olympiad-match-timing" {
         return strict_cmp(
@@ -4708,28 +5476,217 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
     };
     let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
     if vid == "hero-runtime-census" {
-        return Outcome::Unsupported(
-            "olympiad.hero_selection_and_status: stale pre-cutover census expects olympiadHandlers=0, olympiadStateTables=0, heroItemsPresent=false, whereas l2-server now has olympiad.rs, 4 Olympiad/Hero SQLite tables, and c4_hero_weapons.json".into(),
+        let wd = match loaded_world_data() {
+            Ok(w) => w,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let (_dir, store) = match open_temp_store("hero-census") {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let npcs: Vec<u32> = inputs
+            .get("npcIds")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(as_i64)
+                    .filter_map(|v| u32::try_from(v).ok())
+                    .filter(|id| wd.npc_templates.contains_key(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let tables_present: Vec<String> = inputs
+            .get("expectedTables")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .filter(|t| store.has_table(t))
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let hero_weapons_present = (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX).all(|id| items.contains(&id));
+        let pk_exempt = (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX)
+            .all(|id| hero_weapon_item_flags(id).is_some_and(|f| f.hero == 1 && f.drop == 0));
+        return strict_cmp(
+            expected,
+            &json!({
+                "templatesPresent": npcs,
+                "olympiadStateTablesPresent": tables_present,
+                "olympiadStateTableCount": tables_present.len(),
+                "heroWeaponsAllPresent": hero_weapons_present,
+                "pkDropExemptionVerified": pk_exempt,
+            }),
         );
     }
     if vid == "hero-tiara-circlet-audit" {
-        return Outcome::Unsupported(
-            "olympiad.hero_selection_and_status: item 6842 (Wings of Destiny Circlet) is absent from data/Items/ pending full hero-item gating, and heroItemsPresent=false is stale".into(),
+        let items = match data_item_ids() {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let root = match repo_roots()
+            .into_iter()
+            .find(|r| r.join("data/Items/Armors/c4_noblesse_tiara.json").is_file())
+        {
+            Some(r) => r,
+            None => return Outcome::Unsupported("hero: c4_noblesse_tiara.json not found".into()),
+        };
+        let raw = match fs::read_to_string(root.join("data/Items/Armors/c4_noblesse_tiara.json")) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("hero: read c4_noblesse_tiara.json: {e}")),
+        };
+        let doc: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("hero: parse c4_noblesse_tiara.json: {e}")),
+        };
+        let slot_of = |item_id: i64| {
+            doc.as_array()
+                .and_then(|arr| arr.iter().find(|r| i(r, "selfId") == Some(item_id)))
+                .and_then(|r| r.get("etc"))
+                .and_then(|e| i(e, "slot"))
+        };
+        let tiara_slot = slot_of(NOBLESSE_TIARA_ITEM_ID);
+        let circlet_slot = slot_of(HERO_CIRCLET_ITEM_ID);
+        let Some(tf) = noblesse_tiara_item_flags(NOBLESSE_TIARA_ITEM_ID) else {
+            return Outcome::Fail("missing NOBLESSE_TIARA_ITEM_FLAGS".into());
+        };
+        let Some(cf) = hero_circlet_item_flags(HERO_CIRCLET_ITEM_ID) else {
+            return Outcome::Fail("missing HERO_CIRCLET_ITEM_FLAGS".into());
+        };
+        let hero_weapons_present = (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX).all(|id| items.contains(&id));
+        return strict_cmp(
+            expected,
+            &json!({
+                "noblesseTiaraId": NOBLESSE_TIARA_ITEM_ID,
+                "heroCircletId": HERO_CIRCLET_ITEM_ID,
+                "tiaraPresentInItemsData": items.contains(&NOBLESSE_TIARA_ITEM_ID),
+                "circletPresentInItemsData": items.contains(&HERO_CIRCLET_ITEM_ID) && circlet_slot == Some(16),
+                "heroWeaponsAllPresent": hero_weapons_present,
+                "tiaraFlags": { "hair": tf.hair && tiara_slot == Some(16), "noblesse": tf.noblesse, "trade": tf.trade, "drop": tf.drop, "destruct": tf.destruct },
+                "circletFlags": { "hero": cf.hero, "trade": cf.trade, "drop": cf.drop, "destruct": cf.destruct, "enchant": cf.enchant },
+            }),
         );
     }
     if vid == "hero-skill-exclusion-audit" {
-        return Outcome::Unsupported(
-            "olympiad.hero_selection_and_status: vector expects activeHeroSkillIdsPresentInReferenceData=[] while data/Skills/Active/active.json contains templates 395/396/1374/1375/1376 (runtime activate_hero_at_monument_atomic excludes them in C4)".into(),
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let Some(candidates_arr) = inputs.get("candidateSkillIds").and_then(Value::as_array) else {
+            return Outcome::Unsupported("hero: missing candidateSkillIds".into());
+        };
+        let mut present = Vec::new();
+        let mut excluded = Vec::new();
+        for cv in candidates_arr {
+            let Some(cid) = as_i64(cv).and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported("hero: invalid candidateSkillId".into());
+            };
+            if skills.contains_key(&i64::from(cid)) {
+                present.push(cid);
+            }
+            if HERO_SKILL_IDS.contains(&cid) {
+                excluded.push(cid);
+            }
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "c4ActiveHeroSkillGrant": C4_ACTIVE_HERO_SKILL_GRANT,
+                "activeHeroSkillTemplatesPresentInData": present,
+                "postC4ExtensionSkillIdsExcluded": excluded,
+                "heroVoiceCooldownSeconds": HERO_VOICE_COOLDOWN_MS / 1000,
+            }),
         );
     }
     if vid == "hero-weapon-passive-pvp-audit" {
-        return Outcome::Unsupported(
-            "olympiad.hero_selection_and_status: critSideSkillIds (3579..3598) mapping is not yet modeled in l2-items-core/equipment_skills_data.rs or l2-server".into(),
+        let skills = match data_active_skills_by_id() {
+            Ok(m) => m,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let mut passive_map = serde_json::Map::new();
+        let mut crit_map = serde_json::Map::new();
+        let mut all_pvp = true;
+        let mut all_crit_present = true;
+        let mut all_flags = true;
+        let mut min_phys: Option<i64> = None;
+        let mut min_mag: Option<i64> = None;
+        let mut min_pskill: Option<i64> = None;
+        let pct_of = |lv: &l2_items_core::equipment_skills_data::SkillLevelData, key: &str| -> Option<i64> {
+            lv.stats.iter().find(|kv| kv.key == key).and_then(|kv| {
+                let pct = ((kv.val - 1.0) * 100.0).round();
+                if pct.is_finite() {
+                    format!("{pct:.0}").parse::<i64>().ok()
+                } else {
+                    None
+                }
+            })
+        };
+        for wid in HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX {
+            let Some(psid) = hero_weapon_passive_skill_id(wid) else {
+                all_pvp = false;
+                continue;
+            };
+            passive_map.insert(wid.to_string(), json!(psid));
+            let bonuses = l2_items_core::equipment_skills_data::SKILLS
+                .iter()
+                .find(|s| s.skill_id == psid)
+                .and_then(|s| s.levels.first())
+                .and_then(|lv| {
+                    Some((
+                        pct_of(lv, "pvpPhysDmg")?,
+                        pct_of(lv, "pvpMagicalDmg")?,
+                        pct_of(lv, "pvpPhysSkillsDmg")?,
+                    ))
+                });
+            if let Some((pa, ms, ps)) = bonuses {
+                min_phys = Some(min_phys.map_or(pa, |prev| prev.min(pa)));
+                min_mag = Some(min_mag.map_or(ms, |prev| prev.min(ms)));
+                min_pskill = Some(min_pskill.map_or(ps, |prev| prev.min(ps)));
+                all_pvp &= pa > 0 && ms > 0 && ps > 0;
+            } else {
+                all_pvp = false;
+            }
+            if let Some(csid) = hero_weapon_crit_side_skill_id(wid) {
+                crit_map.insert(wid.to_string(), json!(csid));
+                all_crit_present &= skills.contains_key(&i64::from(csid));
+            }
+            all_flags &= hero_weapon_item_flags(wid) == Some(HERO_WEAPON_ITEM_FLAGS);
+        }
+        let f = HERO_WEAPON_ITEM_FLAGS;
+        return strict_cmp(
+            expected,
+            &json!({
+                "weaponCount": HERO_WEAPON_PASSIVE_SKILLS.len(),
+                "passiveSkillIds": Value::Object(passive_map),
+                "critSideSkillIds": Value::Object(crit_map),
+                "critSideSkillsPresentInActiveData": all_crit_present,
+                "pvpBonusesPct": {
+                    "physicalAttack": min_phys.unwrap_or(0),
+                    "magicalSkill": min_mag.unwrap_or(0),
+                    "physicalSkill": min_pskill.unwrap_or(0),
+                },
+                "allWeaponsCarryAllThreePvpBonuses": all_pvp,
+                "itemFlags": { "hero": f.hero, "trade": f.trade, "drop": f.drop, "destruct": f.destruct, "enchant": f.enchant },
+                "pkDropExempt": all_flags,
+            }),
         );
     }
     if vid == "hero-default-params" {
-        return Outcome::Unsupported(
-            "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'".into(),
+        let p = OlympiadParams::default();
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "heroCountPerClass": HERO_COUNT_PER_CLASS,
+                "heroDurationMonths": HERO_DURATION_MONTHS,
+                "heroMinMatches": p.hero_min_matches,
+                "heroMinWins": p.hero_min_wins,
+            }),
+            &["authority"],
         );
     }
     if vid == "hero-eligibility-boundary" {
@@ -5141,9 +6098,113 @@ fn clan_hall_functions(vector: &Value) -> Outcome {
             }),
         );
     }
-    if vid == "door-and-leave" {
-        return Outcome::Unsupported(
-            "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy".into(),
+    if vid == "door-banish-and-teleport" {
+        let (Some(spawn_arr), Some(targets), Some(tps), Some(item_reqs)) = (
+            inputs.get("spawn").and_then(Value::as_array),
+            inputs.get("banishTargets").and_then(Value::as_array),
+            inputs.get("teleports").and_then(Value::as_array),
+            inputs.get("itemPurchases").and_then(Value::as_array),
+        ) else {
+            return Outcome::Unsupported("clan_hall.functions: incomplete door-banish-and-teleport inputs".into());
+        };
+        if spawn_arr.len() != 3 {
+            return Outcome::Unsupported("clan_hall.functions: spawn must have 3 coords".into());
+        }
+        let (Some(sx), Some(sy), Some(sz)) = (
+            as_i64(&spawn_arr[0]).and_then(|v| i32::try_from(v).ok()),
+            as_i64(&spawn_arr[1]).and_then(|v| i32::try_from(v).ok()),
+            as_i64(&spawn_arr[2]).and_then(|v| i32::try_from(v).ok()),
+        ) else {
+            return Outcome::Unsupported("clan_hall.functions: spawn coord out of i32".into());
+        };
+        let spawn = (sx, sy, sz);
+        let mut banish_results = Vec::with_capacity(targets.len());
+        for t in targets {
+            let (Some(id), Some(owner_id), Some(player_id), Some(x), Some(y), Some(z)) = (
+                s(t, "id"),
+                i(t, "ownerClanId"),
+                i(t, "playerClanId"),
+                i(t, "x").and_then(|v| i32::try_from(v).ok()),
+                i(t, "y").and_then(|v| i32::try_from(v).ok()),
+                i(t, "z").and_then(|v| i32::try_from(v).ok()),
+            ) else {
+                return Outcome::Unsupported("clan_hall.functions: invalid banishTarget".into());
+            };
+            banish_results.push(json!({
+                "id": id,
+                "banish": clan_hall_should_banish(owner_id, player_id, x, y, z, spawn, None),
+            }));
+        }
+        let mut tp_results = Vec::with_capacity(tps.len());
+        for tp in tps {
+            let (Some(id), Some(owner), Some(active), Some(lv), Some(town), Some(dest_id)) = (
+                s(tp, "id"),
+                b(tp, "ownerClan"),
+                b(tp, "serviceActive"),
+                i(tp, "level"),
+                s(tp, "town"),
+                i(tp, "destId").and_then(|v| u32::try_from(v).ok()),
+            ) else {
+                return Outcome::Unsupported("clan_hall.functions: invalid teleport case".into());
+            };
+            let (ok, fee, error) = match evaluate_clan_hall_teleport(owner, active, lv, town, dest_id) {
+                Ok(d) => (true, Some(d.fee), None),
+                Err(e) => (false, None, Some(e)),
+            };
+            tp_results.push(json!({ "id": id, "ok": ok, "fee": fee, "error": error }));
+        }
+        let mut item_results = Vec::with_capacity(item_reqs.len());
+        for req in item_reqs {
+            let (Some(id), Some(owner), Some(active), Some(lv), Some(item_id), Some(qty)) = (
+                s(req, "id"),
+                b(req, "ownerClan"),
+                b(req, "serviceActive"),
+                i(req, "level"),
+                i(req, "itemId").and_then(|v| u32::try_from(v).ok()),
+                i(req, "qty"),
+            ) else {
+                return Outcome::Unsupported("clan_hall.functions: invalid itemPurchase case".into());
+            };
+            let (ok, total_cost, error) =
+                match evaluate_clan_hall_item_purchase(owner, active, lv, item_id, qty) {
+                    Ok((_, cost)) => (true, Some(cost), None),
+                    Err(e) => (false, None, Some(e)),
+                };
+            item_results.push(json!({ "id": id, "ok": ok, "totalCost": total_cost, "error": error }));
+        }
+        let (Some(doors), Some(banish_auth)) = (
+            inputs.get("doors").and_then(Value::as_object),
+            inputs.get("banishAuth").and_then(Value::as_object),
+        ) else {
+            return Outcome::Unsupported("clan_hall.functions: missing doors/banishAuth inputs".into());
+        };
+        let (Some(d_owner), Some(d_non_owner)) = (
+            doors.get("owner").and_then(Value::as_bool),
+            doors.get("nonOwner").and_then(Value::as_bool),
+        ) else {
+            return Outcome::Unsupported("clan_hall.functions: invalid doors flags".into());
+        };
+        let (Some(ba_ol), Some(ba_om), Some(ba_x)) = (
+            banish_auth.get("ownerLeader").and_then(Value::as_bool),
+            banish_auth.get("ownerMember").and_then(Value::as_bool),
+            banish_auth.get("outsiderLeader").and_then(Value::as_bool),
+        ) else {
+            return Outcome::Unsupported("clan_hall.functions: invalid banishAuth flags".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "ownerToggle": clan_hall_can_toggle_door(d_owner),
+                "nonOwnerToggle": clan_hall_can_toggle_door(d_non_owner),
+                "banishAuth": {
+                    "ownerLeader": clan_hall_can_banish(ba_ol, ba_ol),
+                    "ownerMember": clan_hall_can_banish(true, ba_om),
+                    "outsiderLeader": clan_hall_can_banish(ba_x, true),
+                },
+                "banishResults": banish_results,
+                "teleportResults": tp_results,
+                "itemResults": item_results,
+            }),
         );
     }
     Outcome::Unsupported("clan_hall.functions: unrecognized shape".into())
@@ -5553,5 +6614,141 @@ mod d6_ready_rules_tests {
             "expected": { "complete": false, "ownershipTransferred": false, "formerOwnersIncludePrevious": [3], "sealsClearedOnCapture": false, "atMostOneOwner": true }
         });
         assert_eq!(siege_artifacts_and_capture(&cap_mix), Outcome::Pass);
+    }
+
+    #[test]
+    fn promoted_d6_group_c_closing_adapters_positive_and_negative() {
+        // alliance.management: real SQLite alliances table + formation/cooldown constants.
+        let ally_ok = json!({
+            "id": "runtime-schema-and-policy",
+            "inputs": { "schemaTable": "alliances", "maxClans": 12, "creationClanLevel": 5, "daysSinceDissolve": 10, "hoursSinceOust": 24 },
+            "expected": { "implemented": true, "schemaTablePresent": true, "maxAllianceClans": 12, "creationMinClanLevel": 5, "createAfterDissolveDays": 10, "oustDismissPenaltyHours": 24, "chronicleDifferingLimits": { "c1": 5, "c5plus": 3 } }
+        });
+        assert_eq!(alliance_management(&ally_ok), Outcome::Pass);
+        let ally_neg = json!({
+            "id": "runtime-schema-and-policy",
+            "inputs": { "schemaTable": "nonexistent_alliance_tbl", "maxClans": 12, "creationClanLevel": 5, "daysSinceDissolve": 10, "hoursSinceOust": 24 },
+            "expected": { "implemented": true, "schemaTablePresent": true, "maxAllianceClans": 12, "creationMinClanLevel": 5, "createAfterDissolveDays": 10, "oustDismissPenaltyHours": 24, "chronicleDifferingLimits": { "c1": 5, "c5plus": 3 } }
+        });
+        assert!(matches!(alliance_management(&ally_neg), Outcome::Fail(_)));
+
+        // fishing.activity: start validation + negative control.
+        let fish_ok = json!({
+            "id": "activity-start-ok",
+            "inputs": { "isAlive": true, "isBusy": false, "alreadyFishing": false, "inWater": true, "rodItemId": 6530, "lureItemId": 6519 },
+            "expected": { "ok": true, "grade": "d", "error": null }
+        });
+        assert_eq!(fishing_activity(&fish_ok), Outcome::Pass);
+        let fish_neg = json!({
+            "id": "activity-start-ok",
+            "inputs": { "isAlive": true, "isBusy": false, "alreadyFishing": false, "inWater": false, "rodItemId": 6530, "lureItemId": 6519 },
+            "expected": { "ok": true, "grade": "d", "error": null }
+        });
+        assert!(matches!(fishing_activity(&fish_neg), Outcome::Fail(_)));
+
+        // rift.passage_access: passage/entry/room + negative control.
+        let rift_ok = json!({
+            "id": "passage-ok",
+            "inputs": { "level": 20, "fragmentsHeld": 1 },
+            "expected": { "ok": true }
+        });
+        assert_eq!(rift_passage_access(&rift_ok), Outcome::Pass);
+        let rift_neg = json!({
+            "id": "passage-ok",
+            "inputs": { "level": 19, "fragmentsHeld": 1 },
+            "expected": { "ok": true }
+        });
+        assert!(matches!(rift_passage_access(&rift_neg), Outcome::Fail(_)));
+
+        // seven_signs.record_item: real store catalog + check_record_buy + negative control.
+        let rec_ok = json!({
+            "id": "item-source-audit",
+            "inputs": { "item5707Present": true, "adenaHeld": 500, "inventoryFree": true },
+            "expected": { "item5707PresentInItemsData": true, "item5707InSevenSignsStore": true, "acquisitionSourcePresent": true, "acquisitionPriceAdena": 500, "acquisitionItemGained": 5707, "usePathPresent": true }
+        });
+        assert_eq!(seven_signs_record_item(&rec_ok), Outcome::Pass);
+        let rec_neg = json!({
+            "id": "item-source-audit",
+            "inputs": { "item5707Present": true, "adenaHeld": 499, "inventoryFree": true },
+            "expected": { "item5707PresentInItemsData": true, "item5707InSevenSignsStore": true, "acquisitionSourcePresent": true, "acquisitionPriceAdena": 500, "acquisitionItemGained": 5707, "usePathPresent": true }
+        });
+        assert!(matches!(seven_signs_record_item(&rec_neg), Outcome::Fail(_)));
+
+        // clan_hall.functions door-banish-and-teleport positive + negative control.
+        let ch_ok = json!({
+            "id": "door-banish-and-teleport",
+            "inputs": {
+                "doors": { "owner": true, "nonOwner": false },
+                "banishAuth": { "ownerLeader": true, "ownerMember": false, "outsiderLeader": false },
+                "banishTargets": [{ "id": "outsider-inside", "ownerClanId": 10, "playerClanId": 11, "x": -14393, "y": 123671, "z": -3112 }],
+                "spawn": [-14393, 123671, -3112],
+                "teleports": [{ "id": "gludio-town-ok", "ownerClan": true, "serviceActive": true, "level": 1, "town": "Gludio", "destId": 1 }],
+                "itemPurchases": [{ "id": "stage1-ok", "ownerClan": true, "serviceActive": true, "level": 1, "itemId": 736, "qty": 2 }]
+            },
+            "expected": {
+                "ownerToggle": true,
+                "nonOwnerToggle": false,
+                "banishAuth": { "ownerLeader": true, "ownerMember": false, "outsiderLeader": false },
+                "banishResults": [{ "id": "outsider-inside", "banish": true }],
+                "teleportResults": [{ "id": "gludio-town-ok", "ok": true, "fee": 0, "error": null }],
+                "itemResults": [{ "id": "stage1-ok", "ok": true, "totalCost": 800, "error": null }]
+            }
+        });
+        assert_eq!(clan_hall_functions(&ch_ok), Outcome::Pass);
+        let ch_neg = json!({
+            "id": "door-banish-and-teleport",
+            "inputs": {
+                "doors": { "owner": true, "nonOwner": false },
+                "banishAuth": { "ownerLeader": true, "ownerMember": false, "outsiderLeader": false },
+                "banishTargets": [{ "id": "outsider-inside", "ownerClanId": 10, "playerClanId": 10, "x": -14393, "y": 123671, "z": -3112 }],
+                "spawn": [-14393, 123671, -3112],
+                "teleports": [{ "id": "gludio-town-ok", "ownerClan": true, "serviceActive": true, "level": 1, "town": "Gludio", "destId": 1 }],
+                "itemPurchases": [{ "id": "stage1-ok", "ownerClan": true, "serviceActive": true, "level": 1, "itemId": 736, "qty": 2 }]
+            },
+            "expected": ch_ok["expected"]
+        });
+        assert!(matches!(clan_hall_functions(&ch_neg), Outcome::Fail(_)));
+
+        // noblesse.grant_and_status canonical C4 skill data positive + negative control.
+        let nob_cp_ok = json!({
+            "id": "noblesse-skill-data-cp-potion",
+            "inputs": { "skillIds": [1324] },
+            "expected": { "summonCpPotion": { "skillId": 1324, "name": "Summon CP Potion", "hitTimeMs": 20000, "reuseMs": 1800000, "reagentItemId": 1785, "reagentCount": 80, "mpCost": 20 } }
+        });
+        assert_eq!(noblesse_grant_and_status(&nob_cp_ok), Outcome::Pass);
+        let nob_cp_neg = json!({
+            "id": "noblesse-skill-data-cp-potion",
+            "inputs": { "skillIds": [1324] },
+            "expected": { "summonCpPotion": { "skillId": 1324, "name": "Summon CP Potion", "hitTimeMs": 20000, "reuseMs": 1800000, "reagentItemId": 1785, "reagentCount": 80, "mpCost": 412 } }
+        });
+        assert!(matches!(noblesse_grant_and_status(&nob_cp_neg), Outcome::Fail(_)));
+
+        // olympiad.competition non-classed bonus positive + negative control.
+        let oly_ok = json!({
+            "id": "olympiad-non-classed-bonus",
+            "inputs": { "fightTypes": ["non_classed", "classed", "draw"] },
+            "expected": { "nonClassedBonusGatePasses": 50, "classlessBonusAppliesToNonClassedWin": true, "classlessBonusPasses": 50, "classedBonusGatePasses": 0, "drawBonusGatePasses": 0 }
+        });
+        assert_eq!(olympiad_competition(&oly_ok), Outcome::Pass);
+        let oly_neg = json!({
+            "id": "olympiad-non-classed-bonus",
+            "inputs": { "fightTypes": ["non_classed", "classed", "draw"] },
+            "expected": { "nonClassedBonusGatePasses": 30, "classlessBonusAppliesToNonClassedWin": true, "classlessBonusPasses": 30, "classedBonusGatePasses": 0, "drawBonusGatePasses": 0 }
+        });
+        assert!(matches!(olympiad_competition(&oly_neg), Outcome::Fail(_)));
+
+        // olympiad.hero_selection_and_status hero skill exclusion positive + negative control.
+        let hero_ok = json!({
+            "id": "hero-skill-exclusion-audit",
+            "inputs": { "candidateSkillIds": [395, 396, 1374, 1375, 1376] },
+            "expected": { "c4ActiveHeroSkillGrant": false, "activeHeroSkillTemplatesPresentInData": [395, 396, 1374, 1375, 1376], "postC4ExtensionSkillIdsExcluded": [395, 396, 1374, 1375, 1376], "heroVoiceCooldownSeconds": 10 }
+        });
+        assert_eq!(olympiad_hero_selection_and_status(&hero_ok), Outcome::Pass);
+        let hero_neg = json!({
+            "id": "hero-skill-exclusion-audit",
+            "inputs": { "candidateSkillIds": [395, 396, 1374, 1375, 1376] },
+            "expected": { "c4ActiveHeroSkillGrant": true, "activeHeroSkillTemplatesPresentInData": [395, 396, 1374, 1375, 1376], "postC4ExtensionSkillIdsExcluded": [395, 396, 1374, 1375, 1376], "heroVoiceCooldownSeconds": 10 }
+        });
+        assert!(matches!(olympiad_hero_selection_and_status(&hero_neg), Outcome::Fail(_)));
     }
 }

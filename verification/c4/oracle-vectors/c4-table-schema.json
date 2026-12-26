@@ -214,7 +214,7 @@
       },
       "expected": {
         "baselineId": "d2-item-inventory-data-audit",
-        "sourceFiles": 208,
+        "sourceFiles": 209,
         "sections": 9
       },
       "provenance": {

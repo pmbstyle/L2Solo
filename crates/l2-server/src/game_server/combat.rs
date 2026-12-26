@@ -4785,29 +4785,7 @@ fn tick_player_combat(
     }
 }
 
-/// Maps a raw `data/Npcs/ai.json` label to `l2_world_data::CHOICE_AI_*`.
-/// Matches canonical C4 (`NpcCombatChoice.aiTypeOfModel`): `corpse` and
-/// `healer` fight as `balanced`; missing or unknown labels yield `CHOICE_AI_NONE`.
-#[inline]
-fn parse_npc_ai_type(label: Option<&str>) -> u8 {
-    let Some(raw) = label.map(str::trim) else {
-        return l2_world_data::CHOICE_AI_NONE;
-    };
-    if raw.eq_ignore_ascii_case("fighter") {
-        l2_world_data::CHOICE_AI_FIGHTER
-    } else if raw.eq_ignore_ascii_case("mage") {
-        l2_world_data::CHOICE_AI_MAGE
-    } else if raw.eq_ignore_ascii_case("balanced")
-        || raw.eq_ignore_ascii_case("corpse")
-        || raw.eq_ignore_ascii_case("healer")
-    {
-        l2_world_data::CHOICE_AI_BALANCED
-    } else if raw.eq_ignore_ascii_case("archer") {
-        l2_world_data::CHOICE_AI_ARCHER
-    } else {
-        l2_world_data::CHOICE_AI_NONE
-    }
-}
+use l2_cold_world_core::npc_choice::parse_npc_ai_type;
 
 /// Selects and executes an active NPC combat skill via
 /// `l2_cold_world_core::npc_choice::{ai_type_for, select_skill}` and

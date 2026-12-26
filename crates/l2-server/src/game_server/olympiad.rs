@@ -22,14 +22,15 @@ use l2_hot_world_core::FLAG_ALIVE;
 use l2_quest_core::third_profession::by_third_class;
 use l2_sim_clock::SimClock;
 use l2_siege_core::olympiad::{
-    hero_weapon_item_flags, is_noblesse_tiara_id, noblesse_available_on_class, olympiad_eligible,
+    hero_weapon_item_flags, is_hero_circlet_id, is_noblesse_tiara_id,
+    noblesse_available_on_class, olympiad_eligible, olympiad_match_win_gate_passes,
     olympiad_month_bounds_utc, olympiad_point_exchange, olympiad_points_at_day,
     olympiad_queue_can_start, olympiad_window_open, NoblesseParams, OlympiadEntry, OlympiadParams,
-    GRAND_OLYMPIAD_MANAGER_NPC_ID, HERO_SKILL_IDS, MONUMENT_OF_HEROES_NPC_ID,
-    NOBLESSE_GATE_PASS_ITEM_ID, NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT,
-    OLYMPIAD_CLASSED_PRIORITY_CAP, OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP,
-    OLYMPIAD_WEEKLY_BONUS_COUNT, OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WINDOW_END_HOUR,
-    OLYMPIAD_WINDOW_START_HOUR, OLYMPIAD_WIN_TRANSFER_DIVISOR,
+    GRAND_OLYMPIAD_MANAGER_NPC_ID, MONUMENT_OF_HEROES_NPC_ID, NOBLESSE_GATE_PASS_ITEM_ID,
+    NOBLESSE_SKILL_IDS, OLYMPIAD_ARENA_COUNT, OLYMPIAD_CLASSED_PRIORITY_CAP,
+    OLYMPIAD_INITIAL_POINTS, OLYMPIAD_NON_CLASSED_PRIORITY_CAP, OLYMPIAD_WEEKLY_BONUS_COUNT,
+    OLYMPIAD_WEEKLY_POINTS, OLYMPIAD_WINDOW_END_HOUR, OLYMPIAD_WINDOW_START_HOUR,
+    OLYMPIAD_WIN_TRANSFER_DIVISOR,
 };
 
 use crate::data_loader::LoadedWorldData;
@@ -134,6 +135,12 @@ pub(super) fn is_hero_weapon_unenchantable(self_id: u32) -> bool {
 #[inline]
 pub(super) fn is_noblesse_tiara(self_id: u32) -> bool {
     is_noblesse_tiara_id(i64::from(self_id))
+}
+
+/// Returns `true` when `self_id` is the C4 Wings of Destiny Circlet (`6842`).
+#[inline]
+pub(super) fn is_hero_circlet(self_id: u32) -> bool {
+    is_hero_circlet_id(i64::from(self_id))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1983,11 +1990,19 @@ fn settle_and_return_matches(
     let mut teleported = false;
     for (m, winner, reason) in finished {
         let entered_stadium = m.phase != OlympiadMatchPhase::PreNotice;
+        let win_gate_passes = winner
+            .map(|_| olympiad_match_win_gate_passes(m.fight_type))
+            .unwrap_or(0);
+        let reward = (win_gate_passes > 0).then_some((
+            NOBLESSE_GATE_PASS_ITEM_ID,
+            NOBLESSE_GATE_PASS_NAME,
+            win_gate_passes,
+        ));
         let settle_res = store
             .lock()
             .map_err(|_| io::Error::new(io::ErrorKind::Other, "store lock poisoned"))
             .and_then(|mut st| {
-                st.settle_olympiad_match_atomic(
+                st.settle_olympiad_match_with_reward_atomic(
                     m.cycle,
                     m.fight_type,
                     m.char_a_id,
@@ -1996,10 +2011,17 @@ fn settle_and_return_matches(
                     divisor,
                     m.started_epoch_ms,
                     epoch_now,
+                    reward,
                 )
             });
+        let reward_awarded = settle_res.is_ok() && win_gate_passes > 0;
         let summary = match settle_res {
             Ok((delta, _w_after, _l_after)) => match winner {
+                Some(w) if win_gate_passes > 0 => {
+                    format!(
+                        "Olympiad match ended ({reason}): winner={w}, delta={delta} pts, +{win_gate_passes} Noblesse Gate Passes."
+                    )
+                }
                 Some(w) => {
                     format!("Olympiad match ended ({reason}): winner={w}, delta={delta} pts.")
                 }
@@ -2013,6 +2035,15 @@ fn settle_and_return_matches(
                 format!("Olympiad match settlement error: {err}")
             }
         };
+        if reward_awarded {
+            if let Some(wid) = winner {
+                if let Some(&wc) = state.char_to_conn.get(&wid) {
+                    refresh_actor_equipment_and_stats(
+                        world_data, store, state, wc, true, false, true, outbound,
+                    );
+                }
+            }
+        }
         let end_pkt = encode_ex_olympiad_match_end();
         let exit_mode = encode_ex_olympiad_mode(0);
         for (cid, ret) in [(m.char_a_id, m.return_a), (m.char_b_id, m.return_b)] {
@@ -4636,5 +4667,356 @@ mod tests {
         let row = runtime.store.lock().unwrap().olympiad_noble(a).unwrap().unwrap();
         assert_eq!(row.olympiad_points, 0, "freshly reset season must not receive retroactive weekly +3 bonuses");
         assert_eq!(state.sim.olympiad.weekly_bonus_step, 0);
+    }
+
+    #[test]
+    fn non_classed_win_awards_50_gate_passes_and_classed_or_draw_awards_zero() {
+        let (_dir, runtime, _a_oid, _b_oid) = test_runtime("oly-nc-bonus");
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "pw").unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+        }
+        let a = seed_player(&runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 0.0, 0.0, 0.0);
+        let b = seed_player(&runtime, &mut state, 2, "headless_2", "HeadlessChar2", 76, 88, 0.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 1, 75, true, &mut out).unwrap();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 2, 75, true, &mut out).unwrap();
+        let gate_passes = |cid: i64| -> i64 {
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(cid)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|i| i.self_id == NOBLESSE_GATE_PASS_ITEM_ID)
+                .map(|i| i.amount)
+                .sum()
+        };
+        let make_match = |id: u64, fight_type: &'static str| OlympiadMatch {
+            id,
+            cycle: 1,
+            fight_type,
+            stadium_idx: 0,
+            char_a_id: a,
+            char_b_id: b,
+            return_a: (0, 0, 0, 0),
+            return_b: (0, 0, 0, 0),
+            damage_a: 0.0,
+            damage_b: 0.0,
+            started_at_ms: 0,
+            started_epoch_ms: 0,
+            phase: OlympiadMatchPhase::Fighting,
+            defeated_char_id: None,
+            disconnected_char_id: None,
+            last_countdown_sec: None,
+            hud_dirty: false,
+            last_vitals_a: (0, 0, 0, 0),
+            last_vitals_b: (0, 0, 0, 0),
+        };
+        // Non-classed win awards 50 Gate Passes atomically to winner only.
+        settle_and_return_matches(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            vec![(make_match(1, "non_classed"), Some(a), "defeat")],
+            OLYMPIAD_WIN_TRANSFER_DIVISOR,
+            1000,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert_eq!(gate_passes(a), 50);
+        assert_eq!(gate_passes(b), 0);
+        // Classed win and draw award 0 direct Gate Passes.
+        settle_and_return_matches(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            vec![
+                (make_match(2, "classed"), Some(b), "defeat"),
+                (make_match(3, "non_classed"), None, "timeout"),
+            ],
+            OLYMPIAD_WIN_TRANSFER_DIVISOR,
+            2000,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert_eq!(gate_passes(a), 50);
+        assert_eq!(gate_passes(b), 0);
+        assert!(is_hero_circlet(6842));
+        assert!(!is_hero_circlet(7694));
+        // Hero circlet (6842) equip is strictly gated on active Hero status.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 6842,
+                    name: "Wings of Destiny Circlet".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+        }
+        let circlet_oid = i32::try_from(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .id,
+        )
+        .unwrap();
+        runtime.on_use_item(&mut state, 1, circlet_oid, &mut out);
+        assert!(
+            !runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .equipped,
+            "non-hero must not equip Wings of Destiny Circlet (6842)"
+        );
+        state.sim.olympiad.active_heroes.insert(a);
+        runtime.on_use_item(&mut state, 1, circlet_oid, &mut out);
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 6842)
+                .unwrap()
+                .equipped,
+            "active hero must be able to equip Wings of Destiny Circlet (6842)"
+        );
+    }
+
+    #[test]
+    fn hero_circlet_enforces_trade_drop_warehouse_sell_store_pet_enchant_and_allows_destroy() {
+        let (_dir, runtime, _a_oid, _b_oid) = test_runtime("hero-circlet-guards");
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "pw").unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+        }
+        let a = seed_player(&runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 0.0, 0.0, 0.0);
+        let b = seed_player(&runtime, &mut state, 2, "headless_2", "HeadlessChar2", 76, 88, 0.0, 0.0, 0.0);
+        // Add 6842 (Wings of Destiny Circlet), positive-control Short Sword (1),
+        // and Enchant Armor D scroll (956) to character a.
+        let (circlet_oid, sword_oid, scroll_oid) = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 6842,
+                    name: "Wings of Destiny Circlet".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 1,
+                    name: "Short Sword".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 956,
+                    name: "Scroll: Enchant Armor (D)".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".into(),
+                    amount: 1000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            let items = st.character_by_id(a).unwrap().items;
+            (
+                items.iter().find(|i| i.self_id == 6842).unwrap().id,
+                items.iter().find(|i| i.self_id == 1).unwrap().id,
+                items.iter().find(|i| i.self_id == 956).unwrap().id,
+            )
+        };
+        let (circlet_rec, sword_rec, all_items) = {
+            let st = runtime.store.lock().unwrap();
+            let items = st.character_by_id(a).unwrap().items;
+            let c = items.iter().find(|i| i.id == circlet_oid).unwrap().clone();
+            let s = items.iter().find(|i| i.id == sword_oid).unwrap().clone();
+            (c, s, items)
+        };
+        // Warehouse deposit & freight: 6842 denied, Short Sword allowed.
+        assert!(!super::super::warehouse::can_deposit_item(&runtime.world_data, &circlet_rec));
+        assert!(!super::super::warehouse::can_freight_item(&runtime.world_data, &circlet_rec));
+        assert!(super::super::warehouse::can_deposit_item(&runtime.world_data, &sword_rec));
+        assert!(super::super::warehouse::can_freight_item(&runtime.world_data, &sword_rec));
+        // NPC sell: 6842 denied, Short Sword allowed.
+        assert!(!super::super::shop::can_sell_item(&runtime.world_data, &circlet_rec));
+        assert!(super::super::shop::can_sell_item(&runtime.world_data, &sword_rec));
+        // Pet transfer: 6842 denied, Short Sword allowed.
+        assert!(super::super::summon::is_pet_deposit_restricted(&runtime.world_data, 6842));
+        assert!(!super::super::summon::is_pet_deposit_restricted(&runtime.world_data, 1));
+        // Enchant: 6842 explicitly rejected by validate_enchant_plan.
+        let enc_cfg = l2_items_core::enchant_rules::EnchantConfig::default();
+        assert!(super::super::enchant::validate_enchant_plan(
+            &runtime.world_data,
+            &enc_cfg,
+            &all_items,
+            super::super::enchant::ActiveEnchantItem { item_id: scroll_oid, self_id: 956 },
+            circlet_oid,
+        )
+        .is_none());
+        let mut out = Vec::new();
+        // P2P trade: 6842 rejected, Short Sword accepted.
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: b,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        state.sessions.get_mut(&2).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: a,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        runtime.on_add_trade_item(&mut state, 1, 0, i32::try_from(circlet_oid).unwrap(), 1, &mut out);
+        assert!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.is_empty());
+        runtime.on_add_trade_item(&mut state, 1, 0, i32::try_from(sword_oid).unwrap(), 1, &mut out);
+        assert_eq!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.len(), 1);
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+        state.sessions.get_mut(&2).unwrap().active_trade = None;
+        // Private store sell list: 6842 rejected, Short Sword accepted.
+        runtime.on_private_store_manage_sell(&mut state, 1, &mut out);
+        runtime.on_private_store_list_sell(
+            &mut state,
+            1,
+            Some((false, vec![i32::try_from(circlet_oid).unwrap(), 1, 100])),
+            &mut out,
+        );
+        assert!(state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .private_store
+            .as_ref()
+            .is_none_or(|st| st.items.is_empty()));
+        runtime.on_private_store_list_sell(
+            &mut state,
+            1,
+            Some((false, vec![i32::try_from(sword_oid).unwrap(), 1, 100])),
+            &mut out,
+        );
+        assert_eq!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .private_store
+                .as_ref()
+                .map(|st| st.items.len()),
+            Some(1)
+        );
+        runtime.on_private_store_quit_sell(&mut state, 1, &mut out);
+        // Private store buy list: 6842 rejected, Short Sword accepted.
+        runtime.on_private_store_manage_buy(&mut state, 1, &mut out);
+        runtime.on_private_store_list_buy(&mut state, 1, Some(vec![6842, 0, 1, 100]), &mut out);
+        assert!(state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .private_store
+            .as_ref()
+            .is_none_or(|st| st.buy_items.is_empty()));
+        runtime.on_private_store_list_buy(&mut state, 1, Some(vec![1, 0, 1, 100]), &mut out);
+        assert_eq!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .private_store
+                .as_ref()
+                .map(|st| st.buy_items.len()),
+            Some(1)
+        );
+        runtime.on_private_store_quit_buy(&mut state, 1, &mut out);
+        // Ground drop: 6842 stays in inventory; Short Sword drops.
+        runtime.on_drop_item(&mut state, 1, i32::try_from(circlet_oid).unwrap(), 1, 0, 0, 0, &mut out);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(a)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == circlet_oid));
+        runtime.on_drop_item(&mut state, 1, i32::try_from(sword_oid).unwrap(), 1, 0, 0, 0, &mut out);
+        assert!(!runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(a)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == sword_oid));
+        // Destroy (TrashItem 0x59): 6842 IS destroyable (destruct == 1).
+        runtime.on_trash_item(&mut state, 1, i32::try_from(circlet_oid).unwrap(), 1, &mut out);
+        assert!(
+            !runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .any(|i| i.id == circlet_oid),
+            "Wings of Destiny Circlet (6842) must remain destroyable"
+        );
     }
 }

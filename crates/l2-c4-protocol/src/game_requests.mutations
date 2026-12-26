@@ -14,10 +14,12 @@ mutation decode_game_request breaks extended autosoulshot sub_opcode
 detects game_requests::proofs::decode_ext_opcode_contract
 -         0xd0 => {
 -             let sub = r.read_h()?;
--             if sub == 5 {
+-             match sub {
+-                 5 => Ok(GameRequest::ExtendedAutoSoulShot {
 +         0xd0 => {
 +             let sub = r.read_h()?;
-+             if sub == 6 {
++             match sub {
++                 99 => Ok(GameRequest::ExtendedAutoSoulShot {
 
 mutation decode_purchase accepts zero count
 detects game_requests::proofs::decode_purchase_exact_bounds

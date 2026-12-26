@@ -49524,7 +49524,7 @@
     },
     "time": {
       "hitTime": 4000,
-      "reuse": 1800000,
+      "reuse": 3600000,
       "buff": 0
     },
     "levels": [
@@ -51230,7 +51230,7 @@
     },
     "time": {
       "hitTime": 1080,
-      "reuse": 35000,
+      "reuse": 5000,
       "buff": 0
     },
     "levels": [
@@ -51797,7 +51797,7 @@
       {
         "level": 1,
         "power": 0,
-        "mp": 412,
+        "mp": 20,
         "hp": 0,
         "itemId": 1785,
         "itemCount": 80

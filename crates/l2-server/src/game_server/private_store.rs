@@ -587,6 +587,7 @@ impl GameRuntime {
                     pet_locked,
                 ) || qty > item.amount
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                    || super::olympiad::is_hero_circlet(item.self_id)
                 {
                     break;
                 }
@@ -1065,6 +1066,7 @@ impl GameRuntime {
                     false,
                 )
                 || super::olympiad::is_hero_weapon_untradeable(self_id as u32)
+                || u32::try_from(self_id).is_ok_and(super::olympiad::is_hero_circlet)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1334,6 +1336,7 @@ impl GameRuntime {
                     locked_ids.contains(&object_id),
                 )
                 || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                || super::olympiad::is_hero_circlet(item.self_id)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);

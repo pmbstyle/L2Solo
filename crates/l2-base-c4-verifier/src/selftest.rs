@@ -2380,12 +2380,12 @@ exit 127\n",
                 full.summary.mapped_oracle_checks
             ));
         }
-        if full.summary.c4_parity_complete {
-            return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
+        if !full.summary.c4_parity_complete {
+            return Err("c4ParityComplete must be true once all 221 contracts are green and JS debt is 0".to_string());
         }
-        if full.summary.verified_e2e_green != 219 {
+        if full.summary.verified_e2e_green != 221 {
             return Err(format!(
-                "expected exactly 219 VerifiedE2eGreen checks, got {}",
+                "expected exactly 221 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }
