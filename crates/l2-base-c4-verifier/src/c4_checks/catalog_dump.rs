@@ -2964,8 +2964,8 @@ mod tests {
         assert!(res.counts.shops > 0, "expected non-empty shops");
         assert!(res.counts.recipes > 700, "expected > 700 recipes, got {}", res.counts.recipes);
         assert!(res.counts.multisell_lists >= 5, "expected multisell lists");
-        assert!(res.counts.registered_quests >= 100, "expected registered quests");
-        assert!(res.counts.disabled_quests > 0, "expected disabled quests");
+        assert!(res.counts.registered_quests >= 190, "expected >= 190 registered quests");
+        assert_eq!(res.counts.disabled_quests, 0, "expected 0 disabled quests");
         assert!(res.counts.henna_symbols > 0, "expected henna symbols");
         assert!(res.counts.doors_total > 0, "expected doors");
         assert!(res.counts.zones_total > 0, "expected zones");
