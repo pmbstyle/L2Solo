@@ -49,6 +49,7 @@ use l2_skills_core::lifecycle::aggro_hate_for_skill;
 use crate::oracles::c4_skills_buffs_ext::latest_actor_mp;
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
+    open_admin_panel,
     admin_spawn_npc, admin_teleport_and_appear, fail_ev, fail_msg, finalize_harness, form_party,
     latest_actor_hp, login_or_create_char, read_char_adena_ro, read_char_ro, read_pet_fed_ro,
     read_pet_row_ro, record_check, spawn_parity_harness, spawn_parity_harness_with_extra_ini,
@@ -2207,18 +2208,78 @@ fn check_d5_pet_evolution_baby_pets(
             gaps.push("q421_early_evolve_before_trees_succeeded".to_string());
         }
 
-        // Attack all 4 Fairy Trees live via ActionUse(0x10) until each consumes 1 Fairy Leaf (4325).
+        // Buff the Hatchling with real C4 Prophet/Hierophant buffs (Haste Lv2 1086 = 1.33x,
+        // Berserker Spirit Lv2 1062 = 1.08x, Prophecy of Fire 1356 = 1.20x => ~486 atkSpd,
+        // ~1.03s/hit instead of 1.77s/hit) so the 4x Geom(0.03) Fairy Tree phase completes
+        // reliably well inside the 600s gate timeout even under loaded debug ticks.
         let mut expected_leaves = leaves_init;
-        for &(tree_id, tree_spot) in FAIRY_TREES {
+        let mut tree_trace = Vec::new();
+        let cast_pet_buff = |c2: &mut C4WireClient, skill_id: i32| -> bool {
+            let seq_b = c2.next_seq();
+            if c2.skill_use(skill_id, false, false).is_err() {
+                return false;
+            }
+            c2.wait_packet(seq_b, Duration::from_secs(10), |p| {
+                p.opcode == Some(0x76)
+                    && decode_magic_skill_launched(&p.body).is_ok_and(|m| {
+                        m.skill_id == skill_id && m.target_ids.contains(&hatch_oid)
+                    })
+            })
+            .is_ok()
+        };
+        let mut buffs_landed = Vec::new();
+        let first_spot = FAIRY_TREES[0].1;
+        admin_teleport_and_appear(&mut c1, first_spot.0 + 45, first_spot.1, first_spot.2, timeout)
+            .map_err(fail_msg)?;
+        if let Ok((mut c2, _)) = login_or_create_char(game_port, ACCOUNT_2, CHAR_2, 0, timeout) {
+            let _ = admin_set_level(&mut c2, 78, timeout);
+            let _ = admin_change_class(&mut c2, 17, timeout);
+            let _ = admin_full_buff(&mut c2, timeout);
+            if open_admin_panel(&mut c2, timeout).is_ok() {
+                let _ = c2.bypass(&format!("admin-give-item {CHAR_2} 3031 10"));
+                c2.pump(Duration::from_millis(250));
+            }
+            if admin_teleport_and_appear(
+                &mut c2,
+                first_spot.0 + 75,
+                first_spot.1 + 35,
+                first_spot.2,
+                timeout,
+            )
+            .is_ok()
+            {
+                c2.pump(Duration::from_millis(500));
+                if select_target(&mut c2, hatch_oid, first_spot.0 + 45, first_spot.1, first_spot.2, timeout).is_ok() {
+                    for sk in [1086, 1062] {
+                        if cast_pet_buff(&mut c2, sk) {
+                            buffs_landed.push(sk);
+                        }
+                    }
+                    if admin_change_class(&mut c2, 98, timeout).is_ok() {
+                        let _ = select_target(&mut c2, hatch_oid, first_spot.0 + 45, first_spot.1, first_spot.2, timeout);
+                        if cast_pet_buff(&mut c2, 1356) {
+                            buffs_landed.push(1356);
+                        }
+                    }
+                }
+            }
+            c2.logout_graceful(Duration::from_secs(2));
+        }
+
+        // Attack all 4 Fairy Trees live via ActionUse(0x10) until each consumes 1 Fairy Leaf (4325).
+        for (tree_idx, &(tree_id, tree_spot)) in FAIRY_TREES.iter().enumerate() {
             if expected_leaves == 0 {
                 break;
             }
-            admin_teleport_and_appear(&mut c1, tree_spot.0 + 45, tree_spot.1, tree_spot.2, timeout)
-                .map_err(fail_msg)?;
+            if tree_idx > 0 {
+                admin_teleport_and_appear(&mut c1, tree_spot.0 + 45, tree_spot.1, tree_spot.2, timeout)
+                    .map_err(fail_msg)?;
+            }
             let target_leaves = expected_leaves - 1;
-            let tree_deadline = Instant::now() + Duration::from_secs(420);
+            let tree_start = Instant::now();
+            let tree_deadline = tree_start + Duration::from_secs(420);
             let mut active_tree_oid: Option<i32> = None;
-            let mut last_reissue = Instant::now() - Duration::from_secs(10);
+            let mut last_hit_at = Instant::now();
             let mut tree_hits = 0usize;
             let mut tree_deaths = 0usize;
             let mut cursor_tree = c1.next_seq();
@@ -2229,16 +2290,16 @@ fn check_d5_pet_evolution_baby_pets(
                         let _ = select_target(&mut c1, t.object_id, t.x, t.y, t.z, timeout);
                         let _ = c1.action_use(0x10, false, false);
                         active_tree_oid = Some(t.object_id);
-                        last_reissue = Instant::now();
+                        last_hit_at = Instant::now();
                     }
-                } else if last_reissue.elapsed() >= Duration::from_secs(15) {
+                } else if last_hit_at.elapsed() >= Duration::from_secs(12) {
                     if let Some(toid) = active_tree_oid {
                         let _ = select_target(&mut c1, toid, tree_spot.0, tree_spot.1, tree_spot.2, timeout);
                         let _ = c1.action_use(0x10, false, false);
                     }
-                    last_reissue = Instant::now();
+                    last_hit_at = Instant::now();
                 }
-                c1.pump(Duration::from_millis(600));
+                c1.pump(Duration::from_millis(400));
                 let mut saw_0x1b = false;
                 for p in c1.packets_from(cursor_tree) {
                     cursor_tree = p.seq + 1;
@@ -2247,6 +2308,7 @@ fn check_d5_pet_evolution_baby_pets(
                     } else if let Some((src, dst, dmg, _)) = decode_attack_packet(&p.body) {
                         if src == hatch_oid && active_tree_oid == Some(dst) && dmg > 0 {
                             tree_hits += 1;
+                            last_hit_at = Instant::now();
                         }
                     } else if p.opcode == Some(0x06)
                         && p.body.len() >= 5
@@ -2257,7 +2319,7 @@ fn check_d5_pet_evolution_baby_pets(
                         active_tree_oid = None;
                     }
                 }
-                if saw_0x1b || last_leaf_poll.elapsed() >= Duration::from_secs(10) {
+                if saw_0x1b || last_leaf_poll.elapsed() >= Duration::from_secs(2) {
                     let cur_leaves = leaf_count(&mut c1).map_err(fail_msg)?;
                     cursor_tree = c1.next_seq();
                     last_leaf_poll = Instant::now();
@@ -2267,6 +2329,7 @@ fn check_d5_pet_evolution_baby_pets(
                     }
                 }
             }
+            tree_trace.push(format!("{tree_id}:{tree_hits}h/{tree_deaths}d/{}s", tree_start.elapsed().as_secs()));
             let _ = c1.action_use(17, false, false);
             if expected_leaves > target_leaves {
                 let fed_now = read_pet_fed_ro(&db_path, HATCHLING_WIND_NPC_ID).ok().flatten();
@@ -2328,7 +2391,7 @@ fn check_d5_pet_evolution_baby_pets(
             return Err(fail_ev("d5.pet_evolution_baby_pets failed", gaps.join("; ")));
         }
         Ok(format!(
-            "Q421 live: lv35 rejected, lv35->lv{hatch_lvl}, 4 trees consumed, evolved Strider(12526) fed={strider_fed}/{strider_max_fed} name={strider_name:?}; BabyBuffalo(12780): skill={fired_skill:?} hp={heal_hp_before}->{heal_hp_after} mp={baby_mp_start}->{baby_mp_after}, full/far guards ok"
+            "Q421 live: lv35 rejected, lv35->lv{hatch_lvl}, buffs={buffs_landed:?} trees={tree_trace:?}, evolved Strider(12526) fed={strider_fed}/{strider_max_fed} name={strider_name:?}; BabyBuffalo(12780): skill={fired_skill:?} hp={heal_hp_before}->{heal_hp_after} mp={baby_mp_start}->{baby_mp_after}, full/far guards ok"
         ))
     })();
     drop(harness);
