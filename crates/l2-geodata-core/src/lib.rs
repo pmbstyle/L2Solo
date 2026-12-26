@@ -40,6 +40,108 @@ pub const MAX_REGION_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_CASTLES: usize = 32;
 pub const MAX_DOORS_PER_CASTLE: usize = 32;
 pub const MAX_GOE_DOORS: usize = 256;
+/// Default Garden of Eva automatic door open/close phase duration (ms).
+pub const GARDEN_OF_EVA_CYCLE_MS: u64 = 420_000;
+
+/// Lifecycle state for the Garden of Eva timed door barrier group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GardenDoorState {
+    Inactive = 0,
+    Closed = 1,
+    Open = 2,
+}
+
+impl GardenDoorState {
+    pub const ALL: [Self; 3] = [Self::Inactive, Self::Closed, Self::Open];
+
+    #[inline]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::Closed => "closed",
+            Self::Open => "open",
+        }
+    }
+}
+
+/// Periodic open/close state machine shared by Garden of Eva doors (`geodata.barrier_garden_of_eva`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GardenDoorCycle {
+    state: GardenDoorState,
+    auto_open_ms: u64,
+    auto_close_ms: u64,
+    next_transition_at_ms: u64,
+}
+
+impl Default for GardenDoorCycle {
+    fn default() -> Self {
+        Self::inactive()
+    }
+}
+
+impl GardenDoorCycle {
+    #[inline]
+    pub const fn inactive() -> Self {
+        Self {
+            state: GardenDoorState::Inactive,
+            auto_open_ms: GARDEN_OF_EVA_CYCLE_MS,
+            auto_close_ms: GARDEN_OF_EVA_CYCLE_MS,
+            next_transition_at_ms: u64::MAX,
+        }
+    }
+
+    #[inline]
+    pub fn new(initial_open: bool, auto_open_ms: u64, auto_close_ms: u64, now_ms: u64) -> Self {
+        let open_ms = auto_open_ms.max(1);
+        let close_ms = auto_close_ms.max(1);
+        let (state, delay) = if initial_open {
+            (GardenDoorState::Open, close_ms)
+        } else {
+            (GardenDoorState::Closed, open_ms)
+        };
+        Self {
+            state,
+            auto_open_ms: open_ms,
+            auto_close_ms: close_ms,
+            next_transition_at_ms: now_ms.saturating_add(delay),
+        }
+    }
+
+    #[inline]
+    pub const fn state(&self) -> GardenDoorState {
+        self.state
+    }
+
+    #[inline]
+    pub const fn is_closed(&self) -> bool {
+        matches!(self.state, GardenDoorState::Closed)
+    }
+
+    /// Advances the door cycle; returns `Some(new_state)` only when a transition occurred.
+    #[inline]
+    pub fn tick(&mut self, now_ms: u64) -> Option<GardenDoorState> {
+        if self.state == GardenDoorState::Inactive || now_ms < self.next_transition_at_ms {
+            return None;
+        }
+        let (next_state, delay) = match self.state {
+            GardenDoorState::Open => (GardenDoorState::Closed, self.auto_open_ms),
+            GardenDoorState::Closed => (GardenDoorState::Open, self.auto_close_ms),
+            GardenDoorState::Inactive => return None,
+        };
+        self.state = next_state;
+        self.next_transition_at_ms = now_ms.saturating_add(delay);
+        Some(next_state)
+    }
+}
+
+/// Counts zero-width axis-aligned Garden of Eva door planes (`minX == maxX` or `minY == maxY`).
+#[inline]
+pub fn garden_of_eva_zero_width_walls(doors: &[[f64; 6]]) -> usize {
+    doors
+        .iter()
+        .filter(|b| (b[3] - b[0]).abs() < 1e-9 || (b[4] - b[1]).abs() < 1e-9)
+        .count()
+}
 pub const MAX_OBSTACLES_PER_REGION: usize = 4096;
 pub const MAX_POLYGON_POINTS: usize = 256;
 pub const MAX_ASTAR_NODES_CAP: u32 = 2_000_000;
@@ -3107,5 +3209,34 @@ mod tests {
             LosOutcome::Result(false),
             "closed SOUTH edge with raised NS wall layer must block diagonal LOS"
         );
+    }
+
+    #[test]
+    fn garden_of_eva_cycle_and_zero_width_wall_count() {
+        assert_eq!(
+            GardenDoorState::ALL.map(GardenDoorState::as_str),
+            ["inactive", "closed", "open"]
+        );
+        let mut inactive = GardenDoorCycle::inactive();
+        assert_eq!(inactive.state(), GardenDoorState::Inactive);
+        assert!(!inactive.is_closed());
+        assert_eq!(inactive.tick(u64::MAX), None);
+
+        let mut cycle = GardenDoorCycle::new(true, GARDEN_OF_EVA_CYCLE_MS, GARDEN_OF_EVA_CYCLE_MS, 1_000);
+        assert_eq!(cycle.state(), GardenDoorState::Open);
+        assert!(!cycle.is_closed());
+        assert_eq!(cycle.tick(420_999), None);
+        assert_eq!(cycle.tick(421_000), Some(GardenDoorState::Closed));
+        assert!(cycle.is_closed());
+        assert_eq!(cycle.tick(840_999), None);
+        assert_eq!(cycle.tick(841_000), Some(GardenDoorState::Open));
+        assert!(!cycle.is_closed());
+
+        // Zero-width wall detection: positive (flat Y plane) + negative (thick box).
+        let walls = [
+            [10.0, 20.0, -5.0, 30.0, 20.0, 5.0],
+            [10.0, 20.0, -5.0, 30.0, 25.0, 5.0],
+        ];
+        assert_eq!(garden_of_eva_zero_width_walls(&walls), 1);
     }
 }

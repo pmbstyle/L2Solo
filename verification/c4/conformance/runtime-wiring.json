@@ -1101,6 +1101,23 @@
         }
       ]
     },
+    "geodata.barrier_garden_of_eva": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_garden_of_eva_doors"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "hydrate_garden_of_eva_doors"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/mod.rs",
+          "symbol": "tick_garden_of_eva_doors"
+        }
+      ]
+    },
     "geodata.cell_decode": {
       "status": "runtime-wired",
       "calls": [
@@ -1120,6 +1137,19 @@
         {
           "file": "crates/l2-server/src/game_server/geodata.rs",
           "symbol": "find_path"
+        }
+      ]
+    },
+    "geodata.los": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "has_line_of_sight"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/geodata.rs",
+          "symbol": "set_garden_of_eva_doors"
         }
       ]
     },
@@ -2803,6 +2833,19 @@
         }
       ]
     },
+    "spawn.corpse_decay": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "compute_npc_death_deadlines"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "decay_failure_policy"
+        }
+      ]
+    },
     "spawn.day_night_period": {
       "status": "runtime-wired",
       "calls": [
@@ -2825,7 +2868,7 @@
         },
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "schedule_respawn_for_npc"
+          "symbol": "compute_respawn_delay_for_npc"
         }
       ]
     },

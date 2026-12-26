@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "3139726a6506061b44f97fb2c59d2b030d02ef6b539436d5d893d9d5c93d230a",
+        "sha256": "a69ac28e9320ab367f2f9115163bdc7d9cb97ca8647a5f303a020b44d90d5079",
         "bytes": 629561
       },
       "adapter-results.json": {
-        "sha256": "3b75ae5af37eddf1501df22edc9eaddc0d3f446020a81faa5c13b59f27f2f846",
-        "bytes": 98248
+        "sha256": "4f6fe3febf0b2f7169404ffb11795632b29720d2b91857b48374fed95dcf200e",
+        "bytes": 97431
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "c88290e92c0f97527ef69461ea82c38cf4bd116967130b8e12e575a355b96c8d",
-        "bytes": 8507
+        "sha256": "6afb8d630c71e149b7b0648d0a4ea381765baf4c409fc438f71785b261b90014",
+        "bytes": 8589
       },
       "runtime-wiring.json": {
-        "sha256": "eff0f22aa6a73d9e8b1c64b1b5b7ae905575227afc4da87ef2580abf13e13b52",
-        "bytes": 85987
+        "sha256": "a324e1171d5aac9066b98b2df805fb1f1c5bc0ab626960f9bfd064829d285355",
+        "bytes": 87189
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 307,
       "notExecuted": 9,
       "byStatus": {
-        "pass": 256,
+        "pass": 259,
         "fail": 0,
-        "unsupported": 51,
+        "unsupported": 48,
         "not-executed": 9
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7339,
-      "adapterSupported": 7215,
-      "adapterPass": 7215,
+      "adapterSupported": 7218,
+      "adapterPass": 7218,
       "adapterFail": 0,
-      "adapterUnsupported": 124,
+      "adapterUnsupported": 121,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7268,
-        "upperBound": 7268,
+        "lowerBound": 7271,
+        "upperBound": 7271,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 96.9,
+        "adapterVerdictPct": 96.94,
         "adapterHandledPct": 98.56,
         "existingOracleTestsPct": 7.37,
-        "combinedLowerBoundPct": 97.61,
-        "combinedUpperBoundPct": 97.61
+        "combinedLowerBoundPct": 97.65,
+        "combinedUpperBoundPct": 97.65
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 304,
       "rulesExecuted": 304,
       "rulesSupported": 296,
-      "rulesFullyPassing": 253,
+      "rulesFullyPassing": 256,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 51,
+      "rulesWithUnsupported": 48,
       "rulesAllUnsupported": 8,
       "vectors": 7446,
       "executed": 7339,
-      "supported": 7215,
+      "supported": 7218,
       "rulesWithAdapterExecution": 296,
-      "pass": 7215,
+      "pass": 7218,
       "fail": 0,
-      "unsupported": 124
+      "unsupported": 121
     },
     "failures": {
       "adapter": 0,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 124,
-      "rules": 51,
+      "vectors": 121,
+      "rules": 48,
       "allUnsupportedRules": 8,
       "allUnsupportedVectors": 13
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 255,
+      "rules": 258,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 255,
-        "runtimeWired": 248,
+        "total": 258,
+        "runtimeWired": 251,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 61
+      "ruleCount": 58
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 255,
+      "ruleCount": 258,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -288,8 +288,10 @@
         "fishing.extractable_catch",
         "fishing.rod_and_shot",
         "geodata.astar_heuristic",
+        "geodata.barrier_garden_of_eva",
         "geodata.cell_decode",
         "geodata.cell_step_rule",
+        "geodata.los",
         "geodata.region_cell_index",
         "hit.attack_timing",
         "hit.blow_land",
@@ -428,6 +430,7 @@
         "skillreq.conditions_and_reagents",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
+        "spawn.corpse_decay",
         "spawn.day_night_period",
         "spawn.respawn_delay",
         "spawn.territory_point",
@@ -474,13 +477,13 @@
       "rules": 299,
       "executed": 299,
       "notExecuted": 0,
-      "passing": 256,
+      "passing": 259,
       "failing": 0,
-      "unsupported": 43,
+      "unsupported": 40,
       "byStatus": {
-        "pass": 256,
+        "pass": 259,
         "fail": 0,
-        "unsupported": 43,
+        "unsupported": 40,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -488,18 +491,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7326,
-        "adapterSupported": 7215,
-        "unionLowerBound": 7268,
-        "unionUpperBound": 7268
+        "adapterSupported": 7218,
+        "unionLowerBound": 7271,
+        "unionUpperBound": 7271
       },
       "adapter": {
         "rulesWithAdapter": 296,
         "rulesExecuted": 296,
-        "supported": 7215,
+        "supported": 7218,
         "executed": 7326,
-        "pass": 7215,
+        "pass": 7218,
         "fail": 0,
-        "unsupported": 111,
+        "unsupported": 108,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -860,13 +863,13 @@
       "rules": 43,
       "executed": 43,
       "notExecuted": 0,
-      "passing": 34,
+      "passing": 37,
       "failing": 0,
-      "unsupported": 9,
+      "unsupported": 6,
       "byStatus": {
-        "pass": 34,
+        "pass": 37,
         "fail": 0,
-        "unsupported": 9,
+        "unsupported": 6,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -874,18 +877,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 868,
-        "adapterSupported": 858,
-        "unionLowerBound": 858,
-        "unionUpperBound": 858
+        "adapterSupported": 861,
+        "unionLowerBound": 861,
+        "unionUpperBound": 861
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 858,
+        "supported": 861,
         "executed": 868,
-        "pass": 858,
+        "pass": 861,
         "fail": 0,
-        "unsupported": 10,
+        "unsupported": 7,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1087,10 +1090,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7339,
-    "adapterSupported": 7215,
-    "adapterPass": 7215,
+    "adapterSupported": 7218,
+    "adapterPass": 7218,
     "adapterFail": 0,
-    "adapterUnsupported": 124,
+    "adapterUnsupported": 121,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1113,16 +1116,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7268,
-      "upperBound": 7268,
+      "lowerBound": 7271,
+      "upperBound": 7271,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 96.9,
+      "adapterVerdictPct": 96.94,
       "adapterHandledPct": 98.56,
       "existingOracleTestsPct": 7.37,
-      "combinedLowerBoundPct": 97.61,
-      "combinedUpperBoundPct": 97.61
+      "combinedLowerBoundPct": 97.65,
+      "combinedUpperBoundPct": 97.65
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1219,17 +1222,17 @@
     "rulesWithAdapter": 304,
     "rulesExecuted": 304,
     "rulesSupported": 296,
-    "rulesFullyPassing": 253,
+    "rulesFullyPassing": 256,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 51,
+    "rulesWithUnsupported": 48,
     "rulesAllUnsupported": 8,
     "vectors": 7446,
     "executed": 7339,
-    "supported": 7215,
+    "supported": 7218,
     "rulesWithAdapterExecution": 296,
-    "pass": 7215,
+    "pass": 7218,
     "fail": 0,
-    "unsupported": 124
+    "unsupported": 121
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1440,9 +1443,9 @@
     }
   },
   "unsupported": {
-    "vectors": 124,
-    "rules": 51,
-    "withMatchingDivergence": 32,
+    "vectors": 121,
+    "rules": 48,
+    "withMatchingDivergence": 29,
     "allUnsupported": {
       "count": 8,
       "vectors": 13,
@@ -2179,33 +2182,6 @@
         }
       },
       {
-        "ruleId": "geodata.barrier_garden_of_eva",
-        "vectors": 1,
-        "messages": [
-          "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server"
-        ],
-        "matchingDivergenceIds": [
-          "geodata.barrier_garden_of_eva#1"
-        ],
-        "divergences": [
-          {
-            "id": "geodata.barrier_garden_of_eva#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Garden barriers are not loaded or enforced in the hot server; geodata.rs hard-codes garden_closed=false.",
-            "issue": "https://github.com/TON14/L2Solo/issues/357"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_garden_of_eva#1"
-        }
-      },
-      {
         "ruleId": "geodata.barrier_siege",
         "vectors": 1,
         "messages": [
@@ -2230,33 +2206,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_siege#1"
-        }
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectors": 1,
-        "messages": [
-          "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server"
-        ],
-        "matchingDivergenceIds": [
-          "geodata.los#1"
-        ],
-        "divergences": [
-          {
-            "id": "geodata.los#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot aggro/social/guard engagement ignores geodata LOS entirely; JS checks hasLineOfSight whenever geodata is loaded.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.los#1"
         }
       },
       {
@@ -2772,33 +2721,6 @@
         }
       },
       {
-        "ruleId": "spawn.corpse_decay",
-        "vectors": 1,
-        "messages": [
-          "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
-        ],
-        "matchingDivergenceIds": [
-          "spawn.corpse_decay#1"
-        ],
-        "divergences": [
-          {
-            "id": "spawn.corpse_decay#1",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native removes corpses with a single scheduled decay; NpcDecay's 1 s retry up to 3 failures then discard is not ported.",
-            "issue": "https://github.com/TON14/L2Solo/issues/362"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.corpse_decay#1"
-        }
-      },
-      {
         "ruleId": "spawn.managed_spawns",
         "vectors": 1,
         "messages": [
@@ -2993,22 +2915,10 @@
         "message": "effect.expiry_persistence: audit pending live schema/order verification"
       },
       {
-        "ruleId": "geodata.barrier_garden_of_eva",
-        "vectorId": "garden-door-table-audit",
-        "file": "geodata-barriers.json",
-        "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server"
-      },
-      {
         "ruleId": "geodata.barrier_siege",
         "vectorId": "castle-catalog-audit",
         "file": "geodata-barriers.json",
         "message": "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)"
-      },
-      {
-        "ruleId": "geodata.los",
-        "vectorId": "garden-barrier-blocks",
-        "file": "geodata-codec-step.json",
-        "message": "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server"
       },
       {
         "ruleId": "karma.access_restrictions",
@@ -3611,12 +3521,6 @@
         "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
-        "ruleId": "spawn.corpse_decay",
-        "vectorId": "decay-schedule-audit",
-        "file": "spawn-respawn.json",
-        "message": "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
-      },
-      {
         "ruleId": "spawn.grand_boss_respawn",
         "vectorId": "grand-boss-respawn-audit",
         "file": "spawn-respawn.json",
@@ -4048,8 +3952,10 @@
       "fishing.extractable_catch",
       "fishing.rod_and_shot",
       "geodata.astar_heuristic",
+      "geodata.barrier_garden_of_eva",
       "geodata.cell_decode",
       "geodata.cell_step_rule",
+      "geodata.los",
       "geodata.region_cell_index",
       "hit.attack_timing",
       "hit.blow_land",
@@ -4188,6 +4094,7 @@
       "skillreq.conditions_and_reagents",
       "skillreq.weapon_mask_and_weapons_allowed",
       "sp.give_sp_skill",
+      "spawn.corpse_decay",
       "spawn.day_night_period",
       "spawn.respawn_delay",
       "spawn.territory_point",
@@ -4731,6 +4638,12 @@
         "reasons": []
       },
       {
+        "ruleId": "geodata.barrier_garden_of_eva",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "geodata.cell_decode",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -4738,6 +4651,12 @@
       },
       {
         "ruleId": "geodata.cell_step_rule",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "geodata.los",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -5571,6 +5490,12 @@
         "reasons": []
       },
       {
+        "ruleId": "spawn.corpse_decay",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "spawn.day_night_period",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -5752,8 +5677,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 255,
-      "runtimeWired": 248,
+      "total": 258,
+      "runtimeWired": 251,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -19410,7 +19335,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/357",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 7/8 vectors (pass 7, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-geodata-core/src/lib.rs::set_garden_of_eva_doors",
@@ -19420,20 +19345,20 @@
           "crates/l2-server/src/game_server/geodata.rs::find_path"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 8,
-        "adapterSupported": 7,
-        "unionLowerBound": 7,
-        "unionUpperBound": 7
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/geodata-barriers.json"
@@ -19441,26 +19366,7 @@
       "referenceDivergenceIds": [
         "geodata.barrier_garden_of_eva#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "geodata.barrier_garden_of_eva#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.barrier_garden_of_eva#1",
-        "divergences": [
-          {
-            "id": "geodata.barrier_garden_of_eva#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Garden barriers are not loaded or enforced in the hot server; geodata.rs hard-codes garden_closed=false.",
-            "issue": "https://github.com/TON14/L2Solo/issues/357"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -19472,10 +19378,10 @@
         "hasAdapter": true,
         "vectors": 8,
         "executed": 8,
-        "supported": 7,
-        "pass": 7,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -19735,7 +19641,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 17/18 vectors (pass 17, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 18/18 vectors (pass 18, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-geodata-verified/src/lib.rs::see_over_clear",
@@ -19744,20 +19650,20 @@
         ],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 18/18 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 18,
-        "adapterSupported": 17,
-        "unionLowerBound": 17,
-        "unionUpperBound": 17
+        "adapterSupported": 18,
+        "unionLowerBound": 18,
+        "unionUpperBound": 18
       },
       "oracleFiles": [
         "oracle-vectors/geodata-codec-step.json"
@@ -19765,26 +19671,7 @@
       "referenceDivergenceIds": [
         "geodata.los#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "geodata.los#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): geodata.los#1",
-        "divergences": [
-          {
-            "id": "geodata.los#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot aggro/social/guard engagement ignores geodata LOS entirely; JS checks hasLineOfSight whenever geodata is loaded.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -19796,10 +19683,10 @@
         "hasAdapter": true,
         "vectors": 18,
         "executed": 18,
-        "supported": 17,
-        "pass": 17,
+        "supported": 18,
+        "pass": 18,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -21265,7 +21152,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/362",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/11 vectors (pass 10, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 11/11 vectors (pass 11, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21274,20 +21161,20 @@
           "crates/l2-server/src/game_server/spoil_sweep.rs::SPOILED_CORPSE_TIME_MS"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 11/11 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 11,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 11,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 11,
+        "unionLowerBound": 11,
+        "unionUpperBound": 11
       },
       "oracleFiles": [
         "oracle-vectors/spawn-respawn.json"
@@ -21295,26 +21182,7 @@
       "referenceDivergenceIds": [
         "spawn.corpse_decay#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "spawn.corpse_decay#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.corpse_decay#1",
-        "divergences": [
-          {
-            "id": "spawn.corpse_decay#1",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native removes corpses with a single scheduled decay; NpcDecay's 1 s retry up to 3 failures then discard is not ported.",
-            "issue": "https://github.com/TON14/L2Solo/issues/362"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21326,10 +21194,10 @@
         "hasAdapter": true,
         "vectors": 11,
         "executed": 11,
-        "supported": 10,
-        "pass": 10,
+        "supported": 11,
+        "pass": 11,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

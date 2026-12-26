@@ -872,7 +872,11 @@ pub(super) fn teleport_to_with_deps(
                 s.known_npcs.drain().collect(),
                 s.known_ground_items.drain().collect(),
                 s.known_doors.drain().collect(),
-                s.known_ch_doors.drain().collect(),
+                {
+                    let mut ch: Vec<u32> = s.known_ch_doors.drain().collect();
+                    ch.extend(s.known_goe_doors.drain());
+                    ch
+                },
             )
         })
         .unwrap_or_default();

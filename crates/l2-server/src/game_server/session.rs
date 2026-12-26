@@ -93,6 +93,7 @@ pub(super) fn despawn_session_actor(
         session.known_npcs.clear();
         session.known_doors.clear();
         session.known_ch_doors.clear();
+        session.known_goe_doors.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
         session.skill_reuse_until.clear();
@@ -184,6 +185,7 @@ pub(super) fn despawn_session_actor(
     session.known_npcs.clear();
     session.known_doors.clear();
     session.known_ch_doors.clear();
+    session.known_goe_doors.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
     session.skill_reuse_until.clear();

@@ -956,10 +956,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 8,
       "ruleId": "geodata.barrier_garden_of_eva",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -996,10 +996,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 18,
       "ruleId": "geodata.los",
-      "supported": 17,
-      "unsupported": 1,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -2806,10 +2806,10 @@
       "executed": 11,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 11,
       "ruleId": "spawn.corpse_decay",
-      "supported": 10,
-      "unsupported": 1,
+      "supported": 11,
+      "unsupported": 0,
       "vectors": 11
     },
     {
@@ -3168,12 +3168,12 @@
   "totals": {
     "executed": 7339,
     "fail": 0,
-    "pass": 7215,
+    "pass": 7218,
     "rules": 316,
     "rulesWithAdapter": 304,
     "rulesWithAdapterExecution": 296,
-    "supported": 7215,
-    "unsupported": 124,
+    "supported": 7218,
+    "unsupported": 121,
     "vectors": 7446
   },
   "unsupported": [
@@ -3353,21 +3353,9 @@
     },
     {
       "file": "geodata-barriers.json",
-      "message": "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server",
-      "ruleId": "geodata.barrier_garden_of_eva",
-      "vectorId": "garden-door-table-audit"
-    },
-    {
-      "file": "geodata-barriers.json",
       "message": "geodata.barrier_siege: castle catalog audit vector mixes managedGroups/prose doorMasks not exposed by a pure API (live siege door barriers are wired via SharedDynamicBarriers)",
       "ruleId": "geodata.barrier_siege",
       "vectorId": "castle-catalog-audit"
-    },
-    {
-      "file": "geodata-codec-step.json",
-      "message": "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server",
-      "ruleId": "geodata.los",
-      "vectorId": "garden-barrier-blocks"
     },
     {
       "file": "karma-pk.json",
@@ -3902,12 +3890,6 @@
       "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
       "ruleId": "spawn.grand_boss_respawn",
       "vectorId": "raid-boss-state-schema"
-    },
-    {
-      "file": "spawn-respawn.json",
-      "message": "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)",
-      "ruleId": "spawn.corpse_decay",
-      "vectorId": "decay-schedule-audit"
     },
     {
       "file": "spawn-respawn.json",
