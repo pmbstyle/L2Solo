@@ -1996,15 +1996,15 @@
       "arithmetic": "integer+data_census",
       "inputs": {
         "audit": "loaded_npc_traits",
-        "scope": "data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); loader adds 32 synthetic gatekeeper and 26 Seven Signs templates without race/undead/passive stats",
+        "scope": "data/Npcs/**, data/Pets/c4-quest-npcs.json and data/RaidBoss/c4_grand_bosses.json (npcs overlay replacing the 12 placeholders; skillRows appended after regular rows); synthetic gatekeeper templates and Seven Signs monster/location NPCs are counted dynamically from data/ without race/undead/passive stats",
         "undeadRule": "NpcTraits.isUndead: traits.undead === true || race === undead",
         "raceBonusRule": "only animal, beast, construct, dragon, giant, insect and plant map to an attacker race-bonus stat"
       },
       "expected": {
-        "loadedTemplates": 3848,
+        "loadedTemplates": 3912,
         "baseTemplates": 3790,
-        "syntheticGatekeeperTemplates": 32,
-        "sevenSignsStaticTemplates": 26,
+        "syntheticGatekeeperTemplates": 31,
+        "sevenSignsStaticTemplates": 91,
         "racePresent": 2402,
         "raceMapped": 799,
         "raceMappedByRace": {

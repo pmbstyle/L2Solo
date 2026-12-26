@@ -437,6 +437,27 @@ fn regen_multipliers_for_zone(
     (zone.hp_mul, zone.mp_mul)
 }
 
+/// Evaluates `regen_multipliers_for_zone` via `evaluate_clan_hall_regen` for
+/// inside/active, outside/active, and inside/expired positions (used by C4
+/// conformance for `regen.posture_residence`).
+pub fn probe_clan_hall_regen_zone(
+    hp_level: i64,
+    mp_level: i64,
+) -> ((f64, f64), (f64, f64), (f64, f64)) {
+    let zone = super::simulation::ClanHallRegenZone {
+        hall_id: 22,
+        spawn: (0, 0, 0),
+        bounds: Some((-100, 100, -100, 100, -100, 100)),
+        hp_mul: evaluate_clan_hall_regen("hp", hp_level).1,
+        mp_mul: evaluate_clan_hall_regen("mp", mp_level).1,
+        service_due_at: 2_000,
+    };
+    let inside_active = regen_multipliers_for_zone(&zone, 0, 0, 0, 1_000);
+    let outside_active = regen_multipliers_for_zone(&zone, 500, 500, 0, 1_000);
+    let inside_expired = regen_multipliers_for_zone(&zone, 0, 0, 0, 2_000);
+    (inside_active, outside_active, inside_expired)
+}
+
 /// Hydrates `state.sim.clan_hall_regen_zones` once at server boot.
 pub(super) fn hydrate_clan_hall_regen_zones(
     world_data: &LoadedWorldData,

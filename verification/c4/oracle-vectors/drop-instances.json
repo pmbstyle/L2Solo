@@ -329,25 +329,42 @@
     {
       "id": "rng-draw-order-audit",
       "ruleId": "drop.ground_scatter_and_instances",
-      "arithmetic": "audit",
-      "inputs": {},
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "x": 1000,
+        "y": -2000,
+        "roll1": 0.25,
+        "roll2": 0.999,
+        "stackable": true,
+        "amount": 50,
+        "nonStackableAmount": 3
+      },
       "expected": {
-        "nativeOrder": [
-          "angle",
-          "radius"
+        "nativePoint": {
+          "x": 1000,
+          "y": -1950
+        },
+        "jsSwappedPoint": {
+          "x": 1000,
+          "y": -1950
+        },
+        "jsUnswappedPoint": {
+          "x": 1025,
+          "y": -2000
+        },
+        "matchingDrawsIdentical": true,
+        "unswappedDrawsDiffer": true,
+        "stackableInstances": [
+          50
         ],
-        "jsOrder": [
-          "radius",
-          "angle"
-        ],
-        "distributionIdentical": true,
-        "geodataLanding": {
-          "js": "straightMoveEnd",
-          "native": "skipped"
-        }
+        "nonStackableInstances": [
+          1,
+          1,
+          1
+        ]
       },
       "provenance": {
-        "method": "audit",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-npc-rewards",
           "l2solo-js-speck-math",
@@ -355,7 +372,8 @@
           "l2solo-js-npc-died",
           "l2solo-rust-cold-world-core-rewards"
         ]
-      }
+      },
+      "notes": "Proves native kill_rewards::scatter_point draws (angle, radius) while JS drew (radius, angle): matching draws give identical (x, y) while unswapped asymmetric draws differ; geodata straight-move drop landing is not applied on the native hot path."
     },
     {
       "id": "reward-roll-attackable-fresh-corpse",

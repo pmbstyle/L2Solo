@@ -305,6 +305,28 @@ pub(super) fn on_npc_killed(
     }
 }
 
+/// Executes the production `scatter_point` helper with two deterministic rolls
+/// and `drop_instances` for `(stackable, amount)` (used by C4 conformance).
+pub fn probe_drop_scatter_and_instances(
+    x: i32,
+    y: i32,
+    roll1: f64,
+    roll2: f64,
+    stackable: bool,
+    amount: u64,
+) -> ((i32, i32), Vec<i64>) {
+    let mut idx = 0usize;
+    let rolls = [roll1, roll2];
+    let mut rng = FnRng(|| {
+        let val = rolls.get(idx).copied().unwrap_or(0.0);
+        idx += 1;
+        val
+    });
+    let point = scatter_point(x, y, &mut rng);
+    let instances = drop_instances(amount, stackable);
+    (point, instances)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

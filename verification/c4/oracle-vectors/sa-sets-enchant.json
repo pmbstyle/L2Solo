@@ -346,7 +346,7 @@
         "oncastCount": 55,
         "cheapShotCount": 6,
         "miserCount": 5,
-        "procCount": 36,
+        "procCount": 42,
         "attackAngleCount": 7
       },
       "provenance": {
@@ -371,7 +371,7 @@
         "audit": "weapon_sa proc fields"
       },
       "expected": {
-        "procCount": 36,
+        "procCount": 42,
         "oncritCount": 48,
         "oncastCount": 55,
         "cheapShotCount": 6,
@@ -812,19 +812,52 @@
       "ruleId": "sa.weapon_procs",
       "arithmetic": "integer+data",
       "inputs": {
-        "audit": "C4 data 3075/3079"
+        "skillKeys": [
+          [
+            3075,
+            1
+          ],
+          [
+            3075,
+            2
+          ],
+          [
+            3079,
+            1
+          ],
+          [
+            3079,
+            2
+          ],
+          [
+            3079,
+            3
+          ],
+          [
+            3079,
+            4
+          ],
+          [
+            3079,
+            5
+          ],
+          [
+            3079,
+            6
+          ]
+        ]
       },
       "expected": {
         "abnormalTimeMs": 120000,
         "activateRate": 20,
         "lvBonusRate": 1,
-        "effect": "p_block_act",
-        "abnormalType": "paralyze",
+        "effect": "paralyze",
+        "effectType": "debuff",
         "basicProperty": "wit",
-        "attribute": "attr_paralyze",
-        "targetType": "enemy_only",
-        "affectScope": "single",
-        "effectPoint": -100,
+        "target": "enemy",
+        "trait": "paralyze",
+        "stackFamily": "paralyze",
+        "stackOrder": 1,
         "skillLevels": {
           "3075": [
             [
@@ -893,7 +926,11 @@
       "ruleId": "sa.weapon_procs",
       "arithmetic": "integer+data",
       "inputs": {
-        "audit": "C4 item bindings 5639/6315/7718"
+        "weaponIds": [
+          5639,
+          6315,
+          7718
+        ]
       },
       "expected": {
         "c4Bindings": {
@@ -913,27 +950,7 @@
             "chance": 5
           }
         },
-        "frozenCatalogPolicy": {
-          "durationMs": 15000,
-          "bindings": {
-            "5639": {
-              "skillId": 3075,
-              "level": 1,
-              "chance": 10
-            },
-            "6315": {
-              "skillId": 3079,
-              "level": 1,
-              "chance": 5
-            },
-            "7718": {
-              "skillId": 3079,
-              "level": 1,
-              "chance": 5
-            }
-          },
-          "has3079Level3": false
-        }
+        "has3079Level3": true
       },
       "provenance": {
         "method": "reference_data_comparison",

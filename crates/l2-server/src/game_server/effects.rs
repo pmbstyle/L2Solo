@@ -1418,6 +1418,296 @@ pub(super) fn restore_effects_from_json(
     restored
 }
 
+/// Summary returned by [`probe_effect_restore_roundtrip`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectRestoreProbe {
+    pub persisted_keys: Vec<String>,
+    pub restored_keys: Vec<String>,
+    pub toggle_expires_is_none: bool,
+    pub dot_preserved: bool,
+    pub dot_interval_ms: u64,
+    pub dot_remaining: u32,
+    pub dot_amount: f64,
+}
+
+/// Summary returned by [`probe_effect_restore_before_userinfo`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectRestoreOrderProbe {
+    pub restored_count: usize,
+    pub p_def_without: f64,
+    pub p_def_with: f64,
+    pub abnormal_packet_opcode: Option<u8>,
+    pub short_buff_packet_opcode: Option<u8>,
+}
+
+/// Runs the production `serialize_effects_json` -> `restore_effects_from_json`
+/// pipeline over a mixed buff/debuff/toggle/DoT/expired-boundary fixture.
+pub fn probe_effect_restore_roundtrip(now_ms: u64) -> EffectRestoreProbe {
+    let mk = |key: &str,
+              id: u32,
+              kind: EffectKind,
+              toggle: bool,
+              expires_at_ms: Option<u64>,
+              dot: Option<PeriodicTick>| ActiveEffect {
+        key: key.to_string(),
+        id,
+        level: 1,
+        name: key.to_string(),
+        kind,
+        category: key.to_string(),
+        stack_family: Some(key.to_string()),
+        stack_order: 1.0,
+        dispellable: !toggle,
+        toggle,
+        stats: vec![("pDefAdd".to_string(), 10.0)],
+        conditional_stats: Vec::new(),
+        bool_stats: Vec::new(),
+        dot,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 1,
+        expires_at_ms,
+        sequence: u64::from(id),
+    };
+    let dot_tick = PeriodicTick {
+        interval_ms: 3_000,
+        remaining: 4,
+        amount: 18.0,
+        next_at_ms: now_ms.saturating_add(1_500),
+    };
+    let input = vec![
+        mk("buff1", 1001, EffectKind::Buff, false, Some(now_ms + 60_000), None),
+        mk("debuff1", 1002, EffectKind::Debuff, false, Some(now_ms + 60_000), None),
+        mk("toggle1", 1003, EffectKind::Buff, true, None, None),
+        mk("dot1", 1004, EffectKind::Debuff, false, Some(now_ms + 12_000), Some(dot_tick)),
+        mk("expired_boundary", 1005, EffectKind::Buff, false, Some(now_ms), None),
+        mk("expired_past", 1006, EffectKind::Debuff, false, Some(now_ms.saturating_sub(100)), None),
+    ];
+    let serialized = serialize_effects_json(&input, now_ms);
+    let persisted_keys: Vec<String> = parse_json(&serialized)
+        .ok()
+        .and_then(|v| v.as_array().map(|slice| slice.to_vec()))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|row| row.get("key").and_then(JsonValue::as_str).map(str::to_string))
+        .collect();
+    let mut seq = 100;
+    let restored = restore_effects_from_json(&serialized, now_ms, &mut seq);
+    let restored_keys: Vec<String> = restored.iter().map(|e| e.key.clone()).collect();
+    let toggle_expires_is_none = restored
+        .iter()
+        .find(|e| e.key == "toggle1")
+        .is_some_and(|e| e.toggle && e.expires_at_ms.is_none());
+    let dot = restored.iter().find(|e| e.key == "dot1").and_then(|e| e.dot.as_ref());
+    EffectRestoreProbe {
+        persisted_keys,
+        restored_keys,
+        toggle_expires_is_none,
+        dot_preserved: dot.is_some(),
+        dot_interval_ms: dot.map_or(0, |t| t.interval_ms),
+        dot_remaining: dot.map_or(0, |t| t.remaining),
+        dot_amount: dot.map_or(0.0, |t| t.amount),
+    }
+}
+
+/// Runs the REAL `GameRuntime::on_enter_world` path twice on an isolated temp
+/// SQLite `WorldStore` (empty persisted effects vs persisted buff), parsing
+/// `p_def` directly from the emitted wire `UserInfo` (`0x04`) packet and
+/// confirming `AbnormalStatusUpdate` (`0x7f`) + `ShortBuffStatusUpdate` (`0xf4`).
+pub fn probe_effect_restore_before_userinfo(
+    p_def_add: f64,
+    duration_ms: u64,
+) -> EffectRestoreOrderProbe {
+    struct TempDirGuard(std::path::PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp = TempDirGuard(std::env::temp_dir().join(format!(
+        "l2_eff_order_probe_{}_{nanos}",
+        std::process::id()
+    )));
+    let _ = std::fs::create_dir_all(&temp.0);
+    let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+    let Ok((mut store, _)) = WorldStore::open(&temp.0.join("world.sqlite")) else {
+        return EffectRestoreOrderProbe {
+            restored_count: 0,
+            p_def_without: 0.0,
+            p_def_with: 0.0,
+            abnormal_packet_opcode: None,
+            short_buff_packet_opcode: None,
+        };
+    };
+    store.set_world_data(Arc::clone(&world_data));
+    let _ = store.ensure_account("headless_1", "test");
+    let Ok(ch) = store.create_character(NewCharacterSpec {
+        username: "headless_1".to_string(),
+        name: "HeadlessChar1".to_string(),
+        class_id: 0,
+        race: 0,
+        sex: 0,
+        face: 0,
+        hair: 0,
+        hair_color: 0,
+        level: 20,
+        hp: 300.0,
+        max_hp: 300.0,
+        mp: 200.0,
+        max_mp: 200.0,
+        cp: 100.0,
+        max_cp: 100.0,
+        loc_x: 0,
+        loc_y: 0,
+        loc_z: 0,
+        starter_items: Vec::new(),
+        starter_skills: Vec::new(),
+        starter_shortcuts: Vec::new(),
+    }) else {
+        return EffectRestoreOrderProbe {
+            restored_count: 0,
+            p_def_without: 0.0,
+            p_def_with: 0.0,
+            abnormal_packet_opcode: None,
+            short_buff_packet_opcode: None,
+        };
+    };
+    let char_id = ch.id;
+    let store = Arc::new(Mutex::new(store));
+    let wall_clock = WallClock::new();
+    let start_ms = wall_clock.now_ms();
+    let initial_world = WorldState {
+        sim: WorldSim::default(),
+        sessions: HashMap::new(),
+        char_to_conn: HashMap::new(),
+        hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).expect("hot_world"),
+        aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).expect("aoi_grid"),
+        npc_world: NpcWorld::new(start_ms),
+        ground_items: GroundItemWorld::new(),
+        geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+        arena_duel: None,
+        clock: MultiRateClock::new(start_ms),
+        wall_clock,
+        tick_count: 0,
+        last_committed_pos: HashMap::new(),
+        last_checkpoint_ms: start_ms,
+        closing: false,
+        scratch_combat_conns: Vec::new(),
+        aoi_online_scratch: Vec::new(),
+        aoi_scratch_ids: Vec::new(),
+        aoi_desired_actors: HashSet::new(),
+        aoi_desired_npcs: HashSet::new(),
+        aoi_desired_ground_items: HashSet::new(),
+        aoi_arrived_actors: Vec::new(),
+        aoi_departed_actors: Vec::new(),
+        aoi_arrived_npcs: Vec::new(),
+        aoi_departed_npcs: Vec::new(),
+        aoi_arrived_ground_items: Vec::new(),
+        aoi_departed_ground_items: Vec::new(),
+    };
+    let runtime = GameRuntime {
+        opts: GameServerOptions::default(),
+        world_data,
+        store,
+        admissions: SessionAdmissionBook::new(),
+        state: Mutex::new(initial_world),
+        tcp: Mutex::new(None),
+        tick_stop: (Mutex::new(false), Condvar::new()),
+        perf: Default::default(),
+    };
+    let parse_p_def = |outbound: &[OutboundCmd]| -> f64 {
+        let ui = outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, frame) => unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .filter(|p| p.first() == Some(&0x04))
+            .last();
+        let Some(body) = ui else {
+            return 0.0;
+        };
+        let mut r = l2_c4_protocol::wire::PacketReader::new(&body);
+        for _ in 0..5 {
+            let _ = r.read_d();
+        }
+        let _ = r.read_s();
+        for _ in 0..16 + 3 + 32 + 2 {
+            let _ = r.read_d();
+        }
+        f64::from(r.read_d().unwrap_or(0))
+    };
+    let ops_of = |outbound: &[OutboundCmd]| -> Vec<u8> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                _ => None,
+            })
+            .collect()
+    };
+
+    let mut state = runtime.state.lock().expect("state lock");
+    let mut lobby = ConnSession::new([0u8; 8]);
+    lobby.phase = ConnPhase::Lobby;
+    lobby.username = Some("headless_1".to_string());
+    lobby.selected_char_id = Some(char_id);
+    state.sessions.insert(1, lobby);
+    let mut out_without = Vec::new();
+    runtime.on_enter_world(&mut state, 1, &mut out_without);
+    let p_def_without = parse_p_def(&out_without);
+
+    let now_ms = state.wall_clock.now_ms();
+    let eff = ActiveEffect {
+        key: "might_pdef_probe".to_string(),
+        id: 1040,
+        level: 1,
+        name: "Shield".to_string(),
+        kind: EffectKind::Buff,
+        category: "shield".to_string(),
+        stack_family: Some("pDef".to_string()),
+        stack_order: 1.0,
+        dispellable: true,
+        toggle: false,
+        stats: vec![("pDefAdd".to_string(), p_def_add)],
+        conditional_stats: Vec::new(),
+        bool_stats: Vec::new(),
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 1,
+        expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
+        sequence: 1,
+    };
+    let serialized = serialize_effects_json(std::slice::from_ref(&eff), now_ms);
+    let _ = runtime.store.lock().expect("store lock").save_character_effects(char_id, &serialized);
+
+    state.char_to_conn.remove(&char_id);
+    let mut relogin = ConnSession::new([0u8; 8]);
+    relogin.phase = ConnPhase::Lobby;
+    relogin.username = Some("headless_1".to_string());
+    relogin.selected_char_id = Some(char_id);
+    state.sessions.insert(1, relogin);
+    let mut out_with = Vec::new();
+    runtime.on_enter_world(&mut state, 1, &mut out_with);
+    let p_def_with = parse_p_def(&out_with);
+    let ops = ops_of(&out_with);
+    let restored_count = state.sessions.get(&1).map_or(0, |s| s.effects.len());
+    EffectRestoreOrderProbe {
+        restored_count,
+        p_def_without,
+        p_def_with,
+        abnormal_packet_opcode: ops.iter().copied().find(|&op| op == 0x7f),
+        short_buff_packet_opcode: ops.iter().copied().find(|&op| op == 0xf4),
+    }
+}
+
 /// Recomputes `PlayerActorView` and live `hot_world` caps, then emits `StatusUpdate`,
 /// `AbnormalStatusUpdate`, `ShortBuffStatusUpdate`, `UserInfo`, and `CharInfo` to viewers.
 pub(super) fn refresh_player_after_effect_change(

@@ -76,8 +76,12 @@ pub const SA_5606_WEAPON_ID: u32 = 5606;
 pub const SA_5606_PROC_CHANCE_PCT: f64 = 30.0;
 /// Active magic proc power for weapon 5606 (`skills.rs`, `sa.weapon_procs`).
 pub const SA_5606_POWER: f64 = 8.0;
-/// Compatibility-policy duration (ms) for Magic Paralyze SA procs 3075/3079.
-pub const SA_MAGIC_PARALYZE_COMPAT_DURATION_MS: f64 = 15_000.0;
+/// Canonical C4 duration (ms) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_DURATION_MS: f64 = 120_000.0;
+/// Canonical C4 base land rate (`activate_rate`) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_BASE_LAND_RATE: f64 = 20.0;
+/// Canonical C4 level-difference bonus rate (`lv_bonus_rate`) for Magic Paralyze SA procs 3075/3079.
+pub const SA_MAGIC_PARALYZE_LV_BONUS_RATE: f64 = 1.0;
 
 /// Weapon category parsed from C4 item template `kind` strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

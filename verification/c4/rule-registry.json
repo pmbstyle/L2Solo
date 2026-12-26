@@ -67199,7 +67199,7 @@
       ]
     },
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "0e1871796e2428ee71629020d51d5a5f2119632491e3988f89a2e8b103a67189",
+      "sha256": "124ce7327ed9a63b99f2bd16139ecfd13e7e3a81151d5e2830e0e2c3c97116e3",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -67278,7 +67278,7 @@
       ]
     },
     "oracle-vectors/drop-instances.json": {
-      "sha256": "6ce4b9db3f39205c836719455bcc44f4f60b1a0c66f3f6a38205975a4851f1c8",
+      "sha256": "f101c8fc7c512c7be9f00a6c1b3a4655cd2f7acdee7f9e6814a1f9dbd853c9be",
       "rules": [
         "drop.ground_scatter_and_instances"
       ],
@@ -67329,7 +67329,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "b7e4bf7bde07f9d13459012fd5808c1d9e6d749b2414cb832da264a72fe35064",
+      "sha256": "b1d1fb1d73740da789343376cc7a91b66d392183e90382629152e82d8f22d682",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -68099,7 +68099,7 @@
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
-      "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
+      "sha256": "b587a5738b24e2c3ac947f6af10793db25ac33d158aaade6b15ab465798de529",
       "rules": [
         "pvp.kill_tally"
       ],
@@ -68306,7 +68306,7 @@
       ]
     },
     "oracle-vectors/regen.json": {
-      "sha256": "8e01421161f73f45279ac657422eb9b72db55d90caf8eab95b08e0ef098059de",
+      "sha256": "6b28c2b3f961c834acfead491ee57f2bc08a5015f9f3c5bb8e1e2c2ef5252070",
       "rules": [
         "regen.tick_formula",
         "regen.posture_residence"
@@ -68446,7 +68446,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "876becb49c9eac9c69229e9aebdb3d4dee31976a02dd8bdcc952bf2625d5b022",
+      "sha256": "59d918ead6bc0f38b86d097776360904e5564742da726e64354875cbf8e9c2d4",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -68562,7 +68562,7 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "2c4fe7223f50230806bfa57c5a27aef2561e5d711218e254512c0a1840996664",
+      "sha256": "73a841a4e03339a89c719177c3a9937cf9a1aaf442b9ecb106fdf29fe9e1f1e7",
       "rules": [
         "shop.castle_tax"
       ],
@@ -68657,7 +68657,7 @@
       ]
     },
     "oracle-vectors/skill-targets-summon.json": {
-      "sha256": "142a0f98adec2a636fb5f58ad887f92daf8f98d354926c1df55d513165601554",
+      "sha256": "25bc36678c5e561906b55eb1cc74dd2d76d5f601c1f294496701f2c79f731b4b",
       "rules": [
         "skill.area_and_party_targets",
         "skill.aggro_effects",

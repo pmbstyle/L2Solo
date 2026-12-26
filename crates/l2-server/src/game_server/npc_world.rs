@@ -2084,8 +2084,8 @@ pub(super) fn spawn_quest_npc(
         max_mp: max_mp as f32,
         cp: 0.0,
         max_cp: 0.0,
-        hp_regen: tmpl.rev_hp as f32,
-        mp_regen: tmpl.rev_mp as f32,
+        hp_regen: (tmpl.rev_hp / 3.0) as f32,
+        mp_regen: (tmpl.rev_mp / 3.0) as f32,
         cp_regen: 0.0,
         x: x as f32,
         y: y as f32,
@@ -3252,7 +3252,6 @@ mod tests {
         assert!(!spawn_period_active(SpawnPeriod::Night, false));
         assert!(spawn_period_active(SpawnPeriod::Night, true));
 
-        use crate::data_loader::NpcSpawnArea;
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let real = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
         let mut world_data = LoadedWorldData::minimal_builtin();
@@ -3265,7 +3264,7 @@ mod tests {
         mixed_tmpl.name = "MixedMob".to_string();
         world_data.add_test_npc(
             (*tmpl).clone(),
-            NpcSpawnArea {
+            crate::data_loader::NpcSpawnArea {
                 self_id: "day_area".to_string(),
                 bounds: Vec::new(),
                 spawns: vec![NpcSpawnDef {
@@ -3281,7 +3280,7 @@ mod tests {
         );
         world_data.add_test_npc(
             night_tmpl,
-            NpcSpawnArea {
+            crate::data_loader::NpcSpawnArea {
                 self_id: "night_area".to_string(),
                 bounds: Vec::new(),
                 spawns: vec![NpcSpawnDef {
@@ -3300,7 +3299,7 @@ mod tests {
         );
         world_data.add_test_npc(
             mixed_tmpl,
-            NpcSpawnArea {
+            crate::data_loader::NpcSpawnArea {
                 self_id: "mixed_area".to_string(),
                 bounds: Vec::new(),
                 spawns: vec![
@@ -4082,4 +4081,164 @@ mod tests {
         assert_eq!(world.reduce_npc_hate(1_000_001, 20, 80.0), None);
         assert!(!world.npc_hate.contains_key(&1_000_001));
     }
+
+    #[test]
+    fn spawn_quest_npc_scales_regen_by_one_third() {
+        let (npc_hp, npc_mp, quest_hp, quest_mp) = probe_npc_and_quest_regen(9.0, 3.0).unwrap();
+        assert!((npc_hp - 3.0).abs() < 1e-6, "regular NPC hp_regen={npc_hp}");
+        assert!((npc_mp - 1.0).abs() < 1e-6, "regular NPC mp_regen={npc_mp}");
+        assert!(
+            (quest_hp - 3.0).abs() < 1e-6,
+            "quest NPC hp_regen={quest_hp} must divide rev_hp by 3.0"
+        );
+        assert!(
+            (quest_mp - 1.0).abs() < 1e-6,
+            "quest NPC mp_regen={quest_mp} must divide rev_mp by 3.0"
+        );
+        assert!(quest_hp < 9.0 && quest_mp < 3.0);
+    }
+}
+
+/// Spawns one regular NPC and one quest NPC into an isolated `WorldState` and
+/// returns `(npc_hp_regen, npc_mp_regen, quest_hp_regen, quest_mp_regen)` from
+/// `HotWorldEngine` (used by C4 conformance for `regen.posture_residence`).
+pub fn probe_npc_and_quest_regen(rev_hp: f64, rev_mp: f64) -> Result<(f32, f32, f32, f32), String> {
+    let mut world_data = LoadedWorldData::minimal_builtin();
+    let tmpl = NpcTemplate {
+        self_id: 999_001,
+        display_id: None,
+        kind: "Monster".to_string(),
+        name: "Regen Probe".to_string(),
+        title: String::new(),
+        level: 10,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 25,
+        p_atk: 10.0,
+        p_atk_rnd: 1.0,
+        p_def: 50.0,
+        m_atk: 10.0,
+        m_def: 50.0,
+        accur: 1.0,
+        evasion: 1.0,
+        crit: 40.0,
+        atk_spd: 253,
+        cast_spd: 333,
+        atk_radius: 40,
+        walk_spd: 50,
+        run_spd: 120,
+        max_hp: 100.0,
+        max_mp: 100.0,
+        rev_hp,
+        rev_mp,
+        corpse_time_ms: 7000,
+        radius: 10.0,
+        size: 20.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 10.0,
+        sp: 1,
+        strong_type_max_hp_mul: 1.0,
+        strong_type_skill_ids: Vec::new(),
+        race: String::new(),
+        undead: false,
+        passive_damage_modifiers: Default::default(),
+    };
+    world_data.add_test_npc(
+        tmpl.clone(),
+        crate::data_loader::NpcSpawnArea {
+            self_id: "probe_regen".to_string(),
+            bounds: Vec::new(),
+            spawns: Vec::new(),
+        },
+    );
+    let bp = Arc::new(SpawnBlueprint {
+        template: Arc::new(tmpl),
+        fixed_coord: Some(NpcSpawnCoord {
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            head: 0,
+        }),
+        bounds: Arc::from([]),
+        respawn_sec: 10,
+        bias_sec: 0,
+        period: SpawnPeriod::Always,
+        aggro_radius: 0.0,
+        clan_name: Arc::from(""),
+        help_radius: 0.0,
+        has_spoils: false,
+    });
+    let hot_world =
+        HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).map_err(|e| format!("hot_world: {e:?}"))?;
+    let aoi_grid =
+        SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).map_err(|e| format!("aoi_grid: {e:?}"))?;
+    let wall_clock = WallClock::new();
+    let start_ms = wall_clock.now_ms();
+    let mut state = WorldState {
+        sim: WorldSim::default(),
+        sessions: HashMap::new(),
+        char_to_conn: HashMap::new(),
+        hot_world,
+        aoi_grid,
+        npc_world: NpcWorld::new(1),
+        ground_items: GroundItemWorld::new(),
+        geodata: super::geodata::NativeGeodata::new(std::path::PathBuf::new()),
+        arena_duel: None,
+        clock: MultiRateClock::new(start_ms),
+        wall_clock,
+        tick_count: 0,
+        last_committed_pos: HashMap::new(),
+        last_checkpoint_ms: start_ms,
+        closing: false,
+        scratch_combat_conns: Vec::new(),
+        aoi_online_scratch: Vec::new(),
+        aoi_scratch_ids: Vec::new(),
+        aoi_desired_actors: HashSet::new(),
+        aoi_desired_npcs: HashSet::new(),
+        aoi_desired_ground_items: HashSet::new(),
+        aoi_arrived_actors: Vec::new(),
+        aoi_departed_actors: Vec::new(),
+        aoi_arrived_npcs: Vec::new(),
+        aoi_departed_npcs: Vec::new(),
+        aoi_arrived_ground_items: Vec::new(),
+        aoi_departed_ground_items: Vec::new(),
+    };
+    let (npc_id, _, _, _) = spawn_instance_from_blueprint(
+        &mut state.npc_world,
+        &mut state.hot_world,
+        &mut state.aoi_grid,
+        &bp,
+    )
+    .ok_or_else(|| "spawn_instance_from_blueprint failed".to_string())?;
+    let (npc_hp_regen, npc_mp_regen, _) = state
+        .hot_world
+        .get_regen(npc_id)
+        .ok_or_else(|| "regular npc regen missing".to_string())?;
+    let mut outbound = Vec::new();
+    let quest_id = spawn_quest_npc(
+        &world_data,
+        &mut state,
+        1,
+        1,
+        999_001,
+        10,
+        10,
+        0,
+        0,
+        &mut outbound,
+    )
+    .ok_or_else(|| "spawn_quest_npc failed".to_string())?;
+    let (quest_hp_regen, quest_mp_regen, _) = state
+        .hot_world
+        .get_regen(quest_id)
+        .ok_or_else(|| "quest npc regen missing".to_string())?;
+    Ok((npc_hp_regen, npc_mp_regen, quest_hp_regen, quest_mp_regen))
 }

@@ -22,12 +22,22 @@
     {
       "id": "flag-duration-ms",
       "ruleId": "pvp.kill_tally",
-      "arithmetic": "integer",
-      "inputs": {},
+      "arithmetic": "integer+string",
+      "inputs": {
+        "blink": true,
+        "activeSampleMs": 14999,
+        "blinkSampleMs": 15000,
+        "expiredSampleMs": 20000,
+        "refreshMarkAtMs": 5000
+      },
       "expected": {
-        "flagMs": 15000,
-        "lisvusPvpVsNormalMs": 40000,
-        "lisvusPvpVsPvpMs": 20000
+        "flagMs": 20000,
+        "blinkMs": 5000,
+        "activeWindowMs": 15000,
+        "activeSamplePhase": "active",
+        "blinkSamplePhase": "blink",
+        "expiredSamplePhase": "inactive",
+        "refreshedExpiryMs": 25000
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -35,7 +45,8 @@
           "l2solo-js-pvp-rules",
           "lisvus-pvp-properties"
         ]
-      }
+      },
+      "notes": "Canonical C4 PvP-vs-PvP flag timer is 20000 ms (15000 ms active + 5000 ms blink); pre-cutover JS PvpRules.FLAG_MS was 15000 ms (checked separately in crossCheck)."
     },
     {
       "id": "flags-attacker-karma0",
