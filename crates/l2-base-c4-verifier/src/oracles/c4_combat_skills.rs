@@ -5114,9 +5114,20 @@ fn check_new_1_6_active_skill_stats_and_flags(
         _ => gaps.push("login_headless_15_failed".to_string()),
     }
 
+    let t_new = Instant::now();
+    let t_sm = Instant::now();
     let sm_ev = verify_live_skill_mastery_330_334(game_port, timeout, &mut gaps);
+    let ms_sm = t_sm.elapsed().as_millis();
+    let t_tol = Instant::now();
     let tol_ev = verify_live_touch_of_life_341_vulns(game_port, timeout, &mut gaps);
+    let ms_tol = t_tol.elapsed().as_millis();
+    let t_fc = Instant::now();
     let fc_ev = verify_live_focus_chance_356_rates(game_port, timeout, &mut gaps);
+    let ms_fc = t_fc.elapsed().as_millis();
+    eprintln!(
+        "[timing] active_skill_stats_and_flags: sm={ms_sm}ms tol={ms_tol}ms fc={ms_fc}ms new_total={}ms",
+        t_new.elapsed().as_millis()
+    );
 
     if !gaps.is_empty() {
         return Err(fail_ev(
@@ -5284,99 +5295,25 @@ fn verify_live_skill_mastery_330_334(
     timeout: Duration,
     gaps: &mut Vec<String>,
 ) -> String {
-    let s_sm = (OPEN_SPOT.0 + 4200, OPEN_SPOT.1, OPEN_SPOT.2);
-    // Negative control: Treasure Hunter (8) Lv75 lacks 330/334 -> 0 resets, SkillCoolTime active, immediate recast blocked.
-    let mut neg_casts = 0usize;
-    let mut neg_resets = 0usize;
-    let mut neg_cool_ok = 0usize;
-    let mut neg_block_ok = 0usize;
-    for i in 0..4 {
-        let acc = format!("headless_smn{i}");
-        let cname = format!("HeadlessSmn{i}");
-        let setup = setup_class_char(
+    let s_neg = (OPEN_SPOT.0 + 4000, OPEN_SPOT.1, OPEN_SPOT.2);
+    let s_330 = (OPEN_SPOT.0 + 4250, OPEN_SPOT.1, OPEN_SPOT.2);
+    let s_334 = (OPEN_SPOT.0 + 4550, OPEN_SPOT.1, OPEN_SPOT.2);
+
+    let run_mastery_mode = |prefix: &str, cname_prefix: &str, t_acc: &str, t_name: &str, t_spot: (i32, i32, i32), enable_334: bool, max_waves: usize| -> (usize, Option<(i32, i32)>, Vec<String>) {
+        let mut lg_all = Vec::new();
+        let target_opt = setup_class_char(
             game_port,
-            &acc,
-            &cname,
+            t_acc,
+            t_name,
             0,
-            &[(20, ROGUE_CLASS_ID), (75, 8)],
+            &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
             0,
-            (s_sm.0 + 60 + i * 20, s_sm.1, s_sm.2),
-            false,
+            t_spot,
+            true,
             timeout,
-        );
-        match setup {
-            Ok((mut c, my_id)) => {
-                for sid in [4, 111] {
-                    let seq = c.next_seq();
-                    if c.skill_use(sid, false, false).is_err() {
-                        gaps.push(format!("sm_neg_send_failed:{acc}:{sid}"));
-                        continue;
-                    }
-                    match c.wait_packet(seq, timeout, |p| {
-                        p.opcode == Some(0x48)
-                            && decode_magic_skill_use(&p.body)
-                                .is_ok_and(|m| m.actor_id == my_id && m.skill_id == sid)
-                    }) {
-                        Ok(pkt) => {
-                            if let Ok(msu) = decode_magic_skill_use(&pkt.body) {
-                                neg_casts += 1;
-                                if msu.reuse_ms <= 0 {
-                                    neg_resets += 1;
-                                }
-                                let wait_ms = u64::try_from(msu.hit_time_ms.max(200))
-                                    .unwrap_or(1000)
-                                    .saturating_add(350);
-                                c.pump(Duration::from_millis(wait_ms));
-                                if let Ok(cool) = query_skill_cool_time(&mut c, timeout)
-                                    && cool.iter().any(|&(id, _, _, rem)| id == sid && rem > 0)
-                                {
-                                    neg_cool_ok += 1;
-                                }
-                                let seq_re = c.next_seq();
-                                let _ = c.skill_use(sid, false, false);
-                                let recast_started = c
-                                    .wait_packet(seq_re, Duration::from_millis(900), |p| {
-                                        p.opcode == Some(0x48)
-                                            && decode_magic_skill_use(&p.body)
-                                                .is_ok_and(|m| m.actor_id == my_id && m.skill_id == sid)
-                                    })
-                                    .is_ok();
-                                if !recast_started {
-                                    neg_block_ok += 1;
-                                }
-                            }
-                        }
-                        Err(e) => gaps.push(format!("sm_neg_cast_wait:{acc}:{sid}:{e}")),
-                    }
-                }
-                c.logout_graceful(Duration::from_secs(1));
-            }
-            Err(e) => gaps.push(format!("sm_neg_setup:{acc}:{e}")),
-        }
-    }
-    if neg_casts < 8 || neg_resets != 0 || neg_cool_ok < 8 || neg_block_ok < 8 {
-        gaps.push(format!(
-            "live_skill_mastery_neg_failed:casts={neg_casts},resets={neg_resets},cool_ok={neg_cool_ok},blocked={neg_block_ok}"
-        ));
-    }
-
-    // Shared stationary target for targeted non-damage skills (358 Bluff, 11 Trick).
-    let target_opt = setup_class_char(
-        game_port,
-        "headless_sm_t",
-        "HeadlessSmT",
-        0,
-        &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
-        0,
-        s_sm,
-        true,
-        timeout,
-    )
-    .ok();
-    let target_id = target_opt.as_ref().map(|t| t.1).unwrap_or(0);
-
-    // Run positive mastery wave: returns (casts, verified_reset_detail).
-    let run_mastery_mode = |prefix: &str, cname_prefix: &str, enable_334: bool, max_waves: usize, gaps: &mut Vec<String>| -> (usize, Option<(i32, i32)>) {
+        )
+        .ok();
+        let target_id = target_opt.as_ref().map(|t| t.1).unwrap_or(0);
         let mut total_casts = 0usize;
         let mut verified: Option<(i32, i32)> = None;
         let skills: &[(i32, bool)] = &[
@@ -5398,7 +5335,7 @@ fn verify_live_skill_mastery_330_334(
                         let mut lg = Vec::new();
                         let acc = format!("{prefix}{w:x}{i:x}");
                         let cname = format!("{cname_prefix}{w:x}{i:x}");
-                        let spot = (s_sm.0 + 25, s_sm.1, s_sm.2);
+                        let spot = (t_spot.0 + 25, t_spot.1, t_spot.2);
                         let (mut c, my_id) = match setup_class_char(
                             game_port,
                             &acc,
@@ -5430,9 +5367,6 @@ fn verify_live_skill_mastery_330_334(
                                 return (0, None, lg);
                             }
                         }
-                        if target_id != 0 {
-                            let _ = select_target(&mut c, target_id, s_sm.0, s_sm.1, s_sm.2, timeout);
-                        }
                         let mut casts = 0usize;
                         let mut hit: Option<(i32, i32)> = None;
                         for &(sid, needs_target) in skills {
@@ -5440,7 +5374,7 @@ fn verify_live_skill_mastery_330_334(
                                 continue;
                             }
                             if needs_target {
-                                let _ = select_target(&mut c, target_id, s_sm.0, s_sm.1, s_sm.2, timeout);
+                                let _ = select_target(&mut c, target_id, t_spot.0, t_spot.1, t_spot.2, timeout);
                             }
                             let seq = c.next_seq();
                             if c.skill_use(sid, needs_target, false).is_err() {
@@ -5482,19 +5416,125 @@ fn verify_live_skill_mastery_330_334(
             });
             for (casts, hit, lg) in wave_res {
                 total_casts += casts;
-                gaps.extend(lg);
+                lg_all.extend(lg);
                 if verified.is_none() && hit.is_some() {
                     verified = hit;
                 }
             }
         }
-        (total_casts, verified)
+        if let Some((mut t, _)) = target_opt {
+            t.logout_graceful(Duration::from_secs(1));
+        }
+        (total_casts, verified, lg_all)
     };
 
-    let (casts_330, hit_330) = run_mastery_mode("headless_sp", "HeadlessSp", false, 5, gaps);
-    let (casts_334, hit_334) = run_mastery_mode("headless_sf", "HeadlessSf", true, 3, gaps);
-    if let Some((mut t, _)) = target_opt {
-        t.logout_graceful(Duration::from_secs(1));
+    // Run negative control (4 Treasure Hunters in parallel), 330-only, and 330+334 all concurrently on distinct spots.
+    let (neg_res, res_330, res_334) = std::thread::scope(|s| {
+        let h_neg = s.spawn(|| {
+            let rows: Vec<(usize, usize, usize, usize, Vec<String>)> = std::thread::scope(|ns| {
+                let mut hs = Vec::new();
+                for i in 0..4i32 {
+                    hs.push(ns.spawn(move || {
+                        let mut lg = Vec::new();
+                        let acc = format!("headless_smn{i}");
+                        let cname = format!("HeadlessSmn{i}");
+                        let mut nc = 0usize;
+                        let mut nr = 0usize;
+                        let mut ncool = 0usize;
+                        let mut nblk = 0usize;
+                        match setup_class_char(
+                            game_port,
+                            &acc,
+                            &cname,
+                            0,
+                            &[(20, ROGUE_CLASS_ID), (75, 8)],
+                            0,
+                            (s_neg.0 + i * 25, s_neg.1, s_neg.2),
+                            false,
+                            timeout,
+                        ) {
+                            Ok((mut c, my_id)) => {
+                                for sid in [4, 111] {
+                                    let seq = c.next_seq();
+                                    if c.skill_use(sid, false, false).is_err() {
+                                        lg.push(format!("sm_neg_send_failed:{acc}:{sid}"));
+                                        continue;
+                                    }
+                                    match c.wait_packet(seq, timeout, |p| {
+                                        p.opcode == Some(0x48)
+                                            && decode_magic_skill_use(&p.body)
+                                                .is_ok_and(|m| m.actor_id == my_id && m.skill_id == sid)
+                                    }) {
+                                        Ok(pkt) => {
+                                            if let Ok(msu) = decode_magic_skill_use(&pkt.body) {
+                                                nc += 1;
+                                                if msu.reuse_ms <= 0 {
+                                                    nr += 1;
+                                                }
+                                                let wait_ms = u64::try_from(msu.hit_time_ms.max(200))
+                                                    .unwrap_or(1000)
+                                                    .saturating_add(350);
+                                                c.pump(Duration::from_millis(wait_ms));
+                                                if let Ok(cool) = query_skill_cool_time(&mut c, timeout)
+                                                    && cool.iter().any(|&(id, _, _, rem)| id == sid && rem > 0)
+                                                {
+                                                    ncool += 1;
+                                                }
+                                                let seq_re = c.next_seq();
+                                                let _ = c.skill_use(sid, false, false);
+                                                let recast_started = c
+                                                    .wait_packet(seq_re, Duration::from_millis(900), |p| {
+                                                        p.opcode == Some(0x48)
+                                                            && decode_magic_skill_use(&p.body)
+                                                                .is_ok_and(|m| m.actor_id == my_id && m.skill_id == sid)
+                                                    })
+                                                    .is_ok();
+                                                if !recast_started {
+                                                    nblk += 1;
+                                                }
+                                            }
+                                        }
+                                        Err(e) => lg.push(format!("sm_neg_cast_wait:{acc}:{sid}:{e}")),
+                                    }
+                                }
+                                c.logout_graceful(Duration::from_secs(1));
+                            }
+                            Err(e) => lg.push(format!("sm_neg_setup:{acc}:{e}")),
+                        }
+                        (nc, nr, ncool, nblk, lg)
+                    }));
+                }
+                hs.into_iter().filter_map(|h| h.join().ok()).collect()
+            });
+            rows.into_iter().fold((0usize, 0usize, 0usize, 0usize, Vec::new()), |mut acc, r| {
+                acc.0 += r.0;
+                acc.1 += r.1;
+                acc.2 += r.2;
+                acc.3 += r.3;
+                acc.4.extend(r.4);
+                acc
+            })
+        });
+        let h_330 = s.spawn(|| run_mastery_mode("headless_sp", "HeadlessSp", "headless_sm_t1", "HeadlessSmT1", s_330, false, 5));
+        let h_334 = s.spawn(|| run_mastery_mode("headless_sf", "HeadlessSf", "headless_sm_t2", "HeadlessSmT2", s_334, true, 3));
+        (
+            h_neg.join().unwrap_or_else(|_| (0, 0, 0, 0, vec!["sm_neg_panic".to_string()])),
+            h_330.join().unwrap_or_else(|_| (0, None, vec!["sm_330_panic".to_string()])),
+            h_334.join().unwrap_or_else(|_| (0, None, vec!["sm_334_panic".to_string()])),
+        )
+    });
+
+    let (neg_casts, neg_resets, neg_cool_ok, neg_block_ok, neg_err) = neg_res;
+    let (casts_330, hit_330, err_330) = res_330;
+    let (casts_334, hit_334, err_334) = res_334;
+    gaps.extend(neg_err);
+    gaps.extend(err_330);
+    gaps.extend(err_334);
+
+    if neg_casts < 8 || neg_resets != 0 || neg_cool_ok < 8 || neg_block_ok < 8 {
+        gaps.push(format!(
+            "live_skill_mastery_neg_failed:casts={neg_casts},resets={neg_resets},cool_ok={neg_cool_ok},blocked={neg_block_ok}"
+        ));
     }
     if hit_330.is_none() {
         gaps.push(format!("live_skill_mastery_330_never_reset_reuse(casts={casts_330})"));
@@ -5512,7 +5552,7 @@ fn verify_live_touch_of_life_341_vulns(
     timeout: Duration,
     gaps: &mut Vec<String>,
 ) -> String {
-    // 2a. debuffVuln (0.7): 10 Necromancers per arm casting 1164 + 1222 for 6 rounds = 120 casts/arm.
+    // 2a. debuffVuln (0.7): 15 Necromancers per arm casting 1164 + 1222 for 4 rounds = 120 casts/arm.
     let s_dn = (OPEN_SPOT.0 + 4800, OPEN_SPOT.1, OPEN_SPOT.2);
     let s_dp = (OPEN_SPOT.0 + 5050, OPEN_SPOT.1, OPEN_SPOT.2);
     let run_debuff_arm = |with_341: bool, spot: (i32, i32, i32), prefix: &str, cname_p: &str, t_acc: &str, t_name: &str| -> Result<(usize, usize, bool, bool), String> {
@@ -5537,11 +5577,11 @@ fn verify_live_touch_of_life_341_vulns(
         }
         let debuff_stats: Vec<(usize, usize)> = std::thread::scope(|s| {
             let mut hs = Vec::new();
-            for i in 0..10usize {
+            for i in 0..15i32 {
                 hs.push(s.spawn(move || {
                     let acc = format!("{prefix}{i:x}");
                     let cname = format!("{cname_p}{i:x}");
-                    let cspot = (spot.0 + 180, spot.1 + (i as i32 - 5) * 15, spot.2);
+                    let cspot = (spot.0 + 180, spot.1 + (i - 7) * 15, spot.2);
                     let (mut c, _) = match setup_class_char(
                         game_port,
                         &acc,
@@ -5565,7 +5605,7 @@ fn verify_live_touch_of_life_341_vulns(
                     }
                     let mut landed = 0usize;
                     let mut resisted = 0usize;
-                    for _round in 0..6 {
+                    for round in 0..4 {
                         let r_start = Instant::now();
                         for sid in [1164, 1222] {
                             let mut got = None;
@@ -5585,8 +5625,8 @@ fn verify_live_touch_of_life_341_vulns(
                             }
                         }
                         let elapsed = r_start.elapsed();
-                        if _round < 5 && elapsed < Duration::from_millis(6400) {
-                            c.pump(Duration::from_millis(6400) - elapsed);
+                        if round < 3 && elapsed < Duration::from_millis(6200) {
+                            c.pump(Duration::from_millis(6200) - elapsed);
                         }
                     }
                     c.logout_graceful(Duration::from_secs(1));
@@ -5609,61 +5649,65 @@ fn verify_live_touch_of_life_341_vulns(
         Ok((land, res, saw_debuff, still_341))
     };
 
-    let (deb_n, deb_p) = std::thread::scope(|s| {
-        let h_n = s.spawn(|| run_debuff_arm(false, s_dn, "headless_tnd", "HeadlessTnd", "headless_tln_t", "HeadlessTlnT"));
-        let h_p = s.spawn(|| run_debuff_arm(true, s_dp, "headless_tpd", "HeadlessTpd", "headless_tlp_t", "HeadlessTlpT"));
-        (h_n.join().ok(), h_p.join().ok())
-    });
-    let mut deb_summary = "debuff=err".to_string();
-    match (deb_n, deb_p) {
-        (Some(Ok((nl, nr, nsaw, _))), Some(Ok((pl, pr, psaw, p341)))) => {
-            let n_tot = nl + nr;
-            let p_tot = pl + pr;
-            let n_rate = if n_tot > 0 { nl as f64 / n_tot as f64 } else { 0.0 };
-            let p_rate = if p_tot > 0 { pl as f64 / p_tot as f64 } else { 0.0 };
-            deb_summary = format!("debuffVuln={nl}/{n_tot}({n_rate:.2})vs{pl}/{p_tot}({p_rate:.2})");
-            if n_tot < 100 || p_tot < 100 || !nsaw || !psaw || !p341 || p_rate + 0.10 >= n_rate || pl == 0 || pr == 0 {
-                gaps.push(format!(
-                    "live_341_debuff_vuln_failed:off={nl}/{n_tot}({n_rate:.3},saw={nsaw}),on={pl}/{p_tot}({p_rate:.3},saw={psaw},still341={p341})"
-                ));
-            }
-        }
-        (a, b) => gaps.push(format!("live_341_debuff_vuln_setup_failed:off={a:?},on={b:?}")),
-    }
-
     // 2b. cancelVuln (0.4): 8 parallel lanes/arm x 2 Cancel (1056) rounds x 5 Prophet buffs = 80 buff rolls/arm.
     let cancel_buffs: &[i32] = &[1040, 1068, 1077, 1085, 1086];
     let run_cancel_arm = |with_341: bool, arm_tag: char, base_x: i32| -> (usize, usize, Vec<String>) {
         let lane_res: Vec<(usize, usize, Vec<String>)> = std::thread::scope(|s| {
             let mut hs = Vec::new();
-            for lane in 0..8usize {
+            for lane in 0..8i32 {
                 hs.push(s.spawn(move || {
                     let mut lg = Vec::new();
-                    let spot = (base_x + (lane as i32) * 300, OPEN_SPOT.1 + 300, OPEN_SPOT.2);
+                    let spot = (base_x + lane * 300, OPEN_SPOT.1 + 300, OPEN_SPOT.2);
                     let t_acc = format!("headless_c{arm_tag}t{lane}");
                     let t_name = format!("HeadlessC{arm_tag}t{lane}");
                     let p_acc = format!("headless_c{arm_tag}p{lane}");
                     let p_name = format!("HeadlessC{arm_tag}p{lane}");
-                    let (mut tgt, tid) = match setup_class_char(
-                        game_port, &t_acc, &t_name, 0,
-                        &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
-                        0, spot, false, timeout,
-                    ) {
+                    let s0_acc = format!("headless_c{arm_tag}s{lane}0");
+                    let s0_name = format!("HeadlessC{arm_tag}s{lane}0");
+                    let s1_acc = format!("headless_c{arm_tag}s{lane}1");
+                    let s1_name = format!("HeadlessC{arm_tag}s{lane}1");
+                    // Pre-spawn target, prophet, and both sorcerers concurrently.
+                    let (t_res, p_res, s0_res, s1_res) = std::thread::scope(|ls| {
+                        let ht = ls.spawn(|| setup_class_char(
+                            game_port, &t_acc, &t_name, 0,
+                            &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
+                            0, spot, false, timeout,
+                        ));
+                        let hp = ls.spawn(|| setup_class_char(
+                            game_port, &p_acc, &p_name, HUMAN_MYSTIC_CLASS_ID,
+                            &[(20, CLERIC_CLASS_ID), (40, 17), (78, -1)],
+                            0, (spot.0 + 40, spot.1, spot.2), true, timeout,
+                        ));
+                        let hs0 = ls.spawn(|| setup_class_char(
+                            game_port, &s0_acc, &s0_name, HUMAN_MYSTIC_CLASS_ID,
+                            &[(20, WIZARD_CLASS_ID), (40, SORCERER_CLASS_ID), (78, -1)],
+                            0, (spot.0 + 180, spot.1, spot.2), true, timeout,
+                        ));
+                        let hs1 = ls.spawn(|| setup_class_char(
+                            game_port, &s1_acc, &s1_name, HUMAN_MYSTIC_CLASS_ID,
+                            &[(20, WIZARD_CLASS_ID), (40, SORCERER_CLASS_ID), (78, -1)],
+                            0, (spot.0 + 180, spot.1 + 15, spot.2), true, timeout,
+                        ));
+                        (
+                            ht.join().unwrap_or_else(|_| Err("tgt panic".to_string())),
+                            hp.join().unwrap_or_else(|_| Err("prop panic".to_string())),
+                            hs0.join().unwrap_or_else(|_| Err("sorc0 panic".to_string())),
+                            hs1.join().unwrap_or_else(|_| Err("sorc1 panic".to_string())),
+                        )
+                    });
+                    let (mut tgt, tid) = match t_res {
                         Ok(v) => v,
                         Err(e) => { lg.push(format!("{t_acc}_setup:{e}")); return (0, 0, lg); }
                     };
-                    let Ok((mut prop, _)) = setup_class_char(
-                        game_port, &p_acc, &p_name, HUMAN_MYSTIC_CLASS_ID,
-                        &[(20, CLERIC_CLASS_ID), (40, 17), (78, -1)],
-                        0, (spot.0 + 40, spot.1, spot.2), true, timeout,
-                    ) else {
+                    let Ok((mut prop, _)) = p_res else {
                         lg.push(format!("{p_acc}_setup"));
                         tgt.logout_graceful(Duration::from_secs(1));
                         return (0, 0, lg);
                     };
+                    let mut sorcs = [s0_res.ok(), s1_res.ok()];
                     let mut removed_tot = 0usize;
                     let mut rolled_tot = 0usize;
-                    for r in 0..2usize {
+                    for (r, sorc_slot) in sorcs.iter_mut().enumerate() {
                         if let Err(e) = cast_prophet_buffs(&mut prop, &mut tgt, tid, spot, cancel_buffs, timeout) {
                             lg.push(format!("{t_acc}_r{r}_buffs:{e}"));
                             break;
@@ -5694,30 +5738,25 @@ fn verify_live_touch_of_life_341_vulns(
                             lg.push(format!("{t_acc}_r{r}_pre_invalid:count={pre_count},pre={pre:?}"));
                             break;
                         }
-                        let s_acc = format!("headless_c{arm_tag}s{lane}{r}");
-                        let s_name = format!("HeadlessC{arm_tag}s{lane}{r}");
-                        match setup_class_char(
-                            game_port, &s_acc, &s_name, HUMAN_MYSTIC_CLASS_ID,
-                            &[(20, WIZARD_CLASS_ID), (40, SORCERER_CLASS_ID), (78, -1)],
-                            0, (spot.0 + 180, spot.1, spot.2), true, timeout,
-                        ) {
-                            Ok((mut sorc, _)) => {
-                                if select_target(&mut sorc, tid, spot.0, spot.1, spot.2, timeout).is_ok() {
-                                    if let Some((_, msu)) = cast_and_wait_launched(&mut sorc, 1056, true, Duration::from_secs(10)) {
-                                        let _ = msu;
-                                        tgt.pump(Duration::from_millis(450));
-                                        let post = latest_abnormal_entries(&tgt, 0);
-                                        let post_count = cancel_buffs.iter().filter(|&&b| post.iter().any(|e| e.0 == b)).count();
-                                        rolled_tot += pre_count;
-                                        removed_tot += pre_count.saturating_sub(post_count);
-                                    } else {
-                                        lg.push(format!("{s_acc}_cancel_no_launch"));
-                                    }
-                                }
-                                sorc.logout_graceful(Duration::from_secs(1));
+                        let Some((mut sorc, _)) = sorc_slot.take() else {
+                            lg.push(format!("{t_acc}_r{r}_sorc_setup_missing"));
+                            break;
+                        };
+                        if select_target(&mut sorc, tid, spot.0, spot.1, spot.2, timeout).is_ok() {
+                            if cast_and_wait_launched(&mut sorc, 1056, true, Duration::from_secs(10)).is_some() {
+                                tgt.pump(Duration::from_millis(450));
+                                let post = latest_abnormal_entries(&tgt, 0);
+                                let post_count = cancel_buffs.iter().filter(|&&b| post.iter().any(|e| e.0 == b)).count();
+                                rolled_tot += pre_count;
+                                removed_tot += pre_count.saturating_sub(post_count);
+                            } else {
+                                lg.push(format!("{t_acc}_r{r}_cancel_no_launch"));
                             }
-                            Err(e) => lg.push(format!("{s_acc}_setup:{e}")),
                         }
+                        sorc.logout_graceful(Duration::from_secs(1));
+                    }
+                    for mut slot in sorcs.into_iter().flatten() {
+                        slot.0.logout_graceful(Duration::from_secs(1));
                     }
                     prop.logout_graceful(Duration::from_secs(1));
                     tgt.logout_graceful(Duration::from_secs(1));
@@ -5736,6 +5775,29 @@ fn verify_live_touch_of_life_341_vulns(
         }
         (rem, rol, errs)
     };
+
+    // Run debuff arms concurrently, then cancel arms sequentially (keeping peak connections <= 36).
+    let (deb_n, deb_p) = std::thread::scope(|s| {
+        let h_n = s.spawn(|| run_debuff_arm(false, s_dn, "headless_tnd", "HeadlessTnd", "headless_tln_t", "HeadlessTlnT"));
+        let h_p = s.spawn(|| run_debuff_arm(true, s_dp, "headless_tpd", "HeadlessTpd", "headless_tlp_t", "HeadlessTlpT"));
+        (h_n.join().ok(), h_p.join().ok())
+    });
+    let mut deb_summary = "debuff=err".to_string();
+    match (deb_n, deb_p) {
+        (Some(Ok((nl, nr, nsaw, _))), Some(Ok((pl, pr, psaw, p341)))) => {
+            let n_tot = nl + nr;
+            let p_tot = pl + pr;
+            let n_rate = if n_tot > 0 { nl as f64 / n_tot as f64 } else { 0.0 };
+            let p_rate = if p_tot > 0 { pl as f64 / p_tot as f64 } else { 0.0 };
+            deb_summary = format!("debuffVuln={nl}/{n_tot}({n_rate:.2})vs{pl}/{p_tot}({p_rate:.2})");
+            if n_tot < 100 || p_tot < 100 || !nsaw || !psaw || !p341 || p_rate + 0.10 >= n_rate || pl == 0 || pr == 0 {
+                gaps.push(format!(
+                    "live_341_debuff_vuln_failed:off={nl}/{n_tot}({n_rate:.3},saw={nsaw}),on={pl}/{p_tot}({p_rate:.3},saw={psaw},still341={p341})"
+                ));
+            }
+        }
+        (a, b) => gaps.push(format!("live_341_debuff_vuln_setup_failed:off={a:?},on={b:?}")),
+    }
 
     let (cn_rem, cn_rol, cn_err) = run_cancel_arm(false, 'n', OPEN_SPOT.0 + 5400);
     let (cp_rem, cp_rol, cp_err) = run_cancel_arm(true, 'p', OPEN_SPOT.0 + 5400);
@@ -5760,109 +5822,155 @@ fn verify_live_focus_chance_356_rates(
 ) -> String {
     // 4 cells: (with_356, behind).
     let cells: &[(bool, bool)] = &[(false, false), (false, true), (true, false), (true, true)];
-    let run_cell = |cidx: usize, with_356: bool, behind: bool| -> Result<(usize, usize, usize, usize), String> {
-        let spot = (OPEN_SPOT.0 + 4200 + (cidx as i32) * 500, OPEN_SPOT.1 + 900, OPEN_SPOT.2);
+    let run_cell = |cidx: i32, with_356: bool, behind: bool| -> Result<(usize, usize, usize, usize), String> {
+        let spot = (OPEN_SPOT.0 + 4200 + cidx * 500, OPEN_SPOT.1 + 900, OPEN_SPOT.2);
         let t_acc = format!("headless_fct{cidx}");
         let t_name = format!("HeadlessFct{cidx}");
-        let (mut tgt, tid) = setup_class_char(
-            game_port, &t_acc, &t_name, 0,
-            &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
-            500_000, spot, true, timeout,
-        )?;
-        for armor_id in [6373, 6374, 6375, 6376, 6378] {
-            buy_and_equip_item(&mut tgt, "armor-s", armor_id, timeout)?;
-        }
-        set_actor_heading(&mut tgt, spot, 0, timeout)?;
-        let (mut prop, _) = setup_class_char(
-            game_port, &format!("headless_fcp{cidx}"), &format!("HeadlessFcp{cidx}"),
-            HUMAN_MYSTIC_CLASS_ID,
-            &[(20, CLERIC_CLASS_ID), (40, 17), (78, -1)],
-            0, (spot.0, spot.1 + 80, spot.2), true, timeout,
-        )?;
-        let (mut bishop, _) = setup_class_char(
-            game_port, &format!("headless_fcb{cidx}"), &format!("HeadlessFcb{cidx}"),
-            HUMAN_MYSTIC_CLASS_ID,
-            &[(20, CLERIC_CLASS_ID), (40, 16), (78, -1)],
-            0, (spot.0, spot.1 - 80, spot.2), true, timeout,
-        )?;
+        let atk_x = if behind { spot.0 - 25 } else { spot.0 + 25 };
+
+        // Spawn target, bishop, 4 prophets, and all 12 Wind Riders concurrently.
+        let (tgt_res, bishop_res, props_res, wrs_res) = std::thread::scope(|s| {
+            let ht = s.spawn(|| -> Result<(C4WireClient, i32), String> {
+                let (mut tgt, tid) = setup_class_char(
+                    game_port, &t_acc, &t_name, 0,
+                    &[(20, KNIGHT_CLASS_ID), (46, 5), (78, 90)],
+                    500_000, spot, true, timeout,
+                )?;
+                for armor_id in [6373, 6374, 6375, 6376, 6378] {
+                    buy_and_equip_item(&mut tgt, "armor-s", armor_id, timeout)?;
+                }
+                set_actor_heading(&mut tgt, spot, 0, timeout)?;
+                Ok((tgt, tid))
+            });
+            let hb = s.spawn(|| setup_class_char(
+                game_port, &format!("headless_fcb{cidx}"), &format!("HeadlessFcb{cidx}"),
+                HUMAN_MYSTIC_CLASS_ID,
+                &[(20, CLERIC_CLASS_ID), (40, 16), (78, -1)],
+                0, (spot.0, spot.1 - 80, spot.2), true, timeout,
+            ));
+            let hp = s.spawn(|| -> Result<Vec<C4WireClient>, String> {
+                let ps: Vec<Result<C4WireClient, String>> = std::thread::scope(|ps| {
+                    let mut hs = Vec::new();
+                    for pi in 0..4i32 {
+                        hs.push(ps.spawn(move || {
+                            let (c, _) = setup_class_char(
+                                game_port,
+                                &format!("headless_fcp{cidx}{pi}"),
+                                &format!("HeadlessFcp{cidx}{pi}"),
+                                HUMAN_MYSTIC_CLASS_ID,
+                                &[(20, CLERIC_CLASS_ID), (40, 17), (78, -1)],
+                                0, (spot.0 + (pi - 1) * 15, spot.1 + 80, spot.2), true, timeout,
+                            )?;
+                            Ok(c)
+                        }));
+                    }
+                    hs.into_iter().map(|h| h.join().map_err(|_| "prop panic".to_string())?).collect()
+                });
+                ps.into_iter().collect()
+            });
+            let hw = s.spawn(|| -> Result<Vec<(C4WireClient, i32)>, String> {
+                let rs: Vec<Result<(C4WireClient, i32), String>> = std::thread::scope(|ws| {
+                    let mut hs = Vec::new();
+                    for i in 0..12i32 {
+                        hs.push(ws.spawn(move || {
+                            let acc = format!("headless_fw{cidx}{i:x}");
+                            let cname = format!("HeadlessFw{cidx}{i:x}");
+                            let (mut wr, wid) = setup_class_char(
+                                game_port, &acc, &cname, 18,
+                                &[(20, 22), (40, 23), (78, 101)],
+                                500_000, (atk_x, spot.1, spot.2), false, timeout,
+                            )?;
+                            buy_and_equip_item(&mut wr, "weapon-none", 10, timeout)?;
+                            if with_356 {
+                                let sq = wr.next_seq();
+                                wr.skill_use(356, false, false)?;
+                                wait_for_effect(&mut wr, sq, 356, timeout)?;
+                            }
+                            Ok((wr, wid))
+                        }));
+                    }
+                    hs.into_iter().map(|h| h.join().map_err(|_| "wr panic".to_string())?).collect()
+                });
+                rs.into_iter().collect()
+            });
+            (
+                ht.join().unwrap_or_else(|_| Err("tgt panic".to_string())),
+                hb.join().unwrap_or_else(|_| Err("bishop panic".to_string())),
+                hp.join().unwrap_or_else(|_| Err("props panic".to_string())),
+                hw.join().unwrap_or_else(|_| Err("wrs panic".to_string())),
+            )
+        });
+        let (mut tgt, tid) = tgt_res?;
+        let (mut bishop, _) = bishop_res?;
+        let mut props = props_res?;
+        let mut attackers = wrs_res?;
         let max_hp = latest_user_info_for(&tgt, tid, 0)
             .and_then(|u| u32::try_from(u.max_hp).ok())
             .unwrap_or(5000);
-        let atk_x = if behind { spot.0 - 25 } else { spot.0 + 25 };
 
-        let mut attackers: Vec<(C4WireClient, i32)> = {
-            let res: Vec<Result<(C4WireClient, i32), String>> = std::thread::scope(|s| {
-                let mut hs = Vec::new();
-                for i in 0..12usize {
-                    hs.push(s.spawn(move || {
-                        let acc = format!("headless_fw{cidx}{i:x}");
-                        let cname = format!("HeadlessFw{cidx}{i:x}");
-                        let (mut wr, wid) = setup_class_char(
-                            game_port, &acc, &cname, 18,
-                            &[(20, 22), (40, 23), (78, 101)],
-                            500_000, (atk_x, spot.1, spot.2), false, timeout,
-                        )?;
-                        buy_and_equip_item(&mut wr, "weapon-none", 10, timeout)?;
-                        if with_356 {
-                            let sq = wr.next_seq();
-                            wr.skill_use(356, false, false)?;
-                            wait_for_effect(&mut wr, sq, 356, timeout)?;
-                        }
-                        select_target(&mut wr, tid, spot.0, spot.1, spot.2, timeout)?;
-                        Ok((wr, wid))
-                    }));
-                }
-                hs.into_iter().map(|h| h.join().map_err(|_| "wr thread panic".to_string())?).collect()
-            });
-            let mut out = Vec::with_capacity(res.len());
-            for item in res {
-                out.push(item?);
+        // 4 Prophets each buff 3 attackers in parallel with Focus (1077) + Haste (1086) only
+        // (avoid Song of Hunter 269 which caps crit rate at 500!).
+        let buff_res: Vec<Result<(), String>> = std::thread::scope(|s| {
+            let mut hs = Vec::new();
+            for (prop, chunk) in props.iter_mut().zip(attackers.chunks_mut(3)) {
+                hs.push(s.spawn(move || -> Result<(), String> {
+                    for (wr, wid) in chunk.iter_mut() {
+                        cast_prophet_buffs(prop, wr, *wid, (atk_x, spot.1, spot.2), &[1077, 1086], timeout)?;
+                        select_target(wr, tid, spot.0, spot.1, spot.2, timeout)?;
+                    }
+                    Ok(())
+                }));
             }
-            out
-        };
-        // Focus (1077) + Haste (1086) only (avoid Song of Hunter 269 which caps crit rate at 500!).
-        for (wr, wid) in &mut attackers {
-            cast_prophet_buffs(&mut prop, wr, *wid, (atk_x, spot.1, spot.2), &[1077, 1086], timeout)?;
-            select_target(wr, tid, spot.0, spot.1, spot.2, timeout)?;
+            hs.into_iter().map(|h| h.join().map_err(|_| "buff panic".to_string())?).collect()
+        });
+        for mut prop in props {
+            prop.logout_graceful(Duration::from_secs(1));
+        }
+        for r in buff_res {
+            r?;
         }
 
-        // 3a. Melee crit rate on first 4 attackers (240+ landed hits).
+        // 3a. Melee crit rate across ALL 12 attackers (~14s for 240+ landed hits, zero idle sockets).
         let mut landed_hits = 0usize;
         let mut crits = 0usize;
-        let mut seen_seqs: Vec<u64> = attackers.iter().take(4).map(|(w, _)| w.next_seq()).collect();
-        for (w, _) in attackers.iter_mut().take(4) {
+        let mut seen_seqs: Vec<u64> = attackers.iter().map(|(w, _)| w.next_seq()).collect();
+        for (w, _) in &mut attackers {
             let _ = w.attack(tid, spot.0, spot.1, spot.2, true);
         }
         let m_start = Instant::now();
-        while landed_hits < 240 && m_start.elapsed() < Duration::from_secs(75) {
-            tgt.pump(Duration::from_millis(50));
+        while landed_hits < 240 && m_start.elapsed() < Duration::from_secs(55) {
+            tgt.pump(Duration::from_millis(10));
             for (idx, (w, wid)) in attackers.iter_mut().enumerate() {
-                w.pump(Duration::from_millis(if idx < 4 { 25 } else { 2 }));
-                if idx < 4 {
-                    for pkt in w.packets_from(seen_seqs[idx]) {
-                        if let Some(a) = decode_attack_packet(&pkt.body)
-                            && a.src_id == *wid
-                            && a.dest_id == tid
-                            && (a.flags & 0x80) == 0
-                        {
-                            landed_hits += 1;
-                            if (a.flags & l2_hot_combat_core::HITFLAG_CRIT) != 0 {
-                                crits += 1;
-                            }
+                w.pump(Duration::from_millis(5));
+                for pkt in w.packets_from(seen_seqs[idx]) {
+                    if let Some(a) = decode_attack_packet(&pkt.body)
+                        && a.src_id == *wid
+                        && a.dest_id == tid
+                        && (a.flags & 0x80) == 0
+                    {
+                        landed_hits += 1;
+                        if (a.flags & l2_hot_combat_core::HITFLAG_CRIT) != 0 {
+                            crits += 1;
                         }
                     }
-                    seen_seqs[idx] = w.next_seq();
                 }
+                seen_seqs[idx] = w.next_seq();
             }
             if let Some(hp) = latest_actor_hp(&tgt, tid, 0)
                 && hp < (max_hp * 60) / 100
             {
                 let _ = select_target(&mut bishop, tid, spot.0, spot.1, spot.2, timeout);
-                let _ = cast_and_wait_launched(&mut bishop, 1218, false, Duration::from_secs(4));
+                if cast_and_wait_launched(&mut bishop, 1218, false, Duration::from_secs(4)).is_none() {
+                    let _ = cast_and_wait_launched(&mut bishop, 1217, false, Duration::from_secs(4));
+                }
             }
         }
-        for (w, _) in attackers.iter_mut().take(4) {
+        for (w, _) in &mut attackers {
             let _ = stop_auto_attack(w, spot);
+        }
+        tgt.pump(Duration::from_millis(120));
+        for (w, _) in &mut attackers {
+            w.pump(Duration::from_millis(30));
         }
 
         // 3b. Blow land rate across all 12 attackers casting Mortal Blow (16) + Deadly Blow (263) x 5 rounds = 120 blows.
@@ -5870,13 +5978,13 @@ fn verify_live_focus_chance_356_rates(
         let mut blow_landed = 0usize;
         let mut blow_total = 0usize;
         let heal_tgt = |bishop: &mut C4WireClient, tgt: &mut C4WireClient| {
-            tgt.pump(Duration::from_millis(60));
+            tgt.pump(Duration::from_millis(40));
             if latest_actor_hp(tgt, tid, 0).is_some_and(|hp| hp > 0 && hp < (max_hp * 80) / 100) {
                 let _ = select_target(bishop, tid, spot.0, spot.1, spot.2, timeout);
                 if cast_and_wait_launched(bishop, 1218, false, Duration::from_secs(4)).is_none() {
                     let _ = cast_and_wait_launched(bishop, 1217, false, Duration::from_secs(4));
                 }
-                tgt.pump(Duration::from_millis(120));
+                tgt.pump(Duration::from_millis(100));
             }
         };
         for round in 0..5usize {
@@ -5904,10 +6012,10 @@ fn verify_live_focus_chance_356_rates(
                         let _ = w.skill_use(sid, true, false);
                     }
                     let settle = Instant::now();
-                    while settle.elapsed() < Duration::from_millis(1700) {
-                        tgt.pump(Duration::from_millis(30));
+                    while settle.elapsed() < Duration::from_millis(1600) {
+                        tgt.pump(Duration::from_millis(20));
                         for (w, _) in chunk.iter_mut() {
-                            w.pump(Duration::from_millis(20));
+                            w.pump(Duration::from_millis(15));
                         }
                     }
                     for ((w, wid), seq) in chunk.iter().zip(seqs.into_iter()) {
@@ -5929,13 +6037,13 @@ fn verify_live_focus_chance_356_rates(
                 }
             }
             let elapsed = r_start.elapsed();
-            if round < 4 && elapsed < Duration::from_millis(10_500) {
-                let rem = Duration::from_millis(10_500) - elapsed;
+            if round < 4 && elapsed < Duration::from_millis(9000) {
+                let rem = Duration::from_millis(9000) - elapsed;
                 let wait_t = Instant::now();
                 while wait_t.elapsed() < rem {
-                    tgt.pump(Duration::from_millis(80));
+                    tgt.pump(Duration::from_millis(60));
                     for (w, _) in &mut attackers {
-                        w.pump(Duration::from_millis(10));
+                        w.pump(Duration::from_millis(8));
                     }
                 }
             }
@@ -5944,7 +6052,6 @@ fn verify_live_focus_chance_356_rates(
             w.logout_graceful(Duration::from_secs(1));
         }
         bishop.logout_graceful(Duration::from_secs(1));
-        prop.logout_graceful(Duration::from_secs(1));
         tgt.logout_graceful(Duration::from_secs(1));
         Ok((crits, landed_hits, blow_landed, blow_total))
     };
