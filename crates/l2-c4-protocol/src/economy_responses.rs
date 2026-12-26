@@ -130,10 +130,10 @@ fn encode_warehouse_list(opcode: u8, wh_type: i16, adena: i32, rows: &[f64]) -> 
         w.write_h(js_num_to_wire_i16(row[0]))
             .write_d(id)
             .write_d(js_num_to_wire_i32(row[2]))
-            .write_d(js_num_to_wire_i32(row[3]))
+            .write_d_u32(wire_d_bounded(row[3]))
             .write_h(js_num_to_wire_i16(row[4]))
             .write_h(0)
-            .write_d(js_num_to_wire_i32(row[5]))
+            .write_d_u32(wire_d_bounded(row[5]))
             .write_h(wire_h_bounded(row[6]))
             .write_h(0)
             .write_h(0)
@@ -175,10 +175,10 @@ pub fn encode_package_sendable_list(target_char_id: i32, adena: i32, rows: &[f64
         w.write_h(js_num_to_wire_i16(row[0]))
             .write_d(id)
             .write_d(js_num_to_wire_i32(row[2]))
-            .write_d(js_num_to_wire_i32(row[3]))
+            .write_d_u32(wire_d_bounded(row[3]))
             .write_h(js_num_to_wire_i16(row[4]))
             .write_h(0)
-            .write_d(js_num_to_wire_i32(row[5]))
+            .write_d_u32(wire_d_bounded(row[5]))
             .write_h(wire_h_bounded(row[6]))
             .write_h(0)
             .write_h(0)
@@ -296,7 +296,7 @@ pub fn encode_multi_sell_list_with_enchants(
             .write_c(1)
             .write_h(1)
             .write_h(req_len as i16)
-            .write_h(entry[1] as i16)
+            .write_h_u16(u16::try_from(entry[1].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
             .write_d(entry[2])
             .write_h(entry[3] as i16)
             .write_d(entry[4])
@@ -306,7 +306,7 @@ pub fn encode_multi_sell_list_with_enchants(
                 .get(ing_pos + offset)
                 .copied()
                 .unwrap_or(0);
-            w.write_h(ing[0] as i16)
+            w.write_h_u16(u16::try_from(ing[0].clamp(0, i32::from(u16::MAX))).unwrap_or(0))
                 .write_h(ing[1] as i16)
                 .write_d(ing[2])
                 .write_h(ing_enchant);
@@ -327,17 +327,17 @@ pub fn encode_private_store_list_buy(merchant_id: f64, adena: f64, rows: &[f64])
         .write_d_u32(wire_d_bounded(adena))
         .write_d(count as i32);
     for row in rows.as_chunks::<PS_LIST_BUY_F64_STRIDE>().0 {
-        let amount = js_num_to_wire_i32(row[3]);
+        let amount = wire_d_bounded(row[3]);
         w.write_d(js_num_to_wire_i32(row[0]))
             .write_d(js_num_to_wire_i32(row[1]))
             .write_h(wire_h_bounded(row[2]))
-            .write_d(amount)
-            .write_d(js_num_to_wire_i32(row[4]))
+            .write_d_u32(amount)
+            .write_d_u32(wire_d_bounded(row[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(row[5]))
             .write_h(js_num_to_wire_i16(row[6]))
-            .write_d(js_num_to_wire_i32(row[7]))
-            .write_d(amount);
+            .write_d_u32(wire_d_bounded(row[7]))
+            .write_d_u32(amount);
     }
     w.finish(true)
 }
@@ -443,8 +443,8 @@ pub fn encode_private_store_manage_list_sell(
             .write_d(js_num_to_wire_i32(a[1]))
             .write_d(js_num_to_wire_i32(a[2]))
             .write_d_u32(wire_d_bounded(a[3]))
-            .write_h(wire_h_bounded(a[4]))
             .write_h(0)
+            .write_h(wire_h_bounded(a[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(a[5]))
             .write_d_u32(wire_d_bounded(a[6]));
@@ -455,8 +455,8 @@ pub fn encode_private_store_manage_list_sell(
             .write_d(js_num_to_wire_i32(c[1]))
             .write_d(js_num_to_wire_i32(c[2]))
             .write_d_u32(wire_d_bounded(c[3]))
-            .write_h(wire_h_bounded(c[4]))
             .write_h(0)
+            .write_h(wire_h_bounded(c[4]))
             .write_h(0)
             .write_d_u32(wire_d_bounded(c[5]))
             .write_d_u32(wire_d_bounded(c[6]))

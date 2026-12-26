@@ -12,7 +12,7 @@ pub fn encode_abnormal_status_update(entries: &[i32]) -> Vec<u8> {
     w.write_h(count as i16);
     for triple in &chunks[..count] {
         w.write_d(triple[0])
-            .write_h(triple[1] as i16)
+            .write_h(i16::try_from(triple[1].clamp(0, i32::from(i16::MAX))).unwrap_or(0))
             .write_d(triple[2]);
     }
     w.finish(true)
@@ -24,10 +24,10 @@ pub fn encode_party_spelled(summon: i32, object_id: i32, entries: &[i32]) -> Vec
     let mut w = PacketWriter::with_capacity(0xee, 24 + count * 10);
     w.write_d(summon)
         .write_d(object_id)
-        .write_d(count as i32);
+        .write_d(i32::try_from(count).unwrap_or(i32::MAX));
     for triple in entries.as_chunks::<3>().0 {
         w.write_d(triple[0])
-            .write_h(triple[1] as i16)
+            .write_h(i16::try_from(triple[1].clamp(0, i32::from(i16::MAX))).unwrap_or(0))
             .write_d(triple[2]);
     }
     w.finish(true)
@@ -311,7 +311,7 @@ pub fn encode_party_small_window_all(
     let mut w = PacketWriter::with_capacity(0x4e, 24 + count * 64);
     w.write_d(leader_id)
         .write_d(distribution)
-        .write_d(count as i32);
+        .write_d(i32::try_from(count).unwrap_or(i32::MAX));
     for (i, &name) in member_names[..count].iter().enumerate() {
         let m = &member_ints[i * PARTY_WINDOW_INT_STRIDE..(i + 1) * PARTY_WINDOW_INT_STRIDE];
         w.write_d(m[0]) // id
@@ -498,7 +498,7 @@ pub fn encode_pledge_show_member_list_all(
         .write_s(ally_name)
         .write_d(header[8]) // ally_crest_id
         .write_d(0)
-        .write_d(count as i32);
+        .write_d(i32::try_from(count).unwrap_or(i32::MAX));
     for (i, &name) in member_names[..count].iter().enumerate() {
         let m = &member_ints[i * PLEDGE_MEMBER_INT_STRIDE..(i + 1) * PLEDGE_MEMBER_INT_STRIDE];
         w.write_s(name)
@@ -552,7 +552,7 @@ pub fn encode_shortcut_init(entries: &[i32]) -> Vec<u8> {
 pub fn encode_skills_list(entries: &[i32]) -> Vec<u8> {
     let count = entries.len() / 3;
     let mut w = PacketWriter::with_capacity(0x58, 16 + count * 12);
-    w.write_d(count as i32);
+    w.write_d(i32::try_from(count).unwrap_or(i32::MAX));
     for triple in entries.as_chunks::<3>().0 {
         w.write_d(triple[0]).write_d(triple[1]).write_d(triple[2]);
     }
