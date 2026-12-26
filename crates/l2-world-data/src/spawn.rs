@@ -14,6 +14,9 @@ pub const QUEEN_ANT_SELF_ID: u32 = 12001;
 pub const CORE_SELF_ID: u32 = 12052;
 pub const ORFEN_SELF_ID: u32 = 12169;
 pub const ANTHARAS_SELF_ID: u32 = 12211;
+pub const BAIUM_SELF_ID: u32 = 12372;
+pub const ZAKEN_SELF_ID: u32 = 12374;
+pub const VALAKAS_SELF_ID: u32 = 12899;
 
 /// Seven Signs seal-managed spawn ids skipped from static live spawn.
 pub const SEAL_MANAGED_SPAWN_IDS: [u32; 5] = [10283, 10286, 8092, 8113, 8126];
@@ -87,6 +90,9 @@ pub fn grand_boss_respawn_hours(npc_id: u32) -> Option<(u32, u32)> {
         CORE_SELF_ID => Some((60, 23)),
         ORFEN_SELF_ID => Some((48, 20)),
         ANTHARAS_SELF_ID => Some((264, 72)),
+        BAIUM_SELF_ID => Some((168, 48)),
+        ZAKEN_SELF_ID => Some((60, 20)),
+        VALAKAS_SELF_ID => Some((264, 72)),
         _ => None,
     }
 }
@@ -253,6 +259,10 @@ mod tests {
         assert_eq!(grand_boss_respawn_hours(QUEEN_ANT_SELF_ID), Some((36, 17)));
         assert_eq!(grand_boss_respawn_hours(CORE_SELF_ID), Some((60, 23)));
         assert_eq!(grand_boss_respawn_hours(ORFEN_SELF_ID), Some((48, 20)));
+        assert_eq!(grand_boss_respawn_hours(ANTHARAS_SELF_ID), Some((264, 72)));
+        assert_eq!(grand_boss_respawn_hours(BAIUM_SELF_ID), Some((168, 48)));
+        assert_eq!(grand_boss_respawn_hours(ZAKEN_SELF_ID), Some((60, 20)));
+        assert_eq!(grand_boss_respawn_hours(VALAKAS_SELF_ID), Some((264, 72)));
         assert_eq!(grand_boss_respawn_hours(12002), None);
         assert_eq!(grand_boss_respawn_hours(20001), None);
         assert_eq!(compute_grand_boss_respawn_delay_ms(QUEEN_ANT_SELF_ID, 0.0), Some(68_400_000));
@@ -264,6 +274,18 @@ mod tests {
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.0), Some(100_800_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.5), Some(172_800_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.999999), Some(244_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.0), Some(691_200_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.5), Some(950_400_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ANTHARAS_SELF_ID, 0.999999), Some(1_209_600_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.0), Some(432_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.5), Some(604_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(BAIUM_SELF_ID, 0.999999), Some(777_600_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.0), Some(144_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.5), Some(216_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ZAKEN_SELF_ID, 0.999999), Some(288_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.0), Some(691_200_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.5), Some(950_400_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(VALAKAS_SELF_ID, 0.999999), Some(1_209_600_000));
         assert_eq!(compute_grand_boss_respawn_delay_ms(12002, 0.5), None);
 
         for id in SEAL_MANAGED_SPAWN_IDS {

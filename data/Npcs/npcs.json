@@ -23786,7 +23786,7 @@
     "rewards": { "exp": 0.1, "sp": 1 }
 },{
     "selfId": 12211,
-    "template": { "kind": "Boss", "name": "Antharas", "title": "", "level": 79, "hostile": false },
+    "template": { "kind": "Boss", "name": "Antharas", "title": "", "level": 79, "hostile": false, "raidBoss": true },
     "traits": { "race": "dragon" },
     "base": { "str": 60, "dex": 73, "con": 57, "int": 76, "wit": 70, "men": 80 },
     "stats": { "pAtk": 13308.62, "pAtkRnd": 30, "pDef": 8064, "mAtk": 28099.48, "mDef": 1641.02, "accur": 20, "atkSpd": 334, "castSpd": 333, "atkRadius": 40 },
@@ -25873,4 +25873,188 @@
     "equipment": { "weapon": 0, "shield": 0, "reuseTime": 0 },
     "clan": { "clanName": "", "helpRadius": 0 },
     "rewards": { "exp": 0, "sp": 0 }
-}]
+},
+{
+    "selfId": 12372,
+    "template": {
+        "kind": "Boss",
+        "name": "Baium",
+        "title": "",
+        "level": 75,
+        "hostile": false,
+        "raidBoss": true
+    },
+    "traits": {
+        "race": "construct"
+    },
+    "base": {
+        "str": 60,
+        "dex": 73,
+        "con": 57,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+    },
+    "stats": {
+        "pAtk": 6559,
+        "pAtkRnd": 30,
+        "pDef": 6282,
+        "mAtk": 4378,
+        "mDef": 4601,
+        "accur": 20,
+        "atkSpd": 333,
+        "castSpd": 333,
+        "atkRadius": 40
+    },
+    "speed": {
+        "walk": 129,
+        "run": 194
+    },
+    "vitals": {
+        "maxHp": 790857,
+        "maxMp": 3347,
+        "revHp": 668.78,
+        "revMp": 3.09,
+        "corpseTime": 14000
+    },
+    "collision": {
+        "radius": 65,
+        "size": 174
+    },
+    "equipment": {
+        "weapon": 0,
+        "shield": 0,
+        "reuseTime": 0
+    },
+    "clan": {
+        "clanName": "",
+        "helpRadius": 0
+    },
+    "rewards": {
+        "exp": 1822.8266666666666,
+        "sp": 1081544
+    }
+},
+{
+    "selfId": 12374,
+    "template": {
+        "kind": "Boss",
+        "name": "Zaken",
+        "title": "",
+        "level": 60,
+        "hostile": true,
+        "raidBoss": true
+    },
+    "traits": {
+        "race": "undead"
+    },
+    "base": {
+        "str": 60,
+        "dex": 73,
+        "con": 57,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+    },
+    "stats": {
+        "pAtk": 7273,
+        "pAtkRnd": 30,
+        "pDef": 2951,
+        "mAtk": 19762,
+        "mDef": 1197,
+        "accur": 20,
+        "atkSpd": 333,
+        "castSpd": 333,
+        "atkRadius": 40
+    },
+    "speed": {
+        "walk": 68,
+        "run": 275
+    },
+    "vitals": {
+        "maxHp": 858518,
+        "maxMp": 1975,
+        "revHp": 799.68,
+        "revMp": 2.45,
+        "corpseTime": 14000
+    },
+    "collision": {
+        "radius": 16,
+        "size": 32
+    },
+    "equipment": {
+        "weapon": 0,
+        "shield": 0,
+        "reuseTime": 0
+    },
+    "clan": {
+        "clanName": "zaken_clan",
+        "helpRadius": 0
+    },
+    "rewards": {
+        "exp": 1355.4847222222222,
+        "sp": 423589
+    }
+},
+{
+    "selfId": 12899,
+    "template": {
+        "kind": "Boss",
+        "name": "Valakas",
+        "title": "",
+        "level": 85,
+        "hostile": false,
+        "raidBoss": true
+    },
+    "traits": {
+        "race": "dragon"
+    },
+    "base": {
+        "str": 60,
+        "dex": 73,
+        "con": 57,
+        "int": 76,
+        "wit": 70,
+        "men": 80
+    },
+    "stats": {
+        "pAtk": 14375,
+        "pAtkRnd": 30,
+        "pDef": 7999,
+        "mAtk": 36620,
+        "mDef": 1999,
+        "accur": 20,
+        "atkSpd": 333,
+        "castSpd": 333,
+        "atkRadius": 40
+    },
+    "speed": {
+        "walk": 194,
+        "run": 486
+    },
+    "vitals": {
+        "maxHp": 16660000,
+        "maxMp": 22197,
+        "revHp": 2856,
+        "revMp": 265.32,
+        "corpseTime": 14000
+    },
+    "collision": {
+        "radius": 190,
+        "size": 335
+    },
+    "equipment": {
+        "weapon": 0,
+        "shield": 0,
+        "reuseTime": 0
+    },
+    "clan": {
+        "clanName": "valakas_clan",
+        "helpRadius": 300
+    },
+    "rewards": {
+        "exp": 39347.567889273356,
+        "sp": 27215401
+    }
+}
+]

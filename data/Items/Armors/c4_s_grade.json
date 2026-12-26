@@ -438,5 +438,97 @@
             "rank": "s",
             "cristals": 247
         }
+    },
+    {
+        "selfId": 6656,
+        "template": {
+            "name": "Earring of Antharas",
+            "class1": 1,
+            "class2": 1,
+            "mass": 150,
+            "price": 3700000,
+            "kind": "Armor.Jewel"
+        },
+        "stats": {
+            "pDef": 0,
+            "mDef": 71,
+            "evasion": 0,
+            "maxMp": 31
+        },
+        "etc": {
+            "slot": 1,
+            "rank": "s",
+            "cristals": 185,
+            "stackable": false
+        }
+    },
+    {
+        "selfId": 6657,
+        "template": {
+            "name": "Necklace of Valakas",
+            "class1": 1,
+            "class2": 1,
+            "mass": 150,
+            "price": 4940000,
+            "kind": "Armor.Jewel"
+        },
+        "stats": {
+            "pDef": 0,
+            "mDef": 95,
+            "evasion": 0,
+            "maxMp": 42
+        },
+        "etc": {
+            "slot": 3,
+            "rank": "s",
+            "cristals": 247,
+            "stackable": false
+        }
+    },
+    {
+        "selfId": 6658,
+        "template": {
+            "name": "Ring of Baium",
+            "class1": 1,
+            "class2": 1,
+            "mass": 150,
+            "price": 1730000,
+            "kind": "Armor.Jewel"
+        },
+        "stats": {
+            "pDef": 0,
+            "mDef": 48,
+            "evasion": 0,
+            "maxMp": 21
+        },
+        "etc": {
+            "slot": 4,
+            "rank": "s",
+            "cristals": 86,
+            "stackable": false
+        }
+    },
+    {
+        "selfId": 6659,
+        "template": {
+            "name": "Zaken's Earring",
+            "class1": 1,
+            "class2": 1,
+            "mass": 150,
+            "price": 2590000,
+            "kind": "Armor.Jewel"
+        },
+        "stats": {
+            "pDef": 0,
+            "mDef": 71,
+            "evasion": 0,
+            "maxMp": 31
+        },
+        "etc": {
+            "slot": 1,
+            "rank": "s",
+            "cristals": 129,
+            "stackable": false
+        }
     }
 ]

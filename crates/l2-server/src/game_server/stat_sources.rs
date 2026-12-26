@@ -646,8 +646,8 @@ fn apply_equipment_item_skills(
             continue;
         };
         // C4 grants an epic's skill once, even with two identical rings/earrings
-        // (C4EquipmentItemSkills.effectForItem shares one key for 6660-6662).
-        if (6660..=6662).contains(&self_id)
+        // (covers all 7 C4 epic jewels 6656-6662 keyed by (skill_id, level)).
+        if (6656..=6662).contains(&self_id)
             && !seen_epic.insert((item_skill.skill_id, item_skill.level))
         {
             continue;
@@ -1689,18 +1689,50 @@ mod source_tests {
 
     #[test]
     fn non_sa_item_skill_and_epic_jewelry_dedupe() {
-        // 6658 Ring of Baium (no weapon_sa entry; item skill 3561):
-        // pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
-        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        // 6658 Ring of Baium (S-grade, item skill 3561):
+        // with Expertise S (239:5) grants pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.
+        let ring = add(&character(vec![gear(1, 6658, 4, 0)], vec![(239, 5)])).mods;
         close(ring.p_atk_spd_mul, 1.04);
         close(ring.cast_spd_mul, 1.04);
         close(ring.p_accuracy_combat_add, 2.0);
+        // Without Expertise S, the real S-grade penalty (0.22x) multiplies Ring of Baium stats.
+        let ring_pen = add(&character(vec![gear(1, 6658, 4, 0)], vec![])).mods;
+        close(ring_pen.p_atk_spd_mul, 1.04 * 0.22);
 
-        // 6660-6662 share one epic key: two Rings of Queen Ant grant one 2 accuracy bonus.
-        let two_rings = character(vec![gear(1, 6660, 4, 0), gear(2, 6660, 5, 0)], vec![]);
-        let m = add(&two_rings).mods;
+        // Identical epic jewels across dual slots (6656-6662) grant their passive skill only once.
+        let two_qa = character(vec![gear(1, 6660, 4, 0), gear(2, 6660, 5, 0)], vec![]);
+        let m = add(&two_qa).mods;
         close(m.p_accuracy_combat_add, 2.0);
         close(m.p_crit_damage_mul, 1.15);
+
+        let two_baium = character(vec![gear(1, 6658, 4, 0), gear(2, 6658, 5, 0)], vec![(239, 5)]);
+        let mb = add(&two_baium).mods;
+        close(mb.p_accuracy_combat_add, 2.0);
+        close(mb.p_crit_damage_mul, 1.15);
+        close(mb.p_atk_spd_mul, 1.04);
+        close(mb.cast_spd_mul, 1.04);
+
+        let two_antharas = character(vec![gear(1, 6656, 1, 0), gear(2, 6656, 2, 0)], vec![(239, 5)]);
+        let ma = add(&two_antharas).mods;
+        close(ma.earth_vuln_mul, 0.85);
+        close(ma.absorb_dam, 4.0);
+
+        let two_zaken = character(vec![gear(1, 6659, 1, 0), gear(2, 6659, 2, 0)], vec![(239, 5)]);
+        let mz = add(&two_zaken).mods;
+        close(mz.absorb_dam, 4.0);
+
+        // Positive controls: two DISTINCT epic jewels both apply their skills (dedupe is by (skill_id, level)).
+        let qa_and_baium = character(vec![gear(1, 6660, 4, 0), gear(2, 6658, 5, 0)], vec![(239, 5)]);
+        let mqb = add(&qa_and_baium).mods;
+        close(mqb.p_accuracy_combat_add, 4.0);
+        close(mqb.p_crit_damage_mul, 1.3225);
+        close(mqb.p_atk_spd_mul, 1.04);
+        close(mqb.cast_spd_mul, 1.04);
+
+        let antharas_and_zaken = character(vec![gear(1, 6656, 1, 0), gear(2, 6659, 2, 0)], vec![(239, 5)]);
+        let maz = add(&antharas_and_zaken).mods;
+        close(maz.absorb_dam, 8.0);
+        close(maz.earth_vuln_mul, 0.85);
 
         // Non-epic item skills use distinct instance keys, so two Health weapons stack.
         let two_health = character(vec![gear(1, 4700, 7, 0), gear(2, 4700, 7, 0)], vec![]);
