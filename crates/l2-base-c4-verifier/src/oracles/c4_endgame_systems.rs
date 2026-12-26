@@ -29,7 +29,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use l2_clan_core::clan_hall::evaluate_clan_hall_regen;
 use l2_c4_protocol::wire::{PacketReader, PacketWriter};
 use l2_clan_core::lifecycle::{
-    alliance_oust_penalty_expiry, check_set_clan_crest, clan_dissolve_expiries, clan_join_cooldown,
+    alliance_oust_penalty_expiry, check_clan_cancel_dissolve, check_set_clan_crest,
+    clan_dissolve_expiries, clan_join_cooldown,
     clan_oust_penalty_expiry, evaluate_alliance_cooldowns, is_high_range_crest_id,
     ALLIANCE_OUST_DISMISS_PENALTY_HOURS, CLAN_JOIN_COOLDOWN_MS, CLAN_PRIV_VIEW_WAREHOUSE,
     MAX_CLAN_CREST_BYTES,
@@ -42,7 +43,7 @@ use l2_items_core::fishing::{
 use l2_siege_core::manor::{
     evaluate_manor_reserve, evaluate_manor_settlement, evaluate_manor_trade,
     harvest_success_chance, is_manor_config_window_open, is_manor_lockout_window,
-    manor_price_bounds, manor_price_within_bounds, ManorTradeInput,
+    manor_price_bounds, manor_price_within_bounds, sow_success_chance, ManorTradeInput,
     MANOR_CROSS_TERRITORY_FEE_PCT,
 };
 use l2_siege_core::olympiad::{
@@ -73,7 +74,7 @@ use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
     admin_teleport_and_appear, count_table_rows_ro, fail_ev, fail_msg, finalize_harness,
     form_party, login_or_create_char, open_admin_panel, read_char_adena_ro, read_char_ro,
-    read_clan_ro, record_check, send_purchase_raw, table_columns_ro, talk_to_npc_at,
+    read_clan_ro, record_check, send_purchase_raw, talk_to_npc_at,
 };
 use crate::oracles::{
     open_db_readonly, oracle_base_ini_content, oracle_env, OracleConfig, OracleCtx,
@@ -86,15 +87,16 @@ use crate::wire_client::{
     decode_door_info, decode_door_status_update, decode_drop_item, decode_ex_fishing_end,
     decode_ex_fishing_hp_regen, decode_ex_fishing_start, decode_ex_fishing_start_combat,
     decode_ex_olympiad_match_end, decode_ex_olympiad_mode, decode_ex_olympiad_spelled_info,
-    decode_ex_olympiad_user_info, decode_items_list, decode_magic_skill_canceld,
+    decode_ex_olympiad_user_info, decode_ex_show_crop_setting, decode_ex_show_seed_setting,
+    decode_items_list, decode_magic_skill_canceld,
     decode_magic_skill_launched, decode_magic_skill_use, decode_npc_html_message, decode_npc_info, decode_npc_info_header,
     decode_purchase_list, decode_recipe_book_item_list, decode_recipe_item_make_info,
     decode_recipe_shop_item_info, decode_recipe_shop_manage_list, decode_recipe_shop_msg,
     decode_recipe_shop_sell_list, decode_show_board, decode_skills_list, decode_spawn_item,
     decode_speak, decode_ssq_status, decode_status_update, decode_system_message,
     decode_teleport_to_location, decode_user_info, decode_warehouse_list, ex_sub_opcode,
-    C4WireClient, RecipeShopManageListPacket, RecipeShopSellListPacket, SsqStatusDecoded,
-    SysMsgParam,
+    C4WireClient, ExShowCropSettingDecoded, ExShowSeedSettingDecoded, RecipeShopManageListPacket,
+    RecipeShopSellListPacket, SsqStatusDecoded, SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_endgame_systems";
@@ -2450,363 +2452,6 @@ fn check_new_3_1_clan_wh_privilege_inner(
     ))
 }
 
-/// Live isolated TCP check for `NEW-3.2` (zero SQL writes, dedicated `headless_5..9`):
-/// - Voluntary leave (`0x26`): member 5d join penalty (lower + upper bounds), clan penalty stays 0,
-///   reinvite (`0x24`) rejected (`0x25`, no `0x32`), and `clan create` rejected with cooldown HTML.
-/// - Positive control: unpenalized `HeadlessChar7` joins after voluntary leave.
-/// - Leader oust (`0x27`): member 5d join penalty + clan 5d invite penalty (lower + upper bounds),
-///   inviting fresh `HeadlessChar8` rejected (`0x25`), and `clan create` by ousted char rejected with cooldown HTML.
-/// - Dissolve (fresh clean clan `ParityClanDis` with `charPenaltyExpiryTime == 0` so dissolving
-///   is tested without masking by oust cooldown): clan stays pending 7d + leader create expiry 10d
-///   (lower + upper bounds), second dissolve rejected (`0x25` + pending HTML), and invite rejected
-///   (`0x25` + dissolving HTML, no `0x32`).
-/// Note: post-7d finalization and live post-dissolve 10d `clanCreateExpiryTime` refusal require
-/// waiting 7 days without SQL writes or a fake clock, so they remain honestly unit-tested in `clan.rs`.
-fn check_new_3_2_clan_penalties_5d_7d_10d(
-    game_port: u16,
-    db_path: &Path,
-    timeout: Duration,
-) -> Result<String, (String, Option<String>)> {
-    const PEN_CLAN: &str = "ParityClanPen";
-    const DIS_CLAN: &str = "ParityClanDis";
-    const TOL_MS: i64 = 15_000;
-    let mut gaps = Vec::new();
-    let five_days_ms = 5 * DAY_MS;
-    if CLAN_JOIN_COOLDOWN_MS != five_days_ms {
-        gaps.push(format!(
-            "CLAN_JOIN_COOLDOWN_MS={CLAN_JOIN_COOLDOWN_MS}ms (expected {five_days_ms}ms = 5 days)"
-        ));
-    }
-    if clan_join_cooldown(0, 25 * 3_600_000).can_join {
-        gaps.push("clan_join_cooldown_expired_at_25h_instead_of_5_days".to_string());
-    }
-    if !clan_join_cooldown(0, five_days_ms).can_join {
-        gaps.push("clan_join_cooldown_still_active_at_exact_5_days".to_string());
-    }
-    if clan_oust_penalty_expiry(1_000) != 1_000 + five_days_ms {
-        gaps.push("clan_oust_penalty_expiry_not_5d".to_string());
-    }
-    if clan_dissolve_expiries(1_000) != (1_000 + 7 * DAY_MS, 1_000 + 10 * DAY_MS) {
-        gaps.push("clan_dissolve_expiries_not_7d_10d".to_string());
-    }
-
-    let (mut p1, p1_ui) = login_or_create_char(game_port, "headless_5", "HeadlessChar5", 0, timeout)
-        .map_err(|e| fail_ev("login headless_5 failed", e))?;
-    let (mut p2, p2_ui) = login_or_create_char(game_port, "headless_6", "HeadlessChar6", 0, timeout)
-        .map_err(|e| fail_ev("login headless_6 failed", e))?;
-    let (mut p3, p3_ui) = login_or_create_char(game_port, "headless_7", "HeadlessChar7", 0, timeout)
-        .map_err(|e| fail_ev("login headless_7 failed", e))?;
-    let (mut p4, p4_ui) = login_or_create_char(game_port, "headless_8", "HeadlessChar8", 0, timeout)
-        .map_err(|e| fail_ev("login headless_8 failed", e))?;
-    let (mut p5, _p5_ui) = login_or_create_char(game_port, "headless_9", "HeadlessChar9", 0, timeout)
-        .map_err(|e| fail_ev("login headless_9 failed", e))?;
-    let _ = p1_ui;
-
-    let res = (|| -> Result<String, (String, Option<String>)> {
-        // Bring p1..p5 to Lv10 near Grand Master Bitz (7026).
-        for (client, dx) in [(&mut p1, 0), (&mut p2, 25), (&mut p3, 50), (&mut p4, 75), (&mut p5, 100)] {
-            admin_set_level(client, 10, timeout).map_err(fail_msg)?;
-            admin_teleport_and_appear(
-                client,
-                GRAND_MASTER_BITZ_SPOT.0 + dx,
-                GRAND_MASTER_BITZ_SPOT.1,
-                GRAND_MASTER_BITZ_SPOT.2,
-                timeout,
-            )
-            .map_err(fail_msg)?;
-        }
-        talk_to_npc_at(&mut p1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
-            .map_err(|e| fail_ev("p1 talk to Bitz failed", e))?;
-        p1.bypass(&format!("clan create {PEN_CLAN}")).map_err(fail_msg)?;
-        p1.pump(Duration::from_millis(450));
-        let clan_row = read_clan_ro(db_path, PEN_CLAN)
-            .map_err(fail_msg)?
-            .ok_or_else(|| fail_msg(format!("{PEN_CLAN} was not created live")))?;
-
-        // Invite and join p2 -> voluntary leave via RequestWithdrawalPledge (0x26).
-        let seq_inv2 = p2.next_seq();
-        p1.request_join_pledge(p2_ui.actor_id).map_err(fail_msg)?;
-        p2.wait_packet(seq_inv2, timeout, |p| p.opcode == Some(0x32))
-            .map_err(|e| fail_ev("p2 did not receive AskJoinPledge (0x32)", e))?;
-        p2.request_answer_join_pledge(1).map_err(fail_msg)?;
-        p1.pump(Duration::from_millis(350));
-        p2.pump(Duration::from_millis(250));
-        if read_char_ro(db_path, "HeadlessChar6").map_err(fail_msg)?.clan_id != clan_row.id {
-            return Err(fail_msg("p2 failed to join ParityClanPen"));
-        }
-
-        let leave_before = now_epoch_ms();
-        p2.request_withdrawal_pledge().map_err(fail_msg)?;
-        p2.pump(Duration::from_millis(450));
-        let leave_after = now_epoch_ms();
-        let p2_after_leave = read_char_ro(db_path, "HeadlessChar6").map_err(fail_msg)?;
-        let clan_after_leave = read_clan_ro(db_path, PEN_CLAN)
-            .map_err(fail_msg)?
-            .ok_or_else(|| fail_msg("ParityClanPen vanished on voluntary leave"))?;
-        if p2_after_leave.clan_id != 0 {
-            gaps.push(format!("p2_still_in_clan_after_leave({})", p2_after_leave.clan_id));
-        }
-        if p2_after_leave.clan_join_expiry < leave_before + five_days_ms - TOL_MS
-            || p2_after_leave.clan_join_expiry > leave_after + five_days_ms + TOL_MS
-        {
-            gaps.push(format!(
-                "p2_leave_join_expiry_out_of_5d_bounds(delta_h={:.2})",
-                p2_after_leave.clan_join_expiry.saturating_sub(leave_before) as f64 / 3_600_000.0
-            ));
-        }
-        if clan_after_leave.char_penalty_expiry != 0 {
-            gaps.push(format!(
-                "voluntary_leave_set_clan_penalty({})",
-                clan_after_leave.char_penalty_expiry
-            ));
-        }
-
-        // Negative controls after leave: reinvite p2 refused (0x25, no 0x32) and p2 cannot create a clan.
-        let seq_reinv = p1.next_seq();
-        let seq_p2_reinv = p2.next_seq();
-        p1.request_join_pledge(p2_ui.actor_id).map_err(fail_msg)?;
-        let reinv_af = p1.wait_packet(seq_reinv, Duration::from_secs(3), |p| p.opcode == Some(0x25));
-        p2.pump(Duration::from_millis(200));
-        if reinv_af.is_err() || p2.packets_from(seq_p2_reinv).any(|p| p.opcode == Some(0x32)) {
-            gaps.push("leave_cooldown_failed_to_block_reinvite".to_string());
-        }
-        talk_to_npc_at(&mut p2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
-            .map_err(|e| fail_ev("p2 talk to Bitz failed", e))?;
-        let seq_leave_create = p2.next_seq();
-        p2.bypass("clan create LeaveBlock").map_err(fail_msg)?;
-        p2.pump(Duration::from_millis(350));
-        let leave_create_html = p2
-            .packets_from(seq_leave_create)
-            .filter(|p| p.opcode == Some(0x0f))
-            .map(|p| String::from_utf8_lossy(&p.body).to_lowercase())
-            .collect::<Vec<_>>()
-            .join(" ");
-        let leave_has_cd_msg = p2
-            .packets_from(seq_leave_create)
-            .any(|p| p.opcode == Some(0x0f) && {
-                let mut r = l2_c4_protocol::wire::PacketReader::new(&p.body);
-                let _ = r.read_d();
-                r.read_s()
-                    .map(|s| s.to_lowercase().contains("cannot create a clan for another"))
-                    .unwrap_or(false)
-            });
-        if read_clan_ro(db_path, "LeaveBlock").map_err(fail_msg)?.is_some() || !leave_has_cd_msg {
-            gaps.push(format!(
-                "leave_cooldown_failed_to_block_clan_create_with_cd_html(len={})",
-                leave_create_html.len()
-            ));
-        }
-
-        // Positive control after voluntary leave: unpenalized p3 CAN join ParityClanPen.
-        let seq_inv3 = p3.next_seq();
-        p1.request_join_pledge(p3_ui.actor_id).map_err(fail_msg)?;
-        p3.wait_packet(seq_inv3, timeout, |p| p.opcode == Some(0x32))
-            .map_err(|e| fail_ev("p3 did not receive AskJoinPledge (0x32) after voluntary leave", e))?;
-        p3.request_answer_join_pledge(1).map_err(fail_msg)?;
-        p1.pump(Duration::from_millis(350));
-        p3.pump(Duration::from_millis(250));
-        if read_char_ro(db_path, "HeadlessChar7").map_err(fail_msg)?.clan_id != clan_row.id {
-            return Err(fail_msg("p3 failed to join ParityClanPen"));
-        }
-
-        // Oust p3 via RequestOustPledgeMember (0x27) -> BOTH member and clan get 5d bounds.
-        let oust_before = now_epoch_ms();
-        p1.request_oust_pledge_member("HeadlessChar7").map_err(fail_msg)?;
-        p1.pump(Duration::from_millis(450));
-        let oust_after = now_epoch_ms();
-        let p3_after_oust = read_char_ro(db_path, "HeadlessChar7").map_err(fail_msg)?;
-        let clan_after_oust = read_clan_ro(db_path, PEN_CLAN)
-            .map_err(fail_msg)?
-            .ok_or_else(|| fail_msg("ParityClanPen vanished on oust"))?;
-        if p3_after_oust.clan_id != 0 {
-            gaps.push(format!("p3_still_in_clan_after_oust({})", p3_after_oust.clan_id));
-        }
-        if p3_after_oust.clan_join_expiry < oust_before + five_days_ms - TOL_MS
-            || p3_after_oust.clan_join_expiry > oust_after + five_days_ms + TOL_MS
-        {
-            gaps.push(format!(
-                "p3_oust_join_expiry_out_of_5d_bounds(delta_h={:.2})",
-                p3_after_oust.clan_join_expiry.saturating_sub(oust_before) as f64 / 3_600_000.0
-            ));
-        }
-        if clan_after_oust.char_penalty_expiry < oust_before + five_days_ms - TOL_MS
-            || clan_after_oust.char_penalty_expiry > oust_after + five_days_ms + TOL_MS
-        {
-            gaps.push(format!(
-                "clan_oust_penalty_out_of_5d_bounds(delta_h={:.2})",
-                clan_after_oust.char_penalty_expiry.saturating_sub(oust_before) as f64 / 3_600_000.0
-            ));
-        }
-
-        // Negative controls after oust: clan cannot invite fresh p4 (0x25, no 0x32), p3 cannot create clan.
-        let seq_inv4 = p1.next_seq();
-        let seq_p4_inv = p4.next_seq();
-        p1.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
-        let inv4_af = p1.wait_packet(seq_inv4, Duration::from_secs(3), |p| p.opcode == Some(0x25));
-        p4.pump(Duration::from_millis(200));
-        if inv4_af.is_err() || p4.packets_from(seq_p4_inv).any(|p| p.opcode == Some(0x32)) {
-            gaps.push("clan_oust_penalty_failed_to_block_inviting_fresh_player".to_string());
-        }
-        talk_to_npc_at(&mut p3, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
-            .map_err(|e| fail_ev("p3 talk to Bitz failed", e))?;
-        let seq_oust_create = p3.next_seq();
-        p3.bypass("clan create OustBlock").map_err(fail_msg)?;
-        p3.pump(Duration::from_millis(350));
-        let oust_has_cd_msg = p3
-            .packets_from(seq_oust_create)
-            .any(|p| p.opcode == Some(0x0f) && {
-                let mut r = l2_c4_protocol::wire::PacketReader::new(&p.body);
-                let _ = r.read_d();
-                r.read_s()
-                    .map(|s| s.to_lowercase().contains("cannot create a clan for another"))
-                    .unwrap_or(false)
-            });
-        if read_clan_ro(db_path, "OustBlock").map_err(fail_msg)?.is_some() || !oust_has_cd_msg {
-            gaps.push("oust_cooldown_failed_to_block_clan_create_with_cd_html".to_string());
-        }
-
-        // Dissolve a FRESH clean clan (ParityClanDis, charPenaltyExpiryTime == 0) so the
-        // invite-while-dissolving guard cannot be masked by the 5d oust penalty on ParityClanPen.
-        talk_to_npc_at(&mut p5, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout)
-            .map_err(|e| fail_ev("p5 talk to Bitz failed", e))?;
-        p5.bypass(&format!("clan create {DIS_CLAN}")).map_err(fail_msg)?;
-        p5.pump(Duration::from_millis(450));
-        let clean_clan = read_clan_ro(db_path, DIS_CLAN)
-            .map_err(fail_msg)?
-            .ok_or_else(|| fail_msg(format!("{DIS_CLAN} was not created live")))?;
-        if clean_clan.char_penalty_expiry != 0 {
-            return Err(fail_msg(format!(
-                "{DIS_CLAN} unexpectedly has non-zero charPenaltyExpiry={}",
-                clean_clan.char_penalty_expiry
-            )));
-        }
-
-        // Dissolve ParityClanDis -> stays pending 7d, leader create expiry 10d (lower + upper bounds).
-        let dis_before = now_epoch_ms();
-        p5.bypass("clan dissolve").map_err(fail_msg)?;
-        p5.pump(Duration::from_millis(450));
-        let dis_after = now_epoch_ms();
-        let dis_row = read_clan_ro(db_path, DIS_CLAN).map_err(fail_msg)?;
-        match dis_row {
-            None => gaps.push("clan_immediately_deleted_instead_of_7d_pending_dissolve".to_string()),
-            Some(c_row) => {
-                if c_row.dissolving_expiry < dis_before + 7 * DAY_MS - TOL_MS
-                    || c_row.dissolving_expiry > dis_after + 7 * DAY_MS + TOL_MS
-                {
-                    gaps.push(format!(
-                        "clan_dissolving_expiry_out_of_7d_bounds(delta_h={:.2})",
-                        c_row.dissolving_expiry.saturating_sub(dis_before) as f64 / 3_600_000.0
-                    ));
-                }
-            }
-        }
-        let p5_after_dis = read_char_ro(db_path, "HeadlessChar9").map_err(fail_msg)?;
-        if p5_after_dis.clan_create_expiry < dis_before + 10 * DAY_MS - TOL_MS
-            || p5_after_dis.clan_create_expiry > dis_after + 10 * DAY_MS + TOL_MS
-        {
-            gaps.push(format!(
-                "p5_create_expiry_out_of_10d_bounds(delta_h={:.2})",
-                p5_after_dis.clan_create_expiry.saturating_sub(dis_before) as f64 / 3_600_000.0
-            ));
-        }
-
-        // Negative controls while dissolving on clean clan (charPenaltyExpiryTime == 0):
-        // second dissolve refused (0x25 + pending HTML) and invite refused (0x25 + dissolving HTML, no 0x32).
-        let seq_dis2 = p5.next_seq();
-        p5.bypass("clan dissolve").map_err(fail_msg)?;
-        let dis2_af = p5.wait_packet(seq_dis2, Duration::from_secs(3), |p| p.opcode == Some(0x25));
-        p5.pump(Duration::from_millis(200));
-        let dis2_html = p5.packets_from(seq_dis2).any(|p| p.opcode == Some(0x0f) && {
-            let mut r = l2_c4_protocol::wire::PacketReader::new(&p.body);
-            let _ = r.read_d();
-            r.read_s()
-                .map(|s| s.to_lowercase().contains("already pending"))
-                .unwrap_or(false)
-        });
-        if dis2_af.is_err() || !dis2_html {
-            gaps.push("second_dissolve_while_pending_missing_0x25_or_html".to_string());
-        }
-        let seq_dis_inv = p5.next_seq();
-        let seq_p4_dis = p4.next_seq();
-        p5.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
-        let dis_inv_af = p5.wait_packet(seq_dis_inv, Duration::from_secs(3), |p| p.opcode == Some(0x25));
-        p5.pump(Duration::from_millis(200));
-        p4.pump(Duration::from_millis(200));
-        let dis_inv_msg = p5.packets_from(seq_dis_inv).any(|p| p.opcode == Some(0x4a) && {
-            let mut r = l2_c4_protocol::wire::PacketReader::new(&p.body);
-            let _ = r.read_d();
-            let _ = r.read_d();
-            let _ = r.read_s();
-            r.read_s()
-                .map(|s| s.to_lowercase().contains("dissolving"))
-                .unwrap_or(false)
-        });
-        if dis_inv_af.is_err()
-            || !dis_inv_msg
-            || p4.packets_from(seq_p4_dis).any(|p| p.opcode == Some(0x32))
-        {
-            gaps.push(format!(
-                "invite_while_dissolving_failed(af_ok={},msg_ok={},got_0x32={})",
-                dis_inv_af.is_ok(),
-                dis_inv_msg,
-                p4.packets_from(seq_p4_dis).any(|p| p.opcode == Some(0x32))
-            ));
-        }
-
-        if !gaps.is_empty() {
-            return Err(fail_ev(
-                "clan leave/kick (5d), dissolve (7d), or create (10d) penalty mismatch",
-                gaps.join("; "),
-            ));
-        }
-        Ok("live isolated clan penalties verified: leave=5d(clan=0+HTML), oust=5d(both+HTML), clean-clan dissolve=7d pending, createExpiry=10d bounds, dissolving invite refused (0x25+msg); post-7d live create refusal requires 7d wait".to_string())
-    })();
-
-    p5.logout_graceful(Duration::from_secs(2));
-    p4.logout_graceful(Duration::from_secs(2));
-    p3.logout_graceful(Duration::from_secs(2));
-    p2.logout_graceful(Duration::from_secs(2));
-    p1.logout_graceful(Duration::from_secs(2));
-    res
-}
-
-fn check_new_3_3_alliance_oust_24h(db_path: &Path) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    if ALLIANCE_OUST_DISMISS_PENALTY_HOURS != 24 {
-        gaps.push(format!(
-            "ALLIANCE_OUST_DISMISS_PENALTY_HOURS={ALLIANCE_OUST_DISMISS_PENALTY_HOURS} != 24"
-        ));
-    }
-    let (_, oust_ok_23h) = evaluate_alliance_cooldowns(0, 23);
-    let (_, oust_ok_24h) = evaluate_alliance_cooldowns(0, 24);
-    if oust_ok_23h || !oust_ok_24h {
-        gaps.push(format!(
-            "evaluate_alliance_cooldowns_bad_boundary(23h={oust_ok_23h}, 24h={oust_ok_24h})"
-        ));
-    }
-    if alliance_oust_penalty_expiry(1_000) != 1_000 + 24 * 3_600_000 {
-        gaps.push("alliance_oust_penalty_expiry_not_24h".to_string());
-    }
-    // Check live DB schema: C4 tracks a 24h alliance-side invite lockout when an alliance ousts a clan.
-    let ally_cols = table_columns_ro(db_path, "alliances").map_err(fail_msg)?;
-    let has_oust_col = ally_cols.iter().any(|c| c.eq_ignore_ascii_case("oustPenaltyExpiry"));
-    if !has_oust_col {
-        gaps.push(format!(
-            "alliances_table_missing_oustPenaltyExpiry_column(cols={})",
-            ally_cols.join(",")
-        ));
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev(
-            "alliance oust 24h invite lockout is not persisted at alliance level",
-            gaps.join("; "),
-        ));
-    }
-    Ok(format!(
-        "alliance oust penalty == {ALLIANCE_OUST_DISMISS_PENALTY_HOURS}h with alliance-level persistence"
-    ))
-}
-
 fn trash_adena_to_target(
     c: &mut C4WireClient,
     db_path: &Path,
@@ -4253,8 +3898,132 @@ fn check_new_3_6_chamberlain_and_siege_hq(
     res
 }
 
+fn expect_manor_public_non_leak(
+    c: &mut C4WireClient,
+    cmd: &str,
+    forbidden_sub: u16,
+    title_needle: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq_i = c.next_seq();
+    c.bypass(cmd)?;
+    let html_pkt = c
+        .wait_packet(seq_i, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("manor public '{cmd}' did not send 0x0f: {e}"))?;
+    let html = decode_npc_html_message(&html_pkt.body)
+        .map_err(|e| format!("decode manor '{cmd}' html: {e}"))?
+        .html;
+    if !html.contains(title_needle) {
+        return Err(format!("public_{cmd}_unexpected_html({html})"));
+    }
+    // Drain trailing 0x25 appended by send_npc_html before issuing the next bypass.
+    c.wait_packet(html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("manor public '{cmd}' missing trailing 0x25: {e}"))?;
+    if c.packets_from(seq_i)
+        .any(|p| ex_sub_opcode(&p.body) == Some(forbidden_sub))
+    {
+        return Err(format!(
+            "public_{cmd}_leaked_lord_opcode_0xfe_{forbidden_sub:x}"
+        ));
+    }
+    Ok(html)
+}
+
+fn expect_manor_non_lord_setting_refusal(
+    c: &mut C4WireClient,
+    cmd: &str,
+    forbidden_sub: u16,
+    timeout: Duration,
+) -> Result<(), String> {
+    let seq_nl = c.next_seq();
+    c.bypass(cmd)?;
+    let nl_fail = c
+        .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("non-lord '{cmd}' did not send 0x25: {e}"))?;
+    let nl_html_pkt = c
+        .wait_packet(nl_fail.seq + 1, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("non-lord '{cmd}' did not send refusal 0x0f: {e}"))?;
+    let nl_html = decode_npc_html_message(&nl_html_pkt.body)
+        .map_err(|e| format!("decode non-lord '{cmd}' refusal: {e}"))?
+        .html;
+    // Drain trailing 0x25 from send_npc_html so the next iteration cannot match a stale 0x25.
+    c.wait_packet(nl_html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("non-lord '{cmd}' missing trailing 0x25: {e}"))?;
+    if !nl_html.contains("Only the castle lord") {
+        return Err(format!("non_lord_{cmd}_unexpected_html({nl_html})"));
+    }
+    if c.packets_from(seq_nl)
+        .any(|p| ex_sub_opcode(&p.body) == Some(forbidden_sub))
+    {
+        return Err(format!("non_lord_{cmd}_leaked_0xfe_{forbidden_sub:x}"));
+    }
+    Ok(())
+}
+
+fn fetch_manor_seed_setting_live(
+    lord: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(ExShowSeedSettingDecoded, String), String> {
+    let seq = lord.next_seq();
+    lord.bypass("manor seed_setting")?;
+    let pkt = lord
+        .wait_packet(seq, timeout, |p| ex_sub_opcode(&p.body) == Some(0x1f))
+        .map_err(|e| format!("lord manor seed_setting did not emit 0xfe:0x1f: {e}"))?;
+    let decoded = decode_ex_show_seed_setting(&pkt.body)
+        .map_err(|e| format!("decode ExShowSeedSetting (0xfe:0x1f): {e:?}"))?;
+    let html_pkt = lord
+        .wait_packet(pkt.seq + 1, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("lord manor seed_setting missing 0x0f: {e}"))?;
+    let html = decode_npc_html_message(&html_pkt.body)
+        .map_err(|e| format!("decode manor seed_setting html: {e}"))?
+        .html;
+    lord.wait_packet(html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("lord manor seed_setting missing trailing 0x25: {e}"))?;
+    Ok((decoded, html))
+}
+
+fn fetch_manor_crop_setting_live(
+    lord: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<(ExShowCropSettingDecoded, String), String> {
+    let seq = lord.next_seq();
+    lord.bypass("manor crop_setting")?;
+    let pkt = lord
+        .wait_packet(seq, timeout, |p| ex_sub_opcode(&p.body) == Some(0x20))
+        .map_err(|e| format!("lord manor crop_setting did not emit 0xfe:0x20: {e}"))?;
+    let decoded = decode_ex_show_crop_setting(&pkt.body)
+        .map_err(|e| format!("decode ExShowCropSetting (0xfe:0x20): {e:?}"))?;
+    let html_pkt = lord
+        .wait_packet(pkt.seq + 1, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("lord manor crop_setting missing 0x0f: {e}"))?;
+    let html = decode_npc_html_message(&html_pkt.body)
+        .map_err(|e| format!("decode manor crop_setting html: {e}"))?
+        .html;
+    lord.wait_packet(html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("lord manor crop_setting missing trailing 0x25: {e}"))?;
+    Ok((decoded, html))
+}
+
+fn send_manor_bypass_drained(
+    c: &mut C4WireClient,
+    cmd: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    let seq = c.next_seq();
+    c.bypass(cmd)?;
+    let html_pkt = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| format!("manor '{cmd}' missing 0x0f: {e}"))?;
+    let html = decode_npc_html_message(&html_pkt.body)
+        .map_err(|e| format!("decode manor '{cmd}' html: {e}"))?
+        .html;
+    c.wait_packet(html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| format!("manor '{cmd}' missing trailing 0x25: {e}"))?;
+    Ok(html)
+}
+
 fn check_new_3_7_manor_5pct_seller_fee(
-    c1: &mut C4WireClient,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
@@ -4337,65 +4106,309 @@ fn check_new_3_7_manor_5pct_seller_fee(
     if seed_over_cap.ok || seed_over_cap.treasury_delta != 0 {
         gaps.push(format!("seed_over_max_adena_erroneously_accepted({seed_over_cap:?})"));
     }
-
-    // Live check: Goddard Manor Manager (8402) keeps lord-only 0xfe:0x1f/0x20 strictly off
-    // public seed_info/crop_info AND refuses non-lord seed_setting/crop_setting with exact [0x25, 0x0f, 0x25].
-    talk_to_npc_at(c1, MANOR_MANAGER_GODDARD_ID, MANOR_MANAGER_GODDARD_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to manor manager 8402 failed", e))?;
-    for (cmd, forbidden_sub, title_needle) in [
-        ("manor seed_info", 0x1f_u16, "Goddard Seeds"),
-        ("manor crop_info", 0x20_u16, "Goddard Crops"),
-    ] {
-        let seq_i = c1.next_seq();
-        c1.bypass(cmd).map_err(fail_msg)?;
-        let html_pkt = c1
-            .wait_packet(seq_i, timeout, |p| p.opcode == Some(0x0f))
-            .map_err(|e| fail_ev("manor public info did not send 0x0f", e))?;
-        let html = decode_npc_html_message(&html_pkt.body)
-            .map_err(|e| fail_ev("decode manor info html", e.to_string()))?
-            .html;
-        if !html.contains(title_needle) {
-            gaps.push(format!("public_{cmd}_unexpected_html({html})"));
-        }
-        // Drain trailing 0x25 appended by send_npc_html before issuing the next bypass.
-        c1.wait_packet(html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("manor public info missing trailing 0x25", e))?;
-        if c1
-            .packets_from(seq_i)
-            .any(|p| ex_sub_opcode(&p.body) == Some(forbidden_sub))
-        {
-            gaps.push(format!("public_{cmd}_leaked_lord_opcode_0xfe_{forbidden_sub:x}"));
-        }
-    }
-    for (cmd, forbidden_sub) in [("manor seed_setting", 0x1f_u16), ("manor crop_setting", 0x20_u16)] {
-        let seq_nl = c1.next_seq();
-        c1.bypass(cmd).map_err(fail_msg)?;
-        let nl_fail = c1
-            .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("non-lord manor setting did not send 0x25", e))?;
-        let nl_html_pkt = c1
-            .wait_packet(nl_fail.seq + 1, timeout, |p| p.opcode == Some(0x0f))
-            .map_err(|e| fail_ev("non-lord manor setting did not send refusal 0x0f", e))?;
-        let nl_html = decode_npc_html_message(&nl_html_pkt.body)
-            .map_err(|e| fail_ev("decode non-lord manor setting refusal", e.to_string()))?
-            .html;
-        // Drain trailing 0x25 from send_npc_html so the next iteration cannot match a stale 0x25.
-        c1.wait_packet(nl_html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
-            .map_err(|e| fail_ev("non-lord manor setting missing trailing 0x25", e))?;
-        if !nl_html.contains("Only the castle lord") {
-            gaps.push(format!("non_lord_{cmd}_unexpected_html({nl_html})"));
-        }
-        if c1
-            .packets_from(seq_nl)
-            .any(|p| ex_sub_opcode(&p.body) == Some(forbidden_sub))
-        {
-            gaps.push(format!("non_lord_{cmd}_leaked_0xfe_{forbidden_sub:x}"));
-        }
-    }
     if !gaps.is_empty() {
-        return Err(fail_ev("manor 5% commission / lord-gated ExShowSetting gap", gaps.join("; ")));
+        return Err(fail_ev("manor 5% commission canonical check gap", gaps.join("; ")));
     }
-    Ok("manor 5% fee (canonical -1050/10), public info non-leak, and drained [0x25,0x0f,0x25] non-lord setting refusals verified".to_string())
+
+    // Isolated live TCP E2E (zero SQL writes, deterministic epochOffsetMs).
+    let _slot = config.acquire_server_slot();
+    let real_now = now_epoch_ms();
+    let day_base = real_now.div_euclid(DAY_MS) * DAY_MS;
+    // Phase 1: virtual day D 20:08:00 UTC (config window OPEN, strictly past [20:00,20:06) lockout).
+    let open_target_ms = day_base + 20 * 3_600_000 + 8 * 60_000;
+    let ini_p1 = make_siege_ini(open_target_ms - real_now, open_target_ms + 75_000, 1_500_000, 0.002, 2_000);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini_p1),
+        temp_prefix: "l2-oracle-d7-manor-fee-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let t = timeout.max(Duration::from_secs(8));
+    let lord_acc = "manor_fee_l";
+    let lord_name = "ManorFeeLord";
+    let clan_name = "ManorFeeClan";
+    let user_acc = "manor_fee_u";
+    let user_name = "ManorFeeUser";
+    const CROP_PRICE_ROUND: i64 = 101; // 5% floor fee = 5 (debit 106), 3 crops = 303 + 15 = 318
+    const SEED_DARK_CODA_PRICE_I32: i32 = 20;
+    const CROP_PRICE_ROUND_I32: i32 = 101;
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut lord, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, t)
+            .map_err(fail_msg)?;
+        let (_clan_id, _) = capture_gludio_castle_live(&mut lord, &db_path, lord_name, clan_name, t)?;
+        fund_gludio_treasury_live(&mut lord, &db_path, 5_000, t)?;
+
+        // Non-lord checks: unowned Goddard (8402) + owned Gludio (7996).
+        let (mut user, _) = login_or_create_char(harness.game_port(), user_acc, user_name, 0, t)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut user, MANOR_MANAGER_GODDARD_ID, MANOR_MANAGER_GODDARD_SPOT, t)
+            .map_err(|e| fail_ev("talk to manor manager 8402 failed", e))?;
+        expect_manor_public_non_leak(&mut user, "manor seed_info", 0x1f, "Goddard Seeds", t)
+            .map_err(fail_msg)?;
+        expect_manor_public_non_leak(&mut user, "manor crop_info", 0x20, "Goddard Crops", t)
+            .map_err(fail_msg)?;
+        expect_manor_non_lord_setting_refusal(&mut user, "manor seed_setting", 0x1f, t)
+            .map_err(fail_msg)?;
+        expect_manor_non_lord_setting_refusal(&mut user, "manor crop_setting", 0x20, t)
+            .map_err(fail_msg)?;
+
+        talk_to_npc_at(&mut user, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        expect_manor_public_non_leak(&mut user, "manor seed_info", 0x1f, "Gludio Seeds", t)
+            .map_err(fail_msg)?;
+        expect_manor_public_non_leak(&mut user, "manor crop_info", 0x20, "Gludio Crops", t)
+            .map_err(fail_msg)?;
+        expect_manor_non_lord_setting_refusal(&mut user, "manor seed_setting", 0x1f, t)
+            .map_err(fail_msg)?;
+        expect_manor_non_lord_setting_refusal(&mut user, "manor crop_setting", 0x20, t)
+            .map_err(fail_msg)?;
+        let nl_ss = send_manor_bypass_drained(&mut user, &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"), t).map_err(fail_msg)?;
+        let nl_sc = send_manor_bypass_drained(&mut user, &format!("manor set_crop {CROP_DARK_CODA} 10 {CROP_PRICE_ROUND} 1"), t).map_err(fail_msg)?;
+        let nl_ap = send_manor_bypass_drained(&mut user, "manor approve", t).map_err(fail_msg)?;
+        if !nl_ss.contains("Only the castle lord")
+            || !nl_sc.contains("Only the castle lord")
+            || !nl_ap.contains("Only the castle lord can approve the manor.")
+            || read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?.is_some()
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?.is_some()
+            || read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.2)
+        {
+            return Err(fail_ev(
+                "non-lord Gludio manor write bypass was not blocked",
+                format!("ss={nl_ss} sc={nl_sc} ap={nl_ap}"),
+            ));
+        }
+
+        // Lord opens 0xfe:0x1f & 0xfe:0x20 BEFORE setting orders, verifies catalog/bounds.
+        talk_to_npc_at(&mut lord, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let main_html = send_manor_bypass_drained(&mut lord, "manor menu", t).map_err(fail_msg)?;
+        let cfg_html = send_manor_bypass_drained(&mut lord, "manor configure", t).map_err(fail_msg)?;
+        if !main_html.contains("bypass -h manor configure")
+            || !cfg_html.contains("Window (20:00-06:00): OPEN")
+            || !cfg_html.contains("bypass -h manor seed_setting")
+            || !cfg_html.contains("bypass -h manor crop_setting")
+        {
+            return Err(fail_ev("lord manor menu/configure missing expected links", format!("main={main_html} cfg={cfg_html}")));
+        }
+        let (seed_before, _) = fetch_manor_seed_setting_live(&mut lord, t).map_err(fail_msg)?;
+        let (crop_before, _) = fetch_manor_crop_setting_live(&mut lord, t).map_err(fail_msg)?;
+        let sb_entry = seed_before.entries.iter().find(|e| e.seed_id == SEED_DARK_CODA);
+        let cb_entry = crop_before.entries.iter().find(|e| e.crop_id == CROP_DARK_CODA);
+        if seed_before.manor_id != 1
+            || seed_before.entries.len() != 32
+            || sb_entry.is_none_or(|e| {
+                (e.level, e.reward1_id, e.reward2_id, e.sales_limit, e.base_price, e.min_price, e.max_price, e.today_sales, e.next_sales)
+                    != (10, REWARD_STEM, REWARD_BRAIDED_HEMP, 8100, 5, 3, 50, 0, 0)
+            })
+            || crop_before.manor_id != 1
+            || crop_before.entries.len() != 32
+            || cb_entry.is_none_or(|e| {
+                (e.level, e.reward1_id, e.reward2_id, e.buy_limit, e.base_price, e.min_price, e.max_price, e.today_buy, e.next_buy)
+                    != (10, REWARD_STEM, REWARD_BRAIDED_HEMP, 9000, 50, 30, 500, 0, 0)
+            })
+        {
+            return Err(fail_ev(
+                "live 0xfe:0x1f/0x20 initial packet fields mismatch",
+                format!("seed_len={} sb={sb_entry:?} crop_len={} cb={cb_entry:?}", seed_before.entries.len(), crop_before.entries.len()),
+            ));
+        }
+
+        // Lord configures seed (5016: 10 @ 20) & crop (5073: 10 @ 101, reward 1), approves.
+        let hs = send_manor_bypass_drained(&mut lord, &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"), t).map_err(fail_msg)?;
+        let hc = send_manor_bypass_drained(&mut lord, &format!("manor set_crop {CROP_DARK_CODA} 10 {CROP_PRICE_ROUND} 1"), t).map_err(fail_msg)?;
+        let ha = send_manor_bypass_drained(&mut lord, "manor approve", t).map_err(fail_msg)?;
+        if !hs.contains("Seed order saved.") || !hc.contains("Crop order saved.") || !ha.contains("Next period approved.") {
+            return Err(fail_ev("lord manor configure/approve rejected", format!("s={hs} c={hc} a={ha}")));
+        }
+        let (seed_next, _) = fetch_manor_seed_setting_live(&mut lord, t).map_err(fail_msg)?;
+        let (crop_next, _) = fetch_manor_crop_setting_live(&mut lord, t).map_err(fail_msg)?;
+        let sn = seed_next.entries.iter().find(|e| e.seed_id == SEED_DARK_CODA);
+        let cn = crop_next.entries.iter().find(|e| e.crop_id == CROP_DARK_CODA);
+        if sn.is_none_or(|e| (e.next_sales, e.next_price) != (10, SEED_DARK_CODA_PRICE_I32))
+            || cn.is_none_or(|e| (e.next_buy, e.next_price, e.next_reward_type) != (10, CROP_PRICE_ROUND_I32, 1))
+            || read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)? != Some((10, 10, SEED_DARK_CODA_PRICE))
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)? != Some((10, 10, CROP_PRICE_ROUND, 1))
+            || !read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.2)
+        {
+            return Err(fail_ev(
+                "live 0xfe:0x1f/0x20 did not reflect configured period=1 orders",
+                format!("sn={sn:?} cn={cn:?}"),
+            ));
+        }
+        user.logout_graceful(Duration::from_secs(2));
+        lord.logout_graceful(Duration::from_secs(2));
+
+        // Phase 2: jump directly past D+1 20:06:00 UTC rollover (20:06:10 stays inside OPEN window,
+        // so reserved_budget == 0 and crop sales debit castle_sieges.treasury directly).
+        let r1_now = now_epoch_ms();
+        let r1_target_ms = day_base + DAY_MS + 20 * 3_600_000 + 6 * 60_000 + 10_000;
+        let ini_p2 = make_siege_ini(r1_target_ms - r1_now, r1_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p2, Duration::from_secs(45)).map_err(fail_msg)?;
+        let r1_deadline = Instant::now() + Duration::from_secs(15);
+        let mut rolled = false;
+        while Instant::now() < r1_deadline {
+            if read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+                && read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+                && read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| !s.2 && s.3 == 0)
+            {
+                rolled = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !rolled {
+            return Err(fail_msg("manor rollover did not promote period=1 -> period=0 at D+1 20:06:10"));
+        }
+
+        // Verify live lord 0xfe:0x1f/0x20 now expose today_* values from period=0.
+        let (mut lord2, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, t)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut lord2, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let (seed_today, _) = fetch_manor_seed_setting_live(&mut lord2, t).map_err(fail_msg)?;
+        let (crop_today, _) = fetch_manor_crop_setting_live(&mut lord2, t).map_err(fail_msg)?;
+        let st = seed_today.entries.iter().find(|e| e.seed_id == SEED_DARK_CODA);
+        let ct = crop_today.entries.iter().find(|e| e.crop_id == CROP_DARK_CODA);
+        if st.is_none_or(|e| (e.today_sales, e.today_price, e.next_sales) != (10, SEED_DARK_CODA_PRICE_I32, 0))
+            || ct.is_none_or(|e| (e.today_buy, e.today_price, e.today_reward_type, e.next_buy) != (10, CROP_PRICE_ROUND_I32, 1, 0))
+        {
+            lord2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "live 0xfe:0x1f/0x20 after rollover did not move orders into today_*",
+                format!("st={st:?} ct={ct:?}"),
+            ));
+        }
+        lord2.logout_graceful(Duration::from_secs(2));
+
+        // Player (non-lord) buys harvester + seeds, checks public HTML non-leak with active offers,
+        // sows/kills/harvests Lv10 mob, and sells crops same-territory (0%) vs cross-territory (5% floor fee).
+        let (mut farm, _) = login_or_create_char(harness.game_port(), user_acc, user_name, 0, t)
+            .map_err(fail_msg)?;
+        admin_set_level(&mut farm, 10, t).map_err(fail_msg)?;
+        admin_give_adena(&mut farm, user_name, 100_000, t).map_err(fail_msg)?;
+        if let Ok(items) = admin_shop_buy(&mut farm, "weapon-none", 1, 1, t)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        {
+            farm.use_item(wpn.object_id).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(120));
+        }
+        let _ = admin_full_buff(&mut farm, t);
+        talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let pub_s = expect_manor_public_non_leak(&mut farm, "manor seed_info", 0x1f, "Dark Coda", t).map_err(fail_msg)?;
+        let pub_c = expect_manor_public_non_leak(&mut farm, "manor crop_info", 0x20, "Dark Coda", t).map_err(fail_msg)?;
+        if !pub_s.contains("buy_seed 5016") || !pub_c.contains("sell_crop 5073") {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("public manor info missing active Dark Coda offers", format!("s={pub_s} c={pub_c}")));
+        }
+        let tr_before_buy = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let adena_before_buy = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
+        let (harvester_oid, seed_oid) = buy_harvester_and_seeds_live(&mut farm, 5, t)?;
+        let tr_after_buy = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let adena_after_buy = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
+        if tr_after_buy != tr_before_buy + 600 || adena_after_buy != adena_before_buy - 600 {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "harvester + 5 seeds Adena/treasury conservation mismatch",
+                format!("tr={tr_before_buy}->{tr_after_buy} adena={adena_before_buy}->{adena_after_buy}"),
+            ));
+        }
+        let harvested_qty = sow_and_harvest_dark_coda_live(&mut farm, &db_path, user_name, harvester_oid, seed_oid, t)?;
+        if harvested_qty < 5 {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("harvested too few Dark Coda crops for fee assertions", format!("qty={harvested_qty}")));
+        }
+
+        // Negative controls at Gludio Manor Manager (7996): spoofed castle 999 & over-owned qty.
+        talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let stem0 = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        let spent0 = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4);
+        let spoof_html = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 1 999"), t).map_err(fail_msg)?;
+        let over_html = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} {} 5", harvested_qty + 1), t).map_err(fail_msg)?;
+        if !spoof_html.contains("Unknown source castle territory.")
+            || !over_html.contains("Crop sale failed")
+            || read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)? != tr_after_buy
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty
+            || read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)? != stem0
+            || read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4) != spent0
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("sell_crop negative controls leaked mutation", format!("spoof={spoof_html} over={over_html}")));
+        }
+
+        // Positive control A: same-territory (source=1 -> Gludio=1), 0% commission, debit 101.
+        let h_same = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 1 1"), t).map_err(fail_msg)?;
+        let tr_a = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let spent_a = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4);
+        let stem_a = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        if !h_same.contains("(commission 0)")
+            || tr_a != tr_after_buy - 101
+            || spent_a != spent0 + 101
+            || stem_a != stem0 + 1
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty - 1
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.map(|p| p.0) != Some(9)
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("same-territory sell_crop mismatch", format!("tr={tr_after_buy}->{tr_a} spent={spent0}->{spent_a} stem={stem0}->{stem_a} html={h_same}")));
+        }
+
+        // Positive control B: cross-territory (source=5 Oren -> Gludio=1), 1x101 + floor(5%)=5 => debit 106.
+        let h_x1 = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 1 5"), t).map_err(fail_msg)?;
+        let tr_b = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let spent_b = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4);
+        let stem_b = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        if !h_x1.contains("(commission 5)")
+            || tr_b != tr_a - 106
+            || spent_b != spent_a + 106
+            || stem_b != stem_a + 1
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty - 2
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.map(|p| p.0) != Some(8)
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("cross-territory 1x101 sell_crop 5% fee mismatch", format!("tr={tr_a}->{tr_b} spent={spent_a}->{spent_b} stem={stem_a}->{stem_b} html={h_x1}")));
+        }
+
+        // Positive control C: cross-territory (source=5 Oren -> Gludio=1), 3x101=303 + floor(5%)=15 => debit 318.
+        let h_x3 = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 3 5"), t).map_err(fail_msg)?;
+        let tr_c = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let spent_c = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4);
+        let stem_c = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        if !h_x3.contains("(commission 15)")
+            || tr_c != tr_b - 318
+            || spent_c != spent_b + 318
+            || stem_c != stem_b + 3
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty - 5
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.map(|p| p.0) != Some(5)
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("cross-territory 3x101 sell_crop 5% fee mismatch", format!("tr={tr_b}->{tr_c} spent={spent_b}->{spent_c} stem={stem_b}->{stem_c} html={h_x3}")));
+        }
+
+        farm.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "live manor 5% fee & 0xfe:0x1f/0x20 verified: 8402+7996 non-leak/refusal, lord 0xfe:0x1f/0x20 (32 entries, next->today), seed buy (+600), harvest({harvested_qty}), same(-101, fee 0), cross 1x101(-106, fee 5) & 3x101(-318, fee 15)"
+        ))
+    })();
+    match res {
+        Ok(summary) => {
+            let exit = harness.stop_strict("d7.manor_5pct_seller_fee_and_setting_packets").map_err(fail_msg)?;
+            if !exit.clean {
+                return Err(fail_msg("manor_5pct_seller_fee_and_setting_packets server did not exit cleanly"));
+            }
+            Ok(summary)
+        }
+        Err(err) => {
+            harness.shutdown();
+            Err(err)
+        }
+    }
 }
 
 fn read_olympiad_meta_ro(db_path: &Path, key: &str) -> Result<Option<i64>, String> {
@@ -5524,60 +5537,6 @@ fn check_new_3_9_olympiad_min5_and_bonus(
     Ok("Olympiad min-5 gate, cleanse, party-leave, weekly +3 bonus, and live ExOlympiad 0xfe:0x29..0x2c verified".to_string())
 }
 
-fn check_new_3_10_crest_size_limit(
-    c1: &mut C4WireClient,
-    db_path: &Path,
-    clan_ready: bool,
-) -> Result<String, (String, Option<String>)> {
-    let mut gaps = Vec::new();
-    // Positive controls: 512B, 1024B, and 3072B crests MUST be accepted in C4 at clan level >= 3.
-    if check_set_clan_crest(true, 8, false, 3, 512).is_err() {
-        gaps.push("valid_512B_crest_rejected_at_clan_lv3".to_string());
-    }
-    if check_set_clan_crest(true, 8, false, 3, 1024).is_err() {
-        gaps.push(format!(
-            "MAX_CLAN_CREST_BYTES={MAX_CLAN_CREST_BYTES} rejects valid 1024B crest (C4 accepts 512..=3072B)"
-        ));
-    }
-    if check_set_clan_crest(true, 8, false, 3, 3072).is_err() {
-        gaps.push(format!(
-            "MAX_CLAN_CREST_BYTES={MAX_CLAN_CREST_BYTES} rejects valid 3072B crest"
-        ));
-    }
-    // Negative controls: 4096B oversize, clan level 1, and dissolving clan MUST be rejected.
-    if check_set_clan_crest(true, 8, false, 5, 4096).is_ok() {
-        gaps.push("oversize_4096B_crest_erroneously_accepted".to_string());
-    }
-    if check_set_clan_crest(true, 8, false, 1, 512).is_ok() {
-        gaps.push("crest_upload_erroneously_accepted_at_clan_lv1".to_string());
-    }
-    if check_set_clan_crest(true, 8, true, 5, 512).is_ok() {
-        gaps.push("crest_upload_erroneously_accepted_while_dissolving".to_string());
-    }
-    // Live negative control on Lv1 ParityClanA (level < 3): upload MUST emit ActionFailed (0x25)
-    // AND leave clans.crestId == 0 in read-only SQLite (no silent drop or accidental save).
-    if clan_ready {
-        let seq = c1.next_seq();
-        c1.request_set_pledge_crest(&vec![0u8; 1024]).map_err(fail_msg)?;
-        c1.pump(Duration::from_millis(350));
-        let saw_reject = c1.packets_from(seq).any(|p| p.opcode == Some(0x25));
-        let crest_id = read_clan_ro(db_path, PARITY_CLAN_NAME)
-            .map_err(fail_msg)?
-            .map_or(-1, |r| r.crest_id);
-        if !saw_reject || crest_id != 0 {
-            gaps.push(format!(
-                "live_lv1_1024B_crest_guard_failed(saw_0x25={saw_reject},db_crest_id={crest_id})"
-            ));
-        }
-    } else {
-        gaps.push("live_clan_not_created_for_crest_check".to_string());
-    }
-    if !gaps.is_empty() {
-        return Err(fail_ev("clan crest size limit differs from C4 (512..=3072B)", gaps.join("; ")));
-    }
-    Ok("clan crest size limit (512..=3072B) and live Lv1 rejection verified".to_string())
-}
-
 fn check_new_3_11_siege_14d_cycle(
     c1: &mut C4WireClient,
     db_path: &Path,
@@ -5685,7 +5644,7 @@ fn check_new_3_11_siege_14d_cycle(
 }
 
 fn check_new_3_12_manor_lockout_and_reserve(
-    c1: &mut C4WireClient,
+    config: &OracleConfig,
     timeout: Duration,
 ) -> Result<String, (String, Option<String>)> {
     let mut gaps = Vec::new();
@@ -5719,15 +5678,22 @@ fn check_new_3_12_manor_lockout_and_reserve(
     {
         gaps.push("manor_price_bounds_0.6x_10x_mismatch".to_string());
     }
-    // 3. Harvest probability curve (100% within +/-5, -5%/lvl beyond, floor 1%).
-    if harvest_success_chance(40, 40) != 100
+    // 3. Sow & harvest probability curves (sow 90/20 base + -5%/lvl outside seed +/-5 and |p-t|-5;
+    //    harvest 100% within +/-5, -5%/lvl beyond, floor 1%).
+    if sow_success_chance(SEED_DARK_CODA, 10, 10) != 90
+        || sow_success_chance(5650, 10, 10) != 20
+        || sow_success_chance(SEED_DARK_CODA, 10, 5) != 90
+        || sow_success_chance(SEED_DARK_CODA, 4, 4) != 85
+        || sow_success_chance(SEED_DARK_CODA, 20, 10) != 65
+        || sow_success_chance(SEED_DARK_CODA, 10, 40) != 1
+        || harvest_success_chance(40, 40) != 100
         || harvest_success_chance(40, 35) != 100
         || harvest_success_chance(40, 34) != 95
         || harvest_success_chance(40, 45) != 100
         || harvest_success_chance(40, 46) != 95
         || harvest_success_chance(10, 35) != 1
     {
-        gaps.push("manor_harvest_probability_mismatch".to_string());
+        gaps.push("manor_sow_or_harvest_probability_mismatch".to_string());
     }
     // 4. Reward type 2 (secondary), floor division, and invalid reward type rejection (0 and 3).
     let rt2 = evaluate_manor_trade(&ManorTradeInput {
@@ -5784,7 +5750,8 @@ fn check_new_3_12_manor_lockout_and_reserve(
     {
         gaps.push(format!("manor_reward_type2_mismatch(rt2={rt2:?},rt2_floor={rt2_floor:?},rt_zero={rt_zero:?},rt_bad={rt_bad:?})"));
     }
-    // 5. Rollover reserve & refund + mature transfer matching C4Spec/Manor.lean (floor(90%) -> harvest=1 transfers 0, retains 1).
+    // 5. Rollover reserve & refund + checked overflow + mature transfer matching C4Spec/Manor.lean
+    //    (floor(90%) -> harvest=1 transfers 0, retains 1).
     let (res_bad, _, _) = evaluate_manor_reserve(100, 200, 200);
     let (res_ok, res_after, res_amt) = evaluate_manor_reserve(1000, 100, 200);
     let (res_ovf, _, _) = evaluate_manor_reserve(i64::MAX, i64::MAX, 1);
@@ -5801,23 +5768,361 @@ fn check_new_3_12_manor_lockout_and_reserve(
     if tr_2 != 1 || ret_2 != 1 || tr_1 != 0 || ret_1 != 1 || tr_0 != 0 || ret_0 != 0 {
         gaps.push(format!("manor_harvest_edge_mismatch(h2=({tr_2},{ret_2}),h1=({tr_1},{ret_1}),h0=({tr_0},{ret_0}))"));
     }
-    // 6. Live check: Goddard Manor Manager (8402) does not leak lord-only 0xfe:0x20 on public crop_info.
-    talk_to_npc_at(c1, MANOR_MANAGER_GODDARD_ID, MANOR_MANAGER_GODDARD_SPOT, timeout)
-        .map_err(|e| fail_ev("talk to manor manager 8402 failed", e))?;
-    let seq_c = c1.next_seq();
-    c1.bypass("manor crop_info").map_err(fail_msg)?;
-    let crop_html_pkt = c1
-        .wait_packet(seq_c, timeout, |p| p.opcode == Some(0x0f))
-        .map_err(|e| fail_ev("manor_8402 crop_info missing 0x0f", e))?;
-    c1.wait_packet(crop_html_pkt.seq + 1, timeout, |p| p.opcode == Some(0x25))
-        .map_err(|e| fail_ev("manor_8402 crop_info missing trailing 0x25", e))?;
-    if c1.packets_from(seq_c).any(|p| ex_sub_opcode(&p.body) == Some(0x20)) {
-        gaps.push("public_crop_info_leaked_lord_0xfe_20".to_string());
-    }
     if !gaps.is_empty() {
         return Err(fail_ev("manor lockout/bounds/prob/reward2/reserve gap", gaps.join("; ")));
     }
-    Ok("manor 6-min lockout, 0.6x..10x bounds, harvest prob, reward type 2, reserve, floor(90%) harvest=0/1/2, and non-lord crop_info non-leak verified".to_string())
+
+    // Isolated live TCP E2E (zero SQL writes, deterministic epochOffsetMs).
+    let _slot = config.acquire_server_slot();
+    let real_now = now_epoch_ms();
+    let day_base = real_now.div_euclid(DAY_MS) * DAY_MS;
+    // Phase 1: virtual day D 20:00:15 UTC (INSIDE [20:00, 20:06) evening lockout with 5m45s margin).
+    let lck_evening_ms = day_base + 20 * 3_600_000 + 15_000;
+    let ini_p1 = make_siege_ini(lck_evening_ms - real_now, lck_evening_ms + 75_000, 1_500_000, 0.002, 2_000);
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(ini_p1),
+        temp_prefix: "l2-oracle-d7-manor-lck-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let t = timeout.max(Duration::from_secs(8));
+    let lord_acc = "manor_lck_l";
+    let lord_name = "ManorLckLord";
+    let clan_name = "ManorLckClan";
+    let user_acc = "manor_lck_u";
+    let user_name = "ManorLckUser";
+    const CROP_PRICE_RT2: i64 = 300; // 10 crops => 3000 reserve; 3 crops = 900 -> floor(900/500)=1 Hemp (1878)
+
+    let res: Result<String, (String, Option<String>)> = (|| {
+        let (mut lord, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, t)
+            .map_err(fail_msg)?;
+        let (clan_id, _) = capture_gludio_castle_live(&mut lord, &db_path, lord_name, clan_name, t)?;
+        let tr_funded = fund_gludio_treasury_live(&mut lord, &db_path, 6_000, t)?;
+
+        talk_to_npc_at(&mut lord, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let cfg_lck = send_manor_bypass_drained(&mut lord, "manor configure", t).map_err(fail_msg)?;
+        let lck_ss = send_manor_bypass_drained(&mut lord, &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"), t).map_err(fail_msg)?;
+        let lck_sc = send_manor_bypass_drained(&mut lord, &format!("manor set_crop {CROP_DARK_CODA} 10 {CROP_PRICE_RT2} 2"), t).map_err(fail_msg)?;
+        let lck_ap = send_manor_bypass_drained(&mut lord, "manor approve", t).map_err(fail_msg)?;
+        // Static validation must execute BEFORE the lockout gate.
+        let bad_seed = send_manor_bypass_drained(&mut lord, "manor buy_seed 99999 1", t).map_err(fail_msg)?;
+        let lck_bs = send_manor_bypass_drained(&mut lord, &format!("manor buy_seed {SEED_DARK_CODA} 1"), t).map_err(fail_msg)?;
+        let bad_src = send_manor_bypass_drained(&mut lord, &format!("manor sell_crop {CROP_DARK_CODA} 1 999"), t).map_err(fail_msg)?;
+        let lck_sell = send_manor_bypass_drained(&mut lord, &format!("manor sell_crop {CROP_DARK_CODA} 1"), t).map_err(fail_msg)?;
+        expect_manor_public_non_leak(&mut lord, "manor crop_info", 0x20, "Gludio Crops", t).map_err(fail_msg)?;
+        if !cfg_lck.contains("LOCKOUT")
+            || !lck_ss.contains("6-minute maintenance lockout window.")
+            || !lck_sc.contains("6-minute maintenance lockout window.")
+            || !lck_ap.contains("6-minute maintenance lockout window.")
+            || !bad_seed.contains("This castle does not offer that seed.")
+            || !lck_bs.contains("6-minute maintenance lockout window.")
+            || !bad_src.contains("Unknown source castle territory.")
+            || !lck_sell.contains("6-minute maintenance lockout window.")
+            || read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?.is_some()
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?.is_some()
+            || read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.2)
+        {
+            return Err(fail_ev(
+                "evening 20:00..20:06 lockout or pre-lockout static guard failed",
+                format!("cfg={cfg_lck} ss={lck_ss} sc={lck_sc} ap={lck_ap} bad_seed={bad_seed} bs={lck_bs} bad_src={bad_src} sell={lck_sell}"),
+            ));
+        }
+        lord.logout_graceful(Duration::from_secs(2));
+
+        // Phase 2: day D 20:08:00 UTC (OPEN, outside lockout). Wait for empty D 20:06 turnover first.
+        let p2_now = now_epoch_ms();
+        let p2_target_ms = day_base + 20 * 3_600_000 + 8 * 60_000;
+        let ini_p2 = make_siege_ini(p2_target_ms - p2_now, p2_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p2, Duration::from_secs(45)).map_err(fail_msg)?;
+        let mut r0_done = false;
+        let r0_next = day_base + DAY_MS + 20 * 3_600_000 + 6 * 60_000;
+        let r0_deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < r0_deadline {
+            if read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.0 >= r0_next) {
+                r0_done = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !r0_done {
+            return Err(fail_msg("manor initial empty turnover (day D 20:06 UTC) did not advance nextTurnoverMs"));
+        }
+        let (mut lord2, _) = login_or_create_char(harness.game_port(), lord_acc, lord_name, 0, t)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut lord2, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let cfg_open = send_manor_bypass_drained(&mut lord2, "manor configure", t).map_err(fail_msg)?;
+        if !cfg_open.contains("Window (20:00-06:00): OPEN") {
+            lord2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("20:08 configure HTML did not show OPEN", cfg_open));
+        }
+        // Seed 5016 (base 5, bounds 3..=50, limit 8100).
+        let s_lo = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 10 2"), t).map_err(fail_msg)?;
+        let s_hi = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 10 51"), t).map_err(fail_msg)?;
+        let s_none = read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?;
+        let s_min = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 10 3"), t).map_err(fail_msg)?;
+        let s_min_db = read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?;
+        let s_max = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 10 50"), t).map_err(fail_msg)?;
+        let s_max_db = read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)?;
+        let s_qov = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 8101 20"), t).map_err(fail_msg)?;
+        let s_fin = send_manor_bypass_drained(&mut lord2, &format!("manor set_seed {SEED_DARK_CODA} 10 {SEED_DARK_CODA_PRICE}"), t).map_err(fail_msg)?;
+        if !s_lo.contains("out of C4 bounds")
+            || !s_hi.contains("out of C4 bounds")
+            || s_none.is_some()
+            || !s_min.contains("Seed order saved.")
+            || s_min_db != Some((10, 10, 3))
+            || !s_max.contains("Seed order saved.")
+            || s_max_db != Some((10, 10, 50))
+            || !s_qov.contains("Seed configuration rejected")
+            || !s_fin.contains("Seed order saved.")
+            || read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 1).map_err(fail_msg)? != Some((10, 10, SEED_DARK_CODA_PRICE))
+        {
+            lord2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "live seed 0.6x..10x price bounds or quota check failed",
+                format!("lo={s_lo} hi={s_hi} none={s_none:?} min={s_min_db:?} max={s_max_db:?} qov={s_qov}"),
+            ));
+        }
+
+        // Crop 5073 (base 50, bounds 30..=500, limit 9000, reward_type in 1|2).
+        let c_lo = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 29 2"), t).map_err(fail_msg)?;
+        let c_hi = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 501 2"), t).map_err(fail_msg)?;
+        let c_none = read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?;
+        let c_min = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 30 2"), t).map_err(fail_msg)?;
+        let c_min_db = read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?;
+        let c_rt0 = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 300 0"), t).map_err(fail_msg)?;
+        let c_rt3 = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 300 3"), t).map_err(fail_msg)?;
+        let c_qov = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 9001 30 2"), t).map_err(fail_msg)?;
+        // 9000 * 500 = 4_500_000 exceeds Gludio treasury -> live reserve rejection.
+        let c_tov = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 9000 500 2"), t).map_err(fail_msg)?;
+        let c_max = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 500 2"), t).map_err(fail_msg)?;
+        let c_max_db = read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)?;
+        let c_fin = send_manor_bypass_drained(&mut lord2, &format!("manor set_crop {CROP_DARK_CODA} 10 {CROP_PRICE_RT2} 2"), t).map_err(fail_msg)?;
+        let c_appr = send_manor_bypass_drained(&mut lord2, "manor approve", t).map_err(fail_msg)?;
+        if !c_lo.contains("out of C4 bounds")
+            || !c_hi.contains("out of C4 bounds")
+            || c_none.is_some()
+            || !c_min.contains("Crop order saved.")
+            || c_min_db != Some((10, 10, 30, 2))
+            || !c_rt0.contains("Crop configuration rejected")
+            || !c_rt3.contains("Crop configuration rejected")
+            || !c_qov.contains("Crop configuration rejected")
+            || !c_tov.contains("Crop configuration rejected")
+            || !c_max.contains("Crop order saved.")
+            || c_max_db != Some((10, 10, 500, 2))
+            || !c_fin.contains("Crop order saved.")
+            || !c_appr.contains("Next period approved.")
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 1).map_err(fail_msg)? != Some((10, 10, CROP_PRICE_RT2, 2))
+            || !read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| s.2)
+        {
+            lord2.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "live crop bounds, reward type, quota, or reserve rejection failed",
+                format!("lo={c_lo} hi={c_hi} none={c_none:?} min={c_min_db:?} rt0={c_rt0} rt3={c_rt3} qov={c_qov} tov={c_tov} max={c_max_db:?}"),
+            ));
+        }
+        lord2.logout_graceful(Duration::from_secs(2));
+
+        // Phase 3: day D+1 20:06:10 UTC (Rollover #1 promotes period=1 -> period=0 on boot tick 1).
+        let r1_now = now_epoch_ms();
+        let r1_target_ms = day_base + DAY_MS + 20 * 3_600_000 + 6 * 60_000 + 10_000;
+        let ini_p3 = make_siege_ini(r1_target_ms - r1_now, r1_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p3, Duration::from_secs(45)).map_err(fail_msg)?;
+        let r1_deadline = Instant::now() + Duration::from_secs(15);
+        let mut rolled1 = false;
+        while Instant::now() < r1_deadline {
+            if read_manor_prod_ro(&db_path, 1, SEED_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+                && read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.is_some()
+                && read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.is_some_and(|s| !s.2)
+            {
+                rolled1 = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !rolled1 {
+            return Err(fail_msg("manor rollover #1 did not promote period=1 -> period=0"));
+        }
+
+        // Phase 4: day D+2 06:00:30 UTC (morning [06:00, 06:06) lockout AND 06:00+ reserve 10*300 = 3000).
+        let m_now = now_epoch_ms();
+        let m_target_ms = day_base + 2 * DAY_MS + 6 * 3_600_000 + 30_000;
+        let ini_p4 = make_siege_ini(m_target_ms - m_now, m_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p4, Duration::from_secs(45)).map_err(fail_msg)?;
+        let res_deadline = Instant::now() + Duration::from_secs(15);
+        let mut reserved = 0i64;
+        while Instant::now() < res_deadline {
+            if let Some((_, _, _, res_b, _)) = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?
+                && res_b > 0
+            {
+                reserved = res_b;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if reserved != 3_000 {
+            return Err(fail_ev("manor reserve at 06:00:30 did not equal 3000", format!("reserved={reserved}")));
+        }
+        let (mut m_user, _) = login_or_create_char(harness.game_port(), user_acc, user_name, 0, t)
+            .map_err(fail_msg)?;
+        talk_to_npc_at(&mut m_user, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let m_bs = send_manor_bypass_drained(&mut m_user, &format!("manor buy_seed {SEED_DARK_CODA} 1"), t).map_err(fail_msg)?;
+        let m_sc = send_manor_bypass_drained(&mut m_user, &format!("manor sell_crop {CROP_DARK_CODA} 1"), t).map_err(fail_msg)?;
+        expect_manor_public_non_leak(&mut m_user, "manor crop_info", 0x20, "Gludio Crops", t).map_err(fail_msg)?;
+        m_user.logout_graceful(Duration::from_secs(2));
+        if !m_bs.contains("6-minute maintenance lockout window.")
+            || !m_sc.contains("6-minute maintenance lockout window.")
+        {
+            return Err(fail_ev("morning 06:00..06:06 lockout did not block trade", format!("bs={m_bs} sc={m_sc}")));
+        }
+
+        // Phase 5: day D+2 08:00:00 UTC (outside lockout, reserved == 3000).
+        let d_now = now_epoch_ms();
+        let d_target_ms = day_base + 2 * DAY_MS + 8 * 3_600_000;
+        let ini_p5 = make_siege_ini(d_target_ms - d_now, d_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p5, Duration::from_secs(45)).map_err(fail_msg)?;
+        let tr_after_reserve = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let res_after_restart = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map(|s| s.3);
+        if tr_after_reserve != tr_funded - 3_000 || res_after_restart != Some(3_000) {
+            return Err(fail_ev(
+                "manor 06:00 reserve did not debit exactly 3000 from castle treasury",
+                format!("funded={tr_funded} after_reserve={tr_after_reserve} reserved={res_after_restart:?}"),
+            ));
+        }
+        let (mut farm, _) = login_or_create_char(harness.game_port(), user_acc, user_name, 0, t)
+            .map_err(fail_msg)?;
+        admin_set_level(&mut farm, 10, t).map_err(fail_msg)?;
+        admin_give_adena(&mut farm, user_name, 100_000, t).map_err(fail_msg)?;
+        if let Ok(items) = admin_shop_buy(&mut farm, "weapon-none", 1, 1, t)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+        {
+            farm.use_item(wpn.object_id).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(120));
+        }
+        let _ = admin_full_buff(&mut farm, t);
+        talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let adena_before_buys = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
+        let (harvester_oid, seed_oid) = buy_harvester_and_seeds_live(&mut farm, 10, t)?;
+        let adena_after_buys = read_char_adena_ro(&db_path, user_name).map_err(fail_msg)?;
+        let tr_after_buys = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        if tr_after_buys != tr_after_reserve + 500 + 10 * SEED_DARK_CODA_PRICE
+            || adena_after_buys != adena_before_buys - 500 - 10 * SEED_DARK_CODA_PRICE
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "treasury/adena delta after harvester + 10 seeds mismatch",
+                format!("tr={tr_after_reserve}->{tr_after_buys} adena={adena_before_buys}->{adena_after_buys}"),
+            ));
+        }
+        let harvested_pos = sow_and_harvest_dark_coda_live(&mut farm, &db_path, user_name, harvester_oid, seed_oid, t)?;
+        if harvested_pos < 3 {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("harvested too few crops for reward type 2 delivery", format!("qty={harvested_pos}")));
+        }
+        // Live level-gap negative controls on the running server (cannot pass if sow_success_chance
+        // or harvest_success_chance are stubbed to 100): Lv40 vs Lv10 mob has 1% chance for both.
+        let harvested_qty = verify_lv40_prob_failures_live(
+            &mut farm,
+            &db_path,
+            user_name,
+            harvester_oid,
+            seed_oid,
+            harvested_pos,
+            t,
+        )?;
+        talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, t).map_err(fail_msg)?;
+        let hemp0 = read_char_item_qty_ro(&db_path, user_name, REWARD_BRAIDED_HEMP).map_err(fail_msg)?;
+        let stem0 = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        // Negative control: 1 crop @ 300 with secondary reward 1878 @ 500 => floor(300/500)=0 => rejected.
+        let rt2_zero_html = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 1"), t).map_err(fail_msg)?;
+        if !rt2_zero_html.contains("Crop sale failed")
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty
+            || read_char_item_qty_ro(&db_path, user_name, REWARD_BRAIDED_HEMP).map_err(fail_msg)? != hemp0
+            || read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)? != tr_after_buys
+            || read_manor_state_ro(&db_path, 1).map_err(fail_msg)?.map_or(0, |s| s.4) != 0
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev("reward type 2 zero-floor sale was not rejected", rt2_zero_html));
+        }
+        // Positive control: 3 crops @ 300 = 900 => floor(900/500) = 1 Braided Hemp (1878), 0 Stem (1864),
+        // drawn from reservedBudget (no double-debit on treasury).
+        let rt2_html = send_manor_bypass_drained(&mut farm, &format!("manor sell_crop {CROP_DARK_CODA} 3"), t).map_err(fail_msg)?;
+        let hemp1 = read_char_item_qty_ro(&db_path, user_name, REWARD_BRAIDED_HEMP).map_err(fail_msg)?;
+        let stem1 = read_char_item_qty_ro(&db_path, user_name, REWARD_STEM).map_err(fail_msg)?;
+        let st_after_rt2 = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?;
+        let tr_after_rt2 = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        if !rt2_html.contains("1x Braided Hemp")
+            || !rt2_html.contains("(commission 0)")
+            || hemp1 != hemp0 + 1
+            || stem1 != stem0
+            || tr_after_rt2 != tr_after_buys
+            || read_char_item_qty_ro(&db_path, user_name, CROP_DARK_CODA).map_err(fail_msg)? != harvested_qty - 3
+            || st_after_rt2.map(|s| (s.3, s.4)) != Some((3_000, 900))
+            || read_manor_procure_ro(&db_path, 1, CROP_DARK_CODA, 0).map_err(fail_msg)?.map(|p| p.0) != Some(7)
+        {
+            farm.logout_graceful(Duration::from_secs(2));
+            return Err(fail_ev(
+                "reward type 2 delivery or reserve draw mismatch",
+                format!("hemp={hemp0}->{hemp1} stem={stem0}->{stem1} tr={tr_after_buys}->{tr_after_rt2} state={st_after_rt2:?} html={rt2_html}"),
+            ));
+        }
+        farm.logout_graceful(Duration::from_secs(2));
+
+        // Phase 6: day D+2 20:06:10 UTC (Rollover #2 settles refund 3000-900=2100 and floor(3*90/100)=2 mature crops).
+        let r2_now = now_epoch_ms();
+        let r2_target_ms = day_base + 2 * DAY_MS + 20 * 3_600_000 + 6 * 60_000 + 10_000;
+        let ini_p6 = make_siege_ini(r2_target_ms - r2_now, r2_target_ms + 3_600_000, 1_500_000, 1.0, 0);
+        harness.rewrite_ini_and_restart(&ini_p6, Duration::from_secs(45)).map_err(fail_msg)?;
+        let r2_deadline = Instant::now() + Duration::from_secs(15);
+        let mut rolled2 = false;
+        while Instant::now() < r2_deadline {
+            if let Some((_, last_ms, _, res_b, spent_b)) = read_manor_state_ro(&db_path, 1).map_err(fail_msg)?
+                && last_ms >= day_base + 2 * DAY_MS + 20 * 3_600_000 + 6 * 60_000
+                && res_b == 0
+                && spent_b == 0
+            {
+                rolled2 = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !rolled2 {
+            return Err(fail_msg("manor rollover #2 did not settle at D+2 20:06:10"));
+        }
+        let tr_final = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
+        let mature_wh = read_clan_wh_item_qty_ro(&db_path, clan_id, MATURE_DARK_CODA).map_err(fail_msg)?;
+        if tr_final != tr_after_buys + 2_100 || mature_wh != 2 {
+            return Err(fail_ev(
+                "manor rollover #2 refund or floor(90%) mature crop deposit mismatch",
+                format!("tr={tr_final}(exp {}) mature_wh={mature_wh}(exp 2)", tr_after_buys + 2_100),
+            ));
+        }
+        Ok(format!(
+            "live manor lockout (20:00+06:00), 0.6x..10x bounds (3..50/30..500), quota/reserve rejects, sow+harvest({harvested_qty})+Lv40 fail controls (harvest 1% + sow 1%), reward type 2 (3x300->1x1878, 1x300 rejected), and rollover (+2100 refund, wh_5103=2) verified"
+        ))
+    })();
+    match res {
+        Ok(summary) => {
+            let exit = harness.stop_strict("d7.manor_lockout_price_bounds_prob_reward_type2").map_err(fail_msg)?;
+            if !exit.clean {
+                return Err(fail_msg("manor_lockout_price_bounds_prob_reward_type2 server did not exit cleanly"));
+            }
+            Ok(summary)
+        }
+        Err(err) => {
+            harness.shutdown();
+            Err(err)
+        }
+    }
 }
 
 fn check_new_3_13_ssq_0xf5_and_rounding(
@@ -9079,6 +9384,7 @@ const SEED_DARK_CODA_PRICE: i64 = 20;
 const CROP_DARK_CODA_PRICE: i64 = 200;
 const MATURE_DARK_CODA: i32 = 5103;
 const REWARD_STEM: i32 = 1864;
+const REWARD_BRAIDED_HEMP: i32 = 1878;
 const HARVESTER_ID: i32 = 5125;
 
 fn format_iso_utc(epoch_ms: i64) -> String {
@@ -9812,6 +10118,540 @@ fn check_d7_castle_siege_full_loop(config: &OracleConfig) -> Result<String, (Str
     ))
 }
 
+fn fund_gludio_treasury_live(
+    lord: &mut C4WireClient,
+    db_path: &Path,
+    min_treasury: i64,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    talk_to_npc_at(lord, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)
+        .map_err(fail_msg)?;
+    let seq_pl = lord.next_seq();
+    lord.bypass("buy-shop npc").map_err(fail_msg)?;
+    let pl_pkt = lord
+        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
+        .map_err(|e| fail_ev("Simplon 7253 did not open purchase list", e))?;
+    let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+    let (item_id, item_price) = pl
+        .entries
+        .iter()
+        .copied()
+        .max_by_key(|&(_, pr)| pr)
+        .ok_or_else(|| fail_msg("Simplon 7253 shop list empty"))?;
+    let buy_qty = ((300_000 / item_price.max(1)) + 1).clamp(1, 20) as i32;
+    let seq_buy_tax = lord.next_seq();
+    send_purchase_raw(lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
+    let _ = lord.wait_packet(seq_buy_tax, timeout, |p| p.opcode == Some(0x1b));
+    let mut treasury_funded = read_castle_treasury_ro(db_path, 1).map_err(fail_msg)?;
+    let mut rounds = 0;
+    while treasury_funded < min_treasury && rounds < 20 {
+        let seq_b = lord.next_seq();
+        send_purchase_raw(lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
+        let _ = lord.wait_packet(seq_b, timeout, |p| p.opcode == Some(0x1b));
+        treasury_funded = read_castle_treasury_ro(db_path, 1).map_err(fail_msg)?;
+        rounds += 1;
+    }
+    if treasury_funded < min_treasury {
+        return Err(fail_ev(
+            "failed to fund Gludio treasury via taxed Simplon (7253) purchases",
+            format!("treasury={treasury_funded} target={min_treasury} item={item_id} price={item_price} qty={buy_qty}"),
+        ));
+    }
+    Ok(treasury_funded)
+}
+
+fn buy_harvester_and_seeds_live(
+    farm: &mut C4WireClient,
+    seed_qty: i64,
+    timeout: Duration,
+) -> Result<(i32, i32), (String, Option<String>)> {
+    let seq_hv = farm.next_seq();
+    let _ = send_manor_bypass_drained(farm, "manor buy_harvester", timeout).map_err(fail_msg)?;
+    let inv_hv = farm
+        .wait_packet(seq_hv, timeout, |p| p.opcode == Some(0x1b))
+        .ok()
+        .and_then(|p| decode_items_list(&p.body).ok());
+    let harvester_oid = inv_hv
+        .as_ref()
+        .and_then(|l| l.items.iter().find(|i| i.item_id == HARVESTER_ID).map(|i| i.object_id))
+        .ok_or_else(|| fail_msg("Harvester (5125) missing after manor buy_harvester"))?;
+
+    let seq_sd = farm.next_seq();
+    let _ = send_manor_bypass_drained(
+        farm,
+        &format!("manor buy_seed {SEED_DARK_CODA} {seed_qty}"),
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let inv_sd = farm
+        .wait_packet(seq_sd, timeout, |p| p.opcode == Some(0x1b))
+        .ok()
+        .and_then(|p| decode_items_list(&p.body).ok());
+    let seed_oid = inv_sd
+        .as_ref()
+        .and_then(|l| l.items.iter().find(|i| i.item_id == SEED_DARK_CODA).map(|i| i.object_id))
+        .ok_or_else(|| fail_msg("Seed 5016 missing after manor buy_seed"))?;
+    Ok((harvester_oid, seed_oid))
+}
+
+fn sow_and_harvest_dark_coda_live(
+    farm: &mut C4WireClient,
+    db_path: &Path,
+    farm_name: &str,
+    harvester_oid: i32,
+    seed_oid: i32,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    // Sow & harvest a Lv10 mob (Balor Orc Fighter 386 or Goblin Thief 321).
+    let seq_mob_tp = admin_teleport_and_appear(
+        farm,
+        LV10_ORC_SPOT.0,
+        LV10_ORC_SPOT.1,
+        LV10_ORC_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    farm.pump(Duration::from_millis(600));
+    let mut harvested_qty = 0i64;
+    let mut tried_mobs = HashSet::new();
+    let mut mob_diag: Vec<String> = Vec::new();
+    for _attempt in 0..5 {
+        let (ax, ay, az) = farm.actor_loc();
+        let mob = farm
+            .packets_from(seq_mob_tp)
+            .filter_map(|p| {
+                (p.opcode == Some(0x16))
+                    .then(|| decode_npc_info_header(&p.body).ok())
+                    .flatten()
+                    .filter(|ni| {
+                        (ni.template_id == 386 || ni.template_id == 321)
+                            && !tried_mobs.contains(&ni.object_id)
+                    })
+            })
+            .min_by(|a, b| {
+                let da = ((a.x - ax) as f64).hypot((a.y - ay) as f64);
+                let db = ((b.x - ax) as f64).hypot((b.y - ay) as f64);
+                da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+            });
+        let Some(ni) = mob else {
+            farm.pump(Duration::from_millis(500));
+            continue;
+        };
+        tried_mobs.insert(ni.object_id);
+        let dist = ((ni.x - ax) as f64).hypot((ni.y - ay) as f64);
+        let mut mv_ops: Vec<String> = Vec::new();
+        if dist > 90.0 {
+            let seq_mv = farm.next_seq();
+            farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(250));
+            for p in farm.packets_from(seq_mv) {
+                if let Some(op) = p.opcode && (op == 0x01 || op == 0x25) {
+                    mv_ops.push(format!("0x{op:02x}"));
+                }
+            }
+            if mv_ops.iter().any(|s| s == "0x01") {
+                let walk_ms = (((dist - 50.0).max(0.0) / 115.0) * 1000.0).clamp(300.0, 10000.0) as u64;
+                farm.pump(Duration::from_millis(walk_ms));
+            }
+        }
+        let sel_res = select_target(farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3));
+        let seed_before = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
+        let mut sown_ok = false;
+        let mut last_sow_msg = String::new();
+        let mut sow_ops: Vec<String> = Vec::new();
+        for _retry in 0..3 {
+            let seq_sow = farm.next_seq();
+            farm.use_item(seed_oid).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(450));
+            for p in farm.packets_from(seq_sow) {
+                if let Some(op) = p.opcode {
+                    if op == 0x4a || op == 0x25 || op == 0x64 || op == 0x06 {
+                        sow_ops.push(format!("0x{op:02x}"));
+                    }
+                    if op == 0x4a
+                        && let Ok(s) = decode_speak(&p.body)
+                    {
+                        if s.text.contains("successfully sown") {
+                            sown_ok = true;
+                        }
+                        last_sow_msg = s.text;
+                    }
+                }
+            }
+            if sown_ok || last_sow_msg.contains("not sown") || last_sow_msg.contains("already") {
+                break;
+            }
+            let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+            farm.pump(Duration::from_millis(500));
+        }
+        if !sown_ok {
+            let seed_after = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
+            mob_diag.push(format!(
+                "oid={} tpl={} p=({},{},{}) m=({},{},{}) d={:.0} mv={:?} sel={} seed={}->{} ops={:?} msg={:?}",
+                ni.object_id, ni.template_id, ax, ay, az, ni.x, ni.y, ni.z, dist, mv_ops,
+                sel_res.is_ok(), seed_before, seed_after, sow_ops, last_sow_msg
+            ));
+            continue;
+        }
+        let seq_kill = farm.next_seq();
+        let mut last_atk = Instant::now() - Duration::from_secs(2);
+        let k_deadline = Instant::now() + Duration::from_secs(20);
+        let mut killed = false;
+        while Instant::now() < k_deadline {
+            if last_atk.elapsed() >= Duration::from_millis(1000) {
+                farm.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
+                last_atk = Instant::now();
+            }
+            let _ = farm.poll_packet(Duration::from_millis(180));
+            if farm.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ni.object_id
+            }) {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=fail", ni.object_id, ni.template_id, dist));
+            continue;
+        }
+        let mut hv_cast_pkt_opt = None;
+        let mut seq_hv_use = farm.next_seq();
+        for _retry in 0..4 {
+            seq_hv_use = farm.next_seq();
+            farm.use_item(harvester_oid).map_err(fail_msg)?;
+            if let Ok(pkt) = farm.wait_packet(seq_hv_use, Duration::from_millis(700), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 2098)
+            }) {
+                hv_cast_pkt_opt = Some(pkt);
+                break;
+            }
+            farm.pump(Duration::from_millis(400));
+        }
+        let hv_cast_pkt = hv_cast_pkt_opt.ok_or_else(|| {
+            fail_msg("Harvester (5125) did not emit MagicSkillUse(0x48) for skill 2098")
+        })?;
+        let hv_msu = decode_magic_skill_use(&hv_cast_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if hv_msu.hit_time_ms != 500 {
+            return Err(fail_ev(
+                "Harvester (2098) did not use canonical 500ms static cast time",
+                format!("hit_time_ms={}", hv_msu.hit_time_ms),
+            ));
+        }
+        farm.pump(Duration::from_millis(900));
+        let mut hv_msgs = Vec::new();
+        let mut hv_ops = Vec::new();
+        for p in farm.packets_from(seq_hv_use) {
+            if let Some(op) = p.opcode {
+                if op == 0x25 || op == 0x4a || op == 0x64 || op == 0x1b {
+                    hv_ops.push(format!("0x{op:02x}"));
+                }
+                if op == 0x4a
+                    && let Ok(s) = decode_speak(&p.body)
+                {
+                    hv_msgs.push(s.text);
+                }
+            }
+        }
+        harvested_qty = read_char_item_qty_ro(db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
+        if harvested_qty > 0 {
+            break;
+        }
+        mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=ok hv=0 ops={:?} msgs={:?}", ni.object_id, ni.template_id, dist, hv_ops, hv_msgs));
+    }
+    if harvested_qty <= 0 {
+        return Err(fail_ev(
+            "failed to sow and harvest Dark Coda crop (5073) live",
+            format!("tried_mobs={} diag={}", tried_mobs.len(), mob_diag.join("; ")),
+        ));
+    }
+    Ok(harvested_qty)
+}
+
+fn verify_lv40_prob_failures_live(
+    farm: &mut C4WireClient,
+    db_path: &Path,
+    farm_name: &str,
+    harvester_oid: i32,
+    seed_oid: i32,
+    mut crops_baseline: i64,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    // Wait for Harvester (2098) 8s reuse cooldown from the positive Lv10 harvest to expire.
+    farm.pump(Duration::from_millis(8_200));
+
+    // 1. Live Lv40 vs Lv10 harvest failure (harvest_success_chance(40, 10) == 1%).
+    let mut harvest_failed = false;
+    let mut tried_mobs = HashSet::new();
+    let mut diag = Vec::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            admin_set_level(farm, 10, timeout).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(8_200));
+        }
+        let seq_tp = admin_teleport_and_appear(
+            farm,
+            LV10_ORC_SPOT.0,
+            LV10_ORC_SPOT.1,
+            LV10_ORC_SPOT.2,
+            timeout,
+        )
+        .map_err(fail_msg)?;
+        farm.pump(Duration::from_millis(600));
+
+        let mut sown_mob = None;
+        for _pick in 0..4 {
+            let (ax, ay, az) = farm.actor_loc();
+            let Some(ni) = farm
+                .packets_from(seq_tp)
+                .filter_map(|p| {
+                    (p.opcode == Some(0x16))
+                        .then(|| decode_npc_info_header(&p.body).ok())
+                        .flatten()
+                        .filter(|ni| {
+                            (ni.template_id == 386 || ni.template_id == 321)
+                                && !tried_mobs.contains(&ni.object_id)
+                        })
+                })
+                .min_by(|a, b| {
+                    let da = f64::from(a.x - ax).hypot(f64::from(a.y - ay));
+                    let db = f64::from(b.x - ax).hypot(f64::from(b.y - ay));
+                    da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+                })
+            else {
+                farm.pump(Duration::from_millis(400));
+                continue;
+            };
+            tried_mobs.insert(ni.object_id);
+            let dist = f64::from(ni.x - ax).hypot(f64::from(ni.y - ay));
+            if dist > 90.0 {
+                let seq_mv = farm.next_seq();
+                farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+                farm.pump(Duration::from_millis(250));
+                if farm.packets_from(seq_mv).any(|p| p.opcode == Some(0x01)) {
+                    let walk_secs = ((dist - 50.0).max(0.0) / 115.0).clamp(0.3, 10.0);
+                    farm.pump(Duration::from_secs_f64(walk_secs));
+                }
+            }
+            if select_target(farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3)).is_err() {
+                continue;
+            }
+            let mut sown_ok = false;
+            for _retry in 0..3 {
+                let seq_sow = farm.next_seq();
+                farm.use_item(seed_oid).map_err(fail_msg)?;
+                farm.pump(Duration::from_millis(450));
+                let mut stop = false;
+                for p in farm.packets_from(seq_sow) {
+                    if p.opcode == Some(0x4a)
+                        && let Ok(s) = decode_speak(&p.body)
+                    {
+                        if s.text.contains("successfully sown") {
+                            sown_ok = true;
+                            stop = true;
+                        } else if s.text.contains("not sown") || s.text.contains("already") {
+                            stop = true;
+                        }
+                    }
+                }
+                if stop {
+                    break;
+                }
+                let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+                farm.pump(Duration::from_millis(400));
+            }
+            if sown_ok {
+                sown_mob = Some(ni);
+                break;
+            }
+        }
+        let Some(ni) = sown_mob else {
+            diag.push(format!("hv_attempt={attempt}:no_sown_mob"));
+            continue;
+        };
+        let seq_kill = farm.next_seq();
+        let mut last_atk = Instant::now() - Duration::from_secs(2);
+        let k_deadline = Instant::now() + Duration::from_secs(20);
+        let mut killed = false;
+        while Instant::now() < k_deadline {
+            if last_atk.elapsed() >= Duration::from_millis(1000) {
+                farm.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
+                last_atk = Instant::now();
+            }
+            let _ = farm.poll_packet(Duration::from_millis(180));
+            if farm.packets_from(seq_kill).any(|p| {
+                p.opcode == Some(0x06)
+                    && p.body.len() >= 5
+                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ni.object_id
+            }) {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            diag.push(format!("hv_attempt={attempt}:kill_fail(oid={})", ni.object_id));
+            continue;
+        }
+        // Raise player to Lv40 immediately before casting Harvester on the Lv10 corpse.
+        admin_set_level(farm, 40, timeout).map_err(fail_msg)?;
+        let mut hv_cast_pkt_opt = None;
+        let mut seq_hv_use = farm.next_seq();
+        for _retry in 0..4 {
+            seq_hv_use = farm.next_seq();
+            farm.use_item(harvester_oid).map_err(fail_msg)?;
+            if let Ok(pkt) = farm.wait_packet(seq_hv_use, Duration::from_millis(700), |p| {
+                p.opcode == Some(0x48)
+                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 2098)
+            }) {
+                hv_cast_pkt_opt = Some(pkt);
+                break;
+            }
+            farm.pump(Duration::from_millis(400));
+        }
+        let hv_cast_pkt = hv_cast_pkt_opt.ok_or_else(|| {
+            fail_msg("Lv40 Harvester (5125) did not emit MagicSkillUse(0x48) for skill 2098")
+        })?;
+        let hv_msu = decode_magic_skill_use(&hv_cast_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+        if hv_msu.hit_time_ms != 500 {
+            return Err(fail_ev(
+                "Lv40 Harvester (2098) did not use canonical 500ms static cast time",
+                format!("hit_time_ms={}", hv_msu.hit_time_ms),
+            ));
+        }
+        farm.pump(Duration::from_millis(900));
+        let mut saw_fail_msg = false;
+        let mut msgs = Vec::new();
+        for p in farm.packets_from(seq_hv_use) {
+            if p.opcode == Some(0x4a)
+                && let Ok(s) = decode_speak(&p.body)
+            {
+                if s.text.contains("The harvest has failed.") {
+                    saw_fail_msg = true;
+                }
+                msgs.push(s.text);
+            }
+        }
+        let crops_after = read_char_item_qty_ro(db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
+        if saw_fail_msg && crops_after == crops_baseline {
+            harvest_failed = true;
+            break;
+        }
+        if crops_after > crops_baseline {
+            // 1% roll succeeded; update baseline so downstream crop assertions stay exact and retry.
+            diag.push(format!("hv_attempt={attempt}:1pct_hit({crops_baseline}->{crops_after})"));
+            crops_baseline = crops_after;
+            continue;
+        }
+        return Err(fail_ev(
+            "Lv40 harvest attempt neither failed cleanly nor awarded crops",
+            format!("crops={crops_baseline}->{crops_after} msgs={msgs:?}"),
+        ));
+    }
+    if !harvest_failed {
+        return Err(fail_ev(
+            "Lv40 harvest on Lv10 corpse did not fail (harvest_success_chance penalty missing?)",
+            diag.join("; "),
+        ));
+    }
+
+    // 2. Live Lv40 vs Lv10 sow failure (sow_success_chance(5016, 40, 10) == 1%),
+    //    verifying "The seed was not sown." and exact 1-seed consumption.
+    let seq_sow_tp = admin_teleport_and_appear(
+        farm,
+        LV10_ORC_SPOT.0,
+        LV10_ORC_SPOT.1,
+        LV10_ORC_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    farm.pump(Duration::from_millis(600));
+    let mut sow_failed = false;
+    let mut sow_diag = Vec::new();
+    for _attempt in 0..4 {
+        let (ax, ay, az) = farm.actor_loc();
+        let Some(ni) = farm
+            .packets_from(seq_sow_tp)
+            .filter_map(|p| {
+                (p.opcode == Some(0x16))
+                    .then(|| decode_npc_info_header(&p.body).ok())
+                    .flatten()
+                    .filter(|ni| {
+                        (ni.template_id == 386 || ni.template_id == 321)
+                            && !tried_mobs.contains(&ni.object_id)
+                    })
+            })
+            .min_by(|a, b| {
+                let da = f64::from(a.x - ax).hypot(f64::from(a.y - ay));
+                let db = f64::from(b.x - ax).hypot(f64::from(b.y - ay));
+                da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
+            })
+        else {
+            farm.pump(Duration::from_millis(400));
+            continue;
+        };
+        tried_mobs.insert(ni.object_id);
+        let dist = f64::from(ni.x - ax).hypot(f64::from(ni.y - ay));
+        if dist > 90.0 {
+            let seq_mv = farm.next_seq();
+            farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(250));
+            if farm.packets_from(seq_mv).any(|p| p.opcode == Some(0x01)) {
+                let walk_secs = ((dist - 50.0).max(0.0) / 115.0).clamp(0.3, 10.0);
+                farm.pump(Duration::from_secs_f64(walk_secs));
+            }
+        }
+        if select_target(farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3)).is_err() {
+            continue;
+        }
+        for _retry in 0..3 {
+            let seed_before = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).map_err(fail_msg)?;
+            let seq_sow = farm.next_seq();
+            farm.use_item(seed_oid).map_err(fail_msg)?;
+            farm.pump(Duration::from_millis(450));
+            let mut saw_not_sown = false;
+            let mut saw_sown = false;
+            let mut msgs = Vec::new();
+            for p in farm.packets_from(seq_sow) {
+                if p.opcode == Some(0x4a)
+                    && let Ok(s) = decode_speak(&p.body)
+                {
+                    if s.text.contains("The seed was not sown.") {
+                        saw_not_sown = true;
+                    } else if s.text.contains("successfully sown") {
+                        saw_sown = true;
+                    }
+                    msgs.push(s.text);
+                }
+            }
+            let seed_after = read_char_item_qty_ro(db_path, farm_name, SEED_DARK_CODA).map_err(fail_msg)?;
+            if saw_not_sown && seed_after == seed_before - 1 {
+                sow_failed = true;
+                break;
+            }
+            if saw_sown {
+                sow_diag.push(format!("oid={}:1pct_hit(seed={seed_before}->{seed_after})", ni.object_id));
+                break;
+            }
+            sow_diag.push(format!("oid={}:seed={seed_before}->{seed_after} msgs={msgs:?}", ni.object_id));
+            let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
+            farm.pump(Duration::from_millis(400));
+        }
+        if sow_failed {
+            break;
+        }
+    }
+    if !sow_failed {
+        return Err(fail_ev(
+            "Lv40 sow on Lv10 mob did not fail with seed consumption (sow_success_chance penalty missing?)",
+            sow_diag.join("; "),
+        ));
+    }
+
+    Ok(crops_baseline)
+}
+
 fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Option<String>)> {
     if MANOR_WINDOW_START_MS != 72_000_000 {
         return Err(fail_msg("MANOR_WINDOW_START_MS drifted from C4 20:00 UTC"));
@@ -9856,40 +10696,10 @@ fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Op
     let (clan_id, _) = capture_gludio_castle_live(&mut lord, &db_path, lord_name, clan_name, timeout)?;
 
     // Fund Gludio treasury live via taxed purchase at Trader Simplon (7253) in Gludio town.
-    talk_to_npc_at(&mut lord, GLUDIO_MERCHANT_SIMPLON_ID, GLUDIO_MERCHANT_SIMPLON_SPOT, timeout)
-        .map_err(fail_msg)?;
-    let seq_pl = lord.next_seq();
-    lord.bypass("buy-shop npc").map_err(fail_msg)?;
-    let pl_pkt = lord
-        .wait_packet(seq_pl, timeout, |p| p.opcode == Some(0x11))
-        .map_err(|e| fail_ev("Simplon 7253 did not open purchase list", e))?;
-    let pl = decode_purchase_list(&pl_pkt.body).map_err(|e| fail_msg(format!("{e:?}")))?;
-    let (item_id, item_price) = pl
-        .entries
-        .iter()
-        .copied()
-        .max_by_key(|&(_, pr)| pr)
-        .ok_or_else(|| fail_msg("Simplon 7253 shop list empty"))?;
-    let buy_qty = ((300_000 / item_price.max(1)) + 1).clamp(1, 20) as i32;
-    let seq_buy_tax = lord.next_seq();
-    send_purchase_raw(&mut lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
-    let _ = lord.wait_packet(seq_buy_tax, timeout, |p| p.opcode == Some(0x1b));
-    let mut treasury_funded = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
-    let mut rounds = 0;
-    while treasury_funded < 2_500 && rounds < 12 {
-        let seq_b = lord.next_seq();
-        send_purchase_raw(&mut lord, pl.list_id, item_id, buy_qty).map_err(fail_msg)?;
-        let _ = lord.wait_packet(seq_b, timeout, |p| p.opcode == Some(0x1b));
-        treasury_funded = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
-        rounds += 1;
-    }
-    if treasury_funded < 2_500 {
+    if let Err(err) = fund_gludio_treasury_live(&mut lord, &db_path, 2_500, timeout) {
         lord.logout_graceful(Duration::from_secs(2));
         harness.shutdown();
-        return Err(fail_ev(
-            "failed to fund Gludio treasury via taxed Simplon (7253) purchases",
-            format!("treasury={treasury_funded} item={item_id} price={item_price} qty={buy_qty}"),
-        ));
+        return Err(err);
     }
 
     // Negative control: at virtual 12:00 UTC (window CLOSED, outside lockout, in-bounds price),
@@ -10038,28 +10848,14 @@ fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Op
     let _ = admin_full_buff(&mut farm, timeout);
 
     talk_to_npc_at(&mut farm, GLUDIO_MANOR_ID, GLUDIO_MANOR_SPOT, timeout).map_err(fail_msg)?;
-    let seq_hv = farm.next_seq();
-    let _ = send_bypass_html(&mut farm, "manor buy_harvester", timeout).map_err(fail_msg)?;
-    let inv_hv = farm
-        .wait_packet(seq_hv, timeout, |p| p.opcode == Some(0x1b))
-        .ok()
-        .and_then(|p| decode_items_list(&p.body).ok());
-    let harvester_oid = inv_hv
-        .as_ref()
-        .and_then(|l| l.items.iter().find(|i| i.item_id == HARVESTER_ID).map(|i| i.object_id))
-        .ok_or_else(|| fail_msg("Harvester (5125) missing after manor buy_harvester"))?;
-
-    let seq_sd = farm.next_seq();
-    let _ = send_bypass_html(&mut farm, &format!("manor buy_seed {SEED_DARK_CODA} 5"), timeout)
-        .map_err(fail_msg)?;
-    let inv_sd = farm
-        .wait_packet(seq_sd, timeout, |p| p.opcode == Some(0x1b))
-        .ok()
-        .and_then(|p| decode_items_list(&p.body).ok());
-    let seed_oid = inv_sd
-        .as_ref()
-        .and_then(|l| l.items.iter().find(|i| i.item_id == SEED_DARK_CODA).map(|i| i.object_id))
-        .ok_or_else(|| fail_msg("Seed 5016 missing after manor buy_seed"))?;
+    let (harvester_oid, seed_oid) = match buy_harvester_and_seeds_live(&mut farm, 5, timeout) {
+        Ok(ids) => ids,
+        Err(err) => {
+            farm.logout_graceful(Duration::from_secs(2));
+            harness.shutdown();
+            return Err(err);
+        }
+    };
 
     let expected_seed_cost = 5 * SEED_DARK_CODA_PRICE;
     let treasury_after_buys = read_castle_treasury_ro(&db_path, 1).map_err(fail_msg)?;
@@ -10072,179 +10868,21 @@ fn check_d7_manor_full_loop(config: &OracleConfig) -> Result<String, (String, Op
         ));
     }
 
-    // Sow & harvest a Lv10 mob (Balor Orc Fighter 386 or Goblin Thief 321).
-    let seq_mob_tp = admin_teleport_and_appear(
+    let harvested_qty = match sow_and_harvest_dark_coda_live(
         &mut farm,
-        LV10_ORC_SPOT.0,
-        LV10_ORC_SPOT.1,
-        LV10_ORC_SPOT.2,
+        &db_path,
+        farm_name,
+        harvester_oid,
+        seed_oid,
         timeout,
-    )
-    .map_err(fail_msg)?;
-    farm.pump(Duration::from_millis(600));
-    let mut harvested_qty = 0i64;
-    let mut tried_mobs = HashSet::new();
-    let mut mob_diag: Vec<String> = Vec::new();
-    for _attempt in 0..5 {
-        let (ax, ay, az) = farm.actor_loc();
-        let mob = farm
-            .packets_from(seq_mob_tp)
-            .filter_map(|p| {
-                (p.opcode == Some(0x16))
-                    .then(|| decode_npc_info_header(&p.body).ok())
-                    .flatten()
-                    .filter(|ni| {
-                        (ni.template_id == 386 || ni.template_id == 321)
-                            && !tried_mobs.contains(&ni.object_id)
-                    })
-            })
-            .min_by(|a, b| {
-                let da = ((a.x - ax) as f64).hypot((a.y - ay) as f64);
-                let db = ((b.x - ax) as f64).hypot((b.y - ay) as f64);
-                da.total_cmp(&db).then_with(|| a.object_id.cmp(&b.object_id))
-            });
-        let Some(ni) = mob else {
-            farm.pump(Duration::from_millis(500));
-            continue;
-        };
-        tried_mobs.insert(ni.object_id);
-        let dist = ((ni.x - ax) as f64).hypot((ni.y - ay) as f64);
-        let mut mv_ops: Vec<String> = Vec::new();
-        if dist > 90.0 {
-            let seq_mv = farm.next_seq();
-            farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az).map_err(fail_msg)?;
-            farm.pump(Duration::from_millis(250));
-            for p in farm.packets_from(seq_mv) {
-                if let Some(op) = p.opcode && (op == 0x01 || op == 0x25) {
-                    mv_ops.push(format!("0x{op:02x}"));
-                }
-            }
-            if mv_ops.iter().any(|s| s == "0x01") {
-                let walk_ms = (((dist - 50.0).max(0.0) / 115.0) * 1000.0).clamp(300.0, 10000.0) as u64;
-                farm.pump(Duration::from_millis(walk_ms));
-            }
-        }
-        let sel_res = select_target(&mut farm, ni.object_id, ni.x, ni.y, ni.z, Duration::from_secs(3));
-        let seed_before = read_char_item_qty_ro(&db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
-        let mut sown_ok = false;
-        let mut last_sow_msg = String::new();
-        let mut sow_ops: Vec<String> = Vec::new();
-        for _retry in 0..3 {
-            let seq_sow = farm.next_seq();
-            farm.use_item(seed_oid).map_err(fail_msg)?;
-            farm.pump(Duration::from_millis(450));
-            for p in farm.packets_from(seq_sow) {
-                if let Some(op) = p.opcode {
-                    if op == 0x4a || op == 0x25 || op == 0x64 || op == 0x06 {
-                        sow_ops.push(format!("0x{op:02x}"));
-                    }
-                    if op == 0x4a
-                        && let Ok(s) = decode_speak(&p.body)
-                    {
-                        if s.text.contains("successfully sown") {
-                            sown_ok = true;
-                        }
-                        last_sow_msg = s.text;
-                    }
-                }
-            }
-            if sown_ok || last_sow_msg.contains("not sown") || last_sow_msg.contains("already") {
-                break;
-            }
-            let _ = farm.move_to(ni.x, ni.y, LV10_ORC_SPOT.2, ax, ay, az);
-            farm.pump(Duration::from_millis(500));
-        }
-        if !sown_ok {
-            let seed_after = read_char_item_qty_ro(&db_path, farm_name, SEED_DARK_CODA).unwrap_or(-1);
-            mob_diag.push(format!(
-                "oid={} tpl={} p=({},{},{}) m=({},{},{}) d={:.0} mv={:?} sel={} seed={}->{} ops={:?} msg={:?}",
-                ni.object_id, ni.template_id, ax, ay, az, ni.x, ni.y, ni.z, dist, mv_ops,
-                sel_res.is_ok(), seed_before, seed_after, sow_ops, last_sow_msg
-            ));
-            continue;
-        }
-        // Kill the sown mob live.
-        let seq_kill = farm.next_seq();
-        let mut last_atk = Instant::now() - Duration::from_secs(2);
-        let k_deadline = Instant::now() + Duration::from_secs(20);
-        let mut killed = false;
-        while Instant::now() < k_deadline {
-            if last_atk.elapsed() >= Duration::from_millis(1000) {
-                farm.attack(ni.object_id, ni.x, ni.y, ni.z, false).map_err(fail_msg)?;
-                last_atk = Instant::now();
-            }
-            let _ = farm.poll_packet(Duration::from_millis(180));
-            if farm.packets_from(seq_kill).any(|p| {
-                p.opcode == Some(0x06)
-                    && p.body.len() >= 5
-                    && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == ni.object_id
-            }) {
-                killed = true;
-                break;
-            }
-        }
-        if !killed {
-            mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=fail", ni.object_id, ni.template_id, dist));
-            continue;
-        }
-        // Target is already selected from sowing/attacking; re-sending Action would wait out
-        // MyTargetSelected timeout while the corpse decays.
-        // Wait for the killing melee swing recovery (swing_end_ms) to finish before casting Harvester (2098).
-        let mut hv_cast_pkt_opt = None;
-        let mut seq_hv_use = farm.next_seq();
-        for _retry in 0..4 {
-            seq_hv_use = farm.next_seq();
-            farm.use_item(harvester_oid).map_err(fail_msg)?;
-            if let Ok(pkt) = farm.wait_packet(seq_hv_use, Duration::from_millis(700), |p| {
-                p.opcode == Some(0x48)
-                    && decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 2098)
-            }) {
-                hv_cast_pkt_opt = Some(pkt);
-                break;
-            }
-            farm.pump(Duration::from_millis(400));
-        }
-        let hv_cast_pkt = hv_cast_pkt_opt.ok_or_else(|| {
-            fail_msg("Harvester (5125) did not emit MagicSkillUse(0x48) for skill 2098")
-        })?;
-        let hv_msu = decode_magic_skill_use(&hv_cast_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
-        if hv_msu.hit_time_ms != 500 {
+    ) {
+        Ok(qty) => qty,
+        Err(err) => {
             farm.logout_graceful(Duration::from_secs(2));
             harness.shutdown();
-            return Err(fail_ev(
-                "Harvester (2098) did not use canonical 500ms static cast time",
-                format!("hit_time_ms={}", hv_msu.hit_time_ms),
-            ));
+            return Err(err);
         }
-        farm.pump(Duration::from_millis(900));
-        let mut hv_msgs = Vec::new();
-        let mut hv_ops = Vec::new();
-        for p in farm.packets_from(seq_hv_use) {
-            if let Some(op) = p.opcode {
-                if op == 0x25 || op == 0x4a || op == 0x64 || op == 0x1b {
-                    hv_ops.push(format!("0x{op:02x}"));
-                }
-                if op == 0x4a
-                    && let Ok(s) = decode_speak(&p.body)
-                {
-                    hv_msgs.push(s.text);
-                }
-            }
-        }
-        harvested_qty = read_char_item_qty_ro(&db_path, farm_name, CROP_DARK_CODA).map_err(fail_msg)?;
-        if harvested_qty > 0 {
-            break;
-        }
-        mob_diag.push(format!("oid={} tpl={} d={:.0} sow=ok kill=ok hv=0 ops={:?} msgs={:?}", ni.object_id, ni.template_id, dist, hv_ops, hv_msgs));
-    }
-    if harvested_qty <= 0 {
-        farm.logout_graceful(Duration::from_secs(2));
-        harness.shutdown();
-        return Err(fail_ev(
-            "failed to sow and harvest Dark Coda crop (5073) live",
-            format!("tried_mobs={} diag={}", tried_mobs.len(), mob_diag.join("; ")),
-        ));
-    }
+    };
 
     // Sell harvested crop(s) to Gludio Manor Manager (7996).
     let sell_qty = harvested_qty.min(10);
@@ -11772,11 +12410,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_endgame_systems::private_manufacture_store",
         "c4_endgame_systems::fishing_full_catch_loop",
         "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
-        "c4_endgame_systems::clan_penalties_5d_7d_10d",
-        "c4_endgame_systems::alliance_oust_24h_penalty",
-        "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
-        "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
-        "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
         "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
     ];
     if config.matches_check("c4_endgame_systems::seven_signs_full_live_cycle") {
@@ -11805,7 +12438,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     }
 
     if !live_ids.iter().any(|id| config.matches_check(id)) {
-        run_independent_d7_loops(config, &mut ctx);
+        run_independent_d7_loops(config, timeout, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -11838,16 +12471,13 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     record_check(&mut ctx, id, GROUP, Err(fail_msg(err.clone())));
                 }
             }
-            run_independent_d7_loops(config, &mut ctx);
+            run_independent_d7_loops(config, timeout, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
     };
 
     let db_path = harness.db_path().to_path_buf();
-    if config.matches_check("c4_endgame_systems::alliance_oust_24h_penalty") {
-        record_check(&mut ctx, "c4_endgame_systems::alliance_oust_24h_penalty", GROUP, check_new_3_3_alliance_oust_24h(&db_path));
-    }
     let want_crystallize = config.matches_check("c4_endgame_systems::crystallize_live");
     let want_craft = config.matches_check("c4_endgame_systems::dwarven_craft_live");
     let want_manufacture = config.matches_check("c4_endgame_systems::private_manufacture_store");
@@ -11855,11 +12485,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let need_clients = [
         "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
         "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege",
-        "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
-        "c4_endgame_systems::clan_penalties_5d_7d_10d",
         "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain",
-        "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
-        "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
     ]
     .iter()
     .any(|id| config.matches_check(id));
@@ -11867,7 +12493,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if !need_clients && !want_crystallize && !want_craft && !want_manufacture && !want_fishing_full {
         finalize_harness(&mut ctx, harness);
         drop(shared_slot);
-        run_independent_d7_loops(config, &mut ctx);
+        run_independent_d7_loops(config, timeout, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -11919,7 +12545,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     if !need_clients {
         finalize_harness(&mut ctx, harness);
         drop(shared_slot);
-        run_independent_d7_loops(config, &mut ctx);
+        run_independent_d7_loops(config, timeout, &mut ctx);
         let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         return ctx.into_result(&[GROUP], elapsed);
     }
@@ -11930,7 +12556,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             record_check(&mut ctx, "c4_endgame_systems::login_char1", GROUP, Err(fail_msg(err)));
             finalize_harness(&mut ctx, harness);
             drop(shared_slot);
-            run_independent_d7_loops(config, &mut ctx);
+            run_independent_d7_loops(config, timeout, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
@@ -11942,7 +12568,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             c1.logout_graceful(Duration::from_secs(2));
             finalize_harness(&mut ctx, harness);
             drop(shared_slot);
-            run_independent_d7_loops(config, &mut ctx);
+            run_independent_d7_loops(config, timeout, &mut ctx);
             let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             return ctx.into_result(&[GROUP], elapsed);
         }
@@ -11950,9 +12576,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     let want_fishing = config.matches_check("c4_endgame_systems::fishing_wire_packets_ex_13_to_16");
     let want_cwh = config.matches_check("c4_endgame_systems::clan_warehouse_cp_cl_view_privilege");
-    let want_crest = config.matches_check("c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs");
-    let want_penalties = config.matches_check("c4_endgame_systems::clan_penalties_5d_7d_10d");
-    let need_clan = want_cwh || want_crest;
+    let need_clan = want_cwh;
 
     // 1. Kill Young Keltir at Lv1 (earns >= 50k SP for fishing + clan Lv0->1).
     if want_fishing || need_clan {
@@ -11964,41 +12588,20 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
 
     // 2. Create ParityClanA Lv1, invite c2, test clan warehouse CP_CL_VIEW_WAREHOUSE (0x04).
     let mut relogged_c2 = Some(c2);
-    let mut clan_ready = false;
     if need_clan {
         if let Some(c2_in) = relogged_c2.take() {
             let (wh_res, c2_out) = check_new_3_1_clan_wh_privilege(game_port, &mut c1, c2_in, &db_path, timeout);
             relogged_c2 = c2_out;
-            clan_ready = read_clan_ro(&db_path, PARITY_CLAN_NAME)
-                .ok()
-                .flatten()
-                .is_some();
             if want_cwh {
                 record_check(&mut ctx, "c4_endgame_systems::clan_warehouse_cp_cl_view_privilege", GROUP, wh_res);
             }
         }
     }
 
-    // 3. Test crest size limit (including live 1024B upload) BEFORE dissolving ParityClanA.
-    if want_crest {
-        record_check(&mut ctx, "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs", GROUP, check_new_3_10_crest_size_limit(&mut c1, &db_path, clan_ready));
-    }
-
-    // 4. Isolated live clan penalties check (leave=5d clan=0, oust=5d both, dissolve=7d pending, create=10d).
-    if want_penalties {
-        record_check(&mut ctx, "c4_endgame_systems::clan_penalties_5d_7d_10d", GROUP, check_new_3_2_clan_penalties_5d_7d_10d(game_port, &db_path, timeout));
-    }
-
     // 5. Castle tax/siege/chamberlain, Manor, Olympiad, and Seven Signs live NPC probes.
     // castle_sales_tax_sysget_and_aden_tribute and chamberlain_prices_and_siege_hq_hp run as independent live E2E loops below.
     if config.matches_check("c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain") {
         record_check(&mut ctx, "c4_endgame_systems::siege_limits_ally_attacker_14d_cycle_chamberlain", GROUP, check_new_3_11_siege_14d_cycle(&mut c1, &db_path, timeout));
-    }
-    if config.matches_check("c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets") {
-        record_check(&mut ctx, "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets", GROUP, check_new_3_7_manor_5pct_seller_fee(&mut c1, timeout));
-    }
-    if config.matches_check("c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2") {
-        record_check(&mut ctx, "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2", GROUP, check_new_3_12_manor_lockout_and_reserve(&mut c1, timeout));
     }
 
     if let Some(mut c2_live) = relogged_c2 {
@@ -12008,7 +12611,7 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     finalize_harness(&mut ctx, harness);
     // Release shared slot before acquiring slots inside independent checks (prevents --jobs 1 self-deadlock).
     drop(shared_slot);
-    run_independent_d7_loops(config, &mut ctx);
+    run_independent_d7_loops(config, timeout, &mut ctx);
     let elapsed = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     ctx.into_result(&[GROUP], elapsed)
 }
@@ -13391,7 +13994,1314 @@ fn check_d7_alliance_full_lifecycle(
     res
 }
 
-fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
+const D7_HOUR_MS: i64 = 3_600_000;
+
+fn expect_html_reject(
+    c: &mut C4WireClient,
+    cmd: &str,
+    expected_substr: &str,
+    label: &str,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let seq = c.next_seq();
+    c.bypass(cmd).map_err(fail_msg)?;
+    let hp = c
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x0f))
+        .map_err(|e| fail_ev(format!("{label} missing NpcHtmlMessage 0x0f"), e))?;
+    let html = decode_npc_html_message(&hp.body)
+        .map_err(|e| fail_msg(format!("{label} decode 0x0f: {e:?}")))?
+        .html;
+    c.wait_packet(hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+        .map_err(|e| fail_ev(format!("{label} missing ActionFailed 0x25 after 0x0f"), e))?;
+    if !html.to_lowercase().contains(&expected_substr.to_lowercase()) {
+        return Err(fail_ev(
+            format!("{label} HTML did not contain expected rejection '{expected_substr}'"),
+            html,
+        ));
+    }
+    Ok(html)
+}
+
+fn create_lv5_clan_live(
+    c: &mut C4WireClient,
+    db_path: &Path,
+    char_name: &str,
+    clan_name: &str,
+    timeout: Duration,
+) -> Result<i64, (String, Option<String>)> {
+    admin_set_level(c, 10, timeout).map_err(fail_msg)?;
+    admin_give_adena(c, char_name, 10_000_000, timeout).map_err(fail_msg)?;
+    if let Ok(items) = admin_shop_buy(c, "weapon-none", 1, 1, timeout)
+        && let Some(wpn) = items.iter().find(|i| i.item_id == 1)
+    {
+        c.use_item(wpn.object_id).map_err(fail_msg)?;
+        c.pump(Duration::from_millis(120));
+    }
+    kill_keltir_for_sp(c, false, timeout)?;
+    c.pump(Duration::from_millis(200));
+    let sp_after = read_char_ro(db_path, char_name).map_err(fail_msg)?.sp;
+    if sp_after < 5_580_000 {
+        return Err(fail_ev(
+            "SP after Young Keltir kill insufficient for Lv5 clan progression",
+            format!("char={char_name} sp={sp_after} min_sp=5580000"),
+        ));
+    }
+    for proof_id in [1419i32, 3874, 3870] {
+        admin_shop_buy(c, "clan-proofs", proof_id, 1, timeout)
+            .map_err(|e| fail_ev(format!("buy proof {proof_id} for {clan_name}"), e))?;
+    }
+    talk_to_npc_at(c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let _ = send_bypass_html(c, &format!("clan create {clan_name}"), timeout).map_err(fail_msg)?;
+    for step in 1..=5i64 {
+        let html = send_bypass_html(c, "clan level-up", timeout).map_err(fail_msg)?;
+        let row = read_clan_ro(db_path, clan_name).map_err(fail_msg)?;
+        if row.as_ref().map(|r| r.level) != Some(step) {
+            return Err(fail_ev(
+                format!("clan '{clan_name}' level-up to Lv{step} failed"),
+                format!("db={row:?} html={html}"),
+            ));
+        }
+    }
+    read_clan_ro(db_path, clan_name)
+        .map_err(fail_msg)?
+        .map(|r| r.id)
+        .ok_or_else(|| fail_msg(format!("clan '{clan_name}' missing after Lv5 upgrade")))
+}
+
+fn check_d7_alliance_oust_24h_live(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    const TOL_MS: i64 = 20_000;
+    let mut gaps = Vec::new();
+    if ALLIANCE_OUST_DISMISS_PENALTY_HOURS != 24 {
+        gaps.push(format!(
+            "ALLIANCE_OUST_DISMISS_PENALTY_HOURS={ALLIANCE_OUST_DISMISS_PENALTY_HOURS} != 24"
+        ));
+    }
+    let (_, oust_ok_23h) = evaluate_alliance_cooldowns(0, 23);
+    let (_, oust_ok_24h) = evaluate_alliance_cooldowns(0, 24);
+    if oust_ok_23h || !oust_ok_24h {
+        gaps.push(format!(
+            "evaluate_alliance_cooldowns_bad_boundary(23h={oust_ok_23h}, 24h={oust_ok_24h})"
+        ));
+    }
+    if alliance_oust_penalty_expiry(1_000) != 1_000 + 24 * D7_HOUR_MS {
+        gaps.push("alliance_oust_penalty_expiry_not_24h".to_string());
+    }
+    if !gaps.is_empty() {
+        return Err(fail_ev("alliance oust 24h core invariant mismatch", gaps.join("; ")));
+    }
+
+    let _slot = config.acquire_server_slot();
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_d7_ini(0, 8_000_000)),
+        temp_prefix: "l2-oracle-d7-ally-oust-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut c1, _) = login_or_create_char(game_port, "oust_a", "OustLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut c2, _) = login_or_create_char(game_port, "oust_b", "OustLeadB", 0, timeout).map_err(fail_msg)?;
+        let (mut c3, _) = login_or_create_char(game_port, "oust_c", "OustLeadC", 0, timeout).map_err(fail_msg)?;
+        let (mut c4, _) = login_or_create_char(game_port, "oust_d", "OustLeadD", 0, timeout).map_err(fail_msg)?;
+        let (mut c5, _) = login_or_create_char(game_port, "oust_e", "OustLeadE", 0, timeout).map_err(fail_msg)?;
+        let c2_id = c2.actor_id().ok_or_else(|| fail_msg("missing c2 actor_id"))?;
+        let c3_id = c3.actor_id().ok_or_else(|| fail_msg("missing c3 actor_id"))?;
+        let c5_id = c5.actor_id().ok_or_else(|| fail_msg("missing c5 actor_id"))?;
+
+        let clan_a = create_lv5_clan_live(&mut c1, &db_path, "OustLeadA", "OustClanA", timeout)?;
+        let clan_d = create_lv5_clan_live(&mut c4, &db_path, "OustLeadD", "OustClanD", timeout)?;
+        for (cli, cname) in [
+            (&mut c2, "OustClanB"),
+            (&mut c3, "OustClanC"),
+            (&mut c5, "OustClanE"),
+        ] {
+            admin_set_level(cli, 10, timeout).map_err(fail_msg)?;
+            talk_to_npc_at(cli, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+            let _ = send_bypass_html(cli, &format!("clan create {cname}"), timeout).map_err(fail_msg)?;
+        }
+        let clan_c = read_clan_ro(&db_path, "OustClanC")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("OustClanC missing"))?
+            .id;
+        let clan_c_i32 = i32::try_from(clan_c).map_err(|_| fail_msg("clan_c overflow"))?;
+
+        talk_to_npc_at(&mut c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut c4, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut c1, "clan ally-create AllyOne", timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut c4, "clan ally-create AllyTwo", timeout).map_err(fail_msg)?;
+        let ally1 = read_alliance_ro(&db_path, "AllyOne")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("AllyOne missing"))?;
+        let ally2 = read_alliance_ro(&db_path, "AllyTwo")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("AllyTwo missing"))?;
+        if ally1.oust_penalty_expiry != 0 || ally2.oust_penalty_expiry != 0 {
+            return Err(fail_msg("fresh alliance started with non-zero oustPenaltyExpiry"));
+        }
+
+        // Upload a small ally crest so oust clearing allyCrestId is a genuine non-zero -> 0 transition.
+        let seq_crest = c1.next_seq();
+        request_set_ally_crest(&mut c1, &[0x11, 0x22, 0x33, 0x44]).map_err(fail_msg)?;
+        c1.wait_packet(seq_crest, timeout, |p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.ally_id == i32::try_from(ally1.id).unwrap_or(-1) && is_high_range_crest_id(u.ally_crest_id))
+        })
+        .map_err(|e| fail_ev("AllyOne crest upload missing 0x88 update", e))?;
+
+        // Positive control: voluntary withdrawal (0x84) does NOT trigger alliance oust penalty.
+        let seq_ask_b = c2.next_seq();
+        request_join_ally(&mut c1, c2_id).map_err(fail_msg)?;
+        c2.wait_packet(seq_ask_b, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("OustLeadB missing AskJoinAlly 0xa8", e))?;
+        request_answer_join_ally(&mut c2, 1).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(250));
+        if read_clan_ro(&db_path, "OustClanB").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != ally1.id {
+            return Err(fail_msg("OustClanB failed to join AllyOne"));
+        }
+        request_withdrawal_ally(&mut c2).map_err(fail_msg)?;
+        c2.pump(Duration::from_millis(250));
+        if read_alliance_ro(&db_path, "AllyOne").map_err(fail_msg)?.map_or(-1, |a| a.oust_penalty_expiry) != 0 {
+            return Err(fail_msg("voluntary ally withdrawal erroneously set oustPenaltyExpiry"));
+        }
+        c2.logout_graceful(Duration::from_secs(2));
+
+        // Immediately invite C (proves voluntary withdrawal did not lock AllyOne) -> C joins with crest.
+        let seq_ask_c = c3.next_seq();
+        request_join_ally(&mut c1, c3_id).map_err(fail_msg)?;
+        c3.wait_packet(seq_ask_c, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("OustLeadC missing AskJoinAlly 0xa8 after voluntary withdrawal", e))?;
+        request_answer_join_ally(&mut c3, 1).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(250));
+        if read_clan_ro(&db_path, "OustClanC").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != ally1.id
+            || !is_high_range_crest_id(read_clan_ally_crest_id_ro(&db_path, clan_c).map_err(fail_msg)?)
+        {
+            return Err(fail_msg("OustClanC failed to join AllyOne or inherit ally crest"));
+        }
+
+        // Pre-stage a pending invite AllyOne -> OustClanE, then oust OustClanC via 0x85.
+        let seq_ask_e = c5.next_seq();
+        request_join_ally(&mut c1, c5_id).map_err(fail_msg)?;
+        c5.wait_packet(seq_ask_e, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("OustLeadE missing pre-oust AskJoinAlly 0xa8", e))?;
+
+        let oust_before = now_epoch_ms();
+        let seq_oust_c = c3.next_seq();
+        request_oust_ally(&mut c1, "OustClanC").map_err(fail_msg)?;
+        c3.wait_packet(seq_oust_c, timeout, |p| {
+            decode_pledge_show_info_update_pkt(&p.body)
+                .is_some_and(|u| u.clan_id == clan_c_i32 && u.ally_id == 0 && u.ally_crest_id == 0)
+        })
+        .map_err(|e| fail_ev("OustLeadC missing 0x88 ally/crest clear on 0x85 oust", e))?;
+        let oust_after = now_epoch_ms();
+
+        let ally1_ousted = read_alliance_ro(&db_path, "AllyOne")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("AllyOne missing after oust"))?;
+        let clan_a_row = read_clan_ro(&db_path, "OustClanA")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("OustClanA missing after oust"))?;
+        let clan_c_row = read_clan_ro(&db_path, "OustClanC")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("OustClanC missing after oust"))?;
+        if ally1_ousted.oust_penalty_expiry < oust_before + 24 * D7_HOUR_MS - TOL_MS
+            || ally1_ousted.oust_penalty_expiry > oust_after + 24 * D7_HOUR_MS + TOL_MS
+            || clan_a_row.ally_oust_at < oust_before - TOL_MS
+            || clan_a_row.ally_oust_at > oust_after + TOL_MS
+            || clan_c_row.ally_oust_at < oust_before - TOL_MS
+            || clan_c_row.ally_oust_at > oust_after + TOL_MS
+            || clan_c_row.ally_id != 0
+            || read_clan_ally_crest_id_ro(&db_path, clan_c).map_err(fail_msg)? != 0
+        {
+            return Err(fail_ev(
+                "0x85 oust did not persist exact dual-side 24h penalty bounds",
+                format!(
+                    "ally1_exp={} clan_a_oust={} clan_c_oust={} clan_c_ally={} window=[{oust_before},{oust_after}]",
+                    ally1_ousted.oust_penalty_expiry, clan_a_row.ally_oust_at, clan_c_row.ally_oust_at, clan_c_row.ally_id
+                ),
+            ));
+        }
+
+        // Negative control 1: pending accept (0x83) on AllyOne MUST be rejected after oust.
+        let seq_pend = c5.next_seq();
+        request_answer_join_ally(&mut c5, 1).map_err(fail_msg)?;
+        c5.wait_packet(seq_pend, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("pending 0x83 accept after oust missing 0x25", e))?;
+        if read_clan_ro(&db_path, "OustClanE").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0 {
+            return Err(fail_msg("OustClanE erroneously joined AllyOne via pending invite after oust"));
+        }
+
+        // Negative control 2 & 3: dual-side fresh 0x82 invite lockouts before relog/restart.
+        let seq_a_inv = c1.next_seq();
+        let seq_e_watch = c5.next_seq();
+        request_join_ally(&mut c1, c5_id).map_err(fail_msg)?;
+        c1.wait_packet(seq_a_inv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("AllyOne fresh 0x82 invite after oust missing 0x25", e))?;
+        c5.pump(Duration::from_millis(200));
+        if c5.packets_from(seq_e_watch).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("AllyOne fresh 0x82 leaked AskJoinAlly 0xa8 during 24h penalty"));
+        }
+        let seq_d_inv = c4.next_seq();
+        let seq_c_watch = c3.next_seq();
+        request_join_ally(&mut c4, c3_id).map_err(fail_msg)?;
+        c4.wait_packet(seq_d_inv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("AllyTwo 0x82 invite of ousted clan missing 0x25", e))?;
+        c3.pump(Duration::from_millis(200));
+        if c3.packets_from(seq_c_watch).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("AllyTwo 0x82 leaked AskJoinAlly 0xa8 to ousted clan during 24h penalty"));
+        }
+
+        // Phase 2: relog + restart at +23h -> persistence & dual-side lockouts remain enforced.
+        c5.logout_graceful(Duration::from_secs(2));
+        c4.logout_graceful(Duration::from_secs(2));
+        c3.logout_graceful(Duration::from_secs(2));
+        c1.logout_graceful(Duration::from_secs(2));
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini(23 * D7_HOUR_MS, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let port2 = harness.game_port();
+        let (mut c1, _) = login_or_create_char(port2, "oust_a", "OustLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut c3, _) = login_or_create_char(port2, "oust_c", "OustLeadC", 0, timeout).map_err(fail_msg)?;
+        let (mut c4, _) = login_or_create_char(port2, "oust_d", "OustLeadD", 0, timeout).map_err(fail_msg)?;
+        let (mut c5, _) = login_or_create_char(port2, "oust_e", "OustLeadE", 0, timeout).map_err(fail_msg)?;
+        let persisted_ally1 = read_alliance_ro(&db_path, "AllyOne")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("AllyOne missing after +23h restart"))?;
+        if persisted_ally1.oust_penalty_expiry != ally1_ousted.oust_penalty_expiry {
+            return Err(fail_ev(
+                "oustPenaltyExpiry changed across restart",
+                format!("before={} after={}", ally1_ousted.oust_penalty_expiry, persisted_ally1.oust_penalty_expiry),
+            ));
+        }
+        let seq_a_23 = c1.next_seq();
+        let seq_e_23 = c5.next_seq();
+        request_join_ally(&mut c1, c5_id).map_err(fail_msg)?;
+        c1.wait_packet(seq_a_23, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("AllyOne 0x82 at +23h restart missing 0x25", e))?;
+        c5.pump(Duration::from_millis(200));
+        if c5.packets_from(seq_e_23).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("AllyOne lockout failed after relog/+23h restart"));
+        }
+        let seq_d_23 = c4.next_seq();
+        let seq_c_23 = c3.next_seq();
+        request_join_ally(&mut c4, c3_id).map_err(fail_msg)?;
+        c4.wait_packet(seq_d_23, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("AllyTwo 0x82 at +23h restart missing 0x25", e))?;
+        c3.pump(Duration::from_millis(200));
+        if c3.packets_from(seq_c_23).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("ousted clan lockout failed after relog/+23h restart"));
+        }
+
+        // Phase 3: restart at +25h -> BOTH sides recover and accept joins over TCP.
+        c5.logout_graceful(Duration::from_secs(2));
+        c4.logout_graceful(Duration::from_secs(2));
+        c3.logout_graceful(Duration::from_secs(2));
+        c1.logout_graceful(Duration::from_secs(2));
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini(25 * D7_HOUR_MS, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let port3 = harness.game_port();
+        let (mut c1, _) = login_or_create_char(port3, "oust_a", "OustLeadA", 0, timeout).map_err(fail_msg)?;
+        let (mut c3, _) = login_or_create_char(port3, "oust_c", "OustLeadC", 0, timeout).map_err(fail_msg)?;
+        let (mut c4, _) = login_or_create_char(port3, "oust_d", "OustLeadD", 0, timeout).map_err(fail_msg)?;
+        let (mut c5, _) = login_or_create_char(port3, "oust_e", "OustLeadE", 0, timeout).map_err(fail_msg)?;
+
+        let seq_e_25 = c5.next_seq();
+        request_join_ally(&mut c1, c5_id).map_err(fail_msg)?;
+        c5.wait_packet(seq_e_25, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("AllyOne -> OustClanE 0x82 at +25h missing 0xa8", e))?;
+        request_answer_join_ally(&mut c5, 1).map_err(fail_msg)?;
+        c5.pump(Duration::from_millis(250));
+        if read_clan_ro(&db_path, "OustClanE").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != ally1.id {
+            return Err(fail_msg("OustClanE failed to join AllyOne after +25h recovery"));
+        }
+
+        let seq_c_25 = c3.next_seq();
+        request_join_ally(&mut c4, c3_id).map_err(fail_msg)?;
+        c3.wait_packet(seq_c_25, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("AllyTwo -> OustClanC 0x82 at +25h missing 0xa8", e))?;
+        request_answer_join_ally(&mut c3, 1).map_err(fail_msg)?;
+        c3.pump(Duration::from_millis(250));
+        if read_clan_ro(&db_path, "OustClanC").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != ally2.id {
+            return Err(fail_msg("OustClanC failed to join AllyTwo after +25h recovery"));
+        }
+
+        c5.logout_graceful(Duration::from_secs(2));
+        c4.logout_graceful(Duration::from_secs(2));
+        c3.logout_graceful(Duration::from_secs(2));
+        c1.logout_graceful(Duration::from_secs(2));
+        Ok(format!(
+            "live unseeded alliance oust 24h verified (ally1={}/clanA={clan_a}, ally2={}/clanD={clan_d}): 0x84 voluntary leave no-penalty, 0x85 dual 24h+crest clear, pending 0x83 + dual 0x82 blocked, persisted across relog/+23h restart, both sides recovered at +25h",
+            ally1.id, ally2.id
+        ))
+    })();
+    drop(harness);
+    res
+}
+
+fn check_d7_crest_war_multibid_live(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    for valid_len in [512usize, 1024, 3072] {
+        if check_set_clan_crest(true, 8, false, 3, valid_len).is_err() {
+            gaps.push(format!("valid_{valid_len}B_crest_rejected_at_lv3"));
+        }
+    }
+    if check_set_clan_crest(true, 8, false, 5, 3073).is_ok()
+        || check_set_clan_crest(true, 8, false, 5, 4096).is_ok()
+        || check_set_clan_crest(true, 8, false, 1, 512).is_ok()
+        || check_set_clan_crest(true, 8, true, 5, 512).is_ok()
+    {
+        gaps.push("crest_core_negative_control_erroneously_accepted".to_string());
+    }
+    if MAX_CLAN_CREST_BYTES != 3072 {
+        gaps.push(format!("MAX_CLAN_CREST_BYTES={MAX_CLAN_CREST_BYTES} != 3072"));
+    }
+    if !gaps.is_empty() {
+        return Err(fail_ev("crest size core invariant mismatch", gaps.join("; ")));
+    }
+
+    let _slot = config.acquire_server_slot();
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_d7_ini(0, 8_000_000)),
+        temp_prefix: "l2-oracle-d7-crest-war-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let open_deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < open_deadline {
+            if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.state == 1)
+                && read_clan_hall_ro(&db_path, ONYX_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.state == 1)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+
+        // 1. Lv1 clan crest negative control (1024B rejected with 0x25, crestId == 0).
+        let (mut lv1_c, _) = login_or_create_char(game_port, "cw_lv1", "CwLvOne", 0, timeout).map_err(fail_msg)?;
+        let _ = create_and_level_clan_live(&mut lv1_c, &db_path, "CwLvOne", "CrLvOneClan", 1, false, timeout)?;
+        let seq_lv1 = lv1_c.next_seq();
+        lv1_c.request_set_pledge_crest(&vec![0x5au8; 1024]).map_err(fail_msg)?;
+        lv1_c.wait_packet(seq_lv1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("Lv1 1024B crest upload missing 0x25", e))?;
+        if read_clan_ro(&db_path, "CrLvOneClan").map_err(fail_msg)?.map_or(-1, |r| r.crest_id) != 0 {
+            return Err(fail_msg("Lv1 clan persisted non-zero crestId on rejected upload"));
+        }
+        lv1_c.logout_graceful(Duration::from_secs(2));
+
+        // 2. Create Lv5 WarClanA (15 members) and Lv3 WarClanB (15 members).
+        let (mut lead_a, _) = login_or_create_char(game_port, "cw_lead_a", "CwLeadA", 0, timeout).map_err(fail_msg)?;
+        let clan_a = create_lv5_clan_live(&mut lead_a, &db_path, "CwLeadA", "CrWarClanA", timeout)?;
+        let lead_a_oid = i32::try_from(read_char_ro(&db_path, "CwLeadA").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("lead_a_oid overflow"))?;
+
+        let (mut lead_b, _) = login_or_create_char(game_port, "cw_lead_b", "CwLeadB", 0, timeout).map_err(fail_msg)?;
+        let clan_b = create_and_level_clan_live(&mut lead_b, &db_path, "CwLeadB", "CrWarClanB", 3, false, timeout)?;
+        let lead_b_oid = i32::try_from(read_char_ro(&db_path, "CwLeadB").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("lead_b_oid overflow"))?;
+
+        // Live Lv3 clan crest uploads: 512B, 1024B, 3072B accepted + 0x68->0x6c exact roundtrip; 3073B rejected.
+        let mut last_crest_id = 0i32;
+        for valid_len in [512usize, 1024, 3072] {
+            let payload: Vec<u8> = (0..valid_len)
+                .map(|i| u8::try_from((i * 37 + 13) % 256).unwrap_or(0))
+                .collect();
+            let seq_up = lead_b.next_seq();
+            lead_b.request_set_pledge_crest(&payload).map_err(fail_msg)?;
+            let upd = lead_b
+                .wait_packet(seq_up, timeout, |p| {
+                    decode_pledge_show_info_update_pkt(&p.body)
+                        .is_some_and(|u| u.clan_id == i32::try_from(clan_b).unwrap_or(-1) && is_high_range_crest_id(u.crest_id))
+                })
+                .map_err(|e| fail_ev(format!("Lv3 {valid_len}B clan crest upload missing 0x88 update"), e))?;
+            let crest_id = decode_pledge_show_info_update_pkt(&upd.body)
+                .map(|u| u.crest_id)
+                .ok_or_else(|| fail_msg("decode 0x88 failed"))?;
+            let seq_get = lead_b.next_seq();
+            request_pledge_crest(&mut lead_b, crest_id).map_err(fail_msg)?;
+            let pkt = lead_b
+                .wait_packet(seq_get, timeout, |p| p.opcode == Some(0x6c))
+                .map_err(|e| fail_ev(format!("RequestPledgeCrest 0x68 for {valid_len}B missing 0x6c"), e))?;
+            if decode_pledge_crest_pkt(&pkt.body) != Some((crest_id, payload)) {
+                return Err(fail_msg(format!("PledgeCrest 0x6c byte roundtrip mismatch for {valid_len}B")));
+            }
+            last_crest_id = crest_id;
+        }
+        let seq_over = lead_b.next_seq();
+        lead_b.request_set_pledge_crest(&vec![0x77u8; 3073]).map_err(fail_msg)?;
+        lead_b.wait_packet(seq_over, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("Lv3 3073B clan crest upload missing 0x25", e))?;
+        let crest_after_over = i32::try_from(
+            read_clan_ro(&db_path, "CrWarClanB").map_err(fail_msg)?.map_or(-1, |r| r.crest_id),
+        )
+        .map_err(|_| fail_msg("crest_after_over overflow"))?;
+        if crest_after_over != last_crest_id {
+            return Err(fail_ev(
+                "3073B clan crest upload overwrote existing crestId",
+                format!("before={last_crest_id} after={crest_after_over}"),
+            ));
+        }
+
+        // Live Lv5 alliance crest upload: 3072B accepted + 0x88->0xae exact roundtrip; 3073B rejected.
+        talk_to_npc_at(&mut lead_a, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut lead_a, "clan ally-create CrestAlly", timeout).map_err(fail_msg)?;
+        let ally = read_alliance_ro(&db_path, "CrestAlly")
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("CrestAlly missing"))?;
+        let ally_crest_3072: Vec<u8> = (0..3072usize)
+            .map(|i| u8::try_from((i * 53 + 7) % 256).unwrap_or(0))
+            .collect();
+        let seq_ac_up = lead_a.next_seq();
+        request_set_ally_crest(&mut lead_a, &ally_crest_3072).map_err(fail_msg)?;
+        let ac_upd = lead_a
+            .wait_packet(seq_ac_up, timeout, |p| {
+                decode_pledge_show_info_update_pkt(&p.body)
+                    .is_some_and(|u| u.ally_id == i32::try_from(ally.id).unwrap_or(-1) && is_high_range_crest_id(u.ally_crest_id))
+            })
+            .map_err(|e| fail_ev("3072B ally crest upload missing 0x88 update", e))?;
+        let ally_crest_id = decode_pledge_show_info_update_pkt(&ac_upd.body)
+            .map(|u| u.ally_crest_id)
+            .ok_or_else(|| fail_msg("decode ally 0x88 failed"))?;
+        let seq_ac_get = lead_a.next_seq();
+        request_ally_crest(&mut lead_a, ally_crest_id).map_err(fail_msg)?;
+        let ac_pkt = lead_a
+            .wait_packet(seq_ac_get, timeout, |p| p.opcode == Some(0xae))
+            .map_err(|e| fail_ev("RequestAllyCrest 0x88 for 3072B missing 0xae", e))?;
+        if decode_ally_crest_pkt(&ac_pkt.body) != Some((ally_crest_id, ally_crest_3072)) {
+            return Err(fail_msg("AllyCrest 0xae byte roundtrip mismatch for 3072B"));
+        }
+        let seq_ac_over = lead_a.next_seq();
+        request_set_ally_crest(&mut lead_a, &vec![0x33u8; 3073]).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_ac_over, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("3073B ally crest upload missing 0x25", e))?;
+        if read_clan_ally_crest_id_ro(&db_path, clan_a).map_err(fail_msg)? != ally_crest_id {
+            return Err(fail_msg("3073B ally crest upload overwrote existing allyCrestId"));
+        }
+
+        // 3. Recruit 14 members each so CrWarClanA and CrWarClanB reach 15 members -> war-stop combat-flag guard live.
+        for i in 1..=14u32 {
+            let mut m = recruit_one_member_live(
+                game_port, &mut lead_a, &format!("cw_a_{i:02}"), &format!("CwA{i:02}"), GRAND_MASTER_BITZ_SPOT, &db_path, clan_a, timeout,
+            )?;
+            m.logout_graceful(Duration::from_secs(2));
+        }
+        for i in 1..=14u32 {
+            let mut m = recruit_one_member_live(
+                game_port, &mut lead_b, &format!("cw_b_{i:02}"), &format!("CwB{i:02}"), GRAND_MASTER_BITZ_SPOT, &db_path, clan_b, timeout,
+            )?;
+            m.logout_graceful(Duration::from_secs(2));
+        }
+        admin_teleport_and_appear(&mut lead_a, OPEN_FIELD_COMBAT_SPOT.0, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, timeout).map_err(fail_msg)?;
+        admin_teleport_and_appear(&mut lead_b, OPEN_FIELD_COMBAT_SPOT.0 + 40, OPEN_FIELD_COMBAT_SPOT.1, OPEN_FIELD_COMBAT_SPOT.2, timeout).map_err(fail_msg)?;
+        lead_a.pump(Duration::from_millis(250));
+        lead_b.pump(Duration::from_millis(250));
+        let seq_wa = lead_a.next_seq();
+        let seq_wa_b = lead_b.next_seq();
+        lead_a.clan_war_declare("CrWarClanB").map_err(fail_msg)?;
+        lead_a
+            .wait_packet(seq_wa, timeout, |p| {
+                decode_relation_changed(&p.body)
+                    .is_some_and(|(oid, rel, auto, _, _)| oid == lead_b_oid && (rel & 0x18_000) == 0x10_000 && auto == 1)
+            })
+            .map_err(|e| fail_ev("CrWarClanA 1-sided war RelationChanged(0x10000,1) missing", e))?;
+        let (rel_b_1s, auto_b_1s) = wait_relation_for(&mut lead_b, lead_a_oid, seq_wa_b, timeout)
+            .map_err(|e| fail_ev("CrWarClanB 1-sided war RelationChanged missing", e))?;
+        if (rel_b_1s & 0x18_000) != 0 || auto_b_1s != 0 {
+            return Err(fail_ev(
+                "1-sided war RelationChanged wrong for defender target",
+                format!("rel={rel_b_1s:#x} auto={auto_b_1s}"),
+            ));
+        }
+        let seq_wb_a = lead_a.next_seq();
+        let seq_wb = lead_b.next_seq();
+        lead_b.clan_war_declare("CrWarClanA").map_err(fail_msg)?;
+        lead_a
+            .wait_packet(seq_wb_a, timeout, |p| {
+                decode_relation_changed(&p.body)
+                    .is_some_and(|(oid, rel, auto, _, _)| oid == lead_b_oid && (rel & 0x18_000) == 0x18_000 && auto == 1)
+            })
+            .map_err(|e| fail_ev("CrWarClanA mutual war RelationChanged(0x18000,1) missing", e))?;
+        lead_b
+            .wait_packet(seq_wb, timeout, |p| {
+                decode_relation_changed(&p.body)
+                    .is_some_and(|(oid, rel, auto, _, _)| oid == lead_a_oid && (rel & 0x18_000) == 0x18_000 && auto == 1)
+            })
+            .map_err(|e| {
+                let seen: Vec<_> = lead_b
+                    .packets_from(seq_wb)
+                    .filter_map(|p| decode_relation_changed(&p.body))
+                    .collect();
+                fail_ev(
+                    "CrWarClanB mutual war RelationChanged(0x18000,1) missing",
+                    format!("{e}; seen={seen:?}; rows={:?}", read_clan_wars_ro(&db_path)),
+                )
+            })?;
+        let mut expected_both = vec![(clan_a, clan_b), (clan_b, clan_a)];
+        expected_both.sort();
+        admin_set_level(&mut lead_a, 40, timeout).map_err(fail_msg)?;
+        if let Ok(items) = admin_shop_buy(&mut lead_a, "weapon-b", 78, 1, timeout)
+            && let Some(wpn) = items.iter().find(|i| i.item_id == 78)
+        {
+            lead_a.use_item(wpn.object_id).map_err(fail_msg)?;
+            lead_a.pump(Duration::from_millis(120));
+        }
+        let _ = admin_full_buff(&mut lead_a, timeout);
+        admin_set_level(&mut lead_b, 10, timeout).map_err(fail_msg)?;
+        kill_player_live(&mut lead_a, &mut lead_b, lead_b_oid, OPEN_FIELD_COMBAT_SPOT, false, timeout)
+            .map_err(|e| fail_ev("mutual war kill for combat-flag guard failed", e))?;
+        expect_war_refusal(&mut lead_a, false, "CrWarClanB", "in combat", timeout)?;
+        if read_clan_wars_ro(&db_path).map_err(fail_msg)? != expected_both {
+            return Err(fail_msg("war-stop combat-flag guard unexpectedly deleted clan_wars row"));
+        }
+        let stop_deadline = Instant::now() + Duration::from_secs(32);
+        let mut stopped = false;
+        while Instant::now() < stop_deadline {
+            let seq_st = lead_a.next_seq();
+            lead_a.clan_war_withdraw("CrWarClanB").map_err(fail_msg)?;
+            lead_a.pump(Duration::from_millis(350));
+            if read_clan_wars_ro(&db_path).map_err(fail_msg)? == vec![(clan_b, clan_a)] {
+                let rel_ok = latest_relation_for(&lead_a, lead_b_oid, seq_st)
+                    .is_some_and(|(rel, auto)| (rel & 0x18_000) == 0 && auto == 0);
+                if !rel_ok {
+                    return Err(fail_msg("CrWarClanA relation did not clear on withdraw"));
+                }
+                stopped = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1000));
+        }
+        if !stopped {
+            return Err(fail_msg("CrWarClanA war withdraw did not succeed within 32s after combat ended"));
+        }
+        lead_b.clan_war_withdraw("CrWarClanA").map_err(fail_msg)?;
+        lead_b.pump(Duration::from_millis(250));
+        if !read_clan_wars_ro(&db_path).map_err(fail_msg)?.is_empty() {
+            return Err(fail_msg("clan_wars table not empty after mutual withdraw"));
+        }
+        lead_b.logout_graceful(Duration::from_secs(2));
+
+        // 4. Alliance dissolve guards (both target dissolving and alliance leader dissolving).
+        let (mut dis_c, _) = login_or_create_char(game_port, "cw_dis", "CwDisLead", 0, timeout).map_err(fail_msg)?;
+        let _dis_clan = create_lv5_clan_live(&mut dis_c, &db_path, "CwDisLead", "CrDisClan", timeout)?;
+        let dis_oid = dis_c.actor_id().ok_or_else(|| fail_msg("missing dis_oid"))?;
+        let (mut late_c, _) = login_or_create_char(game_port, "cw_late", "CwLateLead", 0, timeout).map_err(fail_msg)?;
+        admin_set_level(&mut late_c, 10, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut late_c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut late_c, "clan create CrLateClan", timeout).map_err(fail_msg)?;
+        let late_oid = late_c.actor_id().ok_or_else(|| fail_msg("missing late_oid"))?;
+
+        talk_to_npc_at(&mut dis_c, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut dis_c, "clan dissolve", timeout).map_err(fail_msg)?;
+        if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(0, |r| r.dissolving_expiry) <= 0 {
+            return Err(fail_msg("CrDisClan did not enter pending dissolution"));
+        }
+        let seq_dc = dis_c.next_seq();
+        dis_c.request_set_pledge_crest(&vec![0x22u8; 512]).map_err(fail_msg)?;
+        dis_c.wait_packet(seq_dc, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("dissolving clan 512B crest upload missing 0x25", e))?;
+        if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(-1, |r| r.crest_id) != 0 {
+            return Err(fail_msg("dissolving clan persisted crestId"));
+        }
+        let _ = expect_html_reject(
+            &mut dis_c,
+            "clan ally-create DisAlly",
+            "while your clan is dissolving",
+            "dissolving clan ally-create",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, "CrDisClan").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0
+            || read_alliance_ro(&db_path, "DisAlly").map_err(fail_msg)?.is_some()
+        {
+            return Err(fail_msg("dissolving clan erroneously created an alliance"));
+        }
+        let seq_di_inv = lead_a.next_seq();
+        let seq_di_watch = dis_c.next_seq();
+        request_join_ally(&mut lead_a, dis_oid).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_di_inv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("0x82 invite of dissolving clan missing 0x25", e))?;
+        dis_c.pump(Duration::from_millis(200));
+        if dis_c.packets_from(seq_di_watch).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("dissolving clan received AskJoinAlly 0xa8"));
+        }
+        dis_c.logout_graceful(Duration::from_secs(2));
+
+        let seq_late_ask = late_c.next_seq();
+        request_join_ally(&mut lead_a, late_oid).map_err(fail_msg)?;
+        late_c.wait_packet(seq_late_ask, timeout, |p| p.opcode == Some(0xa8))
+            .map_err(|e| fail_ev("CwLateLead missing AskJoinAlly 0xa8", e))?;
+        talk_to_npc_at(&mut lead_a, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut lead_a, "clan dissolve", timeout).map_err(fail_msg)?;
+        let seq_late_acc = late_c.next_seq();
+        request_answer_join_ally(&mut late_c, 1).map_err(fail_msg)?;
+        late_c.wait_packet(seq_late_acc, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("0x83 accept into dissolving leader ally missing 0x25", e))?;
+        if read_clan_ro(&db_path, "CrLateClan").map_err(fail_msg)?.map_or(-1, |r| r.ally_id) != 0 {
+            return Err(fail_msg("CrLateClan joined an alliance whose leader clan is dissolving"));
+        }
+        let seq_ac_dis = lead_a.next_seq();
+        request_set_ally_crest(&mut lead_a, &[0x99u8; 512]).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_ac_dis, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("dissolving ally leader 0x87 crest upload missing 0x25", e))?;
+        if read_clan_ally_crest_id_ro(&db_path, clan_a).map_err(fail_msg)? != ally_crest_id {
+            return Err(fail_msg("dissolving ally leader overwrote allyCrestId"));
+        }
+        let seq_inv_dis = lead_a.next_seq();
+        let seq_late_w = late_c.next_seq();
+        request_join_ally(&mut lead_a, late_oid).map_err(fail_msg)?;
+        lead_a.wait_packet(seq_inv_dis, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("dissolving ally leader 0x82 invite missing 0x25", e))?;
+        late_c.pump(Duration::from_millis(200));
+        if late_c.packets_from(seq_late_w).any(|p| p.opcode == Some(0xa8)) {
+            return Err(fail_msg("dissolving ally leader leaked AskJoinAlly 0xa8"));
+        }
+        lead_a.logout_graceful(Duration::from_secs(2));
+
+        // 5. Multi-bid CH auction guard live + settled CH functions (door/hp/mp/exp/support/buff/leave).
+        let (mut ch_c, _) = login_or_create_char(game_port, "cw_ch", "CwChLead", 0, timeout).map_err(fail_msg)?;
+        let ch_clan = create_and_level_clan_live(&mut ch_c, &db_path, "CwChLead", "CrChClan", 2, false, timeout)?;
+        let ch_oid = i32::try_from(read_char_ro(&db_path, "CwChLead").map_err(fail_msg)?.id)
+            .map_err(|_| fail_msg("ch_oid overflow"))?;
+        admin_give_adena(&mut ch_c, "CwChLead", 45_000_000, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut ch_c, GIRAN_AUCTIONEER_ID, GIRAN_AUCTIONEER_SPOT, timeout).map_err(fail_msg)?;
+        let pre_adena = read_char_adena_ro(&db_path, "CwChLead").map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut ch_c, &format!("clan-hall bid {MOONSTONE_HALL_ID} 20000000"), timeout).map_err(fail_msg)?;
+        if read_char_adena_ro(&db_path, "CwChLead").map_err(fail_msg)? != pre_adena - 20_000_000
+            || count_clan_hall_bids_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)? != 1
+        {
+            return Err(fail_msg("CrChClan initial Moonstone bid failed"));
+        }
+        let seq_mb = ch_c.next_seq();
+        ch_c.bypass(&format!("clan-hall bid {ONYX_HALL_ID} 20000000")).map_err(fail_msg)?;
+        let mb_hp = ch_c.wait_packet(seq_mb, timeout, |p| p.opcode == Some(0x0f))
+            .map_err(|e| fail_ev("multi-bid reject missing 0x0f", e))?;
+        let mb_html = decode_npc_html_message(&mb_hp.body).map_err(|e| fail_msg(format!("{e:?}")))?.html;
+        ch_c.wait_packet(mb_hp.seq + 1, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("multi-bid reject missing 0x25", e))?;
+        if !mb_html.contains("already has an active bid")
+            || count_clan_hall_bids_ro(&db_path, ONYX_HALL_ID).map_err(fail_msg)? != 0
+            || read_char_adena_ro(&db_path, "CwChLead").map_err(fail_msg)? != pre_adena - 20_000_000
+        {
+            return Err(fail_ev("multi-bid guard failed", mb_html));
+        }
+        let _ = send_bypass_html(&mut ch_c, &format!("clan-hall bid {MOONSTONE_HALL_ID} 21000000"), timeout).map_err(fail_msg)?;
+        if read_char_adena_ro(&db_path, "CwChLead").map_err(fail_msg)? != pre_adena - 21_000_000 {
+            return Err(fail_msg("raising own Moonstone bid did not debit exact 1,000,000 delta"));
+        }
+        ch_c.logout_graceful(Duration::from_secs(2));
+        late_c.logout_graceful(Duration::from_secs(2));
+
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini((CH_WEEK_SEC + 120) * 1000, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let settle_deadline = Instant::now() + Duration::from_secs(20);
+        let mut settled = false;
+        while Instant::now() < settle_deadline {
+            if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+                .map_err(fail_msg)?
+                .is_some_and(|r| r.owner_clan_id == ch_clan && r.state == 0)
+            {
+                settled = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !settled {
+            return Err(fail_msg("Moonstone Hall auction did not settle to CrChClan"));
+        }
+        let port2 = harness.game_port();
+        let (mut ch_c, _) = login_or_create_char(port2, "cw_ch", "CwChLead", 0, timeout).map_err(fail_msg)?;
+        let (mut late_c, _) = login_or_create_char(port2, "cw_late", "CwLateLead", 0, timeout).map_err(fail_msg)?;
+        let late_oid_p2 = late_c.actor_id().ok_or_else(|| fail_msg("missing late_oid_p2"))?;
+        let seq_di = ch_c.next_seq();
+        admin_teleport_and_appear(&mut ch_c, MOONSTONE_HALL_DOOR_SPOT.0, MOONSTONE_HALL_DOOR_SPOT.1, MOONSTONE_HALL_DOOR_SPOT.2, timeout).map_err(fail_msg)?;
+        let di_pkt = ch_c
+            .wait_packet(seq_di, timeout, |p| {
+                decode_door_info(&p.body).is_ok_and(|d| d.door_id == MOONSTONE_HALL_DOOR_ID)
+            })
+            .map_err(|e| fail_ev("DoorInfo 0x4c missing for Moonstone door", e))?;
+        let door_obj_id = decode_door_info(&di_pkt.body)
+            .map_err(|e| fail_msg(format!("decode DoorInfo: {e:?}")))?
+            .object_id;
+        talk_to_npc_at(&mut ch_c, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut late_c, MOONSTONE_HALL_MGR_ID, MOONSTONE_HALL_MGR_SPOT, timeout).map_err(fail_msg)?;
+        let pre_ch = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("Moonstone Hall row missing before non-owner checks"))?;
+        if pre_ch.door_open
+            || pre_ch.hp_level != 0
+            || pre_ch.mp_level != 0
+            || pre_ch.exp_level != 0
+            || pre_ch.support_level != 0
+        {
+            return Err(fail_ev("Moonstone Hall did not start clean", format!("{pre_ch:?}")));
+        }
+        for (cmd, expected_msg) in [
+            (format!("clan-hall door {MOONSTONE_HALL_ID}"), "only authorized members"),
+            (format!("clan-hall func {MOONSTONE_HALL_ID} hp 80"), "function update rejected: not_authorized"),
+            (format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), "support buff rejected: not_authorized"),
+            (format!("clan-hall leave {MOONSTONE_HALL_ID}"), "only members"),
+        ] {
+            let seq_neg = late_c.next_seq();
+            let _ = expect_html_reject(
+                &mut late_c,
+                &cmd,
+                expected_msg,
+                &format!("non-owner CH guard '{cmd}'"),
+                timeout,
+            )?;
+            late_c.pump(Duration::from_millis(200));
+            let leaked_door = late_c.packets_from(seq_neg).any(|p| p.opcode == Some(0x4d));
+            let leaked_buff = late_c.packets_from(seq_neg).any(|p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|&(id, _, _)| id == 1204))
+            });
+            let leaked_tp = late_c.packets_from(seq_neg).any(|p| {
+                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == late_oid_p2)
+            });
+            let post_ch = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+                .map_err(fail_msg)?
+                .ok_or_else(|| fail_msg("Moonstone Hall row missing after non-owner check"))?;
+            if leaked_door
+                || leaked_buff
+                || leaked_tp
+                || post_ch.door_open != pre_ch.door_open
+                || post_ch.hp_level != pre_ch.hp_level
+                || post_ch.mp_level != pre_ch.mp_level
+                || post_ch.exp_level != pre_ch.exp_level
+                || post_ch.support_level != pre_ch.support_level
+            {
+                return Err(fail_ev(
+                    format!("non-owner CH guard '{cmd}' leaked side effect or mutated DB"),
+                    format!("door={leaked_door} buff={leaked_buff} tp={leaked_tp} post={post_ch:?}"),
+                ));
+            }
+        }
+        let seq_dr = ch_c.next_seq();
+        let _ = send_bypass_html(&mut ch_c, &format!("clan-hall door {MOONSTONE_HALL_ID}"), timeout).map_err(fail_msg)?;
+        let ds_pkt = ch_c
+            .wait_packet(seq_dr, timeout, |p| {
+                decode_door_status_update(&p.body).is_ok_and(|d| d.object_id == door_obj_id)
+            })
+            .map_err(|e| fail_ev("DoorStatusUpdate 0x4d missing on owner toggle", e))?;
+        if !decode_door_status_update(&ds_pkt.body).is_ok_and(|d| d.is_open)
+            || !read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.door_open)
+        {
+            return Err(fail_msg("Moonstone Hall door did not open in 0x4d and DB"));
+        }
+        let _ = expect_html_reject(
+            &mut ch_c,
+            &format!("clan-hall func {MOONSTONE_HALL_ID} hp 300"),
+            "invalid_function",
+            "grade-2 invalid hp=300",
+            timeout,
+        )?;
+        if read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID).map_err(fail_msg)?.is_some_and(|r| r.hp_level != 0) {
+            return Err(fail_msg("grade-2 invalid hp=300 persisted to DB"));
+        }
+        for (kind, lvl) in [("hp", 200i64), ("mp", 30), ("exp", 40), ("support", 5)] {
+            let html = send_bypass_html(&mut ch_c, &format!("clan-hall func {MOONSTONE_HALL_ID} {kind} {lvl}"), timeout).map_err(fail_msg)?;
+            if !html.contains(&format!("Function {kind} set to level {lvl}")) {
+                return Err(fail_ev(format!("CH func {kind}={lvl} failed"), html));
+            }
+        }
+        let fn_row = read_clan_hall_ro(&db_path, MOONSTONE_HALL_ID)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("Moonstone Hall row missing after func updates"))?;
+        if !fn_row.door_open
+            || fn_row.hp_level != 200
+            || fn_row.mp_level != 30
+            || fn_row.exp_level != 40
+            || fn_row.support_level != 5
+        {
+            return Err(fail_ev(
+                "CH func DB persistence mismatch after hp/mp/exp/support updates",
+                format!("{fn_row:?}"),
+            ));
+        }
+        let seq_bneg = ch_c.next_seq();
+        let _ = expect_html_reject(
+            &mut ch_c,
+            &format!("clan-hall buff {MOONSTONE_HALL_ID} 1086"),
+            "invalid_function",
+            "tier-6 buff 1086",
+            timeout,
+        )?;
+        ch_c.pump(Duration::from_millis(200));
+        if ch_c.packets_from(seq_bneg).any(|p| {
+            (p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|e| e.iter().any(|&(id, _, _)| id == 1086)))
+                || decode_magic_skill_use(&p.body).is_ok_and(|m| m.skill_id == 1086)
+        }) {
+            return Err(fail_msg("tier-6 buff 1086 leaked cast or abnormal status effect"));
+        }
+        let seq_buf = ch_c.next_seq();
+        let _ = send_bypass_html(&mut ch_c, &format!("clan-hall buff {MOONSTONE_HALL_ID} 1204"), timeout).map_err(fail_msg)?;
+        ch_c.pump(Duration::from_millis(250));
+        if !ch_c.packets_from(seq_buf).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|e| e.iter().any(|&(id, lvl, sec)| id == 1204 && lvl == 2 && sec > 0))
+        }) {
+            return Err(fail_msg("CH support buff 1204:2 missing 0x7f abnormal update"));
+        }
+        let seq_lv = ch_c.next_seq();
+        ch_c.bypass(&format!("clan-hall leave {MOONSTONE_HALL_ID}")).map_err(fail_msg)?;
+        let tp = ch_c
+            .wait_packet(seq_lv, timeout, |p| {
+                decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == ch_oid)
+            })
+            .map_err(|e| fail_ev("CH leave teleport missing 0x28", e))?;
+        let tp_dec = decode_teleport_to_location(&tp.body).map_err(|e| fail_msg(format!("{e:?}")))?;
+        if (tp_dec.x - MOONSTONE_HALL_SPAWN.0).abs() < 300
+            && (tp_dec.y - MOONSTONE_HALL_SPAWN.1).abs() < 300
+        {
+            return Err(fail_msg("CH leave teleport did not move actor outside Moonstone Hall"));
+        }
+
+        late_c.logout_graceful(Duration::from_secs(2));
+        ch_c.logout_graceful(Duration::from_secs(2));
+        Ok("live unseeded crest/ally/war-stop/multi-bid/CH funcs verified: Lv1 reject, Lv3 512/1024/3072B+0x6c & 3073B reject, ally 3072B+0xae & 3073B reject, mutual war combat-flag withdraw guard+clear, dissolving clan/ally guards (incl. 0x87), CH multi-bid guard+raise, settled door/hp/mp/exp/support/buff/leave".to_string())
+    })();
+    drop(harness);
+    res
+}
+
+fn check_d7_clan_penalties_5d_7d_10d_live(
+    config: &OracleConfig,
+) -> Result<String, (String, Option<String>)> {
+    const PEN_CLAN: &str = "ParityClanPen";
+    const DIS_CLAN: &str = "ParityClanDis";
+    const TOL_MS: i64 = 20_000;
+    let five_days_ms = 5 * DAY_MS;
+    let mut gaps = Vec::new();
+    if CLAN_JOIN_COOLDOWN_MS != five_days_ms {
+        gaps.push(format!("CLAN_JOIN_COOLDOWN_MS={CLAN_JOIN_COOLDOWN_MS} != {five_days_ms}"));
+    }
+    if clan_join_cooldown(0, 25 * D7_HOUR_MS).can_join || !clan_join_cooldown(0, five_days_ms).can_join {
+        gaps.push("clan_join_cooldown_boundary_mismatch".to_string());
+    }
+    if clan_oust_penalty_expiry(1_000) != 1_000 + five_days_ms {
+        gaps.push("clan_oust_penalty_expiry_not_5d".to_string());
+    }
+    if clan_dissolve_expiries(1_000) != (1_000 + 7 * DAY_MS, 1_000 + 10 * DAY_MS) {
+        gaps.push("clan_dissolve_expiries_not_7d_10d".to_string());
+    }
+    if check_clan_cancel_dissolve(false, false, 10, 5) != Err("no_clan")
+        || check_clan_cancel_dissolve(true, false, 10, 5) != Err("not_leader")
+        || check_clan_cancel_dissolve(true, true, 0, 5) != Err("not_dissolving")
+        || check_clan_cancel_dissolve(true, true, 5, 5) != Err("dissolve_expired")
+        || check_clan_cancel_dissolve(true, true, 6, 5) != Ok(())
+    {
+        gaps.push("check_clan_cancel_dissolve_boundary_mismatch".to_string());
+    }
+    if !gaps.is_empty() {
+        return Err(fail_ev("clan penalty core invariant mismatch", gaps.join("; ")));
+    }
+
+    let _slot = config.acquire_server_slot();
+    let opts = HarnessOptions {
+        data_dir: Some(config.data_dir.clone()),
+        ini_content: Some(make_d7_ini(0, 8_000_000)),
+        temp_prefix: "l2-oracle-d7-clan-pen-",
+        ..HarnessOptions::default()
+    };
+    let env = oracle_env();
+    let mut harness = ServerHarness::spawn_custom(
+        &config.repo_root,
+        &config.binary_path,
+        opts,
+        Duration::from_secs(45),
+        &env,
+    )
+    .map_err(fail_msg)?;
+    let db_path = harness.db_path().to_path_buf();
+    let game_port = harness.game_port();
+    let timeout = config.timeout.max(Duration::from_secs(8));
+
+    let has_cd_html = |c: &C4WireClient, seq: u64| -> bool {
+        c.packets_from(seq).any(|p| p.opcode == Some(0x0f) && {
+            let mut r = PacketReader::new(&p.body);
+            let _ = r.read_d();
+            r.read_s()
+                .map(|s| s.to_lowercase().contains("cannot create a clan for another"))
+                .unwrap_or(false)
+        })
+    };
+
+    let res = (|| -> Result<String, (String, Option<String>)> {
+        let (mut p1, _) = login_or_create_char(game_port, "pen_p1", "PenChar1", 0, timeout).map_err(fail_msg)?;
+        let (mut p2, p2_ui) = login_or_create_char(game_port, "pen_p2", "PenChar2", 0, timeout).map_err(fail_msg)?;
+        let (mut p3, p3_ui) = login_or_create_char(game_port, "pen_p3", "PenChar3", 0, timeout).map_err(fail_msg)?;
+        let (mut p4, p4_ui) = login_or_create_char(game_port, "pen_p4", "PenChar4", 0, timeout).map_err(fail_msg)?;
+        let (mut p5, _) = login_or_create_char(game_port, "pen_p5", "PenChar5", 0, timeout).map_err(fail_msg)?;
+        let (mut p6, p6_ui) = login_or_create_char(game_port, "pen_p6", "PenChar6", 0, timeout).map_err(fail_msg)?;
+        for (client, dx) in [(&mut p1, 0), (&mut p2, 25), (&mut p3, 50), (&mut p4, 75), (&mut p5, 100), (&mut p6, 125)] {
+            admin_set_level(client, 10, timeout).map_err(fail_msg)?;
+            admin_teleport_and_appear(
+                client,
+                GRAND_MASTER_BITZ_SPOT.0 + dx,
+                GRAND_MASTER_BITZ_SPOT.1,
+                GRAND_MASTER_BITZ_SPOT.2,
+                timeout,
+            )
+            .map_err(fail_msg)?;
+        }
+
+        talk_to_npc_at(&mut p1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        p1.bypass(&format!("clan create {PEN_CLAN}")).map_err(fail_msg)?;
+        p1.pump(Duration::from_millis(400));
+        let pen_clan = read_clan_ro(&db_path, PEN_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanPen missing"))?;
+
+        // Join p2 -> non-leader cancel-dissolve refused -> voluntary leave (5d member only, clan penalty == 0).
+        let seq_inv2 = p2.next_seq();
+        p1.request_join_pledge(p2_ui.actor_id).map_err(fail_msg)?;
+        p2.wait_packet(seq_inv2, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
+        p2.request_answer_join_pledge(1).map_err(fail_msg)?;
+        p2.pump(Duration::from_millis(300));
+        talk_to_npc_at(&mut p2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = expect_html_reject(
+            &mut p2,
+            "clan cancel-dissolve",
+            "only the clan leader",
+            "non-leader cancel-dissolve on ParityClanPen",
+            timeout,
+        )?;
+
+        let leave_before = now_epoch_ms();
+        p2.request_withdrawal_pledge().map_err(fail_msg)?;
+        p2.pump(Duration::from_millis(400));
+        let leave_after = now_epoch_ms();
+        let p2_row = read_char_ro(&db_path, "PenChar2").map_err(fail_msg)?;
+        let clan_after_leave = read_clan_ro(&db_path, PEN_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanPen vanished on leave"))?;
+        if p2_row.clan_id != 0
+            || p2_row.clan_join_expiry < leave_before + five_days_ms - TOL_MS
+            || p2_row.clan_join_expiry > leave_after + five_days_ms + TOL_MS
+            || clan_after_leave.char_penalty_expiry != 0
+        {
+            return Err(fail_ev(
+                "voluntary leave 5d bounds mismatch",
+                format!("p2={p2_row:?} clan_pen={}", clan_after_leave.char_penalty_expiry),
+            ));
+        }
+        let seq_reinv = p1.next_seq();
+        let seq_p2_w = p2.next_seq();
+        p1.request_join_pledge(p2_ui.actor_id).map_err(fail_msg)?;
+        p1.wait_packet(seq_reinv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("reinvite after leave missing 0x25", e))?;
+        p2.pump(Duration::from_millis(200));
+        if p2.packets_from(seq_p2_w).any(|p| p.opcode == Some(0x32)) {
+            return Err(fail_msg("reinvite after leave leaked 0x32"));
+        }
+        talk_to_npc_at(&mut p2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let seq_lc = p2.next_seq();
+        p2.bypass("clan create LeaveBlock").map_err(fail_msg)?;
+        p2.pump(Duration::from_millis(300));
+        if read_clan_ro(&db_path, "LeaveBlock").map_err(fail_msg)?.is_some() || !has_cd_html(&p2, seq_lc) {
+            return Err(fail_msg("leave cooldown failed to block clan create with cooldown HTML"));
+        }
+
+        // Positive control: p3 joins ParityClanPen -> oust p3 -> BOTH member & clan get 5d penalty.
+        let seq_inv3 = p3.next_seq();
+        p1.request_join_pledge(p3_ui.actor_id).map_err(fail_msg)?;
+        p3.wait_packet(seq_inv3, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
+        p3.request_answer_join_pledge(1).map_err(fail_msg)?;
+        p3.pump(Duration::from_millis(300));
+        let oust_before = now_epoch_ms();
+        p1.request_oust_pledge_member("PenChar3").map_err(fail_msg)?;
+        p1.pump(Duration::from_millis(400));
+        let oust_after = now_epoch_ms();
+        let p3_row = read_char_ro(&db_path, "PenChar3").map_err(fail_msg)?;
+        let clan_after_oust = read_clan_ro(&db_path, PEN_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanPen vanished on oust"))?;
+        if p3_row.clan_id != 0
+            || p3_row.clan_join_expiry < oust_before + five_days_ms - TOL_MS
+            || p3_row.clan_join_expiry > oust_after + five_days_ms + TOL_MS
+            || clan_after_oust.char_penalty_expiry < oust_before + five_days_ms - TOL_MS
+            || clan_after_oust.char_penalty_expiry > oust_after + five_days_ms + TOL_MS
+        {
+            return Err(fail_ev(
+                "oust 5d dual bounds mismatch",
+                format!("p3={p3_row:?} clan_pen={}", clan_after_oust.char_penalty_expiry),
+            ));
+        }
+        let seq_inv4 = p1.next_seq();
+        let seq_p4_w = p4.next_seq();
+        p1.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
+        p1.wait_packet(seq_inv4, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("clan oust penalty invite block missing 0x25", e))?;
+        p4.pump(Duration::from_millis(200));
+        if p4.packets_from(seq_p4_w).any(|p| p.opcode == Some(0x32)) {
+            return Err(fail_msg("clan oust penalty leaked 0x32"));
+        }
+        talk_to_npc_at(&mut p3, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let seq_oc = p3.next_seq();
+        p3.bypass("clan create OustBlock").map_err(fail_msg)?;
+        p3.pump(Duration::from_millis(300));
+        if read_clan_ro(&db_path, "OustBlock").map_err(fail_msg)?.is_some() || !has_cd_html(&p3, seq_oc) {
+            return Err(fail_msg("oust cooldown failed to block clan create with cooldown HTML"));
+        }
+
+        // Fresh clean clan ParityClanDis: recruit p6 -> cancel-dissolve neg -> dissolve 7d/10d -> pending negs (incl. non-leader cancel on active dissolve) -> cancel positive -> re-dissolve.
+        talk_to_npc_at(&mut p5, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        p5.bypass(&format!("clan create {DIS_CLAN}")).map_err(fail_msg)?;
+        p5.pump(Duration::from_millis(400));
+        let dis_clan_id = read_clan_ro(&db_path, DIS_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanDis missing after create"))?
+            .id;
+        let seq_inv6 = p6.next_seq();
+        p5.request_join_pledge(p6_ui.actor_id).map_err(fail_msg)?;
+        p6.wait_packet(seq_inv6, timeout, |p| p.opcode == Some(0x32)).map_err(fail_msg)?;
+        p6.request_answer_join_pledge(1).map_err(fail_msg)?;
+        p6.pump(Duration::from_millis(300));
+        if read_char_ro(&db_path, "PenChar6").map_err(fail_msg)?.clan_id != dis_clan_id {
+            return Err(fail_msg("PenChar6 failed to join ParityClanDis"));
+        }
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan cancel-dissolve",
+            "not pending",
+            "cancel-dissolve while not dissolving",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map_or(-1, |r| r.dissolving_expiry) != 0 {
+            return Err(fail_msg("cancel-dissolve while not dissolving changed dissolving_expiry"));
+        }
+
+        let dis_before = now_epoch_ms();
+        p5.bypass("clan dissolve").map_err(fail_msg)?;
+        p5.pump(Duration::from_millis(400));
+        let dis_after = now_epoch_ms();
+        let dis_row = read_clan_ro(&db_path, DIS_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanDis immediately deleted instead of 7d pending"))?;
+        let p5_dis = read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?;
+        if dis_row.dissolving_expiry < dis_before + 7 * DAY_MS - TOL_MS
+            || dis_row.dissolving_expiry > dis_after + 7 * DAY_MS + TOL_MS
+            || p5_dis.clan_create_expiry < dis_before + 10 * DAY_MS - TOL_MS
+            || p5_dis.clan_create_expiry > dis_after + 10 * DAY_MS + TOL_MS
+        {
+            return Err(fail_ev(
+                "dissolve 7d/10d bounds mismatch",
+                format!("dis={} p5_create={}", dis_row.dissolving_expiry, p5_dis.clan_create_expiry),
+            ));
+        }
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan dissolve",
+            "already pending",
+            "second dissolve while pending",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map(|r| r.dissolving_expiry) != Some(dis_row.dissolving_expiry) {
+            return Err(fail_msg("second dissolve while pending altered dissolving_expiry"));
+        }
+        // Non-leader member p6 CANNOT cancel an ACTIVE pending dissolution.
+        talk_to_npc_at(&mut p6, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = expect_html_reject(
+            &mut p6,
+            "clan cancel-dissolve",
+            "only the clan leader",
+            "non-leader cancel-dissolve on active dissolving ParityClanDis",
+            timeout,
+        )?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map(|r| r.dissolving_expiry) != Some(dis_row.dissolving_expiry)
+            || read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?.clan_create_expiry != p5_dis.clan_create_expiry
+        {
+            return Err(fail_msg("non-leader cancel-dissolve altered active dissolving_expiry or leader create expiry"));
+        }
+        let seq_di_inv = p5.next_seq();
+        let seq_p4_dis = p4.next_seq();
+        p5.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
+        p5.wait_packet(seq_di_inv, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| fail_ev("invite while dissolving missing 0x25", e))?;
+        p4.pump(Duration::from_millis(200));
+        if p4.packets_from(seq_p4_dis).any(|p| p.opcode == Some(0x32)) {
+            return Err(fail_msg("invite while dissolving leaked 0x32"));
+        }
+
+        // Cancel dissolve positive control: clears BOTH dissolvingExpiryTime and clanCreateExpiryTime; invites work again.
+        let cancel_html = send_bypass_html(&mut p5, "clan cancel-dissolve", timeout).map_err(fail_msg)?;
+        if !cancel_html.to_lowercase().contains("has been cancelled") {
+            return Err(fail_ev("cancel-dissolve positive control unexpected HTML", cancel_html));
+        }
+        let cancelled_row = read_clan_ro(&db_path, DIS_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("ParityClanDis missing after cancel-dissolve"))?;
+        let p5_cancelled = read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?;
+        if cancelled_row.dissolving_expiry != 0 || p5_cancelled.clan_create_expiry != 0 {
+            return Err(fail_ev(
+                "cancel-dissolve did not clear 7d/10d expiries",
+                format!("dis={} p5_create={}", cancelled_row.dissolving_expiry, p5_cancelled.clan_create_expiry),
+            ));
+        }
+        let seq_post_cancel = p4.next_seq();
+        p5.request_join_pledge(p4_ui.actor_id).map_err(fail_msg)?;
+        p4.wait_packet(seq_post_cancel, timeout, |p| p.opcode == Some(0x32))
+            .map_err(|e| fail_ev("invite after cancel-dissolve failed to emit 0x32", e))?;
+        p4.request_answer_join_pledge(0).map_err(fail_msg)?;
+        p4.pump(Duration::from_millis(200));
+
+        // Re-schedule dissolution so +6d / +8d / +11d restarts verify pending, finalization, 10d block, and recovery.
+        p5.bypass("clan dissolve").map_err(fail_msg)?;
+        p5.pump(Duration::from_millis(400));
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.map_or(0, |r| r.dissolving_expiry) <= 0 {
+            return Err(fail_msg("ParityClanDis failed to re-enter pending dissolution"));
+        }
+
+        for cli in [&mut p6, &mut p5, &mut p4, &mut p3, &mut p2, &mut p1] {
+            cli.logout_graceful(Duration::from_secs(2));
+        }
+
+        // Phase 2 (+6d): 5d leave & oust penalties expired; 7d dissolve STILL pending.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini(6 * DAY_MS, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.is_none_or(|r| r.dissolving_expiry <= 0) {
+            return Err(fail_msg("ParityClanDis finalized prematurely at +6d (< 7d)"));
+        }
+        let port6 = harness.game_port();
+        let (mut p1, _) = login_or_create_char(port6, "pen_p1", "PenChar1", 0, timeout).map_err(fail_msg)?;
+        let (mut p2, _) = login_or_create_char(port6, "pen_p2", "PenChar2", 0, timeout).map_err(fail_msg)?;
+        let (mut p3, _) = login_or_create_char(port6, "pen_p3", "PenChar3", 0, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut p2, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut p2, "clan create LeaveRecovered", timeout).map_err(fail_msg)?;
+        if read_clan_ro(&db_path, "LeaveRecovered").map_err(fail_msg)?.is_none() {
+            return Err(fail_msg("p2 could not create clan at +6d after 5d leave expiry"));
+        }
+        let seq_rec3 = p3.next_seq();
+        p1.request_join_pledge(p3_ui.actor_id).map_err(fail_msg)?;
+        p3.wait_packet(seq_rec3, timeout, |p| p.opcode == Some(0x32))
+            .map_err(|e| fail_ev("p1 could not reinvite p3 at +6d after 5d oust expiry", e))?;
+        p3.request_answer_join_pledge(1).map_err(fail_msg)?;
+        p3.pump(Duration::from_millis(300));
+        if read_char_ro(&db_path, "PenChar3").map_err(fail_msg)?.clan_id != pen_clan.id {
+            return Err(fail_msg("p3 did not rejoin ParityClanPen at +6d"));
+        }
+        p3.logout_graceful(Duration::from_secs(2));
+        p2.logout_graceful(Duration::from_secs(2));
+        p1.logout_graceful(Duration::from_secs(2));
+
+        // Phase 3 (+8d): tick_clans finalizes 7d dissolve; leader 10d create cooldown STILL blocks create.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini(8 * DAY_MS, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let fin_deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < fin_deadline {
+            if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if read_clan_ro(&db_path, DIS_CLAN).map_err(fail_msg)?.is_some() {
+            return Err(fail_msg("ParityClanDis was not finalized by tick_clans at +8d"));
+        }
+        let port8 = harness.game_port();
+        let (mut p5, _) = login_or_create_char(port8, "pen_p5", "PenChar5", 0, timeout).map_err(fail_msg)?;
+        let p5_after_fin = read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?;
+        if p5_after_fin.clan_id != 0 || p5_after_fin.clan_create_expiry <= 0 {
+            return Err(fail_ev("post-dissolve leader state mismatch at +8d", format!("{p5_after_fin:?}")));
+        }
+        talk_to_npc_at(&mut p5, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let seq_too_soon = p5.next_seq();
+        p5.bypass("clan create TooSoonClan").map_err(fail_msg)?;
+        p5.pump(Duration::from_millis(300));
+        if read_clan_ro(&db_path, "TooSoonClan").map_err(fail_msg)?.is_some() || !has_cd_html(&p5, seq_too_soon) {
+            return Err(fail_msg("10d leader create cooldown failed to block create at +8d"));
+        }
+        if read_char_ro(&db_path, "PenChar6").map_err(fail_msg)?.clan_id != 0 {
+            return Err(fail_msg("PenChar6 was not released from finalized ParityClanDis at +8d"));
+        }
+        let _ = expect_html_reject(
+            &mut p5,
+            "clan cancel-dissolve",
+            "no clan",
+            "cancel-dissolve after finalization",
+            timeout,
+        )?;
+        let p5_after_cancel_neg = read_char_ro(&db_path, "PenChar5").map_err(fail_msg)?;
+        if p5_after_cancel_neg.clan_id != 0 || p5_after_cancel_neg.clan_create_expiry != p5_after_fin.clan_create_expiry {
+            return Err(fail_ev(
+                "cancel-dissolve after finalization altered leader state",
+                format!("before={p5_after_fin:?} after={p5_after_cancel_neg:?}"),
+            ));
+        }
+        p5.logout_graceful(Duration::from_secs(2));
+
+        // Phase 4 (+11d): 10d leader create cooldown expired & dissolved clan name reusable.
+        harness
+            .rewrite_ini_and_restart(&make_d7_ini(11 * DAY_MS, 8_000_000), Duration::from_secs(45))
+            .map_err(fail_msg)?;
+        let port11 = harness.game_port();
+        let (mut p5, _) = login_or_create_char(port11, "pen_p5", "PenChar5", 0, timeout).map_err(fail_msg)?;
+        talk_to_npc_at(&mut p5, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+        let _ = send_bypass_html(&mut p5, &format!("clan create {DIS_CLAN}"), timeout).map_err(fail_msg)?;
+        let recreated = read_clan_ro(&db_path, DIS_CLAN)
+            .map_err(fail_msg)?
+            .ok_or_else(|| fail_msg("p5 could not recreate dissolved clan name at +11d"))?;
+        if recreated.leader_id != p5_after_fin.id {
+            return Err(fail_msg("recreated ParityClanDis leader_id mismatch"));
+        }
+        p5.logout_graceful(Duration::from_secs(2));
+        Ok("live unseeded clan penalties verified across epochOffsetMs restarts: leave=5d, oust=5d dual, +6d recovery, dissolve=7d pending + cancel-dissolve + re-dissolve, +8d tick finalize + 10d create block, +11d recreate with name reuse".to_string())
+    })();
+    drop(harness);
+    res
+}
+
+fn run_independent_d7_loops(config: &OracleConfig, timeout: Duration, ctx: &mut OracleCtx) {
+    if config.matches_check("c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::manor_5pct_seller_fee_and_setting_packets",
+            GROUP,
+            check_new_3_7_manor_5pct_seller_fee(config, timeout),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::manor_lockout_price_bounds_prob_reward_type2",
+            GROUP,
+            check_new_3_12_manor_lockout_and_reserve(config, timeout),
+        );
+    }
     if config.matches_check("c4_endgame_systems::castle_siege_full_loop") {
         record_check(
             ctx,
@@ -13462,6 +15372,30 @@ fn run_independent_d7_loops(config: &OracleConfig, ctx: &mut OracleCtx) {
             "c4_endgame_systems::alliance_full_lifecycle",
             GROUP,
             check_d7_alliance_full_lifecycle(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::alliance_oust_24h_penalty") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::alliance_oust_24h_penalty",
+            GROUP,
+            check_d7_alliance_oust_24h_live(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::crest_size_alliance_war_stop_multibid_ch_funcs",
+            GROUP,
+            check_d7_crest_war_multibid_live(config),
+        );
+    }
+    if config.matches_check("c4_endgame_systems::clan_penalties_5d_7d_10d") {
+        record_check(
+            ctx,
+            "c4_endgame_systems::clan_penalties_5d_7d_10d",
+            GROUP,
+            check_d7_clan_penalties_5d_7d_10d_live(config),
         );
     }
 }

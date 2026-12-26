@@ -23,7 +23,7 @@ use l2_clan_core::clan_rules_ext::{
     c4_war_declaration_with_privilege, clan_war_expired, WarClanRef, C4_WAR_TIMEOUT_MS,
 };
 use l2_clan_core::lifecycle::{
-    alliance_oust_penalty_expiry, check_clan_creation, check_clan_exit, check_clan_invite,
+    alliance_oust_penalty_expiry, check_clan_cancel_dissolve, check_clan_creation, check_clan_exit, check_clan_invite,
     check_clan_invite_acceptance, check_clan_level_up, check_set_clan_crest,
     check_set_clan_privileges, check_set_clan_title, clan_join_cooldown,
     clan_level_requirement, clan_oust_penalty_expiry, evaluate_alliance_cooldowns,
@@ -290,6 +290,7 @@ pub(super) fn handle_bypass_clan(
             create_clan(runtime, state, conn_id, name, outbound);
         }
         "dissolve" => dissolve_clan(runtime, state, conn_id, outbound),
+        "cancel-dissolve" => cancel_dissolve_clan(runtime, state, conn_id, outbound),
         "level-up" => level_up_clan(runtime, state, conn_id, outbound),
         "menu" => clan_html(
             state,
@@ -297,6 +298,7 @@ pub(super) fn handle_bypass_clan(
             "<a action=\"bypass -h clan create-form\">Create Clan</a><br>\
              <a action=\"bypass -h clan level-info\">Increase Clan Level</a><br>\
              <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a><br>\
+             <a action=\"bypass -h clan cancel-dissolve\">Cancel Dissolution</a><br>\
              <a action=\"bypass -h clan ally-menu\">Alliance</a>",
             outbound,
         ),
@@ -852,7 +854,107 @@ fn dissolve_clan(
     );
 }
 
-/// Finalizes any clans whose 7-day pending dissolution timer has elapsed.
+fn cancel_dissolve_clan(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, char_name, _level, clan_id, _privs)) = actor_info(state, conn_id) else {
+        return;
+    };
+    if clan_id == 0 {
+        clan_html(state, conn_id, "No clan.", outbound);
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    let now_ms = state.epoch_now_ms();
+    let updated_clan = {
+        let Ok(mut store) = runtime.store.lock() else {
+            return;
+        };
+        let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "No clan.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        if let Err(code) = check_clan_cancel_dissolve(
+            true,
+            clan.leader_id == char_id,
+            clan.dissolving_expiry_time,
+            now_ms,
+        ) {
+            drop(store);
+            let msg = match code {
+                "not_dissolving" => "Clan dissolution is not pending.",
+                "dissolve_expired" => {
+                    "Clan dissolution has already expired and cannot be cancelled."
+                }
+                _ => "Only the clan leader may cancel clan dissolution.",
+            };
+            clan_html(state, conn_id, msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        match store.cancel_clan_dissolve(clan_id, char_id, now_ms) {
+            Ok(Ok(())) => store.clan_by_id(clan_id),
+            Ok(Err("not_dissolving")) => {
+                drop(store);
+                clan_html(state, conn_id, "Clan dissolution is not pending.", outbound);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+            Ok(Err("dissolve_expired")) => {
+                drop(store);
+                clan_html(
+                    state,
+                    conn_id,
+                    "Clan dissolution has already expired and cannot be cancelled.",
+                    outbound,
+                );
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+            _ => {
+                drop(store);
+                clan_html(state, conn_id, "Failed to cancel clan dissolution.", outbound);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+                return;
+            }
+        }
+    };
+    let Some(clan) = updated_clan else {
+        return;
+    };
+    let info_pkt = {
+        let Ok(store) = runtime.store.lock() else {
+            return;
+        };
+        build_pledge_info_packet(&store, state, &clan, u64::try_from(now_ms).unwrap_or(0))
+    };
+    for cid in online_clan_conns(state, clan_id) {
+        queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+    }
+    speak_to(
+        state,
+        conn_id,
+        char_id,
+        &char_name,
+        &format!("Clan {} dissolution has been cancelled.", clan.name),
+        outbound,
+    );
+    clan_html(
+        state,
+        conn_id,
+        &format!(
+            "Clan <font color=\"LEVEL\">{}</font> dissolution has been cancelled.",
+            clan.name
+        ),
+        outbound,
+    );
+}
+
 /// Expires active clan war declarations whose `startedAt` has reached the canonical
 /// 24-hour C4 timeout (`C4_WAR_TIMEOUT_MS`). Zero SQLite overhead when no player wars exist.
 pub(super) fn tick_clan_wars(
@@ -884,6 +986,7 @@ pub(super) fn tick_clan_wars(
     }
 }
 
+/// Finalizes any clans whose 7-day pending dissolution timer has elapsed.
 pub(super) fn tick_clans(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -1594,6 +1697,8 @@ fn set_alliance_crest_bytes(
         };
         if clan.leader_id != char_id || ally.leader_clan_id != clan.id {
             Err("Only the alliance leader may manage the alliance crest.")
+        } else if clan.dissolving_expiry_time > 0 {
+            Err("You cannot manage the alliance crest while your clan is dissolving.")
         } else if crest_bytes.is_some_and(|b| b.len() > MAX_CLAN_CREST_BYTES) {
             Err("Alliance crest exceeds the 3072-byte limit.")
         } else {
@@ -4603,6 +4708,74 @@ pub(super) mod tests {
         assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_e).unwrap().ally_id, 0);
         assert_eq!(sibling_actor.clan_ally_id, 0);
         assert_eq!(sibling_actor.clan_ally_crest_id, 0);
+    }
+
+    #[test]
+    fn cancel_dissolve_and_dissolving_ally_crest_guards() {
+        let (_temp, runtime) = setup_clan_runtime("cancel_dissolve_guards");
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.epoch_origin_ms = 1_700_000_000_000;
+        let now_epoch = state.epoch_now_ms();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "CancelLead", 40);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "CancelMem", 20);
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let c = st.create_clan("CancelClan", leader).unwrap();
+            st.set_clan_level(c.id, 5).unwrap();
+            assert!(st.add_clan_member(member, c.id, 0).unwrap());
+            c.id
+        };
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = clan_id;
+            a.clan_privileges = l2_clan_core::lifecycle::CLAN_PRIV_ALL;
+        }
+        if let Some(a) = state.sessions.get_mut(&2).and_then(|s| s.actor.as_mut()) {
+            a.clan_id = clan_id;
+        }
+        let mut out = Vec::new();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-create", "CancelAlly"], &mut out);
+        assert!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_id > 0);
+
+        // Not dissolving -> rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "cancel-dissolve"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+
+        // Start dissolution -> non-leader cancel rejected; ally crest upload rejected.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "dissolve"], &mut out);
+        let exp = runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time;
+        assert!(exp > now_epoch);
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 2, &["clan", "cancel-dissolve"], &mut out);
+        assert!(pkts_for(&out, 2).iter().any(|p| p.first() == Some(&0x25)));
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-crest", "banner"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_crest_id, 0);
+
+        // Expired-but-unfinalized window -> cancel rejected.
+        state.sim.epoch_origin_ms = exp;
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "cancel-dissolve"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p.first() == Some(&0x25)));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time, exp);
+
+        // Before expiry -> leader cancel succeeds, clearing both dissolvingExpiryTime and clanCreateExpiryTime.
+        state.sim.epoch_origin_ms = now_epoch;
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "cancel-dissolve"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().dissolving_expiry_time, 0);
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(leader).unwrap().clan_create_expiry_time,
+            0
+        );
+        // Ally crest upload works again after cancel.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "ally-crest", "banner"], &mut out);
+        assert!(l2_clan_core::lifecycle::is_high_range_crest_id(
+            runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().ally_crest_id
+        ));
     }
 
     #[test]

@@ -339,6 +339,28 @@ pub fn check_clan_dissolve(
     Ok(())
 }
 
+/// Checks whether a pending 7-day clan dissolution may be cancelled before expiry.
+pub fn check_clan_cancel_dissolve(
+    in_clan: bool,
+    is_leader: bool,
+    dissolving_expiry: i64,
+    now_ms: i64,
+) -> Result<(), &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if !is_leader {
+        return Err("not_leader");
+    }
+    if dissolving_expiry <= 0 {
+        return Err("not_dissolving");
+    }
+    if dissolving_expiry <= now_ms {
+        return Err("dissolve_expired");
+    }
+    Ok(())
+}
+
 /// Evaluates C4 clan dissolution eligibility, 7-day pending dissolve expiry,
 /// 10-day leader `clanCreateExpiryTime` cooldown (preserved across finalization),
 /// and post-finalization member/name reset contract.
@@ -667,6 +689,18 @@ mod tests {
             assert_eq!(err.member_create_expiry, 0);
             assert!(!err.name_reusable);
         }
+    }
+
+    #[test]
+    fn check_clan_cancel_dissolve_enforces_leader_pending_and_expiry_bounds() {
+        let now = 1_000_000i64;
+        assert_eq!(check_clan_cancel_dissolve(false, false, now + 1, now), Err("no_clan"));
+        assert_eq!(check_clan_cancel_dissolve(true, false, now + 1, now), Err("not_leader"));
+        assert_eq!(check_clan_cancel_dissolve(true, true, 0, now), Err("not_dissolving"));
+        assert_eq!(check_clan_cancel_dissolve(true, true, -1, now), Err("not_dissolving"));
+        assert_eq!(check_clan_cancel_dissolve(true, true, now, now), Err("dissolve_expired"));
+        assert_eq!(check_clan_cancel_dissolve(true, true, now - 1, now), Err("dissolve_expired"));
+        assert_eq!(check_clan_cancel_dissolve(true, true, now + 1, now), Ok(()));
     }
 
     #[test]

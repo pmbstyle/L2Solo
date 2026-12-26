@@ -4150,6 +4150,52 @@ impl WorldStore {
         Ok(Ok(()))
     }
 
+    /// Cancels a pending 7-day clan dissolution before expiry, clearing both
+    /// `clans.dissolvingExpiryTime` and the leader's `characters.clanCreateExpiryTime` atomically.
+    pub fn cancel_clan_dissolve(
+        &mut self,
+        clan_id: i64,
+        leader_id: i64,
+        now_ms: i64,
+    ) -> io::Result<Result<(), &'static str>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let row: Option<(i64, i64)> = tx
+            .query_row(
+                "SELECT leaderId, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader, existing_expiry)) = row else {
+            return Ok(Err("no_clan"));
+        };
+        if db_leader != leader_id {
+            return Ok(Err("not_leader"));
+        }
+        if existing_expiry <= 0 {
+            return Ok(Err("not_dissolving"));
+        }
+        if existing_expiry <= now_ms {
+            return Ok(Err("dissolve_expired"));
+        }
+        tx.execute(
+            "UPDATE clans SET dissolvingExpiryTime = 0 WHERE id = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE characters SET clanCreateExpiryTime = 0 WHERE id = ?1",
+            params![leader_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(Ok(()))
+    }
+
     /// Finalizes every clan whose 7-day pending dissolution expiry has elapsed,
     /// clearing member links while preserving the leader's 10-day `clanCreateExpiryTime`.
     pub fn finalize_expired_dissolving_clans(
