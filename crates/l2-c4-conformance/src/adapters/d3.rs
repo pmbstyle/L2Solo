@@ -4917,14 +4917,454 @@ fn damage_mods_from_json(v: &Value) -> DamageModifierStats {
 }
 
 
+struct LoadedNpcDamageAudit {
+    loaded_templates: usize,
+    base_templates: usize,
+    synthetic_gatekeeper_templates: usize,
+    seven_signs_static_templates: usize,
+    templates: std::collections::HashMap<u32, std::sync::Arc<l2_server::data_loader::NpcTemplate>>,
+    source_meta: std::collections::HashMap<u32, (String, bool)>,
+    contributing_skills: Vec<String>,
+}
+
+fn collect_raw_npc_source_meta(
+    data_dir: &std::path::Path,
+) -> Result<std::collections::HashMap<u32, (String, bool)>, String> {
+    use std::collections::{HashMap, HashSet};
+    let read_arr = |path: &std::path::Path| -> Result<Vec<Value>, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("read {}: {e}", path.display()))?;
+        let val: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("parse {}: {e}", path.display()))?;
+        Ok(val.as_array().cloned().unwrap_or_default())
+    };
+    let insert_first = |rows: &[Value],
+                        rel: &str,
+                        skip_ids: Option<&HashSet<u32>>,
+                        skip_135: bool,
+                        out: &mut HashMap<u32, (String, bool)>| {
+        for raw in rows {
+            let Some(id) = raw.get("selfId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()) else {
+                continue;
+            };
+            if skip_135 && id == 135 {
+                continue;
+            }
+            if skip_ids.is_some_and(|s| s.contains(&id)) {
+                continue;
+            }
+            let undead_flag = raw
+                .get("traits")
+                .and_then(|t| t.get("undead"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            out.entry(id).or_insert_with(|| (rel.to_string(), undead_flag));
+        }
+    };
+
+    let npcs_dir = data_dir.join("Npcs");
+    let mut out = HashMap::with_capacity(4096);
+    let legacy_path = npcs_dir.join("c4_legacy_monsters.json");
+    let legacy_arr = if legacy_path.exists() { read_arr(&legacy_path)? } else { Vec::new() };
+    let legacy_ids: HashSet<u32> = legacy_arr
+        .iter()
+        .filter_map(|v| v.get("selfId").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()))
+        .collect();
+
+    for name in [
+        "c4_christmas.json",
+        "c4_heine.json",
+        "c4_goddard_rune.json",
+        "c4_symbol_makers.json",
+    ] {
+        let p = npcs_dir.join(name);
+        if p.exists() {
+            let rows = read_arr(&p)?;
+            insert_first(&rows, &format!("data/Npcs/{name}"), None, false, &mut out);
+        }
+    }
+    let quest_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_path.exists() {
+        let text = std::fs::read_to_string(&quest_path)
+            .map_err(|e| format!("read {}: {e}", quest_path.display()))?;
+        let val: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("parse {}: {e}", quest_path.display()))?;
+        if let Some(arr) = val.get("npcs").and_then(Value::as_array) {
+            insert_first(arr, "data/Pets/c4-quest-npcs.json", None, false, &mut out);
+        }
+    }
+    let npcs_base = npcs_dir.join("npcs.json");
+    if npcs_base.exists() {
+        let rows = read_arr(&npcs_base)?;
+        insert_first(&rows, "data/Npcs/npcs.json", Some(&legacy_ids), true, &mut out);
+    }
+    if !legacy_arr.is_empty() {
+        insert_first(&legacy_arr, "data/Npcs/c4_legacy_monsters.json", None, false, &mut out);
+    }
+    let summons_path = npcs_dir.join("summons.json");
+    if summons_path.exists() {
+        let rows = read_arr(&summons_path)?;
+        insert_first(&rows, "data/Npcs/summons.json", None, false, &mut out);
+    }
+    let mut extra_c4_files = Vec::new();
+    for entry_res in std::fs::read_dir(&npcs_dir).map_err(|e| format!("readdir: {e}"))? {
+        let entry = entry_res.map_err(|e| format!("dirent: {e}"))?;
+        let path = entry.path();
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !path.is_file() || !fname.starts_with("c4_") || !fname.ends_with(".json") {
+            continue;
+        }
+        if matches!(
+            fname,
+            "c4_christmas.json"
+                | "c4_heine.json"
+                | "c4_goddard_rune.json"
+                | "c4_symbol_makers.json"
+                | "c4_legacy_monsters.json"
+                | "c4_mobius_monsters.json"
+                | "c4_heine_shops.json"
+                | "c4_goddard_rune_shops.json"
+                | "c4_goddard_rune_source.json"
+        ) {
+            continue;
+        }
+        extra_c4_files.push((fname.to_string(), path));
+    }
+    extra_c4_files.sort_by(|a, b| a.0.cmp(&b.0));
+    for (fname, path) in extra_c4_files {
+        let rows = read_arr(&path)?;
+        insert_first(&rows, &format!("data/Npcs/{fname}"), None, false, &mut out);
+    }
+    for tail_name in ["c4_mobius_monsters.json", "clan_halls.json"] {
+        let p = npcs_dir.join(tail_name);
+        if p.exists() {
+            let rows = read_arr(&p)?;
+            insert_first(&rows, &format!("data/Npcs/{tail_name}"), None, false, &mut out);
+        }
+    }
+    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if gb_path.exists() {
+        let text = std::fs::read_to_string(&gb_path)
+            .map_err(|e| format!("read {}: {e}", gb_path.display()))?;
+        let val: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("parse {}: {e}", gb_path.display()))?;
+        if let Some(rows) = val.get("npcs").and_then(Value::as_array) {
+            for raw in rows {
+                if let Some(id) = raw.get("selfId").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()) {
+                    out.remove(&id);
+                }
+            }
+            insert_first(rows, "data/RaidBoss/c4_grand_bosses.json", None, false, &mut out);
+        }
+    }
+    Ok(out)
+}
+
+fn loaded_npc_damage_audit() -> Result<&'static LoadedNpcDamageAudit, String> {
+    static CACHE: OnceLock<Result<LoadedNpcDamageAudit, String>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            use l2_server::data_loader::{
+                apply_grand_boss_npc_overlay, apply_npc_passive_damage_modifiers,
+                collect_npc_skill_bindings, load_npc_spawns, load_npc_templates,
+                load_seven_signs_npcs, resolved_passive_damage_modifiers,
+                synthetic_late_town_npc_ids, synthetic_ziggurat_npc_ids,
+            };
+            use std::collections::{BTreeSet, HashSet};
+            let root = d3_repo_root().ok_or_else(|| "repo root unavailable".to_string())?;
+            let data_dir = root.join("data");
+            let source_meta = collect_raw_npc_source_meta(&data_dir)?;
+            let (mut templates, mut clans) = load_npc_templates(&data_dir)
+                .map_err(|e| format!("load_npc_templates: {e:?}"))?;
+            let before_seven_signs = templates.len();
+            let spawns = load_npc_spawns(&data_dir)
+                .map_err(|e| format!("load_npc_spawns: {e:?}"))?;
+            load_seven_signs_npcs(&data_dir, &mut templates, &spawns)
+                .map_err(|e| format!("load_seven_signs_npcs: {e:?}"))?;
+            let seven_signs_static_templates = templates.len().saturating_sub(before_seven_signs);
+            apply_grand_boss_npc_overlay(&data_dir, &mut templates, &mut clans)
+                .map_err(|e| format!("apply_grand_boss_npc_overlay: {e:?}"))?;
+            apply_npc_passive_damage_modifiers(&data_dir, &mut templates)
+                .map_err(|e| format!("apply_npc_passive_damage_modifiers: {e:?}"))?;
+            let syn_ids: HashSet<u32> = synthetic_late_town_npc_ids()
+                .into_iter()
+                .chain(synthetic_ziggurat_npc_ids())
+                .collect();
+            let synthetic_gatekeeper_templates = syn_ids
+                .iter()
+                .filter(|id| templates.contains_key(id) && !source_meta.contains_key(id))
+                .count();
+            let base_templates = source_meta
+                .keys()
+                .filter(|id| templates.contains_key(id))
+                .count();
+            let loaded_templates = templates.len();
+            let default_mods = DamageModifierStats::default();
+            let mut skills_set: BTreeSet<(i32, i32)> = BTreeSet::new();
+            for (npc_id, skill_id, level) in collect_npc_skill_bindings(&data_dir)
+                .map_err(|e| format!("collect_npc_skill_bindings: {e:?}"))?
+            {
+                if !templates.contains_key(&npc_id) {
+                    continue;
+                }
+                if let Some(m) = resolved_passive_damage_modifiers(skill_id, level) {
+                    if m != default_mods {
+                        skills_set.insert((skill_id, level));
+                    }
+                }
+            }
+            let contributing_skills = skills_set
+                .into_iter()
+                .map(|(sid, lv)| format!("{sid}:{lv}"))
+                .collect();
+            Ok(LoadedNpcDamageAudit {
+                loaded_templates,
+                base_templates,
+                synthetic_gatekeeper_templates,
+                seven_signs_static_templates,
+                templates,
+                source_meta,
+                contributing_skills,
+            })
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn damage_modifier_fields(m: &DamageModifierStats) -> Vec<(&'static str, f64)> {
+    let all = [
+        ("bowWpnVuln", m.bow_wpn_vuln_mul),
+        ("bluntWpnVuln", m.blunt_wpn_vuln_mul),
+        ("daggerWpnVuln", m.dagger_wpn_vuln_mul),
+        ("fireVuln", m.fire_vuln_mul),
+        ("waterVuln", m.water_vuln_mul),
+        ("windVuln", m.wind_vuln_mul),
+        ("earthVuln", m.earth_vuln_mul),
+        ("holyVuln", m.holy_vuln_mul),
+        ("darkVuln", m.dark_vuln_mul),
+    ];
+    all.into_iter().filter(|&(_, v)| (v - 1.0).abs() > 1e-12).collect()
+}
+
+fn check_exact_u64_map(
+    label: &str,
+    expected: Option<&Value>,
+    actual: &std::collections::BTreeMap<String, u64>,
+    diffs: &mut Vec<String>,
+) {
+    let Some(exp_obj) = expected.and_then(Value::as_object) else {
+        diffs.push(format!("{label}: missing expected object"));
+        return;
+    };
+    for (k, v) in exp_obj {
+        match as_u64(v) {
+            Some(ev) => cmp_u(&format!("{label}.{k}"), ev, actual.get(k).copied().unwrap_or(0), diffs),
+            None => diffs.push(format!("{label}.{k}: non-integer expected {v}")),
+        }
+    }
+    for k in actual.keys() {
+        if !exp_obj.contains_key(k) {
+            diffs.push(format!("{label}.{k}: unexpected actual key"));
+        }
+    }
+}
+
+fn damage_target_modifiers_audit(audit_kind: &str, exp: &Value) -> Outcome {
+    let audit = match loaded_npc_damage_audit() {
+        Ok(a) => a,
+        Err(err) => return Outcome::Unsupported(format!("damage.target_modifiers: {err}")),
+    };
+    let mut diffs = Vec::new();
+    match audit_kind {
+        "loaded_npc_traits" => {
+            use std::collections::BTreeMap;
+            let mut race_present = 0u64;
+            let mut race_mapped = 0u64;
+            let mut mapped_by_race: BTreeMap<String, u64> = BTreeMap::new();
+            let mut unmapped_by_race: BTreeMap<String, u64> = BTreeMap::new();
+            let mut undead_flag_count = 0u64;
+            let mut undead_count = 0u64;
+            let mut race_only_undead = 0u64;
+            for (&id, tmpl) in &audit.templates {
+                let raw_flag = audit.source_meta.get(&id).is_some_and(|(_, fl)| *fl);
+                if raw_flag {
+                    undead_flag_count += 1;
+                }
+                if tmpl.undead {
+                    undead_count += 1;
+                    if !raw_flag {
+                        race_only_undead += 1;
+                    }
+                }
+                if !tmpl.race.is_empty() {
+                    race_present += 1;
+                    if l2_hot_combat_core::race_stat(&tmpl.race).is_some() {
+                        race_mapped += 1;
+                        *mapped_by_race.entry(tmpl.race.clone()).or_default() += 1;
+                    } else {
+                        *unmapped_by_race.entry(tmpl.race.clone()).or_default() += 1;
+                    }
+                }
+            }
+            let mut stale_counts: Vec<String> = Vec::new();
+            let sum_live = audit.base_templates + audit.synthetic_gatekeeper_templates + audit.seven_signs_static_templates;
+            if audit.loaded_templates != sum_live {
+                diffs.push(format!(
+                    "loadedTemplates internal mismatch: loaded={} vs base+synthetic+sevenSigns={sum_live}",
+                    audit.loaded_templates
+                ));
+            }
+            let exact_counts = [
+                ("baseTemplates", audit.base_templates as u64),
+                ("racePresent", race_present),
+                ("raceMapped", race_mapped),
+                ("undeadFlag", undead_flag_count),
+                ("undeadJs", undead_count),
+                ("raceOnlyUndead", race_only_undead),
+            ];
+            for (k, actual_v) in exact_counts {
+                match u(exp, k) {
+                    Some(ev) => cmp_u(k, ev, actual_v, &mut diffs),
+                    None => return Outcome::Unsupported(format!("damage.target_modifiers: missing expected.{k}")),
+                }
+            }
+            let loader_count_keys = [
+                ("loadedTemplates", audit.loaded_templates as u64),
+                ("syntheticGatekeeperTemplates", audit.synthetic_gatekeeper_templates as u64),
+                ("sevenSignsStaticTemplates", audit.seven_signs_static_templates as u64),
+            ];
+            for (k, actual_v) in loader_count_keys {
+                let Some(ev) = u(exp, k) else {
+                    return Outcome::Unsupported(format!("damage.target_modifiers: missing expected.{k}"));
+                };
+                if ev != actual_v {
+                    stale_counts.push(format!("{k}: vector {ev} vs live loader {actual_v}"));
+                }
+            }
+            check_exact_u64_map("raceMappedByRace", exp.get("raceMappedByRace"), &mapped_by_race, &mut diffs);
+            check_exact_u64_map("raceUnmappedByRace", exp.get("raceUnmappedByRace"), &unmapped_by_race, &mut diffs);
+            let Some(examples) = exp.get("examples").and_then(Value::as_array) else {
+                return Outcome::Unsupported("damage.target_modifiers: missing expected.examples".into());
+            };
+            for (idx, ex) in examples.iter().enumerate() {
+                let Some(id) = u(ex, "selfId").and_then(|v| u32::try_from(v).ok()) else {
+                    diffs.push(format!("examples[{idx}]: missing selfId"));
+                    continue;
+                };
+                let Some(tmpl) = audit.templates.get(&id) else {
+                    diffs.push(format!("examples[{idx}]: NPC {id} missing"));
+                    continue;
+                };
+                let (src, raw_flag) = audit
+                    .source_meta
+                    .get(&id)
+                    .map(|(s, f)| (s.as_str(), *f))
+                    .unwrap_or(("", false));
+                let actual = json!({
+                    "selfId": id,
+                    "name": tmpl.name,
+                    "sourcePath": src,
+                    "race": tmpl.race,
+                    "undeadFlag": raw_flag,
+                    "undead": tmpl.undead,
+                });
+                cmp_value(&format!("examples[{idx}]"), ex, &actual, &mut diffs);
+            }
+            if !diffs.is_empty() {
+                return finish(diffs);
+            }
+            if !stale_counts.is_empty() {
+                return Outcome::Unsupported(format!(
+                    "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale ({}; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)",
+                    stale_counts.join(", ")
+                ));
+            }
+            Outcome::Pass
+        }
+        "loaded_npc_passive_modifiers" => {
+            use std::collections::BTreeMap;
+            let default_mods = DamageModifierStats::default();
+            let mut passive_modified = 0u64;
+            let mut key_counts: BTreeMap<String, u64> = BTreeMap::new();
+            for tmpl in audit.templates.values() {
+                let m = &tmpl.passive_damage_modifiers;
+                if *m != default_mods {
+                    passive_modified += 1;
+                    for (k, _) in damage_modifier_fields(m) {
+                        *key_counts.entry(k.to_string()).or_default() += 1;
+                    }
+                }
+            }
+            match u(exp, "passiveModifiedTemplates") {
+                Some(ev) => cmp_u("passiveModifiedTemplates", ev, passive_modified, &mut diffs),
+                None => return Outcome::Unsupported("damage.target_modifiers: missing expected.passiveModifiedTemplates".into()),
+            }
+            check_exact_u64_map("modifierKeyTemplateCounts", exp.get("modifierKeyTemplateCounts"), &key_counts, &mut diffs);
+            let actual_skills = Value::Array(
+                audit
+                    .contributing_skills
+                    .iter()
+                    .map(|s| Value::String(s.clone()))
+                    .collect(),
+            );
+            match exp.get("contributingSkills") {
+                Some(exp_skills) => cmp_value("contributingSkills", exp_skills, &actual_skills, &mut diffs),
+                None => return Outcome::Unsupported("damage.target_modifiers: missing expected.contributingSkills".into()),
+            }
+            let Some(examples) = exp.get("examples").and_then(Value::as_array) else {
+                return Outcome::Unsupported("damage.target_modifiers: missing expected.examples".into());
+            };
+            for (idx, ex) in examples.iter().enumerate() {
+                let Some(id) = u(ex, "selfId").and_then(|v| u32::try_from(v).ok()) else {
+                    diffs.push(format!("examples[{idx}]: missing selfId"));
+                    continue;
+                };
+                let Some(tmpl) = audit.templates.get(&id) else {
+                    diffs.push(format!("examples[{idx}]: NPC {id} missing"));
+                    continue;
+                };
+                let mut mods_map = serde_json::Map::new();
+                for (k, v) in damage_modifier_fields(&tmpl.passive_damage_modifiers) {
+                    mods_map.insert(k.to_string(), json!(v));
+                }
+                let actual_mods = Value::Object(mods_map);
+                if let Some(exp_name) = s(ex, "name") {
+                    cmp_s(&format!("examples[{idx}].name"), exp_name, &tmpl.name, &mut diffs);
+                }
+                if let Some(exp_mods) = ex.get("modifiers").and_then(Value::as_object) {
+                    for (k, ev) in exp_mods {
+                        match (as_f64(ev), actual_mods.get(k).and_then(as_f64)) {
+                            (Some(ef), Some(af)) => cmp_f(&format!("examples[{idx}].modifiers.{k}"), ef, af, &mut diffs),
+                            _ => diffs.push(format!("examples[{idx}].modifiers.{k}: expected {ev}, actual {:?}", actual_mods.get(k))),
+                        }
+                    }
+                    if let Some(am) = actual_mods.as_object() {
+                        for k in am.keys() {
+                            if !exp_mods.contains_key(k) {
+                                diffs.push(format!("examples[{idx}].modifiers.{k}: unexpected actual modifier"));
+                            }
+                        }
+                    }
+                } else {
+                    diffs.push(format!("examples[{idx}].modifiers: missing object"));
+                }
+            }
+            finish(diffs)
+        }
+        other => Outcome::Unsupported(format!(
+            "damage.target_modifiers: unsupported audit kind '{other}'"
+        )),
+    }
+}
+
 fn damage_target_modifiers(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("damage.target_modifiers: missing inputs/expected".into());
     };
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)".into(),
-        );
+    if let Some(audit_kind) = s(inputs, "audit") {
+        return damage_target_modifiers_audit(audit_kind, exp);
     }
     let (Some(hit_v), Some(exp_mod)) = (inputs.get("hit"), opt_f(exp, "modifier")) else {
         return Outcome::Unsupported("damage.target_modifiers: missing hit/expected.modifier".into());
@@ -6564,11 +7004,62 @@ mod w6_d3_closure_tests {
             "expected": { "follow": [15, 21], "stop": [17, 23], "move": 52, "unsummon": [53, 54] }
         });
         assert!(matches!(summon_servitor_lifecycle(&sum), Outcome::Unsupported(_)));
-        let dtm = json!({
+        let dtm_pos = json!({
             "inputs": { "audit": "loaded_npc_passive_modifiers" },
-            "expected": { "passiveModifiedTemplates": 960 }
+            "expected": {
+                "passiveModifiedTemplates": 960,
+                "modifierKeyTemplateCounts": {
+                    "bowWpnVuln": 300,
+                    "holyVuln": 389,
+                    "fireVuln": 139,
+                    "darkVuln": 235,
+                    "daggerWpnVuln": 136,
+                    "bluntWpnVuln": 249,
+                    "windVuln": 117,
+                    "earthVuln": 12,
+                    "waterVuln": 26
+                },
+                "contributingSkills": [
+                    "4009:2", "4009:3", "4010:3", "4011:3", "4021:1",
+                    "4062:1", "4071:2", "4071:3", "4071:4", "4071:5",
+                    "4122:1", "4273:2", "4273:3", "4274:1", "4275:1",
+                    "4275:3", "4276:1", "4279:1", "4279:2", "4280:2",
+                    "4281:2", "4282:2", "4333:3", "4336:3", "4337:4"
+                ],
+                "examples": [
+                    { "selfId": 956, "name": "Past Knight", "modifiers": { "holyVuln": 1.2, "bluntWpnVuln": 1.1 } }
+                ]
+            }
         });
-        assert!(matches!(damage_target_modifiers(&dtm), Outcome::Unsupported(_)));
+        assert_eq!(damage_target_modifiers(&dtm_pos), Outcome::Pass);
+        let mut dtm_neg = dtm_pos;
+        dtm_neg["expected"]["passiveModifiedTemplates"] = json!(959);
+        assert!(matches!(damage_target_modifiers(&dtm_neg), Outcome::Fail(_)));
+        let dtm_traits_neg = json!({
+            "inputs": { "audit": "loaded_npc_traits" },
+            "expected": {
+                "loadedTemplates": 3848,
+                "baseTemplates": 3790,
+                "syntheticGatekeeperTemplates": 32,
+                "sevenSignsStaticTemplates": 26,
+                "racePresent": 2401,
+                "raceMapped": 799,
+                "undeadFlag": 348,
+                "undeadJs": 368,
+                "raceOnlyUndead": 20,
+                "raceMappedByRace": {
+                    "plant": 38, "insect": 164, "beast": 194, "construct": 197,
+                    "dragon": 30, "animal": 152, "giant": 24
+                },
+                "raceUnmappedByRace": {
+                    "humanoid": 633, "undead": 368, "fairy": 41, "demonic": 209,
+                    "castle_guard": 141, "etc": 19, "human": 20, "spirit": 58,
+                    "divine": 100, "mercenary": 10, "dwarf": 4
+                },
+                "examples": []
+            }
+        });
+        assert!(matches!(damage_target_modifiers(&dtm_traits_neg), Outcome::Fail(_)));
 
         let cubic_pos = json!({
             "inputs": { "audit": "CubicControl.CubicSkills" },

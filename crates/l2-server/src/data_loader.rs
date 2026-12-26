@@ -5160,7 +5160,7 @@ pub fn load_npc_combat_skills(
 /// `bowWpnVuln` 1.1 are multiplicative across bound passives (default 1.0).
 /// Active NPC effects are merged at hit time; the data carries no separate
 /// template natural-vulnerability block.
-fn load_npc_passive_damage_modifiers(
+pub fn load_npc_passive_damage_modifiers(
     data_dir: &Path,
 ) -> Result<HashMap<u32, DamageModifierStats>, DataLoadError> {
     let mut out: HashMap<u32, DamageModifierStats> = HashMap::new();
@@ -5184,7 +5184,7 @@ fn load_npc_passive_damage_modifiers(
 
 /// Applies one bound passive skill's stats to the target/PvP modifier
 /// snapshot; non-passive skills resolve to `None`.
-fn resolved_passive_damage_modifiers(skill_id: i32, level: i32) -> Option<DamageModifierStats> {
+pub fn resolved_passive_damage_modifiers(skill_id: i32, level: i32) -> Option<DamageModifierStats> {
     let semantic = l2_skills_core::skill_rules::resolve_rule(
         skill_id, level, "", 0.0, 0.0, false, 0.0,
     );
@@ -5202,7 +5202,7 @@ fn resolved_passive_damage_modifiers(skill_id: i32, level: i32) -> Option<Damage
     Some(DamageModifierStats::from_modifiers(&mods))
 }
 
-fn apply_npc_passive_damage_modifiers(
+pub fn apply_npc_passive_damage_modifiers(
     data_dir: &Path,
     templates: &mut HashMap<u32, Arc<NpcTemplate>>,
 ) -> Result<(), DataLoadError> {
@@ -5386,7 +5386,7 @@ fn parse_mammon_forge(root: &JsonValue, key: &str) -> Vec<MammonForgeRecipe> {
 
 /// Seven Signs priests, guides, festival monster templates, and Mammon NPCs
 /// are loaded from `data/World/c4_seven_signs.json`.
-fn load_seven_signs_npcs(
+pub fn load_seven_signs_npcs(
     data_dir: &Path,
     templates: &mut HashMap<u32, Arc<NpcTemplate>>,
     existing_spawns: &[NpcSpawnArea],

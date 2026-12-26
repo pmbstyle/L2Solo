@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "f187f53a492c588506c965cfe127a10e15fe88187d6065b8c8e15784316f9768",
+        "sha256": "6fb142a531a36c057067f6c9e81ecc11af19be878ac0c8134aa1d87d3dac5552",
         "bytes": 627874
       },
       "adapter-results.json": {
-        "sha256": "4f6fbcfbc026f61231766a375e8400feca50f0a88e46d08ee5492a2375ea8158",
-        "bytes": 82073
+        "sha256": "596c4be7471eafe50b1526678cc0dcd415955b546663a5c26a887c7ad1417a52",
+        "bytes": 82346
       },
       "existing-test-results.json": {
         "sha256": "e375d5afbd0b06034ed09f507a99f96e9c4a576566af6c94a265c17cac3466fa",
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7371,
-      "adapterSupported": 7311,
-      "adapterPass": 7311,
+      "adapterSupported": 7312,
+      "adapterPass": 7312,
       "adapterFail": 0,
-      "adapterUnsupported": 60,
+      "adapterUnsupported": 59,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,8 +100,8 @@
           "restart.town_destination",
           "store.limits_and_restrictions"
         ],
-        "vectorsLowerBound": 496,
-        "vectorsUpperBound": 496
+        "vectorsLowerBound": 497,
+        "vectorsUpperBound": 497
       },
       "union": {
         "lowerBound": 7364,
@@ -109,7 +109,7 @@
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 98.19,
+        "adapterVerdictPct": 98.2,
         "adapterHandledPct": 98.99,
         "existingOracleTestsPct": 7.37,
         "combinedLowerBoundPct": 98.9,
@@ -136,11 +136,11 @@
       "rulesAllUnsupported": 3,
       "vectors": 7446,
       "executed": 7371,
-      "supported": 7311,
+      "supported": 7312,
       "rulesWithAdapterExecution": 308,
-      "pass": 7311,
+      "pass": 7312,
       "fail": 0,
-      "unsupported": 60
+      "unsupported": 59
     },
     "failures": {
       "adapter": 0,
@@ -163,7 +163,7 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 60,
+      "vectors": 59,
       "rules": 30,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 4
@@ -514,18 +514,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7367,
-        "adapterSupported": 7311,
+        "adapterSupported": 7312,
         "unionLowerBound": 7364,
         "unionUpperBound": 7364
       },
       "adapter": {
         "rulesWithAdapter": 308,
         "rulesExecuted": 308,
-        "supported": 7311,
+        "supported": 7312,
         "executed": 7367,
-        "pass": 7311,
+        "pass": 7312,
         "fail": 0,
-        "unsupported": 56,
+        "unsupported": 55,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -856,18 +856,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2228,
+        "adapterSupported": 2229,
         "unionLowerBound": 2233,
         "unionUpperBound": 2233
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2228,
+        "supported": 2229,
         "executed": 2236,
-        "pass": 2228,
+        "pass": 2229,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 7,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1111,10 +1111,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7371,
-    "adapterSupported": 7311,
-    "adapterPass": 7311,
+    "adapterSupported": 7312,
+    "adapterPass": 7312,
     "adapterFail": 0,
-    "adapterUnsupported": 60,
+    "adapterUnsupported": 59,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1133,8 +1133,8 @@
         "restart.town_destination",
         "store.limits_and_restrictions"
       ],
-      "vectorsLowerBound": 496,
-      "vectorsUpperBound": 496
+      "vectorsLowerBound": 497,
+      "vectorsUpperBound": 497
     },
     "union": {
       "lowerBound": 7364,
@@ -1142,7 +1142,7 @@
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 98.19,
+      "adapterVerdictPct": 98.2,
       "adapterHandledPct": 98.99,
       "existingOracleTestsPct": 7.37,
       "combinedLowerBoundPct": 98.9,
@@ -1249,11 +1249,11 @@
     "rulesAllUnsupported": 3,
     "vectors": 7446,
     "executed": 7371,
-    "supported": 7311,
+    "supported": 7312,
     "rulesWithAdapterExecution": 308,
-    "pass": 7311,
+    "pass": 7312,
     "fail": 0,
-    "unsupported": 60
+    "unsupported": 59
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1454,7 +1454,7 @@
     }
   },
   "unsupported": {
-    "vectors": 60,
+    "vectors": 59,
     "rules": 30,
     "withMatchingDivergence": 22,
     "allUnsupported": {
@@ -1655,57 +1655,6 @@
         }
       },
       {
-        "ruleId": "damage.target_modifiers",
-        "vectors": 2,
-        "messages": [
-          "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
-        ],
-        "matchingDivergenceIds": [
-          "damage.target_modifiers#1",
-          "damage.target_modifiers#2",
-          "damage.target_modifiers#3",
-          "damage.target_modifiers#4"
-        ],
-        "divergences": [
-          {
-            "id": "damage.target_modifiers#1",
-            "classification": "reference_data",
-            "severity": "low",
-            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#2",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#3",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.target_modifiers#4",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4"
-        }
-      },
-      {
         "ruleId": "effect.expiry_persistence",
         "vectors": 2,
         "messages": [
@@ -1866,6 +1815,57 @@
         }
       },
       {
+        "ruleId": "damage.target_modifiers",
+        "vectors": 1,
+        "messages": [
+          "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)"
+        ],
+        "matchingDivergenceIds": [
+          "damage.target_modifiers#1",
+          "damage.target_modifiers#2",
+          "damage.target_modifiers#3",
+          "damage.target_modifiers#4"
+        ],
+        "divergences": [
+          {
+            "id": "damage.target_modifiers#1",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#3",
+            "classification": "testing_note",
+            "severity": "low",
+            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#4",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4"
+        }
+      },
+      {
         "ruleId": "drop.ground_scatter_and_instances",
         "vectors": 1,
         "messages": [
@@ -1966,7 +1966,7 @@
         "ruleId": "karma.pk_state",
         "vectors": 1,
         "messages": [
-          "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+          "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
         ],
         "matchingDivergenceIds": [
           "karma.pk_state#1"
@@ -2440,15 +2440,9 @@
       },
       {
         "ruleId": "damage.target_modifiers",
-        "vectorId": "data-audit-loaded-npc-passive-modifiers",
-        "file": "damage-modifiers.json",
-        "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
-      },
-      {
-        "ruleId": "damage.target_modifiers",
         "vectorId": "data-audit-loaded-npc-traits",
         "file": "damage-modifiers.json",
-        "message": "damage.target_modifiers: static NPC data-audit vector requires shared production loader invocation (not duplicated census)"
+        "message": "damage.target_modifiers: all trait/race/undead/example/baseTemplates checks passed against production loader, but hardcoded generator template counts are stale (loadedTemplates: vector 3848 vs live loader 3912, syntheticGatekeeperTemplates: vector 32 vs live loader 31, sevenSignsStaticTemplates: vector 26 vs live loader 91; 8256 Leon is now in data/Npcs/c4_quest_content.json and load_seven_signs_npcs also loads 60 festival monsters + 31 location NPCs from data/World/c4_seven_signs.json)"
       },
       {
         "ruleId": "drop.ground_scatter_and_instances",
@@ -2484,7 +2478,7 @@
         "ruleId": "karma.pk_state",
         "vectorId": "persistence-audit",
         "file": "karma-pk.json",
-        "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+        "message": "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
       },
       {
         "ruleId": "noblesse.grant_and_status",
@@ -13280,7 +13274,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors; l2-c4-conformance adapter supported 53/55 vectors (pass 53, fail 0, unsupported 2).",
+      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors; l2-c4-conformance adapter supported 54/55 vectors (pass 54, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier",
@@ -13308,7 +13302,7 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 2 vector(s) unsupported",
+        "adapter: 1 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -13316,7 +13310,7 @@
         "executableByExistingOracleTests": 55,
         "executedByExistingOracleTests": 55,
         "adapterHandled": 55,
-        "adapterSupported": 53,
+        "adapterSupported": 54,
         "unionLowerBound": 55,
         "unionUpperBound": 55
       },
@@ -13384,10 +13378,10 @@
         "hasAdapter": true,
         "vectors": 55,
         "executed": 55,
-        "supported": 53,
-        "pass": 53,
+        "supported": 54,
+        "pass": 54,
         "fail": 0,
-        "unsupported": 2,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {

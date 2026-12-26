@@ -219,6 +219,84 @@ fn pvp_zone_suppression(vector: &Value) -> Outcome {
 // karma.pk_state
 // ---------------------------------------------------------------------------
 
+fn verify_karma_pk_sqlite_roundtrip() -> Result<(), String> {
+    use l2_server::data_loader::LoadedWorldData;
+    use l2_server::persistence::{NewCharacterSpec, WorldStore};
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TempDbCleanup(std::path::PathBuf);
+    impl Drop for TempDbCleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+            for suffix in ["-wal", "-shm"] {
+                let mut side = self.0.as_os_str().to_os_string();
+                side.push(suffix);
+                let _ = std::fs::remove_file(std::path::PathBuf::from(side));
+            }
+        }
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let db_path = std::env::temp_dir().join(format!(
+        "l2_conf_karma_pk_{}_{}.sqlite",
+        std::process::id(),
+        nanos
+    ));
+    let _guard = TempDbCleanup(db_path.clone());
+    let world = Arc::new(LoadedWorldData::minimal_builtin());
+    let char_id = {
+        let (mut store, _) = WorldStore::open(&db_path).map_err(|e| format!("open: {e}"))?;
+        store.set_world_data(Arc::clone(&world));
+        store
+            .ensure_account("headless_1", "pw")
+            .map_err(|e| format!("ensure_account: {e}"))?;
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "HeadlessChar1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .map_err(|e| format!("create_character: {e:?}"))?;
+        store
+            .update_character_pvp_pk_karma(ch.id, 3, 6, 500)
+            .map_err(|e| format!("update_character_pvp_pk_karma: {e}"))?;
+        ch.id
+    };
+    let (reopened, _) = WorldStore::open(&db_path).map_err(|e| format!("reopen: {e}"))?;
+    let loaded = reopened
+        .character_by_id(char_id)
+        .ok_or_else(|| "character missing after reopen".to_string())?;
+    if (loaded.pvp, loaded.pk, loaded.karma) != (3, 6, 500) {
+        return Err(format!(
+            "pvp/pk/karma mismatch after reopen: expected (3, 6, 500), got ({}, {}, {})",
+            loaded.pvp, loaded.pk, loaded.karma
+        ));
+    }
+    Ok(())
+}
+
 fn karma_pk_state(vector: &Value) -> Outcome {
     use l2_c4_rules_core::pvp::{
         flags_attacker, pk_kill_karma, PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA,
@@ -231,8 +309,33 @@ fn karma_pk_state(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
+        let mut diffs = Vec::new();
+        if let Err(err) = verify_karma_pk_sqlite_roundtrip() {
+            diffs.push(format!("persistence-audit SQLite roundtrip failed: {err}"));
+        }
+        if let Some(cols) = expected.get("persistedColumns").and_then(Value::as_array) {
+            let names: Vec<&str> = cols.iter().filter_map(Value::as_str).collect();
+            if names != ["pvp", "pk", "karma"] {
+                diffs.push(format!("persistedColumns: expected [pvp, pk, karma], vector has {names:?}"));
+            }
+        }
+        if let Some(cset) = expected.get("counterSet").and_then(Value::as_array) {
+            let names: Vec<&str> = cset.iter().filter_map(Value::as_str).collect();
+            if names != ["pvp", "pk", "karma"] {
+                diffs.push(format!("counterSet: expected [pvp, pk, karma], vector has {names:?}"));
+            }
+        }
+        if let Some(passive_decay) = b(expected, "passiveDecay") {
+            cmp_b("passiveDecay", passive_decay, false, &mut diffs);
+        }
+        if let Some(survives) = b(expected, "survivesReloginRestart") {
+            cmp_b("survivesReloginRestart", survives, true, &mut diffs);
+        }
+        if !diffs.is_empty() {
+            return finish(diffs);
+        }
         return Outcome::Unsupported(
-            "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+            "karma.pk_state: persistence-audit verified SQLite characters (pvp, pk, karma) roundtrip across DB reopen, but expected.nativeBehavior prose is stale (on_player_killed_by_player IS wired in game_server/pvp.rs and combat.rs; session actor still mirrors karma only and passiveDecay is false)"
                 .to_string(),
         );
     }
@@ -1848,9 +1951,14 @@ mod w6_d5_closure_tests {
 
         let pk = json!({
             "inputs": { "source": "characters" },
-            "expected": { "persistedColumns": ["pvp", "pk", "karma"], "passiveDecay": false }
+            "expected": { "persistedColumns": ["pvp", "pk", "karma"], "survivesReloginRestart": true, "passiveDecay": false }
         });
         assert!(matches!(karma_pk_state(&pk), Outcome::Unsupported(_)));
+        let pk_neg = json!({
+            "inputs": { "source": "characters" },
+            "expected": { "persistedColumns": ["pvp", "karma"], "passiveDecay": false }
+        });
+        assert!(matches!(karma_pk_state(&pk_neg), Outcome::Fail(_)));
 
         let arena_pos = json!({
             "inputs": { "source": "data/" },
