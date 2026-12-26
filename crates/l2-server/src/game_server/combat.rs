@@ -1097,7 +1097,17 @@ fn apply_damage_to_player(
         return 0;
     }
 
-    let dmg = damage.max(0) as f32;
+    let raw_dmg = damage.max(0) as f32;
+    let dmg = super::summon::apply_transfer_pain(
+        refresh,
+        state,
+        target_conn,
+        player_id,
+        attacker_id,
+        raw_dmg,
+        now_ms,
+        outbound,
+    );
     let attacker_playable = attacker_id != player_id
         && state
             .npc_world
@@ -1883,6 +1893,16 @@ impl GameRuntime {
         };
         let target_is_player = target_player_conn.is_some();
         let target_is_playable = target_is_bot || target_is_player;
+        if !target_is_playable
+            && state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID)
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let target_karma = if let Some(tconn) = target_player_conn {
             state
                 .sessions

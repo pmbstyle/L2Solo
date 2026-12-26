@@ -172,6 +172,8 @@ pub struct EffectStatModifiers {
     /// Fall-damage modifiers (`fallAdd` / `fallMul`).
     pub fall_add: f64,
     pub fall_mul: f64,
+    /// Transfer Pain (1262) damage redirection percentage (`0..=100`).
+    pub trans_dam: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -280,6 +282,7 @@ impl Default for EffectStatModifiers {
             breath_mul: 1.0,
             fall_add: 0.0,
             fall_mul: 1.0,
+            trans_dam: 0.0,
         }
     }
 }
@@ -394,6 +397,7 @@ impl EffectStatModifiers {
             "breathMul" => self.breath_mul *= value,
             "fallAdd" => self.fall_add += value,
             "fallMul" => self.fall_mul *= value,
+            "transDam" => self.trans_dam += value,
             _ => {}
         }
     }

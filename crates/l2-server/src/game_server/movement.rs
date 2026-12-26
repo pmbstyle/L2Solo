@@ -667,6 +667,11 @@ pub(super) fn tick_environmental_zones(
     }
 }
 
+#[inline]
+fn is_flying_mount(session: &ConnSession) -> bool {
+    session.mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID
+}
+
 pub(super) fn start_player_move_to(
     state: &mut WorldState,
     conn_id: u64,
@@ -715,11 +720,13 @@ pub(super) fn start_player_move_to(
         .and_then(|s| s.actor.as_ref())
         .map(|a| a.size)
         .unwrap_or(0.0);
-    // Skip synchronous `.l2j` region loads when distance exceeds the geodata
-    // destination-check cap (`resolve_player_move_destination` ignores geo there).
+    let is_flying = state.sessions.get(&conn_id).is_some_and(is_flying_mount);
+    // Skip synchronous `.l2j` region loads when flying or when distance exceeds
+    // the geodata destination-check cap (`resolve_player_move_destination` ignores geo there).
     let move_dist = (f64::from(dst_x) - f64::from(cur_x)).hypot(f64::from(dst_y) - f64::from(cur_y));
-    let within_geo_cap =
-        move_dist.is_finite() && move_dist <= l2_world_data::movement::PLAYER_MOVE_GEO_MAX_DISTANCE;
+    let within_geo_cap = !is_flying
+        && move_dist.is_finite()
+        && move_dist <= l2_world_data::movement::PLAYER_MOVE_GEO_MAX_DISTANCE;
     let has_geo_from = within_geo_cap && state.geodata.has_region_for(cur_x, cur_y);
     let has_geo_to = within_geo_cap && state.geodata.has_region_for(dst_x, dst_y);
     let start_cell_z = if has_geo_from {
@@ -735,21 +742,23 @@ pub(super) fn start_player_move_to(
     // Reject moves whose destination lies inside an in-memory virtual obstacle
     // (zero disk I/O, even for long moves or water) or, on land within the
     // geodata cap, on a closed cell (nswe == 0) or cliff-mismatched Z layer.
+    // Flying Wyverns bypass terrain stand-point, wall-clamping, and cliff checks.
     // Water-zone destinations bypass only the 128-unit floor Z-delta check
     // (C4 water volumes routinely exceed 128 units depth) while still
     // rejecting closed wall cells (`nswe == 0`) and virtual obstacles; dry-land
     // destinations always enforce the 128-unit Z-delta even if `session.in_water`.
-    let start_in_water_zone =
-        l2_world_data::zones::point_in_water_zones(water_zones, cur_x, cur_y, cur_z);
-    let in_water_zone =
-        l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
+    let start_in_water_zone = !is_flying
+        && l2_world_data::zones::point_in_water_zones(water_zones, cur_x, cur_y, cur_z);
+    let in_water_zone = !is_flying
+        && l2_world_data::zones::point_in_water_zones(water_zones, dst_x, dst_y, dst_z);
     let both_in_water = start_in_water_zone && in_water_zone;
     let max_z_diff = if in_water_zone { u32::MAX } else { 128 };
-    if state.geodata.is_in_virtual_obstacle(dst_x, dst_y)
-        || (within_geo_cap
-            && !state
-                .geodata
-                .is_walkable_stand_point_with_z_diff(dst_x, dst_y, dst_z, max_z_diff))
+    if !is_flying
+        && (state.geodata.is_in_virtual_obstacle(dst_x, dst_y)
+            || (within_geo_cap
+                && !state
+                    .geodata
+                    .is_walkable_stand_point_with_z_diff(dst_x, dst_y, dst_z, max_z_diff)))
     {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -778,7 +787,7 @@ pub(super) fn start_player_move_to(
             start_cell_z,
             end_cell_z,
             can_walk_straight,
-            flying: false,
+            flying: is_flying,
             state_water: false,
             in_water: false,
             boat: false,
@@ -798,7 +807,8 @@ pub(super) fn start_player_move_to(
         dst_x = sx;
         dst_y = sy;
         dst_z = sz;
-    } else if !within_geo_cap
+    } else if !is_flying
+        && !within_geo_cap
         && !both_in_water
         && move_dist.is_finite()
         && move_dist > 0.0
@@ -1203,9 +1213,8 @@ impl GameRuntime {
         // C4 `ValidatePosition.consume` pre-checks: teleport pending, immobile
         // (dead/seated/private store/Fake Death/root/disable/immobile effect and
         // the player Weight Penalty Lv4 `immobile` effect) and the fall cooldown.
-        // Native teleports are synchronous and the hot server has no flying
-        // state, so those two inputs are always false here.
-        let (dead, fake_dead, effects_can_move, seated, private_store, falling_until_ms) =
+        // Native teleports are synchronous; Wyvern mounts set `flying = true`.
+        let (dead, fake_dead, effects_can_move, seated, private_store, falling_until_ms, is_flying) =
             match state.sessions.get(&conn_id) {
                 Some(session) => {
                     let actor = session.actor.as_ref();
@@ -1218,6 +1227,7 @@ impl GameRuntime {
                         actor.is_some_and(|a| a.seated),
                         actor.is_some_and(|a| a.private_store_type != 0),
                         session.falling_until_ms,
+                        is_flying_mount(session),
                     )
                 }
                 None => return,
@@ -1232,7 +1242,7 @@ impl GameRuntime {
             weight_penalty_immobile:
                 super::stat_sources::weight_penalty_blocks_move_for(state, conn_id),
             falling_until_ms,
-            flying: false,
+            flying: is_flying,
         };
         match l2_world_data::movement::validate_position_decision(
             &gates,
@@ -1275,7 +1285,7 @@ impl GameRuntime {
             );
             let state_water = state.sessions.get(&conn_id).is_some_and(|s| s.in_water);
             let can_check = l2_world_data::movement::can_check_underground(
-                false,
+                is_flying,
                 state_water,
                 false,
                 vehicle_id,
@@ -1368,7 +1378,7 @@ impl GameRuntime {
                         fall_mul,
                         has_geodata,
                         dead: (cur_snap.flags & FLAG_ALIVE) == 0,
-                        flying: false,
+                        flying: is_flying,
                         falling_until_ms,
                         now_ms,
                     },

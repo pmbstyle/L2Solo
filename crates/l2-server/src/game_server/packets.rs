@@ -288,6 +288,30 @@ fn mount_wire_fields(mount_npc_id: i32) -> (i32, i32) {
     }
 }
 
+/// Base `(walk_speed, run_speed)` for a mounted Strider (`12526..=12528`) or
+/// Wyvern (`12621`), read from `pet_catalog` with canonical C4 fallbacks.
+fn mounted_base_speeds(
+    world_data: &LoadedWorldData,
+    mount_npc_id: i32,
+    level: i32,
+) -> Option<(i32, i32)> {
+    if mount_npc_id <= 0 {
+        return None;
+    }
+    let npc_u32 = u32::try_from(mount_npc_id).ok()?;
+    let run_spd = world_data
+        .pet_catalog
+        .stats_for(npc_u32, level)
+        .map(|s| s.run_spd)
+        .filter(|&r| r > 0)
+        .or(match npc_u32 {
+            12526..=12528 => Some(187),
+            12621 => Some(220),
+            _ => None,
+        })?;
+    Some(((run_spd * 2 / 3).max(1), run_spd))
+}
+
 /// Backwards-compatible wrapper for static callers without active effects.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects(
@@ -587,8 +611,15 @@ pub(super) fn build_user_info_and_view_with_context(
         (0.0, 0.0, 0.0)
     };
 
-    let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
-    let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
+    let (tmpl_walk_speed, tmpl_run_speed) =
+        if let Some((mwalk, mrun)) = mounted_base_speeds(world_data, ctx.mount_npc_id, ch.level) {
+            (mwalk, mrun)
+        } else {
+            (
+                motion.map(|m| m.walk_speed).unwrap_or(80).max(1),
+                motion.map(|m| m.run_speed).unwrap_or(115).max(1),
+            )
+        };
     let tmpl_swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
     let max_load = if use_computed_stats {
         (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add

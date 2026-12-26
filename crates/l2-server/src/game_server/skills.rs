@@ -1480,8 +1480,21 @@ pub(super) fn handle_skill_use_request(
     else {
         return;
     };
-    let is_mounted = state.sessions.get(&conn_id).is_some_and(|s| s.mount_npc_id != 0);
-    if is_mounted && !def.spell && skill_id != 325 {
+    let mount_npc_id = state.sessions.get(&conn_id).map_or(0, |s| s.mount_npc_id);
+    if mount_npc_id == l2_siege_core::rules::WYVERN_NPC_ID {
+        if skill_id != 4289 {
+            let reject_pkt = encode_speak(
+                player_id as i32,
+                0,
+                "",
+                "Skills cannot be used while riding a wyvern.",
+            );
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &reject_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+    } else if mount_npc_id != 0 && !def.spell && skill_id != 325 {
         let reject_pkt = encode_speak(
             player_id as i32,
             0,

@@ -151,7 +151,13 @@ impl GameRuntime {
                 send_action_failed_in_world(state, conn_id, outbound);
             }
             0x26 => {
-                if !super::siege::try_dismount_wyvern(state, conn_id, outbound) {
+                if !super::siege::try_dismount_wyvern_with_refresh(
+                    Some((&self.world_data, &self.store)),
+                    state,
+                    conn_id,
+                    now_ms,
+                    outbound,
+                ) {
                     super::summon::toggle_mount_strider(
                         &self.world_data,
                         &self.store,

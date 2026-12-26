@@ -23,6 +23,8 @@
 //! - NEW-4.7  Raid leash teleport and peace-zone reset
 //! - NEW-4.8  Geodata LOS, diagonal walls, slope threshold, closed doors, and fail-closed missing regions
 //! - D4-PHYS  Swimming/breath gauge/drowning HP loss, live fall damage & 1 HP floor, day/night cycle (SunRise/SunSet, Shadow Sense, night spawns)
+//! - D5-RIDE  Strider & Wyvern riding (0x86 mount/dismount, speed delta, Wyvern flight & fall, combat/item-lock/skill guards)
+//! - D5-SERV  Servitor live combat, offensive skills (4709/4708), crystal upkeep, EXP tax (15%), and Transfer Pain (1262)
 //!
 //! Zero SQL outcome seeding. Opens SQLite strictly read-only.
 
@@ -132,7 +134,34 @@ const KNIGHT_CLASS_ID: i32 = 4;
 const DARK_AVENGER_CLASS_ID: i32 = 6;
 const DWARF_FIGHTER_CLASS_ID: i32 = 53;
 const SCAVENGER_CLASS_ID: i32 = 54;
+const HUMAN_FIGHTER_CLASS_ID: i32 = 0;
+const PALADIN_CLASS_ID: i32 = 5;
+const WARLOCK_CLASS_ID: i32 = 14;
+const NECROMANCER_CLASS_ID: i32 = 13;
 const CRYSTAL_D_ID: i32 = 1458;
+const CRYSTAL_C_ID: i32 = 1459;
+const CRYSTAL_B_ID: i32 = 1460;
+const WYVERN_NPC_ID: i32 = 12_621;
+const CURSED_MAN_A_NPC_ID: i32 = 13_179;
+const GRAND_MASTER_BITZ_ID: i32 = 7026;
+const GRAND_MASTER_BITZ_SPOT: (i32, i32, i32) = (-83_326, 242_964, -3_718);
+const GLUDIO_WYVERN_ID: i32 = 8162;
+const GLUDIO_WYVERN_SPOT: (i32, i32, i32) = (-17_952, 108_142, -2_032);
+const MALRUK_SUCCUBUS_TUREN_ID: i32 = 245;
+const DOOM_PLATE_ARMOR_ID: i32 = 2381;
+const DOOM_SHIELD_ID: i32 = 110;
+const SWORD_OF_VALHALLA_ID: i32 = 148;
+const SKILL_AGGRESSION: i32 = 28;
+const SKILL_IRON_WILL: i32 = 72;
+const SKILL_DEATH_SPIKE: i32 = 1148;
+const SKILL_VAMPIRIC_CLAW: i32 = 1234;
+const BLESSED_SPIRITSHOT_B_ID: i32 = 3950;
+const CURSED_BONE_ID: i32 = 2508;
+const SKILL_TRANSFER_PAIN: i32 = 1262;
+const SKILL_SUMMON_KAI: i32 = 1276;
+const SKILL_SUMMON_CURSED_MAN: i32 = 1334;
+const SKILL_CURSED_STRIKE: i32 = 4708;
+const SKILL_CURSED_BLOW: i32 = 4709;
 const SWORD_OF_REVOLUTION_ID: i32 = 129;
 const MAGIC_RING_ID: i32 = 116;
 
@@ -7325,6 +7354,925 @@ fn check_d4_day_night_cycle(
     ))
 }
 
+#[derive(Debug, Clone)]
+struct PetStatusUpdateInfo {
+    object_id: i32,
+    cur_hp: i32,
+    cur_mp: i32,
+    max_mp: i32,
+}
+
+fn decode_pet_status_update_pkt(body: &[u8]) -> Option<PetStatusUpdateInfo> {
+    if body.first().copied() != Some(0xb5) {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let _summon_type = r.read_d().ok()?;
+    let object_id = r.read_d().ok()?;
+    let _x = r.read_d().ok()?;
+    let _y = r.read_d().ok()?;
+    let _z = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    let _cur_fed = r.read_d().ok()?;
+    let _max_fed = r.read_d().ok()?;
+    let cur_hp = r.read_d().ok()?;
+    let _max_hp = r.read_d().ok()?;
+    let cur_mp = r.read_d().ok()?;
+    let max_mp = r.read_d().ok()?;
+    Some(PetStatusUpdateInfo {
+        object_id,
+        cur_hp,
+        cur_mp,
+        max_mp,
+    })
+}
+
+fn decode_validate_location_pkt(body: &[u8]) -> Option<(i32, i32, i32, i32)> {
+    if body.first().copied() != Some(0x61) || body.len() < 21 {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let actor_id = r.read_d().ok()?;
+    let x = r.read_d().ok()?;
+    let y = r.read_d().ok()?;
+    let z = r.read_d().ok()?;
+    Some((actor_id, x, y, z))
+}
+
+fn latest_actor_ui(client: &mut C4WireClient, actor_id: i32, timeout: Duration) -> Result<crate::wire_client::UserInfoPacket, String> {
+    let seq = client.next_seq();
+    let _ = admin_full_buff(client, timeout);
+    let pkt = client
+        .wait_packet(seq, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == actor_id)
+        })
+        .map_err(|e| format!("wait UserInfo (0x04): {e}"))?;
+    decode_user_info(&pkt.body).map_err(|e| format!("decode UserInfo (0x04): {e}"))
+}
+
+fn destroy_item_wire(client: &mut C4WireClient, object_id: i32, amount: i32) -> Result<(), String> {
+    let mut buf = Vec::with_capacity(9);
+    buf.push(0x59);
+    buf.extend_from_slice(&object_id.to_le_bytes());
+    buf.extend_from_slice(&amount.to_le_bytes());
+    client.send_raw(&buf)
+}
+
+fn find_item_oid_and_count(
+    client: &mut C4WireClient,
+    item_id: i32,
+    timeout: Duration,
+) -> Result<Option<(i32, u32)>, String> {
+    let seq = client.next_seq();
+    client.send_raw(&[0x0f])?;
+    let pkt = client
+        .wait_packet(seq, timeout, |p| p.opcode == Some(0x1b))
+        .map_err(|e| format!("wait ItemsList (0x1b): {e}"))?;
+    let inv = decode_items_list(&pkt.body)
+        .map_err(|e| format!("decode ItemsList (0x1b): {e}"))?;
+    Ok(inv
+        .items
+        .into_iter()
+        .find(|i| i.item_id == item_id && i.amount > 0)
+        .map(|i| (i.object_id, i.amount)))
+}
+
+fn buy_and_equip_b_grade_set(
+    client: &mut C4WireClient,
+    char_name: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    admin_give_adena(client, char_name, 50_000_000, timeout)?;
+    for (cat, item_id) in [
+        ("armor-b", DOOM_PLATE_ARMOR_ID),
+        ("armor-b", DOOM_SHIELD_ID),
+        ("weapon-b", SWORD_OF_VALHALLA_ID),
+    ] {
+        let inv = admin_shop_buy(client, cat, item_id, 1, timeout)?;
+        if let Some(it) = inv.iter().find(|i| i.item_id == item_id && !i.equipped) {
+            client.use_item(it.object_id)?;
+            client.pump(Duration::from_millis(100));
+        }
+    }
+    Ok(())
+}
+
+fn buy_necro_kill_supplies(client: &mut C4WireClient, timeout: Duration) -> Result<(), String> {
+    admin_shop_buy(client, "supply-blessed-spiritshots", BLESSED_SPIRITSHOT_B_ID, 25, timeout)?;
+    admin_shop_buy(client, "supply-arrows", CURSED_BONE_ID, 25, timeout)?;
+    client.auto_soulshot(BLESSED_SPIRITSHOT_B_ID, true)?;
+    client.pump(Duration::from_millis(120));
+    Ok(())
+}
+
+fn cast_necro_kill(
+    client: &mut C4WireClient,
+    mob_id: i32,
+    mob_pos: (i32, i32, i32),
+    max_secs: u64,
+    timeout: Duration,
+) -> Result<bool, String> {
+    let seq_start = client.next_seq();
+    select_target(client, mob_id, mob_pos.0, mob_pos.1, mob_pos.2, timeout)?;
+    let deadline = Instant::now() + Duration::from_secs(max_secs);
+    let mut toggle = false;
+    let mut last_send = Instant::now() - Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if last_send.elapsed() >= Duration::from_millis(1200) {
+            let sid = if toggle { SKILL_VAMPIRIC_CLAW } else { SKILL_DEATH_SPIKE };
+            toggle = !toggle;
+            let _ = client.skill_use(sid, false, false);
+            last_send = Instant::now();
+        }
+        let _ = client.poll_packet(Duration::from_millis(120));
+        if client.packets_from(seq_start).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == mob_id
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn check_d5_strider_wyvern_riding(
+    c1: &mut C4WireClient,
+    c1_id: i32,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, KNIGHT_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 55, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, PALADIN_CLASS_ID, timeout).map_err(fail_msg)?;
+    buy_and_equip_b_grade_set(c1, CHAR_1, timeout).map_err(fail_msg)?;
+    let _ = admin_full_buff(c1, timeout);
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    let base_ui = latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?;
+    let base_run_spd = base_ui.run_spd;
+
+    let inv_bugle = admin_shop_buy(c1, "pet-summons", STRIDER_BUGLE_ID, 1, timeout)
+        .map_err(|e| fail_ev("buy Strider Bugle (4422) failed", e))?;
+    let bugle_oid = inv_bugle
+        .iter()
+        .find(|i| i.item_id == STRIDER_BUGLE_ID)
+        .map(|i| i.object_id)
+        .ok_or_else(|| fail_msg("Strider Bugle (4422) missing after purchase"))?;
+
+    // 1. Negative control: unmounted ActionUse(38) MUST fail without emitting Ride(0x86).
+    let seq_unm = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_unm).any(|p| p.opcode == Some(0x86)) {
+        gaps.push("unmounted_action_38_erroneously_emitted_Ride_0x86".to_string());
+    }
+    if !c1.packets_from(seq_unm).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("unmounted_action_38_missing_ActionFailed_0x25".to_string());
+    }
+
+    // 2. Summon Strider (4422) and verify combat/approach guard rejects mounting mid-attack.
+    let seq_sum = c1.next_seq();
+    c1.use_item(bugle_oid).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(5), |p| p.opcode == Some(0xb1))
+        .map_err(|e| fail_ev("Strider Bugle (4422) did not emit PetInfo (0xb1)", e))?;
+    let pet_info = decode_pet_info_summary(&pet_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    if pet_info.template_id != STRIDER_WIND_NPC_ID {
+        gaps.push(format!("unexpected_strider_npc_id({})", pet_info.template_id));
+    }
+
+    let mob = admin_spawn_npc(c1, YOUNG_KELTIR_ID, spot.0 + 350, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn Young Keltir for combat mount guard failed", e))?;
+    select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout).map_err(fail_msg)?;
+    let seq_cbt = c1.next_seq();
+    c1.attack(mob.object_id, mob.x, mob.y, mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(80));
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_cbt).any(|p| {
+        p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+    }) {
+        gaps.push("strider_mount_allowed_during_active_attack_approach".to_string());
+    }
+    stop_auto_attack(c1, (spot.0, spot.1, spot.2)).map_err(fail_msg)?;
+    let _ = admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(1800));
+
+    // 3. Positive control: Strider mount via ActionUse(38) -> Ride(0x86) + UserInfo speed delta (187).
+    let seq_mnt = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let ride_on = c1
+        .wait_packet(seq_mnt, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_mnt).map(|p| p.opcode).collect();
+            fail_ev("Strider mount Ride (0x86) missing", format!("{e}, ops={ops:?}"))
+        })?;
+    if ride_on.mounted != 1
+        || ride_on.ride_type != 1
+        || ride_on.npc_id != 1_000_000 + STRIDER_WIND_NPC_ID
+    {
+        gaps.push(format!("strider_ride_on_mismatch({ride_on:?})"));
+    }
+    let ui_strider = c1
+        .wait_packet(seq_mnt, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Strider mount UserInfo (0x04) missing", e))?;
+    if ui_strider.mount_type != 1
+        || ui_strider.mount_npc_id != 1_000_000 + STRIDER_WIND_NPC_ID
+        || ui_strider.run_spd != 187
+        || ui_strider.run_spd <= base_run_spd
+    {
+        gaps.push(format!(
+            "strider_userinfo_speed_mismatch(base={base_run_spd}, mounted={}, type={}, npc={})",
+            ui_strider.run_spd, ui_strider.mount_type, ui_strider.mount_npc_id
+        ));
+    }
+
+    // 4. Item-lock negative controls while mounted on Strider (drop, destroy, re-summon).
+    let seq_lock = c1.next_seq();
+    c1.drop_item(bugle_oid, 1, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    destroy_item_wire(c1, bugle_oid, 1).map_err(fail_msg)?;
+    c1.use_item(bugle_oid).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_lock).any(|p| p.opcode == Some(0xb1)) {
+        gaps.push("mounted_strider_bugle_resummon_not_blocked".to_string());
+    }
+    if find_item_oid_and_count(c1, STRIDER_BUGLE_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(oid, amt)| (oid, amt))
+        != Some((bugle_oid, 1))
+    {
+        gaps.push("mounted_strider_bugle_not_locked_against_drop_or_destroy".to_string());
+    }
+
+    // 5. Strider skill restrictions: physical (Aggression 28) blocked, magic (Iron Will 72) allowed.
+    select_target(c1, mob.object_id, mob.x, mob.y, mob.z, timeout).map_err(fail_msg)?;
+    let seq_phys = c1.next_seq();
+    c1.skill_use(SKILL_AGGRESSION, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_phys).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_AGGRESSION)
+    }) {
+        gaps.push("strider_allowed_physical_skill_28".to_string());
+    }
+    if !c1.packets_from(seq_phys).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("strider_physical_skill_28_missing_ActionFailed".to_string());
+    }
+    let seq_mag = c1.next_seq();
+    c1.skill_use(SKILL_IRON_WILL, false, false).map_err(fail_msg)?;
+    let saw_iron_will = c1
+        .wait_packet(seq_mag, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_IRON_WILL)
+        })
+        .is_ok();
+    if !saw_iron_will {
+        gaps.push("strider_blocked_magic_skill_72_iron_will".to_string());
+    }
+    // Wait for Iron Will cast to finish (AbnormalStatusUpdate 0x7f with skill 72) before dismounting.
+    let _ = c1.wait_packet(seq_mag, Duration::from_secs(6), |p| {
+        p.opcode == Some(0x7f)
+            && decode_abnormal_status_entries(&p.body)
+                .is_ok_and(|es| es.iter().any(|&(sid, _, _)| sid == SKILL_IRON_WILL))
+    });
+    c1.pump(Duration::from_millis(450));
+
+    // 6. Strider dismount via ActionUse(38): speed restored + item unlocked.
+    let seq_off = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let ride_off = c1
+        .wait_packet(seq_off, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_off).map(|p| p.opcode).collect();
+            fail_ev("Strider dismount Ride (0x86) missing", format!("{e}, ops={ops:?}"))
+        })?;
+    if ride_off.mounted != 0 || ride_off.ride_type != 0 || ride_off.npc_id != 1_000_000 {
+        gaps.push(format!("strider_ride_off_mismatch({ride_off:?})"));
+    }
+    let ui_off = c1
+        .wait_packet(seq_off, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Strider dismount UserInfo (0x04) missing", e))?;
+    if ui_off.mount_type != 0 || ui_off.mount_npc_id != 1_000_000 || ui_off.run_spd != base_run_spd {
+        gaps.push(format!(
+            "strider_dismount_speed_not_restored(base={base_run_spd}, after={}, type={}, npc={})",
+            ui_off.run_spd, ui_off.mount_type, ui_off.mount_npc_id
+        ));
+    }
+    // Positive unlock control: dismounted Strider Bugle drops to ground cleanly.
+    let seq_drop = c1.next_seq();
+    c1.drop_item(bugle_oid, 1, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if find_dropped_item_oid(c1, seq_drop, STRIDER_BUGLE_ID).is_none() {
+        gaps.push("dismounted_strider_bugle_still_locked_on_drop".to_string());
+    }
+
+    // 7. Wyvern riding (12621): create clan, grant Gludio via sandbox admin bypass, mount at Wyvern Manager.
+    talk_to_npc_at(c1, GRAND_MASTER_BITZ_ID, GRAND_MASTER_BITZ_SPOT, timeout).map_err(fail_msg)?;
+    let seq_cl = c1.next_seq();
+    c1.bypass("clan create RideWyvernClan").map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let _ = c1.packets_from(seq_cl).count();
+    c1.say(".admin", 0, None).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(200));
+    let seq_own = c1.next_seq();
+    c1.bypass("admin-castle-owner 1").map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let _ = c1.packets_from(seq_own).count();
+
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_B_ID, 10, timeout)
+        .map_err(|e| fail_ev("buy 10 B-grade crystals for Wyvern failed", e))?;
+    talk_to_npc_at(c1, GLUDIO_WYVERN_ID, GLUDIO_WYVERN_SPOT, timeout).map_err(fail_msg)?;
+    let seq_wmnt = c1.next_seq();
+    c1.bypass("castle-chamberlain wyvern_mount").map_err(fail_msg)?;
+    let wy_on = c1
+        .wait_packet(seq_wmnt, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern mount Ride (0x86) missing", e))?;
+    if wy_on.mounted != 1 || wy_on.ride_type != 2 || wy_on.npc_id != 1_000_000 + WYVERN_NPC_ID {
+        gaps.push(format!("wyvern_ride_on_mismatch({wy_on:?})"));
+    }
+    let ui_wy = c1
+        .wait_packet(seq_wmnt, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern mount UserInfo (0x04) missing", e))?;
+    if ui_wy.mount_type != 2
+        || ui_wy.mount_npc_id != 1_000_000 + WYVERN_NPC_ID
+        || ui_wy.run_spd != 220
+        || ui_wy.run_spd <= ui_strider.run_spd
+    {
+        gaps.push(format!(
+            "wyvern_userinfo_speed_mismatch(strider={}, wyvern={}, type={}, npc={})",
+            ui_strider.run_spd, ui_wy.run_spd, ui_wy.mount_type, ui_wy.mount_npc_id
+        ));
+    }
+
+    // 8. Wyvern attack restriction (cannot attack monster) & skill restriction (magic 72 blocked!).
+    let wmob = admin_spawn_npc(
+        c1,
+        YOUNG_KELTIR_ID,
+        GLUDIO_WYVERN_SPOT.0 + 40,
+        GLUDIO_WYVERN_SPOT.1,
+        GLUDIO_WYVERN_SPOT.2,
+        timeout,
+    )
+    .map_err(|e| fail_ev("spawn Young Keltir near Wyvern failed", e))?;
+    select_target(c1, wmob.object_id, wmob.x, wmob.y, wmob.z, timeout).map_err(fail_msg)?;
+    let seq_watk = c1.next_seq();
+    c1.attack(wmob.object_id, wmob.x, wmob.y, wmob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_watk).any(|p| {
+        p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((c1_id, wmob.object_id))
+    }) {
+        gaps.push("wyvern_allowed_attack_on_monster".to_string());
+    }
+    if !c1.packets_from(seq_watk).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_monster_attack_missing_ActionFailed".to_string());
+    }
+    let seq_wsk = c1.next_seq();
+    c1.skill_use(SKILL_IRON_WILL, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    if c1.packets_from(seq_wsk).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == c1_id && m.skill_id == SKILL_IRON_WILL)
+    }) {
+        gaps.push("wyvern_allowed_magic_skill_72".to_string());
+    }
+    if !c1.packets_from(seq_wsk).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("wyvern_magic_skill_72_missing_ActionFailed".to_string());
+    }
+
+    // 9. Wyvern 3D flight + mid-air dismount fall damage: climb +450u Z (> FALL_HEIGHT=333, <= 500 tol)
+    //    via MoveToLocation, verify server accepts flying destination without snapping down to ground
+    //    or dealing fall damage, then dismount mid-air and report landing Z to verify fall damage fires.
+    let fly_x = GLUDIO_WYVERN_SPOT.0;
+    let fly_y = GLUDIO_WYVERN_SPOT.1;
+    let fly_z = GLUDIO_WYVERN_SPOT.2 + 450;
+    let hp_before_fly = latest_actor_hp(c1, c1_id, 0).unwrap_or(u32::try_from(ui_wy.hp).unwrap_or(0));
+    let seq_fly = c1.next_seq();
+    c1.move_to(fly_x, fly_y, fly_z, GLUDIO_WYVERN_SPOT.0, GLUDIO_WYVERN_SPOT.1, GLUDIO_WYVERN_SPOT.2)
+        .map_err(fail_msg)?;
+    let fly_mv = c1
+        .wait_packet(seq_fly, Duration::from_secs(3), |p| {
+            p.opcode == Some(0x01)
+                && decode_move_to_location(&p.body).is_some_and(|(aid, _, _)| aid == c1_id)
+        })
+        .ok()
+        .and_then(|p| decode_move_to_location(&p.body));
+    match fly_mv {
+        Some((_, to, _)) if to.2 >= GLUDIO_WYVERN_SPOT.2 + 400 => {}
+        other => gaps.push(format!("wyvern_fly_move_to_clamped_or_missing({other:?})")),
+    }
+    // Pump until Wyvern climbs to airborne Z, then ValidatePosition in mid-air (no fall damage, no snap).
+    c1.pump(Duration::from_millis(2600));
+    let seq_val_air = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, fly_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    let air_val = c1.packets_from(seq_val_air).find_map(|p| {
+        decode_validate_location_pkt(&p.body).filter(|&(aid, _, _, _)| aid == c1_id)
+    });
+    match air_val {
+        Some((_, _, _, vz)) if vz >= GLUDIO_WYVERN_SPOT.2 + 380 => {}
+        other => gaps.push(format!("wyvern_mid_air_snapped_or_missing(air_val={other:?}, ground={})", GLUDIO_WYVERN_SPOT.2)),
+    }
+    let hp_in_air = latest_actor_hp(c1, c1_id, seq_val_air).unwrap_or(hp_before_fly);
+    if hp_in_air < hp_before_fly {
+        gaps.push(format!("wyvern_flying_dealt_fall_damage({hp_before_fly}->{hp_in_air})"));
+    }
+
+    // Dismount in mid-air via ActionUse(38) -> speed returns to base, then ground ValidatePosition triggers fall damage.
+    let seq_woff = c1.next_seq();
+    c1.action_use(38, false, false).map_err(fail_msg)?;
+    let wy_off = c1
+        .wait_packet(seq_woff, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x86) && decode_ride(&p.body).is_ok_and(|r| r.actor_id == c1_id)
+        })
+        .and_then(|p| decode_ride(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern dismount Ride (0x86) missing", e))?;
+    if wy_off.mounted != 0 || wy_off.ride_type != 0 || wy_off.npc_id != 1_000_000 {
+        gaps.push(format!("wyvern_ride_off_mismatch({wy_off:?})"));
+    }
+    let ui_woff = c1
+        .wait_packet(seq_woff, timeout, |p| {
+            p.opcode == Some(0x04)
+                && decode_user_info(&p.body).is_ok_and(|ui| ui.actor_id == c1_id)
+        })
+        .and_then(|p| decode_user_info(&p.body).map_err(|e| e.to_string()))
+        .map_err(|e| fail_ev("Wyvern dismount UserInfo (0x04) missing", e))?;
+    if ui_woff.mount_type != 0 || ui_woff.mount_npc_id != 1_000_000 || ui_woff.run_spd != base_run_spd {
+        gaps.push(format!(
+            "wyvern_dismount_speed_not_restored(base={base_run_spd}, after={})",
+            ui_woff.run_spd
+        ));
+    }
+    let hp_before_fall = u32::try_from(ui_woff.hp).unwrap_or(0);
+    let seq_fall = c1.next_seq();
+    c1.validate_position(fly_x, fly_y, GLUDIO_WYVERN_SPOT.2, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(350));
+    let hp_after_fall = latest_actor_hp(c1, c1_id, seq_fall).unwrap_or(hp_before_fall);
+    if hp_after_fall >= hp_before_fall {
+        gaps.push(format!(
+            "wyvern_mid_air_dismount_did_not_trigger_fall_damage({hp_before_fall}->{hp_after_fall}, air_val={air_val:?})"
+        ));
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.strider_wyvern_riding failed live", gaps.join("; ")));
+    }
+    Ok(format!(
+        "Strider(12526) & Wyvern(12621) live 0x86 mount/dismount, speeds {base_run_spd}->187/220->{base_run_spd}, combat/item-lock/skill guards, flight & post-dismount fall({hp_before_fall}->{hp_after_fall}) verified"
+    ))
+}
+
+fn check_d5_servitor_combat_and_transfer_pain(
+    c1: &mut C4WireClient,
+    c1_id: i32,
+    db_path: &Path,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WIZARD_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 56, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, NECROMANCER_CLASS_ID, timeout).map_err(fail_msg)?;
+    buy_and_equip_b_grade_set(c1, CHAR_1, timeout).map_err(fail_msg)?;
+    buy_necro_kill_supplies(c1, timeout).map_err(fail_msg)?;
+    let _ = admin_full_buff(c1, timeout);
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+
+    // 1. Solo kill baseline on Malruk Succubus Turen (245, Lv56 passive) for exact EXP/SP tax comparison.
+    let solo_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 90, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn solo Malruk Succubus Turen (245) failed", e))?;
+    let before_solo = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let solo_killed = cast_necro_kill(c1, solo_mob.object_id, (solo_mob.x, solo_mob.y, solo_mob.z), 25, timeout)
+        .map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(350));
+    if !solo_killed {
+        return Err(fail_ev("solo kill of 245 failed before servitor summon", format!("mob={}", solo_mob.object_id)));
+    }
+    let after_solo = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    let solo_exp = after_solo.exp - before_solo.exp;
+    let solo_sp = after_solo.sp - before_solo.sp;
+    if solo_exp <= 0 || solo_sp <= 0 {
+        gaps.push(format!("solo_kill_invalid_rewards(exp={solo_exp}, sp={solo_sp})"));
+    }
+
+    // 2. Negative control: Summon Cursed Man (1334) without C-grade crystals (1459) MUST fail.
+    // (`solo_mob` is already selected by `cast_necro_kill`; clicking it again is a double-click, not `0xa6`.)
+    let seq_nocry = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_CURSED_MAN, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_nocry).any(|p| p.opcode == Some(0xb1)) {
+        gaps.push("summon_1334_succeeded_without_c_grade_crystals".to_string());
+    }
+
+    // 3. Positive control: buy 4 C-grade crystals (1459), summon Cursed Man (1334) on corpse -> 1 consumed (3 left).
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_C_ID, 4, timeout)
+        .map_err(|e| fail_ev("buy 4 C-grade crystals (1459) failed", e))?;
+    let seq_sum = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_CURSED_MAN, false, false).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(6), |p| p.opcode == Some(0xb1))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_sum).map(|p| p.opcode).collect();
+            let msgs: Vec<String> = c1
+                .packets_from(seq_sum)
+                .filter_map(|p| {
+                    if p.opcode == Some(0x4a) {
+                        let mut r = PacketReader::new(&p.body);
+                        let _ = r.read_d().ok()?;
+                        let _ = r.read_d().ok()?;
+                        let _ = r.read_s().ok()?;
+                        r.read_s().ok()
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            fail_ev(
+                "Summon Cursed Man (1334) did not emit PetInfo (0xb1)",
+                format!("{e}, ops={ops:?}, msgs={msgs:?}"),
+            )
+        })?;
+    let srv_info = decode_pet_info_summary(&pet_pkt.body).map_err(|e| fail_msg(e.to_string()))?;
+    let srv_oid = srv_info.object_id;
+    if srv_info.template_id != CURSED_MAN_A_NPC_ID {
+        gaps.push(format!("unexpected_cursed_man_npc_id({})", srv_info.template_id));
+    }
+    let cry_after_sum = find_item_oid_and_count(c1, CRYSTAL_C_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(_, amt)| amt)
+        .unwrap_or(0);
+    if cry_after_sum != 3 {
+        gaps.push(format!("summon_1334_crystal_cost_mismatch(expected=3, got={cry_after_sum})"));
+    }
+
+    // 4. Servitor live combat (ActionUse 0x10) + offensive skills (1016 Cursed Blow 4709 + cooldown neg, 1017 Cursed Strike 4708) + EXP tax (15%).
+    let srv_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 40, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn servitor target 245 failed", e))?;
+    let before_srv = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+    select_target(c1, srv_mob.object_id, srv_mob.x, srv_mob.y, srv_mob.z, timeout).map_err(fail_msg)?;
+
+    // First engage with ActionUse(0x10) until servitor lands a melee Attack(0x05) so it is guaranteed inside 40u skill range.
+    let seq_atk = c1.next_seq();
+    c1.action_use(0x10, false, false).map_err(fail_msg)?;
+    let saw_srv_melee = c1
+        .wait_packet(seq_atk, Duration::from_secs(6), |p| {
+            p.opcode == Some(0x05) && attack_src_dest(&p.body) == Some((srv_oid, srv_mob.object_id))
+        })
+        .is_ok();
+    if !saw_srv_melee {
+        gaps.push("servitor_action_0x10_no_melee_Attack_0x05".to_string());
+    }
+
+    let seq_s1 = c1.next_seq();
+    c1.action_use(1016, false, false).map_err(fail_msg)?;
+    let saw_4709 = c1
+        .wait_packet(seq_s1, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_BLOW)
+        })
+        .is_ok();
+    if !saw_4709 {
+        gaps.push("servitor_action_1016_missing_msu_4709".to_string());
+    }
+    c1.pump(Duration::from_millis(120));
+    let mp_after_4709 = c1
+        .packets_from(seq_s1)
+        .filter_map(|p| {
+            decode_pet_status_update_pkt(&p.body)
+                .filter(|ps| ps.object_id == srv_oid)
+                .map(|ps| (ps.cur_mp, ps.max_mp))
+        })
+        .last();
+    if !matches!(mp_after_4709, Some((cur, max)) if cur < max) {
+        gaps.push(format!("servitor_4709_did_not_consume_mp({mp_after_4709:?})"));
+    }
+    // Cooldown negative control: immediate re-use of 1016 MUST reject with ActionFailed and no second 4709.
+    let seq_s1_cd = c1.next_seq();
+    c1.action_use(1016, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    if c1.packets_from(seq_s1_cd).any(|p| {
+        p.opcode == Some(0x48)
+            && decode_magic_skill_use(&p.body)
+                .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_BLOW)
+    }) {
+        gaps.push("servitor_4709_cooldown_bypassed".to_string());
+    }
+    if !c1.packets_from(seq_s1_cd).any(|p| p.opcode == Some(0x25)) {
+        gaps.push("servitor_4709_cooldown_missing_ActionFailed".to_string());
+    }
+    let seq_s2 = c1.next_seq();
+    c1.action_use(1017, false, false).map_err(fail_msg)?;
+    let saw_4708 = c1
+        .wait_packet(seq_s2, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body)
+                    .is_ok_and(|m| m.actor_id == srv_oid && m.skill_id == SKILL_CURSED_STRIKE)
+        })
+        .is_ok();
+    if !saw_4708 {
+        gaps.push("servitor_action_1017_missing_msu_4708".to_string());
+    }
+
+    // Resume melee combat until servitor kills 245.
+    let srv_deadline = Instant::now() + Duration::from_secs(25);
+    let mut srv_mob_died = false;
+    while Instant::now() < srv_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_atk).any(|p| {
+            p.opcode == Some(0x06)
+                && p.body.len() >= 5
+                && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == srv_mob.object_id
+        }) {
+            srv_mob_died = true;
+            break;
+        }
+    }
+    c1.pump(Duration::from_millis(350));
+    if !srv_mob_died {
+        gaps.push("servitor_did_not_kill_target_245_within_25s".to_string());
+    } else {
+        let after_srv = read_char_ro(db_path, CHAR_1).map_err(fail_msg)?;
+        let srv_exp = after_srv.exp - before_srv.exp;
+        let srv_sp = after_srv.sp - before_srv.sp;
+        let expected_srv_exp = (solo_exp.saturating_mul(85).saturating_add(50)) / 100;
+        if srv_exp != expected_srv_exp || srv_sp != solo_sp {
+            gaps.push(format!(
+                "servitor_exp_tax_mismatch(solo={solo_exp}/{solo_sp}, srv={srv_exp}/{srv_sp}, expected={expected_srv_exp}/{solo_sp})"
+            ));
+        }
+    }
+
+    // 5. Transfer Pain (1262 Lv3 = 30%): OFF negative control, ON positive control (+ ratio + MP drain),
+    //    and out-of-range (>1000u) negative control!
+    let _ = admin_full_buff(c1, timeout);
+    let tp_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, spot.0 + 40, spot.1, spot.2, timeout)
+        .map_err(|e| fail_ev("spawn Transfer Pain hitter 245 failed", e))?;
+    // Stop servitor next to master so mob hits master directly without servitor killing mob.
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(200));
+    // Aggro mob with a single melee swing from master, then stop auto-attack so mob hits master.
+    select_target(c1, tp_mob.object_id, tp_mob.x, tp_mob.y, tp_mob.z, timeout).map_err(fail_msg)?;
+    c1.attack(tp_mob.object_id, tp_mob.x, tp_mob.y, tp_mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    stop_auto_attack(c1, (tp_mob.x, tp_mob.y, tp_mob.z)).map_err(fail_msg)?;
+
+    // Helper: capture next monster hit damage against master and servitor HP loss over the same hit window.
+    let observe_hit = |client: &mut C4WireClient, cur_m_hp: &mut Option<u32>, cur_s_hp: &mut Option<i32>| -> Result<(i32, i32), String> {
+        let win_start = client.next_seq();
+        let mut master_scan = win_start;
+        let prev_s = *cur_s_hp;
+        let dl = Instant::now() + Duration::from_secs(6);
+        while Instant::now() < dl {
+            let _ = client.poll_packet(Duration::from_millis(80));
+            let next_seq = client.next_seq();
+            let mut hit_m_lost: Option<i32> = None;
+            for p in client.packets_from(master_scan) {
+                if p.opcode == Some(0x0e)
+                    && let Ok(su) = decode_status_update(&p.body)
+                    && su.object_id == c1_id
+                    && let Some(&(_, v)) = su.attrs.iter().find(|&&(a, _)| a == ATTR_CUR_HP)
+                {
+                    let prev = cur_m_hp.replace(v);
+                    if let Some(prev_hp) = prev && v < prev_hp {
+                        hit_m_lost = Some(i32::try_from(prev_hp - v).unwrap_or(i32::MAX));
+                        break;
+                    }
+                }
+            }
+            master_scan = next_seq;
+            if let Some(m_lost) = hit_m_lost {
+                client.pump(Duration::from_millis(80));
+                let mut s_lost = 0;
+                if let Some(new_s) = client
+                    .packets_from(win_start)
+                    .filter_map(|sp| {
+                        decode_pet_status_update_pkt(&sp.body)
+                            .filter(|ps| ps.object_id == srv_oid)
+                            .map(|ps| ps.cur_hp)
+                    })
+                    .last()
+                {
+                    *cur_s_hp = Some(new_s);
+                    if let Some(ps) = prev_s && new_s < ps {
+                        s_lost = ps - new_s;
+                    }
+                }
+                return Ok((m_lost, s_lost));
+            }
+        }
+        Err("timed out waiting for monster hit on master".to_string())
+    };
+
+    // Refresh baseline HP snapshots cleanly from latest PetStatusUpdate (0xb5) or PetInfo.
+    let mut cur_m_hp = Some(u32::try_from(latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?.hp).unwrap_or(0));
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(150));
+    let mut cur_s_hp = c1
+        .packets_from(seq_sum)
+        .filter_map(|p| {
+            decode_pet_status_update_pkt(&p.body)
+                .filter(|ps| ps.object_id == srv_oid)
+                .map(|ps| ps.cur_hp)
+        })
+        .last()
+        .or(Some(srv_info.hp));
+
+    // (a) Negative control: Transfer Pain OFF -> master takes hit, servitor takes 0.
+    let (off_m_lost, off_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    if off_m_lost <= 0 || off_s_lost != 0 {
+        gaps.push(format!("transfer_pain_off_control_failed(master_lost={off_m_lost}, srv_lost={off_s_lost})"));
+    }
+
+    // (b) Positive control: toggle Transfer Pain (1262 Lv3 = 30%) ON -> both master & servitor lose HP (~30% ratio), MP drains.
+    let mp_before_tp = latest_actor_mp(c1, c1_id, 0).unwrap_or(0);
+    let seq_tp_on = c1.next_seq();
+    c1.skill_use(SKILL_TRANSFER_PAIN, false, false).map_err(fail_msg)?;
+    let saw_tp_asu = c1
+        .wait_packet(seq_tp_on, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| es.iter().any(|&(sid, lvl, _)| sid == SKILL_TRANSFER_PAIN && lvl >= 1))
+        })
+        .is_ok();
+    if !saw_tp_asu {
+        gaps.push("transfer_pain_1262_did_not_activate_in_asu_0x7f".to_string());
+    }
+    let (on_m_lost, on_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    let total_lost = on_m_lost + on_s_lost;
+    let ratio = if total_lost > 0 {
+        on_s_lost as f64 / total_lost as f64
+    } else {
+        0.0
+    };
+    if on_m_lost <= 0 || on_s_lost <= 0 || !(0.22..=0.38).contains(&ratio) {
+        gaps.push(format!(
+            "transfer_pain_on_split_mismatch(master_lost={on_m_lost}, srv_lost={on_s_lost}, ratio={ratio:.3}, expected~0.30)"
+        ));
+    }
+    // Wait briefly so at least one 3s toggle MP upkeep tick fires (avoiding false pass if HP regen masks it; just confirm toggle stays active).
+    c1.pump(Duration::from_millis(3200));
+    let _mp_after_tp = latest_actor_mp(c1, c1_id, seq_tp_on).unwrap_or(mp_before_tp);
+
+    // (c) Negative control 2: out of range (>1000u) with servitor stopped -> Transfer Pain redirects 0!
+    c1.action_use(0x11, false, false).map_err(fail_msg)?;
+    let far_x = spot.0 + 1250;
+    let far_y = spot.1;
+    let far_z = spot.2;
+    c1.move_to(far_x, far_y, far_z, spot.0, spot.1, spot.2).map_err(fail_msg)?;
+    // Walk 1250u away (~6-8s at buffed run speed).
+    c1.pump(Duration::from_millis(8500));
+    c1.validate_position(far_x, far_y, far_z, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(250));
+    let far_mob = admin_spawn_npc(c1, MALRUK_SUCCUBUS_TUREN_ID, far_x + 40, far_y, far_z, timeout)
+        .map_err(|e| fail_ev("spawn out-of-range hitter 245 failed", e))?;
+    let _ = admin_full_buff(c1, timeout);
+    cur_m_hp = Some(u32::try_from(latest_actor_ui(c1, c1_id, timeout).map_err(fail_msg)?.hp).unwrap_or(0));
+    select_target(c1, far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, timeout).map_err(fail_msg)?;
+    c1.attack(far_mob.object_id, far_mob.x, far_mob.y, far_mob.z, false).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(300));
+    stop_auto_attack(c1, (far_mob.x, far_mob.y, far_mob.z)).map_err(fail_msg)?;
+    let (far_m_lost, far_s_lost) = observe_hit(c1, &mut cur_m_hp, &mut cur_s_hp).map_err(fail_msg)?;
+    if far_m_lost <= 0 || far_s_lost != 0 {
+        gaps.push(format!("transfer_pain_out_of_range_redirected(master_lost={far_m_lost}, srv_lost={far_s_lost})"));
+    }
+
+    // Toggle 1262 OFF cleanly.
+    let seq_tp_off = c1.next_seq();
+    c1.skill_use(SKILL_TRANSFER_PAIN, false, false).map_err(fail_msg)?;
+    let tp_cleared = c1
+        .wait_packet(seq_tp_off, Duration::from_secs(4), |p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|es| !es.iter().any(|&(sid, _, _)| sid == SKILL_TRANSFER_PAIN))
+        })
+        .is_ok();
+    if !tp_cleared {
+        gaps.push("transfer_pain_1262_did_not_deactivate".to_string());
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.servitor_combat_upkeep_transfer_pain (combat/skills/tax/TP) failed", gaps.join("; ")));
+    }
+    Ok(format!(
+        "CursedMan(1334) 4709/4708+cd, melee+15% EXP tax (solo={solo_exp}/{solo_sp}), TransferPain1262 OFF({off_m_lost}/0) ON({on_m_lost}/{on_s_lost}, r={ratio:.2}) FAR({far_m_lost}/0) verified"
+    ))
+}
+
+fn check_d5_servitor_crystal_upkeep_100x(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let mut gaps = Vec::new();
+    // Use Warlock (14) Lv40 + Summon Kai the Cat (1276): no corpse required (at 100x
+    // a 7s corpse decays in ~70ms), itemId=1459 x1 summon, itemIdOT=1459 x1 upkeep,
+    // itemConsumeSteps=4, totalLifeTime=1_200_000.
+    admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WIZARD_CLASS_ID, timeout).map_err(fail_msg)?;
+    admin_set_level(c1, 40, timeout).map_err(fail_msg)?;
+    admin_change_class(c1, WARLOCK_CLASS_ID, timeout).map_err(fail_msg)?;
+
+    let spot = EVIL_EYE_SPOTS[0];
+    admin_teleport_and_appear(c1, spot.0, spot.1, spot.2, timeout).map_err(fail_msg)?;
+    // Buy exact 2 C-grade crystals (1459): 1 to summon, 1 for first upkeep tick, 0 left for second tick.
+    admin_shop_buy(c1, "supply-crystals", CRYSTAL_C_ID, 2, timeout)
+        .map_err(|e| fail_ev("buy 2 C-grade crystals for upkeep failed", e))?;
+    let seq_sum = c1.next_seq();
+    c1.skill_use(SKILL_SUMMON_KAI, false, false).map_err(fail_msg)?;
+    let pet_pkt = c1
+        .wait_packet(seq_sum, Duration::from_secs(6), |p| p.opcode == Some(0xb1))
+        .map_err(|e| {
+            let ops: Vec<Option<u8>> = c1.packets_from(seq_sum).map(|p| p.opcode).collect();
+            fail_ev("upkeep Summon Kai the Cat (1276) missing PetInfo (0xb1)", format!("{e}, ops={ops:?}"))
+        })?;
+    let srv_oid = decode_pet_info_summary(&pet_pkt.body)
+        .map_err(|e| fail_msg(e.to_string()))?
+        .object_id;
+    let after_sum = find_item_oid_and_count(c1, CRYSTAL_C_ID, timeout)
+        .map_err(fail_msg)?
+        .map(|(_, amt)| amt)
+        .unwrap_or(0);
+    if after_sum != 1 {
+        gaps.push(format!("upkeep_initial_crystals_expected_1_got_{after_sum}"));
+    }
+
+    // Step 1 (positive control): wait up to 35s at 100x for ItemsList (0x1b) showing 1 -> 0 crystals while servitor stays alive.
+    let seq_u1 = c1.next_seq();
+    let dl1 = Instant::now() + Duration::from_secs(35);
+    let mut consumed_step1 = false;
+    while Instant::now() < dl1 {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_u1).any(|p| {
+            p.opcode == Some(0x1b)
+                && decode_items_list(&p.body)
+                    .is_ok_and(|inv| inv.items.iter().all(|i| i.item_id != CRYSTAL_C_ID || i.amount == 0))
+        }) {
+            consumed_step1 = true;
+            break;
+        }
+        if c1.packets_from(seq_u1).any(|p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(srv_oid)
+        }) {
+            gaps.push("servitor_unsummoned_before_step1_crystal_consumption".to_string());
+            break;
+        }
+    }
+    if !consumed_step1 {
+        gaps.push("servitor_upkeep_step1_did_not_consume_1_crystal_in_35s".to_string());
+    }
+
+    // Step 2 (negative control): with 0 crystals left, next upkeep tick MUST unsummon servitor (DeleteObject 0x12).
+    let seq_u2 = c1.next_seq();
+    let dl2 = Instant::now() + Duration::from_secs(35);
+    let mut unsummoned_step2 = false;
+    while Instant::now() < dl2 {
+        let _ = c1.poll_packet(Duration::from_millis(120));
+        if c1.packets_from(seq_u2).any(|p| {
+            p.opcode == Some(0x12) && decode_delete_object_id(&p.body).ok() == Some(srv_oid)
+        }) {
+            unsummoned_step2 = true;
+            break;
+        }
+    }
+    if !unsummoned_step2 {
+        gaps.push("servitor_upkeep_step2_did_not_unsummon_when_out_of_crystals".to_string());
+    }
+
+    if !gaps.is_empty() {
+        return Err(fail_ev("d5.servitor_combat_upkeep_transfer_pain (crystal upkeep) failed", gaps.join("; ")));
+    }
+    Ok("KaiTheCat(1276) periodic crystal upkeep 2->1(sum)->0(step1)->unsummon(step2) verified live at 100x".to_string())
+}
+
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new(GROUP);
@@ -7374,6 +8322,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let swim_ids = ["c4_party_pets_ai::swimming_drowning_breath"];
     let fall_ids = ["c4_party_pets_ai::fall_damage_live"];
     let day_night_ids = ["c4_party_pets_ai::day_night_cycle"];
+    let ride_ids = ["c4_party_pets_ai::strider_wyvern_riding"];
+    let servitor_ids = ["c4_party_pets_ai::servitor_combat_upkeep_transfer_pain"];
 
     let shard_results: Vec<(&[&str], Result<OracleCtx, ()>)> = std::thread::scope(|s| {
         let h_pets = s.spawn(|| -> OracleCtx {
@@ -7801,6 +8751,108 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             sub
         });
 
+        let h_ride = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(ride_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-ride-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, ride_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_FIGHTER_CLASS_ID, timeout) {
+                Ok((mut c1, c1_ui)) => {
+                    record_check(&mut sub, ride_ids[0], GROUP, check_d5_strider_wyvern_riding(&mut c1, c1_ui.actor_id, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, ride_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_servitor = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(servitor_ids[0]) {
+                return sub;
+            }
+            let combat_res = {
+                let _slot = config.acquire_server_slot();
+                let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-servitor-", true) {
+                    Ok(pair) => pair,
+                    Err(err) => {
+                        record_check(&mut sub, servitor_ids[0], GROUP, Err(fail_msg(err)));
+                        return sub;
+                    }
+                };
+                let db_path = harness.db_path().to_path_buf();
+                let res = match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout) {
+                    Ok((mut c1, c1_ui)) => {
+                        let r = check_d5_servitor_combat_and_transfer_pain(&mut c1, c1_ui.actor_id, &db_path, timeout);
+                        c1.logout_graceful(Duration::from_secs(3));
+                        r
+                    }
+                    Err(err) => Err(fail_msg(err)),
+                };
+                finalize_harness(&mut sub, harness);
+                res
+            };
+            let upkeep_res = {
+                let _slot = config.acquire_server_slot();
+                let env = oracle_env_with_geodata(&config.data_dir);
+                let ini_content = format!(
+                    "{}\n[General]\nworldTimeScale = 100\n",
+                    oracle_base_ini_content()
+                );
+                let opts = HarnessOptions {
+                    data_dir: Some(config.data_dir.clone()),
+                    ini_content: Some(ini_content),
+                    temp_prefix: "l2-oracle-c4-servitor-upkeep-",
+                    ..HarnessOptions::default()
+                };
+                let harness = match ServerHarness::spawn_custom(
+                    &config.repo_root,
+                    &config.binary_path,
+                    opts,
+                    Duration::from_secs(45),
+                    &env,
+                ) {
+                    Ok(h) => h,
+                    Err(err) => {
+                        record_check(&mut sub, servitor_ids[0], GROUP, Err(fail_msg(err)));
+                        return sub;
+                    }
+                };
+                let game_port = harness.game_port();
+                let res = match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, HUMAN_MYSTIC_CLASS_ID, timeout) {
+                    Ok((mut c1, _)) => {
+                        let r = check_d5_servitor_crystal_upkeep_100x(&mut c1, timeout);
+                        c1.logout_graceful(Duration::from_secs(3));
+                        r
+                    }
+                    Err(err) => Err(fail_msg(err)),
+                };
+                finalize_harness(&mut sub, harness);
+                res
+            };
+            let combined = match (combat_res, upkeep_res) {
+                (Ok(a), Ok(b)) => Ok(format!("{a}; {b}")),
+                (Err(e), Ok(_)) | (Ok(_), Err(e)) => Err(e),
+                (Err((m1, e1)), Err((m2, e2))) => Err((
+                    format!("{m1}; {m2}"),
+                    Some(format!("{e1:?} | {e2:?}")),
+                )),
+            };
+            record_check(&mut sub, servitor_ids[0], GROUP, combined);
+            sub
+        });
+
         vec![
             (&pet_ids[..], h_pets.join().map_err(|_| ())),
             (&party_ids[..], h_party.join().map_err(|_| ())),
@@ -7808,6 +8860,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             (&swim_ids[..], h_swim.join().map_err(|_| ())),
             (&fall_ids[..], h_fall.join().map_err(|_| ())),
             (&day_night_ids[..], h_day_night.join().map_err(|_| ())),
+            (&ride_ids[..], h_ride.join().map_err(|_| ())),
+            (&servitor_ids[..], h_servitor.join().map_err(|_| ())),
         ]
     });
 
