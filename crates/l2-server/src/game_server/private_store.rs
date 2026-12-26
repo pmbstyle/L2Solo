@@ -241,6 +241,7 @@ pub(super) fn can_manage_store(state: &WorldState, conn_id: u64) -> bool {
     if session.phase != ConnPhase::InWorld
         || session.active_enchant_item.is_some()
         || session.active_trade.is_some()
+        || session.fishing.is_some()
     {
         return false;
     }

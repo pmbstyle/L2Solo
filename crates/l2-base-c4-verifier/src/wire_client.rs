@@ -1794,6 +1794,65 @@ impl C4WireClient {
         self.send_packet(w)
     }
 
+    /// Sends `RequestRecipeShopManageList (0xb0)`.
+    pub fn recipe_shop_manage_list(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb0])
+    }
+
+    /// Sends `RequestRecipeShopMessageSet (0xb1)`.
+    pub fn recipe_shop_message_set(&mut self, title: &str) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb1);
+        w.write_s(title);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopListSet (0xb2)` with exact unpadded `5 + count * 8` C4 client framing.
+    pub fn recipe_shop_list_set(&mut self, entries: &[(i32, i32)]) -> Result<(), String> {
+        let count = i32::try_from(entries.len()).map_err(|_| "too many manufacture entries")?;
+        let mut raw = Vec::with_capacity(5 + entries.len() * 8);
+        raw.push(0xb2);
+        raw.extend_from_slice(&count.to_le_bytes());
+        for &(recipe_id, price) in entries {
+            raw.extend_from_slice(&recipe_id.to_le_bytes());
+            raw.extend_from_slice(&price.to_le_bytes());
+        }
+        self.send_raw(&raw)
+    }
+
+    /// Sends `RequestRecipeShopManageQuit (0xb3)`.
+    pub fn recipe_shop_manage_quit(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb3])
+    }
+
+    /// Sends `RequestRecipeShopManageCancel (0xb4)`.
+    pub fn recipe_shop_manage_cancel(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb4])
+    }
+
+    /// Sends `RequestRecipeShopMakeInfo (0xb5)`.
+    pub fn recipe_shop_make_info(&mut self, crafter_id: i32, recipe_id: i32) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb5);
+        w.write_d(crafter_id).write_d(recipe_id);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopMakeItem (0xb6)`.
+    pub fn recipe_shop_make_item(
+        &mut self,
+        crafter_id: i32,
+        recipe_id: i32,
+        unknown: i32,
+    ) -> Result<(), String> {
+        let mut w = PacketWriter::new(0xb6);
+        w.write_d(crafter_id).write_d(recipe_id).write_d(unknown);
+        self.send_packet(w)
+    }
+
+    /// Sends `RequestRecipeShopManagePrev (0xb7)`.
+    pub fn recipe_shop_manage_prev(&mut self) -> Result<(), String> {
+        self.send_raw(&[0xb7])
+    }
+
     /// Sends `CrystallizeItem (0x72)`.
     pub fn crystallize_item(&mut self, object_id: i32, count: i32) -> Result<(), String> {
         let mut w = PacketWriter::new(0x72);
@@ -4046,6 +4105,145 @@ pub fn decode_recipe_item_make_info(
         mp: r.read_d()?,
         max_mp: r.read_d()?,
         status: r.read_d()?,
+    })
+}
+
+/// Decoded `RecipeShopManageList` (`0xd8`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopManageListPacket {
+    pub dwarven: bool,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub book_recipe_ids: Vec<i32>,
+    pub listed_entries: Vec<(i32, i32)>,
+}
+
+/// Decodes `RecipeShopManageList` (`0xd8`).
+pub fn decode_recipe_shop_manage_list(
+    buf: &[u8],
+) -> Result<RecipeShopManageListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd8)?;
+    let dwarven = r.read_d()? == 0;
+    let mp = r.read_d()?;
+    let max_mp = r.read_d()?;
+    let book_count = r.read_d()?;
+    if !(0..=1024).contains(&book_count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_manage.book_count",
+            count: i64::from(book_count),
+        });
+    }
+    let book_len = usize::try_from(book_count).unwrap_or(0);
+    let mut book_recipe_ids = Vec::with_capacity(book_len);
+    for _ in 0..book_len {
+        let rid = r.read_d()?;
+        let _idx = r.read_d()?;
+        book_recipe_ids.push(rid);
+    }
+    let list_count = r.read_d()?;
+    if !(0..=1024).contains(&list_count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_manage.list_count",
+            count: i64::from(list_count),
+        });
+    }
+    let list_len = usize::try_from(list_count).unwrap_or(0);
+    let mut listed_entries = Vec::with_capacity(list_len);
+    for _ in 0..list_len {
+        let rid = r.read_d()?;
+        let _pad = r.read_d()?;
+        let price = r.read_d()?;
+        listed_entries.push((rid, price));
+    }
+    Ok(RecipeShopManageListPacket {
+        dwarven,
+        mp,
+        max_mp,
+        book_recipe_ids,
+        listed_entries,
+    })
+}
+
+/// Decoded `RecipeShopSellList` (`0xd9`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopSellListPacket {
+    pub crafter_id: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub buyer_adena: i32,
+    pub entries: Vec<(i32, i32)>,
+}
+
+/// Decodes `RecipeShopSellList` (`0xd9`).
+pub fn decode_recipe_shop_sell_list(
+    buf: &[u8],
+) -> Result<RecipeShopSellListPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xd9)?;
+    let crafter_id = r.read_d()?;
+    let mp = r.read_d()?;
+    let max_mp = r.read_d()?;
+    let buyer_adena = r.read_d()?;
+    let count = r.read_d()?;
+    if !(0..=1024).contains(&count) {
+        return Err(DecodeError::InvalidCount {
+            field: "recipe_shop_sell_list.count",
+            count: i64::from(count),
+        });
+    }
+    let len = usize::try_from(count).unwrap_or(0);
+    let mut entries = Vec::with_capacity(len);
+    for _ in 0..len {
+        let rid = r.read_d()?;
+        let _pad = r.read_d()?;
+        let price = r.read_d()?;
+        entries.push((rid, price));
+    }
+    Ok(RecipeShopSellListPacket {
+        crafter_id,
+        mp,
+        max_mp,
+        buyer_adena,
+        entries,
+    })
+}
+
+/// Decoded `RecipeShopItemInfo` (`0xda`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopItemInfoPacket {
+    pub crafter_id: i32,
+    pub recipe_id: i32,
+    pub mp: i32,
+    pub max_mp: i32,
+    pub status: i32,
+}
+
+/// Decodes `RecipeShopItemInfo` (`0xda`).
+pub fn decode_recipe_shop_item_info(
+    buf: &[u8],
+) -> Result<RecipeShopItemInfoPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xda)?;
+    Ok(RecipeShopItemInfoPacket {
+        crafter_id: r.read_d()?,
+        recipe_id: r.read_d()?,
+        mp: r.read_d()?,
+        max_mp: r.read_d()?,
+        status: r.read_d()?,
+    })
+}
+
+/// Decoded `RecipeShopMsg` (`0xdb`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeShopMsgPacket {
+    pub crafter_id: i32,
+    pub title: String,
+}
+
+/// Decodes `RecipeShopMsg` (`0xdb`).
+pub fn decode_recipe_shop_msg(buf: &[u8]) -> Result<RecipeShopMsgPacket, DecodeError> {
+    let mut r = begin_decode(buf, 0xdb)?;
+    Ok(RecipeShopMsgPacket {
+        crafter_id: r.read_d()?,
+        title: r.read_s()?,
     })
 }
 
