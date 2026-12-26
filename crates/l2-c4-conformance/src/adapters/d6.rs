@@ -5544,11 +5544,14 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
             Ok(v) => v,
             Err(e) => return Outcome::Unsupported(format!("hero: parse c4_noblesse_tiara.json: {e}")),
         };
-        let tiara_slot = doc
-            .as_array()
-            .and_then(|arr| arr.iter().find(|r| i(r, "selfId") == Some(NOBLESSE_TIARA_ITEM_ID)))
-            .and_then(|r| r.get("etc"))
-            .and_then(|e| i(e, "slot"));
+        let slot_of = |item_id: i64| {
+            doc.as_array()
+                .and_then(|arr| arr.iter().find(|r| i(r, "selfId") == Some(item_id)))
+                .and_then(|r| r.get("etc"))
+                .and_then(|e| i(e, "slot"))
+        };
+        let tiara_slot = slot_of(NOBLESSE_TIARA_ITEM_ID);
+        let circlet_slot = slot_of(HERO_CIRCLET_ITEM_ID);
         let Some(tf) = noblesse_tiara_item_flags(NOBLESSE_TIARA_ITEM_ID) else {
             return Outcome::Fail("missing NOBLESSE_TIARA_ITEM_FLAGS".into());
         };
@@ -5562,7 +5565,7 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
                 "noblesseTiaraId": NOBLESSE_TIARA_ITEM_ID,
                 "heroCircletId": HERO_CIRCLET_ITEM_ID,
                 "tiaraPresentInItemsData": items.contains(&NOBLESSE_TIARA_ITEM_ID),
-                "circletPresentInItemsData": items.contains(&HERO_CIRCLET_ITEM_ID),
+                "circletPresentInItemsData": items.contains(&HERO_CIRCLET_ITEM_ID) && circlet_slot == Some(16),
                 "heroWeaponsAllPresent": hero_weapons_present,
                 "tiaraFlags": { "hair": tf.hair && tiara_slot == Some(16), "noblesse": tf.noblesse, "trade": tf.trade, "drop": tf.drop, "destruct": tf.destruct },
                 "circletFlags": { "hero": cf.hero, "trade": cf.trade, "drop": cf.drop, "destruct": cf.destruct, "enchant": cf.enchant },

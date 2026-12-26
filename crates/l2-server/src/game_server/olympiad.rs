@@ -4812,4 +4812,211 @@ mod tests {
             "active hero must be able to equip Wings of Destiny Circlet (6842)"
         );
     }
+
+    #[test]
+    fn hero_circlet_enforces_trade_drop_warehouse_sell_store_pet_enchant_and_allows_destroy() {
+        let (_dir, runtime, _a_oid, _b_oid) = test_runtime("hero-circlet-guards");
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "pw").unwrap();
+            st.ensure_account("headless_2", "pw").unwrap();
+        }
+        let a = seed_player(&runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 0.0, 0.0, 0.0);
+        let b = seed_player(&runtime, &mut state, 2, "headless_2", "HeadlessChar2", 76, 88, 0.0, 0.0, 0.0);
+        // Add 6842 (Wings of Destiny Circlet), positive-control Short Sword (1),
+        // and Enchant Armor D scroll (956) to character a.
+        let (circlet_oid, sword_oid, scroll_oid) = {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 6842,
+                    name: "Wings of Destiny Circlet".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 1,
+                    name: "Short Sword".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 956,
+                    name: "Scroll: Enchant Armor (D)".into(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                a,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".into(),
+                    amount: 1000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            let items = st.character_by_id(a).unwrap().items;
+            (
+                items.iter().find(|i| i.self_id == 6842).unwrap().id,
+                items.iter().find(|i| i.self_id == 1).unwrap().id,
+                items.iter().find(|i| i.self_id == 956).unwrap().id,
+            )
+        };
+        let (circlet_rec, sword_rec, all_items) = {
+            let st = runtime.store.lock().unwrap();
+            let items = st.character_by_id(a).unwrap().items;
+            let c = items.iter().find(|i| i.id == circlet_oid).unwrap().clone();
+            let s = items.iter().find(|i| i.id == sword_oid).unwrap().clone();
+            (c, s, items)
+        };
+        // Warehouse deposit & freight: 6842 denied, Short Sword allowed.
+        assert!(!super::super::warehouse::can_deposit_item(&runtime.world_data, &circlet_rec));
+        assert!(!super::super::warehouse::can_freight_item(&runtime.world_data, &circlet_rec));
+        assert!(super::super::warehouse::can_deposit_item(&runtime.world_data, &sword_rec));
+        assert!(super::super::warehouse::can_freight_item(&runtime.world_data, &sword_rec));
+        // NPC sell: 6842 denied, Short Sword allowed.
+        assert!(!super::super::shop::can_sell_item(&runtime.world_data, &circlet_rec));
+        assert!(super::super::shop::can_sell_item(&runtime.world_data, &sword_rec));
+        // Pet transfer: 6842 denied, Short Sword allowed.
+        assert!(super::super::summon::is_pet_deposit_restricted(&runtime.world_data, 6842));
+        assert!(!super::super::summon::is_pet_deposit_restricted(&runtime.world_data, 1));
+        // Enchant: 6842 explicitly rejected by validate_enchant_plan.
+        let enc_cfg = l2_items_core::enchant_rules::EnchantConfig::default();
+        assert!(super::super::enchant::validate_enchant_plan(
+            &runtime.world_data,
+            &enc_cfg,
+            &all_items,
+            super::super::enchant::ActiveEnchantItem { item_id: scroll_oid, self_id: 956 },
+            circlet_oid,
+        )
+        .is_none());
+        let mut out = Vec::new();
+        // P2P trade: 6842 rejected, Short Sword accepted.
+        state.sessions.get_mut(&1).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: b,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        state.sessions.get_mut(&2).unwrap().active_trade = Some(super::super::trade::ActiveTrade {
+            partner_char_id: a,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        runtime.on_add_trade_item(&mut state, 1, 0, i32::try_from(circlet_oid).unwrap(), 1, &mut out);
+        assert!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.is_empty());
+        runtime.on_add_trade_item(&mut state, 1, 0, i32::try_from(sword_oid).unwrap(), 1, &mut out);
+        assert_eq!(state.sessions.get(&1).unwrap().active_trade.as_ref().unwrap().items.len(), 1);
+        state.sessions.get_mut(&1).unwrap().active_trade = None;
+        state.sessions.get_mut(&2).unwrap().active_trade = None;
+        // Private store sell list: 6842 rejected, Short Sword accepted.
+        runtime.on_private_store_manage_sell(&mut state, 1, &mut out);
+        runtime.on_private_store_list_sell(
+            &mut state,
+            1,
+            Some((false, vec![i32::try_from(circlet_oid).unwrap(), 1, 100])),
+            &mut out,
+        );
+        assert!(state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .private_store
+            .as_ref()
+            .is_none_or(|st| st.items.is_empty()));
+        runtime.on_private_store_list_sell(
+            &mut state,
+            1,
+            Some((false, vec![i32::try_from(sword_oid).unwrap(), 1, 100])),
+            &mut out,
+        );
+        assert_eq!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .private_store
+                .as_ref()
+                .map(|st| st.items.len()),
+            Some(1)
+        );
+        runtime.on_private_store_quit_sell(&mut state, 1, &mut out);
+        // Private store buy list: 6842 rejected, Short Sword accepted.
+        runtime.on_private_store_manage_buy(&mut state, 1, &mut out);
+        runtime.on_private_store_list_buy(&mut state, 1, Some(vec![6842, 0, 1, 100]), &mut out);
+        assert!(state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .private_store
+            .as_ref()
+            .is_none_or(|st| st.buy_items.is_empty()));
+        runtime.on_private_store_list_buy(&mut state, 1, Some(vec![1, 0, 1, 100]), &mut out);
+        assert_eq!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .private_store
+                .as_ref()
+                .map(|st| st.buy_items.len()),
+            Some(1)
+        );
+        runtime.on_private_store_quit_buy(&mut state, 1, &mut out);
+        // Ground drop: 6842 stays in inventory; Short Sword drops.
+        runtime.on_drop_item(&mut state, 1, i32::try_from(circlet_oid).unwrap(), 1, 0, 0, 0, &mut out);
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(a)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == circlet_oid));
+        runtime.on_drop_item(&mut state, 1, i32::try_from(sword_oid).unwrap(), 1, 0, 0, 0, &mut out);
+        assert!(!runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(a)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.id == sword_oid));
+        // Destroy (TrashItem 0x59): 6842 IS destroyable (destruct == 1).
+        runtime.on_trash_item(&mut state, 1, i32::try_from(circlet_oid).unwrap(), 1, &mut out);
+        assert!(
+            !runtime
+                .store
+                .lock()
+                .unwrap()
+                .character_by_id(a)
+                .unwrap()
+                .items
+                .iter()
+                .any(|i| i.id == circlet_oid),
+            "Wings of Destiny Circlet (6842) must remain destroyable"
+        );
+    }
 }

@@ -156,7 +156,7 @@ fn is_pet_control_item_id(self_id: u32) -> bool {
         .is_some_and(|d| d.handler == Some("SummonItems") && d.summon_type == Some(1))
 }
 
-fn is_pet_deposit_restricted(world_data: &LoadedWorldData, self_id: u32) -> bool {
+pub(super) fn is_pet_deposit_restricted(world_data: &LoadedWorldData, self_id: u32) -> bool {
     let is_quest = world_data
         .static_world
         .get_item(self_id)
@@ -170,6 +170,7 @@ fn is_pet_deposit_restricted(world_data: &LoadedWorldData, self_id: u32) -> bool
         || is_castle_regalia(self_id)
         || is_drop_restricted(self_id)
         || super::olympiad::is_hero_weapon_undroppable(self_id)
+        || super::olympiad::is_hero_circlet(self_id)
 }
 
 #[inline]

@@ -43,7 +43,7 @@ fn send_enchant_failure(state: &mut WorldState, conn_id: u64, outbound: &mut Vec
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
-fn validate_enchant_plan<'a>(
+pub(super) fn validate_enchant_plan<'a>(
     world_data: &LoadedWorldData,
     config: &EnchantConfig,
     items: &'a [ItemRecord],
@@ -57,6 +57,7 @@ fn validate_enchant_plan<'a>(
         .iter()
         .find(|it| it.id == target_object_id && it.amount > 0)?;
     if super::olympiad::is_hero_weapon_unenchantable(target.self_id)
+        || super::olympiad::is_hero_circlet(target.self_id)
         || super::olympiad::is_noblesse_tiara(target.self_id)
     {
         return None;

@@ -150,7 +150,7 @@ fn total_adena_of(items: &[ItemRecord]) -> i64 {
 
 /// Mirrors `WarehouseItemRules.js::canDeposit(item)`.
 #[inline]
-fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
+pub(super) fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
     let kind = world_data
         .static_world
         .get_item_meta(item.self_id)
@@ -163,6 +163,7 @@ fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
         kind,
         false,
     ) && !super::olympiad::is_noblesse_tiara(item.self_id)
+        && !super::olympiad::is_hero_circlet(item.self_id)
 }
 
 #[inline]
@@ -216,10 +217,11 @@ fn sorted_deposit_items<'a>(
 /// tradability checks excluding drop-restricted items (`5789`, `5790`, `3870`,
 /// castle regalia) and Hero weapons (`6611..=6621`).
 #[inline]
-fn can_freight_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
+pub(super) fn can_freight_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
     can_deposit_item(world_data, item)
         && !l2_items_core::paperdoll::is_drop_restricted(item.self_id)
         && !super::olympiad::is_hero_weapon_untradeable(item.self_id)
+        && !super::olympiad::is_hero_circlet(item.self_id)
 }
 
 fn sorted_freight_items<'a>(
@@ -713,6 +715,7 @@ impl GameRuntime {
                     || amount > item.amount
                     || super::summon::is_pet_control_item_locked(state, &st, char_id, item_id)
                     || super::olympiad::is_hero_weapon_untradeable(item.self_id)
+                    || super::olympiad::is_hero_circlet(item.self_id)
                 {
                     valid = false;
                     break;
