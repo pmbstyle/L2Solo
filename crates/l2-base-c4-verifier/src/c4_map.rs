@@ -712,10 +712,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.npc_catalogue_audit",
         domain: DomainId::Domain1,
-        title: "NPC catalogue audit + live overlay/Strong-Type HP & paired admin-spawn pos/neg guard",
-        status: ContractStatus::SmokeOnly,
+        title: "NPC catalogue audit + live overlay/Strong-Type HP, paired admin-spawn & ai.json dispatch pos/neg guard",
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::npc_catalogue_audit"],
-        gap_reason: "Live template precedence (12001/12002), Strong Type 2x HP (794), and paired admin-spawn 90001/9999999 guard verified; ai.json (npc_ai_types) is loaded but combat.rs:4385 passes CHOICE_AI_NONE instead of consulting it.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
