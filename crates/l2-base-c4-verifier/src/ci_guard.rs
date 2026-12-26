@@ -13,6 +13,7 @@
 //!    - `no-blocking-sleep-in-async`: bans `thread::sleep(` inside `async fn` bodies.
 //!    - `no-unconditional-oracle-fail`: bans `ctx.fail(` outside `if`/`else`/`match` branches in `crates/l2-base-c4-verifier/src/oracles/*.rs` (excluding `mod.rs` and `#[cfg(test)]`).
 //!    - `no-rw-sqlite-in-oracles`: bans direct `Connection::open*`, `SQLITE_OPEN_READ_WRITE`/`SQLITE_OPEN_CREATE`, and SQL write statements (`INSERT INTO`, `UPDATE ... SET`, `DELETE FROM`, `REPLACE INTO`) in `crates/l2-base-c4-verifier/src/oracles/*.rs` (excluding `mod.rs` and `#[cfg(test)]`) to deterministically enforce zero manual SQL outcome seeding.
+//!    - `no-confidential-reference-token`: bans confidential reference archive/binary/path tokens in Rust, JSON, and Markdown files across `crates/` and `verification/`.
 //! 2. Diff-scoped Clippy regression guard (`--clippy-diff --base <git-ref>`):
 //!    - Runs `cargo clippy --locked --message-format=json` (`-D clippy::correctness` + hard lints) only on
 //!      workspace crates with modified `.rs` lines and fails on hard lints (`await_holding_lock`,
@@ -2062,7 +2063,224 @@ fn mask_non_prod_lines(scrubbed: &str, non_prod_ranges: &[(usize, usize)]) -> St
     out
 }
 
-/// Scans all `crates/*/src/**/*.rs` files and `crates/*/Cargo.toml` manifests across the workspace.
+struct LeakTokenRule {
+    needle: String,
+    case_sensitive: bool,
+    word_bounded: bool,
+    right_word_only: bool,
+    verification_only: bool,
+    label: &'static str,
+}
+
+fn build_confidential_token_rules() -> Vec<LeakTokenRule> {
+    let j = |parts: &[&str]| parts.concat();
+    let ci_sub = |parts: &[&str], label: &'static str| LeakTokenRule {
+        needle: j(parts),
+        case_sensitive: false,
+        word_bounded: false,
+        right_word_only: false,
+        verification_only: false,
+        label,
+    };
+    let ver_ci_sub = |parts: &[&str], label: &'static str| LeakTokenRule {
+        needle: j(parts),
+        case_sensitive: false,
+        word_bounded: false,
+        right_word_only: false,
+        verification_only: true,
+        label,
+    };
+    vec![
+        ci_sub(&["_", "va", "ult"], "private archive path token"),
+        ci_sub(&["/", "ho", "me", "/"], "local absolute home path"),
+        ci_sub(&["l2", "of", "f"], "private client build token"),
+        LeakTokenRule {
+            needle: j(&["P", "TS"]),
+            case_sensitive: true,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: false,
+            label: "private client edition token",
+        },
+        LeakTokenRule {
+            needle: j(&["p", "ts"]),
+            case_sensitive: false,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: true,
+            label: "private client edition token",
+        },
+        ci_sub(&["c4_", "p", "ts"], "private archive token"),
+        ci_sub(&["pre", "m_c4"], "private archive prefix token"),
+        ci_sub(&["post", "pacific"], "private archive token"),
+        ci_sub(&["script", ".7z"], "private archive filename"),
+        ci_sub(&["item", "data", ".txt"], "private script filename"),
+        ci_sub(&["skill", "data", ".txt"], "private script filename"),
+        ci_sub(&["pc_", "para", "meter", ".txt"], "private script filename"),
+        ci_sub(&["setting", ".txt"], "private script filename"),
+        ci_sub(&["manor", "data.txt"], "private script filename"),
+        LeakTokenRule {
+            needle: j(&["ai", ".obj"]),
+            case_sensitive: false,
+            word_bounded: true,
+            right_word_only: false,
+            verification_only: false,
+            label: "private compiled script filename",
+        },
+        ci_sub(&["l2", "server", "656"], "private binary token"),
+        ci_sub(&["l2", "npc", ".exe"], "private binary filename"),
+        ci_sub(&["cach", "ed", ".exe"], "private binary filename"),
+        ci_sub(&["l2", "auth", "d"], "private binary token"),
+        ci_sub(&["rea", "-", "p", "ts"], "private analysis directory token"),
+        ci_sub(&["tax_", "sysget_rate"], "private reference script key"),
+        ver_ci_sub(&["tribute_", "rate"], "private reference script key"),
+        LeakTokenRule {
+            needle: j(&["+0x", "87c"]),
+            case_sensitive: false,
+            word_bounded: false,
+            right_word_only: true,
+            verification_only: false,
+            label: "private reference struct offset",
+        },
+        ci_sub(&["hu", "zaro"], "forbidden reference token"),
+        // Verification-tree filename tokens (kept verification-only so Rust crate identifiers like `multisell` stay valid).
+        ver_ci_sub(&["item", "data"], "private script filename"),
+        ver_ci_sub(&["skill", "data"], "private script filename"),
+        ver_ci_sub(&["pc_", "para", "meter"], "private script filename"),
+        ver_ci_sub(&["npc", "data"], "private script filename"),
+        ver_ci_sub(&["dye", "data"], "private script filename"),
+        ver_ci_sub(&["pet", "data"], "private script filename"),
+        ver_ci_sub(&["multi", "sell"], "private script filename"),
+        ver_ci_sub(&["skill", "acquire"], "private script filename"),
+        ver_ci_sub(&["castle", "data"], "private script filename"),
+        ver_ci_sub(&["door", "data"], "private script filename"),
+        ver_ci_sub(&["deco", "data"], "private script filename"),
+        ver_ci_sub(&["npc", "pos"], "private script filename"),
+    ]
+}
+
+fn cached_confidential_token_rules() -> &'static [LeakTokenRule] {
+    static RULES: std::sync::OnceLock<Vec<LeakTokenRule>> = std::sync::OnceLock::new();
+    RULES.get_or_init(build_confidential_token_rules)
+}
+
+fn is_leak_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn find_token_match<'a>(line: &'a str, rule: &LeakTokenRule) -> Option<&'a str> {
+    let hb = line.as_bytes();
+    let nb = rule.needle.as_bytes();
+    if nb.is_empty() || nb.len() > hb.len() {
+        return None;
+    }
+    for i in 0..=(hb.len() - nb.len()) {
+        let eq = if rule.case_sensitive {
+            &hb[i..i + nb.len()] == nb
+        } else {
+            hb[i..i + nb.len()].eq_ignore_ascii_case(nb)
+        };
+        if !eq {
+            continue;
+        }
+        if rule.word_bounded {
+            let left = i == 0 || !is_leak_word_byte(hb[i - 1]);
+            let right = i + nb.len() == hb.len() || !is_leak_word_byte(hb[i + nb.len()]);
+            if !left || !right {
+                continue;
+            }
+        } else if rule.right_word_only {
+            let right = i + nb.len() == hb.len() || !is_leak_word_byte(hb[i + nb.len()]);
+            if !right {
+                continue;
+            }
+        }
+        return line.get(i..i + nb.len());
+    }
+    None
+}
+
+/// Scans raw Rust, JSON, or Markdown source text for forbidden confidential reference tokens.
+pub fn scan_confidential_reference_tokens(rel_path: &str, content: &str) -> Vec<StaticLintViolation> {
+    let norm = rel_path.replace('\\', "/");
+    let in_verification = norm.starts_with("verification/");
+    let rules = cached_confidential_token_rules();
+    let low = content.to_ascii_lowercase();
+
+    let candidate_rules: Vec<&LeakTokenRule> = rules
+        .iter()
+        .filter(|rule| {
+            if rule.verification_only && !in_verification {
+                return false;
+            }
+            if rule.case_sensitive {
+                content.contains(rule.needle.as_str())
+            } else {
+                low.contains(rule.needle.to_ascii_lowercase().as_str())
+            }
+        })
+        .collect();
+    if candidate_rules.is_empty() {
+        return Vec::new();
+    }
+
+    let mut violations = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        for rule in &candidate_rules {
+            if let Some(matched) = find_token_match(line, rule) {
+                let snippet = line.trim().chars().take(160).collect::<String>();
+                violations.push(StaticLintViolation {
+                    rule: "no-confidential-reference-token".to_string(),
+                    file: norm.clone(),
+                    line: idx + 1,
+                    message: format!(
+                        "Forbidden {} (`{matched}`) detected; public workspace files must stay clean-room.",
+                        rule.label
+                    ),
+                    snippet,
+                });
+            }
+        }
+    }
+    violations
+}
+
+fn collect_leak_guard_files_under(
+    base: &Path,
+    dir: &Path,
+    include_rs: bool,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read directory {}: {e}", dir.display()))?;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry in entries {
+        let entry =
+            entry.map_err(|e| format!("Failed to read dir entry in {}: {e}", dir.display()))?;
+        paths.push(entry.path());
+    }
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if matches!(name, "target" | ".git" | "__pycache__" | "node_modules") {
+                continue;
+            }
+            collect_leak_guard_files_under(base, &path, include_rs, out)?;
+        } else if let Some(ext) = path.extension().and_then(|s| s.to_str()) {
+            let keep = matches!(ext, "json" | "md") || (include_rs && ext == "rs");
+            if keep {
+                if let Ok(rel) = path.strip_prefix(base) {
+                    out.push(rel.to_path_buf());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Scans all `crates/*/src/**/*.rs` files, `crates/*/Cargo.toml` manifests, and clean-room
+/// Rust/JSON/Markdown files under `crates/` and `verification/` across the workspace.
 pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult, String> {
     let crates_dir = repo_root.join("crates");
     if !crates_dir.is_dir() {
@@ -2098,6 +2316,7 @@ pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult
             let content = fs::read_to_string(&full)
                 .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
             let rel_str = rel.to_string_lossy().replace('\\', "/");
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
             let crate_tail = rel_str
                 .strip_prefix("crates/")
                 .and_then(|r| r.split_once('/'))
@@ -2138,6 +2357,33 @@ pub fn run_domain_static_lint(repo_root: &Path) -> Result<DomainStaticLintResult
                 &prod_refs,
                 &all_refs,
             ));
+        }
+
+        // Scan JSON and Markdown files inside each crate for confidential reference leaks.
+        let mut crate_doc_rels = Vec::new();
+        collect_leak_guard_files_under(repo_root, crate_dir, false, &mut crate_doc_rels)?;
+        for rel in &crate_doc_rels {
+            let full = repo_root.join(rel);
+            let content = fs::read_to_string(&full)
+                .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            total_scanned_files += 1;
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
+        }
+    }
+
+    // Scan Rust, JSON, and Markdown files across `verification/` for confidential reference leaks.
+    let verification_dir = repo_root.join("verification");
+    if verification_dir.is_dir() {
+        let mut ver_rels = Vec::new();
+        collect_leak_guard_files_under(repo_root, &verification_dir, true, &mut ver_rels)?;
+        for rel in &ver_rels {
+            let full = repo_root.join(rel);
+            let content = fs::read_to_string(&full)
+                .map_err(|e| format!("Failed to read {}: {e}", full.display()))?;
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            total_scanned_files += 1;
+            violations.extend(scan_confidential_reference_tokens(&rel_str, &content));
         }
     }
 
@@ -2648,4 +2894,85 @@ pub fn run_clippy_diff(repo_root: &Path, base_ref: &str) -> Result<ClippyDiffRes
         hard_findings,
         advisory_warnings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confidential_reference_token_guard_positive_and_negative_controls() {
+        // Positive controls: constructed leak strings must be caught in Rust, JSON, and Markdown.
+        let leak_rs = format!(
+            "// derived from {}{} and {} in {}\nconst X: &str = \"{}{}\";\n",
+            "_",
+            "vault",
+            ["l2", "off"].concat(),
+            ["item", "data", ".txt"].concat(),
+            ["L2", "Server", "656"].concat(),
+            ["/", "home", "/user"].concat(),
+        );
+        let rs_hits = scan_confidential_reference_tokens("crates/l2-server/src/example.rs", &leak_rs);
+        assert!(
+            rs_hits.len() >= 5,
+            "expected >=5 leak violations in Rust sample, got {rs_hits:?}"
+        );
+        assert!(rs_hits
+            .iter()
+            .all(|v| v.rule == "no-confidential-reference-token"));
+
+        let leak_upper_edition = format!("// Reference {} formula\n", ["P", "TS"].concat());
+        let edition_hits =
+            scan_confidential_reference_tokens("crates/l2-stat-core/src/lib.rs", &leak_upper_edition);
+        assert_eq!(edition_hits.len(), 1, "expected uppercase edition token hit");
+
+        let leak_bin = format!(
+            "check {} and {} and {} and {} and {}\n",
+            ["ai", ".obj"].concat(),
+            ["L2", "NPC", ".exe"].concat(),
+            ["Cach", "ed", ".exe"].concat(),
+            ["L2", "Auth", "D"].concat(),
+            ["rea", "-", "p", "ts"].concat(),
+        );
+        let bin_hits = scan_confidential_reference_tokens("verification/c4/notes.md", &leak_bin);
+        assert!(
+            bin_hits.len() >= 5,
+            "expected >=5 binary/script leak violations, got {bin_hits:?}"
+        );
+
+        let leak_json = format!(
+            "{{\"source\":\"{}\",\"archive\":\"{}\"}}\n",
+            ["Post", "pacific"].concat(),
+            ["PRE", "M_C4"].concat(),
+        );
+        let json_hits = scan_confidential_reference_tokens("verification/c4/sample.json", &leak_json);
+        assert_eq!(json_hits.len(), 2, "expected 2 archive leak hits in JSON");
+
+        // Negative controls: benign Rust identifiers (`pts`, `kai.object_id`) and public citations pass.
+        let clean_rs = "\
+            // Verified against https://l2hub.info/c4/items/1\n\
+            pub fn score(pts: i64, kai_obj: usize) -> i64 {\n\
+                let serv_id = kai.object_id;\n\
+                let _ = (serv_id, kai_obj);\n\
+                pts + 10\n\
+            }\n\
+        ";
+        let clean_hits =
+            scan_confidential_reference_tokens("crates/l2-server/src/clean.rs", clean_rs);
+        assert!(
+            clean_hits.is_empty(),
+            "expected 0 hits on clean Rust code, got {clean_hits:?}"
+        );
+
+        // Self-cleanliness control: `ci_guard.rs` itself must have zero hits.
+        let self_src = include_str!("ci_guard.rs");
+        let self_hits = scan_confidential_reference_tokens(
+            "crates/l2-base-c4-verifier/src/ci_guard.rs",
+            self_src,
+        );
+        assert!(
+            self_hits.is_empty(),
+            "ci_guard.rs itself must remain leak-free, got {self_hits:?}"
+        );
+    }
 }

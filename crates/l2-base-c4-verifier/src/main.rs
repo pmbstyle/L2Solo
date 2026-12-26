@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use std::time::Duration;
 
+use l2_base_c4_verifier::c4_checks::catalog_dump::run_catalog_dump;
 use l2_base_c4_verifier::c4_checks::crosscutting_catalog::run_crosscutting_catalog;
 use l2_base_c4_verifier::c4_checks::d2_reconciliation::run_d2_reconciliation;
 use l2_base_c4_verifier::c4_checks::depth_matrix::run_depth_matrix;
@@ -106,6 +107,49 @@ fn main() -> ExitCode {
     }
 
     let repo_root = resolve_repo_root(&cwd);
+
+    if let Some(out_path) = &opts.dump_catalog {
+        let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
+        let data_dir = opts.data_dir.unwrap_or_else(|| root.join("data"));
+        let res = match run_catalog_dump(&root, &data_dir, out_path) {
+            Ok(r) => r,
+            Err(err) => {
+                eprintln!("FAIL: --dump-catalog: {err}");
+                return ExitCode::FAILURE;
+            }
+        };
+        if opts.json {
+            match serde_json::to_string_pretty(&res) {
+                Ok(s) => println!("{s}"),
+                Err(err) => {
+                    eprintln!("Failed to serialize --dump-catalog summary: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        } else {
+            let c = &res.counts;
+            println!(
+                "OK: dumped C4 catalog to {} ({} bytes: {} items, {} skills [{} active / {} passive / {} switch / {} npc], {} NPCs, {} shops, {} multisell lists, {} recipes, {} registered / {} disabled quests, {} C->S + {} S->C opcodes)",
+                res.out_path,
+                res.bytes_written,
+                c.items,
+                c.skills_total,
+                c.skills_active,
+                c.skills_passive,
+                c.skills_switch,
+                c.skills_npc,
+                c.npcs,
+                c.shops,
+                c.multisell_lists,
+                c.recipes,
+                c.registered_quests,
+                c.disabled_quests,
+                c.opcodes_c2s,
+                c.opcodes_s2c,
+            );
+        }
+        return ExitCode::SUCCESS;
+    }
 
     if opts.c4_depth_matrix {
         let root = opts.root_dir.unwrap_or_else(|| repo_root.clone());
