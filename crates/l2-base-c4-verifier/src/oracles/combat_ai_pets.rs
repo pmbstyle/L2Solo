@@ -100,9 +100,12 @@ const WIND_STRIKE_SKILL_ID: i32 = 1177;
 const SYSMSG_CANT_SEE_TARGET: i32 = 181;
 const ANT_CLAN_SPOT: (i32, i32, i32) = (-17_900, 178_500, -5_385);
 const ANT_CLAN_IDS: [i32; 3] = [82, 84, 86];
+const SKELETON_INFANTRY_ID: i32 = 515; // Skeleton clan, helpRadius=300, passive, Lv16 (all-time)
+const RUIN_IMP_ID: i32 = 506; // Demonic clan, helpRadius=300, passive, Lv17 (all-time)
+const SHIELD_SKELETON_ID: i32 = 514; // Skeleton clan, helpRadius=300, passive, Lv15 (all-time)
+const MIXED_CLAN_SPOT: (i32, i32, i32) = (-17_702, 147_444, -3_752);
 const EVIL_EYE_ID: i32 = 426;
 const EVIL_EYE_SPOT: (i32, i32, i32) = (-28_800, -102_500, -3_050);
-const NON_CLAN_NEIGHBOR_IDS: [i32; 2] = [363, 365];
 const PAN_DRYAD_RB_ID: i32 = 10_019;
 const PAN_DRYAD_SPOT: (i32, i32, i32) = (7_352, 169_433, -3_172);
 const SUMMON_KAT_SKILL_ID: i32 = 1111;
@@ -1652,6 +1655,64 @@ fn assert_walk_blocked_y(
     Ok((stopped, clamped, failed))
 }
 
+fn assert_walk_blocked_min_y(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    min_y: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let seq = teleport_and_appear(client, from.0, from.1, from.2, timeout)?;
+    client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
+    client.pump(Duration::from_millis(900));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y <= min_y)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, _, to_y, _)| oid == actor_id && to_y < from.1 && to_y > min_y)
+    });
+    let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(format!("{label}: allowed MoveToLocation(0x01) into y<={min_y} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+    }
+    if !stopped && !clamped && !failed {
+        return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
+    }
+    Ok((stopped, clamped, failed))
+}
+
+fn assert_walk_blocked_max_x(
+    client: &mut C4WireClient,
+    actor_id: i32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+    max_x: i32,
+    label: &str,
+    timeout: Duration,
+) -> Result<(bool, bool, bool), String> {
+    let seq = teleport_and_appear(client, from.0, from.1, from.2, timeout)?;
+    client.walk(to.0, to.1, to.2, from.0, from.1, from.2)?;
+    client.pump(Duration::from_millis(900));
+    let crossed = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x >= max_x)
+    });
+    let clamped = client.packets_from(seq).any(|p| {
+        decode_move_to_location_dest(&p.body).is_some_and(|(oid, to_x, _, _)| oid == actor_id && to_x > from.0 && to_x < max_x)
+    });
+    let stopped = client.packets_from(seq).any(|p| decode_stop_move_id(&p.body) == Some(actor_id));
+    let failed = client.packets_from(seq).any(|p| p.opcode == Some(0x25));
+    if crossed {
+        return Err(format!("{label}: allowed MoveToLocation(0x01) into x>={max_x} (stopped={stopped}, clamped={clamped}, failed={failed})"));
+    }
+    if !stopped && !clamped && !failed {
+        return Err(format!("{label}: received neither ActionFailed(0x25), StopMove(0x47), nor clamped MoveToLocation(0x01)"));
+    }
+    Ok((stopped, clamped, failed))
+}
+
 #[derive(Clone, Copy, Debug)]
 struct SeenNpc {
     object_id: i32,
@@ -2419,11 +2480,62 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                     teleport_and_appear(&mut ai_cli, ant_a.x.saturating_add(2200), ant_a.y, ant_a.z, timeout)?;
                     ai_cli.pump(Duration::from_millis(600));
 
-                    // (c) Social assist negative control + Mob active skill casting: Evil Eye (426, clan="", skills 4151/4160).
+                    // (b2) Mandatory all-time clanned social-assist negative controls at Ruins of Despair (-17702, 147444, -3752):
+                    // Attacking Skeleton Infantryman (515, Skeleton clan, helpRadius=300) exercises can_social_assist and must NOT pull:
+                    //   1. Ruin Imp (506, Demonic clan, ~202u <= 300u — different clan inside helpRadius), nor
+                    //   2. Shield Skeleton (514, Skeleton clan, ~534u > 300u — same clan outside helpRadius).
+                    admin_set_level_wait(&mut ai_cli, 25, timeout)?;
+                    let seq_mix = teleport_and_appear(&mut ai_cli, MIXED_CLAN_SPOT.0, MIXED_CLAN_SPOT.1, MIXED_CLAN_SPOT.2, timeout)?;
+                    let skels = collect_visible_npcs(&mut ai_cli, seq_mix, &[SKELETON_INFANTRY_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(1_800));
+                    let imps = collect_visible_npcs(&mut ai_cli, seq_mix, &[RUIN_IMP_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(400));
+                    let shields = collect_visible_npcs(&mut ai_cli, seq_mix, &[SHIELD_SKELETON_ID], MIXED_CLAN_SPOT.2, 250, Duration::from_millis(400));
+                    let skel_near = skels
+                        .iter()
+                        .copied()
+                        .find(|m| dist_2d(m.x, m.y, MIXED_CLAN_SPOT.0, MIXED_CLAN_SPOT.1) <= 250.0)
+                        .ok_or_else(|| format!("Skeleton Infantryman ({SKELETON_INFANTRY_ID}) not found at {MIXED_CLAN_SPOT:?} (saw {})", skels.len()))?;
+                    let imp_near = imps
+                        .iter()
+                        .copied()
+                        .find(|v| dist_2d(v.x, v.y, skel_near.x, skel_near.y) <= 300.0 && (v.z - skel_near.z).abs() <= 120)
+                        .ok_or_else(|| format!("Ruin Imp ({RUIN_IMP_ID}) not found within 300u of Skeleton obj={} (saw {} imps)", skel_near.object_id, imps.len()))?;
+                    let shield_far = shields
+                        .iter()
+                        .copied()
+                        .find(|s| dist_2d(s.x, s.y, skel_near.x, skel_near.y) > 350.0)
+                        .ok_or_else(|| format!("out-of-radius Shield Skeleton ({SHIELD_SKELETON_ID}) >350u not found near {MIXED_CLAN_SPOT:?} (saw {} shields)", shields.len()))?;
+                    let imp_dist = dist_2d(imp_near.x, imp_near.y, skel_near.x, skel_near.y);
+                    let far_dist = dist_2d(shield_far.x, shield_far.y, skel_near.x, skel_near.y);
+                    let seq_neg_soc = ai_cli.next_seq();
+                    ai_cli.attack(skel_near.object_id, skel_near.x, skel_near.y, skel_near.z, false)?;
+                    ai_cli
+                        .wait_packet(seq_neg_soc, Duration::from_secs(5), |p| {
+                            decode_move_to_pawn_ids(&p.body) == Some((skel_near.object_id, ai_id))
+                                || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == skel_near.object_id && d == ai_id)
+                        })
+                        .map_err(|e| format!("Skeleton Infantryman ({SKELETON_INFANTRY_ID}, obj={}) did not engage: {e}", skel_near.object_id))?;
+                    ai_cli.pump(Duration::from_millis(2_500));
+                    let diff_clan_assisted = ai_cli.packets_from(seq_neg_soc).any(|p| {
+                        decode_move_to_pawn_ids(&p.body) == Some((imp_near.object_id, ai_id))
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == imp_near.object_id && d == ai_id)
+                    });
+                    if diff_clan_assisted {
+                        return Err(format!("different-clan Ruin Imp ({RUIN_IMP_ID}, obj={}) at {imp_dist:.0}u falsely assisted Skeleton clan Infantryman ({SKELETON_INFANTRY_ID}, obj={})", imp_near.object_id, skel_near.object_id));
+                    }
+                    let far_clan_assisted = ai_cli.packets_from(seq_neg_soc).any(|p| {
+                        decode_move_to_pawn_ids(&p.body) == Some((shield_far.object_id, ai_id))
+                            || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == shield_far.object_id && d == ai_id)
+                    });
+                    if far_clan_assisted {
+                        return Err(format!("out-of-radius same-clan Shield Skeleton ({SHIELD_SKELETON_ID}, obj={}) at {far_dist:.0}u (>300u) falsely assisted obj={}", shield_far.object_id, skel_near.object_id));
+                    }
+                    teleport_and_appear(&mut ai_cli, skel_near.x.saturating_add(2200), skel_near.y, skel_near.z, timeout)?;
+                    ai_cli.pump(Duration::from_millis(600));
+
+                    // (c) Mob active skill casting: Evil Eye (426, skills 4151/4160).
                     admin_set_level_wait(&mut ai_cli, 12, timeout)?;
                     let seq_ee = teleport_and_appear(&mut ai_cli, EVIL_EYE_SPOT.0, EVIL_EYE_SPOT.1, EVIL_EYE_SPOT.2, timeout)?;
                     let eyes = collect_visible_npcs(&mut ai_cli, seq_ee, &[EVIL_EYE_ID], EVIL_EYE_SPOT.2, 400, Duration::from_millis(1_800));
-                    let others = collect_visible_npcs(&mut ai_cli, seq_ee, &NON_CLAN_NEIGHBOR_IDS, EVIL_EYE_SPOT.2, 400, Duration::from_millis(400));
                     let eye = eyes.first().copied().ok_or_else(|| format!("Evil Eye ({EVIL_EYE_ID}) not found near {EVIL_EYE_SPOT:?}"))?;
                     // Unequip starter weapon (from login ItemsList 0x1b) so single hit leaves Evil Eye alive to cast.
                     let equipped_oids: Vec<i32> = ai_cli
@@ -2438,7 +2550,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         let _ = ai_cli.use_item(oid);
                     }
                     ai_cli.pump(Duration::from_millis(250));
-                    let neighbor = others.iter().copied().find(|o| dist_2d(o.x, o.y, eye.x, eye.y) <= 300.0);
                     teleport_and_appear(&mut ai_cli, eye.x.saturating_add(30), eye.y, eye.z, timeout)?;
                     let seq_cast = ai_cli.next_seq();
                     ai_cli.attack(eye.object_id, eye.x, eye.y, eye.z, false)?;
@@ -2455,15 +2566,6 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         })
                         .map_err(|e| format!("Evil Eye ({EVIL_EYE_ID}, obj={}) did not cast active magic skill (4151/4160) on player {ai_id}: {e}", eye.object_id))?;
                     let cast = decode_magic_skill_use(&cast_pkt.body).map_err(|e| format!("decode mob 0x48: {e:?}"))?;
-                    if let Some(nb) = neighbor {
-                        let bad_assist = ai_cli.packets_from(seq_cast).any(|p| {
-                            decode_move_to_pawn_ids(&p.body) == Some((nb.object_id, ai_id))
-                                || decode_attack_header(&p.body).is_some_and(|(s, d, _, _)| s == nb.object_id && d == ai_id)
-                        });
-                        if bad_assist {
-                            return Err(format!("non-clan neighbor {} (obj={}) falsely assisted Evil Eye ({EVIL_EYE_ID})", nb.npc_id, nb.object_id));
-                        }
-                    }
 
                     // (d) Spawn-home territory leash: pull regular Raid Boss Pan Dryad (10019, Lv25) > 1500u from home
                     // in two <1500u hops so it exceeds RAID_BOSS_LEASH_RANGE (1500u) and teleports home (0x28).
@@ -2482,33 +2584,34 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         .map_err(|e| format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not engage: {e}", boss.object_id))?;
                     let hop1_x = home.0.saturating_sub(900);
                     teleport_and_appear(&mut ai_cli, hop1_x, home.1, home.2, timeout)?;
-                    // Wait until boss advances toward hop1, then pull past 1500u from home.
+                    // Within-leash negative control: boss must NOT prematurely reset home at 900u (< 1500u leash).
                     ai_cli.pump(Duration::from_millis(3_500));
+                    let seq_before_hop2 = ai_cli.next_seq();
+                    let premature_reset = ai_cli.packets_from(seq_rb).any(|p| {
+                        p.seq < seq_before_hop2
+                            && p.opcode == Some(0x28)
+                            && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
+                                tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
+                            })
+                    });
+                    if premature_reset {
+                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) prematurely reset home while within 900u (<1500u leash)", boss.object_id));
+                    }
                     let hop2_x = home.0.saturating_sub(1_900);
-                    let seq_leash = teleport_and_appear(&mut ai_cli, hop2_x, home.1, home.2, timeout)?;
+                    teleport_and_appear(&mut ai_cli, hop2_x, home.1, home.2, timeout)?;
                     let rb_reset = ai_cli
-                        .wait_packet(seq_leash, Duration::from_secs(8), |p| {
+                        .wait_packet(seq_before_hop2, Duration::from_secs(8), |p| {
                             p.opcode == Some(0x28)
                                 && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
                                     tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
                                 })
                         })
-                        .is_ok()
-                        || ai_cli.packets_from(seq_rb).any(|p| {
-                            p.opcode == Some(0x28)
-                                && decode_teleport_to_location(&p.body).is_ok_and(|tp| {
-                                    tp.target_id == boss.object_id && dist_2d(tp.x, tp.y, home.0, home.1) <= 100.0
-                                })
-                        });
+                        .is_ok();
                     if !rb_reset {
-                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not emit TeleportToLocation(0x28) home reset past 1500u leash", boss.object_id));
+                        return Err(format!("Pan Dryad ({PAN_DRYAD_RB_ID}, obj={}) did not emit TeleportToLocation(0x28) home reset strictly after crossing 1500u leash", boss.object_id));
                     }
-                    let nb_note = match neighbor {
-                        Some(nb) => format!("neg_nonclan={}", nb.npc_id),
-                        None => "neg_nonclan=none_in_300u".to_string(),
-                    };
                     Ok(format!(
-                        "social_assist={}/{}@{ant_dist:.0}u({nb_note}), mob_cast=426->skill_{}, rb_leash={PAN_DRYAD_RB_ID}",
+                        "social_assist={}/{}@{ant_dist:.0}u(neg_diffclan={RUIN_IMP_ID}@{imp_dist:.0}u,neg_far={SHIELD_SKELETON_ID}@{far_dist:.0}u), mob_cast=426->skill_{}, rb_leash={PAN_DRYAD_RB_ID}(900u=stay,1900u=reset)",
                         ant_a.npc_id, ant_b.npc_id, cast.skill_id
                     ))
                 })();
@@ -2813,7 +2916,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                 };
                 // target client logged in fresh since ACCOUNT_IDLE already logged out after bystander control.
 
-                // Terrain movement checks (positive: TI open plaza; negatives: TI obelisk virtual obstacle + real 19_21 stone wall).
+                // Terrain movement checks with paired local open-ground positive controls and explicit
+                // rejection/clamp assertions (ActionFailed 0x25, StopMove 0x47, or clamped MoveToLocation 0x01).
                 let terrain_res: Result<(), String> = (|| {
                     let seq_plaza = teleport_and_appear(&mut killer, -84_600, 244_300, -3_728, timeout)?;
                     killer.walk(-84_520, 244_300, -3_728, -84_600, 244_300, -3_728)?;
@@ -2824,27 +2928,41 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
                         })
                         .map_err(|e| format!("TI open-plaza walk positive control failed: {e}"))?;
 
-                    let seq_ob = teleport_and_appear(&mut killer, -84_260, 243_300, -3_728, timeout)?;
-                    killer.walk(-84_260, 242_980, -3_728, -84_260, 243_300, -3_728)?;
-                    killer.pump(Duration::from_millis(800));
-                    let entered_ob = killer.packets_from(seq_ob).any(|p| {
-                        decode_move_to_location_dest(&p.body)
-                            .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y <= 243_187)
-                    });
-                    if entered_ob {
-                        return Err("TI Center Obelisk virtual obstacle allowed MoveToLocation into y<=243187".to_string());
-                    }
+                    let seq_ob_pos = teleport_and_appear(&mut killer, -84_260, 243_300, -3_728, timeout)?;
+                    killer.walk(-84_260, 243_380, -3_728, -84_260, 243_300, -3_728)?;
+                    killer
+                        .wait_packet(seq_ob_pos, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y > 243_300)
+                        })
+                        .map_err(|e| format!("TI obelisk local open-ground positive control failed: {e}"))?;
+                    let _ = assert_walk_blocked_min_y(
+                        &mut killer,
+                        kid,
+                        (-84_260, 243_300, -3_728),
+                        (-84_260, 242_980, -3_728),
+                        243_187,
+                        "TI Center Obelisk virtual obstacle",
+                        timeout,
+                    )?;
 
-                    let seq_wall = teleport_and_appear(&mut killer, -18_560, 113_065, -2_730, timeout)?;
-                    killer.walk(-18_496, 113_065, -2_768, -18_560, 113_065, -2_730)?;
-                    killer.pump(Duration::from_millis(800));
-                    let entered_wall = killer.packets_from(seq_wall).any(|p| {
-                        decode_move_to_location_dest(&p.body)
-                            .is_some_and(|(oid, to_x, _, _)| oid == kid && to_x >= -18_496)
-                    });
-                    if entered_wall {
-                        return Err("Gludio 19_21 stone wall cell (-18496,113065) allowed MoveToLocation".to_string());
-                    }
+                    let seq_wall_pos = teleport_and_appear(&mut killer, -18_560, 113_065, -2_730, timeout)?;
+                    killer.walk(-18_560, 113_020, -2_730, -18_560, 113_065, -2_730)?;
+                    killer
+                        .wait_packet(seq_wall_pos, Duration::from_secs(3), |p| {
+                            decode_move_to_location_dest(&p.body)
+                                .is_some_and(|(oid, _, to_y, _)| oid == kid && to_y < 113_065)
+                        })
+                        .map_err(|e| format!("Gludio wall local open-ground positive control failed: {e}"))?;
+                    let _ = assert_walk_blocked_max_x(
+                        &mut killer,
+                        kid,
+                        (-18_560, 113_065, -2_730),
+                        (-18_496, 113_065, -2_768),
+                        -18_496,
+                        "Gludio 19_21 stone wall cell (-18496,113065)",
+                        timeout,
+                    )?;
                     Ok(())
                 })();
                 if let Err(e) = terrain_res {
