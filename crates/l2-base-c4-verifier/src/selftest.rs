@@ -2383,9 +2383,9 @@ exit 127\n",
         if full.summary.c4_parity_complete {
             return Err("c4ParityComplete must be false while non-green contracts or JS debt remain".to_string());
         }
-        if full.summary.verified_e2e_green != 182 {
+        if full.summary.verified_e2e_green != 185 {
             return Err(format!(
-                "expected exactly 182 VerifiedE2eGreen checks, got {}",
+                "expected exactly 185 VerifiedE2eGreen checks, got {}",
                 full.summary.verified_e2e_green
             ));
         }
