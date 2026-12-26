@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "495c0e695c6e77b1a61dc2cd0eee987a76af5db3c9259930f32d285b4692e61e",
+        "sha256": "f4f19fbae11092e5de1c433dcacd6a3b223d6df36e223e453f017773742fd104",
         "bytes": 629559
       },
       "adapter-results.json": {
-        "sha256": "ee2795774247c3dfd2f689f4583d44c2a94bd8ae3e26a878a4c4455507de8c71",
-        "bytes": 93185
+        "sha256": "1c4cc4523a4a35c990b596fe3c8060c62432c4ee724e315292a926591df2e41b",
+        "bytes": 93731
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "7e5288f8644ac0948e322ef4dfdb86a93717a352b5775fd936136a23a4035560",
-        "bytes": 8668
+        "sha256": "65d2109430489097cdcad7e9e658f4630f6c798e65a761ea06f1b10f1a47deb7",
+        "bytes": 8645
       },
       "runtime-wiring.json": {
-        "sha256": "ed0a73ed35ede735e92339ed476be02684a579fdc1f3b647f45521998a705838",
-        "bytes": 88101
+        "sha256": "59cbfa7bec4d037792895671c55198880730c8f340e3764860dc78ef6e33091b",
+        "bytes": 87737
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 307,
       "notExecuted": 9,
       "byStatus": {
-        "pass": 262,
+        "pass": 261,
         "fail": 0,
-        "unsupported": 45,
+        "unsupported": 46,
         "not-executed": 9
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7446,
       "adapterHandled": 7339,
-      "adapterSupported": 7237,
-      "adapterPass": 7237,
+      "adapterSupported": 7236,
+      "adapterPass": 7236,
       "adapterFail": 0,
-      "adapterUnsupported": 102,
+      "adapterUnsupported": 103,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 7290,
-        "upperBound": 7290,
+        "lowerBound": 7289,
+        "upperBound": 7289,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 97.19,
+        "adapterVerdictPct": 97.18,
         "adapterHandledPct": 98.56,
         "existingOracleTestsPct": 7.37,
-        "combinedLowerBoundPct": 97.9,
-        "combinedUpperBoundPct": 97.9
+        "combinedLowerBoundPct": 97.89,
+        "combinedUpperBoundPct": 97.89
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 304,
       "rulesExecuted": 304,
       "rulesSupported": 296,
-      "rulesFullyPassing": 259,
+      "rulesFullyPassing": 258,
       "rulesWithFailures": 0,
-      "rulesWithUnsupported": 45,
+      "rulesWithUnsupported": 46,
       "rulesAllUnsupported": 8,
       "vectors": 7446,
       "executed": 7339,
-      "supported": 7237,
+      "supported": 7236,
       "rulesWithAdapterExecution": 296,
-      "pass": 7237,
+      "pass": 7236,
       "fail": 0,
-      "unsupported": 102
+      "unsupported": 103
     },
     "failures": {
       "adapter": 0,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 102,
-      "rules": 45,
+      "vectors": 103,
+      "rules": 46,
       "allUnsupportedRules": 8,
       "allUnsupportedVectors": 13
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 261,
+      "rules": 260,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 261,
-        "runtimeWired": 254,
+        "total": 260,
+        "runtimeWired": 253,
         "coreOnly": 0,
         "dataOnly": 7
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 55
+      "ruleCount": 56
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 261,
+      "ruleCount": 260,
       "rules": [
         "adena.wire_cap",
         "aggro.detection",
@@ -403,7 +403,6 @@
         "seven_signs.standings_and_seals",
         "seven_signs.strife_effects",
         "shop.buy_guards",
-        "shop.castle_tax",
         "shop.price_resolution",
         "shop.sell_price_and_guards",
         "shot.cost_modifiers",
@@ -480,13 +479,13 @@
       "rules": 299,
       "executed": 299,
       "notExecuted": 0,
-      "passing": 262,
+      "passing": 261,
       "failing": 0,
-      "unsupported": 37,
+      "unsupported": 38,
       "byStatus": {
-        "pass": 262,
+        "pass": 261,
         "fail": 0,
-        "unsupported": 37,
+        "unsupported": 38,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -494,18 +493,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7326,
-        "adapterSupported": 7237,
-        "unionLowerBound": 7290,
-        "unionUpperBound": 7290
+        "adapterSupported": 7236,
+        "unionLowerBound": 7289,
+        "unionUpperBound": 7289
       },
       "adapter": {
         "rulesWithAdapter": 296,
         "rulesExecuted": 296,
-        "supported": 7237,
+        "supported": 7236,
         "executed": 7326,
-        "pass": 7237,
+        "pass": 7236,
         "fail": 0,
-        "unsupported": 89,
+        "unsupported": 90,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -778,13 +777,13 @@
       "rules": 40,
       "executed": 40,
       "notExecuted": 0,
-      "passing": 39,
+      "passing": 38,
       "failing": 0,
-      "unsupported": 1,
+      "unsupported": 2,
       "byStatus": {
-        "pass": 39,
+        "pass": 38,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 2,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -792,18 +791,18 @@
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
         "adapterHandled": 1016,
-        "adapterSupported": 1015,
-        "unionLowerBound": 1063,
-        "unionUpperBound": 1063
+        "adapterSupported": 1014,
+        "unionLowerBound": 1062,
+        "unionUpperBound": 1062
       },
       "adapter": {
         "rulesWithAdapter": 39,
         "rulesExecuted": 39,
-        "supported": 1015,
+        "supported": 1014,
         "executed": 1016,
-        "pass": 1015,
+        "pass": 1014,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 2,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1093,10 +1092,10 @@
     "files": 103,
     "total": 7446,
     "adapterHandled": 7339,
-    "adapterSupported": 7237,
-    "adapterPass": 7237,
+    "adapterSupported": 7236,
+    "adapterPass": 7236,
     "adapterFail": 0,
-    "adapterUnsupported": 102,
+    "adapterUnsupported": 103,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1119,16 +1118,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 7290,
-      "upperBound": 7290,
+      "lowerBound": 7289,
+      "upperBound": 7289,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 97.19,
+      "adapterVerdictPct": 97.18,
       "adapterHandledPct": 98.56,
       "existingOracleTestsPct": 7.37,
-      "combinedLowerBoundPct": 97.9,
-      "combinedUpperBoundPct": 97.9
+      "combinedLowerBoundPct": 97.89,
+      "combinedUpperBoundPct": 97.89
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7446 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1225,17 +1224,17 @@
     "rulesWithAdapter": 304,
     "rulesExecuted": 304,
     "rulesSupported": 296,
-    "rulesFullyPassing": 259,
+    "rulesFullyPassing": 258,
     "rulesWithFailures": 0,
-    "rulesWithUnsupported": 45,
+    "rulesWithUnsupported": 46,
     "rulesAllUnsupported": 8,
     "vectors": 7446,
     "executed": 7339,
-    "supported": 7237,
+    "supported": 7236,
     "rulesWithAdapterExecution": 296,
-    "pass": 7237,
+    "pass": 7236,
     "fail": 0,
-    "unsupported": 102
+    "unsupported": 103
   },
   "failures": [],
   "mismatchAnalysis": {
@@ -1436,9 +1435,9 @@
     }
   },
   "unsupported": {
-    "vectors": 102,
-    "rules": 45,
-    "withMatchingDivergence": 26,
+    "vectors": 103,
+    "rules": 46,
+    "withMatchingDivergence": 27,
     "allUnsupported": {
       "count": 8,
       "vectors": 13,
@@ -2542,6 +2541,105 @@
         }
       },
       {
+        "ruleId": "shop.castle_tax",
+        "vectors": 1,
+        "messages": [
+          "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json"
+        ],
+        "matchingDivergenceIds": [
+          "shop.castle_tax#1",
+          "shop.castle_tax#10",
+          "shop.castle_tax#2",
+          "shop.castle_tax#3",
+          "shop.castle_tax#4",
+          "shop.castle_tax#5",
+          "shop.castle_tax#6",
+          "shop.castle_tax#7",
+          "shop.castle_tax#8",
+          "shop.castle_tax#9"
+        ],
+        "divergences": [
+          {
+            "id": "shop.castle_tax#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#10",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "D-11/Goal v9 shop-tax field mapping (internal reference review; four-build cross-check): residence carries current and requested parent tax rate (parent setter / DB save type 1; DB load -1 maps to current), current and requested child tax rate (child setter / type 2), and treasury plus temporary shop-income balances (both persisted). The reporter derives nTax from the DB tax-report packet, gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, remainder to temporary income. Final provenance: the tax-complement field is the system tax-take rate loaded from the reference castle data script by the reference script parser (residence tax-complement grammar action); it is not a builder/DB command. No blocking vector change; runtime/DB nTax sender and settlement are Goal v15 one-pass clean-core runtime-equivalence obligations (TON14/L2Solo#317).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#2",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#3",
+            "classification": "intentional_divergence",
+            "severity": "low",
+            "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#4",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#5",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#6",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Merchant proximity and in-flight transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or the castle-service in-flight/characterLeaving flags are set; native has no such busy/leaving check on this path. Ordinary in-range purchases match; these edge states can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#7",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#8",
+            "classification": "modeling_edge",
+            "severity": "low",
+            "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#9",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9"
+        }
+      },
+      {
         "ruleId": "spawn.corpse_decay",
         "vectors": 1,
         "messages": [
@@ -3136,6 +3234,12 @@
         "vectorId": "item-source-audit",
         "file": "seven-signs.json",
         "message": "seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use"
+      },
+      {
+        "ruleId": "shop.castle_tax",
+        "vectorId": "residence-tax-complement-audit",
+        "file": "shop-tax.json",
+        "message": "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json"
       },
       {
         "ruleId": "siege.artifacts_and_capture",
@@ -3774,7 +3878,6 @@
       "seven_signs.standings_and_seals",
       "seven_signs.strife_effects",
       "shop.buy_guards",
-      "shop.castle_tax",
       "shop.price_resolution",
       "shop.sell_price_and_guards",
       "shot.cost_modifiers",
@@ -5038,12 +5141,6 @@
         "reasons": []
       },
       {
-        "ruleId": "shop.castle_tax",
-        "status": "pass",
-        "wiring": "runtime-wired",
-        "reasons": []
-      },
-      {
         "ruleId": "shop.price_resolution",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -5405,8 +5502,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 261,
-      "runtimeWired": 254,
+      "total": 260,
+      "runtimeWired": 253,
       "coreOnly": 0,
       "dataOnly": 7
     },
@@ -11503,7 +11600,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/317",
       "knownDivergences": 10,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 56/56 vectors (pass 56, fail 0, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 55/56 vectors (pass 55, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/tax.rs::tax_limit_pct",
@@ -11525,20 +11622,20 @@
           "crates/l2-server/src/game_server/seven_signs.rs::strife"
         ]
       },
-      "blocking": true,
+      "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 56/56 vector(s) passed"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 56,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 56,
-        "adapterSupported": 56,
-        "unionLowerBound": 56,
-        "unionUpperBound": 56
+        "adapterSupported": 55,
+        "unionLowerBound": 55,
+        "unionUpperBound": 55
       },
       "oracleFiles": [
         "oracle-vectors/shop-tax.json"
@@ -11555,7 +11652,98 @@
         "shop.castle_tax#8",
         "shop.castle_tax#9"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "shop.castle_tax#1",
+          "shop.castle_tax#10",
+          "shop.castle_tax#2",
+          "shop.castle_tax#3",
+          "shop.castle_tax#4",
+          "shop.castle_tax#5",
+          "shop.castle_tax#6",
+          "shop.castle_tax#7",
+          "shop.castle_tax#8",
+          "shop.castle_tax#9"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9",
+        "divergences": [
+          {
+            "id": "shop.castle_tax#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#10",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "D-11/Goal v9 shop-tax field mapping (internal reference review; four-build cross-check): residence carries current and requested parent tax rate (parent setter / DB save type 1; DB load -1 maps to current), current and requested child tax rate (child setter / type 2), and treasury plus temporary shop-income balances (both persisted). The reporter derives nTax from the DB tax-report packet, gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, remainder to temporary income. Final provenance: the tax-complement field is the system tax-take rate loaded from the reference castle data script by the reference script parser (residence tax-complement grammar action); it is not a builder/DB command. No blocking vector change; runtime/DB nTax sender and settlement are Goal v15 one-pass clean-core runtime-equivalence obligations (TON14/L2Solo#317).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#2",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#3",
+            "classification": "intentional_divergence",
+            "severity": "low",
+            "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#4",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit).",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#5",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#6",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Merchant proximity and in-flight transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or the castle-service in-flight/characterLeaving flags are set; native has no such busy/leaving check on this path. Ordinary in-range purchases match; these edge states can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#7",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#8",
+            "classification": "modeling_edge",
+            "severity": "low",
+            "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          },
+          {
+            "id": "shop.castle_tax#9",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields.",
+            "issue": "https://github.com/TON14/L2Solo/issues/317"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -11569,10 +11757,10 @@
         "hasAdapter": true,
         "vectors": 56,
         "executed": 56,
-        "supported": 56,
-        "pass": 56,
+        "supported": 55,
+        "pass": 55,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {

@@ -26,7 +26,7 @@ use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
     shares_for_levels_with_rate_and_rng, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS,
-    is_within_party_reward_radius, PARTY_REWARD_RADIUS,
+    is_within_party_reward_radius,
 };
 use l2_progression_verified::resolve_exp_progression;
 

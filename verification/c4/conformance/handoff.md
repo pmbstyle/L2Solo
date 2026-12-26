@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **307**; not executed: **9**.
-- Oracle vectors: **7,446** in **103** files; adapter-handled (incl. unsupported) **7,339** (98.56%), adapter supported (pass+fail, vectors with a verdict) **7,237** (97.19%); existing oracle-corpus tests execute **549** (7.37%; file-level linked vectors: **626**); combined per-rule union **7,290..7,290** (97.9%..97.9%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
-- Coverage statement: at least 97.19% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.37%; file-level linked vectors: 626). Adapter-handled (7,339) includes unsupported outcomes and is not a verdict count.
-- Adapters: **304** rules with adapter (296 with supported verdict, 8 all-unsupported/not executable); vectors: 7,339 adapter-handled (incl. unsupported), 7,237 supported (pass+fail): 7,237 pass, 0 fail, 102 unsupported.
+- Oracle vectors: **7,446** in **103** files; adapter-handled (incl. unsupported) **7,339** (98.56%), adapter supported (pass+fail, vectors with a verdict) **7,236** (97.18%); existing oracle-corpus tests execute **549** (7.37%; file-level linked vectors: **626**); combined per-rule union **7,289..7,289** (97.89%..97.89%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s).
+- Coverage statement: at least 97.18% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.37%; file-level linked vectors: 626). Adapter-handled (7,339) includes unsupported outcomes and is not a verdict count.
+- Adapters: **304** rules with adapter (296 with supported verdict, 8 all-unsupported/not executable); vectors: 7,339 adapter-handled (incl. unsupported), 7,236 supported (pass+fail): 7,236 pass, 0 fail, 103 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **261**.
-- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **102** across **45** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **260**.
+- Mismatch candidates: **0** vector(s) across **0** rule(s): documented divergences **0** rule(s) / 0 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **103** across **46** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `495c0e695c6e77b1a61dc2cd0eee987a76af5db3c9259930f32d285b4692e61e`; adapter-results.json `ee2795774247c3dfd2f689f4583d44c2a94bd8ae3e26a878a4c4455507de8c71`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `7e5288f8644ac0948e322ef4dfdb86a93717a352b5775fd936136a23a4035560`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `f4f19fbae11092e5de1c433dcacd6a3b223d6df36e223e453f017773742fd104`; adapter-results.json `1c4cc4523a4a35c990b596fe3c8060c62432c4ee724e315292a926591df2e41b`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `65d2109430489097cdcad7e9e658f4630f6c798e65a761ea06f1b10f1a47deb7`; reference-divergences.json `6349e14c877043102ea4fe88457c4d4f6b9fc37136d762eeda770305d722ad4c`; divergence-crosswalk.json `be85fc57a89403adf0af33d5c643b45449c07245f2670652fd6219ff80b41db6`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **0** vector(s) across **0** rule(s): **0** documented-divergence rule(s) (0 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **102** across **45** rule(s); matching documented divergence ids on **26** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **103** across **46** rule(s); matching documented divergence ids on **27** rule(s).
 - Divergence crosswalk entries: **0**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -60,7 +60,7 @@ No adapter vector mismatches in the current run.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (102 across 45 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (103 across 46 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
@@ -110,6 +110,7 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `seven_signs.dungeon_access` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate |
 | `seven_signs.priest_blessing` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.priest_blessing: static effect-table audit pending skill templates |
 | `seven_signs.record_item` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | seven_signs.record_item: item-source-audit expects acquisitionSourcePresent=false, whereas l2-server seven_signs.rs exposes Record purchase via check_record_buy and use via check_record_use |
+| `shop.castle_tax` | 1 | partial (some vectors supported) | shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9 | adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_t... | - | shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, bandi... |
 | `spawn.corpse_decay` | 1 | partial (some vectors supported) | spawn.corpse_decay#1 | adapter limitation (not a mismatch); related documented divergence(s): spawn.corpse_decay#1 | - | spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant) |
 | `spawn.managed_spawns` | 1 | partial (some vectors supported) | spawn.managed_spawns#1 | adapter limitation (not a mismatch); related documented divergence(s): spawn.managed_spawns#1 | - | spawn.managed_spawns: prose questExclusiveHandling audit |
 | `summon.servitor_lifecycle` | 1 | partial (some vectors supported) | summon.servitor_lifecycle#1 | adapter limitation (not a mismatch); related documented divergence(s): summon.servitor_lifecycle#1 | - | summon.servitor_lifecycle: summon-action-map diverges from summon.rs (0x34=unsummon and 0x35/0x36=move-to-pawn are swapped vs vector move=52/unsummon=[53,54], and only 5 servitor skill actions 0x2d/0... |

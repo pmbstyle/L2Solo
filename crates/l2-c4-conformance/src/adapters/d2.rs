@@ -1340,10 +1340,12 @@ fn shop_castle_tax(vector: &Value) -> Outcome {
                 .unwrap_or(-1);
             cmp_i("agitCount", want_agits, actual_agits, &mut diffs);
         }
-        // Note: `rune` (C5 castle), `banditsStronghold` (contestable clan hall),
-        // `castleCount: 9`, and reference script parser/agit-zero prose fields are
-        // non-C4 / external reference script audit metadata outside C4's 7 castles.
-        return finish(diffs);
+        if !diffs.is_empty() {
+            return finish(diffs);
+        }
+        return Outcome::Unsupported(
+            "shop.castle_tax: residence-tax-complement-audit verified 7-castle subset (gludio/dion/giran/oren/aden/innadrile/godad, complementRange, taxRates.castles, agitCount=27), but castleCount=9, rune, banditsStronghold, agitsZeroCount, allAgitsZero, partisanAgit, devastatedCastle, agit/clan-hall tax & tribute rates, and parserProvenance are not modeled in l2-siege-core or data/ClanHalls/catalog.json".into(),
+        );
     }
     Outcome::Unsupported("shop.castle_tax: unrecognized vector shape".into())
 }
@@ -4898,7 +4900,13 @@ mod w6_d2_closure_tests {
                 "tributeRates": { "castles": { "gludio": 25, "dion": 25, "giran": 50, "oren": 25, "aden": 0, "innadrile": 25, "godad": 25 } }
             }
         });
-        assert_eq!(shop_castle_tax(&tax_pos), Outcome::Pass);
+        assert!(matches!(shop_castle_tax(&tax_pos), Outcome::Unsupported(_)));
+        let tax_empty = json!({
+            "id": "residence-tax-complement-audit",
+            "inputs": { "source": "ref" },
+            "expected": {}
+        });
+        assert!(matches!(shop_castle_tax(&tax_empty), Outcome::Unsupported(_)));
         let tax_neg = json!({
             "id": "residence-tax-complement-audit",
             "inputs": { "source": "ref" },

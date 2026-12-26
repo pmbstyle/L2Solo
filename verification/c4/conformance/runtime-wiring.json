@@ -2469,19 +2469,6 @@
         }
       ]
     },
-    "shop.castle_tax": {
-      "status": "runtime-wired",
-      "calls": [
-        {
-          "file": "crates/l2-server/src/game_server/shop.rs",
-          "symbol": "purchase_from_npc_with_castle_finance"
-        },
-        {
-          "file": "crates/l2-server/src/game_server/siege.rs",
-          "symbol": "compute_castle_tax_report"
-        }
-      ]
-    },
     "shop.price_resolution": {
       "status": "runtime-wired",
       "calls": [

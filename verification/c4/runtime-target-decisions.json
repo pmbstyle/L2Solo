@@ -83,8 +83,8 @@
       "model-only": 2
     },
     "conformanceStatus": {
-      "pass": 262,
-      "unsupported": 45,
+      "pass": 261,
+      "unsupported": 46,
       "not-executed": 9
     },
     "handoffPriority": {
@@ -135,17 +135,17 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 262,
+      "pass": 261,
       "fail": 0,
-      "unsupported": 45,
+      "unsupported": 46,
       "notExecuted": 9
     },
     "adapter": {
       "handled": 7339,
-      "supported": 7237,
-      "pass": 7237,
+      "supported": 7236,
+      "pass": 7236,
       "fail": 0,
-      "unsupported": 102,
+      "unsupported": 103,
       "rulesWithAdapter": 304,
       "rulesWithAdapterExecution": 296,
       "rulesAllUnsupported": 8
@@ -154,11 +154,11 @@
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7446,
-      "unionPct": 97.9,
-      "adapterSupportedPct": 97.19,
+      "unionPct": 97.89,
+      "adapterSupportedPct": 97.18,
       "adapterHandledPct": 98.56,
-      "unionLower": 7290,
-      "unionUpper": 7290
+      "unionLower": 7289,
+      "unionUpper": 7289
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 261,
+      "rules": 260,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true
