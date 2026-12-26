@@ -936,8 +936,10 @@ pub(super) fn spawn_period_active(period: SpawnPeriod, is_night: bool) -> bool {
 }
 
 /// Switches Day/Night spawns when the game clock crosses a period boundary:
-/// despawns opposite-period living non-combat NPCs and spawns newly active
-/// Day/Night definitions.
+/// broadcasts `SunSet (0x1d)` / `SunRise (0x1c)` to online players, despawns
+/// opposite-period living non-combat NPCs, and spawns newly active Day/Night
+/// definitions. Returns `true` when an active period flipped (`Some(prev)` to
+/// a different period), signaling callers to refresh online player stats.
 pub(super) fn sync_day_night_spawns(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
@@ -945,11 +947,29 @@ pub(super) fn sync_day_night_spawns(
     aoi_radius: f64,
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
-) {
-    if state.npc_world.last_is_night == Some(is_night) {
-        return;
+) -> bool {
+    let prev = state.npc_world.last_is_night;
+    if prev == Some(is_night) {
+        return false;
     }
     state.npc_world.last_is_night = Some(is_night);
+    let transitioned = prev.is_some();
+    if transitioned {
+        let day_night_pkt = if is_night {
+            l2_c4_protocol::game_responses::encode_sunset()
+        } else {
+            l2_c4_protocol::game_responses::encode_sunrise()
+        };
+        let online_conns: Vec<u64> = state
+            .sessions
+            .iter()
+            .filter(|(_, s)| s.phase == ConnPhase::InWorld)
+            .map(|(&cid, _)| cid)
+            .collect();
+        for conn_id in online_conns {
+            queue_send(&mut state.sessions, conn_id, &day_night_pkt, outbound);
+        }
+    }
 
     // Count already-living NPCs keyed by (self_id, period[, fixed_coord]) so:
     // - surviving mobs of one period never suppress the opposite period for mixed Day/Night self_ids,
@@ -1216,6 +1236,7 @@ pub(super) fn sync_day_night_spawns(
             }
         }
     }
+    transitioned
 }
 
 /// Whether the NPC has at least one C4 spoil group with items; only such
@@ -3109,7 +3130,25 @@ mod tests {
             unreachable_since_ms: None,
         });
         let mut out = Vec::new();
-        sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out);
+        let mut p_sess = ConnSession::new([0u8; 8]);
+        p_sess.phase = ConnPhase::InWorld;
+        state.sessions.insert(99, p_sess);
+        assert!(sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut out));
+        let sent_ops = |cmds: &[OutboundCmd]| -> Vec<u8> {
+            cmds.iter()
+                .filter_map(|c| match c {
+                    OutboundCmd::Send(99, frame) => unframe_body(frame).ok().and_then(|b| b.first().copied()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(
+            sent_ops(&out).contains(&0x1d),
+            "Day->Night transition must broadcast SunSet (0x1d)"
+        );
+        let mut noop_out = Vec::new();
+        assert!(!sync_day_night_spawns(&world_data, &mut state, true, 3200.0, true, &mut noop_out));
+        assert!(sent_ops(&noop_out).is_empty(), "unchanged period must not re-broadcast");
         assert!(!state.npc_world.npcs.values().any(|n| n.template.self_id == 5198));
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
@@ -3138,7 +3177,12 @@ mod tests {
             pending_hit: None,
             unreachable_since_ms: None,
         });
-        sync_day_night_spawns(&world_data, &mut state, false, 3200.0, true, &mut out);
+        let mut day_out = Vec::new();
+        assert!(sync_day_night_spawns(&world_data, &mut state, false, 3200.0, true, &mut day_out));
+        assert!(
+            sent_ops(&day_out).contains(&0x1c),
+            "Night->Day transition must broadcast SunRise (0x1c)"
+        );
         assert_eq!(
             state.npc_world.npcs.values().filter(|n| n.template.self_id == 5199).count(),
             1,

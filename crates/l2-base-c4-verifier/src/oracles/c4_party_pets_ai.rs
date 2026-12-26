@@ -1,4 +1,4 @@
-//! C4 behavioral parity oracle module: `c4_party_pets_ai` (22 checks).
+//! C4 behavioral parity oracle module: `c4_party_pets_ai` (25 checks).
 //!
 //! Covers:
 //! - NEW-2.1  Individual level-gap EXP penalty in party
@@ -22,10 +22,11 @@
 //! - NEW-4.6  Mob social assist (`CLAN_ATTACKED`) 7s spawn delay
 //! - NEW-4.7  Raid leash teleport and peace-zone reset
 //! - NEW-4.8  Geodata LOS, diagonal walls, slope threshold, closed doors, and fail-closed missing regions
+//! - D4-PHYS  Swimming/breath gauge/drowning HP loss, live fall damage & 1 HP floor, day/night cycle (SunRise/SunSet, Shadow Sense, night spawns)
 //!
 //! Zero SQL outcome seeding. Opens SQLite strictly read-only.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -46,6 +47,9 @@ use l2_party_core::shares::{
 };
 use l2_skills_core::lifecycle::aggro_hate_for_skill;
 
+use l2_c4_protocol::wire::PacketReader;
+use l2_world_data::movement::FALL_HEIGHT;
+
 use crate::oracles::c4_skills_buffs_ext::latest_actor_mp;
 use crate::oracles::parity_helpers::{
     admin_change_class, admin_full_buff, admin_give_adena, admin_set_level, admin_shop_buy,
@@ -54,16 +58,18 @@ use crate::oracles::parity_helpers::{
     read_pet_row_ro, record_check, spawn_parity_harness, spawn_parity_harness_with_extra_ini,
     stop_auto_attack, talk_to_npc_at, ATTR_CUR_HP,
 };
+use crate::oracles::{
+    oracle_base_ini_content, oracle_env_with_geodata, OracleConfig, OracleCtx, OracleModuleResult,
+};
 use crate::server_harness::{HarnessOptions, ServerHarness};
-use crate::oracles::{oracle_base_ini_content, oracle_env_with_geodata, OracleConfig, OracleCtx, OracleModuleResult};
 use crate::smokes::{dist_2d, select_target, wait_for_mob};
 use crate::wire_client::{
     decode_abnormal_status_entries, decode_delete_object_id, decode_drop_item, decode_items_list,
     decode_magic_skill_launched, decode_magic_skill_use, decode_npc_info_header,
     decode_party_member_position, decode_pet_info_summary, decode_pet_item_list,
-    decode_purchase_list, decode_ride, decode_spawn_item, decode_status_update,
-    decode_system_message, decode_teleport_to_location, decode_user_info, decode_walk_and_run,
-    ex_sub_opcode, C4WireClient, SysMsgParam,
+    decode_purchase_list, decode_ride, decode_skills_list, decode_spawn_item,
+    decode_status_update, decode_system_message, decode_teleport_to_location, decode_user_info,
+    decode_walk_and_run, ex_sub_opcode, C4WireClient, SysMsgParam,
 };
 
 pub(crate) const GROUP: &str = "c4_party_pets_ai";
@@ -6294,6 +6300,761 @@ fn check_new_4_8_geodata_los_and_doors() -> Result<String, (String, Option<Strin
     Ok(format!("geodata LOS positive ({clear_los:?}) and fail-closed missing ({missing_los:?}) verified"))
 }
 
+const ATTR_CUR_CP: i32 = 33;
+const CONSOLE_FALL_DAMAGE: i32 = 296;
+const CONSOLE_DROWN_DAMAGE: i32 = 297;
+const BREATH_GAUGE_COLOR: i32 = 2;
+const WATER_ZONE_15024_SUBMERGED: (i32, i32, i32) = (-55_683, 79_105, -4_199);
+const WATER_ZONE_15024_SWIM_TO: (i32, i32, i32) = (-55_650, 79_120, -4_199);
+const WATER_ZONE_15024_DRY_ABOVE: (i32, i32, i32) = (-55_683, 79_105, -2_500);
+// Talking Island plaza (region 17_25) has verified flat geodata floor Z = -3728.
+const FALL_TEST_XY: (i32, i32) = (-84_600, 244_300);
+const FALL_TEST_FLOOR_Z: i32 = -3_728;
+const DARK_ELF_FIGHTER_CLASS_ID: i32 = 31;
+const SHADOW_SENSE_SKILL_ID: i32 = 294;
+// Passive strict night-only Corrupted Guard (1549) spawn point in Forest of the Dead,
+// verified 2971 units away from the nearest hostile spawn.
+const NIGHT_GUARD_NPC_ID: i32 = 1_549;
+const NIGHT_GUARD_SPOT: (i32, i32, i32) = (48_426, -56_525, -2_671);
+
+fn decode_setup_gauge(body: &[u8]) -> Option<(i32, i32, i32)> {
+    if body.len() < 13 || body[0] != 0x6d {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let color = r.read_d().ok()?;
+    let cur_time = r.read_d().ok()?;
+    let max_time = r.read_d().ok()?;
+    Some((color, cur_time, max_time))
+}
+
+fn decode_validate_location(body: &[u8]) -> Option<(i32, i32, i32, i32, i32)> {
+    if body.len() < 21 || body[0] != 0x61 {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    let actor_id = r.read_d().ok()?;
+    let x = r.read_d().ok()?;
+    let y = r.read_d().ok()?;
+    let z = r.read_d().ok()?;
+    let head = r.read_d().ok()?;
+    Some((actor_id, x, y, z, head))
+}
+
+fn send_validate_position(
+    client: &mut C4WireClient,
+    x: i32,
+    y: i32,
+    z: i32,
+    head: i32,
+    vehicle_id: i32,
+) -> Result<(), String> {
+    let mut pkt = Vec::with_capacity(21);
+    pkt.push(0x48);
+    pkt.extend_from_slice(&x.to_le_bytes());
+    pkt.extend_from_slice(&y.to_le_bytes());
+    pkt.extend_from_slice(&z.to_le_bytes());
+    pkt.extend_from_slice(&head.to_le_bytes());
+    pkt.extend_from_slice(&vehicle_id.to_le_bytes());
+    client.send_raw(&pkt)
+}
+
+fn decode_user_info_actor_and_accuracy(body: &[u8]) -> Option<(i32, i32)> {
+    if body.first().copied() != Some(0x04) {
+        return None;
+    }
+    let mut r = PacketReader::new(body);
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let actor_id = r.read_d().ok()?;
+    let _name = r.read_s().ok()?;
+    for _ in 0..19 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..32 {
+        r.read_d().ok()?;
+    }
+    for _ in 0..4 {
+        r.read_d().ok()?;
+    }
+    let accuracy = r.read_d().ok()?;
+    Some((actor_id, accuracy))
+}
+
+fn latest_actor_vital(
+    client: &C4WireClient,
+    since_seq: u64,
+    actor_id: i32,
+    attr: i32,
+) -> Option<i32> {
+    let mut found = None;
+    for p in client.packets_from(since_seq) {
+        if p.opcode == Some(0x0e)
+            && let Ok(su) = decode_status_update(&p.body)
+            && su.object_id == actor_id
+        {
+            for (k, v) in su.attrs {
+                if k == attr {
+                    found = i32::try_from(v).ok();
+                }
+            }
+        }
+    }
+    found
+}
+
+fn console_int_messages_from(client: &C4WireClient, since_seq: u64, msg_id: i32) -> Vec<Vec<i32>> {
+    client
+        .packets_from(since_seq)
+        .filter(|p| p.opcode == Some(0x64))
+        .filter_map(|p| decode_system_message(&p.body).ok())
+        .filter(|m| m.message_id == msg_id)
+        .map(|m| {
+            m.params
+                .into_iter()
+                .filter_map(|param| match param {
+                    SysMsgParam::Int { value, .. } => Some(value),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn has_die_for_actor(client: &C4WireClient, since_seq: u64, actor_id: i32) -> bool {
+    client.packets_from(since_seq).any(|p| {
+        p.opcode == Some(0x06)
+            && p.body.len() >= 5
+            && i32::from_le_bytes([p.body[1], p.body[2], p.body[3], p.body[4]]) == actor_id
+    })
+}
+
+fn check_d4_swimming_drowning_breath(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+    let max_hp = ui.max_hp;
+    if max_hp <= 0 {
+        return Err(fail_ev("invalid max_hp from UserInfo", format!("max_hp={max_hp}")));
+    }
+
+    // Negative control 1: dry spawn emits no underwater breath gauge (0x6d, color 2).
+    if let Some(bad) = c1
+        .packets_from(0)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, _)| color == BREATH_GAUGE_COLOR && cur > 0)
+    {
+        return Err(fail_ev(
+            "breath gauge unexpectedly started on dry land",
+            format!("{bad:?}"),
+        ));
+    }
+
+    // Submerge inside real C4 water zone 15024 (region 18_20, floor Z = -5312).
+    let seq_sub = c1.next_seq();
+    let submerge_sent = Instant::now();
+    admin_teleport_and_appear(
+        c1,
+        WATER_ZONE_15024_SUBMERGED.0,
+        WATER_ZONE_15024_SUBMERGED.1,
+        WATER_ZONE_15024_SUBMERGED.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+
+    let enter_gauge = c1
+        .packets_from(seq_sub)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, _)| color == BREATH_GAUGE_COLOR && cur > 0);
+    let Some((_, cur_ms, max_ms)) = enter_gauge else {
+        return Err(fail_msg(
+            "entering C4 water zone 15024 did not emit SetupGauge (0x6d, color=2, duration=60000)",
+        ));
+    };
+    if cur_ms != 60_000 || max_ms != 60_000 {
+        return Err(fail_ev(
+            "unexpected base underwater breath duration",
+            format!("cur_ms={cur_ms}, max_ms={max_ms}, expected=60000"),
+        ));
+    }
+
+    // Verify swimming MoveToLocation succeeds inside deep water (bypasses 128u floor Z delta).
+    let seq_swim = c1.next_seq();
+    c1.move_to(
+        WATER_ZONE_15024_SWIM_TO.0,
+        WATER_ZONE_15024_SWIM_TO.1,
+        WATER_ZONE_15024_SWIM_TO.2,
+        WATER_ZONE_15024_SUBMERGED.0,
+        WATER_ZONE_15024_SUBMERGED.1,
+        WATER_ZONE_15024_SUBMERGED.2,
+    )
+    .map_err(fail_msg)?;
+    let swim_move = c1.wait_packet(seq_swim, timeout, |p| {
+        p.opcode == Some(0x01)
+            && decode_move_to_location(&p.body).is_some_and(|(id, _, _)| id == actor_id)
+    });
+    if swim_move.is_err() {
+        return Err(fail_msg(
+            "swimming MoveToLocation (0x01) inside deep water zone 15024 was rejected or timed out",
+        ));
+    }
+
+    // Negative control 2: pump up to 56s underwater; zero drowning msg 297 may fire early.
+    let early_deadline = submerge_sent + Duration::from_secs(56);
+    while Instant::now() < early_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(250));
+    }
+    let early_drown = console_int_messages_from(c1, seq_sub, CONSOLE_DROWN_DAMAGE);
+    if !early_drown.is_empty() {
+        return Err(fail_ev(
+            "drowning damage fired before 60s breath gauge expired",
+            format!("early_drown={early_drown:?}"),
+        ));
+    }
+    let hp_before_drown = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_HP).unwrap_or(ui.hp);
+    let cp_before_drown = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_CP).unwrap_or(ui.cp);
+
+    // Wait past 60s deadline (up to 66s) for >= 1 drowning tick (msg 297 + HP loss, CP untouched).
+    let expected_drown_dmg = (max_hp / 100).max(1);
+    let drown_deadline = submerge_sent + Duration::from_secs(66);
+    let mut seq_after_early = c1.next_seq();
+    let mut saw_drown_msg = false;
+    let mut saw_hp_drop = false;
+    let mut last_hp = hp_before_drown;
+    let mut last_cp = cp_before_drown;
+    while Instant::now() < drown_deadline {
+        let _ = c1.poll_packet(Duration::from_millis(200));
+        let msgs = console_int_messages_from(c1, seq_after_early, CONSOLE_DROWN_DAMAGE);
+        if !msgs.is_empty() {
+            if msgs.iter().any(|p| p.as_slice() != [expected_drown_dmg]) {
+                return Err(fail_ev(
+                    "drowning ConsoleText 297 damage mismatch",
+                    format!("msgs={msgs:?}, expected=[{expected_drown_dmg}], max_hp={max_hp}"),
+                ));
+            }
+            saw_drown_msg = true;
+        }
+        if let Some(hp) = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_HP) {
+            last_hp = hp;
+            if hp < hp_before_drown {
+                saw_hp_drop = true;
+            }
+        }
+        if let Some(cp) = latest_actor_vital(c1, seq_sub, actor_id, ATTR_CUR_CP) {
+            last_cp = cp;
+        }
+        if saw_drown_msg && saw_hp_drop {
+            break;
+        }
+    }
+    if !saw_drown_msg || !saw_hp_drop {
+        return Err(fail_ev(
+            "expected drowning msg 297 and HP drop after 60s breath expired",
+            format!(
+                "saw_drown_msg={saw_drown_msg}, saw_hp_drop={saw_hp_drop}, hp_before={hp_before_drown}, last_hp={last_hp}"
+            ),
+        ));
+    }
+    if last_cp < cp_before_drown {
+        return Err(fail_ev(
+            "drowning damage reduced CP instead of bypassing CP",
+            format!("cp_before={cp_before_drown}, cp_after={last_cp}"),
+        ));
+    }
+    // Exit water zone to dry land above maxZ (-2960): gauge must cancel (0, 0) and stop drowning.
+    let seq_exit = c1.next_seq();
+    admin_teleport_and_appear(
+        c1,
+        WATER_ZONE_15024_DRY_ABOVE.0,
+        WATER_ZONE_15024_DRY_ABOVE.1,
+        WATER_ZONE_15024_DRY_ABOVE.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+    let cancel_gauge = c1
+        .packets_from(seq_exit)
+        .filter(|p| p.opcode == Some(0x6d))
+        .filter_map(|p| decode_setup_gauge(&p.body))
+        .find(|&(color, cur, max)| color == BREATH_GAUGE_COLOR && cur == 0 && max == 0);
+    if cancel_gauge.is_none() {
+        return Err(fail_msg(
+            "exiting water zone 15024 did not cancel SetupGauge (0x6d, color=2, 0, 0)",
+        ));
+    }
+    seq_after_early = c1.next_seq();
+    let hp_on_exit = latest_actor_vital(c1, seq_exit, actor_id, ATTR_CUR_HP).unwrap_or(last_hp);
+    c1.pump(Duration::from_secs(3));
+    let post_exit_msgs = console_int_messages_from(c1, seq_after_early, CONSOLE_DROWN_DAMAGE);
+    if !post_exit_msgs.is_empty() {
+        return Err(fail_ev(
+            "drowning damage continued after exiting water",
+            format!("post_exit_msgs={post_exit_msgs:?}"),
+        ));
+    }
+    let hp_after_wait =
+        latest_actor_vital(c1, seq_after_early, actor_id, ATTR_CUR_HP).unwrap_or(hp_on_exit);
+    if hp_after_wait < hp_on_exit {
+        return Err(fail_ev(
+            "HP decreased after exiting water zone",
+            format!("hp_on_exit={hp_on_exit}, hp_after_wait={hp_after_wait}"),
+        ));
+    }
+
+    Ok(format!(
+        "water zone 15024 swim+gauge(60000ms), early-drown silence(56s), msg297={expected_drown_dmg} HP {hp_before_drown}->{last_hp} (CP {cp_before_drown}->{last_cp}), exit cancel(0,0) & stopped verified"
+    ))
+}
+
+fn check_d4_fall_damage_live(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+    let max_hp = ui.max_hp;
+    if max_hp <= 10 {
+        return Err(fail_ev("unexpected low max_hp", format!("max_hp={max_hp}")));
+    }
+    let (fx, fy) = FALL_TEST_XY;
+    let fz = FALL_TEST_FLOOR_Z;
+
+    // 1. Safe-drop boundary (height = FALL_HEIGHT = 333): zero damage, no msg 296, no cooldown.
+    admin_teleport_and_appear(c1, fx, fy, fz + FALL_HEIGHT, timeout).map_err(fail_msg)?;
+    let seq_safe = c1.next_seq();
+    let hp_before_safe = latest_actor_vital(c1, 0, actor_id, ATTR_CUR_HP).unwrap_or(ui.hp);
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    let safe_vl = c1.wait_packet(seq_safe, timeout, |p| {
+        p.opcode == Some(0x61)
+            && decode_validate_location(&p.body)
+                .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+    });
+    if safe_vl.is_err() {
+        return Err(fail_msg("safe 333u drop did not return ValidateLocation at floor Z"));
+    }
+    c1.pump(Duration::from_millis(250));
+    let safe_msgs = console_int_messages_from(c1, seq_safe, CONSOLE_FALL_DAMAGE);
+    if !safe_msgs.is_empty() {
+        return Err(fail_ev(
+            "safe 333u drop unexpectedly emitted ConsoleText 296",
+            format!("{safe_msgs:?}"),
+        ));
+    }
+    let hp_after_safe =
+        latest_actor_vital(c1, seq_safe, actor_id, ATTR_CUR_HP).unwrap_or(hp_before_safe);
+    if hp_after_safe < hp_before_safe {
+        return Err(fail_ev(
+            "safe 333u drop reduced HP",
+            format!("before={hp_before_safe}, after={hp_after_safe}"),
+        ));
+    }
+
+    // Confirm safe drop did NOT arm the 10s fall cooldown.
+    let seq_no_cd = c1.next_seq();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    if c1
+        .wait_packet(seq_no_cd, timeout, |p| {
+            p.opcode == Some(0x61)
+                && decode_validate_location(&p.body).is_some_and(|(id, _, _, _, _)| id == actor_id)
+        })
+        .is_err()
+    {
+        return Err(fail_msg("safe 333u drop unexpectedly armed the 10s fall cooldown"));
+    }
+
+    // 2. Threshold drop (height = 334): exact C4 formula floor(334 * maxHp / 1000) + msg 296.
+    let expected_334 = i32::try_from(i64::from(max_hp) * 334 / 1000).map_err(|_| fail_msg("expected_334 overflow"))?;
+    admin_teleport_and_appear(c1, fx, fy, fz + 334, timeout).map_err(fail_msg)?;
+    let hp_before_334 = latest_actor_vital(c1, 0, actor_id, ATTR_CUR_HP).unwrap_or(max_hp);
+    let seq_334 = c1.next_seq();
+    let mut last_drop_at = Instant::now();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    c1.wait_packet(seq_334, timeout, |p| {
+        p.opcode == Some(0x61)
+            && decode_validate_location(&p.body)
+                .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+    })
+    .map_err(|e| fail_ev("334u drop missing ValidateLocation", e))?;
+    c1.pump(Duration::from_millis(200));
+    let msgs_334 = console_int_messages_from(c1, seq_334, CONSOLE_FALL_DAMAGE);
+    if msgs_334 != vec![vec![expected_334]] {
+        return Err(fail_ev(
+            "334u fall ConsoleText 296 mismatch",
+            format!("got={msgs_334:?}, expected=[[{expected_334}]], max_hp={max_hp}"),
+        ));
+    }
+    let Some(hp_after_334) = latest_actor_vital(c1, seq_334, actor_id, ATTR_CUR_HP) else {
+        return Err(fail_msg("334u drop missing StatusUpdate (0x0e)"));
+    };
+    let expected_hp_after_334 = (hp_before_334 - expected_334).max(1);
+    // UserInfo rounds fractional max_hp/hp while StatusUpdate floors via wire_d_bounded,
+    // allowing a -1 truncation offset (e.g. 516.8 shown as 517 -> 344.8 floored to 344).
+    if hp_after_334 < expected_hp_after_334.saturating_sub(1)
+        || hp_after_334 > expected_hp_after_334 + 6
+    {
+        return Err(fail_ev(
+            "334u drop HP delta mismatch",
+            format!(
+                "before={hp_before_334}, after={hp_after_334}, expected={expected_hp_after_334}, dmg={expected_334}"
+            ),
+        ));
+    }
+
+    // 3. Fall cooldown negative control: immediate 400u drop within 10s must be ignored.
+    admin_teleport_and_appear(c1, fx, fy, fz + 400, timeout).map_err(fail_msg)?;
+    let seq_cd = c1.next_seq();
+    send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+    c1.pump(Duration::from_millis(400));
+    let cd_vl = c1
+        .packets_from(seq_cd)
+        .any(|p| p.opcode == Some(0x61) && decode_validate_location(&p.body).is_some_and(|(id, _, _, _, _)| id == actor_id));
+    let cd_msgs = console_int_messages_from(c1, seq_cd, CONSOLE_FALL_DAMAGE);
+    if cd_vl || !cd_msgs.is_empty() {
+        return Err(fail_ev(
+            "ValidatePosition inside 10s fall cooldown was not ignored",
+            format!("cd_vl={cd_vl}, cd_msgs={cd_msgs:?}"),
+        ));
+    }
+
+    // 4. Death boundary: C4 fall damage never kills; HP floors strictly at 1 and no Die (0x06) fires.
+    let expected_500 = i32::try_from(i64::from(max_hp) * 500 / 1000).map_err(|_| fail_msg("expected_500 overflow"))?;
+    let mut clamped_at_one = false;
+    let mut final_hp = hp_after_334;
+    for attempt in 0..4 {
+        let wait_until = last_drop_at + Duration::from_millis(10_500);
+        while Instant::now() < wait_until {
+            let _ = c1.poll_packet(Duration::from_millis(200));
+        }
+        admin_teleport_and_appear(c1, fx, fy, fz + 500, timeout).map_err(fail_msg)?;
+        let seq_d = c1.next_seq();
+        last_drop_at = Instant::now();
+        send_validate_position(c1, fx, fy, fz, 0, 0).map_err(fail_msg)?;
+        c1.wait_packet(seq_d, timeout, |p| {
+            p.opcode == Some(0x61)
+                && decode_validate_location(&p.body)
+                    .is_some_and(|(id, _, _, z, _)| id == actor_id && z == fz)
+        })
+        .map_err(|e| fail_ev(format!("500u drop #{attempt} missing ValidateLocation"), e))?;
+        c1.pump(Duration::from_millis(200));
+        let msgs_500 = console_int_messages_from(c1, seq_d, CONSOLE_FALL_DAMAGE);
+        if msgs_500 != vec![vec![expected_500]] {
+            return Err(fail_ev(
+                "500u fall ConsoleText 296 mismatch",
+                format!("attempt={attempt}, got={msgs_500:?}, expected=[[{expected_500}]]"),
+            ));
+        }
+        if has_die_for_actor(c1, seq_d, actor_id) {
+            return Err(fail_ev(
+                "C4 fall damage killed player instead of clamping at 1 HP",
+                format!("attempt={attempt}, max_hp={max_hp}"),
+            ));
+        }
+        if let Some(hp) = latest_actor_vital(c1, seq_d, actor_id, ATTR_CUR_HP) {
+            final_hp = hp;
+            if hp == 1 {
+                clamped_at_one = true;
+                break;
+            }
+        }
+    }
+    if !clamped_at_one {
+        return Err(fail_ev(
+            "repeated 500u drops never reached the 1 HP C4 fall clamp",
+            format!("final_hp={final_hp}, max_hp={max_hp}, expected_500={expected_500}"),
+        ));
+    }
+    c1.pump(Duration::from_millis(300));
+    if has_die_for_actor(c1, 0, actor_id) {
+        return Err(fail_msg("Die (0x06) emitted during non-lethal fall sequence"));
+    }
+
+    Ok(format!(
+        "safe 333u (0 dmg, no cd), 334u dmg={expected_334} (HP {hp_before_334}->{hp_after_334}), cooldown blocked 400u, 500u dmg={expected_500} clamped at HP=1 with no Die verified"
+    ))
+}
+
+fn check_d4_day_night_cycle(
+    c1: &mut C4WireClient,
+    timeout: Duration,
+) -> Result<String, (String, Option<String>)> {
+    let initial_day_night = c1
+        .packets_from(0)
+        .filter_map(|p| p.opcode)
+        .filter(|&op| op == 0x1c || op == 0x1d)
+        .last();
+    let Some(op_before_lvl) = initial_day_night else {
+        return Err(fail_msg(
+            "EnterWorld did not emit initial SunRise (0x1c) or SunSet (0x1d)",
+        ));
+    };
+
+    let seq_lvl = c1.next_seq();
+    let ui = admin_set_level(c1, 20, timeout).map_err(fail_msg)?;
+    let actor_id = ui.actor_id;
+
+    // Verify Dark Elf Fighter Lv20 actually has passive Shadow Sense (294).
+    let has_shadow_sense = c1
+        .packets_from(seq_lvl)
+        .filter(|p| p.opcode == Some(0x58))
+        .filter_map(|p| decode_skills_list(&p.body).ok())
+        .any(|sl| sl.skills.iter().any(|s| s.id == SHADOW_SENSE_SKILL_ID));
+    if !has_shadow_sense {
+        return Err(fail_msg(
+            "Dark Elf Fighter Lv20 missing Shadow Sense (294) in SkillsList (0x58)",
+        ));
+    }
+    let init_accuracy = c1
+        .packets_from(seq_lvl)
+        .filter(|p| p.opcode == Some(0x04))
+        .filter_map(|p| decode_user_info_actor_and_accuracy(&p.body))
+        .filter(|&(id, _)| id == actor_id)
+        .map(|(_, acc)| acc)
+        .last()
+        .ok_or_else(|| fail_msg("missing UserInfo (0x04) accuracy after admin-set-level"))?;
+    let transitioned_during_lvl = c1
+        .packets_from(seq_lvl)
+        .any(|p| matches!(p.opcode, Some(0x1c | 0x1d)));
+    let stable_init_sample = (!transitioned_during_lvl).then_some((op_before_lvl, init_accuracy));
+
+    let seq_tp = c1.next_seq();
+    admin_teleport_and_appear(
+        c1,
+        NIGHT_GUARD_SPOT.0,
+        NIGHT_GUARD_SPOT.1,
+        NIGHT_GUARD_SPOT.2,
+        timeout,
+    )
+    .map_err(fail_msg)?;
+
+    // Replay all setup packets from seq_tp onward in wire order so any period
+    // boundary firing during teleport updates both init_op and all tracked
+    // Corrupted Guard (1549) OIDs across NpcInfo (0x16) and DeleteObject (0x12).
+    let mut init_op = c1
+        .packets_from(0)
+        .take_while(|p| p.seq < seq_tp)
+        .filter_map(|p| p.opcode)
+        .filter(|&op| op == 0x1c || op == 0x1d)
+        .last()
+        .unwrap_or(op_before_lvl);
+    let mut active_night_guard_oids: BTreeSet<i32> = BTreeSet::new();
+    let mut saw_setup_transition = false;
+    let apply_guard_and_phase =
+        |pkt: &crate::wire_client::LoggedPacket,
+         phase: &mut u8,
+         oids: &mut BTreeSet<i32>|
+         -> bool {
+            match pkt.opcode {
+                Some(op @ (0x1c | 0x1d)) => {
+                    *phase = op;
+                    true
+                }
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.template_id == NIGHT_GUARD_NPC_ID
+                    {
+                        oids.insert(info.object_id);
+                        return true;
+                    }
+                    false
+                }
+                Some(0x12) => {
+                    if let Ok(oid) = decode_delete_object_id(&pkt.body) {
+                        return oids.remove(&oid);
+                    }
+                    false
+                }
+                _ => false,
+            }
+        };
+    let mut cursor = c1.next_seq();
+    for pkt in c1.packets_from(seq_tp).filter(|p| p.seq < cursor) {
+        if apply_guard_and_phase(pkt, &mut init_op, &mut active_night_guard_oids)
+            && matches!(pkt.opcode, Some(0x1c | 0x1d))
+        {
+            saw_setup_transition = true;
+        }
+    }
+    let setup_consistent = |phase: u8, oids: &BTreeSet<i32>| {
+        (phase == 0x1c && oids.is_empty()) || (phase == 0x1d && !oids.is_empty())
+    };
+    if saw_setup_transition || !setup_consistent(init_op, &active_night_guard_oids) {
+        let settle_deadline = Instant::now() + Duration::from_millis(1_500);
+        let mut quiet_until = Instant::now() + Duration::from_millis(300);
+        while Instant::now() < settle_deadline {
+            if let Err(err) = c1.poll_packet(Duration::from_millis(100)) {
+                return Err(fail_ev(
+                    "TCP read failed while settling day/night setup window",
+                    err,
+                ));
+            }
+            let now_seq = c1.next_seq();
+            let batch: Vec<_> = c1.packets_from(cursor).cloned().collect();
+            cursor = now_seq;
+            for pkt in &batch {
+                if apply_guard_and_phase(pkt, &mut init_op, &mut active_night_guard_oids) {
+                    quiet_until = Instant::now() + Duration::from_millis(300);
+                }
+            }
+            if setup_consistent(init_op, &active_night_guard_oids) && Instant::now() >= quiet_until {
+                break;
+            }
+        }
+    }
+    if init_op == 0x1c && !active_night_guard_oids.is_empty() {
+        return Err(fail_ev(
+            "strict night-only Corrupted Guard (1549) was spawned during Day",
+            format!("oids={active_night_guard_oids:?}"),
+        ));
+    }
+    if init_op == 0x1d && active_night_guard_oids.is_empty() {
+        return Err(fail_msg(
+            "strict night-only Corrupted Guard (1549) missing at spawn spot during Night",
+        ));
+    }
+
+    // At [General] worldTimeScale = 100, a full 4-hour game cycle takes 144 real seconds.
+    // Wait up to 195s to observe BOTH a live SunSet (0x1d) and a live SunRise (0x1c),
+    // requiring a fresh post-transition UserInfo (0x04) for EACH direction so neither
+    // +3 application on SunSet nor -3 removal on SunRise can be bypassed by init_accuracy.
+    let mut night_accuracy: Option<i32> = None;
+    let mut day_accuracy: Option<i32> = None;
+    let mut current_live_phase: Option<u8> = None;
+    let mut saw_sunset = false;
+    let mut saw_sunrise = false;
+    let mut saw_night_spawn = false;
+    let mut saw_day_despawn = false;
+    let deadline = Instant::now() + Duration::from_secs(195);
+    while Instant::now() < deadline {
+        if let Err(err) = c1.poll_packet(Duration::from_millis(200)) {
+            return Err(fail_ev(
+                "TCP read failed while waiting for live day/night cycle",
+                err,
+            ));
+        }
+        let now_seq = c1.next_seq();
+        let batch: Vec<_> = c1.packets_from(cursor).cloned().collect();
+        cursor = now_seq;
+        for pkt in batch {
+            match pkt.opcode {
+                Some(0x1d) => {
+                    saw_sunset = true;
+                    current_live_phase = Some(0x1d);
+                    night_accuracy = None;
+                }
+                Some(0x1c) => {
+                    saw_sunrise = true;
+                    current_live_phase = Some(0x1c);
+                    day_accuracy = None;
+                }
+                Some(0x16) => {
+                    if let Ok(info) = decode_npc_info_header(&pkt.body)
+                        && info.template_id == NIGHT_GUARD_NPC_ID
+                    {
+                        active_night_guard_oids.insert(info.object_id);
+                        if saw_sunset && current_live_phase == Some(0x1d) {
+                            saw_night_spawn = true;
+                        }
+                    }
+                }
+                Some(0x12) => {
+                    if let Ok(oid) = decode_delete_object_id(&pkt.body)
+                        && active_night_guard_oids.remove(&oid)
+                        && saw_sunrise
+                        && current_live_phase == Some(0x1c)
+                    {
+                        saw_day_despawn = true;
+                    }
+                }
+                Some(0x04) => {
+                    if let Some((id, acc)) = decode_user_info_actor_and_accuracy(&pkt.body)
+                        && id == actor_id
+                    {
+                        if current_live_phase == Some(0x1d) {
+                            night_accuracy = Some(acc);
+                        } else if current_live_phase == Some(0x1c) {
+                            day_accuracy = Some(acc);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let guards_consistent = match current_live_phase {
+            Some(0x1c) => active_night_guard_oids.is_empty(),
+            Some(0x1d) => !active_night_guard_oids.is_empty(),
+            _ => false,
+        };
+        if saw_sunset
+            && saw_sunrise
+            && saw_night_spawn
+            && saw_day_despawn
+            && night_accuracy.is_some()
+            && day_accuracy.is_some()
+            && guards_consistent
+        {
+            break;
+        }
+    }
+
+    if !saw_sunset || !saw_sunrise {
+        return Err(fail_ev(
+            "did not observe both live SunSet (0x1d) and SunRise (0x1c) transitions",
+            format!("init_op={init_op:#x}, saw_sunset={saw_sunset}, saw_sunrise={saw_sunrise}"),
+        ));
+    }
+    let (Some(n_acc), Some(d_acc)) = (night_accuracy, day_accuracy) else {
+        return Err(fail_ev(
+            "missing post-transition UserInfo (0x04) accuracy update on day/night transition",
+            format!("night_accuracy={night_accuracy:?}, day_accuracy={day_accuracy:?}"),
+        ));
+    };
+    if n_acc != d_acc + 3 {
+        return Err(fail_ev(
+            "Shadow Sense (294) accuracy delta mismatch between night and day",
+            format!("day_acc={d_acc}, night_acc={n_acc}, expected delta=+3"),
+        ));
+    }
+    if let Some((lvl_op, lvl_acc)) = stable_init_sample {
+        let expected_init = if lvl_op == 0x1d { n_acc } else { d_acc };
+        if lvl_acc != expected_init {
+            return Err(fail_ev(
+                "initial Shadow Sense (294) accuracy did not match live period accuracy",
+                format!(
+                    "lvl_op={lvl_op:#x}, lvl_acc={lvl_acc}, expected={expected_init}, day_acc={d_acc}, night_acc={n_acc}"
+                ),
+            ));
+        }
+    }
+    if !saw_night_spawn || !saw_day_despawn {
+        return Err(fail_ev(
+            "night-only Corrupted Guard (1549) did not spawn at SunSet and despawn at SunRise",
+            format!(
+                "saw_night_spawn={saw_night_spawn}, saw_day_despawn={saw_day_despawn}, remaining_oids={active_night_guard_oids:?}"
+            ),
+        ));
+    }
+    let guards_consistent = match current_live_phase {
+        Some(0x1c) => active_night_guard_oids.is_empty(),
+        Some(0x1d) => !active_night_guard_oids.is_empty(),
+        _ => false,
+    };
+    if !guards_consistent {
+        return Err(fail_ev(
+            "night-only Corrupted Guard (1549) active OID set inconsistent with final phase",
+            format!("phase={current_live_phase:?}, active_oids={active_night_guard_oids:?}"),
+        ));
+    }
+
+    Ok(format!(
+        "init={init_op:#x}, live SunSet(0x1d)+SunRise(0x1c) bidirectional UserInfo acc {d_acc}<->{n_acc} (+{}), npc 1549 spawned & all despawned verified",
+        n_acc - d_acc
+    ))
+}
+
 pub fn run(config: &OracleConfig) -> OracleModuleResult {
     let start = Instant::now();
     let mut ctx = OracleCtx::new(GROUP);
@@ -6312,7 +7073,8 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         record_check(&mut ctx, "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors", GROUP, check_new_4_8_geodata_los_and_doors());
     }
 
-    // 3 balanced parallel live shards (Pets / Party / Cubics+Aggro+Raids), each gated by `config.server_slots`.
+    // 6 balanced parallel live shards (Pets / Party / Cubics+Aggro+Raids / Swim / Fall / DayNight),
+    // each gated by `config.server_slots`.
     let pet_ids = [
         "c4_party_pets_ai::pet_hunger_autofeed_starvation_and_logout",
         "c4_party_pets_ai::pet_inventory_equip_rename_and_pk_drop",
@@ -6338,6 +7100,9 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
         "c4_party_pets_ai::raid_healer_and_fighter_skills",
         "c4_party_pets_ai::raid_boss_minion_lifecycle",
     ];
+    let swim_ids = ["c4_party_pets_ai::swimming_drowning_breath"];
+    let fall_ids = ["c4_party_pets_ai::fall_damage_live"];
+    let day_night_ids = ["c4_party_pets_ai::day_night_cycle"];
 
     let shard_results: Vec<(&[&str], Result<OracleCtx, ()>)> = std::thread::scope(|s| {
         let h_pets = s.spawn(|| -> OracleCtx {
@@ -6664,10 +7429,106 @@ pub fn run(config: &OracleConfig) -> OracleModuleResult {
             sub
         });
 
+        let h_swim = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(swim_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-swim-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, swim_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, swim_ids[0], GROUP, check_d4_swimming_drowning_breath(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, swim_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_fall = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(fall_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let (harness, game_port) = match spawn_parity_harness(config, "l2-oracle-c4-fall-", true) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    record_check(&mut sub, fall_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, 0, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, fall_ids[0], GROUP, check_d4_fall_damage_live(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, fall_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
+        let h_day_night = s.spawn(|| -> OracleCtx {
+            let mut sub = OracleCtx::new(GROUP);
+            sub.set_progress(config.progress);
+            if !config.matches_check(day_night_ids[0]) {
+                return sub;
+            }
+            let _slot = config.acquire_server_slot();
+            let env = oracle_env_with_geodata(&config.data_dir);
+            let ini_content = format!(
+                "{}\n[General]\nworldTimeScale = 100\n",
+                oracle_base_ini_content()
+            );
+            let opts = HarnessOptions {
+                data_dir: Some(config.data_dir.clone()),
+                ini_content: Some(ini_content),
+                temp_prefix: "l2-oracle-c4-daynight-",
+                ..HarnessOptions::default()
+            };
+            let harness = match ServerHarness::spawn_custom(
+                &config.repo_root,
+                &config.binary_path,
+                opts,
+                Duration::from_secs(45),
+                &env,
+            ) {
+                Ok(h) => h,
+                Err(err) => {
+                    record_check(&mut sub, day_night_ids[0], GROUP, Err(fail_msg(err)));
+                    return sub;
+                }
+            };
+            let game_port = harness.game_port();
+            match login_or_create_char(game_port, ACCOUNT_1, CHAR_1, DARK_ELF_FIGHTER_CLASS_ID, timeout) {
+                Ok((mut c1, _)) => {
+                    record_check(&mut sub, day_night_ids[0], GROUP, check_d4_day_night_cycle(&mut c1, timeout));
+                    c1.logout_graceful(Duration::from_secs(3));
+                }
+                Err(err) => record_check(&mut sub, day_night_ids[0], GROUP, Err(fail_msg(err))),
+            }
+            finalize_harness(&mut sub, harness);
+            sub
+        });
+
         vec![
             (&pet_ids[..], h_pets.join().map_err(|_| ())),
             (&party_ids[..], h_party.join().map_err(|_| ())),
             (&raid_ids[..], h_raids.join().map_err(|_| ())),
+            (&swim_ids[..], h_swim.join().map_err(|_| ())),
+            (&fall_ids[..], h_fall.join().map_err(|_| ())),
+            (&day_night_ids[..], h_day_night.join().map_err(|_| ())),
         ]
     });
 

@@ -5127,7 +5127,13 @@
           "sleepRootStunVuln": 1.5,
           "pAccuracyCombatAdd": -10
         },
-        "skillTemplatesPresent": []
+        "skillTemplatesPresent": [
+          4361,
+          4362,
+          4363,
+          4364,
+          4365
+        ]
       },
       "provenance": {
         "method": "reference_formula",

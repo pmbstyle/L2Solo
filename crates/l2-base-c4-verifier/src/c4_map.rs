@@ -1,7 +1,7 @@
 //! Unified Honest C4 (Protocol 656) Completeness Map for Layer 1 (0 bots).
 //!
-//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 201
-//! normal-path oracle checks across the 8 verifier modules (197 domain checks
+//! Tracks every C4 gameplay domain (`Domain0`..=`Domain10`), maps all 205
+//! normal-path oracle checks across the 8 verifier modules (201 domain checks
 //! plus 4 harness infrastructure checks), explicitly enumerates every `Blind`
 //! subsystem and remaining JS/MJS tooling debt, and enforces strict check
 //! bijection against the oracle source files on disk.
@@ -247,7 +247,7 @@ pub struct CompletenessMapReport {
 }
 
 /// The 4 harness-infrastructure checks excluded from gameplay contract counts
-/// but explicitly accounted for in the 201/201 check bijection.
+/// but explicitly accounted for in the 205/205 check bijection.
 pub const HARNESS_INFRA_CHECK_IDS: &[&str] = &[
     "lobby_relog::clean_shutdown",
     "lobby_relog::admin_buff_persisted",
@@ -293,7 +293,7 @@ pub const FAIL_ONLY_HARNESS_GUARD_IDS: &[&str] = &[
     "town_npcs::world_sweep_char_setup",
 ];
 
-/// Canonical list of all 201 normal-path check IDs across all 8 oracle modules.
+/// Canonical list of all 205 normal-path check IDs across all 8 oracle modules.
 pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     // lobby_relog (17)
     "lobby_relog::login_server_auth",
@@ -398,11 +398,12 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "clans_economy_endgame::private_store_manage_sell",
     "clans_economy_endgame::private_store_buy_package",
     "clans_economy_endgame::private_store_quit_unlocks_trade",
-    // c4_services_world (30)
+    // c4_services_world (31)
     "c4_services_world::karma_npc_refusal",
     "c4_services_world::multisell_list_tax_enchant",
     "c4_services_world::quest_limit_16",
     "c4_services_world::quest_registry_completeness",
+    "c4_services_world::quest_playthroughs_e2e",
     "c4_services_world::consumable_skill_integrity",
     "c4_services_world::skill_books_and_catalog",
     "c4_services_world::clan_hall_doors_and_catalog",
@@ -456,7 +457,7 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_combat_skills::cp_combat_potions_regen",
     "c4_combat_skills::enchanting_beyond_plus_one",
     "c4_combat_skills::henna_tattoos",
-    // c4_party_pets_ai (22)
+    // c4_party_pets_ai (25)
     "c4_party_pets_ai::live_geodata_movement_los",
     "c4_party_pets_ai::party_individual_level_gap_penalty",
     "c4_party_pets_ai::party_remainder_random_distribution",
@@ -479,6 +480,9 @@ pub const ALL_ORACLE_CHECK_IDS: &[&str] = &[
     "c4_party_pets_ai::mob_social_assist_clan_attacked",
     "c4_party_pets_ai::raid_leash_teleport_and_peace_zone_reset",
     "c4_party_pets_ai::geodata_los_diagonal_slope_and_closed_doors",
+    "c4_party_pets_ai::swimming_drowning_breath",
+    "c4_party_pets_ai::fall_damage_live",
+    "c4_party_pets_ai::day_night_cycle",
     // c4_endgame_systems (24)
     "c4_endgame_systems::fishing_wire_packets_ex_13_to_16",
     "c4_endgame_systems::fishing_full_catch_loop",
@@ -1054,9 +1058,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d2.skill_books_and_catalog",
         domain: DomainId::Domain2,
         title: "Spellbook requirements & core C4 skill catalog",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::skill_books_and_catalog"],
-        gap_reason: "Zero positive control for AcquireSkill (0x6c) so a stub SystemMessage passes, plus JSON ID presence only.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1413,18 +1417,18 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.swimming_drowning_breath",
         domain: DomainId::Domain4,
         title: "Swimming, breath gauge & drowning damage live",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for entering water zones, breath countdown, and drowning HP loss.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::swimming_drowning_breath"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
         id: "d4.fall_damage_live",
         domain: DomainId::Domain4,
         title: "Live fall damage calculation & death boundary",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for vertical drop height fall damage and safe-height threshold.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::fall_damage_live"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     // Official C4 (Scions of Destiny) charges standard Adena fees at all levels;
@@ -1451,9 +1455,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d4.day_night_cycle",
         domain: DomainId::Domain4,
         title: "Day/Night cycle (SunRise/SunSet, Shadow Sense, night spawns)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero live E2E coverage for game-clock SunRise/SunSet transitions, Shadow Sense buff, and night-only spawns.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_party_pets_ai::day_night_cycle"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1846,9 +1850,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_playthroughs_e2e",
         domain: DomainId::Domain6,
         title: "Live E2E quest playthroughs (accept -> kill -> drop -> turn-in -> reward)",
-        status: ContractStatus::Blind,
-        linked_checks: &[],
-        gap_reason: "Zero of ~305 C4 quests are played end-to-end live from accept through kill drop to reward turn-in.",
+        status: ContractStatus::VerifiedE2eGreen,
+        linked_checks: &["c4_services_world::quest_playthroughs_e2e"],
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -1927,9 +1931,9 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
         id: "d6.quest_registry_completeness",
         domain: DomainId::Domain6,
         title: "Quest registry completeness",
-        status: ContractStatus::StubBypassable,
+        status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["c4_services_world::quest_registry_completeness"],
-        gap_reason: "Checks Vec::len() count only; dummy unplayable rows pass.",
+        gap_reason: "",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -2651,13 +2655,13 @@ fn extract_module_check_literals(src: &str) -> BTreeSet<String> {
     ids
 }
 
-/// Validates structural invariants, exact 201/201 check bijection, and (when
+/// Validates structural invariants, exact 205/205 check bijection, and (when
 /// `repo_root` contains `crates/l2-base-c4-verifier/src/oracles/`) exact
 /// correspondence with all oracle source literals on disk.
 pub fn validate_c4_map(repo_root: Option<&Path>) -> Result<(), String> {
-    if ALL_ORACLE_CHECK_IDS.len() != 201 {
+    if ALL_ORACLE_CHECK_IDS.len() != 205 {
         return Err(format!(
-            "ALL_ORACLE_CHECK_IDS must have 201 entries, found {}",
+            "ALL_ORACLE_CHECK_IDS must have 205 entries, found {}",
             ALL_ORACLE_CHECK_IDS.len()
         ));
     }

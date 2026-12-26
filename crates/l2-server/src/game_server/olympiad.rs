@@ -2837,6 +2837,7 @@ mod tests {
             siege_relation: 0,
             is_noble: is_noblesse(state, ch.id),
             is_hero: is_active_hero(state, ch.id),
+            is_night: state.npc_world.last_is_night,
             mount_npc_id: 0,
             cubics: &[],
         };

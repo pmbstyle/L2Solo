@@ -624,4 +624,100 @@ mod tests {
             .iter()
             .any(|a| matches!(a, QuestAction::GiveItem { item_id: 1655, amount: 1 })));
     }
+
+    #[test]
+    fn completed_one_time_starter_quests_cannot_be_reaccepted() {
+        let cases: &[(i32, i32, i32, i32)] = &[
+            (38, 7342, 0, 19),
+            (39, 7334, 0, 20),
+            (101, 7008, 0, 9),
+            (102, 7284, 1, 12),
+            (103, 7307, 2, 11),
+            (104, 7017, 0, 10),
+            (105, 7218, 1, 10),
+            (106, 7137, 2, 10),
+            (107, 7568, 3, 12),
+            (108, 7523, 4, 10),
+            (151, 7050, 0, 15),
+            (152, 7035, 0, 10),
+            (155, 7042, 0, 3),
+            (156, 7368, 0, 15),
+            (157, 7005, 0, 5),
+            (158, 7031, 0, 21),
+            (159, 7154, 1, 12),
+            (160, 7147, 1, 3),
+            (161, 7362, 1, 3),
+            (162, 7147, 0, 12),
+            (163, 7220, 0, 11),
+            (164, 7149, 0, 21),
+        ];
+        let mut zero_rng = || 0.0;
+        for &(qid, _npc_id, race, level) in cases {
+            // Positive control: eligible uncompleted character CAN start the quest.
+            let fresh = ScriptedContext {
+                status: QuestStatus::Created,
+                race,
+                level,
+                ..ScriptedContext::default()
+            };
+            let started = on_event(qid, &fresh, "start", &mut zero_rng);
+            assert!(
+                started
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, QuestAction::SetState(QuestStatus::Started))),
+                "positive control failed: Q{qid} refused start for eligible race={race} lv={level}"
+            );
+
+            // Negative control: completed character CANNOT re-start via on_event.
+            let done = ScriptedContext {
+                status: QuestStatus::Completed,
+                race,
+                level,
+                ..ScriptedContext::default()
+            };
+            let restarted = on_event(qid, &done, "start", &mut zero_rng);
+            assert!(
+                restarted.actions.is_empty(),
+                "Q{qid} allowed re-start after completion: {:?}",
+                restarted.actions
+            );
+        }
+
+        // Talk negative controls for the 6 quests whose on_talk previously lacked is_completed()/level checks.
+        for &(qid, npc_id, race, level) in &[
+            (38, 7342, 0, 19),
+            (39, 7334, 0, 20),
+            (151, 7050, 0, 15),
+            (156, 7368, 0, 15),
+            (158, 7031, 0, 21),
+            (164, 7149, 0, 21),
+        ] {
+            let done = ScriptedContext {
+                status: QuestStatus::Completed,
+                race,
+                level,
+                ..ScriptedContext::default()
+            };
+            let talk_done = on_talk(qid, &done, npc_id, &mut zero_rng);
+            let html_done = talk_done.html.unwrap_or_default();
+            assert!(
+                !html_done.contains(&format!("quest {qid} start")),
+                "Q{qid} on_talk offered Accept after completion: {html_done}"
+            );
+
+            let low_lv = ScriptedContext {
+                status: QuestStatus::Created,
+                race,
+                level: level - 1,
+                ..ScriptedContext::default()
+            };
+            let talk_low = on_talk(qid, &low_lv, npc_id, &mut zero_rng);
+            let html_low = talk_low.html.unwrap_or_default();
+            assert!(
+                !html_low.contains(&format!("quest {qid} start")),
+                "Q{qid} on_talk offered Accept below min_level {level}: {html_low}"
+            );
+        }
+    }
 }

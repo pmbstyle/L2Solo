@@ -1654,6 +1654,15 @@ mod tests {
             decode_game_request(&make_self.finish(false)).unwrap(),
             GameRequest::RecipeItemMakeSelf { recipe_id: 1 }
         );
+        // RequestAcquireSkill (0x6c) roundtrip + truncation guard.
+        let mut acq = PacketWriter::new(0x6c);
+        acq.write_d(1011).write_d(1).write_d(0);
+        assert_eq!(
+            decode_game_request(&acq.finish(false)).unwrap(),
+            GameRequest::RequestAcquireSkill { id: 1011, level: 1, skill_type: 0 }
+        );
+        assert!(decode_game_request(&[0x6c, 1, 0, 0, 0]).is_err());
+
         // Truncated 0x58/0xac/0xae/0xaf must error cleanly.
         for op in [0x58u8, 0xac, 0xae, 0xaf] {
             assert!(decode_game_request(&[op, 1, 0]).is_err());

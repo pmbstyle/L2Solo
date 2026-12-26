@@ -164,6 +164,7 @@ fn is_actor_busy_for_skill_learn(state: &WorldState, conn_id: u64) -> bool {
     let in_combat = (snap.flags & FLAG_COMBAT) != 0;
     dead || in_combat
         || actor.private_store_type != 0
+        || s.private_store.is_some()
         || s.combat.active_cast.is_some()
         || s.combat.pending_hit.is_some()
         || s.combat.swing_end_ms > now_ms
@@ -687,7 +688,7 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 }
-                Err(AcquireSkillError::MissingItem) => {
+                Err(AcquireSkillError::MissingItem | AcquireSkillError::UnexpectedLevel { .. }) => {
                     let msg = encode_console_text(SYSMSG_ITEM_MISSING_TO_LEARN_SKILL, &[]);
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &msg, outbound);
@@ -986,6 +987,264 @@ mod tests {
         assert!(fresh.skill_reuse_until.is_empty());
         assert!(fresh.skill_reuse_duration_ms.is_empty());
         assert!(fresh.skill_reuse_level.is_empty());
+    }
+
+    #[test]
+    fn on_acquire_skill_rejects_dead_or_busy_states_without_mutating_sp_or_book() {
+        use std::sync::{Arc, Condvar, Mutex};
+        use crate::persistence::{AddItemSpec, NewCharacterSpec, WorldStore};
+        use super::super::packets::build_user_info_and_view_with_stats;
+        use l2_hot_world_core::{EntitySpec, HotWorldEngine, DEFAULT_SPATIAL_CELL_SIZE};
+
+        let dir = std::env::temp_dir().join(format!("l2_acq_guard_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("test.sqlite");
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(crate::data_loader::LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_acqg", "pw").unwrap();
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_acqg".to_string(),
+                name: "HeadlessAcqG".to_string(),
+                race: 0,
+                sex: 0,
+                class_id: 15, // Cleric: verifies parent-class Heal 1011 lv 1 inheritance too
+                hair: 0,
+                hair_color: 0,
+                face: 0,
+                level: 20,
+                hp: 300.0,
+                max_hp: 300.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        store.record_experience(ch.id, 20, 426_284, 500, true).unwrap();
+        store
+            .add_item(
+                ch.id,
+                AddItemSpec {
+                    self_id: 1152,
+                    name: "Spellbook: Heal".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let (_, view) = build_user_info_and_view_with_stats(
+            &store.character_by_id(ch.id).unwrap(),
+            &world_data,
+            0,
+            true,
+        );
+        let store = Arc::new(Mutex::new(store));
+
+        let make_state = |wd: &Arc<crate::data_loader::LoadedWorldData>| {
+            let wall_clock = WallClock::new();
+            let start_ms = wall_clock.now_ms();
+            WorldState {
+                sim: WorldSim::default(),
+                sessions: HashMap::new(),
+                char_to_conn: HashMap::new(),
+                hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+                npc_world: NpcWorld::new(start_ms),
+                ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
+                clock: MultiRateClock::new(start_ms),
+                wall_clock,
+                tick_count: 0,
+                last_committed_pos: HashMap::new(),
+                last_checkpoint_ms: start_ms,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }
+            .tap_with_unused(wd)
+        };
+        trait TapUnused: Sized {
+            fn tap_with_unused(self, _wd: &Arc<crate::data_loader::LoadedWorldData>) -> Self { self }
+        }
+        impl TapUnused for WorldState {}
+
+        let mut state = make_state(&world_data);
+        let conn_id = 77;
+        let trainer_id = 900_070u32;
+        let trainer_tmpl = Arc::clone(world_data.npc_templates.get(&7070).expect("npc 7070"));
+        state.npc_world.npcs.insert(
+            trainer_id,
+            super::super::npc_world::NpcInstance {
+                id: trainer_id,
+                template: Arc::clone(&trainer_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+                sown: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
+            },
+        );
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: trainer_id,
+            flags: FLAG_ALIVE,
+            hp: 1000.0,
+            max_hp: 1000.0,
+            mp: 500.0,
+            max_mp: 500.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 0.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+            self_id: trainer_tmpl.self_id,
+            object_id: trainer_id,
+            name: trainer_tmpl.name.clone(),
+            title: trainer_tmpl.title.clone(),
+        });
+        session.active_skill_trainer = Some(trainer_id);
+        state.sessions.insert(conn_id, session);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: ch.id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 300.0,
+            max_hp: 300.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(make_state(&world_data)),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+            perf: Default::default(),
+        };
+
+        let assert_blocked = |rt: &GameRuntime, st: &mut WorldState, label: &str| {
+            let mut out = Vec::new();
+            rt.on_request_acquire_skill(st, conn_id, 1011, 1, 0, &mut out);
+            let guard = rt.store.lock().unwrap();
+            let rec = guard.character_by_id(ch.id).unwrap();
+            assert_eq!(rec.sp, 500, "{label}: SP mutated");
+            assert_eq!(
+                rec.items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(),
+                1,
+                "{label}: book mutated"
+            );
+            assert!(guard.skills_for_character(ch.id).is_empty(), "{label}: skill granted");
+        };
+
+        // 1. Dead
+        assert!(state.hot_world.set_flags(ch.id as u32, FLAG_REAL_PLAYER));
+        assert_blocked(&runtime, &mut state, "dead");
+        assert!(state.hot_world.set_flags(ch.id as u32, FLAG_ALIVE | FLAG_REAL_PLAYER));
+
+        // 2. private_store_type != 0
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        assert_blocked(&runtime, &mut state, "private_store_type");
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+
+        // 3. private_store.is_some()
+        state.sessions.get_mut(&conn_id).unwrap().private_store =
+            Some(super::private_store::PlayerPrivateStore::default());
+        assert_blocked(&runtime, &mut state, "private_store");
+        state.sessions.get_mut(&conn_id).unwrap().private_store = None;
+
+        // 4. active_trade.is_some()
+        state.sessions.get_mut(&conn_id).unwrap().active_trade = Some(super::trade::ActiveTrade {
+            partner_char_id: 99,
+            items: Vec::new(),
+            confirmed: false,
+        });
+        assert_blocked(&runtime, &mut state, "active_trade");
+        state.sessions.get_mut(&conn_id).unwrap().active_trade = None;
+
+        // 5. active_merchant_trade.is_some()
+        state.sessions.get_mut(&conn_id).unwrap().active_merchant_trade =
+            Some(super::private_store::ActiveMerchantTrade {
+                merchant_char_id: 99,
+                revision: 1,
+                package_sale: false,
+            });
+        assert_blocked(&runtime, &mut state, "active_merchant_trade");
+        state.sessions.get_mut(&conn_id).unwrap().active_merchant_trade = None;
+
+        // 6. active_enchant_item.is_some()
+        state.sessions.get_mut(&conn_id).unwrap().active_enchant_item =
+            Some(super::enchant::ActiveEnchantItem {
+                item_id: 1,
+                self_id: 956,
+            });
+        assert_blocked(&runtime, &mut state, "active_enchant_item");
+        state.sessions.get_mut(&conn_id).unwrap().active_enchant_item = None;
+
+        // Positive control: alive & idle Cleric (15) learns Heal (1011) lv 1 from ancestor Mystic (10).
+        let mut out = Vec::new();
+        runtime.on_request_acquire_skill(&mut state, conn_id, 1011, 1, 0, &mut out);
+        let guard = store.lock().unwrap();
+        let rec = guard.character_by_id(ch.id).unwrap();
+        assert_eq!(rec.sp, 340);
+        assert_eq!(rec.items.iter().filter(|i| i.self_id == 1152).map(|i| i.amount).sum::<i64>(), 0);
+        assert_eq!(guard.skills_for_character(ch.id), vec![(1011, 1, false)]);
+        drop(guard);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
