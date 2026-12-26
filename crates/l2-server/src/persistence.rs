@@ -10190,8 +10190,11 @@ impl WorldStore {
             params![new_cycle],
         )
         .map_err(sql_err)?;
-        let (next_start_ms, next_end_ms) =
+        let (month_start_ms, next_end_ms) =
             l2_siege_core::olympiad::olympiad_month_bounds_utc(now_ms);
+        // Anchor a newly settled cycle at `now_ms` when settling mid-month so
+        // `tick_olympiad` never grants retroactive weekly +3 bonuses into a reset season.
+        let next_start_ms = now_ms.max(month_start_ms);
         tx.execute(
             "INSERT INTO olympiad_meta (key, value) VALUES ('cycle_start_ms', ?1) \
              ON CONFLICT(key) DO UPDATE SET value = ?1",

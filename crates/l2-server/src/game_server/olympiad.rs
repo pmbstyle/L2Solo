@@ -2216,7 +2216,8 @@ pub(super) fn tick_olympiad(
                             epoch_now.saturating_add(cfg.cycle_seconds.saturating_mul(1_000)),
                         )
                     } else {
-                        olympiad_month_bounds_utc(epoch_now)
+                        let (month_start, next_end) = olympiad_month_bounds_utc(epoch_now);
+                        (epoch_now.max(month_start), next_end)
                     };
                     state.sim.olympiad.cycle_start_ms = Some(next_start);
                     state.sim.olympiad.cycle_end_ms = Some(next_end);
@@ -4596,5 +4597,57 @@ mod tests {
         // Verify refreshed UserInfo (0x04) sent to both combatants.
         assert!(!find_opcode_payloads(&out, 1, 0x04).is_empty());
         assert!(!find_opcode_payloads(&out, 2, 0x04).is_empty());
+    }
+
+    #[test]
+    fn mid_month_settlement_anchors_cycle_start_without_retroactive_bonus() {
+        let (_tmp, runtime, _, _) = test_runtime("mid_month_settle");
+        let mut state = runtime.state.lock().unwrap();
+        // Pin clock to 2026-12-20T12:00:00Z so >= 14 days have elapsed in the month
+        // regardless of the host date (positive control: unfixed month-start reset would grant >= +6 pts).
+        let pinned_epoch_ms: i64 = 1797768000000;
+        state.sim.epoch_origin_ms = pinned_epoch_ms.saturating_sub(state.wall_clock.now_ms() as i64);
+        let settle_epoch_ms = state.epoch_now_ms();
+        let (month_start_ms, _) = olympiad_month_bounds_utc(settle_epoch_ms);
+        assert!(
+            settle_epoch_ms - month_start_ms >= 14 * 86_400_000,
+            "pinned date must be at least 2 weeks past month start"
+        );
+        let a = seed_player(
+            &runtime, &mut state, 1, "headless_1", "HeadlessChar1", 76, 88, 147_472.0, -55_232.0, -2_728.0,
+        );
+        let mut out = Vec::new();
+        grant_noblesse_if_eligible(&runtime.world_data, &runtime.store, &mut state, 1, 75, true, &mut out).unwrap();
+        let settlement = settle_olympiad_cycle(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(settlement.completed_cycle, 1);
+        assert_eq!(settlement.new_cycle, 2);
+        // Re-hydrate from SQLite (simulating a restart right after settlement).
+        state.sim.olympiad.caches_hydrated = false;
+        let now_ms = state.wall_clock.now_ms();
+        tick_olympiad(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            now_ms,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut out,
+        );
+        assert!(
+            state.sim.olympiad.cycle_start_ms.is_some_and(|s| s >= settle_epoch_ms),
+            "persisted cycle_start_ms must anchor at or after settle_epoch_ms, got {:?} vs {settle_epoch_ms}",
+            state.sim.olympiad.cycle_start_ms
+        );
+        let row = runtime.store.lock().unwrap().olympiad_noble(a).unwrap().unwrap();
+        assert_eq!(row.olympiad_points, 0, "freshly reset season must not receive retroactive weekly +3 bonuses");
+        assert_eq!(state.sim.olympiad.weekly_bonus_step, 0);
     }
 }
