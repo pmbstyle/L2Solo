@@ -814,6 +814,26 @@ fn verify_geodata_door_and_counter_navigation(
             cur = (mtl.to_x, mtl.to_y, mtl.to_z);
         }
         trace.push(format!("{label}({:.0}u)", approved_travel));
+
+        // Negative control right after arriving at Sabrin's counter (18036, 144427, -3048):
+        // attempting to walk straight THROUGH Sabrin's solid counter onto Sabrin's tile
+        // (17999, 144484, -3046) MUST be blocked or clamped on the player side (dist > 36u)!
+        if label == "up to Sabrin counter" {
+            let seq_neg = client.next_seq();
+            client.walk(17_999, 144_484, -3_046, cur.0, cur.1, cur.2)?;
+            client.pump(Duration::from_millis(600));
+            if let Some(bad_mtl) = client
+                .packets_from(seq_neg)
+                .filter_map(|p| decode_move_to_location(&p.body))
+                .find(|m| m.actor_id == my_id && dist_2d(m.to_x, m.to_y, 17_999, 144_484) <= 36.0)
+            {
+                return Err(format!(
+                    "Negative control failed: walk straight through Sabrin's solid counter was approved to ({},{},{}) within 36u of Sabrin",
+                    bad_mtl.to_x, bad_mtl.to_y, bad_mtl.to_z
+                ));
+            }
+            trace.push("counter-clip-blocked(neg-ctrl)".to_string());
+        }
     }
 
     Ok(format!(
@@ -943,11 +963,27 @@ fn http_get_json(port: u16, path: &str, timeout: Duration) -> Option<Value> {
 #[derive(Clone, Debug)]
 struct LiveBotSpot {
     id: i32,
+    class_id: i32,
     level: i32,
     x: i32,
     y: i32,
     z: i32,
     hunting: bool,
+}
+
+fn is_mage_caster_class(class_id: i32) -> bool {
+    matches!(
+        class_id,
+        10..=17
+            | 25..=30
+            | 38..=43
+            | 49..=52
+            | 94..=98
+            | 103..=105
+            | 110..=112
+            | 115
+            | 116
+    )
 }
 
 fn query_live_bot_spots(observer_port: u16, db_path: &Path) -> Vec<LiveBotSpot> {
@@ -985,6 +1021,11 @@ fn query_live_bot_spots(observer_port: u16, db_path: &Path) -> Vec<LiveBotSpot> 
                 .and_then(Value::as_i64)
                 .and_then(|v| i32::try_from(v).ok())
                 .unwrap_or(1);
+            let class_id = a
+                .get("classId")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok())
+                .unwrap_or(0);
             let loc = a.get("loc");
             let x = a
                 .get("x")
@@ -1028,6 +1069,7 @@ fn query_live_bot_spots(observer_port: u16, db_path: &Path) -> Vec<LiveBotSpot> 
             {
                 out.push(LiveBotSpot {
                     id,
+                    class_id,
                     level,
                     x,
                     y,
@@ -1042,15 +1084,16 @@ fn query_live_bot_spots(observer_port: u16, db_path: &Path) -> Vec<LiveBotSpot> 
     if out.is_empty()
         && let Ok(conn) = open_db_readonly(db_path)
         && let Ok(mut stmt) = conn.prepare(
-            "SELECT id, level, locX, locY, locZ FROM characters WHERE name != 'HeadlessChar2' ORDER BY level DESC LIMIT 200",
+            "SELECT id, classId, level, locX, locY, locZ FROM characters WHERE name != 'HeadlessChar2' ORDER BY level DESC LIMIT 200",
         )
         && let Ok(rows) = stmt.query_map([], |r| {
             Ok(LiveBotSpot {
                 id: r.get::<_, i64>(0)? as i32,
-                level: r.get::<_, i64>(1)? as i32,
-                x: r.get::<_, f64>(2)?.round() as i32,
-                y: r.get::<_, f64>(3)?.round() as i32,
-                z: r.get::<_, f64>(4)?.round() as i32,
+                class_id: r.get::<_, i64>(1)? as i32,
+                level: r.get::<_, i64>(2)? as i32,
+                x: r.get::<_, f64>(3)?.round() as i32,
+                y: r.get::<_, f64>(4)?.round() as i32,
+                z: r.get::<_, f64>(5)?.round() as i32,
                 hunting: true,
             })
         })
@@ -1191,15 +1234,19 @@ fn run_live_bot_wire_realism(config: &OracleConfig, ctx: &mut OracleCtx) {
         client.pump(Duration::from_millis(400));
     }
 
-    // Choose up to 4 distinct bot clusters prioritizing Dion/Gludio hunting grounds & Lv 20+ bots.
+    // Choose up to 4 distinct bot clusters prioritizing Lv 20+ hunting mage/caster bots
+    // in Dion/Gludio hunting grounds so we reliably observe both Lv 20+ CharInfo and MagicSkillUse(0x48).
     let mut watch_points: Vec<(i32, i32, i32)> = Vec::new();
     let mut ranked = bot_spots.clone();
     ranked.sort_by_key(|b| {
         let in_dion_gludio = (-30_000..=45_000).contains(&b.x) && (100_000..=170_000).contains(&b.y);
         let lv20 = b.level >= 20;
+        let is_mage = is_mage_caster_class(b.class_id);
         (
+            std::cmp::Reverse(lv20 && is_mage && b.hunting),
+            std::cmp::Reverse(lv20 && b.hunting),
+            std::cmp::Reverse(is_mage && b.hunting),
             std::cmp::Reverse(lv20),
-            std::cmp::Reverse(b.hunting),
             std::cmp::Reverse(in_dion_gludio),
             std::cmp::Reverse(b.level),
         )
@@ -1291,11 +1338,13 @@ fn run_live_bot_wire_realism(config: &OracleConfig, ctx: &mut OracleCtx) {
 
     let mut violations = Vec::new();
 
-    // 1. Positive control: MUST observe at least 1 real bot MagicSkillUse(0x48) or Attack(0x05)!
-    if bot_casts.is_empty() && bot_attacks == 0 {
+    // 1. Positive controls (anti-vacuous): MUST observe BOTH >= 1 real bot MagicSkillUse(0x48)
+    //    cast AND >= 1 Lv 20+ bot in CharInfo(0x03) — fail explicitly as inconclusive otherwise!
+    if bot_casts.is_empty() {
         violations.push(format!(
-            "vacuous/inactive sniff: observed {} bots in CharInfo(0x03) across {} spot(s) but 0 MagicSkillUse(0x48) and 0 Attack(0x05) broadcasts",
+            "inconclusive sniff: observed {} bots in CharInfo(0x03) and {} Attack(0x05) swings across {} spot(s) but 0 MagicSkillUse(0x48) casts",
             observed_bots.len(),
+            bot_attacks,
             watch_points.len()
         ));
     }
@@ -1368,6 +1417,13 @@ fn run_live_bot_wire_realism(config: &OracleConfig, ctx: &mut OracleCtx) {
                 ci.name, ci.actor_id, ci.class_id, db_lv, ci.weapon_id, ci.chest_id, ci.pants_id
             ));
         }
+    }
+    if lv20_bots_checked == 0 {
+        violations.push(format!(
+            "inconclusive sniff: observed {} bots in CharInfo(0x03) across {} spot(s) but 0 Lv 20+ bots",
+            observed_bots.len(),
+            watch_points.len()
+        ));
     }
     if !starter_gear_bots.is_empty() {
         violations.push(format!(

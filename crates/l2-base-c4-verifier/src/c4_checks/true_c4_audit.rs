@@ -311,6 +311,8 @@ pub struct BotSelectorGuards {
     pub inspected_source: bool,
     pub filters_undead_only: bool,
     pub filters_elemental_seeds: bool,
+    pub filters_semantic_item_consume: bool,
+    pub filters_level_item_consume: bool,
     pub filters_item_consume: bool,
     pub filters_long_reuse: bool,
 }
@@ -916,115 +918,13 @@ fn load_all_npc_spawns(data_dir: &Path) -> Result<(Vec<NpcSpawnEntry>, BTreeSet<
     }
 
     // Castle services (Manor Managers, Chamberlains, Siege Heralds, etc.)
-    let castle_path = data_dir.join("World").join("c4_castle_services.json");
-    if castle_path.is_file() {
-        let doc = read_json_value(&castle_path)?;
-        if let Some(castles) = doc.get("castles").and_then(Value::as_array) {
-            for castle in castles {
-                if let Some(npcs) = castle.get("npcs").and_then(Value::as_array) {
-                    for npc in npcs {
-                        let Some(sid) = npc
-                            .get("npcId")
-                            .and_then(Value::as_i64)
-                            .and_then(|v| i32::try_from(v).ok())
-                        else {
-                            continue;
-                        };
-                        spawned_ids.insert(sid);
-                        if let (Some(x), Some(y), Some(z)) = (
-                            npc.get("locX").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                            npc.get("locY").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                            npc.get("locZ").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                        ) {
-                            let head = npc
-                                .get("head")
-                                .and_then(Value::as_i64)
-                                .and_then(|v| i32::try_from(v).ok())
-                                .unwrap_or(0);
-                            entries.push(NpcSpawnEntry {
-                                self_id: sid,
-                                x,
-                                y,
-                                z,
-                                head,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
+    let _ = load_castle_service_spawns(data_dir, &mut entries, &mut spawned_ids)?;
 
     // Seven Signs NPCs
-    let ss_path = data_dir.join("World").join("c4_seven_signs.json");
-    if ss_path.is_file() {
-        let doc = read_json_value(&ss_path)?;
-        if let Some(npcs) = doc.get("npcs").and_then(Value::as_array) {
-            for npc in npcs {
-                let Some(sid) = npc
-                    .get("selfId")
-                    .or_else(|| npc.get("npcId"))
-                    .and_then(Value::as_i64)
-                    .and_then(|v| i32::try_from(v).ok())
-                else {
-                    continue;
-                };
-                spawned_ids.insert(sid);
-                if let (Some(x), Some(y), Some(z)) = (
-                    npc.get("locX").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                    npc.get("locY").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                    npc.get("locZ").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
-                ) {
-                    let head = npc
-                        .get("head")
-                        .and_then(Value::as_i64)
-                        .and_then(|v| i32::try_from(v).ok())
-                        .unwrap_or(0);
-                    entries.push(NpcSpawnEntry {
-                        self_id: sid,
-                        x,
-                        y,
-                        z,
-                        head,
-                    });
-                }
-            }
-        }
-    }
+    let _ = load_seven_signs_spawns(data_dir, &mut entries, &mut spawned_ids)?;
 
-    // Grand Boss + minion spawns
-    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
-    if gb_path.is_file() {
-        let doc = read_json_value(&gb_path)?;
-        for key in ["bosses", "minions"] {
-            if let Some(arr) = doc.get(key).and_then(Value::as_array) {
-                for row in arr {
-                    if let Some(sid) = row
-                        .get("selfId")
-                        .and_then(Value::as_i64)
-                        .and_then(|v| i32::try_from(v).ok())
-                    {
-                        spawned_ids.insert(sid);
-                    }
-                }
-            }
-        }
-        if let Some(areas) = doc.get("ambientSpawns").and_then(Value::as_array) {
-            for area in areas {
-                if let Some(spawns) = area.get("spawns").and_then(Value::as_array) {
-                    for sp in spawns {
-                        if let Some(sid) = sp
-                            .get("selfId")
-                            .and_then(Value::as_i64)
-                            .and_then(|v| i32::try_from(v).ok())
-                        {
-                            spawned_ids.insert(sid);
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // Grand Boss + minion + ambient spawns
+    let _ = load_grand_boss_spawns(data_dir, &mut entries, &mut spawned_ids)?;
 
     // Group-leader minions (spawned dynamically with their leader in world)
     let minions_path = data_dir.join("Npcs").join("c4_group_leader_minions.json");
@@ -1055,6 +955,212 @@ fn load_all_npc_spawns(data_dir: &Path) -> Result<(Vec<NpcSpawnEntry>, BTreeSet<
     }
 
     Ok((entries, spawned_ids))
+}
+
+fn load_castle_service_spawns(
+    data_dir: &Path,
+    entries: &mut Vec<NpcSpawnEntry>,
+    spawned_ids: &mut BTreeSet<i32>,
+) -> Result<usize, String> {
+    let castle_path = data_dir.join("World").join("c4_castle_services.json");
+    if !castle_path.is_file() {
+        return Ok(0);
+    }
+    let doc = read_json_value(&castle_path)?;
+    let mut loaded = 0usize;
+    if let Some(castles) = doc.get("castles").and_then(Value::as_array) {
+        for castle in castles {
+            // `castles[*].npcs[*]` are 6-element arrays `[role, npcId, locX, locY, locZ, head]`.
+            if let Some(npcs) = castle.get("npcs").and_then(Value::as_array) {
+                for npc in npcs {
+                    if let Some(arr) = npc.as_array()
+                        && let Some(sid) = arr
+                            .get(1)
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok())
+                    {
+                        spawned_ids.insert(sid);
+                        loaded += 1;
+                        if let (Some(x), Some(y), Some(z)) = (
+                            arr.get(2).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                            arr.get(3).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                            arr.get(4).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                        ) {
+                            let head = arr
+                                .get(5)
+                                .and_then(Value::as_i64)
+                                .and_then(|v| i32::try_from(v).ok())
+                                .unwrap_or(0);
+                            entries.push(NpcSpawnEntry {
+                                self_id: sid,
+                                x,
+                                y,
+                                z,
+                                head,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(loaded)
+}
+
+fn load_seven_signs_spawns(
+    data_dir: &Path,
+    entries: &mut Vec<NpcSpawnEntry>,
+    spawned_ids: &mut BTreeSet<i32>,
+) -> Result<usize, String> {
+    let ss_path = data_dir.join("World").join("c4_seven_signs.json");
+    if !ss_path.is_file() {
+        return Ok(0);
+    }
+    let doc = read_json_value(&ss_path)?;
+    let mut loaded = 0usize;
+    // `doc["locations"]` maps `"<npcId>" -> [[x, y, z, head], ...]`.
+    if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
+        for (id_str, coords_val) in locs {
+            let Ok(sid) = id_str.parse::<i32>() else {
+                continue;
+            };
+            let Some(coords) = coords_val.as_array() else {
+                continue;
+            };
+            spawned_ids.insert(sid);
+            for pt in coords {
+                let Some(arr) = pt.as_array() else {
+                    continue;
+                };
+                if let (Some(x), Some(y), Some(z)) = (
+                    arr.first().and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                    arr.get(1).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                    arr.get(2).and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                ) {
+                    let head = arr
+                        .get(3)
+                        .and_then(Value::as_i64)
+                        .and_then(|v| i32::try_from(v).ok())
+                        .unwrap_or(0);
+                    entries.push(NpcSpawnEntry {
+                        self_id: sid,
+                        x,
+                        y,
+                        z,
+                        head,
+                    });
+                    loaded += 1;
+                }
+            }
+        }
+    }
+    Ok(loaded)
+}
+
+fn load_grand_boss_spawns(
+    data_dir: &Path,
+    entries: &mut Vec<NpcSpawnEntry>,
+    spawned_ids: &mut BTreeSet<i32>,
+) -> Result<usize, String> {
+    let gb_path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if !gb_path.is_file() {
+        return Ok(0);
+    }
+    let doc = read_json_value(&gb_path)?;
+    let mut loaded = 0usize;
+
+    let push_coord_objs = |sid: i32,
+                           coords: &[Value],
+                           entries: &mut Vec<NpcSpawnEntry>,
+                           loaded: &mut usize| {
+        for c in coords {
+            if let (Some(x), Some(y), Some(z)) = (
+                c.get("locX").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                c.get("locY").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+                c.get("locZ").and_then(Value::as_i64).and_then(|v| i32::try_from(v).ok()),
+            ) {
+                let head = c
+                    .get("head")
+                    .and_then(Value::as_i64)
+                    .and_then(|v| i32::try_from(v).ok())
+                    .unwrap_or(0);
+                entries.push(NpcSpawnEntry {
+                    self_id: sid,
+                    x,
+                    y,
+                    z,
+                    head,
+                });
+                *loaded += 1;
+            }
+        }
+    };
+
+    // `doc["locations"]` maps `"<npcId>" -> [{locX, locY, locZ, head}, ...]`.
+    if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
+        for (id_str, coords_val) in locs {
+            let Ok(sid) = id_str.parse::<i32>() else {
+                continue;
+            };
+            spawned_ids.insert(sid);
+            if let Some(coords) = coords_val.as_array() {
+                push_coord_objs(sid, coords, entries, &mut loaded);
+            }
+        }
+    }
+
+    // `doc["npcs"]` contains Grand Boss & raid templates.
+    if let Some(npcs) = doc.get("npcs").and_then(Value::as_array) {
+        for row in npcs {
+            if let Some(sid) = row
+                .get("selfId")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok())
+            {
+                spawned_ids.insert(sid);
+                loaded += 1;
+            }
+        }
+    }
+
+    // `doc["minions"][*]["minionId"]` + `coords`.
+    if let Some(minions) = doc.get("minions").and_then(Value::as_array) {
+        for row in minions {
+            if let Some(sid) = row
+                .get("minionId")
+                .or_else(|| row.get("selfId"))
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok())
+            {
+                spawned_ids.insert(sid);
+                if let Some(coords) = row.get("coords").and_then(Value::as_array) {
+                    push_coord_objs(sid, coords, entries, &mut loaded);
+                } else {
+                    loaded += 1;
+                }
+            }
+        }
+    }
+
+    // `doc["ambientSpawns"][*]["selfId"]` + `coords`.
+    if let Some(ambient) = doc.get("ambientSpawns").and_then(Value::as_array) {
+        for sp in ambient {
+            if let Some(sid) = sp
+                .get("selfId")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok())
+            {
+                spawned_ids.insert(sid);
+                if let Some(coords) = sp.get("coords").and_then(Value::as_array) {
+                    push_coord_objs(sid, coords, entries, &mut loaded);
+                } else {
+                    loaded += 1;
+                }
+            }
+        }
+    }
+
+    Ok(loaded)
 }
 
 fn audit_quests_and_npcs(data_dir: &Path) -> Result<QuestsAndNpcsAudit, String> {
@@ -1409,6 +1515,12 @@ fn audit_html_bypass_integrity(
     if html_dir.is_dir() {
         walk_html_dir(&html_dir, "", &mut pages, &mut files)?;
     }
+    if files.is_empty() {
+        return Err(format!(
+            "html_bypass_integrity found 0 .html/.htm files under {} (check --data-dir)",
+            html_dir.display()
+        ));
+    }
 
     let handled_verbs = load_handled_bypass_verbs(repo_root);
     let mut total_bypass_links = 0usize;
@@ -1586,28 +1698,31 @@ fn load_l2j_region_into(
 /// Searches outward from an NPC (never using the NPC's own cell) across real `.l2j` cells
 /// to detect whether a counter/obstacle separates the NPC from the player side and returns
 /// `(has_counter_barrier, nearest_player_side_cell_coords, nearest_dist)`.
+///
+/// Prefers unobstructed open front cells (especially within the NPC's facing cone) over a
+/// back-wall ray that pierced a building wall behind the NPC.
 fn probe_service_npc_front_cell(
     geo: &GeodataWorld,
     sp: &NpcSpawnEntry,
 ) -> (bool, Option<([i32; 3], f64)>) {
-    // 1. First inspect rays in the NPC's facing cone (+/- 60 deg) and all 8 cardinal/diagonal
-    //    directions from 16u..=144u to detect counter barriers between NPC and player floor.
     let heading_rad = f64::from(sp.head) * std::f64::consts::TAU / 65_536.0;
-    let mut angles: Vec<f64> = vec![
+    let facing_angles: [f64; 5] = [
         heading_rad,
         heading_rad + 0.35,
         heading_rad - 0.35,
         heading_rad + 0.70,
         heading_rad - 0.70,
     ];
-    for k in 0..8 {
-        angles.push(f64::from(k) * std::f64::consts::FRAC_PI_4);
-    }
+    let compass_angles: [f64; 8] = std::array::from_fn(|k| {
+        f64::from(k as u32) * std::f64::consts::FRAC_PI_4
+    });
 
-    let mut best_counter_front: Option<([i32; 3], f64)> = None;
-    let mut best_open_front: Option<([i32; 3], f64)> = None;
+    let mut best_facing_open: Option<([i32; 3], f64)> = None;
+    let mut best_facing_counter: Option<([i32; 3], f64)> = None;
+    let mut best_any_open: Option<([i32; 3], f64)> = None;
+    let mut best_any_counter: Option<([i32; 3], f64)> = None;
 
-    for &ang in &angles {
+    let mut scan_ray = |ang: f64, is_facing: bool| {
         let cos_a = ang.cos();
         let sin_a = ang.sin();
         let mut saw_counter_barrier = false;
@@ -1657,22 +1772,45 @@ fn probe_service_npc_front_cell(
                         f64::from(py),
                     );
                     if saw_counter_barrier || straight_blocked {
-                        if best_counter_front.is_none_or(|(_, bd)| dist < bd) {
-                            best_counter_front = Some(([px, py, fz], dist));
+                        if is_facing && best_facing_counter.is_none_or(|(_, bd)| dist < bd) {
+                            best_facing_counter = Some(([px, py, fz], dist));
+                        }
+                        if best_any_counter.is_none_or(|(_, bd)| dist < bd) {
+                            best_any_counter = Some(([px, py, fz], dist));
                         }
                         break;
-                    } else if d >= 64.0 && best_open_front.is_none_or(|(_, bd)| dist < bd) {
-                        best_open_front = Some(([px, py, fz], dist));
+                    } else if d >= 64.0 {
+                        if is_facing && best_facing_open.is_none_or(|(_, bd)| dist < bd) {
+                            best_facing_open = Some(([px, py, fz], dist));
+                        }
+                        if best_any_open.is_none_or(|(_, bd)| dist < bd) {
+                            best_any_open = Some(([px, py, fz], dist));
+                        }
                     }
                 }
             }
         }
+    };
+
+    for &ang in &facing_angles {
+        scan_ray(ang, true);
+    }
+    for &ang in &compass_angles {
+        scan_ray(ang, false);
     }
 
-    if let Some(counter_hit) = best_counter_front {
+    // Prefer an unobstructed open front cell in the NPC's facing cone first; only classify as
+    // counter-separated when the facing cone is obstructed by a counter/barrier (not a wall behind the NPC).
+    if let Some(open_hit) = best_facing_open {
+        (false, Some(open_hit))
+    } else if let Some(counter_hit) = best_facing_counter {
+        (true, Some(counter_hit))
+    } else if let Some(open_hit) = best_any_open {
+        (false, Some(open_hit))
+    } else if let Some(counter_hit) = best_any_counter {
         (true, Some(counter_hit))
     } else {
-        (false, best_open_front)
+        (false, None)
     }
 }
 
@@ -1769,9 +1907,29 @@ fn audit_town_npc_counter_geodata(data_dir: &Path) -> Result<TownNpcCounterGeoda
         let (has_counter, front_opt) = probe_service_npc_front_cell(&geo, sp);
         if has_counter {
             counter_separated_npcs += 1;
-            if let Some((coords, dist)) = front_opt
-                && dist > eff
-            {
+        }
+        match front_opt {
+            None => {
+                unreachable.push(UnreachableServiceNpc {
+                    npc_id: sp.self_id,
+                    name: tpl.name.clone(),
+                    title: tpl.title.clone(),
+                    kind: tpl.kind.clone(),
+                    npc_coords: [sp.x, sp.y, sp.z],
+                    npc_radius: tpl.radius,
+                    nearest_front_coords: None,
+                    nearest_front_dist: None,
+                    effective_talk_range: eff,
+                    reason: "no walkable player-side cell found within 150u in real .l2j geodata"
+                        .to_string(),
+                });
+            }
+            Some((coords, dist)) if dist > eff => {
+                let kind_label = if has_counter {
+                    "counter-separated player cell"
+                } else {
+                    "walkable front standoff cell"
+                };
                 unreachable.push(UnreachableServiceNpc {
                     npc_id: sp.self_id,
                     name: tpl.name.clone(),
@@ -1783,30 +1941,12 @@ fn audit_town_npc_counter_geodata(data_dir: &Path) -> Result<TownNpcCounterGeoda
                     nearest_front_dist: Some((dist * 100.0).round() / 100.0),
                     effective_talk_range: eff,
                     reason: format!(
-                        "counter-separated player cell at {:.1}u exceeds effective_range(8,{:.0},{:.0})={:.1}u",
+                        "{kind_label} at {:.1}u exceeds effective_range(8,{:.0},{:.0})={:.1}u",
                         dist, tpl.radius, TALK_RANGE, eff
                     ),
                 });
             }
-        } else if let Some((coords, dist)) = front_opt
-            && dist > eff
-        {
-            // Even open-floor service NPCs should be talkable at a natural 64u standoff distance.
-            unreachable.push(UnreachableServiceNpc {
-                npc_id: sp.self_id,
-                name: tpl.name.clone(),
-                title: tpl.title.clone(),
-                kind: tpl.kind.clone(),
-                npc_coords: [sp.x, sp.y, sp.z],
-                npc_radius: tpl.radius,
-                nearest_front_coords: Some(coords),
-                nearest_front_dist: Some((dist * 100.0).round() / 100.0),
-                effective_talk_range: eff,
-                reason: format!(
-                    "walkable front standoff cell at {:.1}u exceeds effective_range(8,{:.0},{:.0})={:.1}u",
-                    dist, tpl.radius, TALK_RANGE, eff
-                ),
-            });
+            Some(_) => {}
         }
     }
 
@@ -1868,102 +2008,270 @@ struct EvaluatedSkill {
     reuse_ms: f64,
     undead_only: bool,
     requires_seed: bool,
-    consumes_item: bool,
+    consumes_semantic_item: bool,
+    consumes_level_item: bool,
 }
 
-/// Inspects `bot_visibility.rs` via `syn` AST to determine which legality guards
-/// `offensive_skill_from` / `class_offensive_skill` actually enforces in the current codebase.
-fn inspect_bot_selector_guards(repo_root: &Path) -> BotSelectorGuards {
+/// Inspects `bot_visibility.rs` via real `syn` AST guard expressions (`if` conditions,
+/// `match` scrutinees/guards, `.filter(...)` closures, and boolean-returning helper predicates)
+/// to determine which legality guards `offensive_skill_from` / `class_offensive_skill` /
+/// `pick_bot_combat_skill` actually enforce. Fails closed if the source cannot be read or parsed.
+fn inspect_bot_selector_guards(repo_root: &Path) -> Result<BotSelectorGuards, String> {
     let path = repo_root.join(BOT_VISIBILITY_RS_REL);
-    let Ok(src) = fs::read_to_string(&path) else {
-        return BotSelectorGuards {
-            inspected_source: false,
-            filters_undead_only: false,
-            filters_elemental_seeds: false,
-            filters_item_consume: false,
-            filters_long_reuse: false,
-        };
-    };
+    let src = fs::read_to_string(&path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    inspect_bot_selector_guards_from_src(&src)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
 
-    let mut scope_text = String::new();
-    if let Ok(file) = syn::parse_file(&src) {
-        for item in &file.items {
-            if let syn::Item::Fn(func) = item {
-                let ident = func.sig.ident.to_string();
-                if matches!(
-                    ident.as_str(),
-                    "offensive_skill_from"
-                        | "class_offensive_skill"
-                        | "pick_bot_combat_skill"
-                        | "is_bot_offensive_skill_legal"
-                        | "bot_skill_is_legal"
-                ) {
-                    let tokens = quote_like_tokens(&func.block);
-                    scope_text.push_str(&tokens);
-                    scope_text.push('\n');
+fn inspect_bot_selector_guards_from_src(src: &str) -> Result<BotSelectorGuards, String> {
+    use syn::visit::{self, Visit};
+
+    let file = syn::parse_file(src).map_err(|e| format!("failed to parse Rust AST: {e}"))?;
+
+    let mut fns_by_name: HashMap<String, &syn::ItemFn> = HashMap::new();
+    for item in &file.items {
+        if let syn::Item::Fn(func) = item {
+            fns_by_name.insert(func.sig.ident.to_string(), func);
+        }
+    }
+
+    let roots = [
+        "offensive_skill_from",
+        "class_offensive_skill",
+        "pick_bot_combat_skill",
+    ];
+    if !fns_by_name.contains_key("offensive_skill_from")
+        || !fns_by_name.contains_key("class_offensive_skill")
+    {
+        return Err(
+            "expected functions `offensive_skill_from` and `class_offensive_skill` in bot_visibility.rs"
+                .to_string(),
+        );
+    }
+
+    // Collect root selector functions plus 1-hop local helper functions called by them.
+    struct CalleeCollector(HashSet<String>);
+    impl<'ast> Visit<'ast> for CalleeCollector {
+        fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+            if let syn::Expr::Path(ep) = node.func.as_ref()
+                && let Some(seg) = ep.path.segments.last()
+            {
+                self.0.insert(seg.ident.to_string());
+            }
+            visit::visit_expr_call(self, node);
+        }
+    }
+
+    let mut inspected_names: HashSet<String> = HashSet::new();
+    let mut callees = CalleeCollector(HashSet::new());
+    for root in roots {
+        if let Some(&func) = fns_by_name.get(root) {
+            inspected_names.insert(root.to_string());
+            callees.visit_block(&func.block);
+        }
+    }
+    for callee in callees.0 {
+        if fns_by_name.contains_key(&callee) {
+            inspected_names.insert(callee);
+        }
+    }
+
+    #[derive(Default)]
+    struct GuardExprInspector {
+        undead_only: bool,
+        elemental_seeds: bool,
+        semantic_item_consume: bool,
+        level_item_consume: bool,
+        long_reuse_cmp: bool,
+    }
+
+    impl GuardExprInspector {
+        fn expr_mentions_reuse(expr: &syn::Expr) -> bool {
+            struct ReuseFinder(bool);
+            impl<'ast> Visit<'ast> for ReuseFinder {
+                fn visit_ident(&mut self, i: &'ast syn::Ident) {
+                    let s = i.to_string().to_ascii_lowercase();
+                    if s.contains("reuse") {
+                        self.0 = true;
+                    }
+                }
+                fn visit_field_pat(&mut self, node: &'ast syn::FieldPat) {
+                    visit::visit_field_pat(self, node);
                 }
             }
+            let mut rf = ReuseFinder(false);
+            rf.visit_expr(expr);
+            rf.0
+        }
+
+        fn expr_has_reuse_bound_or_const(expr: &syn::Expr) -> bool {
+            struct BoundFinder(bool);
+            impl<'ast> Visit<'ast> for BoundFinder {
+                fn visit_lit_int(&mut self, i: &'ast syn::LitInt) {
+                    if let Ok(v) = i.base10_parse::<u64>()
+                        && (1_000..=60_000).contains(&v)
+                    {
+                        self.0 = true;
+                    }
+                }
+                fn visit_lit_float(&mut self, f: &'ast syn::LitFloat) {
+                    if let Ok(v) = f.base10_parse::<f64>()
+                        && (1_000.0..=60_000.0).contains(&v)
+                    {
+                        self.0 = true;
+                    }
+                }
+                fn visit_ident(&mut self, i: &'ast syn::Ident) {
+                    let s = i.to_string();
+                    if s.contains("REUSE") || s.contains("SPAMMABLE") || s.contains("long_reuse") {
+                        self.0 = true;
+                    }
+                }
+            }
+            let mut bf = BoundFinder(false);
+            bf.visit_expr(expr);
+            bf.0
+        }
+
+        fn inspect_cond_expr(&mut self, expr: &syn::Expr) {
+            struct CondLeafVisitor<'a>(&'a mut GuardExprInspector);
+            impl<'ast> Visit<'ast> for CondLeafVisitor<'_> {
+                fn visit_expr_field(&mut self, node: &'ast syn::ExprField) {
+                    if let syn::Member::Named(ident) = &node.member {
+                        match ident.to_string().as_str() {
+                            "undead_only" => self.0.undead_only = true,
+                            "elemental_seeds" => self.0.elemental_seeds = true,
+                            "item_consume_id" => self.0.semantic_item_consume = true,
+                            "item_id" => self.0.level_item_consume = true,
+                            _ => {}
+                        }
+                    }
+                    visit::visit_expr_field(self, node);
+                }
+
+                fn visit_expr_binary(&mut self, node: &'ast syn::ExprBinary) {
+                    let is_cmp = matches!(
+                        node.op,
+                        syn::BinOp::Lt(_)
+                            | syn::BinOp::Le(_)
+                            | syn::BinOp::Gt(_)
+                            | syn::BinOp::Ge(_)
+                    );
+                    if is_cmp {
+                        let l_reuse = GuardExprInspector::expr_mentions_reuse(&node.left);
+                        let r_reuse = GuardExprInspector::expr_mentions_reuse(&node.right);
+                        let l_bound = GuardExprInspector::expr_has_reuse_bound_or_const(&node.left);
+                        let r_bound = GuardExprInspector::expr_has_reuse_bound_or_const(&node.right);
+                        if (l_reuse && r_bound) || (r_reuse && l_bound) {
+                            self.0.long_reuse_cmp = true;
+                        }
+                    }
+                    visit::visit_expr_binary(self, node);
+                }
+            }
+            let mut leaf = CondLeafVisitor(self);
+            leaf.visit_expr(expr);
         }
     }
 
-    if scope_text.is_empty() {
-        // Fallback slice if syn parsing unexpectedly finds no matching fn names.
-        if let Some(start) = src.find("fn offensive_skill_from") {
-            let end = src[start..]
-                .find("fn build_bot_view_from")
-                .map(|off| start + off)
-                .unwrap_or(src.len());
-            scope_text.push_str(&src[start..end]);
+    struct FunctionGuardWalker<'a> {
+        inspector: &'a mut GuardExprInspector,
+        bool_helper: bool,
+    }
+
+    impl<'ast> Visit<'ast> for FunctionGuardWalker<'_> {
+        fn visit_expr_if(&mut self, node: &'ast syn::ExprIf) {
+            self.inspector.inspect_cond_expr(&node.cond);
+            visit::visit_expr_if(self, node);
+        }
+
+        fn visit_expr_match(&mut self, node: &'ast syn::ExprMatch) {
+            self.inspector.inspect_cond_expr(&node.expr);
+            for arm in &node.arms {
+                if let Some((_, guard)) = &arm.guard {
+                    self.inspector.inspect_cond_expr(guard);
+                }
+            }
+            visit::visit_expr_match(self, node);
+        }
+
+        fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+            let method = node.method.to_string();
+            if matches!(method.as_str(), "filter" | "any" | "all") {
+                for arg in &node.args {
+                    self.inspector.inspect_cond_expr(arg);
+                }
+            }
+            visit::visit_expr_method_call(self, node);
+        }
+
+        fn visit_expr_return(&mut self, node: &'ast syn::ExprReturn) {
+            if self.bool_helper
+                && let Some(expr) = &node.expr
+            {
+                self.inspector.inspect_cond_expr(expr);
+            }
+            visit::visit_expr_return(self, node);
+        }
+
+        fn visit_local(&mut self, node: &'ast syn::Local) {
+            // Also inspect explicit boolean guard bindings like `let is_long_reuse = base_reuse >= 20_000.0;`
+            if let Some(init) = &node.init
+                && let syn::Pat::Ident(pi) = &node.pat
+            {
+                let name = pi.ident.to_string().to_ascii_lowercase();
+                if name.contains("reuse")
+                    || name.contains("spammable")
+                    || name.contains("legal")
+                    || name.contains("consumes_item")
+                    || name.contains("has_seed")
+                {
+                    self.inspector.inspect_cond_expr(&init.expr);
+                }
+            }
+            visit::visit_local(self, node);
         }
     }
 
-    let filters_undead_only = scope_text.contains("undead_only");
-    let filters_elemental_seeds = scope_text.contains("elemental_seeds");
-    let filters_item_consume =
-        scope_text.contains("item_consume_id") || scope_text.contains("item_id");
-    let filters_long_reuse = scope_text.contains("base_reuse")
-        && (scope_text.contains("20_000")
-            || scope_text.contains("20000")
-            || scope_text.contains("15_000")
-            || scope_text.contains("15000")
-            || scope_text.contains("MAX_BOT_SKILL_REUSE")
-            || scope_text.contains("MAX_REUSE")
-            || scope_text.contains("long_reuse")
-            || scope_text.contains("spammable"));
+    let mut inspector = GuardExprInspector::default();
+    for name in &inspected_names {
+        let Some(&func) = fns_by_name.get(name) else {
+            continue;
+        };
+        let returns_bool = matches!(
+            &func.sig.output,
+            syn::ReturnType::Type(_, ty)
+                if matches!(ty.as_ref(), syn::Type::Path(tp) if tp.path.is_ident("bool"))
+        );
+        let mut walker = FunctionGuardWalker {
+            inspector: &mut inspector,
+            bool_helper: returns_bool,
+        };
+        walker.visit_block(&func.block);
+        if returns_bool
+            && let Some(syn::Stmt::Expr(tail, None)) = func.block.stmts.last()
+        {
+            inspector.inspect_cond_expr(tail);
+        }
+    }
 
-    BotSelectorGuards {
+    Ok(BotSelectorGuards {
         inspected_source: true,
-        filters_undead_only,
-        filters_elemental_seeds,
-        filters_item_consume,
-        filters_long_reuse,
-    }
-}
-
-fn quote_like_tokens(block: &syn::Block) -> String {
-    use syn::visit::Visit;
-    struct TokenCollector(String);
-    impl<'ast> Visit<'ast> for TokenCollector {
-        fn visit_ident(&mut self, i: &'ast syn::Ident) {
-            let _ = write!(self.0, "{i} ");
-        }
-        fn visit_lit_int(&mut self, i: &'ast syn::LitInt) {
-            let _ = write!(self.0, "{i} ");
-        }
-        fn visit_lit_float(&mut self, f: &'ast syn::LitFloat) {
-            let _ = write!(self.0, "{f} ");
-        }
-    }
-    let mut collector = TokenCollector(String::new());
-    collector.visit_block(block);
-    collector.0
+        filters_undead_only: inspector.undead_only,
+        filters_elemental_seeds: inspector.elemental_seeds,
+        filters_semantic_item_consume: inspector.semantic_item_consume,
+        filters_level_item_consume: inspector.level_item_consume,
+        filters_item_consume: inspector.semantic_item_consume && inspector.level_item_consume,
+        filters_long_reuse: inspector.long_reuse_cmp,
+    })
 }
 
 fn audit_bot_all_classes_skill_legality(
     repo_root: &Path,
     data_dir: &Path,
 ) -> Result<BotClassSkillLegalityAudit, String> {
-    let guards = inspect_bot_selector_guards(repo_root);
+    let guards = inspect_bot_selector_guards(repo_root)?;
     let active_doc = read_json_value(&data_dir.join("Skills").join("Active").join("active.json"))?;
     let tree_doc = read_json_value(&data_dir.join("Skills").join("Tree").join("tree.json"))?;
 
@@ -2156,8 +2464,9 @@ fn audit_bot_all_classes_skill_legality(
                         .condition
                         .as_ref()
                         .is_some_and(|c| !c.elemental_seeds.is_empty());
-                    let consumes_item = semantic.item_consume_id.is_some_and(|id| id > 0.0)
-                        || (lv_def.item_id > 0 && lv_def.item_count > 0);
+                    let consumes_semantic_item =
+                        semantic.item_consume_id.is_some_and(|id| id > 0.0);
+                    let consumes_level_item = lv_def.item_id > 0 && lv_def.item_count > 0;
 
                     candidates.push(EvaluatedSkill {
                         skill_id: def.self_id,
@@ -2169,7 +2478,8 @@ fn audit_bot_all_classes_skill_legality(
                         reuse_ms,
                         undead_only,
                         requires_seed,
-                        consumes_item,
+                        consumes_semantic_item,
+                        consumes_level_item,
                     });
                 }
             }
@@ -2184,14 +2494,16 @@ fn audit_bot_all_classes_skill_legality(
                 c.magic
                     && !c.undead_only
                     && !c.requires_seed
-                    && !c.consumes_item
+                    && !c.consumes_semantic_item
+                    && !c.consumes_level_item
                     && c.reuse_ms < LONG_REUSE_THRESHOLD_MS
             });
             let has_spammable_phys = candidates.iter().any(|c| {
                 !c.magic
                     && !c.undead_only
                     && !c.requires_seed
-                    && !c.consumes_item
+                    && !c.consumes_semantic_item
+                    && !c.consumes_level_item
                     && c.reuse_ms < LONG_REUSE_THRESHOLD_MS
             });
 
@@ -2205,7 +2517,10 @@ fn audit_bot_all_classes_skill_legality(
                     if guards.filters_elemental_seeds && c.requires_seed {
                         return false;
                     }
-                    if guards.filters_item_consume && c.consumes_item {
+                    if guards.filters_semantic_item_consume && c.consumes_semantic_item {
+                        return false;
+                    }
+                    if guards.filters_level_item_consume && c.consumes_level_item {
                         return false;
                     }
                     if guards.filters_long_reuse && c.reuse_ms >= LONG_REUSE_THRESHOLD_MS {
@@ -2233,7 +2548,7 @@ fn audit_bot_all_classes_skill_legality(
             if chosen.requires_seed {
                 reasons.push("elemental_seed_required".to_string());
             }
-            if chosen.consumes_item {
+            if chosen.consumes_semantic_item || chosen.consumes_level_item {
                 reasons.push("item_consume_without_items".to_string());
             }
             let has_spam_same_mode = if chosen.magic {
@@ -2340,5 +2655,90 @@ mod tests {
         assert_eq!(class_lineage(13), vec![10, 11, 13]); // Necromancer
         assert_eq!(class_lineage(16), vec![10, 15, 16]); // Bishop
         assert_eq!(class_lineage(0), vec![0]);
+    }
+
+    #[test]
+    fn ast_guard_inspector_enforces_real_guards_and_fails_closed() {
+        // 1. Fail closed on invalid Rust syntax or missing selector functions.
+        assert!(inspect_bot_selector_guards_from_src("fn broken(").is_err());
+        assert!(inspect_bot_selector_guards_from_src("fn unrelated() {}").is_err());
+
+        // 2. Bare comments / unused locals mentioning fields do NOT count as real guards.
+        let decoy = r#"
+            fn offensive_skill_from() {
+                // semantic.undead_only, elemental_seeds, item_consume_id, item_id, base_reuse >= 20_000.0
+                let _unused = (semantic.undead_only, semantic.item_consume_id, level_def.item_id);
+            }
+            fn class_offensive_skill() {}
+        "#;
+        let g_decoy = inspect_bot_selector_guards_from_src(decoy).expect("parse decoy");
+        assert!(!g_decoy.filters_undead_only);
+        assert!(!g_decoy.filters_elemental_seeds);
+        assert!(!g_decoy.filters_semantic_item_consume);
+        assert!(!g_decoy.filters_level_item_consume);
+        assert!(!g_decoy.filters_item_consume);
+        assert!(!g_decoy.filters_long_reuse);
+
+        // 3. Partial item guard (`item_consume_id` without `level_def.item_id`) leaves combined false.
+        let partial = r#"
+            fn offensive_skill_from() -> Option<i32> {
+                if semantic.undead_only { return None; }
+                if semantic.item_consume_id.is_some() { return None; }
+                Some(1)
+            }
+            fn class_offensive_skill() {}
+        "#;
+        let g_partial = inspect_bot_selector_guards_from_src(partial).expect("parse partial");
+        assert!(g_partial.filters_undead_only);
+        assert!(g_partial.filters_semantic_item_consume);
+        assert!(!g_partial.filters_level_item_consume);
+        assert!(!g_partial.filters_item_consume);
+
+        // 4. Full AST guards across root + helper function all register true.
+        let full = r#"
+            fn is_skill_ok() -> bool {
+                !semantic.undead_only
+                    && semantic.condition.as_ref().is_none_or(|c| c.elemental_seeds.is_empty())
+                    && semantic.item_consume_id.is_none()
+                    && level_def.item_id == 0
+            }
+            fn offensive_skill_from() -> Option<i32> {
+                if !is_skill_ok() { return None; }
+                if base_reuse >= 20_000.0 { return None; }
+                Some(1)
+            }
+            fn class_offensive_skill() {}
+        "#;
+        let g_full = inspect_bot_selector_guards_from_src(full).expect("parse full");
+        assert!(g_full.filters_undead_only);
+        assert!(g_full.filters_elemental_seeds);
+        assert!(g_full.filters_semantic_item_consume);
+        assert!(g_full.filters_level_item_consume);
+        assert!(g_full.filters_item_consume);
+        assert!(g_full.filters_long_reuse);
+    }
+
+    #[test]
+    fn overlay_spawn_loaders_parse_nonzero_counts_from_real_data() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("repo root")
+            .join("data");
+        let mut entries = Vec::new();
+        let mut ids = BTreeSet::new();
+
+        let castle_n = load_castle_service_spawns(&data_dir, &mut entries, &mut ids)
+            .expect("castle services");
+        let ss_n = load_seven_signs_spawns(&data_dir, &mut entries, &mut ids)
+            .expect("seven signs");
+        let gb_n = load_grand_boss_spawns(&data_dir, &mut entries, &mut ids)
+            .expect("grand bosses");
+
+        assert!(castle_n > 0, "expected >0 castle service spawns, got {castle_n}");
+        assert!(ss_n > 0, "expected >0 seven signs spawns, got {ss_n}");
+        assert!(gb_n > 0, "expected >0 grand boss/minion/ambient spawns, got {gb_n}");
+        assert!(!entries.is_empty(), "expected coordinate entries from overlays");
+        assert!(!ids.is_empty(), "expected spawned_ids from overlays");
     }
 }
