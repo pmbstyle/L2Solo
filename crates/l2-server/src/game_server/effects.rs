@@ -605,7 +605,9 @@ pub(super) fn roll_effect_land(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    let is_offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
+    let is_offensive = semantic.target != "self"
+        && semantic.skill_type != "seed"
+        && semantic.effect_type.as_deref() != Some("buff");
     if !is_offensive {
         return true;
     }

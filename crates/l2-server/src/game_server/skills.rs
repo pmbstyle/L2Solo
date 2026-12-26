@@ -2857,7 +2857,11 @@ pub(super) fn tick_player_skill_cast(
                 if cast.is_damage_skill {
                     super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
                 }
-                if !reflected_to_caster && cast.is_enemy_target && cast.target_id != player_id {
+                if !reflected_to_caster
+                    && cast.is_enemy_target
+                    && !cast.is_seed_skill
+                    && cast.target_id != player_id
+                {
                     let is_offensive_debuff = world_data
                         .skill_def(cast.skill_id)
                         .and_then(|d| {
@@ -9667,6 +9671,76 @@ mod tests {
         assert!(
             state.sessions[&2].effects.iter().any(|e| e.id == 1325),
             "party member within 1000u must receive Fortune of Noblesse (1325)"
+        );
+    }
+    #[test]
+    fn seed_skills_bypass_offensive_debuff_resist_while_debuffs_roll() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let (_, store, mut state, caster_id, _) = mystic_test_world(1000.0, 50);
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let target_id = add_second_player(&mut state, &store, &world_data, 2, "HeadlessSeedTgt", 1000.0, 500.0);
+        let now_ms = state.wall_clock.now_ms();
+        // Give the target extreme M.Def (and caster level 68 vs target 78) so any offensive debuff roll fails.
+        let target_conn = *state.char_to_conn.get(&i64::from(target_id)).unwrap();
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 68;
+        let t_actor = state.sessions.get_mut(&target_conn).unwrap().actor.as_mut().unwrap();
+        t_actor.level = 78;
+        t_actor.combat.m_def = 50_000.0;
+        let mut out = Vec::new();
+        for seed_id in [1285_u32, 1286, 1287] {
+            let def = world_data.skill_def(seed_id).expect("seed def");
+            let lv = def.resolve_level_def(1).expect("seed lv1");
+            let sem = resolve_rule(
+                seed_id as i32,
+                lv.level,
+                &def.name,
+                lv.power,
+                f64::from(def.buff),
+                def.spell,
+                f64::from(def.distance),
+            );
+            assert!(
+                super::super::effects::roll_effect_land(
+                    &world_data,
+                    &mut state,
+                    caster_id,
+                    target_id,
+                    true,
+                    &sem,
+                    lv.magic_level,
+                    false,
+                    now_ms,
+                    &mut out,
+                ),
+                "seed skill {seed_id} must bypass offensive debuff resist roll"
+            );
+        }
+        // Negative control: offensive debuff 1201 (Dryad Root) must still be resisted under the same stats.
+        let root_def = world_data.skill_def(1201).expect("1201 def");
+        let root_lv = root_def.resolve_level_def(1).expect("1201 lv1");
+        let root_sem = resolve_rule(
+            1201,
+            root_lv.level,
+            &root_def.name,
+            root_lv.power,
+            f64::from(root_def.buff),
+            root_def.spell,
+            f64::from(root_def.distance),
+        );
+        assert!(
+            !super::super::effects::roll_effect_land(
+                &world_data,
+                &mut state,
+                caster_id,
+                target_id,
+                true,
+                &root_sem,
+                root_lv.magic_level,
+                false,
+                now_ms,
+                &mut out,
+            ),
+            "offensive debuff 1201 must still fail roll_effect_land against extreme M.Def"
         );
     }
 }
