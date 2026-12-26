@@ -496,10 +496,35 @@ fn geodata_los(vector: &Value) -> Outcome {
                 return Outcome::Unsupported("geodata.los: missing barrier kind".to_string());
             };
             match barrier_kind {
-                "garden" => Outcome::Unsupported(
-                    "geodata.los: Garden of Eva 420s open/close door cycle is not yet wired in l2-server"
-                        .to_string(),
-                ),
+                "garden" => {
+                    let doors = match load_goe_doors() {
+                        Ok(d) => d,
+                        Err(e) => return Outcome::Unsupported(e),
+                    };
+                    let mut world = l2_geodata_core::GeodataWorld::new();
+                    let _ = register_flat(&mut world, 86024.5, 247061.5, -8589);
+                    let _ = register_flat(&mut world, 86424.5, 247061.5, -8589);
+                    if world.set_garden_of_eva_doors(doors.clone()).is_err() {
+                        return Outcome::Unsupported(
+                            "geodata.los: set_garden_of_eva_doors failed".to_string(),
+                        );
+                    }
+                    let barriers = l2_geodata_core::DynamicBarriers {
+                        garden_closed: true,
+                        siege_masks: &[],
+                        clan_hall_closed_mask: 0,
+                    };
+                    match world.has_line_of_sight(
+                        86024.5, 247061.5, -8589.0, 86424.5, 247061.5, -8589.0, barriers,
+                    ) {
+                        l2_geodata_core::LosOutcome::Result(res) => {
+                            finish_actual(expected, &json!({ "result": res }))
+                        }
+                        l2_geodata_core::LosOutcome::NeedRegion(_, _) => Outcome::Unsupported(
+                            "geodata.los: garden barrier needed region".to_string(),
+                        ),
+                    }
+                }
                 "siege" => {
                     let mut world = l2_geodata_core::GeodataWorld::new();
                     let _ = register_flat(&mut world, 50.0, 100.0, 0);
@@ -605,10 +630,20 @@ fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "geodata.barrier_garden_of_eva: data-invariant door table audit vector; Garden of Eva 420s open/close state machine and DoorStatusUpdate broadcasts are not yet wired in l2-server"
-                .to_string(),
-        );
+        let doors = match load_goe_doors() {
+            Ok(d) => d,
+            Err(e) => return Outcome::Unsupported(e),
+        };
+        let state_values: Vec<&str> = l2_geodata_core::GardenDoorState::ALL
+            .iter()
+            .map(|st| st.as_str())
+            .collect();
+        let actual = json!({
+            "doors": doors.len(),
+            "zeroWidthWalls": l2_geodata_core::garden_of_eva_zero_width_walls(doors),
+            "stateValues": state_values,
+        });
+        return finish_actual(expected, &actual);
     }
     let (Some(state), Some(from), Some(to)) = (
         i(inputs, "state"),
@@ -2044,7 +2079,10 @@ fn spawn_day_night_period(vector: &Value) -> Outcome {
 }
 
 fn spawn_corpse_decay(vector: &Value) -> Outcome {
-    use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
+    use l2_world_data::spawn::{
+        compute_npc_death_deadlines, decay_failure_policy, effective_corpse_time_ms,
+        DECAY_RETRY_DELAY_MS, MAX_DECAY_FAILURES,
+    };
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
@@ -2052,10 +2090,16 @@ fn spawn_corpse_decay(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing expected".to_string());
     };
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "spawn.corpse_decay: prose schedule audit (respawnIndependentOfDecay has no pure-core constant)"
-                .into(),
-        );
+        let short = compute_npc_death_deadlines(10_000, 500, false, 60_000);
+        let long = compute_npc_death_deadlines(10_000, 60_000, true, 60_000);
+        let respawn_independent =
+            short.decay_at_ms != long.decay_at_ms && short.respawn_at_ms == long.respawn_at_ms;
+        let actual = json!({
+            "retryDelayMs": DECAY_RETRY_DELAY_MS,
+            "maxDecayFailures": MAX_DECAY_FAILURES,
+            "respawnIndependentOfDecay": respawn_independent,
+        });
+        return finish_actual(expected, &actual);
     }
     let actual = if let (Some(tpl_i), Some(sweepable)) = (i(inputs, "templateMs"), b(inputs, "sweepable")) {
         let Ok(template_ms) = u64::try_from(tpl_i) else {
@@ -4167,11 +4211,6 @@ mod barrier_zone_audit_tests {
     fn barrier_and_zone_audit_vectors_report_honest_unsupported() {
         for (rule, vec_json, needle) in [
             (
-                "geodata.barrier_garden_of_eva",
-                json!({ "inputs": { "source": "data/World/garden_of_eva_doors.json" }, "expected": { "doors": 24 } }),
-                "420s open/close",
-            ),
-            (
                 "geodata.barrier_siege",
                 json!({ "inputs": { "source": "data/World/c4_castle_services.json" }, "expected": { "castles": 7 } }),
                 "managedGroups",
@@ -4207,5 +4246,42 @@ mod barrier_zone_audit_tests {
         });
         let f = adapter("geodata.barrier_garden_of_eva").expect("adapter registered");
         assert_eq!(f(&goe_runtime), Outcome::Pass);
+
+        // Positive + negative controls for GoE door-table audit and geodata.los garden barrier.
+        let goe_audit_ok = json!({
+            "inputs": { "source": "data/World/garden_of_eva_doors.json" },
+            "expected": { "doors": 24, "zeroWidthWalls": 1, "stateValues": ["inactive", "closed", "open"] }
+        });
+        assert_eq!(f(&goe_audit_ok), Outcome::Pass);
+        let goe_audit_bad = json!({
+            "inputs": { "source": "data/World/garden_of_eva_doors.json" },
+            "expected": { "doors": 25, "zeroWidthWalls": 1, "stateValues": ["inactive", "closed", "open"] }
+        });
+        assert!(matches!(f(&goe_audit_bad), Outcome::Fail(_)));
+
+        let los = adapter("geodata.los").expect("geodata.los adapter registered");
+        let los_garden_ok = json!({
+            "inputs": { "branch": "barrier", "barrier": "garden" },
+            "expected": { "result": false }
+        });
+        assert_eq!(los(&los_garden_ok), Outcome::Pass);
+        let los_garden_bad = json!({
+            "inputs": { "branch": "barrier", "barrier": "garden" },
+            "expected": { "result": true }
+        });
+        assert!(matches!(los(&los_garden_bad), Outcome::Fail(_)));
+
+        // Positive + negative controls for spawn.corpse_decay schedule audit.
+        let decay = adapter("spawn.corpse_decay").expect("spawn.corpse_decay adapter registered");
+        let decay_ok = json!({
+            "inputs": { "source": "src/GameServer/World/Generics/NpcDecay.js" },
+            "expected": { "retryDelayMs": 1000, "maxDecayFailures": 3, "respawnIndependentOfDecay": true }
+        });
+        assert_eq!(decay(&decay_ok), Outcome::Pass);
+        let decay_bad = json!({
+            "inputs": { "source": "src/GameServer/World/Generics/NpcDecay.js" },
+            "expected": { "retryDelayMs": 1000, "maxDecayFailures": 4, "respawnIndependentOfDecay": true }
+        });
+        assert!(matches!(decay(&decay_bad), Outcome::Fail(_)));
     }
 }

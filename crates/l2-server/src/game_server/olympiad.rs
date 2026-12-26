@@ -1585,9 +1585,11 @@ fn teleport_olympiad_actor(
                 session.skill_approach = None;
                 session.pickup_approach = None;
                 session.combat.reset();
+                let mut old_ch: Vec<u32> = session.known_ch_doors.drain().collect();
+                old_ch.extend(session.known_goe_doors.drain());
                 (
                     session.known_doors.drain().collect(),
-                    session.known_ch_doors.drain().collect(),
+                    old_ch,
                 )
             })
             .unwrap_or_default();

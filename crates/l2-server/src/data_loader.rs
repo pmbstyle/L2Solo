@@ -710,6 +710,8 @@ pub struct LoadedWorldData {
     pub clan_hall_support: HashMap<i64, Vec<ClanHallSupportBuff>>,
     /// C4 non-castle world doors (`data/World/{cruma,sepulcher,colosseum,valakas}_doors.json`).
     pub world_doors: Vec<WorldDoorDef>,
+    /// C4 Garden of Eva timed doors (`data/World/garden_of_eva_doors.json`).
+    pub garden_of_eva_doors: Vec<GardenOfEvaDoorDef>,
     /// C4 castle services catalog (`data/World/c4_castle_services.json`).
     pub castle_services: CastleServicesCatalog,
     /// C4 pet stats and collision catalog (`data/Pets/c4-stats.json`, `c4-collision.json`).
@@ -817,6 +819,19 @@ pub struct WorldDoorDef {
     pub open_by_default: bool,
 }
 
+/// C4 Garden of Eva timed door definition (`data/World/garden_of_eva_doors.json`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GardenOfEvaDoorDef {
+    pub id: u32,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub max_hp: i64,
+    pub auto_open_delay_ms: u64,
+    pub auto_close_delay_ms: u64,
+    pub bounds: [f64; 6],
+}
+
 /// C4 Clan Hall catalog entry loaded from `data/ClanHalls/catalog.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClanHallDef {
@@ -858,6 +873,7 @@ impl fmt::Debug for LoadedWorldData {
             .field("water_zones_len", &self.water_zones.len())
             .field("env_zones_len", &self.env_zones.total_len())
             .field("world_doors_len", &self.world_doors.len())
+            .field("garden_of_eva_doors_len", &self.garden_of_eva_doors.len())
             .field("pet_catalog_npcs_len", &self.pet_catalog.stats_by_npc.len())
             .field("henna_symbols_len", &self.henna_by_symbol.len())
             .field("henna_trees_len", &self.henna_trees_by_class.len())
@@ -966,6 +982,7 @@ impl LoadedWorldData {
         let clan_hall_doors = load_clan_hall_doors(data_dir)?;
         let clan_hall_support = load_clan_hall_support(data_dir)?;
         let world_doors = load_world_doors(data_dir)?;
+        let garden_of_eva_doors = load_garden_of_eva_doors(data_dir)?;
         let env_zones = load_environmental_zones(data_dir)?;
         let castle_services = load_castle_services(data_dir)?;
 
@@ -1029,6 +1046,7 @@ impl LoadedWorldData {
             clan_hall_doors,
             clan_hall_support,
             world_doors,
+            garden_of_eva_doors,
             castle_services,
             pet_catalog,
             henna_by_symbol,
@@ -1558,6 +1576,7 @@ impl LoadedWorldData {
             clan_hall_doors: Vec::new(),
             clan_hall_support: HashMap::new(),
             world_doors: Vec::new(),
+            garden_of_eva_doors: Vec::new(),
             castle_services: CastleServicesCatalog::default(),
             pet_catalog: PetCatalog::default(),
             henna_by_symbol: HashMap::new(),
@@ -3714,6 +3733,108 @@ fn load_clan_hall_support(
             buffs.push(ClanHallSupportBuff { id, level, name });
         }
         out.insert(tier, buffs);
+    }
+    Ok(out)
+}
+
+fn load_garden_of_eva_doors(data_dir: &Path) -> Result<Vec<GardenOfEvaDoorDef>, DataLoadError> {
+    let path = data_dir.join("World").join("garden_of_eva_doors.json");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(rows) = root.get("doors").and_then(JsonValue::as_array) else {
+        return Err(DataLoadError::InvalidSchema {
+            path,
+            message: "expected JSON object with doors[] array".to_string(),
+        });
+    };
+    let mut out = Vec::with_capacity(rows.len());
+    for raw in rows {
+        let (
+            Some(id_i64),
+            Some(loc_x),
+            Some(loc_y),
+            Some(loc_z),
+            Some(max_hp),
+            Some(auto_open_i64),
+            Some(auto_close_i64),
+            Some(bd),
+        ) = (
+            raw.get("id").and_then(JsonValue::as_i64),
+            raw.get("locX").and_then(JsonValue::as_i64),
+            raw.get("locY").and_then(JsonValue::as_i64),
+            raw.get("locZ").and_then(JsonValue::as_i64),
+            raw.get("maxHp").and_then(JsonValue::as_i64),
+            raw.get("autoOpenDelay").and_then(JsonValue::as_i64),
+            raw.get("autoCloseDelay").and_then(JsonValue::as_i64),
+            raw.get("bounds").and_then(JsonValue::as_object),
+        ) else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: "Garden of Eva door missing id, coords, maxHp, auto delays, or bounds"
+                    .to_string(),
+            });
+        };
+        let Ok(id) = u32::try_from(id_i64) else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("Garden of Eva door id out of range: {id_i64}"),
+            });
+        };
+        if max_hp <= 0 || auto_open_i64 <= 0 || auto_close_i64 <= 0 {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!(
+                    "Garden of Eva door {id} maxHp/autoOpenDelay/autoCloseDelay must be > 0"
+                ),
+            });
+        }
+        let get_f64 = |key: &str| -> Result<f64, DataLoadError> {
+            bd.get(key)
+                .and_then(JsonValue::as_f64)
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| DataLoadError::InvalidSchema {
+                    path: path.clone(),
+                    message: format!("Garden of Eva door {id} bounds missing finite {key}"),
+                })
+        };
+        let bounds = [
+            get_f64("minX")?,
+            get_f64("minY")?,
+            get_f64("minZ")?,
+            get_f64("maxX")?,
+            get_f64("maxY")?,
+            get_f64("maxZ")?,
+        ];
+        if bounds[0] > bounds[3] || bounds[1] > bounds[4] || bounds[2] > bounds[5] {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("Garden of Eva door {id} bounds inverted"),
+            });
+        }
+        let (Ok(loc_x), Ok(loc_y), Ok(loc_z), Ok(auto_open_delay_ms), Ok(auto_close_delay_ms)) = (
+            i32::try_from(loc_x),
+            i32::try_from(loc_y),
+            i32::try_from(loc_z),
+            u64::try_from(auto_open_i64),
+            u64::try_from(auto_close_i64),
+        ) else {
+            return Err(DataLoadError::InvalidSchema {
+                path,
+                message: format!("Garden of Eva door {id} coord or delay out of range"),
+            });
+        };
+        out.push(GardenOfEvaDoorDef {
+            id,
+            loc_x,
+            loc_y,
+            loc_z,
+            max_hp,
+            auto_open_delay_ms,
+            auto_close_delay_ms,
+            bounds,
+        });
     }
     Ok(out)
 }

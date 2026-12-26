@@ -1129,25 +1129,35 @@ fn apply_damage_to_npc(
         state.npc_world.npc_damage_contrib.remove(&npc_id);
         state.npc_world.npc_skill_cooldowns.remove(&npc_id);
         state.npc_world.npc_last_debuff_at_ms.remove(&npc_id);
-        let decay_ms = if is_persistent_pet {
-            state.sim.config.general.pet_corpse_vanish_ms
+        let respawn_delay_opt = blueprint
+            .as_ref()
+            .and_then(|bp| state.npc_world.compute_respawn_delay_for_npc(Some(npc_id), bp));
+        let (base_corpse_ms, effective_sweepable) = if is_persistent_pet {
+            (state.sim.config.general.pet_corpse_vanish_ms, false)
         } else {
-            l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, sweepable)
+            (corpse_time_ms, sweepable)
         };
+        let death_schedule = l2_world_data::spawn::compute_npc_death_deadlines(
+            now_ms,
+            base_corpse_ms,
+            effective_sweepable,
+            respawn_delay_opt.unwrap_or(0),
+        );
         state
             .npc_world
-            .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));
-        if let Some(bp) = blueprint {
+            .schedule_decay(npc_id, death_schedule.decay_at_ms);
+        if let (Some(bp), Some(delay_ms)) = (blueprint, respawn_delay_opt) {
             let boss_id = bp.template.self_id;
-            if let Some(delay_ms) = state.npc_world.schedule_respawn_for_npc(Some(npc_id), bp, now_ms) {
-                if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
-                    if let Some((_, store)) = refresh {
-                        let epoch_now = state.epoch_now_ms();
-                        let respawn_at_ms = epoch_now.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
-                        if let Ok(st) = store.lock() {
-                            if let Err(err) = st.save_raid_boss_respawn(boss_id, respawn_at_ms, epoch_now) {
-                                eprintln!("l2-server: failed to persist raid_boss_state for {boss_id}: {err}");
-                            }
+            state
+                .npc_world
+                .push_scheduled_respawn(Some(npc_id), bp, death_schedule.respawn_at_ms);
+            if l2_world_data::spawn::grand_boss_respawn_hours(boss_id).is_some() {
+                if let Some((_, store)) = refresh {
+                    let epoch_now = state.epoch_now_ms();
+                    let respawn_at_ms = epoch_now.saturating_add(delay_ms.min(i64::MAX as u64) as i64);
+                    if let Ok(st) = store.lock() {
+                        if let Err(err) = st.save_raid_boss_respawn(boss_id, respawn_at_ms, epoch_now) {
+                            eprintln!("l2-server: failed to persist raid_boss_state for {boss_id}: {err}");
                         }
                     }
                 }

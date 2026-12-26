@@ -389,6 +389,7 @@ struct ConnSession {
     known_npcs: HashSet<u32>,
     known_doors: HashSet<u32>,
     known_ch_doors: HashSet<u32>,
+    known_goe_doors: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
     /// Last `MacroList` revision sent on this connection (increments per send).
@@ -524,6 +525,7 @@ impl ConnSession {
             known_npcs: HashSet::new(),
             known_doors: HashSet::new(),
             known_ch_doors: HashSet::new(),
+            known_goe_doors: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
             macro_revision: 0,
@@ -1928,6 +1930,7 @@ impl GameRuntime {
             );
         }
         siege::tick_siege_structures(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        geodata::tick_garden_of_eva_doors(&mut state, now_ms, &mut outbound);
         if self.opts.checkpoint_interval_ms > 0 {
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
                 if let Ok(mut st) = self.store.lock() {
@@ -2170,6 +2173,7 @@ impl GameServer {
             &mut aoi_grid,
         );
         clan_hall::hydrate_clan_hall_doors(&world_data, &store, &mut npc_world, &mut geodata);
+        geodata::hydrate_garden_of_eva_doors(&world_data, &mut npc_world, &mut geodata, wall_clock.now_ms());
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
                 Ok(wars) => {

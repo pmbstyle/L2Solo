@@ -12,15 +12,20 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
+use l2_c4_protocol::door_packets::{encode_door_info, encode_door_status_update};
+use l2_c4_protocol::game_responses::encode_delete_ob;
 use l2_geodata_core::{
     castle_door_plane_from_geometry, CastleBarriers, CastleDoorPlane, DynamicBarriers,
-    FindPathOutcome, FindPathOptions, GeodataWorld, ObstacleShape, RegionData,
+    FindPathOutcome, FindPathOptions, GardenDoorCycle, GardenDoorState, GeodataWorld,
+    ObstacleShape, RegionData,
 };
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
 
-use crate::data_loader::ClanHallDoorDef;
+use crate::data_loader::{ClanHallDoorDef, LoadedWorldData};
 
+use super::npc_world::NpcWorld;
 use super::perf::{elapsed_us, SharedPerfCollector};
+use super::{queue_send, ConnPhase, OutboundCmd, WorldState};
 
 const BLOCKS: usize = 256 * 256;
 
@@ -72,12 +77,27 @@ pub(super) fn register_default_virtual_obstacles(world: &mut GeodataWorld) {
 }
 
 pub(super) const SIEGE_CASTLE_COUNT: usize = 7;
+const INITIAL_GOE_DOOR_OBJECT_ID: u32 = 800_000;
+const MAX_GOE_DOOR_OBJECT_ID: u32 = 899_999;
+
+/// Live runtime state for one Garden of Eva timed door (`800_000..=899_999`).
+#[derive(Clone, Debug)]
+pub(super) struct GardenOfEvaDoorState {
+    pub object_id: u32,
+    pub door_id: u32,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub max_hp: i64,
+    pub open: bool,
+}
 
 /// Lock-free dynamic barrier masks shared between main-thread `WorldState.geodata`,
 /// the off-tick `l2-geodata` worker thread, and living-world segment checks.
 #[derive(Debug)]
 pub(super) struct SharedDynamicBarriers {
     garden_closed: AtomicBool,
+    garden_doors: OnceLock<Vec<[f64; 6]>>,
     siege_masks: [AtomicI32; SIEGE_CASTLE_COUNT],
     clan_hall_closed_mask: AtomicU64,
     clan_hall_barriers: OnceLock<Vec<CastleBarriers>>,
@@ -87,10 +107,23 @@ impl SharedDynamicBarriers {
     pub(super) fn from_defaults(default_masks: [i32; SIEGE_CASTLE_COUNT]) -> Self {
         Self {
             garden_closed: AtomicBool::new(false),
+            garden_doors: OnceLock::new(),
             siege_masks: std::array::from_fn(|i| AtomicI32::new(default_masks[i])),
             clan_hall_closed_mask: AtomicU64::new(0),
             clan_hall_barriers: OnceLock::new(),
         }
+    }
+
+    pub(super) fn set_garden_closed(&self, closed: bool) {
+        self.garden_closed.store(closed, Ordering::Release);
+    }
+
+    pub(super) fn set_garden_doors(&self, doors: Vec<[f64; 6]>) {
+        let _ = self.garden_doors.set(doors);
+    }
+
+    pub(super) fn garden_doors(&self) -> Option<&[[f64; 6]]> {
+        self.garden_doors.get().map(Vec::as_slice)
     }
 
     pub(super) fn set_siege_mask(&self, castle_id: u32, mask: i32) {
@@ -363,6 +396,7 @@ pub(super) struct NativeGeodata {
     barriers: SharedDynamicBarriersHandle,
     clan_hall_bit_by_id: HashMap<i64, u8>,
     ch_barriers_synced: bool,
+    garden_doors_synced: bool,
 }
 
 impl std::fmt::Debug for NativeGeodata {
@@ -439,8 +473,10 @@ impl NativeGeodata {
             barriers,
             clan_hall_bit_by_id: HashMap::new(),
             ch_barriers_synced: false,
+            garden_doors_synced: false,
         };
         geo.sync_clan_hall_barriers();
+        geo.sync_garden_of_eva_barriers();
         geo
     }
 
@@ -492,6 +528,33 @@ impl NativeGeodata {
         }
     }
 
+    pub(super) fn hydrate_garden_of_eva_barriers(&mut self, doors: Vec<[f64; 6]>, closed: bool) {
+        if let Err(err) = self.world.set_garden_of_eva_doors(doors.clone()) {
+            eprintln!("geodata: failed to register Garden of Eva barriers: {err}");
+            return;
+        }
+        self.barriers.set_garden_doors(doors);
+        self.barriers.set_garden_closed(closed);
+        self.garden_doors_synced = true;
+    }
+
+    #[inline]
+    fn sync_garden_of_eva_barriers(&mut self) {
+        if self.garden_doors_synced {
+            return;
+        }
+        if let Some(doors) = self.barriers.garden_doors() {
+            match self.world.set_garden_of_eva_doors(doors.to_vec()) {
+                Ok(()) => self.garden_doors_synced = true,
+                Err(err) => eprintln!("geodata: failed to sync Garden of Eva barriers: {err}"),
+            }
+        }
+    }
+
+    pub(super) fn set_garden_closed(&mut self, closed: bool) {
+        self.barriers.set_garden_closed(closed);
+    }
+
     pub(super) fn set_clan_hall_door_open(&mut self, hall_id: i64, open: bool) {
         if let Some(&bit) = self.clan_hall_bit_by_id.get(&hall_id) {
             self.barriers.set_clan_hall_bit(bit, !open);
@@ -501,6 +564,7 @@ impl NativeGeodata {
     #[inline]
     fn barrier_snapshot(&mut self) -> (bool, [i32; SIEGE_CASTLE_COUNT], u64) {
         self.sync_clan_hall_barriers();
+        self.sync_garden_of_eva_barriers();
         self.barriers.snapshot()
     }
 
@@ -950,6 +1014,150 @@ impl NativeGeodata {
     }
 }
 
+/// Hydrates all Garden of Eva timed doors (`800_000..=899_999`) from `world_data`
+/// and starts the 420s auto-open/close cycle in the `Open` state to avoid boot lockout.
+pub(super) fn hydrate_garden_of_eva_doors(
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    geodata: &mut NativeGeodata,
+    now_ms: u64,
+) {
+    npc_world.garden_of_eva_doors.clear();
+    if world_data.garden_of_eva_doors.is_empty() {
+        npc_world.garden_of_eva_cycle = GardenDoorCycle::inactive();
+        geodata.set_garden_closed(false);
+        return;
+    }
+    let mut next_oid = INITIAL_GOE_DOOR_OBJECT_ID;
+    let mut bounds_list = Vec::with_capacity(world_data.garden_of_eva_doors.len());
+    let mut auto_open_ms = l2_geodata_core::GARDEN_OF_EVA_CYCLE_MS;
+    let mut auto_close_ms = l2_geodata_core::GARDEN_OF_EVA_CYCLE_MS;
+    for (idx, def) in world_data.garden_of_eva_doors.iter().enumerate() {
+        if next_oid > MAX_GOE_DOOR_OBJECT_ID {
+            eprintln!("garden_of_eva_doors: object ID pool exhausted at {next_oid}");
+            break;
+        }
+        if idx == 0 {
+            auto_open_ms = def.auto_open_delay_ms;
+            auto_close_ms = def.auto_close_delay_ms;
+        }
+        let oid = next_oid;
+        next_oid = next_oid.saturating_add(1);
+        bounds_list.push(def.bounds);
+        npc_world.garden_of_eva_doors.insert(
+            oid,
+            GardenOfEvaDoorState {
+                object_id: oid,
+                door_id: def.id,
+                x: f64::from(def.loc_x),
+                y: f64::from(def.loc_y),
+                z: f64::from(def.loc_z),
+                max_hp: def.max_hp,
+                open: true,
+            },
+        );
+    }
+    npc_world.garden_of_eva_cycle = GardenDoorCycle::new(true, auto_open_ms, auto_close_ms, now_ms);
+    let closed = npc_world.garden_of_eva_cycle.is_closed();
+    geodata.hydrate_garden_of_eva_barriers(bounds_list, closed);
+}
+
+/// Syncs Garden of Eva doors into/out of a player's AOI via `DoorInfo` (`0x4c`)
+/// and `DeleteObject` (`0x12`), kept separate from siege and clan-hall doors.
+pub(super) fn sync_garden_of_eva_door_aoi(
+    state: &mut WorldState,
+    conn_id: u64,
+    px: f64,
+    py: f64,
+    pz: f64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.npc_world.garden_of_eva_doors.is_empty() {
+        return;
+    }
+    let radius_sq = aoi_radius * aoi_radius;
+    let mut arrived = Vec::new();
+    let mut departed = Vec::new();
+    let Some(session) = state.sessions.get(&conn_id) else {
+        return;
+    };
+    for door in state.npc_world.garden_of_eva_doors.values() {
+        let dx = door.x - px;
+        let dy = door.y - py;
+        let dz = (door.z - pz).abs();
+        let in_range = dx * dx + dy * dy <= radius_sq && dz <= 1200.0;
+        let known = session.known_goe_doors.contains(&door.object_id);
+        if in_range && !known {
+            arrived.push(door.clone());
+        } else if !in_range && known {
+            departed.push(door.object_id);
+        }
+    }
+    for door in arrived {
+        let max_hp = i32::try_from(door.max_hp.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+        let pkt = encode_door_info(
+            door.object_id as i32,
+            door.door_id as i32,
+            true,
+            door.open,
+            max_hp,
+            max_hp,
+        );
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_goe_doors.insert(door.object_id);
+        }
+    }
+    for oid in departed {
+        let del = encode_delete_ob(oid as i32);
+        queue_send(&mut state.sessions, conn_id, &del, outbound);
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.known_goe_doors.remove(&oid);
+        }
+    }
+}
+
+/// Advances the Garden of Eva 420s door cycle; on flip updates `SharedDynamicBarriers`
+/// lock-free and broadcasts `DoorStatusUpdate` (`0x4d`) to all viewers knowing each door.
+pub(super) fn tick_garden_of_eva_doors(
+    state: &mut WorldState,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(new_state) = state.npc_world.garden_of_eva_cycle.tick(now_ms) else {
+        return false;
+    };
+    let open = new_state == GardenDoorState::Open;
+    state.geodata.set_garden_closed(!open);
+    let mut packets = Vec::with_capacity(state.npc_world.garden_of_eva_doors.len());
+    for door in state.npc_world.garden_of_eva_doors.values_mut() {
+        door.open = open;
+        let max_hp = i32::try_from(door.max_hp.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+        let pkt = encode_door_status_update(
+            door.object_id as i32,
+            open,
+            0,
+            false,
+            door.door_id as i32,
+            max_hp,
+            max_hp,
+        );
+        packets.push((door.object_id, pkt));
+    }
+    for (oid, pkt) in packets {
+        for (&cid, session) in state.sessions.iter_mut() {
+            if session.phase != ConnPhase::InWorld || !session.known_goe_doors.contains(&oid) {
+                continue;
+            }
+            if let Some(framed) = session.frame_outbound(&pkt) {
+                outbound.push(OutboundCmd::Send(cid, framed));
+            }
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1283,4 +1491,135 @@ mod tests {
         assert!(!geo_main.can_walk_straight(m_out, m_in), "re-closed CH 22 must block walk");
     }
 
+
+    #[test]
+    fn garden_of_eva_doors_sync_barriers_across_threads_and_broadcast_cycle() {
+        let (_temp, runtime) = super::super::clan::tests::setup_clan_runtime("garden_of_eva_doors");
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load data dir");
+        assert_eq!(world_data.garden_of_eva_doors.len(), 24);
+        let bounds: Vec<[f64; 6]> = world_data.garden_of_eva_doors.iter().map(|d| d.bounds).collect();
+        assert_eq!(l2_geodata_core::garden_of_eva_zero_width_walls(&bounds), 1);
+
+        let mut state = runtime.state.lock().unwrap();
+        let boot_ms = 1_000u64;
+        let mut geo_worker_pre = NativeGeodata::new_with_shared(
+            PathBuf::new(),
+            state.geodata.shared_cache(),
+            state.geodata.shared_barriers(),
+        );
+        {
+            let ws = &mut *state;
+            hydrate_garden_of_eva_doors(&world_data, &mut ws.npc_world, &mut ws.geodata, boot_ms);
+        }
+        assert_eq!(state.npc_world.garden_of_eva_doors.len(), 24);
+        assert_eq!(state.npc_world.garden_of_eva_cycle.state(), GardenDoorState::Open);
+
+        let mut geo_worker_post = NativeGeodata::new_with_shared(
+            PathBuf::new(),
+            state.geodata.shared_cache(),
+            state.geodata.shared_barriers(),
+        );
+        assert!(geo_worker_post.garden_doors_synced);
+
+        // Register flat regions around goe_001 (86226, 247063, -8584).
+        let z = -8589i16;
+        let zb = z.to_le_bytes();
+        let flat = vec![0u8, zb[0], zb[1]];
+        let rx = l2_geodata_core::region_x_of(86_226);
+        let ry = l2_geodata_core::region_y_of(247_063);
+        state.geodata.register_test_region(rx, ry, vec![0i32; 65536], flat.clone()).expect("register main test region");
+        geo_worker_pre.register_test_region(rx, ry, vec![0i32; 65536], flat.clone()).expect("register worker_pre test region");
+        geo_worker_post.register_test_region(rx, ry, vec![0i32; 65536], flat).expect("register worker_post test region");
+
+        let p_a = (86_025, 247_062, -8_589);
+        let p_b = (86_425, 247_062, -8_589);
+        assert!(state.geodata.has_line_of_sight(p_a, p_b), "boot Open state must allow LOS");
+        assert!(geo_worker_pre.has_line_of_sight(p_a, p_b));
+        assert!(geo_worker_pre.garden_doors_synced, "pre-hydration worker must lazily sync");
+        assert!(geo_worker_post.has_line_of_sight(p_a, p_b));
+
+        super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 1, "headless-goe-1", "HeadlessGoe1", 50,
+        );
+        super::super::clan::tests::spawn_clan_player(
+            &runtime, &mut state, 2, "headless-goe-2", "HeadlessGoe2", 50,
+        );
+
+        let mut aoi_out = Vec::new();
+        sync_garden_of_eva_door_aoi(&mut state, 1, 86_226.0, 247_063.0, -8_584.0, 2_000.0, &mut aoi_out);
+        sync_garden_of_eva_door_aoi(&mut state, 2, 0.0, 0.0, 0.0, 2_000.0, &mut aoi_out);
+        let goe_001_oid = state
+            .npc_world
+            .garden_of_eva_doors
+            .values()
+            .find(|d| d.door_id == 22_250_001)
+            .expect("goe_001")
+            .object_id;
+        assert!(state.sessions[&1].known_goe_doors.contains(&goe_001_oid));
+        assert!(state.sessions[&2].known_goe_doors.is_empty());
+        let saw_door_info = aoi_out.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 11 => {
+                raw[2] == 0x4c
+                    && i32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]) == goe_001_oid as i32
+                    && i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]) == 22_250_001
+            }
+            _ => false,
+        });
+        assert!(saw_door_info, "expected DoorInfo (0x4c) for goe_001");
+
+        // Negative control: before 420s boundary, nothing flips.
+        let mut out_early = Vec::new();
+        assert!(!tick_garden_of_eva_doors(&mut state, boot_ms + 419_999, &mut out_early));
+        assert!(out_early.is_empty());
+        assert!(state.geodata.has_line_of_sight(p_a, p_b));
+
+        // Positive control: at 420s boundary, closes atomically across all threads and broadcasts 0x4d closed (wire 1).
+        let mut out_close = Vec::new();
+        assert!(tick_garden_of_eva_doors(&mut state, boot_ms + 420_000, &mut out_close));
+        assert!(!state.geodata.has_line_of_sight(p_a, p_b), "closed GoE must block main-thread LOS");
+        assert!(!geo_worker_pre.has_line_of_sight(p_a, p_b), "closed GoE must block pre-hydration worker");
+        assert!(!geo_worker_post.has_line_of_sight(p_a, p_b), "closed GoE must block post-hydration worker");
+        let saw_closed = out_close.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 => {
+                raw[2] == 0x4d
+                    && i32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]) == goe_001_oid as i32
+                    && i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]) == 1
+                    && i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]) == 22_250_001
+            }
+            _ => false,
+        });
+        assert!(saw_closed, "expected DoorStatusUpdate (0x4d) closed=1 for viewer 1");
+        assert!(
+            out_close.iter().all(|cmd| !matches!(cmd, OutboundCmd::Send(2, _))),
+            "far viewer must not receive GoE DoorStatusUpdate"
+        );
+
+        // Positive control: at 840s boundary, reopens across all threads and broadcasts 0x4d open (wire 0).
+        let mut out_open = Vec::new();
+        assert!(tick_garden_of_eva_doors(&mut state, boot_ms + 840_000, &mut out_open));
+        assert!(state.geodata.has_line_of_sight(p_a, p_b), "reopened GoE must allow main-thread LOS");
+        assert!(geo_worker_post.has_line_of_sight(p_a, p_b), "reopened GoE must allow worker LOS");
+        let saw_open = out_open.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 23 => {
+                raw[2] == 0x4d
+                    && i32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]) == goe_001_oid as i32
+                    && i32::from_le_bytes([raw[7], raw[8], raw[9], raw[10]]) == 0
+                    && i32::from_le_bytes([raw[19], raw[20], raw[21], raw[22]]) == 22_250_001
+            }
+            _ => false,
+        });
+        assert!(saw_open, "expected DoorStatusUpdate (0x4d) open=0 for viewer 1");
+
+        // Departing AOI emits DeleteObject (0x12) and clears known_goe_doors.
+        let mut out_depart = Vec::new();
+        sync_garden_of_eva_door_aoi(&mut state, 1, 0.0, 0.0, 0.0, 2_000.0, &mut out_depart);
+        assert!(state.sessions[&1].known_goe_doors.is_empty());
+        assert!(out_depart.iter().any(|cmd| match cmd {
+            OutboundCmd::Send(1, raw) if raw.len() >= 7 => {
+                raw[2] == 0x12 && i32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]) == goe_001_oid as i32
+            }
+            _ => false,
+        }));
+    }
 }

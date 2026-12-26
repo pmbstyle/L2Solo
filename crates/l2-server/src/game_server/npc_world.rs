@@ -266,6 +266,10 @@ pub(super) struct NpcWorld {
     pub siege_runtime: super::siege::SiegeRuntimeState,
     /// Live clan hall doors keyed by runtime object ID (`600_000..=699_999`).
     pub clan_hall_doors: HashMap<u32, super::clan_hall::ClanHallDoorState>,
+    /// Live Garden of Eva timed doors keyed by runtime object ID (`800_000..=899_999`).
+    pub garden_of_eva_doors: HashMap<u32, super::geodata::GardenOfEvaDoorState>,
+    /// Automatic 420s open/close state machine for Garden of Eva doors.
+    pub garden_of_eva_cycle: l2_geodata_core::GardenDoorCycle,
     /// Last observed game day/night flag for dynamic Day/Night spawn switching.
     pub last_is_night: Option<bool>,
     /// Grand Boss template IDs currently on persisted respawn cooldown at startup.
@@ -326,6 +330,8 @@ impl NpcWorld {
             social_assist_spawn_at_ms: HashMap::new(),
             siege_runtime: super::siege::SiegeRuntimeState::default(),
             clan_hall_doors: HashMap::new(),
+            garden_of_eva_doors: HashMap::new(),
+            garden_of_eva_cycle: l2_geodata_core::GardenDoorCycle::inactive(),
             last_is_night: None,
             suppressed_boss_spawns: HashSet::new(),
             respawned_boss_ids: Vec::new(),
@@ -695,15 +701,15 @@ impl NpcWorld {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn schedule_respawn(&mut self, blueprint: Arc<SpawnBlueprint>, now_ms: u64) -> Option<u64> {
         self.schedule_respawn_for_npc(None, blueprint, now_ms)
     }
 
-    pub(super) fn schedule_respawn_for_npc(
+    pub(super) fn compute_respawn_delay_for_npc(
         &mut self,
         npc_id: Option<u32>,
-        blueprint: Arc<SpawnBlueprint>,
-        now_ms: u64,
+        blueprint: &Arc<SpawnBlueprint>,
     ) -> Option<u64> {
         let delay_ms = if l2_world_data::spawn::grand_boss_respawn_hours(blueprint.template.self_id)
             .is_some()
@@ -731,6 +737,15 @@ impl NpcWorld {
                 respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
             }
         };
+        Some(delay_ms)
+    }
+
+    pub(super) fn push_scheduled_respawn(
+        &mut self,
+        npc_id: Option<u32>,
+        blueprint: Arc<SpawnBlueprint>,
+        respawn_at_ms: u64,
+    ) {
         self.respawn_seq = self.respawn_seq.wrapping_add(1);
         let seq = self.respawn_seq;
         if let Some(nid) = npc_id {
@@ -739,10 +754,21 @@ impl NpcWorld {
             }
         }
         self.pending_respawns.push(Reverse(ScheduledRespawn {
-            at_ms: now_ms.saturating_add(delay_ms),
+            at_ms: respawn_at_ms,
             seq,
             blueprint,
         }));
+    }
+
+    #[cfg(test)]
+    pub(super) fn schedule_respawn_for_npc(
+        &mut self,
+        npc_id: Option<u32>,
+        blueprint: Arc<SpawnBlueprint>,
+        now_ms: u64,
+    ) -> Option<u64> {
+        let delay_ms = self.compute_respawn_delay_for_npc(npc_id, &blueprint)?;
+        self.push_scheduled_respawn(npc_id, blueprint, now_ms.saturating_add(delay_ms));
         Some(delay_ms)
     }
 
