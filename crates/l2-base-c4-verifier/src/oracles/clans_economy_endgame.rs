@@ -14255,6 +14255,7 @@ fn wait_for_ssq_effect_wire_and_ui(
     let my_id = client.actor_id().ok_or_else(|| "missing actor_id".to_string())?;
     let deadline = Instant::now() + timeout;
     let mut found_dur: Option<i32> = None;
+    let mut effect_seq: Option<u64> = None;
     let mut found_ui: Option<(i32, i32, i32)> = None;
     while Instant::now() < deadline {
         let _ = client.poll_packet(Duration::from_millis(150));
@@ -14266,8 +14267,14 @@ fn wait_for_ssq_effect_wire_and_ui(
                 if lv != 2 {
                     return Err(format!("SSQ effect {expected_id} level={lv} != 2"));
                 }
-                found_dur = Some(dur_s);
+                if effect_seq.is_none_or(|prev| p.seq < prev) {
+                    effect_seq = Some(p.seq);
+                    found_dur = Some(dur_s);
+                    found_ui = None;
+                }
             } else if p.opcode == Some(0x04)
+                && let Some(eff_seq) = effect_seq
+                && p.seq > eff_seq
                 && let Some((aid, max_load, cast_spd, acc)) = decode_ui_actor_max_load_cast_acc(&p.body)
                 && aid == my_id
             {

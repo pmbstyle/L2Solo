@@ -13,7 +13,6 @@ use l2_hot_world_core::{
     EntitySpec, FLAG_ALIVE, FLAG_FESTIVAL_MEMBER, FLAG_FESTIVAL_MOB, FLAG_FESTIVAL_SWARM,
     FLAG_HOSTILE, FLAG_NPC,
 };
-use l2_quest_core::beginner_reward::is_mage;
 use l2_siege_core::seven_signs::{
     self as ssq_core, compute_standings, strife_owner, FestivalRecord, SsqPlayerRecord,
     FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS, SIDE_DAWN, SIDE_DUSK,
@@ -1523,7 +1522,7 @@ fn tick_priest_blessings(
         .map(|(&cid, _)| cid)
         .collect();
     for conn_id in conn_ids {
-        let Some((char_id, class_id, race, already_has)) = state.sessions.get(&conn_id).and_then(|s| {
+        let Some((char_id, class_id, already_has)) = state.sessions.get(&conn_id).and_then(|s| {
             let a = s.actor.as_ref()?;
             let has = s.effects.iter().any(|e| {
                 is_effect_active(e.expires_at_ms, now_u64)
@@ -1536,7 +1535,7 @@ fn tick_priest_blessings(
                                 | ssq_core::SSQ_BLESSING_WINNER_MAGE
                         ))
             });
-            Some((a.char_id, a.class_id, a.race, has))
+            Some((a.char_id, a.class_id, has))
         }) else {
             continue;
         };
@@ -1552,7 +1551,7 @@ fn tick_priest_blessings(
         let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
             continue;
         };
-        if (snap.flags & FLAG_ALIVE) == 0 {
+        if (snap.flags & FLAG_ALIVE) == 0 || super::olympiad::is_olympiad_locked(state, char_id) {
             continue;
         }
         let target_pts = if player_side == winner {
@@ -1569,7 +1568,9 @@ fn tick_priest_blessings(
                 (dx * dx + dy * dy + dz * dz).sqrt()
             })
             .fold(f64::INFINITY, f64::min);
-        let mage = is_mage(class_id, race, false);
+        let mage = u32::try_from(class_id).ok().is_some_and(|cid| {
+            matches!(crate::data_loader::class_lineage(cid).first(), Some(10 | 25 | 38 | 49))
+        });
         let (applies, effect_id, duration_ms) = ssq_core::evaluate_ssq_priest_blessing(
             i64::from(period),
             controls_gnosis,
@@ -1619,6 +1620,7 @@ fn tick_priest_blessings(
                 now_u64,
             )?;
             let _ = removed;
+            s.next_effect_expiry_ms = super::effects::next_expiry_ms(&s.effects);
             Some(super::effects::serialize_effects_json(&s.effects, now_u64))
         });
         state.npc_world.next_effect_seq = next_seq;
@@ -5480,6 +5482,7 @@ mod tests {
         assert!(effs[0].stats.iter().any(|(k, v)| k == "maxLoadMul" && (*v - 1.25).abs() < 1e-9));
         let first_exp = effs[0].expires_at_ms;
         let first_seq = effs[0].sequence;
+        assert_eq!(state.sessions.get(&conn_id).unwrap().next_effect_expiry_ms, first_exp);
 
         // Re-ticking must NOT replace or reset expiry.
         tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
@@ -5518,6 +5521,37 @@ mod tests {
         state.sim.seven_signs.players.remove(&char_id);
         tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
         assert!(state.sessions.get(&conn_id).unwrap().effects.is_empty());
+
+        // C4 3rd-profession mages (e.g. Archmage 94, Dominator 115) must classify via starter lineage.
+        state.sim.seven_signs.players.insert(
+            char_id,
+            SsqPlayer { side: SIDE_DAWN, seal: ssq_core::SEAL_GNOSIS, ..SsqPlayer::default() },
+        );
+        for cid_3rd in [94_i32, 95, 96, 97, 98, 103, 104, 105, 110, 111, 112, 116, 115] {
+            state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+            state.sessions.get_mut(&conn_id).unwrap().next_effect_expiry_ms = None;
+            {
+                let conn = rusqlite::Connection::open(_tmp.path.join("world.sqlite")).unwrap();
+                conn.execute("UPDATE characters SET classId = ?1 WHERE id = ?2", rusqlite::params![cid_3rd, char_id]).unwrap();
+            }
+            state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().class_id = cid_3rd;
+            state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DAWN;
+            let _ = state.hot_world.set_position(char_id as u32, (orator_pt.0 + 200) as f32, orator_pt.1 as f32, orator_pt.2 as f32);
+            tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+            assert_eq!(
+                state.sessions.get(&conn_id).unwrap().effects[0].id,
+                ssq_core::SSQ_BLESSING_WINNER_MAGE as u32,
+                "3rd-prof mage class {cid_3rd} must receive winner mage blessing 4365"
+            );
+            assert!(state.sessions.get(&conn_id).unwrap().next_effect_expiry_ms.is_some());
+        }
+        // Dominator (115) as loser near Preacher (8093) receives 4362.
+        state.sessions.get_mut(&conn_id).unwrap().effects.clear();
+        state.sessions.get_mut(&conn_id).unwrap().next_effect_expiry_ms = None;
+        state.sim.seven_signs.players.get_mut(&char_id).unwrap().side = SIDE_DUSK;
+        let _ = state.hot_world.set_position(char_id as u32, (preacher_pt.0 + 100) as f32, preacher_pt.1 as f32, preacher_pt.2 as f32);
+        tick_priest_blessings(world_data, &rt.store, &mut state, &mut out);
+        assert_eq!(state.sessions.get(&conn_id).unwrap().effects[0].id, ssq_core::SSQ_BLESSING_LOSER_MAGE as u32);
 
         // Losing Gnosis control despawns both 8093 and 8094.
         state.sim.seven_signs.owners = [0; 4];
