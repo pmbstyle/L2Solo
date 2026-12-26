@@ -696,7 +696,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.spawn_catalogue_full_gap",
         domain: DomainId::Domain1,
-        title: "Full spawn catalogue census + live multi-file & day/night period verification",
+        title: "Full spawn catalogue census + live multi-file & deterministic day+night period verification",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::spawn_catalogue_full_gap"],
         gap_reason: "",
@@ -705,10 +705,10 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.npc_catalogue_audit",
         domain: DomainId::Domain1,
-        title: "NPC catalogue audit + live overlay/Strong-Type HP & bad-spawn guard",
+        title: "NPC catalogue audit + live overlay/Strong-Type HP & paired admin-spawn pos/neg guard",
         status: ContractStatus::SmokeOnly,
         linked_checks: &["town_npcs::npc_catalogue_audit"],
-        gap_reason: "Live template precedence (12001/12002), Strong Type 2x HP (794), and bad-spawn refusal verified; ai.json (npc_ai_types) is loaded but combat.rs:4385 passes CHOICE_AI_NONE instead of consulting it.",
+        gap_reason: "Live template precedence (12001/12002), Strong Type 2x HP (794), and paired admin-spawn 90001/9999999 guard verified; ai.json (npc_ai_types) is loaded but combat.rs:4385 passes CHOICE_AI_NONE instead of consulting it.",
         temporary_shortcut: None,
     },
     C4Contract {
@@ -732,7 +732,7 @@ pub const C4_CONTRACTS: &[C4Contract] = &[
     C4Contract {
         id: "d1.managed_spawns_gap",
         domain: DomainId::Domain1,
-        title: "Managed spawns (GB minions/ambient, GL/RB minions & seal suppression outside Validation; 8113 in d8)",
+        title: "Managed spawns (GB/GL/RB minions, static-covered ambient deduplication & seal suppression outside Validation; 8113 in d8)",
         status: ContractStatus::VerifiedE2eGreen,
         linked_checks: &["town_npcs::managed_spawns_gap"],
         gap_reason: "",

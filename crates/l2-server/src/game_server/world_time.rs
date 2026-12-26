@@ -48,18 +48,20 @@ fn local_utc_offset_seconds(epoch_secs: i64) -> i32 {
 }
 
 fn load_local_timezone() -> LocalTimezone {
-    let bytes = std::fs::read("/etc/localtime").ok().or_else(|| {
-        let tz = std::env::var("TZ").ok()?;
-        let raw = tz.trim().trim_start_matches(':');
-        if raw.is_empty() {
-            return None;
-        }
-        if raw.starts_with('/') {
-            std::fs::read(raw).ok()
-        } else {
-            std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
-        }
-    });
+    let bytes = std::env::var("TZ")
+        .ok()
+        .and_then(|tz| {
+            let raw = tz.trim().trim_start_matches(':');
+            if raw.is_empty() {
+                return None;
+            }
+            if raw.starts_with('/') {
+                std::fs::read(raw).ok()
+            } else {
+                std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
+            }
+        })
+        .or_else(|| std::fs::read("/etc/localtime").ok());
     bytes
         .as_deref()
         .and_then(parse_tzif)
