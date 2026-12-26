@@ -3709,6 +3709,16 @@ const OLY_HERO_SPEAR_ID: i32 = 6621;
 const OLY_CHAT_HERO_VOICE: i32 = 17;
 const OLY_FORGOTTEN_BLADE_ID: i32 = 6364;
 const OLY_SOULSHOT_S_ID: i32 = 1467;
+const OLY_NOBLESSE_TIARA_ID: i32 = 7694;
+const OLY_SPIRIT_ORE_ID: i32 = 3031;
+const OLY_CLARISSA_GIRAN_ID: i32 = 7080;
+const OLY_CLARISSA_GIRAN_SPOT: (i32, i32, i32) = (83_396, 147_904, -3_404);
+const OLY_NOBLESSE_TEST_SPOT: (i32, i32, i32) = (-14_618, 10_107, -3_664);
+const OLY_QUEEN_ANT_SPOT: (i32, i32, i32) = (-21_610, 181_594, -5_734);
+const OLY_QUEEN_ANT_ID: i32 = 12_001;
+const OLY_BLESSING_NOBLESSE_SKILL_ID: i32 = 1323;
+const OLY_RAID_PETRIFY_SKILL_ID: i32 = 4515;
+const OLY_ADEN_NOBLE_DEST: (i32, i32) = (146_783, 25_808);
 
 fn read_noble_hero_tail(body: &[u8]) -> Option<(u8, u8)> {
     let marker = 0x00ff_ffffu32.to_le_bytes();
@@ -4481,6 +4491,48 @@ fn run_olympiad_competition_live_probe(
     Ok(msg)
 }
 
+fn oly_find_npc_in_history(
+    client: &C4WireClient,
+    since_seq: u64,
+    filter_id: i32,
+) -> Option<(i32, i32, i32, i32)> {
+    let mut best = None;
+    for pkt in client.packets_from(since_seq) {
+        if pkt.opcode == Some(0x16)
+            && let Ok(info) = decode_npc_info(&pkt.body)
+            && !info.dead
+            && (info.npc_id == filter_id || info.npc_id == filter_id + 1_000_000)
+        {
+            best = Some((info.object_id, info.x, info.y, info.z));
+        }
+    }
+    best
+}
+
+fn oly_kill_player_in_place(
+    killer: &mut C4WireClient,
+    victim: &mut C4WireClient,
+    victim_id: i32,
+    spot: (i32, i32, i32),
+    timeout: Duration,
+) -> Result<u64, String> {
+    let seq_v = victim.next_seq();
+    let _ = select_target(killer, victim_id, spot.0, spot.1, spot.2, timeout);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        let _ = killer.attack(victim_id, spot.0, spot.1, spot.2, true);
+        killer.pump(Duration::from_millis(250));
+        victim.pump(Duration::from_millis(250));
+        if victim.packets_from(seq_v).any(|p| {
+            p.opcode == Some(0x06)
+                && decode_die(&p.body).is_ok_and(|d| d.object_id == victim_id)
+        }) {
+            return Ok(seq_v);
+        }
+    }
+    Err(format!("victim {victim_id} did not die within 20s"))
+}
+
 fn run_noblesse_grant_live_probe(
     config: &OracleConfig,
     timeout: Duration,
@@ -4492,28 +4544,21 @@ fn run_noblesse_grant_live_probe(
         let mut c2 = login_or_create_char(port, "nob_c2", "NobleChar2", 0, timeout)?.0;
         let c1_id = c1.actor_id().ok_or_else(|| "missing c1 actor_id".to_string())?;
 
-        // Position c2 next to c1 at Goddard Manager to verify CharInfo(0x03) noble flag broadcast.
-        let _ = teleport_and_appear(
-            &mut c2,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
-            timeout,
-        )?;
-        let _ = oly_talk_to_template_at(
-            &mut c1,
-            GODDARD_OLYMPIAD_MANAGER_ID,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
-            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
-            timeout,
-        )?;
+        // Prepare c2 as Lv76 Duelist with S-grade blade + Soulshots for live death checks.
+        admin_set_level(&mut c2, 76, timeout)?;
+        admin_change_class(&mut c2, 1, timeout)?;
+        admin_change_class(&mut c2, 2, timeout)?;
+        admin_change_class(&mut c2, 88, timeout)?;
+        oly_equip_duelist_gear(&mut c2, "NobleChar2", timeout)?;
 
-        // Negative control 1: Lv74 admin-grant-noblesse rejected with 0x25.
+        // Negative control 1: Lv74 admin-grant-noblesse rejected with 0x25, no noble row, no Tiara 7694.
         admin_set_level(&mut c1, 74, timeout)?;
         let (_, ok74, _) = oly_grant_noblesse_cmd(&mut c1, "NobleChar1", timeout)?;
-        if ok74 || query_is_noblesse_ro(&db_path, "NobleChar1")? {
-            return Err("Lv74 admin-grant-noblesse unexpectedly succeeded".to_string());
+        let tiara_lv74 = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if ok74 || query_is_noblesse_ro(&db_path, "NobleChar1")? || tiara_lv74 != 0 {
+            return Err(format!(
+                "Lv74 admin-grant-noblesse unexpectedly succeeded: ok={ok74} tiara={tiara_lv74}"
+            ));
         }
 
         // Negative control 2: Lv75 without Path to Noblesse quest 247 refused by Manager.
@@ -4532,14 +4577,102 @@ fn run_noblesse_grant_live_probe(
             "You do not meet the Noblesse requirements (level 75+ and Path to Noblesse).",
             timeout,
         )?;
-        if query_is_noblesse_ro(&db_path, "NobleChar1")? {
-            return Err("Lv75 without quest 247 unexpectedly persisted is_noblesse=true".to_string());
+        let tiara_no_q = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if query_is_noblesse_ro(&db_path, "NobleChar1")? || tiara_no_q != 0 {
+            return Err(format!(
+                "Lv75 without quest 247 unexpectedly persisted noble state: tiara={tiara_no_q}"
+            ));
         }
 
-        // Positive control: Lv75 admin-grant-noblesse succeeds, emits UserInfo+CharInfo is_noble=1, grants 8 skills.
+        // Negative control 3: non-Noblesse Gatekeeper menu lacks noblesse-list & direct bypass is refused.
+        let gk_html_non_noble = talk_to_npc_at(
+            &mut c1,
+            OLY_CLARISSA_GIRAN_ID,
+            OLY_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| format!("talk Clarissa (non-noble) failed: {e}"))?;
+        if gk_html_non_noble.1.contains("noblesse-list") {
+            return Err(format!(
+                "non-Noblesse Gatekeeper menu unexpectedly contained noblesse-list: {}",
+                truncate_chars(&gk_html_non_noble.1, 160)
+            ));
+        }
+        c1.pump(Duration::from_millis(80));
+        let _ = oly_expect_refusal(
+            &mut c1,
+            "gatekeeper-teleport noblesse-list",
+            "Only Noblesse",
+            timeout,
+        )?;
+
+        // Negative control 4: without Blessing of Noblesse (1323), buffs are wiped on live death.
+        admin_teleport_and_appear(
+            &mut c1,
+            OLY_NOBLESSE_TEST_SPOT.0,
+            OLY_NOBLESSE_TEST_SPOT.1,
+            OLY_NOBLESSE_TEST_SPOT.2,
+            timeout,
+        )?;
+        admin_teleport_and_appear(
+            &mut c2,
+            OLY_NOBLESSE_TEST_SPOT.0 + 40,
+            OLY_NOBLESSE_TEST_SPOT.1,
+            OLY_NOBLESSE_TEST_SPOT.2,
+            timeout,
+        )?;
+        let seq_buf_neg = c1.next_seq();
+        admin_full_buff(&mut c1, timeout)?;
+        let pre_neg_buffs = c1
+            .wait_packet(seq_buf_neg, timeout, |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body).is_ok_and(|e| !e.is_empty())
+            })
+            .ok()
+            .and_then(|p| decode_abnormal_status_entries(&p.body).ok())
+            .unwrap_or_default();
+        if pre_neg_buffs.is_empty() {
+            return Err("admin-full-buff produced no active buffs before neg death".to_string());
+        }
+        let seq_die_neg =
+            oly_kill_player_in_place(&mut c2, &mut c1, c1_id, OLY_NOBLESSE_TEST_SPOT, timeout)?;
+        c1.pump(Duration::from_millis(250));
+        let post_die_neg_empty = c1.packets_from(seq_die_neg).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body).is_ok_and(|e| e.is_empty())
+        });
+        if !post_die_neg_empty {
+            return Err("buffs were NOT wiped on death without Blessing of Noblesse 1323".to_string());
+        }
+        let seq_rp_neg = c1.next_seq();
+        c1.restart_point(0)?;
+        c1.wait_packet(seq_rp_neg, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        })
+        .map_err(|e| format!("c1 RestartPoint after neg death failed: {e}"))?;
+        c1.pump(Duration::from_millis(200));
+
+        // Positive control 1: Lv75 grant emits UserInfo+CharInfo is_noble=1, 18 pts, 8/8 skills, Tiara 7694.
+        admin_set_level(&mut c1, 75, timeout)?;
+        admin_teleport_and_appear(
+            &mut c1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+            timeout,
+        )?;
+        admin_teleport_and_appear(
+            &mut c2,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0 + 40,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+            timeout,
+        )?;
+        c2.pump(Duration::from_millis(250));
         let seq_c2 = c2.next_seq();
         let (seq_g1, ok75, g1_diag) = oly_grant_noblesse_cmd(&mut c1, "NobleChar1", timeout)?;
-        c2.pump(Duration::from_millis(200));
+        c2.pump(Duration::from_millis(250));
         if !ok75 {
             return Err(format!("Lv75 admin-grant-noblesse failed: {g1_diag}"));
         }
@@ -4556,25 +4689,369 @@ fn run_noblesse_grant_live_probe(
         let wire_skills = request_skills_list_ids(&mut c1, timeout)?;
         let missing_db: Vec<i32> = OLY_NOBLESSE_SKILL_IDS.iter().copied().filter(|id| !db_skills.contains(id)).collect();
         let missing_wire: Vec<i32> = OLY_NOBLESSE_SKILL_IDS.iter().copied().filter(|id| !wire_skills.contains(id)).collect();
+        let tiara_entry = c1
+            .packets_from(seq_g1)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID))
+            .ok_or_else(|| "Noblesse Tiara 7694 missing from ItemsList after grant".to_string())?;
+        let tiara_qty1 = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
         if ui_flag != Some((1, 0))
             || ci_flag != Some((1, 0))
             || !matches!(nrow1, Some((true, 18, 0, 0, 0, 0, 0, 0)))
             || !missing_db.is_empty()
             || !missing_wire.is_empty()
+            || tiara_qty1 != 1
         {
             return Err(format!(
-                "Noblesse grant state mismatch: ui={ui_flag:?} ci={ci_flag:?} db={nrow1:?} missing_db={missing_db:?} missing_wire={missing_wire:?}"
+                "Noblesse grant state mismatch: ui={ui_flag:?} ci={ci_flag:?} db={nrow1:?} missing_db={missing_db:?} missing_wire={missing_wire:?} tiara_qty={tiara_qty1}"
             ));
         }
 
-        // Idempotency control: second grant preserves 18 pts and 8 Noblesse skills.
+        // Idempotency control: second grant preserves 18 pts, 8 Noblesse skills, and single Tiara 7694.
         let (_, ok_dup, _) = oly_grant_noblesse_cmd(&mut c1, "NobleChar1", timeout)?;
         let nrow2 = query_olympiad_noble_ro(&db_path, "NobleChar1")?;
-        if !ok_dup || nrow2 != nrow1 {
-            return Err(format!("Noblesse idempotency failed: ok={ok_dup} row={nrow2:?}"));
+        let tiara_qty2 = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if !ok_dup || nrow2 != nrow1 || tiara_qty2 != 1 {
+            return Err(format!(
+                "Noblesse idempotency failed: ok={ok_dup} row={nrow2:?} tiara_qty={tiara_qty2}"
+            ));
         }
 
-        // Relog persistence control.
+        // Tiara 7694: equip in hair slot (1 << 16), unequip, block destroy & ground drop while unequipped, re-equip, block non-Noblesse equip.
+        let seq_eq = c1.next_seq();
+        c1.use_item(tiara_entry.object_id)?;
+        c1.pump(Duration::from_millis(250));
+        let tiara_eq = c1
+            .packets_from(seq_eq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
+        if !tiara_eq.as_ref().is_some_and(|i| i.equipped && i.body_part == (1u32 << 16)) {
+            return Err(format!("Noblesse Tiara 7694 failed to equip in hair slot: {tiara_eq:?}"));
+        }
+        // Unequip first so destroy and ground-drop refusals exercise is_noblesse_tiara, not equipped-item rejection.
+        let seq_uneq = c1.next_seq();
+        c1.use_item(tiara_entry.object_id)?;
+        c1.pump(Duration::from_millis(200));
+        let tiara_uneq = c1
+            .packets_from(seq_uneq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
+        if !tiara_uneq.as_ref().is_some_and(|i| !i.equipped) {
+            return Err(format!("Noblesse Tiara 7694 failed to unequip before destroy/drop tests: {tiara_uneq:?}"));
+        }
+        c1.pump(Duration::from_millis(80));
+        let seq_del = c1.next_seq();
+        c1.trash_item(tiara_entry.object_id, 1)?;
+        let _ = c1
+            .wait_packet(seq_del, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("unequipped Noblesse Tiara destroy missing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(150));
+        let tiara_qty_del = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if tiara_qty_del != 1 {
+            return Err(format!("unequipped Noblesse Tiara destroy was NOT blocked: qty={tiara_qty_del}"));
+        }
+        c1.pump(Duration::from_millis(80));
+        let seq_drop = c1.next_seq();
+        c1.drop_item(
+            tiara_entry.object_id,
+            1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+        )?;
+        let _ = c1
+            .wait_packet(seq_drop, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("unequipped Noblesse Tiara drop missing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(150));
+        let tiara_qty_drop = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if tiara_qty_drop != 1 {
+            return Err(format!("unequipped Noblesse Tiara ground drop was NOT blocked: qty={tiara_qty_drop}"));
+        }
+        let seq_req = c1.next_seq();
+        c1.use_item(tiara_entry.object_id)?;
+        c1.pump(Duration::from_millis(200));
+        let tiara_req = c1
+            .packets_from(seq_req)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
+        if !tiara_req.as_ref().is_some_and(|i| i.equipped && i.body_part == (1u32 << 16)) {
+            return Err(format!("Noblesse Tiara 7694 failed to re-equip: {tiara_req:?}"));
+        }
+        let c2_tiara_oid = oly_give_item_cmd(&mut c2, "NobleChar2", OLY_NOBLESSE_TIARA_ID, 1, timeout)?;
+        c2.pump(Duration::from_millis(80));
+        let seq_c2_eq = c2.next_seq();
+        c2.use_item(c2_tiara_oid)?;
+        let _ = c2
+            .wait_packet(seq_c2_eq, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("non-Noblesse c2 Tiara equip missing ActionFailed(0x25): {e}"))?;
+        c2.pump(Duration::from_millis(150));
+        let c2_eq_after = c2
+            .packets_from(seq_c2_eq)
+            .filter(|p| p.opcode == Some(0x1b))
+            .filter_map(|p| decode_items_list(&p.body).ok())
+            .last()
+            .and_then(|il| il.items.into_iter().find(|i| i.item_id == OLY_NOBLESSE_TIARA_ID));
+        if c2_eq_after.as_ref().is_some_and(|i| i.equipped) {
+            return Err(format!("non-Noblesse c2 was allowed to equip Tiara 7694: {c2_eq_after:?}"));
+        }
+
+        // Negative control 5: casting 1323 without Spirit Ore (3031) must reject immediately (0x25 + 0x4a) with no MagicSkillUse(0x48).
+        let _ = select_target(
+            &mut c1,
+            c1_id,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+            timeout,
+        );
+        c1.pump(Duration::from_millis(80));
+        let seq_no_ore = c1.next_seq();
+        c1.skill_use(OLY_BLESSING_NOBLESSE_SKILL_ID, false, false)?;
+        let _ = c1
+            .wait_packet(seq_no_ore, timeout, |p| {
+                p.opcode == Some(0x4a)
+                    && decode_speak(&p.body).is_ok_and(|sp| {
+                        sp.speaker_id == c1_id && sp.text.contains("Not enough required items.")
+                    })
+            })
+            .map_err(|e| {
+                format!("Blessing of Noblesse 1323 without Spirit Ore missing reagent refusal speak(0x4a): {e}")
+            })?;
+        c1.pump(Duration::from_millis(350));
+        let has_no_ore_af = c1.packets_from(seq_no_ore).any(|p| p.opcode == Some(0x25));
+        let started_cast_without_ore = c1.packets_from(seq_no_ore).any(|p| {
+            p.opcode == Some(0x48)
+                && decode_magic_skill_use(&p.body).is_ok_and(|m| m.actor_id == c1_id)
+        });
+        let applied_without_ore = c1.packets_from(seq_no_ore).any(|p| {
+            p.opcode == Some(0x7f)
+                && decode_abnormal_status_entries(&p.body)
+                    .is_ok_and(|e| e.iter().any(|x| x.0 == OLY_BLESSING_NOBLESSE_SKILL_ID))
+        });
+        if !has_no_ore_af || started_cast_without_ore || applied_without_ore {
+            return Err(format!(
+                "Blessing of Noblesse 1323 reagent negative control failed: af={has_no_ore_af} started_cast={started_cast_without_ore} applied={applied_without_ore}"
+            ));
+        }
+
+        // Positive control 2: 1323 consumes 5 Spirit Ore (20->15), clears debuff 4515, preserves buffs across death & respawn.
+        let _ = oly_give_item_cmd(&mut c1, "NobleChar1", OLY_SPIRIT_ORE_ID, 20, timeout)?;
+        let seq_buf_pos = c1.next_seq();
+        admin_full_buff(&mut c1, timeout)?;
+        let has_pos_buffs = c1
+            .wait_packet(seq_buf_pos, timeout, |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body).is_ok_and(|e| !e.is_empty())
+            })
+            .ok()
+            .and_then(|p| decode_abnormal_status_entries(&p.body).ok())
+            .is_some_and(|v| !v.is_empty());
+        if !has_pos_buffs {
+            return Err("admin-full-buff produced no buffs before positive 1323 death test".to_string());
+        }
+        let _ = select_target(
+            &mut c1,
+            c1_id,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.0,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.1,
+            GODDARD_OLYMPIAD_MANAGER_SPOT.2,
+            timeout,
+        );
+        let seq_cast_1323 = c1.next_seq();
+        c1.skill_use(OLY_BLESSING_NOBLESSE_SKILL_ID, false, false)?;
+        let pre_with_1323 = c1
+            .wait_packet(seq_cast_1323, Duration::from_secs(10), |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|x| x.0 == OLY_BLESSING_NOBLESSE_SKILL_ID))
+            })
+            .map_err(|e| format!("Blessing of Noblesse 1323 missing from AbnormalStatusUpdate: {e}"))?;
+        let pre_1323_buffs: Vec<i32> = decode_abnormal_status_entries(&pre_with_1323.body)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|x| x.0)
+            .filter(|&sid| sid != OLY_BLESSING_NOBLESSE_SKILL_ID)
+            .collect();
+        if pre_1323_buffs.len() < 10 {
+            return Err(format!("too few surviving buffs alongside 1323: {pre_1323_buffs:?}"));
+        }
+        let ore_after = query_item_amount_ro(&db_path, "NobleChar1", OLY_SPIRIT_ORE_ID)?;
+        if ore_after != 15 {
+            return Err(format!("Spirit Ore 3031 consumption mismatch for 1323: want=15 got={ore_after}"));
+        }
+
+        // Trigger a real non-debuff-category EffectKind::Debuff (Queen Ant Raid Petrification 4515).
+        let seq_qa_loc = c1.next_seq();
+        admin_teleport_and_appear(
+            &mut c1,
+            OLY_QUEEN_ANT_SPOT.0,
+            OLY_QUEEN_ANT_SPOT.1,
+            OLY_QUEEN_ANT_SPOT.2,
+            timeout,
+        )?;
+        c1.pump(Duration::from_millis(350));
+        let (qa_obj, qx, qy, qz) = oly_find_npc_in_history(&c1, seq_qa_loc, OLY_QUEEN_ANT_ID)
+            .ok_or_else(|| "Queen Ant 12001 missing for 4515 debuff death test".to_string())?;
+        select_target(&mut c1, qa_obj, qx, qy, qz, timeout)
+            .map_err(|e| format!("c1 select_target Queen Ant failed: {e}"))?;
+        let seq_curse = c1.next_seq();
+        c1.attack(qa_obj, qx, qy, qz, false)?;
+        let abn_with_curse = c1
+            .wait_packet(seq_curse, Duration::from_secs(6), |p| {
+                p.opcode == Some(0x7f)
+                    && decode_abnormal_status_entries(&p.body)
+                        .is_ok_and(|e| e.iter().any(|x| x.0 == OLY_RAID_PETRIFY_SKILL_ID))
+            })
+            .map_err(|e| format!("c1 did not receive Raid Petrification 4515 before death: {e}"))?;
+        let pre_pos_buffs: Vec<i32> = decode_abnormal_status_entries(&abn_with_curse.body)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|x| x.0)
+            .filter(|&sid| sid != OLY_BLESSING_NOBLESSE_SKILL_ID && sid != OLY_RAID_PETRIFY_SKILL_ID)
+            .collect();
+        if pre_pos_buffs.len() < 10 {
+            return Err(format!("too few surviving buffs alongside 1323 and 4515: {pre_pos_buffs:?}"));
+        }
+
+        admin_teleport_and_appear(
+            &mut c1,
+            OLY_NOBLESSE_TEST_SPOT.0,
+            OLY_NOBLESSE_TEST_SPOT.1,
+            OLY_NOBLESSE_TEST_SPOT.2,
+            timeout,
+        )?;
+        admin_teleport_and_appear(
+            &mut c2,
+            OLY_NOBLESSE_TEST_SPOT.0 + 40,
+            OLY_NOBLESSE_TEST_SPOT.1,
+            OLY_NOBLESSE_TEST_SPOT.2,
+            timeout,
+        )?;
+        c1.pump(Duration::from_millis(200));
+        let seq_die_pos =
+            oly_kill_player_in_place(&mut c2, &mut c1, c1_id, OLY_NOBLESSE_TEST_SPOT, timeout)?;
+        c1.pump(Duration::from_millis(300));
+        let post_die_buffs: Vec<i32> = c1
+            .packets_from(seq_die_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+            .map(|v| v.into_iter().map(|x| x.0).collect())
+            .unwrap_or_default();
+        if post_die_buffs.contains(&OLY_BLESSING_NOBLESSE_SKILL_ID)
+            || post_die_buffs.contains(&OLY_RAID_PETRIFY_SKILL_ID)
+            || !pre_pos_buffs.iter().all(|sid| post_die_buffs.contains(sid))
+        {
+            return Err(format!(
+                "Blessing of Noblesse 1323 failed death-buff preservation: pre={pre_pos_buffs:?} post={post_die_buffs:?}"
+            ));
+        }
+        let seq_rp_pos = c1.next_seq();
+        c1.restart_point(0)?;
+        c1.wait_packet(seq_rp_pos, timeout, |p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        })
+        .map_err(|e| format!("c1 RestartPoint after pos death failed: {e}"))?;
+        c1.pump(Duration::from_millis(250));
+        if let Some(last_abn) = c1
+            .packets_from(seq_rp_pos)
+            .filter(|p| p.opcode == Some(0x7f))
+            .filter_map(|p| decode_abnormal_status_entries(&p.body).ok())
+            .last()
+        {
+            let ids: Vec<i32> = last_abn.into_iter().map(|x| x.0).collect();
+            if ids.contains(&OLY_BLESSING_NOBLESSE_SKILL_ID)
+                || ids.contains(&OLY_RAID_PETRIFY_SKILL_ID)
+                || !pre_pos_buffs.iter().all(|sid| ids.contains(sid))
+            {
+                return Err(format!(
+                    "surviving buffs or cleared debuffs changed on town respawn: pre={pre_pos_buffs:?} post={ids:?}"
+                ));
+            }
+        }
+
+        // Positive control 3: Noblesse Gatekeeper teleports (without 6651 refused, with 2 -> 1 teleports to Aden).
+        let gk_html_noble = talk_to_npc_at(
+            &mut c1,
+            OLY_CLARISSA_GIRAN_ID,
+            OLY_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| format!("talk Clarissa (noble) failed: {e}"))?;
+        if !gk_html_noble.1.contains("noblesse-list") {
+            return Err(format!(
+                "Noblesse Gatekeeper menu missing noblesse-list link: {}",
+                truncate_chars(&gk_html_noble.1, 180)
+            ));
+        }
+        let seq_nl = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noblesse-list")?;
+        let nl_html = c1
+            .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x0f))
+            .ok()
+            .and_then(|p| decode_npc_html_message(&p.body).ok())
+            .map(|h| h.html)
+            .unwrap_or_default();
+        if !nl_html.contains("noble-2") {
+            return Err(format!(
+                "noblesse-list missing noble-2 (Aden): {}",
+                truncate_chars(&nl_html, 180)
+            ));
+        }
+        // Drain the trailing ActionFailed(0x25) emitted by send_npc_html after noblesse-list 0x0f.
+        let _ = c1
+            .wait_packet(seq_nl, timeout, |p| p.opcode == Some(0x25))
+            .map_err(|e| format!("noblesse-list missing trailing ActionFailed(0x25): {e}"))?;
+        c1.pump(Duration::from_millis(80));
+        let seq_np_neg = c1.next_seq();
+        let _ = oly_expect_refusal(
+            &mut c1,
+            "gatekeeper-teleport noble-2",
+            "You do not have enough Noblesse Gate Passes.",
+            timeout,
+        )?;
+        if c1.packets_from(seq_np_neg).any(|p| {
+            p.opcode == Some(0x28)
+                && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+        }) {
+            return Err("Noblesse teleport emitted 0x28 without Gate Pass 6651".to_string());
+        }
+        let _ = oly_give_item_cmd(&mut c1, "NobleChar1", OLY_GATE_PASS_ID, 2, timeout)?;
+        talk_to_npc_at(
+            &mut c1,
+            OLY_CLARISSA_GIRAN_ID,
+            OLY_CLARISSA_GIRAN_SPOT,
+            timeout,
+        )
+        .map_err(|e| format!("re-talk Clarissa after give pass failed: {e}"))?;
+        let seq_np_pos = c1.next_seq();
+        c1.bypass("gatekeeper-teleport noble-2")?;
+        let tp_pkt = c1
+            .wait_packet(seq_np_pos, timeout, |p| {
+                p.opcode == Some(0x28)
+                    && decode_teleport_to_location(&p.body).is_ok_and(|t| t.target_id == c1_id)
+            })
+            .map_err(|e| format!("Noblesse teleport noble-2 missing 0x28: {e}"))?;
+        let tp = decode_teleport_to_location(&tp_pkt.body).map_err(|e| format!("{e:?}"))?;
+        let passes_after = query_item_amount_ro(&db_path, "NobleChar1", OLY_GATE_PASS_ID)?;
+        if dist_2d(tp.x, tp.y, OLY_ADEN_NOBLE_DEST.0, OLY_ADEN_NOBLE_DEST.1) > 300.0
+            || passes_after != 1
+        {
+            return Err(format!(
+                "Noblesse teleport landing or Gate Pass debit mismatch: tp={tp:?} passes_after={passes_after}"
+            ));
+        }
+
+        // Relog persistence control: is_noble=1, 8/8 skills, DB noble, single Tiara 7694.
         c1.logout_graceful(Duration::from_secs(2));
         let (mut c1_re, _) = login_or_create_char(port, "nob_c1", "NobleChar1", 0, timeout)?;
         let re_ui = c1_re
@@ -4583,13 +5060,23 @@ fn run_noblesse_grant_live_probe(
             .last();
         let re_skills = request_skills_list_ids(&mut c1_re, timeout)?;
         let re_missing: Vec<i32> = OLY_NOBLESSE_SKILL_IDS.iter().copied().filter(|id| !re_skills.contains(id)).collect();
-        if re_ui != Some((1, 0)) || !re_missing.is_empty() || !query_is_noblesse_ro(&db_path, "NobleChar1")? {
-            return Err(format!("Noblesse relog persistence failed: ui={re_ui:?} missing={re_missing:?}"));
+        let re_tiara_qty = query_item_amount_ro(&db_path, "NobleChar1", OLY_NOBLESSE_TIARA_ID)?;
+        if re_ui != Some((1, 0))
+            || !re_missing.is_empty()
+            || !query_is_noblesse_ro(&db_path, "NobleChar1")?
+            || re_tiara_qty != 1
+        {
+            return Err(format!(
+                "Noblesse relog persistence failed: ui={re_ui:?} missing={re_missing:?} tiara_qty={re_tiara_qty}"
+            ));
         }
 
         c2.logout_graceful(Duration::from_secs(2));
         c1_re.logout_graceful(Duration::from_secs(2));
-        Ok("Lv74/Lv75-no-quest refusals (0x25) + Lv75 grant (is_noble=1 in UserInfo+CharInfo, 18 pts, 8/8 skills) + idempotency + relog persistence verified live".to_string())
+        Ok(format!(
+            "Lv74/Lv75-no-quest refusals + non-noble GK refusal + death-without-1323 wipe + Lv75 grant (UI+CI is_noble=1, 18 pts, 8/8 skills, Tiara 7694) + idempotency + Tiara equip/indestructible/undroppable/non-noble-equip-neg + 1323 ore(20->15)/debuff-4515-clear/death-buff-preserve({} buffs) + GK noble-2 GatePass(2->1) teleport + relog verified live",
+            pre_pos_buffs.len()
+        ))
     })();
     let stop_res = oly_finish_harness(harness);
     let msg = probe?;
